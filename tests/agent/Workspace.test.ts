@@ -258,6 +258,20 @@ describe("glob and grep", () => {
     expect(lines[500]).toBe("(truncated: 500 of 502 matches shown)");
   });
 
+  test.each(["glob", "grep"] as const)("%s of 650 files gives the event loop a turn between batches of files", async (tool) => {
+    for (let i = 0; i < 650; i += 1) {
+      put(`yield/f${i}.txt`, "x");
+    }
+    let turns = 0;
+    const beat = setInterval(() => void (turns += 1), 0);
+    const input = tool === "glob" ? { pattern: "yield/*.txt" } : { pattern: "x", path: "yield" };
+    const outcome = await call(runtime, tool, input);
+    clearInterval(beat);
+    expect(outcome.kind).toBe("completed");
+    // 650 files are 3 yields (every 200); the timer got turns while the walk ran
+    expect(turns).toBeGreaterThanOrEqual(1);
+  });
+
   test("glob and grep refuse a bad pattern with the history search's codes", async () => {
     expect(codeOf(await call(runtime, "glob", { pattern: "{a" }))).toBe("bad_pattern");
     expect(codeOf(await call(runtime, "glob", { pattern: "a".repeat(201) }))).toBe("pattern_too_long");
@@ -346,17 +360,17 @@ describe("edit_file replaces the file even when Windows holds it for a moment", 
     ["EBUSY once, then renames", ["EBUSY", null], 2, [15], false],
     ["EACCES that never clears: written in place", ["EACCES"], 6, [15, 30, 60, 120, 240], true],
     ["EPERM that never clears: written in place", ["EPERM"], 6, [15, 30, 60, 120, 240], true],
-  ] as const)("%s", (_name, renames, tries, waits, written) => {
+  ] as const)("%s", async (_name, renames, tries, waits, written) => {
     const { calls, ops } = run(renames);
-    replaceFile("a.tmp", "a", "new text", ops);
+    await replaceFile("a.tmp", "a", "new text", ops);
     expect(calls.rename).toBe(tries);
     expect(calls.sleep).toEqual(waits as unknown as number[]);
     expect(calls.write).toEqual(written ? ["new text"] : []);
   });
 
-  test("any other error is raised, with no wait and no write", () => {
+  test("any other error is raised, with no wait and no write", async () => {
     const { calls, ops } = run(["ENOENT"]);
-    expect(() => replaceFile("a.tmp", "a", "new text", ops)).toThrow("ENOENT");
+    await expect(replaceFile("a.tmp", "a", "new text", ops)).rejects.toThrow("ENOENT");
     expect(calls).toEqual({ rename: 1, write: [], sleep: [] });
   });
 });

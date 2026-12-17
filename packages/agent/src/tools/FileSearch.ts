@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { basename, join, relative } from "node:path";
 
 import { z } from "zod";
@@ -59,9 +59,9 @@ function failed(error: unknown): never {
   throw error;
 }
 
-function isDirectory(path: string): boolean {
+async function isDirectory(path: string): Promise<boolean> {
   try {
-    return statSync(path).isDirectory();
+    return (await stat(path)).isDirectory();
   } catch {
     return false;
   }
@@ -75,9 +75,14 @@ function byName(a: string, b: string): number {
 
 type Walked = { files: number; capped: boolean };
 
+/** A walk gives the event loop a turn after this many files, so a big folder does not stall the host's API. */
+export const WALK_YIELD_FILES = 200;
+
+const yieldToLoop = async (): Promise<void> => await new Promise<void>((resolve) => setImmediate(resolve));
+
 /** The files below `start`, by name, never through a link and never into an ignored folder; stops at `WALK_MAX_FILES`. */
-function* walk(start: string, counted: Walked): Generator<string> {
-  const entries = readdirSync(start, { withFileTypes: true }).sort((a, b) => byName(a.name, b.name));
+async function* walk(start: string, counted: Walked): AsyncGenerator<string> {
+  const entries = (await readdir(start, { withFileTypes: true })).sort((a, b) => byName(a.name, b.name));
   for (const entry of entries) {
     if (counted.capped) {
       return;
@@ -93,6 +98,9 @@ function* walk(start: string, counted: Walked): Generator<string> {
         counted.capped = true;
         return;
       }
+      if (counted.files % WALK_YIELD_FILES === 0) {
+        await yieldToLoop();
+      }
       yield full;
     }
   }
@@ -103,12 +111,12 @@ function lineText(line: string): string {
 }
 
 /** The text of a file, or null when it is binary (a NUL byte, not UTF-8) or too large. */
-function textOf(file: string): string | null {
+async function textOf(file: string): Promise<string | null> {
   try {
-    if (statSync(file).size > GREP_MAX_FILE_BYTES) {
+    if ((await stat(file)).size > GREP_MAX_FILE_BYTES) {
       return null;
     }
-    const bytes = readFileSync(file);
+    const bytes = await readFile(file);
     return bytes.includes(0) ? null : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return null;
@@ -134,10 +142,10 @@ export function registerFileSearch(
         "paths relative to the working folder, sorted by name. node_modules, .git, bin, obj and dist are skipped.",
       input: z.object({ pattern: z.string(), path: z.string().default(".") }),
       access: AiToolAccess.Read,
-      run: ({ pattern, path }, context) => {
+      run: async ({ pattern, path }, context) => {
         const workspace = workspaceOf(context);
         const start = workspace.inside(path);
-        if (!isDirectory(start)) {
+        if (!(await isDirectory(start))) {
           throw new AiToolFailure(AiToolErrorKind.Input, "not_a_folder", `'${path}' is not a folder`);
         }
         let matcher: RegExp;
@@ -149,7 +157,7 @@ export function registerFileSearch(
         const counted: Walked = { files: 0, capped: false };
         const found: string[] = [];
         let total = 0;
-        for (const file of walk(start, counted)) {
+        for await (const file of walk(start, counted)) {
           if (!matcher.test(posix(relative(start, file)))) {
             continue;
           }
@@ -192,7 +200,7 @@ export function registerFileSearch(
         output: z.enum(["content", "files", "count"]).default("content"),
       }),
       access: AiToolAccess.Read,
-      run: ({ pattern, path, glob, ignore_case: ignoreCase, context_lines: contextLines, max_results: wanted, output }, context) => {
+      run: async ({ pattern, path, glob, ignore_case: ignoreCase, context_lines: contextLines, max_results: wanted, output }, context) => {
         const workspace = workspaceOf(context);
         const start = workspace.inside(path);
         let regex: RegExp;
@@ -211,9 +219,9 @@ export function registerFileSearch(
           );
         }
         const limit = Math.min(wanted, GREP_MAX_RESULTS);
-        const single = !isDirectory(start);
+        const single = !(await isDirectory(start));
         const counted: Walked = { files: 0, capped: false };
-        const files = single ? [start] : walk(start, counted);
+        const files = single ? (async function* (): AsyncGenerator<string> { yield start; })() : walk(start, counted);
         const lines: string[] = [];
         const perFile: [string, number][] = [];
         let matches = 0;
@@ -222,7 +230,7 @@ export function registerFileSearch(
         let truncated = false;
         let timedOut = false;
         const began = now();
-        for (const file of files) {
+        for await (const file of files) {
           if (now() - began > budgetMs) {
             timedOut = true;
             break;
@@ -238,7 +246,7 @@ export function registerFileSearch(
               continue;
             }
           }
-          const text = textOf(file);
+          const text = await textOf(file);
           if (text === null) {
             skipped += 1;
             continue;

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
+import { access, mkdir, open, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
 import { AiFileSchema } from "@agent-harness/core";
@@ -87,16 +87,21 @@ function inZone(date: Date, timeZone: string): { iso: string; weekday: string } 
   return { iso, weekday: get("weekday") };
 }
 
-function readHead(file: string, bytes: number): Buffer {
-  const handle = openSync(file, "r");
+async function readHead(file: string, bytes: number): Promise<Buffer> {
+  const handle = await open(file, "r");
   try {
     const buffer = Buffer.alloc(bytes);
-    const read = readSync(handle, buffer, 0, bytes, 0);
-    return buffer.subarray(0, read);
+    const { bytesRead } = await handle.read(buffer, 0, bytes, 0);
+    return buffer.subarray(0, bytesRead);
   } finally {
-    closeSync(handle);
+    await handle.close();
   }
 }
+
+const exists = async (path: string): Promise<boolean> => await access(path).then(() => true, () => false);
+
+/** A walk gives the event loop a turn after this many entries (FileSearch.ts does the same for glob and grep). */
+const LIST_YIELD_ENTRIES = 200;
 
 export type BuiltinOptions = {
   clock?: IClock;
@@ -174,9 +179,9 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
     }
   };
 
-  const isDirectory = (path: string): boolean => {
+  const isDirectory = async (path: string): Promise<boolean> => {
     try {
-      return statSync(path).isDirectory();
+      return (await stat(path)).isDirectory();
     } catch {
       return false;
     }
@@ -214,26 +219,29 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
       limit: z.number().int().default(200),
     }),
     access: AiToolAccess.Read,
-    run: ({ path, pattern, recursive, limit }, context) => {
+    run: async ({ path, pattern, recursive, limit }, context) => {
       const workspace = workspaceOf(context);
       const folder = workspace.inside(path);
-      if (!isDirectory(folder)) {
+      if (!(await isDirectory(folder))) {
         throw new AiToolFailure(AiToolErrorKind.Input, "not_a_folder", `'${path}' is not a folder`);
       }
       const entries: string[] = [];
-      const walk = (directory: string): void => {
-        for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const walk = async (directory: string): Promise<void> => {
+        for (const entry of await readdir(directory, { withFileTypes: true })) {
           const full = join(directory, entry.name);
           if (SKIPPED.has(entry.name)) {
             continue;
           }
           entries.push(full);
+          if (entries.length % LIST_YIELD_ENTRIES === 0) {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
           if (recursive && entry.isDirectory()) {
-            walk(full);
+            await walk(full);
           }
         }
       };
-      walk(folder);
+      await walk(folder);
       // by relative path, ignoring case, so the listing is the same on every platform
       entries.sort((a, b) => {
         const left = posix(relative(folder, a)).toLowerCase();
@@ -245,7 +253,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
         if (!fnmatchCase(basename(entry), pattern)) {
           continue;
         }
-        found.push(workspace.relativePath(entry) + (isDirectory(entry) ? "/" : ""));
+        found.push(workspace.relativePath(entry) + ((await isDirectory(entry)) ? "/" : ""));
         if (found.length >= limit) {
           found.push(`... (stopped at ${limit})`);
           break;
@@ -264,17 +272,17 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
       max_characters: z.number().int().default(maxChars),
     }),
     access: AiToolAccess.Read,
-    run: ({ path, offset, max_characters: maxCharacters }, context) => {
+    run: async ({ path, offset, max_characters: maxCharacters }, context) => {
       const workspace = workspaceOf(context);
       const file = workspace.inside(path);
       let isFile = false;
       try {
-        isFile = statSync(file).isFile();
+        isFile = (await stat(file)).isFile();
       } catch {
         isFile = false;
       }
       if (!isFile) {
-        const hint = isDirectory(file) ? "; it is a folder, use list_files to see what it holds" : "";
+        const hint = (await isDirectory(file)) ? "; it is a folder, use list_files to see what it holds" : "";
         throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `'${path}' is not a file${hint}`);
       }
       if (holdsSecrets(workspace.insideRoot(file))) {
@@ -286,7 +294,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
       let text: string;
       try {
         // only as far as asked: a read never loads a whole large file (a character is at most four bytes)
-        const head = readHead(file, (start + wanted + 1) * 4);
+        const head = await readHead(file, (start + wanted + 1) * 4);
         text = new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: true }).slice(0, start + wanted + 1);
       } catch {
         throw new AiToolFailure(AiToolErrorKind.Input, "not_text", `'${path}' is not UTF-8 text`);
@@ -302,12 +310,12 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
     description: "Look at an image file (PNG, JPEG, GIF or WebP, at most 5 MB) of your working folder: the model is shown the picture itself, for example a screenshot you made.",
     input: z.object({ path: z.string() }),
     access: AiToolAccess.Read,
-    run: ({ path }, context) => {
+    run: async ({ path }, context) => {
       const workspace = workspaceOf(context);
       const file = workspace.inside(path);
       let size = -1;
       try {
-        const found = statSync(file);
+        const found = await stat(file);
         size = found.isFile() ? found.size : -1;
       } catch {
         size = -1;
@@ -321,7 +329,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
       if (size > MAX_VIEW_IMAGE_BYTES) {
         throw new AiToolFailure(AiToolErrorKind.Input, "image_too_large", `[object Object] is ${size} bytes; the largest image is ${MAX_VIEW_IMAGE_BYTES} bytes`);
       }
-      const data = new Uint8Array(readFileSync(file));
+      const data = new Uint8Array(await readFile(file));
       const mediaType = sniffImage(data);
       if (mediaType === null) {
         throw new AiToolFailure(AiToolErrorKind.Input, "not_an_image", `[object Object] is not a PNG, JPEG, GIF or WebP image`);
@@ -337,15 +345,15 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
       "`overwrite` is true. Active permissions, explicit rules and safety guards decide approval.",
     input: z.object({ path: z.string(), content: z.string(), overwrite: z.boolean().default(false) }),
     access: AiToolAccess.Delete,
-    run: ({ path, content, overwrite }, context) => {
+    run: async ({ path, content, overwrite }, context) => {
       gate(context);
       const workspace = workspaceOf(context);
       const file = workspace.inside(path);
-      if (existsSync(file) && !overwrite) {
+      if (!overwrite && (await exists(file))) {
         throw new AiToolFailure(AiToolErrorKind.Input, "exists", `'${path}' exists; pass overwrite=true to replace it`);
       }
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, content, "utf-8");
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, content, "utf-8");
       return `wrote ${content.length} characters to ${workspace.relativePath(file)}`;
     },
   });

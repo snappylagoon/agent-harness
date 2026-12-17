@@ -228,7 +228,7 @@ Plugin collections have a public API: fourteen fixed methods over REST and WebSo
 
 ### SDK: collection<T>()
 
-`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. `T` types `data`, which keeps its own key spelling.
+`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. It also has `putFile(id, field, bytes, { name, mediaType })`, `getFile(id, field, { range })` (a `FileDownload`), `deleteFile(id, field)` and `search({ mode, text, vector, limit })`. The CLI has `agha plugin-data file put|get|rm` and `agha plugin-data search`. `T` types `data`, which keeps its own key spelling.
 
 | Call | Does |
 |---|---|
@@ -340,7 +340,7 @@ Status: written (step p7), not run yet. The orchestrator runs it after the merge
 | 1 | `notes-data/notes` is in the served collections (`api: read_write`) |
 | 2 | REST create, GET, PATCH at the version read, PATCH at a stale version is 409 `version_conflict` |
 | 3 | SSE through the generic adaptor (`POST <route>/ticket`, then `GET <route>?ticket=`) and WebSocket `plugin_data.subscribe` see the create and the update; an SSE reconnect with `Last-Event-ID` replays the update and not the create |
-| 4 | a file on a note (`plugin_files` row) and a vector search that finds the note first |
+| 4 | a file on a note over REST (`plugin_files` row, GET, Range 206, DELETE) and a text and a vector search that find the note first (the vector part only where an embedding seam exists) |
 | 5 | an `agent_wake` reaction on notes create: the woken agent writes only a derived note, no `session_approval_asks` row exists for its session, and the create event of the derived note arrives on the stream |
 | 6 (live) | in Edge, a browser `EventSource` (with a ticket, over CORS) sees a change made through REST; with `--ui-path` the text of the note must appear in that page |
 
@@ -351,7 +351,7 @@ Status: written (step p7), not run yet. The orchestrator runs it after the merge
 **Gaps at the tip it was written on.** The routes come from the protocol catalogue at run time, never from a guess. Where the tree has no route, the step prints `SKIP` with the reason (a skip is not a failure):
 
 - `ETag` and `If-Match` are not read yet. Step 2 uses the `version` of the body, and says so. It switches to `If-Match` when the GET answers an `ETag` header.
-- Files and vector search have REST routes now (`plugin_data.files.*`, `plugin_data.vector_search`). The script still calls them in process with `--fake`; the live mode does not use them yet.
+- Files and vector search use the REST routes (`plugin_data.files.*`, `plugin_data.vector_search`) in both modes: a raw PUT, a GET, a Range GET (206), a DELETE and a text search. The vector part needs an embedding seam: `--fake` has one (`fake:hash`, no network); the live host has none, so there it is a `SKIP` that says so.
 - Reactions are host methods only. `--fake` calls `createPluginReaction`. Live mode uses the REST route `plugin_data.reactions.create` when the catalogue has it, with the binding as body, and skips otherwise. The live agent has no note tool: the binding gives it `bash`, and the template tells it one `bun -e` fetch that creates the derived note over REST with the launch token.
 - The app has no page that lists notes: step 6 proves the browser path and prints the gap unless `--ui-path` names a page.
 - Finding: a wake lays `approvals.autoApprove = <binding access>` over the session config, but a turn request may not raise the level of the agent (`auto_approve_not_allowed`, `packages/agent/src/Turn.ts`). A default agent (level none) refuses every wake. `--fake` sets the agent default to `write` so the proof goes on; the live host has no such default, so live step 5 fails until the wake stops raising the level.

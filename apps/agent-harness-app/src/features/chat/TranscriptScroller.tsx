@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, ReactNode, UIEvent, WheelEvent } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, UIEvent, WheelEvent } from "react";
 
 import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller } from "@/components/ui/message-scroller";
 import { END_EDGE, FOLLOWING, FollowEventType, followingOf, reduceFollow } from "./ScrollFollow";
@@ -31,6 +31,11 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     dispatch({ type: FollowEventType.Scrolled, previousTop: previousTop.current, top, distance: distanceOf(event.currentTarget) });
     previousTop.current = top;
   }, []);
+  // A closed "Worked for" row pressed open grows the content above the end: stop pinning, so the pressed row stays where the pointer is.
+  const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    const trigger = event.target instanceof Element ? event.target.closest("[data-slot=work-drawer-trigger]") : null;
+    if (trigger?.getAttribute("aria-expanded") === "false") dispatch({ type: FollowEventType.WorkOpened });
+  }, []);
   const onPress = useCallback(() => {
     dispatch({ type: FollowEventType.ScrollToEndPressed });
     setJumps((count) => count + 1);
@@ -39,7 +44,7 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   return (
     <MessageScrollerProvider autoScroll={followingOf(state)} defaultScrollPosition="end">
       <MessageScroller className={className}>
-        <MessageScrollerViewport aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll}>
+        <MessageScrollerViewport aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}>
           {children}
         </MessageScrollerViewport>
         <ScrollToEnd jumps={jumps} onPress={onPress} style={buttonStyle} />

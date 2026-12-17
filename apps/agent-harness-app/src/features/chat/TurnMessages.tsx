@@ -15,7 +15,7 @@ import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
-import { BrainIcon } from "lucide-react";
+import { LightbulbIcon } from "lucide-react";
 import { CommandIcon } from "../kinds/KindIcons";
 import { Trace, TraceCollapsible, TraceIcon, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { ToolView } from "../../feed/Reducer";
@@ -267,7 +267,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
           <TraceCollapsible>
             <TraceCollapsibleTrigger>
               <TraceLine status={line.status}>
-                <TraceIcon><BrainIcon /></TraceIcon>
+                <TraceIcon><LightbulbIcon /></TraceIcon>
                 <TraceTitle>{line.title}</TraceTitle>
               </TraceLine>
             </TraceCollapsibleTrigger>

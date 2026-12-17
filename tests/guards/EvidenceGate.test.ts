@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import type { ShellSpec } from "@agent-harness/agent/tools/Shell";
 import { DELEGATE_REVIEW_ATTRIBUTE } from "@agent-harness/agent";
-import { ISSUE_REVIEW_DESCRIPTION } from "@agent-harness/sessions";
+import { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION } from "@agent-harness/sessions";
 import { bashDescription } from "@agent-harness/agent/tools/Bash";
 import { environmentNote } from "@agent-harness/host/EnvironmentNote";
 import { GIT_NOTE_HEADER, renderGitNote } from "@agent-harness/host/GitNote";
@@ -25,7 +25,7 @@ type Row = { readonly id: string; readonly kind: string; readonly sha256: string
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
 /** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
-const MIN_ROWS = 26;
+const MIN_ROWS = 27;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const fileText = (path: string): string | null => {
@@ -66,6 +66,7 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   repository_agent_instructions: () => fileText("AGENTS.md"),
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
   reviewer_agent_instructions: () => fileText("config/agents/reviewer.agent.yaml"),
+  issue_read_description: () => ISSUE_READ_DESCRIPTION,
   issue_review_description: () => ISSUE_REVIEW_DESCRIPTION,
   delegate_review_requested: () => DELEGATE_REVIEW_ATTRIBUTE,
   system_prompt: () => fileText("config/system_prompt.md"),

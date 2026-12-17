@@ -310,7 +310,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
         <Alert className="m-4 flex w-auto items-center gap-2 py-1.5 @xl/chat:mx-6 @3xl/chat:mx-8" role="status">
           <ArchiveIcon className="shrink-0" />
           <AlertTitle className="shrink-0">Archived</AlertTitle>
-          <AlertDescription className="min-w-0 flex-1 truncate" title="This session is read-only. Restore it to continue the conversation.">This session is read-only. Restore it to continue the conversation.</AlertDescription>
+          <AlertDescription className="min-w-0 flex-1 truncate" title="This session is read-only. Restore it to continue the conversation.">Read-only. Restore to continue.</AlertDescription>
           <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={sessionActions.restore.isPending} onClick={() => sessionActions.restore.mutate(sessionId)}>
             Restore
           </Button>

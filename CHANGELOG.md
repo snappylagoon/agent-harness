@@ -7,7 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
-- Changed the Archived banner of a session: one row (icon, Archived, the sentence, Restore on the right); the sentence is cut with an ellipsis when the chat is narrow.
+- Changed the Archived banner of a session: one row (icon, Archived, "Read-only. Restore to continue.", Restore on the right); the sentence is cut with an ellipsis when the chat is narrow.
 
 - Changed the long-message button: Show full message and Show less span the whole row (the text stays on the left for agent messages and on the right for the person's bubble).
 

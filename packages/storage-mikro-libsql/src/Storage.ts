@@ -13,7 +13,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { beginPolicy } from "@agent-harness/storage/orm/mikro/Begin";
+import { WAL_PRAGMAS, beginPolicy } from "@agent-harness/storage/orm/mikro/Begin";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { RecyclingLibSqlDriver, onCreateConnection } from "./Driver";
 
@@ -57,7 +57,7 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
       policy: beginPolicy(options),
       statements: [
         "PRAGMA foreign_keys = ON",
-        ...(path === ":memory:" ? [] : ["PRAGMA journal_mode = WAL"]),
+        ...(path === ":memory:" ? [] : ["PRAGMA journal_mode = WAL", ...WAL_PRAGMAS]),
         // always 0: SQLite's own wait blocks the thread (a holder in this process could not finish); `begin` waits asynchronously
         "PRAGMA busy_timeout = 0",
       ],

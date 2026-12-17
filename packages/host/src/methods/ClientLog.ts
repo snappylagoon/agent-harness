@@ -16,8 +16,9 @@ export type ClientLogInput = { readonly caller: AiCaller; readonly events: reado
 /** Write each event; a long task or slow call is a warning, an error or failed call an error. Returns how many were written. */
 export function logClientEvents(input: ClientLogInput): number {
   for (const { kind, ...rest } of input.events) {
+    const level = kind === ClientEventKind.ResizeProbe ? HostLogLevel.Info : undefined;
     const slow = kind === ClientEventKind.LongTask || kind === ClientEventKind.SlowFetch;
-    hostLog(slow ? HostLogLevel.Warn : HostLogLevel.Error, HostLogKind.ClientEvent, { source: "app", callerId: input.caller.id, event: kind, ...rest });
+    hostLog(level ?? (slow ? HostLogLevel.Warn : HostLogLevel.Error), HostLogKind.ClientEvent, { source: "app", callerId: input.caller.id, event: kind, ...rest });
   }
   return input.events.length;
 }

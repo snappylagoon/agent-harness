@@ -59,6 +59,7 @@ const LayoutContext = createContext<LayoutDoc | null>(null);
 const UpdateLayout = createContext<DockviewViewProps["onUpdate"]>(undefined);
 const NativeLayoutRevision = createContext(0);
 import { PanelGeometry } from "./PaneGeometry";
+import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 export { useDockPanelGeometry,useDockPanelVisible } from "./PaneGeometry";
 
 /** Reserve the one workspace control's existing tab-band space in the top-left
@@ -193,6 +194,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   const onReady = (event: DockviewReadyEvent) => {
     event.api.fromJSON(toDockview(docRef.current) as never);
     event.api.onDidLayoutChange(() => {
+      probeCount(ProbeCounter.LayoutChanged);
       if(live.current)setNativeLayoutRevision(value=>value+1);
       // A dock with no measured size (hidden, not laid out yet) serializes its grid as NaN: that is no layout to keep, and reading it as one would save the default over the person's panes.
       const json = event.api.toJSON();

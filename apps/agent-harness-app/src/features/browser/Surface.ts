@@ -1,4 +1,5 @@
 import type { BrowserAdapter, BrowserGeometry, BrowserIdentity } from "./Contract";
+import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 type Surface = { adapter: BrowserAdapter; identity: BrowserIdentity; geometry: BrowserGeometry; fail: (error: unknown) => void; focusError:(error:unknown)=>void; lifecycle:{phase:"active"}|{phase:"closing";ack:Promise<void>};focusIntent:"idle"|"requested" };
 /** One shell-owned allocation registry. A lease also covers surfaces created while an overlay is open. */
 const surfaces = new Map<string, Surface>();
@@ -17,6 +18,7 @@ function closeSurface(surface:Surface):Promise<void>{
 }
 function apply(surface: Surface): Promise<void> {
   if(surface.lifecycle.phase==="closing")return surface.lifecycle.ack;
+  probeCount(ProbeCounter.NativeGeometryIpc);
   surface.geometry = { ...surface.geometry, revision: surface.geometry.revision + 1 };
   const revision=surface.geometry.revision;
   return surface.adapter.command({ ...surface.identity, kind: "geometry", geometry: { ...surface.geometry, visible: surface.geometry.visible && !covered(surface) } }).catch(async error => {

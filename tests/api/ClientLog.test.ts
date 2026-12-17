@@ -20,6 +20,7 @@ test.each([
   { kind: ClientEventKind.SlowFetch, level: "warn" },
   { kind: ClientEventKind.FailedFetch, level: "error" },
   { kind: ClientEventKind.Error, level: "error" },
+  { kind: ClientEventKind.ResizeProbe, level: "info" },
 ])("a $kind event is a client_event line at level $level, with its own kind as `event`", ({ kind, level }) => {
   dir = mkdtempSync(join(tmpdir(), "client-log-"));
   configureHostLog({ dir });

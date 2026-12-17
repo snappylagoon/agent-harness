@@ -95,6 +95,19 @@ describe("a delegate is a tool the lead calls", () => {
     }
   });
 
+  test("a delegate with an optional issue takes it beside the task, needs none, and a given invalid one never starts it", async () => {
+    const generator = new ScriptedGenerator(answer("ok"));
+    await ask(agent("lead", generator, { delegates: [{ name: "builder", description: "d", issue: "optional", agent: agent("builder", new ScriptedGenerator(answer("x"))) }] }));
+    const offered = (generator.requests[0]!.tools as { function: { name: string; parameters?: unknown } }[]).find((one) => one.function.name === "builder")?.function;
+    expect(offered?.parameters).toMatchObject({ required: ["task"], properties: { issue: { type: "integer" } } });
+    for (const [input, started] of [[{ task: "t" }, 1], [{ task: "t", issue: 4 }, 1], [{ task: "t", issue: 0 }, 0], [{ task: "t", issue: "3" }, 0], [{ task: "t", issue: 1.5 }, 0]] as const) {
+      const child = new ScriptedGenerator(answer("done"));
+      const lead = agent("lead", new ScriptedGenerator(toolCall("builder", { input }), answer("no")), { delegates: [{ name: "builder", description: "d", issue: "optional", agent: agent("builder", child) }] });
+      expect((await ask(lead)).calls).toEqual([{ name: "builder", state: started === 1 ? "succeeded" : "failed" }]);
+      expect(child.calls).toBe(started);
+    }
+  });
+
   test("a call without a task never starts the delegate", async () => {
     const child = new ScriptedGenerator(answer("never"));
     const lead = agent("lead", new ScriptedGenerator(toolCall("researcher", { input: {} }), answer("could not")), {

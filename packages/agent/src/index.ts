@@ -322,7 +322,7 @@ export type { ISkillInvocation, SkillShell } from "./skills/Invoke";
 export type { AiSkill } from "./skills/Skill";
 export { HIGH_RISK_TOOLS, AiPermissionMode, aiPermissionSettingsEffectiveMode, aiPermissionSettingsInherited, aiPermissionSettingsNarrowed, commandLinesOf, AiShellProfile, AiShellProfileSchema } from "./tools/Permissions";
 export type { AiPermissionSettings } from "./tools/Permissions";
-export { AiToolFailure, LocalRuntime, tool } from "./tools/Local";
+export { AiToolFailure, LocalRuntime, tool, validationMessage } from "./tools/Local";
 // An MCP server as a tool runtime, and the three ways to reach one (`mcpHttp`, `mcpStdio`, `mcpMemory`); what `plugin-mcp` mounts from config.
 export { McpRuntime } from "./tools/Mcp";
 export { http as mcpHttp, memory as mcpMemory, stdio as mcpStdio } from "./tools/Transports";

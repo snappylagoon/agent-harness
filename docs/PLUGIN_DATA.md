@@ -117,7 +117,33 @@ Plugin collections have a public API: ten fixed methods over REST and WebSocket 
 - **Scopes of a call.** `scope_kind` and `scope_id` name where the record lives. `user` is the caller (another id: `forbidden_scope`), `global` is `global`, `project` and `session` go through the access policy (a project needs view for a read and admin for a write; a session `canView` and `canRun`). A read with no `scope_kind` takes every scope of the collection that needs no id, the later one winning on an id; a write takes the first scope of the manifest.
 - **Errors.** `invalid_input` (422: schema, filter, scope), `version_conflict` (409), `plugin_data_quota` (429), `plugin_data_not_found` (404), `forbidden_scope` (403). `plugin_data_not_found` is new. The `Retry-After` header on a 429 is not sent yet: `details.retryAfterSeconds` carries it.
 - **Tokens.** `plugin_data:read`, `plugin_data:write` and `plugin_data:admin` (reserved, no method yet). Narrowing a token to one collection (`plugin_data:read:<plugin>/<collection>`) is open: the dispatcher checks only whole scopes today.
-- **Open (later steps or other subtasks).** `ETag` and `If-Match` (the REST layer reads no header yet: send `version`), `Idempotency-Key` on create and batch, per-collection OpenAPI at `.../plugin-data/openapi.json`, the typed SDK helper `collection<T>()`, the CLI verbs, `plugin_data.subscribe`, vector search, files and reactions.
+- **Version checks and retries.** `version` is the read version in the params; the REST layer reads no `If-Match` header and sends no `ETag` yet (the envelope's `version` is the same number). `Idempotency-Key` is read only where a method has an `idempotency_key` param; create and batch have none yet, so a retry of a create with a fixed `id` answers `version_conflict`.
+- **Runtime OpenAPI.** The generated OpenAPI document lists the nine generic methods. A per-collection document at `.../plugin-data/openapi.json` (the JSON Schema of each opened collection) is not built.
+- **Full trust.** Plugins are not sandboxed, and the API is not a second wall: it serves only what the manifest opened and the user allowed.
+
+### SDK: collection<T>()
+
+`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. `T` types `data`, which keeps its own key spelling.
+
+| Call | Does |
+|---|---|
+| `schema()` | `plugin_data.schema` |
+| `get(id, scope?)` | `plugin_data.get` |
+| `list({ filter, order, limit, after })` | `plugin_data.list` (filter and order sent as JSON text) |
+| `query({ ... })` | `plugin_data.query` (the filter in the body) |
+| `all({ ... })` | an async iterator over every record: it follows `nextCursor` through `query` |
+| `create(data, { id, scopeKind, scopeId, idempotencyKey })` | `plugin_data.create` |
+| `update(id, patch, { version, merge })` | `plugin_data.update` |
+| `delete(id)` | `plugin_data.delete` |
+| `batch(ops)` | `plugin_data.batch` |
+
+### CLI
+
+The group `plugin-data` (`apps/agent-harness-cli/src/commands/PluginData.ts`, docs/CLI.md): `collections [plugin]`, `schema <plugin> <collection>`, `list` (`--filter` and `--order` as JSON, `--limit`, `--after`), `get <plugin> <collection> <id>`, `create` (JSON from `--data` or standard input), `update` (`--version`, `--merge`), `delete` and `batch <plugin> <collection> <file|->`. `--scope-kind` and `--scope-id` pick the scope. `--json` prints the envelope.
+
+### Not built yet
+
+`plugin_data.subscribe` and SSE (step p3c), `plugin_data.vector_search` (p4), files (p5), reactions (p3b), `ETag` and `If-Match`, `Idempotency-Key` on create and batch, and a token narrowed to one collection.
 
 SSE (`plugin_data.subscribe`) and the generic stream adaptor are still proposed.
 

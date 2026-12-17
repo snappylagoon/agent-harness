@@ -41,8 +41,7 @@ import { AttachmentThumbnail, useAttachmentUrls } from "./AttachmentPreview";
 import { PreviewShape, previewEntries } from "./AttachmentPreviewState";
 import { ContextMeter } from "./ContextMeter";
 import { FolderPathNotices } from "./FolderPathNotices";
-import { FoldersChip } from "./FoldersChip";
-import { TaskFolderChip } from "./TaskFolderChip";
+import { ComposerStatusRow } from "./ComposerStatusRow";
 import { useFolderPaths } from "./useFolderPaths";
 import { PermissionSelector } from "./PermissionSelector";
 import { ComposerModal, ComposerModalKind } from "./ComposerModals";
@@ -66,7 +65,7 @@ import { PlusEventType } from "./PlusMenuState";
 import type { PlusEvent } from "./PlusMenuState";
 import { leaseLost } from "./QueueMachines";
 import { QueueMenu } from "./QueueMenu";
-import { SubAgentChip, openSubAgentMenu } from "../subagents";
+import { openSubAgentMenu } from "../subagents";
 import { LineKind, decideLine } from "./RunCommand";
 import type { Started } from "./RunCommand";
 import { ConfirmKind, FeedbackKind, RunEnd, useRunCommand } from "./useRunCommand";
@@ -624,9 +623,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           <div className={FOOTER_START}>
             <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
             <PermissionSelector sessionId={sessionId} />
-            <FoldersChip onOpen={() => openModal(ComposerModalKind.Folders)} />
-            <TaskFolderChip sessionId={sessionId} />
-            {sessionId === null ? null : <SubAgentChip sessionId={sessionId} />}
           </div>
           <div className={FOOTER_END}>
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}
@@ -665,6 +661,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           </div>
         </InputGroupAddon>
       </InputGroup>
+      <ComposerStatusRow sessionId={sessionId} onOpenFolders={() => openModal(ComposerModalKind.Folders)} />
       {runner.feedback.kind === FeedbackKind.Usage ? (
         <p role="status" data-slot="command-usage" className="mt-1.5 px-1 text-xs text-muted-foreground">
           {runner.feedback.text}

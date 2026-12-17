@@ -6,13 +6,11 @@ import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { InputGroupButton } from "@/components/ui/input-group";
 
-import { LABEL_HIDDEN } from "./ComposerCompact";
 import {
   INITIAL_TASK_FOLDER_PICK,
   PROJECT_ROOT_LABEL,
   TASK_FOLDER_CHIP_SIZE,
   TASK_FOLDER_LABEL_CLASS,
-  TASK_FOLDER_LABEL_TIER,
   TaskFolderChipAction,
   TaskFolderPickEventKind,
   reduceTaskFolderPick,
@@ -88,8 +86,7 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
   const content = (
     <>
       <GitBranchIcon aria-hidden="true" className={taskFolderIconTone(view.kind)} />
-      {/* geometry (icon only under the container threshold) is proven in a real browser (wt6e); the DOM test checks the class only */}
-      <span className={`${TASK_FOLDER_LABEL_CLASS} ${LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]}`}>{view.label}</span>
+      <span className={TASK_FOLDER_LABEL_CLASS}>{view.label}</span>
     </>
   );
   const props = { type: "button", size: "xs", className: TASK_FOLDER_CHIP_SIZE, "aria-label": view.ariaLabel, "data-slot": "task-folder-chip", "data-state": view.kind } as const;

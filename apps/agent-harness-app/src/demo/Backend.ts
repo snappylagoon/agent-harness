@@ -29,6 +29,7 @@ import { createModelCatalogue } from "./ModelCatalogue";
 import { createTokens } from "./Tokens";
 import { createOperations } from "./Operations";
 import { createIssues } from "./Issues";
+import type { DemoIssues } from "./Issues";
 import { createSpeech } from "./Speech";
 import { createTerminals } from "./Terminals";
 import { createWebhooks } from "./Webhooks";
@@ -80,6 +81,8 @@ export type DemoBackend = FakeLocal & {
   readonly bus: DemoBus["bus"];
   /** Fault injection on delivery (drop, delay, duplicate, reorder), dropped connections and a failing `turns.follow`. The log stays true. */
   readonly faults: DemoBus["faults"];
+  /** Record a link on an issue (origin, worker or reviewer), for tests: the host does it when a turn creates or delegates one. */
+  readonly linkIssue: DemoIssues["link"];
   /** The demo inbox: a test plays another client with `publish`. */
   readonly notifications: Pick<DemoNotifications, "publish" | "raise">;
 };
@@ -882,6 +885,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const catalogue = createAgents(versions);
   const sessionAgents = createSessionAgents(context, catalogue);
   const projects = createProjects(context);
+  const issuesDemo = createIssues(context, projects);
   const projectOrchestrators = new Map<string, string>();
   const terminals = createTerminals(context);
   const speech = createSpeech(context);
@@ -942,7 +946,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       projectOrchestrators.set(projectId, made.session.id);
       return { session: made.session, created: true };
     },
-    ...createIssues(context, projects),
+    ...issuesDemo.script,
     ...(options.terminals === false ? {} : terminals.script),
     ...speech.script,
     ...createWebhooks(context),
@@ -1311,5 +1315,5 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const fake = createFakeLocal(script, streams, { validate: options.validate === true });
   const ai = createDemoAi([...MODELS.map((model) => ({ id: model.address, name: model.name, outputModalities: ["text"] })), { id: "demo:embed", name: "Demo Embed", outputModalities: ["embeddings"] }]);
-  return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, notifications: { publish: notifications.publish, raise: notifications.raise } });
+  return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, linkIssue: issuesDemo.link, notifications: { publish: notifications.publish, raise: notifications.raise } });
 }

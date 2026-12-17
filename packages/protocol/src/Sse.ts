@@ -8,6 +8,8 @@ import type { MethodDef } from "./Method";
 export const SSE_PING_SECONDS = 15;
 /** The `retry:` field of the first frame: how long a browser waits before it reconnects. */
 export const SSE_RETRY_MS = 3000;
+/** The comment written right after `retry:`: it flushes the headers and the first bytes, so a browser `EventSource` fires `open` at once. */
+export const SSE_OPEN_COMMENT = ": open\n\n";
 /** How long a stream ticket lives. A ticket is used once. */
 export const STREAM_TICKET_TTL_SECONDS = 60;
 

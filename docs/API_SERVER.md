@@ -141,12 +141,13 @@ A subscription (`turns.follow`, the `*.watch` methods, `host.events`) is answere
 Every stream method of the catalogue is served as SSE by ONE adaptor: `apps/agent-harness-api/src/SseStream.ts` (the stream) and `StreamTickets.ts` (the tickets). The adaptor calls `dispatch.subscribe` like the WebSocket does, so the scope check, the params check, replay and the per-subscriber view check are the same. The routes come from `sseRoutes()` (docs/PROTOCOL.md, "Server-Sent Events"). The frames carry the same JSON as the WebSocket notifications.
 
 - **Auth.** Either a bearer header, or a **stream ticket**. A browser `EventSource` cannot send headers. `POST <route>/ticket` (bearer, the params of the stream in the body or the query) answers `{ ok: true, data: { ticket, expires_at } }`. `GET <route>?ticket=<t>` opens the stream with no `Authorization` header. A ticket is single use, lives 60 seconds, and is bound to the method, the params and the scopes of its token. A second use or an expired ticket is 401 `unauthenticated`. The token is never in a URL: an `access_token` query param is not supported.
-- **Heartbeat.** The first frame is `retry: 3000`. The server sends `: ping` after 15 seconds of silence.
+- **Heartbeat.** The first frames are `retry: 3000` and the comment `: open` (`SSE_OPEN_COMMENT`), written at once so the headers are flushed and a browser `EventSource` fires `open` without waiting for the first event. The server sends `: ping` after 15 seconds of silence.
 - **Backpressure.** Like the WebSocket: a slow client pauses the read; a client that stays behind for `lagSeconds` gets `event: closed` with `reason: lagged` and the cursor to resume from.
 - **Access lost.** The ticket keeps the original token in memory. Every 60 seconds the server checks it again through `authenticate`. A token that is no longer valid gets `event: closed` with `reason: access_lost`.
 - **Resume.** `Last-Event-ID` or `?after=`. A gap is `event: gap`.
 - **Refusals before the first event** (a bad param, a missing scope, a closed collection) are an HTTP error response, not a frame.
-- **Origin and CORS** rules are those of the REST routes.
+- **Origin and CORS** rules are those of the REST routes: the stream route and its ticket route answer the preflight (`OPTIONS`, 204) and carry `Access-Control-Allow-Origin` only for an origin named in `corsOrigins`, never a wildcard.
+- **Event names.** The `event:` of a frame is the `kind` of the event, else its `op` (a `plugin_data.subscribe` change is `create`, `update` or `delete`). A browser `onmessage` only sees frames with no name, so a page must `addEventListener` on each name. `plugin_data.subscribe` defaults to `include: ids` (the event has no record data); pass `include: full` in the ticket body to get the data.
 
 ## The model API (/api/v1/ai)
 

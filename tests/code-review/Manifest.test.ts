@@ -54,7 +54,7 @@ test("the finding field revises is indexed", () => {
 const GATE_FIELDS: [string, string, boolean][] = [
   ["review_id", "text", true], ["head_sha", "text", true], ["state", "text", true], ["reason", "text", false], ["counts", "text", false],
   ["blocking_findings", "text", false], ["status_state", "text", false], ["status_description", "text", false], ["waived_by", "text", false],
-  ["waived_reason", "text", false], ["waived_at", "int", false], ["created_at", "int", false], ["updated_at", "int", false],
+  ["waived_reason", "text", false], ["waived_at", "int", false],
 ];
 
 test.each(GATE_FIELDS)("gates field %s is %s (index %p)", (field, type, index) => {

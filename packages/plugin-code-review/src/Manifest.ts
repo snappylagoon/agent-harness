@@ -121,7 +121,7 @@ export function gatesManifest() {
       required: ["review_id", "head_sha", "state"],
       properties: {
         review_id: str, head_sha: str, state: str, reason: str, counts: str, blocking_findings: str, status_state: str,
-        status_description: str, waived_by: str, waived_reason: str, waived_at: int, created_at: int, updated_at: int,
+        status_description: str, waived_by: str, waived_reason: str, waived_at: int,
       },
     },
     fields: {
@@ -136,8 +136,6 @@ export function gatesManifest() {
       waived_by: { type: "text" },
       waived_reason: { type: "text" },
       waived_at: { type: "int" },
-      created_at: { type: "int" },
-      updated_at: { type: "int" },
     },
     api: "read_write",
   } as const;

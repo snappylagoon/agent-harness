@@ -2,6 +2,7 @@ import { assertNever } from "@agent-harness/client-sdk";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
@@ -216,6 +217,11 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
             <MessageContent>
               <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
               <MessageAttachments attachments={message.attachments} align="end" />
+              {(message.skills ?? []).length === 0 ? null : (
+                <div role="group" aria-label="Skills" className="flex max-w-full flex-wrap justify-end gap-1">
+                  {(message.skills ?? []).map((name, at) => <Badge key={`${name}:${at}`} variant="secondary">${name}</Badge>)}
+                </div>
+              )}
               {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
                 <MessageBubble side={BubbleSide.Right}>
                   <span>{text}</span>

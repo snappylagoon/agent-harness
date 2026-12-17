@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { DelegateState, DelegateStateCause } from "@agent-harness/client-sdk";
-import { TASK_CHARS, rowView, sortAgents, taskLine } from "@agent-harness/app/features/sidebar/Agents";
+import { AttentionState } from "@agent-harness/app/features/attention/Attention";
+import { STRIP_CAP, TASK_CHARS, rowView, sortAgents, stripDot, stripOf, taskLine } from "@agent-harness/app/features/sidebar/Agents";
 import type { DelegateItem } from "@agent-harness/app/features/sidebar/Agents";
 
 // Shared delegate row data: the order and the words of one row.
@@ -45,5 +46,24 @@ describe("sidebar agents", () => {
   test("a chat with no title and an issue number show as such", () => {
     const row = rowView(item({ parentTitle: null, issue: 7 }));
     expect([row.chat, row.issue]).toEqual(["Untitled chat", 7]);
+  });
+
+  test.each([
+    { state: DelegateState.Blocked, dot: AttentionState.NeedsYou },
+    { state: DelegateState.Working, dot: AttentionState.Working },
+    { state: DelegateState.Done, dot: AttentionState.DoneUnseen },
+    { state: DelegateState.Idle, dot: null },
+    { state: DelegateState.Unknown, dot: null },
+  ])("the collapsed strip dot of $state is $dot", ({ state, dot }) => {
+    expect(stripDot({ state, cause: null })).toBe(dot);
+  });
+
+  test.each([
+    { count: 0, shown: 0, more: 0 },
+    { count: STRIP_CAP, shown: STRIP_CAP, more: 0 },
+    { count: STRIP_CAP + 3, shown: STRIP_CAP, more: 3 },
+  ])("the strip of $count agents shows $shown and +$more", ({ count, shown, more }) => {
+    const out = stripOf(Array.from({ length: count }, (_, index) => index));
+    expect([out.shown.length, out.more]).toEqual([shown, more]);
   });
 });

@@ -4,12 +4,14 @@ import { useId, useState } from "react";
 import { DelegateState } from "@agent-harness/client-sdk";
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { StateDot } from "../attention/StateDot";
+import { agentIconOf } from "../layout/TabIcons";
 import { StateBadge } from "../subagents/StateBadge";
-import { countLabel, rollup } from "../subagents/States";
+import { countLabel } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
 import { isArchived } from "../sessions/Edit";
 import { useFlag } from "../settings/Flags";
-import { rowView } from "./Agents";
+import { rowView, stripDot, stripOf } from "./Agents";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
 import { RowKind, rowActions } from "./RowMenu";
@@ -35,25 +37,53 @@ export function NestedChildren({ rootId, currentId, title }: { rootId: string; c
   const open = (childId: string, name: string): void => {
     navigate(pathFor(SESSION_ROUTE, { id: childId }));
   };
-  const state = rollup(children.map((child) => child.view));
+  const strip = stripOf(children);
   return (
     <div className="pb-1">
-      <button
-        type="button"
-        aria-label={`${expanded ? "Collapse" : "Expand"} ${countLabel(children.length)} of ${title}`}
-        aria-expanded={expanded}
-        aria-controls={listId}
-        onClick={(event) => {
-          event.stopPropagation();
-          setExpanded((value) => !value);
-        }}
-        className="ml-2 inline-flex items-center gap-1 rounded-md border border-sidebar-border px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
-      >
-        <GitBranchIcon className="size-3" aria-hidden="true" />
-        <span className="tabular-nums">{children.length}</span>
-        <ChevronDownIcon className={expanded ? "size-3" : "size-3 -rotate-90"} aria-hidden="true" />
-      </button>
-      {!expanded && state !== null ? <span className="ml-2"><StateBadge view={state} /></span> : null}
+      <div data-slot="sub-agent-strip" data-expanded={expanded} className={expanded ? "ml-2 inline-flex" : "ml-2 flex h-(--chrome-control-height) max-w-[calc(100%-1rem)] items-center gap-0.5 overflow-hidden rounded-md border border-sidebar-border px-1"}>
+        {expanded ? null : (
+          <ul aria-label="Sub-agent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+            {strip.shown.map((child) => {
+              const Icon = agentIconOf(child.name);
+              const dot = stripDot(child.view);
+              const label = `${child.name}: ${child.label}`;
+              return (
+                <li key={child.id} className="flex shrink-0">
+                  <button
+                    type="button"
+                    data-slot="strip-agent"
+                    data-session={child.id}
+                    data-state={child.view.state}
+                    aria-label={label}
+                    title={label}
+                    aria-current={child.id === currentId ? "page" : undefined}
+                    onClick={(event) => { event.stopPropagation(); open(child.id, child.name); }}
+                    className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
+                  >
+                    <Icon className="size-3.5" aria-hidden="true" />
+                    {dot === null ? null : <StateDot state={dot} className="absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2" />}
+                  </button>
+                </li>
+              );
+            })}
+            {strip.more > 0 ? <li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums" title={`${strip.more} more sub-agents`}>+{strip.more}</li> : null}
+          </ul>
+        )}
+        <button
+          type="button"
+          aria-label={`${expanded ? "Collapse" : "Expand"} ${countLabel(children.length)} of ${title}`}
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded((value) => !value);
+          }}
+          className={expanded ? "inline-flex items-center gap-1 rounded-md border border-sidebar-border px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50" : "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"}
+        >
+          {expanded ? <><GitBranchIcon className="size-3" aria-hidden="true" /><span className="tabular-nums">{children.length}</span></> : null}
+          <ChevronDownIcon className={expanded ? "size-3" : "size-3.5"} aria-hidden="true" />
+        </button>
+      </div>
       {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null}
       <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-5 flex flex-col pt-1" : "hidden"}>
         {expanded ? children.map((child) => (

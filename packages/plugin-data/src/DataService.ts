@@ -14,10 +14,14 @@ import {
 import type { PluginCollectionManifest, PluginDataLifecycle, PluginDataLifecycleEvent } from "@agent-harness/core";
 import { Service, liveClock } from "@agent-harness/kernel";
 import type { Context, IDataService } from "@agent-harness/kernel";
-import { newPluginCollection, newPluginMigration } from "@agent-harness/sessions";
-import type { PluginCollectionRecord } from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import {
+  newPluginCollection,
+  newPluginMigration,
+  type PluginCollectionRecord,
+  type ISessionUnitOfWork,
+  type IFileStore,
+} from "@agent-harness/sessions";
+import { SessionConflict, type MemoryEmbedding } from "@agent-harness/sessions/services";
 import { storageOf } from "@agent-harness/plugin-storage/Storage";
 
 import { WriteRate, effectiveLimits } from "./Budget";
@@ -27,12 +31,10 @@ import { needsAsk } from "./Consent";
 import type { ConsentAction, ConsentAsk } from "./Consent";
 import { FileRuntime, sweepFiles } from "./PluginFiles";
 import type { PluginFileTarget } from "./PluginFiles";
-import type { IFileStore } from "@agent-harness/sessions/FileStores";
 import { modelEmbedder } from "./ModelEmbedder";
 import { VectorDrain } from "./VectorDrain";
 import { PluginVectorPort } from "./VectorPort";
 import type { TextEmbedder } from "./VectorPort";
-import type { MemoryEmbedding } from "@agent-harness/sessions/MemoryQuery";
 
 /** Plain data only (docs/BUNDLE_CONTRACT.md): the default ceilings of a collection whose manifest sets none. */
 export interface IDataOptions {

@@ -1,8 +1,7 @@
 /** `MikroPluginReactionRepository`: `IPluginReactionRepository` over MikroORM (plain `Unit` calls, so it runs on libSQL, SQLite and PostgreSQL). It never writes `plugin_events`. */
 
 import { PluginReactionDeliveryState } from "@agent-harness/core";
-import type { PluginReactionDeliveryRecord, PluginReactionRecord } from "@agent-harness/sessions";
-import type { IPluginReactionRepository } from "@agent-harness/sessions/repositories/PluginReactions";
+import type { PluginReactionDeliveryRecord, PluginReactionRecord, IPluginReactionRepository } from "@agent-harness/sessions";
 import { PluginReactionDeliveryEntity, PluginReactionEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { without } from "./Support";

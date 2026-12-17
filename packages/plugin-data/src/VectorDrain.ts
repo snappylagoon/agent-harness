@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { AiErrorCode, PluginDataVectorState as S } from "@agent-harness/core";
-import type { PluginRecord } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import type { PluginRecord, ISessionUnitOfWork } from "@agent-harness/sessions";
 
 import { PluginVectorPort, queueModelOf, sourceTextOf } from "./VectorPort";
 import type { TextEmbedder } from "./VectorPort";

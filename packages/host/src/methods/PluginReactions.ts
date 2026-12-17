@@ -7,14 +7,17 @@
  * cannot be edited: a different set is a new binding, answered and approved again. The records go out in the wire's spelling (snake_case).
  */
 
-import { AiErrorCode, PluginReactionActionKind, parseReactionBinding } from "@agent-harness/core";
+import { AiErrorCode, PluginReactionActionKind, newId, parseReactionBinding } from "@agent-harness/core";
 import type { PluginReactionAction, PluginReactionDeliveryState, PluginReactionFilter } from "@agent-harness/core";
 import type { ReactionDispatcher } from "@agent-harness/plugin-data";
 import { SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
-import { newPluginReaction } from "@agent-harness/sessions";
-import type { PluginReactionDeliveryRecord, PluginReactionRecord } from "@agent-harness/sessions";
-import type { IPluginDataRepository } from "@agent-harness/sessions/repositories/PluginData";
-import type { IPluginReactionRepository } from "@agent-harness/sessions/repositories/PluginReactions";
+import {
+  newPluginReaction,
+  type PluginReactionDeliveryRecord,
+  type PluginReactionRecord,
+  type IPluginDataRepository,
+  type IPluginReactionRepository,
+} from "@agent-harness/sessions";
 import { UrlGuardError, assertPublicUrl, generateSecret } from "@agent-harness/webhooks";
 import type { SecretPort, UrlGuardOptions } from "@agent-harness/webhooks";
 import type { OpsHost } from "./Context";
@@ -36,15 +39,20 @@ export type PluginReactionWire = {
   readonly cursor_seq: number;
 };
 
-export type PluginReactionDeliveryWire = {
+/** The retry bookkeeping of a delivery on the wire: the time of the next attempt (ISO) and the last error. */
+export type PluginReactionRetryWire = {
+  readonly next_attempt_at: string | null;
+  readonly last_error: string | null;
+};
+
+export type PluginReactionDeliveryWire = PluginReactionRetryWire & {
   readonly reaction_id: string;
   readonly event_id: string;
   readonly event_seq: number;
   readonly state: PluginReactionDeliveryState;
   readonly attempts: number;
-  readonly next_attempt_at: string | null;
-  readonly last_error: string | null;
   readonly created_at: string | null;
+} & {
   readonly updated_at: string | null;
 };
 
@@ -130,7 +138,7 @@ export async function createPluginReactionOf(deps: PluginReactionMethodsDeps, in
   if ((await deps.data.getCollection(deps.tenant, binding.plugin, binding.collection)) === null) {
     throw invalid(`no collection '${binding.collection}' of plugin '${binding.plugin}'`);
   }
-  const id = `rx_${(deps.newId ?? (() => crypto.randomUUID()))()}`;
+  const id = `rx_${(deps.newId ?? newId)()}`;
   let secret: string | undefined;
   let bound: PluginReactionAction = binding.action;
   if (bound.kind === PluginReactionActionKind.Webhook) {

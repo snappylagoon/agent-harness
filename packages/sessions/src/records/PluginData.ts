@@ -2,7 +2,16 @@ import { type PluginChangeOp, type PluginReactionAction, type PluginReactionFilt
 import type { Init } from "./Init";
 
 /** A plugin collection's ledger row (docs/PLUGIN_DATA.md): its tier, applied schema version and lifecycle state (`PluginDataState`). */
-export type PluginCollectionRecord = {
+/** When a row was created and last changed; the repository stamps them, null before. */
+export type RecordStamps = {
+  createdAt: Date | null;
+  updatedAt: Date | null;
+};
+
+/** The one change stamp of a row that has no creation time of its own. */
+export type UpdatedStamp = { updatedAt: Date | null };
+
+export type PluginCollectionRecord = RecordStamps & {
   tenant: string;
   plugin: string;
   name: string;
@@ -10,8 +19,6 @@ export type PluginCollectionRecord = {
   schemaVersion: number;
   state: string;
   checksum: string;
-  createdAt: Date | null;
-  updatedAt: Date | null;
 };
 
 export function newPluginCollection(init: Init<PluginCollectionRecord, "tenant" | "plugin" | "name">): PluginCollectionRecord {
@@ -80,18 +87,21 @@ export function newPluginVector(
 }
 
 /** The vector lifecycle of one collection (`plugin_vector_states`; `PluginDataVectorState`): which generation serves, which is built, and what they are made with. */
-export type PluginVectorStateRecord = {
+/** The generations of a collection's vectors: the one that serves and the one being built; null while there is none. */
+export type PluginVectorGenerationsRecord = {
+  activeGeneration: number | null;
+  buildingGeneration: number | null;
+};
+
+export type PluginVectorStateRecord = PluginVectorGenerationsRecord & UpdatedStamp & {
   tenant: string;
   plugin: string;
   collection: string;
   state: PluginDataVectorState;
-  activeGeneration: number | null;
-  buildingGeneration: number | null;
   model: string;
   dimension: number;
   metric: PluginDataVectorMetric;
   reason: string | null;
-  updatedAt: Date | null;
 };
 
 export function newPluginVectorState(init: Init<PluginVectorStateRecord, "tenant" | "plugin" | "collection" | "model" | "dimension">): PluginVectorStateRecord {
@@ -181,16 +191,18 @@ export function newPluginReaction(init: Init<PluginReactionRecord, "id" | "tenan
 }
 
 /** One event for one reaction (`plugin_reaction_deliveries`); `(reactionId, eventId)` is the dedupe key `reaction:event`. */
-export type PluginReactionDeliveryRecord = {
+/** The retry bookkeeping of a delivery row: when the next attempt is due and why the last one failed. */
+export type PluginReactionRetryRecord = {
+  nextAttemptAt: Date | null;
+  lastError: string | null;
+};
+
+export type PluginReactionDeliveryRecord = PluginReactionRetryRecord & RecordStamps & {
   reactionId: string;
   eventId: string;
   eventSeq: number;
   state: PluginReactionDeliveryState;
   attempts: number;
-  nextAttemptAt: Date | null;
-  lastError: string | null;
-  createdAt: Date | null;
-  updatedAt: Date | null;
 };
 
 export function newPluginReactionDelivery(init: Init<PluginReactionDeliveryRecord, "reactionId" | "eventId" | "eventSeq">): PluginReactionDeliveryRecord {

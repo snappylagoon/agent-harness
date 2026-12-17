@@ -2,14 +2,19 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { PluginCollectionManifest } from "@agent-harness/core";
-import { newPluginFile } from "@agent-harness/sessions";
-import type { PluginFileRecord } from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import { DEFAULT_FILE_MAX_BYTES, FileStoreError } from "@agent-harness/sessions/files/FileStore";
-import { blobKey } from "@agent-harness/sessions/files/Layout";
-import type { IFileStore } from "@agent-harness/sessions/FileStores";
-import type { IPluginDataRepository, PluginDataCollectionKey, PluginDataKey } from "@agent-harness/sessions/repositories/PluginData";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import {
+  newPluginFile,
+  type PluginFileRecord,
+  type IPluginDataRepository,
+  type PluginDataKey,
+  type ISessionUnitOfWork,
+  type PluginDataCollectionKey,
+  DEFAULT_FILE_MAX_BYTES,
+  FileStoreError,
+  blobKey,
+  type IFileStore,
+} from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/services";
 
 import { quotaError } from "./Budget";
 

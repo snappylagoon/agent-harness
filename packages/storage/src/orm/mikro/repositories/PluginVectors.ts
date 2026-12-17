@@ -7,18 +7,21 @@
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { PluginDataVectorMetric } from "@agent-harness/core";
-import type { PluginRecord, PluginVectorRecord, PluginVectorStateRecord } from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginDataCollectionKey, PluginDataKey } from "@agent-harness/sessions/repositories/PluginData";
-import type {
-  IPluginVectorRepository,
-  PluginUnembedded,
-  PluginVectorCapabilities,
-  PluginVectorHit,
-  PluginVectorNearest,
-  PluginVectorQuery,
-} from "@agent-harness/sessions/repositories/PluginVectors";
-import { cosine } from "@agent-harness/sessions/search/Rank";
+import {
+  type PluginRecord,
+  type PluginVectorRecord,
+  type PluginVectorStateRecord,
+  type PluginDataKey,
+  type IPluginVectorRepository,
+  type PluginUnembedded,
+  type PluginVectorCapabilities,
+  type PluginVectorHit,
+  type PluginVectorNearest,
+  type PluginVectorQuery,
+  type PluginDataCollectionKey,
+  cosine,
+} from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/services";
 import { PluginRecordEntity, PluginVectorEntity, PluginVectorStateEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { decodeVector, type VectorBytes } from "../VectorCodec";

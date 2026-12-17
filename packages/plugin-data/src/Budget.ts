@@ -1,5 +1,5 @@
 import { AiErrorCode } from "@agent-harness/core";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
+import { SessionConflict } from "@agent-harness/sessions/services";
 
 /** The ceilings of one collection. A missing ceiling is no ceiling. */
 export type BudgetLimits = { readonly maxRows?: number; readonly maxBytes?: number };

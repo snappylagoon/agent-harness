@@ -116,6 +116,8 @@ export interface TrustedDelegateBinding {
   readonly projectId: string;
   readonly workspaceId: string;
   readonly issueId: string;
+  /** The job this child runs for: the `worker` link of its issue names it. */
+  readonly jobId?: string | null;
   readonly runtime: IAiToolRuntime;
   readonly permissions: AiPermissionSettings;
   readonly autoApprove?: AiToolAccess | null;
@@ -248,13 +250,6 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
           createdBy: caller.id,
         }),
       );
-      if (issues !== null && issue !== null) {
-        try {
-          await startIssueFor(issues, caller, { issue, delegate: input.delegate.name, childSessionId: child.id });
-        } catch (error) {
-          console.warn(`issue #${issue.number} could not be started for ${input.delegate.name}: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
       // the model: the one the lead named for this delegate, else the one its own turn runs on
       const leadModel = input.model ?? (await unit.turns.get(this.parentTurnId))?.model ?? null;
       const started = await this.turns.startTurn(childEnv, {
@@ -270,6 +265,21 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         instructions: input.instructions ?? null,
         metadata: { delegate: input.delegate.name, delegated_by_call: input.callId, origin_session_id: this.parentSessionId },
       });
+      // the worker link needs the child turn, so the issue starts after `startTurn`; still in the unit, before the commit
+      if (issues !== null && issue !== null) {
+        try {
+          await startIssueFor(issues, caller, {
+            issue,
+            delegate: input.delegate.name,
+            childSessionId: child.id,
+            childTurnId: started.turn.id,
+            jobId: this.binding?.jobId ?? null,
+            agentRef: catalogId ?? input.delegate.name,
+          });
+        } catch (error) {
+          console.warn(`issue #${issue.number} could not be started for ${input.delegate.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
       if (escalating !== null) {
         // its asks are raised at the origin of the chain this child hangs from
         escalating.bind({ chain: await chainOf(childEnv, child.id), turnId: started.turn.id });

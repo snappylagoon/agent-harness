@@ -59,8 +59,8 @@ import { commandGate, getSkill, getTool, listCommands, listPlugins, listSkills, 
 import type { SkillDetailed, ToolDetailed } from "./methods/Commands";
 import type { CommandListed, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";
 import { exportSessionOf } from "./methods/Export";
-import { connectMcpServer, disconnectMcpServer, listMcpServers, mcpVersionRegistration, removeMcpServer, setMcpServerLoading } from "./methods/Mcp";
-import type { ConnectMcpInput, McpServerListed } from "./methods/Mcp";
+import { attachSessionMcpServers, connectMcpServer, detachSessionMcpServers, disconnectMcpServer, listMcpServers, mcpVersionRegistration, removeMcpServer, setMcpServerLoading } from "./methods/Mcp";
+import type { ConnectMcpInput, McpServerListed, SessionMcpServerInput } from "./methods/Mcp";
 import { marketplaceAdd, marketplaceInspect, marketplaceList, marketplaceRemove, marketplaceSetEnabled, marketplaceUpdate, marketplaceUpload } from "./methods/Marketplace";
 import type { MarketplaceCall } from "./methods/Marketplace";
 import { listUi, listUiSlots } from "./methods/Ui";
@@ -1289,6 +1289,10 @@ export interface IHost {
   setMcpServerLoading(serverId: string, loading: McpLoading): Promise<McpServerListed>;
   /** Forget a server a person connected; a declared one is refused `mcp_server_refused`. */
   removeMcpServer(serverId: string): Promise<{ readonly version: number | null }>;
+  /** Attach a client's own MCP servers to one session: connected for it only, never kept (docs/MCP.md "Session servers"). A server that does not connect comes back `failed`. */
+  attachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string; readonly servers: readonly SessionMcpServerInput[] }): Promise<{ readonly items: readonly McpServerListed[] }>;
+  /** Disconnect and forget the servers attached to a session (also done when the session is deleted). */
+  detachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<{ readonly removed: readonly string[] }>;
   /** The marketplaces, the plugins they list, what is installed and the skill repositories imported (docs/MARKETPLACE.md). Throws `marketplace_not_configured` when no `marketplace` row is mounted. */
   marketplaceList(): IMarketplaceListed;
   /** What a plugin or a skill repository would bring in, without bringing it in. */
@@ -1956,6 +1960,8 @@ class Host implements IHost {
 
   async deleteSession(input: DeleteSessionInput): Promise<DeleteSessionOutput> {
     await this.closeAgentTerminals(input.sessionId);
+    // the servers a client attached to this session go with it (best effort: a server that will not close must not keep the session)
+    await this.kernel.root.get("mcp")?.detachSession(input.sessionId).catch(() => undefined);
     const output = await this.withEnv((env) => deleteSession(env, input));
     if (this.options.toolOutputDir !== undefined) {
       removeSessionToolOutput(this.options.toolOutputDir, input.sessionId);
@@ -3728,6 +3734,14 @@ class Host implements IHost {
 
   removeMcpServer(serverId: string): Promise<{ readonly version: number | null }> {
     return removeMcpServer(this, serverId);
+  }
+
+  attachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string; readonly servers: readonly SessionMcpServerInput[] }): Promise<{ readonly items: readonly McpServerListed[] }> {
+    return attachSessionMcpServers(this, input);
+  }
+
+  detachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<{ readonly removed: readonly string[] }> {
+    return detachSessionMcpServers(this, input);
   }
 
   marketplaceList(): IMarketplaceListed {

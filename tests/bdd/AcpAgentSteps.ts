@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
 
-import { ACP_PROTOCOL_VERSION, AcpAgentMethod, AcpAgentNotification, AcpClientMethod, AcpClientNotification, AcpConnection, createAcpPipePair } from "@agent-harness/acp";
-import { PROMPT_OPEN_MESSAGE } from "@agent-harness/acp-agent";
+import { ACP_PROTOCOL_VERSION, AcpAgentMethod, AcpAgentNotification, AcpClientMethod, AcpClientNotification, AcpConnection, createAcpPipePair } from "../../packages/acp/src";
+import { PROMPT_OPEN_MESSAGE } from "../../packages/acp-agent/src";
 import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli, feed } from "../cli/Support";
@@ -69,6 +69,27 @@ steps.step("an editor connected to agha acp over a fake server whose turn:", (wo
     "turns.start": { request: {}, turn: { id: "trn_1", state: "pending" }, queued: false, waitingOn: null, created: true },
     "turns.answer": () => (answered.open(), { held: true, requestId: null }),
     "turns.cancel": () => (canceled.open(), {}),
+    "sessions.get": { session: { id: "ses_1" } },
+    "sessions.transcript": {
+      timeline: {},
+      nextCursor: null,
+      items: [
+        {
+          turn: { id: "trn_0" },
+          toolCalls: [],
+          messages: [
+            { sequence: 1, message: { role: "user", content: [{ kind: "text", text: "earlier question" }] } },
+            { sequence: 2, message: { role: "assistant", content: [{ kind: "text", text: "earlier answer" }] } },
+          ],
+        },
+      ],
+    },
+    "sessions.settings.get": { settings: { effective: {} } },
+    "sessions.settings.update": { settings: {}, changed: true },
+    "commands.list": { items: [{ name: "review", description: "Review a change", enabled: true, allowed: true, arguments: [], argumentHint: "<pr>" }], nextCursor: null },
+    "skills.list": { items: [], nextCursor: null },
+    "mcp.session_servers.attach": { items: [], nextCursor: null },
+    "mcp.session_servers.detach": { removed: [] },
   };
   const follow: NonNullable<StreamScript["turns.follow"]> = (_params, request) =>
     (async function* () {
@@ -111,6 +132,44 @@ steps.step("the editor starts a session and sends the prompt {string}", async (w
   stage.prompt.catch(() => undefined);
 });
 
+steps.step("the editor opens a session", async (world: World) => {
+  const stage = stageOf(world);
+  await stage.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+  stage.sessionId = ((await stage.editor.request(AcpAgentMethod.SessionNew, { cwd: process.cwd(), mcpServers: [] })) as { sessionId: string }).sessionId;
+});
+
+steps.step("the editor loads a stored session", async (world: World) => {
+  const stage = stageOf(world);
+  await stage.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+  await stage.editor.request(AcpAgentMethod.SessionLoad, { sessionId: "ses_1", cwd: process.cwd(), mcpServers: [] });
+});
+
+steps.step("the editor has seen the stored transcript replayed", (world: World) => {
+  const kinds = stageOf(world).updates.map((u) => (u as { update: { sessionUpdate: string; content?: { text: string } } }).update).filter((u) => u.content !== undefined);
+  expect(kinds.map((u) => [u.sessionUpdate, u.content!.text])).toEqual([
+    ["user_message_chunk", "earlier question"],
+    ["agent_message_chunk", "earlier answer"],
+  ]);
+});
+
+steps.step("the editor sets the mode {string}", async (world: World, modeId: string) => {
+  const stage = stageOf(world);
+  expect(await stage.editor.request(AcpAgentMethod.SessionSetMode, { sessionId: stage.sessionId, modeId })).toEqual({});
+});
+
+steps.step("the server stored the permission mode {string}", async (world: World, modeId: string) => {
+  const stage = stageOf(world);
+  stage.editor.close();
+  const ran = await stage.exit;
+  const write = ran.fake.calls.find((call) => call.method === "sessions.settings.update");
+  expect(write?.params).toMatchObject({ config: { agent: { permissions: { mode: modeId } } } });
+});
+
+steps.step("the editor has seen the commands {string}", async (world: World, name: string) => {
+  const stage = stageOf(world);
+  await until(() => JSON.stringify(stage.updates).includes("available_commands_update") && JSON.stringify(stage.updates).includes(name), `the command ${name}`);
+});
+
 steps.step("the prompt ends with the stop reason {string}", async (world: World, reason: string) => {
   expect((await stageOf(world).prompt)?.stopReason).toBe(reason);
 });
@@ -151,4 +210,40 @@ steps.step("the editor closes standard input", (world: World) => {
 steps.step("the process exits with code {int}", async (world: World, code: number) => {
   const ran = await stageOf(world).exit;
   expect(ran.code).toBe(code);
+});
+
+steps.step("the editor starts a session with the MCP server {string}", async (world: World, name: string) => {
+  const stage = stageOf(world);
+  await stage.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+  const mcpServers = [{ name, command: "mcp-server", args: [], env: [{ name: "TOKEN", value: "secret" }] }];
+  stage.sessionId = ((await stage.editor.request(AcpAgentMethod.SessionNew, { cwd: process.cwd(), mcpServers })) as { sessionId: string }).sessionId;
+});
+
+steps.step("the server was told to attach the MCP server {string}", async (world: World, name: string) => {
+  const stage = stageOf(world);
+  stage.editor.close();
+  const ran = await stage.exit;
+  const attach = ran.fake.calls.filter((call) => call.method === "mcp.session_servers.attach");
+  expect(attach).toHaveLength(1);
+  expect(attach[0]!.params).toMatchObject({ session_id: stage.sessionId, servers: [{ name, command: "mcp-server" }] });
+  expect(ran.err).not.toContain("secret");
+});
+
+steps.step("closing standard input detached the MCP servers of the session", async (world: World) => {
+  const stage = stageOf(world);
+  const ran = await stage.exit;
+  expect(ran.fake.calls.filter((call) => call.method === "mcp.session_servers.detach").map((call) => call.params)).toEqual([{ session_id: stage.sessionId }]);
+});
+
+let refused: Promise<Ran> | undefined;
+steps.step("agha acp is started with {word} set to {int}", (world: World, name: string, depth: number) => {
+  const [editorEnd, programEnd] = createAcpPipePair();
+  world.cleanups.push(() => editorEnd.close());
+  refused = cli(["acp", ...SERVER], { env: { [name]: String(depth) }, ...acpRun(programEnd).options });
+});
+
+steps.step("agha acp exits with code {int} and writes nothing to standard output", async (_world: World, code: number) => {
+  const ran = await refused!;
+  expect(ran.code).toBe(code);
+  expect(ran.out).toBe("");
 });

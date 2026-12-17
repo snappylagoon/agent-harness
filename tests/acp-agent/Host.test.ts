@@ -27,6 +27,14 @@ const SCRIPT: Script = {
   "turns.start": { request: {}, turn: { id: "trn_1", state: "pending" }, queued: false, waitingOn: null, created: true },
   "turns.cancel": {},
   "turns.answer": { held: true, requestId: null },
+  "sessions.get": { session: { id: "ses_1" } },
+  "sessions.transcript": { timeline: {}, items: [], nextCursor: null },
+  "sessions.settings.get": { settings: { effective: {} } },
+  "sessions.settings.update": { settings: {}, changed: true },
+  "mcp.session_servers.attach": { items: [], nextCursor: null },
+  "mcp.session_servers.detach": { removed: [] },
+  "commands.list": { items: [], nextCursor: null },
+  "skills.list": { items: [], nextCursor: null },
 };
 
 type Gate = Promise<unknown>;
@@ -61,6 +69,8 @@ const delta = (text: string) => ({ kind: AiAgentEventKind.ModelDelta, delta: { k
 const ended = (state: string) => ({ kind: AiAgentEventKind.TurnEnded, state });
 const approval = { kind: AiAgentEventKind.ToolApprovalRequested, askId: "approve:tu1", call: { name: "bash", toolUseId: "tu1", input: { command: "ls" } } };
 
+const SETUP_KINDS: ReadonlySet<string> = new Set([AcpSessionUpdateKind.AvailableCommandsUpdate, AcpSessionUpdateKind.CurrentModeUpdate]);
+
 type Boot = {
   readonly script?: Script;
   readonly streams?: StreamScript;
@@ -74,9 +84,14 @@ function boot(options: Boot = {}) {
   const [agentEnd, editorEnd] = createAcpPipePair();
   const editor = new AcpConnection(editorEnd);
   const updates: { sessionId: string; update: { sessionUpdate: string } }[] = [];
+  /** The session setup updates (commands, mode): kept apart so a turn's updates can be counted. */
+  const setup: { sessionId: string; update: Record<string, unknown> & { sessionUpdate: string } }[] = [];
   const asked: unknown[] = [];
   const notes: string[] = [];
-  editor.onNotification(AcpClientNotification.SessionUpdate, (params) => void updates.push(params as (typeof updates)[number]));
+  editor.onNotification(AcpClientNotification.SessionUpdate, (params) => {
+    const item = params as (typeof setup)[number];
+    (SETUP_KINDS.has(item.update.sessionUpdate) ? setup : updates).push(item as never);
+  });
   editor.onRequest(AcpClientMethod.SessionRequestPermission, (params) => {
     asked.push(params);
     return options.permission?.(params);
@@ -96,7 +111,7 @@ function boot(options: Boot = {}) {
   };
   const prompt = (sessionId: string, text = "hi") => editor.request<{ stopReason: string }>(AcpAgentMethod.SessionPrompt, { sessionId, prompt: [{ type: "text", text }] });
   const callsOf = (method: string) => fake.calls.filter((call) => call.method === method);
-  return { fake, editor, updates, asked, notes, exit, session, prompt, callsOf };
+  return { fake, editor, updates, setup, asked, notes, exit, session, prompt, callsOf };
 }
 
 async function until(condition: () => boolean, what: string): Promise<void> {
@@ -116,7 +131,8 @@ describe("runAcpAgent: initialize and authenticate", () => {
     const result = (await h.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION })) as Record<string, any>;
     expect(result.protocolVersion).toBe(ACP_PROTOCOL_VERSION);
     expect(result.agentInfo).toMatchObject({ name: "agha", version: "1.0.0" });
-    expect(result.agentCapabilities.loadSession).toBeUndefined();
+    expect(result.agentCapabilities.loadSession).toBe(true);
+    expect(result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false });
     expect(result.agentCapabilities.promptCapabilities).toEqual({ image: false, audio: false, embeddedContext: false });
     expect(result.authMethods).toMatchObject([{ id: ACP_AUTH_METHOD_ID, type: "agent" }]);
     h.editor.close();
@@ -163,6 +179,218 @@ describe("runAcpAgent: session/new", () => {
   it("a server error is a JSON-RPC error with its message", async () => {
     const h = boot({ script: { "sessions.create": fail("project_not_found", "No such project") } });
     await expect(h.editor.request(AcpAgentMethod.SessionNew, { cwd: "/work/app", mcpServers: [] })).rejects.toThrow("No such project");
+    h.editor.close();
+    await h.exit;
+  });
+});
+
+const mode = (value: string) => ({ settings: { effective: { agent: { permissions: { mode: value } } } } });
+const MODE_IDS = ["manual", "auto", "bypass_permissions", "autonomous"];
+
+describe("runAcpAgent: client MCP servers", () => {
+  const SERVERS = [
+    { name: "fs", command: "srv", args: ["--x"], env: [{ name: "TOKEN", value: "secret-value" }] },
+    { type: "sse", name: "live", url: "https://x.test/sse", headers: [] },
+  ];
+  const open = async (h: ReturnType<typeof boot>, mcpServers: unknown[] = SERVERS) => {
+    await h.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+    return ((await h.editor.request(AcpAgentMethod.SessionNew, { cwd: "/work/app", mcpServers })) as { sessionId: string }).sessionId;
+  };
+
+  it("session/new attaches the supported servers once, and closing standard input detaches them", async () => {
+    const h = boot();
+    const id = await open(h);
+    const attach = h.callsOf("mcp.session_servers.attach");
+    expect(attach).toHaveLength(1);
+    expect(attach[0]!.params).toEqual({ session_id: id, servers: [{ name: "fs", command: "srv", args: ["--x"], env: { TOKEN: "secret-value" } }] });
+    expect(h.notes.some((note) => note.includes("live: sse is not supported"))).toBe(true);
+    expect(h.callsOf("mcp.session_servers.detach")).toEqual([]);
+    h.editor.close();
+    await h.exit;
+    expect(h.callsOf("mcp.session_servers.detach").map((c) => c.params)).toEqual([{ session_id: id }]);
+    expect(h.notes.join("\n")).not.toContain("secret-value");
+  });
+
+  it("no servers: no call at all, at the start or at the end", async () => {
+    const h = boot();
+    await open(h, []);
+    h.editor.close();
+    await h.exit;
+    expect(h.callsOf("mcp.session_servers.attach")).toEqual([]);
+    expect(h.callsOf("mcp.session_servers.detach")).toEqual([]);
+  });
+
+  it("a failed attach is a note and the session is still made", async () => {
+    const h = boot({ script: { "mcp.session_servers.attach": fail("mcp_server_invalid", "bad command") } });
+    expect(await open(h)).toBe("ses_1");
+    expect(h.notes.some((note) => note.includes("attaching the servers") && note.includes("bad command"))).toBe(true);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it("session/load detaches what the session had, then attaches the new list", async () => {
+    const h = boot();
+    const id = await open(h);
+    await h.editor.request(AcpAgentMethod.SessionLoad, { sessionId: id, cwd: "/work/app", mcpServers: [SERVERS[0]] });
+    expect(h.fake.calls.map((c) => c.method).filter((m) => m.startsWith("mcp."))).toEqual(["mcp.session_servers.attach", "mcp.session_servers.detach", "mcp.session_servers.attach"]);
+    h.editor.close();
+    await h.exit;
+    expect(h.callsOf("mcp.session_servers.detach")).toHaveLength(2);
+  });
+});
+
+describe("runAcpAgent: session/load", () => {
+  const load = (h: ReturnType<typeof boot>, sessionId = "ses_1") => h.editor.request<{ modes: { currentModeId: string; availableModes: { id: string }[] } }>(AcpAgentMethod.SessionLoad, { sessionId, cwd: "/work/app", mcpServers: [] });
+  const stored = {
+    turn: { id: "trn_1" },
+    messages: [
+      { sequence: 1, message: { role: "user", content: [{ kind: "text", text: "hi" }] } },
+      { sequence: 2, message: { role: "assistant", content: [{ kind: "text", text: "hello" }] } },
+    ],
+    toolCalls: [],
+  };
+
+  it("replays the whole transcript, then answers the modes, and the session takes a prompt", async () => {
+    const h = boot({ script: { "sessions.transcript": { timeline: {}, items: [stored], nextCursor: null }, "sessions.settings.get": mode("auto") }, streams: { "turns.follow": feedOf([delta("a"), ended("completed")]) } });
+    await h.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+    const seenAtAnswer: number[] = [];
+    const result = await load(h).then((r) => (seenAtAnswer.push(h.updates.length), r));
+    expect(h.updates.map((u) => u.update.sessionUpdate)).toEqual([AcpSessionUpdateKind.UserMessageChunk, AcpSessionUpdateKind.AgentMessageChunk]);
+    expect(seenAtAnswer).toEqual([2]);
+    expect(result.modes).toMatchObject({ currentModeId: "auto" });
+    expect(result.modes.availableModes.map((m) => m.id)).toEqual(MODE_IDS);
+    expect((await h.prompt("ses_1")).stopReason).toBe(AcpStopReason.EndTurn);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it("follows next_cursor until it is null", async () => {
+    const pages = [{ timeline: {}, items: [stored], nextCursor: "1" }, { timeline: {}, items: [stored], nextCursor: null }];
+    const h = boot({ script: { "sessions.transcript": () => pages.shift()! } });
+    await load(h);
+    expect(h.callsOf("sessions.transcript").map((c) => c.params.cursor)).toEqual([undefined, "1"]);
+    expect(h.updates).toHaveLength(4);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it("an unknown session is an invalid params error, with nothing replayed", async () => {
+    const h = boot({ script: { "sessions.get": fail("session_not_found", "No such session") } });
+    await expect(load(h, "ses_x")).rejects.toMatchObject({ code: -32602 });
+    expect(h.callsOf("sessions.transcript")).toEqual([]);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it.each([
+    ["no session id", { cwd: "/work", mcpServers: [] }],
+    ["no cwd", { sessionId: "ses_1", mcpServers: [] }],
+  ])("refuses %s", async (_label, params) => {
+    const h = boot();
+    await expect(h.editor.request(AcpAgentMethod.SessionLoad, params)).rejects.toMatchObject({ code: -32602 });
+    expect(h.callsOf("sessions.get")).toEqual([]);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it("is refused while the session has an open prompt", async () => {
+    const h = boot({ streams: { "turns.follow": feedOf([delta("a")], true) } });
+    const id = await h.session();
+    void h.prompt(id).catch(() => undefined);
+    await until(() => h.updates.length === 1, "the first update");
+    await expect(load(h, id)).rejects.toThrow("prompt open");
+    expect(h.callsOf("sessions.transcript")).toEqual([]);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it("a live idle session is replayed again and kept", async () => {
+    const h = boot({ script: { "sessions.transcript": { timeline: {}, items: [stored], nextCursor: null } }, streams: { "turns.follow": feedOf([ended("completed")]) } });
+    const id = await h.session();
+    await load(h, id);
+    expect(h.updates).toHaveLength(2);
+    expect((await h.prompt(id)).stopReason).toBe(AcpStopReason.EndTurn);
+    h.editor.close();
+    await h.exit;
+  });
+});
+
+describe("runAcpAgent: modes", () => {
+  it.each([
+    ["no mode set", { settings: { effective: {} } }, "manual"],
+    ["a mode set", mode("bypass_permissions"), "bypass_permissions"],
+    ["the older autonomous flag", { settings: { effective: { agent: { permissions: { autonomous: true } } } } }, "autonomous"],
+    ["a failed read", fail("internal", "down"), "manual"],
+  ] as const)("session/new reports the current mode: %s", async (_label, settings, expected) => {
+    const h = boot({ script: { "sessions.settings.get": settings } });
+    await h.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+    const result = (await h.editor.request(AcpAgentMethod.SessionNew, { cwd: "/work/app", mcpServers: [] })) as { modes: { currentModeId: string; availableModes: unknown[] } };
+    expect(result.modes.currentModeId).toBe(expected);
+    expect(result.modes.availableModes).toHaveLength(4);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it.each(MODE_IDS)("set_mode %s writes the session's permission mode and sends current_mode_update", async (modeId) => {
+    const h = boot();
+    const id = await h.session();
+    expect(await h.editor.request(AcpAgentMethod.SessionSetMode, { sessionId: id, modeId })).toEqual({});
+    expect(h.callsOf("sessions.settings.update")[0]!.params).toMatchObject({ session_id: id, config: { agent: { permissions: { mode: modeId } } } });
+    await until(() => h.setup.some((u) => u.update.sessionUpdate === AcpSessionUpdateKind.CurrentModeUpdate), "current_mode_update");
+    expect(h.setup.find((u) => u.update.sessionUpdate === AcpSessionUpdateKind.CurrentModeUpdate)!.update.currentModeId).toBe(modeId);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it.each([
+    ["an unknown mode", { modeId: "yolo" }],
+    ["no mode", {}],
+  ])("set_mode with %s is invalid params and writes nothing", async (_label, extra) => {
+    const h = boot();
+    const id = await h.session();
+    await expect(h.editor.request(AcpAgentMethod.SessionSetMode, { sessionId: id, ...extra })).rejects.toMatchObject({ code: -32602 });
+    expect(h.callsOf("sessions.settings.update")).toEqual([]);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it("a refused write (a widening) is an error and no mode update is sent", async () => {
+    const h = boot({ script: { "sessions.settings.update": fail("session_settings_forbidden", "Not allowed") } });
+    const id = await h.session();
+    await expect(h.editor.request(AcpAgentMethod.SessionSetMode, { sessionId: id, modeId: "bypass_permissions" })).rejects.toThrow("Not allowed");
+    h.editor.close();
+    await h.exit;
+    expect(h.setup.filter((u) => u.update.sessionUpdate === AcpSessionUpdateKind.CurrentModeUpdate)).toEqual([]);
+  });
+});
+
+describe("runAcpAgent: available commands", () => {
+  const command = { name: "review", description: "Review", enabled: true, allowed: true, arguments: [], argumentHint: "<pr>" };
+  const skill = { name: "plan", description: "Plan", inputs: [] };
+  const commandsOf = (h: ReturnType<typeof boot>) => h.setup.filter((u) => u.update.sessionUpdate === AcpSessionUpdateKind.AvailableCommandsUpdate).map((u) => u.update.availableCommands);
+
+  it.each([
+    ["both lists", {}, [{ name: "cmd:review", description: "Review", input: { hint: "<pr>" } }, { name: "skill:plan", description: "Plan" }]],
+    ["commands.list fails", { "commands.list": fail("internal", "down") }, [{ name: "skill:plan", description: "Plan" }]],
+    ["both fail", { "commands.list": fail("internal", "down"), "skills.list": fail("internal", "down") }, []],
+  ] as const)("session/new sends one update after the response: %s", async (_label, failing, expected) => {
+    const h = boot({ script: { "commands.list": { items: [command], nextCursor: null }, "skills.list": { items: [skill], nextCursor: null }, ...failing } });
+    const id = await h.session();
+    expect(id).toBe("ses_1");
+    await until(() => commandsOf(h).length === 1, "the commands update");
+    expect(commandsOf(h)[0]).toEqual(expected as never);
+    expect(h.callsOf("commands.list")[0]!.params).toMatchObject({ session_id: "ses_1" });
+    h.editor.close();
+    await h.exit;
+    if (Object.keys(failing).length > 0) {
+      expect(h.notes.some((n) => n.includes("failed"))).toBe(true);
+    }
+  });
+
+  it("session/load sends them too", async () => {
+    const h = boot({ script: { "skills.list": { items: [skill], nextCursor: null } } });
+    await h.editor.request(AcpAgentMethod.SessionLoad, { sessionId: "ses_1", cwd: "/work", mcpServers: [] });
+    await until(() => commandsOf(h).length === 1, "the commands update");
     h.editor.close();
     await h.exit;
   });

@@ -49,3 +49,33 @@ Feature: agha acp, an editor drives agha over standard input and output
     When the editor starts a session and sends the prompt "first"
     And the editor closes standard input
     Then the process exits with code 0
+
+  Scenario: a stored session is loaded and its transcript replayed
+    Given an editor connected to agha acp over a fake server whose turn:
+      | ended | completed |
+    When the editor loads a stored session
+    Then the editor has seen the stored transcript replayed
+
+  Scenario: the editor sets the permission mode
+    Given an editor connected to agha acp over a fake server whose turn:
+      | ended | completed |
+    When the editor opens a session
+    And the editor sets the mode "bypass_permissions"
+    Then the server stored the permission mode "bypass_permissions"
+
+  Scenario: a new session lists the agha commands to the editor
+    Given an editor connected to agha acp over a fake server whose turn:
+      | ended | completed |
+    When the editor opens a session
+    Then the editor has seen the commands "cmd:review"
+
+  Scenario: the editor's MCP server is attached to the session and detached when standard input closes
+    Given an editor connected to agha acp over a fake server whose turn:
+      | ended | completed |
+    When the editor starts a session with the MCP server "files"
+    Then the server was told to attach the MCP server "files"
+    And closing standard input detached the MCP servers of the session
+
+  Scenario: agha acp refuses to start above depth 2
+    When agha acp is started with AGENT_HARNESS_ACP_DEPTH set to 3
+    Then agha acp exits with code 1 and writes nothing to standard output

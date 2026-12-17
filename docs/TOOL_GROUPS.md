@@ -15,7 +15,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 
 | Group (`topic:<id>`) | Tools |
 |---|---|
-| Files (`files`) | `list_files`, `read_file`, `view_image`, `write_file`, `edit_file`, `move_file`, `grep`, `glob`, `file_list`, `file_read` |
+| Files (`files`) | `file_read`, `file_write`, `move_file`, `grep`, `glob`, `file_list` |
 | Shell (`shell`) | `bash`, `log_read`, `process_start`, `process_stop`, `process_list`, `process_status`, `terminal_open`, `terminal_list`, `terminal_read`, `terminal_send`, `terminal_wait`, `terminal_run` |
 | Candidates (`candidates`) | `candidate_start`, `candidate_stop`, `candidate_status`, `candidate_logs`, `candidate_call`, `candidate_view` |
 | Browser (`browser`) | `browser_*` (open, navigate, snapshot, click, type, screenshot, capture_get, close), `http_get` |

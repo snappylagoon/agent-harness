@@ -18,6 +18,9 @@ export interface IGitAsyncOptions extends IGitOptions {
   readonly signal?: AbortSignal;
 }
 
+/** A runner that may answer at once or later: a sync `GitRunner` (tests, boot) or `runGitAsync`. Callers `await` it. */
+export type GitRunnerLike = (args: readonly string[], cwd?: string, options?: IGitAsyncOptions) => string | Promise<string>;
+
 /** Like `GitRunner`, but it returns a promise. */
 export type AsyncGitRunner = (args: readonly string[], cwd?: string, options?: IGitAsyncOptions) => Promise<string>;
 

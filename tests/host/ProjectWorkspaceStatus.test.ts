@@ -47,7 +47,9 @@ class FakeBus {
 function setup(sessions: readonly string[] = ["ses_1"]) {
   const bus = new FakeBus();
   let dirty = "";
+  const calls: string[] = [];
   const git: GitRunner = (args) => {
+    calls.push(args[0] === "rev-parse" && args.includes("--absolute-git-dir") ? "git_dir" : args.includes("status") ? "status" : "other");
     if (args[0] === "rev-parse") return "h1";
     if (args[0] === "symbolic-ref") return "task/x";
     if (args.includes("status")) return dirty;
@@ -64,10 +66,18 @@ function setup(sessions: readonly string[] = ["ses_1"]) {
   };
   const watcher = new TaskFolderStatusWatcher({ git, watch: () => () => undefined });
   const service = new TaskFolderStatusService({ tenant: "t", bus: async () => bus.asBus(), listWorkspaces: async () => [state] }, { watcher, git });
-  return { bus, service, setDirty: (value: string) => void (dirty = value) };
+  return { bus, service, calls, setDirty: (value: string) => void (dirty = value) };
 }
 
 describe("TaskFolderStatusService", () => {
+  test("two status calls at once share one git read, and the git dirs are asked once", async () => {
+    const t = setup();
+    await Promise.all([t.service.status({ caller, projectId: "p" }), t.service.status({ caller, projectId: "p" })]);
+    expect(t.calls.filter((call) => call === "git_dir")).toHaveLength(1);
+    expect(t.calls.filter((call) => call === "status")).toHaveLength(1);
+    t.service.dispose();
+  });
+
   test("the first status reads git and announces nothing", async () => {
     const t = setup();
     const [folder] = await t.service.status({ caller, projectId: "p" });

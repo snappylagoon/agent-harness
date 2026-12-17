@@ -17,6 +17,9 @@
   ],
   "tags": [
     {
+      "name": "client"
+    },
+    {
       "name": "browser"
     },
     {
@@ -147,6 +150,171 @@
     }
   ],
   "paths": {
+    "/api/v1/harness/client-log": {
+      "post": {
+        "operationId": "client_log",
+        "summary": "The app reports slow and failed things it saw (long tasks, errors, slow or failed calls) to the host log; a batch of at most 20 events, never content",
+        "tags": [
+          "client"
+        ],
+        "x-method": "client.log",
+        "x-transport": "rest+ws",
+        "x-scope": "notifications:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "events": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "longtask",
+                            "error",
+                            "unhandled_rejection",
+                            "slow_fetch",
+                            "failed_fetch"
+                          ]
+                        },
+                        "name": {
+                          "description": "A fetch route (method and path) or an error name",
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "message": {
+                          "description": "A short error message, never content",
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "ms": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 3600000
+                        },
+                        "status": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 999
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "events"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "logged": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "logged"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/browser/grants": {
       "get": {
         "operationId": "browser_grants_list",

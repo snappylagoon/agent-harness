@@ -66,6 +66,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.ApprovalSettled]: [keys.approvals.all, keys.sessions.all],
   [EventType.MemoryChanged]: [keys.memory.all],
   [EventType.ToolGroupsChanged]: [keys.commands.toolsAll, keys.commands.toolGroups],
+  [EventType.ScriptToolsChanged]: [keys.commands.toolsAll, keys.commands.toolGroups, keys.commands.skills],
   [EventType.BrowserProfilesChanged]: [keys.commands.browserProfiles],
 };
 

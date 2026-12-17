@@ -2,7 +2,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
 import { SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
-import type { IScriptToolsService, ISkillWriterService, ScriptToolTrust } from "@agent-harness/agent";
+import type { IScriptToolsService, ISkillWriterService, ScriptToolListing, ScriptToolTrust } from "@agent-harness/agent";
 import { definePlugin } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 
@@ -72,6 +72,7 @@ class ScriptToolsService extends Service implements IScriptToolsService {
       turnTools(sessionId: string): ReturnType<IScriptToolsService["turnTools"]>;
       trustOf(name: string, projectRoot: string | null): ScriptToolTrust;
       rootOf(conversationId: string | null): string | null;
+      list: NonNullable<IScriptToolsService["list"]>;
       createTools: NonNullable<IScriptToolsService["createTools"]>;
       deleteTools: NonNullable<IScriptToolsService["deleteTools"]>;
       unlinkSkill: NonNullable<IScriptToolsService["unlinkSkill"]>;
@@ -87,6 +88,9 @@ class ScriptToolsService extends Service implements IScriptToolsService {
   }
   projectRootOf(sessionId: string): string | null {
     return this.impl.rootOf(sessionId.replaceAll("-", ""));
+  }
+  list(projectRoot: string | null): ReturnType<NonNullable<IScriptToolsService["list"]>> {
+    return this.impl.list(projectRoot);
   }
   createTools(...args: Parameters<NonNullable<IScriptToolsService["createTools"]>>): Promise<string[]> {
     return this.impl.createTools(...args);
@@ -436,6 +440,12 @@ export default definePlugin<IScriptToolsOptions>({
     };
 
     const service = new ScriptToolsService(ctx, {
+      list: async (projectRoot) =>
+        listTools({ userDir, projectRoot }).tools.flatMap((entry): ScriptToolListing[] =>
+          entry.tool === null
+            ? []
+            : [{ name: entry.name, description: entry.tool.manifest.description, access: entry.tool.manifest.permissions.access, scope: entry.scope, skill: entry.tool.manifest.skill ?? null, state: lifecycleOf(entry).kind }],
+        ),
       createTools: async (scopeName, projectRoot, tools, author, skill) => {
         const scope = scopeOf({ scope: scopeName });
         const roots: IToolRoots = { userDir, projectRoot };

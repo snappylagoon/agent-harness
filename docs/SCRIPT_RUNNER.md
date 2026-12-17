@@ -1,6 +1,6 @@
 # Script runner
 
-`@agent-harness/script-runner` (`packages/script-runner`) runs one script (TypeScript, bash or Python) with a JSON input, under limits, and returns one result. It is the shared engine of the script tools ([plan](specs/2026-12-17-script-tools-plan.md)). Status: the package exists and is tested. No caller uses it yet: the automation executor is not switched over.
+`@agent-harness/script-runner` (`packages/script-runner`) runs one script (TypeScript, bash or Python) with a JSON input, under limits, and returns one result. It is the shared engine of the script tools ([plan](specs/2026-12-17-script-tools-plan.md)). Status: the package exists and is tested. The automation executor has an adapter to it (see [AUTOMATION.md](AUTOMATION.md), "Shared script runner"), but execution stays refused until the isolation acceptance passes.
 
 ## The entry
 

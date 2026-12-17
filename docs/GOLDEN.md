@@ -142,7 +142,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G50 | Sidecar binary smoke | The compiled sidecar starts clean and answers its health check. |
 | G51 | Desktop clean start | The desktop app starts and its sidecar logs no errors. |
 | G60a | Projects session on two repos | A session in a two-repo project reads both repos and is told them once. |
-| G60b | Workspace work | Work lands in the task worktree on its branch; unsafe removal is refused. |
+| G60b | Task folder work | Work lands in the task worktree on its branch; unsafe removal is refused. |
 | G60c | Projects through the sidecar | CLI and REST make the same project; scope and roles are enforced. |
 | G61 | Environment and git notes | The model names the branch and the shell from the turn notes alone. |
 | G62 | Orchestrator issue flow | The orchestrator files an issue, delegates, the chat goes on, the result arrives. |

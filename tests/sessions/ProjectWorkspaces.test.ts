@@ -208,6 +208,14 @@ describe("listExternal", () => {
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toStartWith("repo a: ");
   });
+
+  test("a repo whose git call fails does not fail list: the task folder is listed, with no worktrees", async () => {
+    const { service, project, onGitFail } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t1" });
+    onGitFail.on = true;
+    const [state] = await service.list(ann, project.id);
+    expect(state).toMatchObject({ name: "t1", repos: [{ name: "a", present: true, branch: "t1", worktrees: {} }] });
+  });
 });
 
 describe("create", () => {

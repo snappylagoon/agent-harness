@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { AgentError } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { createWorkspaceNavigation } from "@agent-harness/app/features/navigation/Controller";
+import { createWorkspaceNavigation, refreshTiming } from "@agent-harness/app/features/navigation/Controller";
 import { CHATS_PATH, GLOBAL_WORKSPACE, panePath, parseWorkspaceRoute, sessionPath, sessionsGridPath, workspacePath } from "@agent-harness/app/features/navigation/Routes";
 import { NavigationEventKind, NavigationPhase, navigationTransition } from "@agent-harness/app/features/navigation/State";
 import type { NavigationState } from "@agent-harness/app/features/navigation/State";
@@ -17,7 +17,9 @@ import { keys } from "@agent-harness/app/client/Query";
 import { resetPluginState, setDurableStore, writePluginState } from "@agent-harness/app/lib/PluginState";
 
 const stops: (() => void)[] = [];
-afterEach(() => { stops.splice(0).forEach((stop) => stop()); resetLayouts(); setDurableStore(null); resetPluginState(); });
+const timing = { ...refreshTiming, retryMs: [...refreshTiming.retryMs] };
+beforeEach(() => Object.assign(refreshTiming, { debounceMs: 20, retryMs: [10, 10] }));
+afterEach(() => { Object.assign(refreshTiming, timing); stops.splice(0).forEach((stop) => stop()); resetLayouts(); setDurableStore(null); resetPluginState(); });
 const projectScope = (id: string) => ({ kind: LayoutScopeKind.Project, id });
 function owner(client: AgentClient) {
   const history: { path: string; replace: boolean }[] = [];
@@ -138,6 +140,60 @@ describe("navigation lifecycle", () => {
   const initial: NavigationState = { phase: NavigationPhase.Resolving, requestId: 2, target: "/chats", previous: null };
   test.each([NavigationEventKind.Missing, NavigationEventKind.Failed] as const)("old %s is ignored", (kind) => {
     expect(navigationTransition(initial, kind === NavigationEventKind.Missing ? { kind, requestId: 1 } : { kind, requestId: 1, error: "late" })).toBe(initial);
+  });
+  const ready = { phase: NavigationPhase.Ready, requestId: 1, target: "/chats", route: parseWorkspaceRoute("/chats"), rootId: null } as const;
+  const refreshing: NavigationState = { phase: NavigationPhase.Resolving, requestId: 2, target: "/chats", previous: ready };
+  test.each([
+    ["refreshing", refreshing, { kind: NavigationEventKind.Stale, requestId: 2 }, { ...ready, stale: true }],
+    ["refreshing", refreshing, { kind: NavigationEventKind.Stale, requestId: 1 }, refreshing],
+    ["first load", initial, { kind: NavigationEventKind.Stale, requestId: 2 }, initial],
+    ["first load", initial, { kind: NavigationEventKind.Failed, requestId: 2, error: "x" }, { phase: NavigationPhase.Failed, requestId: 2, target: "/chats", error: "x" }],
+    ["stale ready", { ...ready, stale: true }, { kind: NavigationEventKind.Requested, requestId: 3, target: "/chats" }, { phase: NavigationPhase.Resolving, requestId: 3, target: "/chats", previous: { ...ready, stale: true } }],
+    ["refreshing", refreshing, { kind: NavigationEventKind.Resolved, requestId: 2, target: "/chats", route: ready.route, rootId: null }, { ...ready, requestId: 2 }],
+  ] as const)("transition table: %s + %j", (_name, from, event, to) => {
+    expect(navigationTransition(from as NavigationState, event)).toEqual(to);
+  });
+  test("a failing background refresh keeps the ready view, retries twice and logs the error", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const a = (await demo.client.sessions.create({ title: "Keep" })).session;
+    let fail = false;
+    let calls = 0;
+    const client = { ...demo.client, sessions: { ...demo.client.sessions, get: (input: { sessionId: string }) => { if (!fail) return demo.client.sessions.get(input); calls += 1; throw new AgentError({ code: "network_error", message: "down" }); } } } as AgentClient;
+    const { nav } = owner(client);
+    await nav.request(sessionPath(GLOBAL_WORKSPACE, a.id));
+    const target = nav.snapshot().target;
+    const phases: string[] = [];
+    nav.subscribe(() => phases.push(nav.snapshot().phase));
+    const logged = console.error;
+    const lines: string[] = [];
+    console.error = (line: string) => { lines.push(line); };
+    try {
+      fail = true;
+      await nav.request(target, "replace", true);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    } finally { console.error = logged; }
+    expect(calls).toBe(3);
+    expect(phases).not.toContain(NavigationPhase.Failed);
+    expect(nav.snapshot()).toMatchObject({ phase: "ready", target, stale: true });
+    expect(lines[0]).toContain("down");
+    fail = false;
+    await nav.request(target, "replace", true);
+    expect(nav.snapshot()).toMatchObject({ phase: "ready", target });
+    expect((nav.snapshot() as { stale?: true }).stale).toBeUndefined();
+  });
+  test("an invalidation of an unrelated session does not refresh the route", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const a = (await demo.client.sessions.create({ title: "A" })).session;
+    const b = (await demo.client.sessions.create({ title: "B" })).session;
+    let gets = 0;
+    const client = { ...demo.client, sessions: { ...demo.client.sessions, get: (input: { sessionId: string }) => { gets += 1; return demo.client.sessions.get(input); } } } as AgentClient;
+    const { nav, queries } = owner(client);
+    await nav.request(sessionPath(GLOBAL_WORKSPACE, a.id));
+    await queries.fetchQuery({ queryKey: keys.sessions.get(b.id), queryFn: () => demo.client.sessions.get({ sessionId: b.id }) });
+    const before = gets;
+    await queries.invalidateQueries({ queryKey: keys.sessions.get(b.id) });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(gets).toBe(before);
   });
   test("teardown is terminal", () => {
     const stopped = navigationTransition(initial, { kind: NavigationEventKind.Stopped });

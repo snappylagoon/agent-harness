@@ -31,6 +31,8 @@ describe("reading", () => {
     ["an empty device", { deviceId: "" }, { deviceId: null }],
     ["a device that is not text", { deviceId: 7 }, { deviceId: null }],
     ["an empty model", { model: "" }, { model: DEFAULT_VOICE_PREFS.model }],
+    ["live text that is not a boolean", { liveText: "yes" }, { liveText: true }],
+    ["live text off", { liveText: false }, { liveText: false }],
     ["a model address", { model: "openai:whisper-1" }, { model: "openai:whisper-1" }],
     ["valid values", { language: "pt", deviceId: "mic-1", shortcutMode: ShortcutBehaviour.PushToTalk }, { language: "pt", deviceId: "mic-1", shortcutMode: ShortcutBehaviour.PushToTalk }],
   ])("%s", (_name, stored, expected) => {

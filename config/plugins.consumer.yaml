@@ -32,7 +32,7 @@ plugins:
   - id: issues
     module: "@agent-harness/plugin-tools/Issues"
 
-  # the three delegate talk tools (agent_message, agent_output, agent_ask_parent) a lead and its delegates talk with
+  # the three delegate talk tools (agent_message, agent_session, agent_ask_parent) a lead and its delegates talk with
   - id: delegate-talk
     module: "@agent-harness/plugin-tools/DelegateTalk"
   # the agents catalogue (docs/AGENTS.md): the shipped examples, and the files of AGENT_HARNESS_AGENTS_DIR when it is set

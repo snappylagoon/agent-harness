@@ -47,6 +47,7 @@ import { type AiSlot, logStreamWait, maxModelStreams, modelStreamSlots } from ".
 import type { ModelInput } from "../records/ModelInput";
 import { emitEvent } from "./Step";
 import type { AiGraphStep } from "./Step";
+import { DeltaBatcher } from "./DeltaBatcher";
 import { ThinkingSplitter } from "./Thinking";
 
 /** The chat request a generator is called with (`toChatRequest`'s value). */
@@ -152,9 +153,10 @@ export async function callModel(
   return result;
 }
 
+/** One batch as one event. The piece is built here from its schema, so the emitter need not check the event again. */
 async function delta(step: AiGraphStep, announced: Announced, kind: string, index: number, text: string): Promise<void> {
   const piece = kind === "reasoning" ? AiReasoningDeltaSchema.parse({ index, text }) : AiTextDeltaSchema.parse({ index, text });
-  await emitEvent(step, AiModelDeltaEvent, { messageId: announced.messageId, delta: piece });
+  await step.emit.emit(AiModelDeltaEvent, { messageId: announced.messageId, delta: piece }, { validated: true });
 }
 
 /**
@@ -231,6 +233,13 @@ async function drain(
   let terminal: AiTurn | AiCallError | null = null;
   const splitter = step.thinkingTags ? new ThinkingSplitter() : null;
   const events = pending[Symbol.asyncIterator]();
+  // many small pieces become fewer events: same text, same order (DeltaBatcher.ts)
+  const batcher = new DeltaBatcher((kind, index, text) => delta(step, announced, kind, index, text));
+  const addSplit = async (pieces: ReturnType<ThinkingSplitter["flush"]>, index: number): Promise<void> => {
+    for (const [kind, text] of pieces) {
+      await batcher.add(kind === "reasoning" ? "reasoning" : "text", index, text);
+    }
+  };
   try {
     for (;;) {
       const next = await events.next();
@@ -241,25 +250,24 @@ async function drain(
       if (isAiTurn(event) || isAiCallError(event)) {
         terminal = event;
       } else if (splitter !== null && event.kind === "text") {
-        for (const [kind, text] of splitter.feed(event.text)) {
-          await delta(step, announced, kind, event.index, text);
-        }
+        await addSplit(splitter.feed(event.text), event.index);
+      } else if (splitter === null && DeltaBatcher.joins(event)) {
+        await batcher.add(event.kind, event.index, event.text);
       } else {
         if (splitter !== null) {
           // a tool call or a block starts: the text before it is complete
-          for (const [kind, text] of splitter.flush()) {
-            await delta(step, announced, kind, "index" in event ? event.index : 0, text);
-          }
+          await addSplit(splitter.flush(), "index" in event ? event.index : 0);
         }
+        await batcher.settle();
         await emitEvent(step, AiModelDeltaEvent, { messageId: announced.messageId, delta: event });
       }
     }
     if (splitter !== null) {
-      for (const [kind, text] of splitter.flush()) {
-        await delta(step, announced, kind, 0, text);
-      }
+      await addSplit(splitter.flush(), 0);
     }
+    await batcher.settle();
   } finally {
+    await batcher.close();
     // a sink that threw stops the model, not only the loop
     await acloseQuietly(events);
   }

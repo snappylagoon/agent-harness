@@ -5,7 +5,7 @@ import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { browserTools, type BrowserToolsPort } from "./browser/Tools";
-import { AiToolUnion, SCRIPT_TOOL_TRUST, aiToolListEverything } from "@agent-harness/agent";
+import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, SCRIPT_TOOL_TRUST, aiToolListEverything } from "@agent-harness/agent";
 import type { IScriptToolsService } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
@@ -86,6 +86,10 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { ProjectBindings, loadBinding } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
+import * as pluginData from "./methods/PluginData";
+import type { PluginDataBatchOpInput, PluginDataSchemaView } from "./methods/PluginData";
+import type { PluginCollectionSummary } from "@agent-harness/plugin-data";
+import type { PluginRecord } from "@agent-harness/sessions";
 import { hostCreateSelfEditJob, hostGetSelfEditJob, hostCancelSelfEditJob, hostRetrySelfEditJob } from "./methods/SelfEdit";
 import type { SelfEditCallerInput } from "./methods/SelfEdit";
 import type { CreateSelfEditInput } from "@agent-harness/core";
@@ -393,7 +397,12 @@ import type { EventsOptions, ReadEventsInput, ReadEventsOutput } from "./methods
 import * as webhookMethods from "./methods/Webhooks";
 import type { CreateInboundHookInput, CreateInboundHookOutput, InboundHookWire, ReceiveWebhookInput, ReceiveWebhookOutput } from "./methods/Webhooks";
 import type { CreateWebhookInput, CreateWebhookOutput, UpdateWebhookInput, WebhookDeliveriesInput, WebhookDeliveriesOutput, WebhookSubscriptionWire, WebhookDeliveryWire } from "./methods/Webhooks";
-import { InboundWebhooks, WebhookService } from "@agent-harness/webhooks";
+import * as pluginReactionMethods from "./methods/PluginReactions";
+import type { CreatePluginReactionInput, CreatePluginReactionOutput, PluginReactionDeliveriesInput, PluginReactionDeliveryWire, PluginReactionWire, UpdatePluginReactionInput } from "./methods/PluginReactions";
+import { createPluginReactionActions } from "./PluginReactionActions";
+import { ReactionDispatcher } from "@agent-harness/plugin-data";
+import { PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
+import { InboundWebhooks, WebhookService, guardedFetch } from "@agent-harness/webhooks";
 import type { FetchLike, Resolver, WebhookServiceOptions } from "@agent-harness/webhooks";
 import type { IWebhookStore } from "@agent-harness/storage";
 import { EventType } from "@agent-harness/event-bus";
@@ -919,6 +928,25 @@ export interface IHost {
   commentIssue(input: IssueCaller & { readonly issueId: string; readonly text: string }): Promise<IssueEvent>;
   /** The log of an issue, oldest first. */
   listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]>;
+  /** The collections of plugin data the public API serves (opened by the plugin and allowed by the user), of one plugin or of all. */
+  pluginDataCollections(input: { readonly caller: AiCaller; readonly plugin?: string | undefined }): readonly PluginCollectionSummary[];
+  /** The manifest of one served collection; `plugin_data_not_found` when it is closed to the API. */
+  pluginDataSchema(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string }): PluginDataSchemaView;
+  /** Records in the scopes the caller names; the same `PluginCollection` service plugin code uses. */
+  pluginDataList(input: Parameters<typeof pluginData.hostPluginDataList>[1]): ReturnType<typeof pluginData.hostPluginDataList>;
+  pluginDataGet(input: Parameters<typeof pluginData.hostPluginDataGet>[1]): Promise<PluginRecord>;
+  /** The change events of a collection from `after` (a gap marker when it is too old), then live; refusals come before the first item. Ends on `signal` or when the host is disposed. */
+  pluginDataSubscribe(input: pluginData.PluginDataSubscribeInput): AsyncGenerator<pluginData.PluginDataStreamItem, void, undefined>;
+  pluginDataCreate(input: Parameters<typeof pluginData.hostPluginDataCreate>[1]): Promise<PluginRecord>;
+  /** `version` is the version the caller read: a stale one is `version_conflict`. */
+  pluginDataUpdate(input: Parameters<typeof pluginData.hostPluginDataUpdate>[1]): Promise<PluginRecord>;
+  pluginDataDelete(input: Parameters<typeof pluginData.hostPluginDataDelete>[1]): Promise<boolean>;
+  /** Up to 100 writes in one transaction. */
+  pluginDataBatch(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string; readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]>;
+  pluginDataFilePut(input: Parameters<typeof pluginData.hostPluginDataFilePut>[1]): ReturnType<typeof pluginData.hostPluginDataFilePut>;
+  pluginDataFileGet(input: Parameters<typeof pluginData.hostPluginDataFileGet>[1]): ReturnType<typeof pluginData.hostPluginDataFileGet>;
+  pluginDataFileDelete(input: Parameters<typeof pluginData.hostPluginDataFileDelete>[1]): Promise<boolean>;
+  pluginDataVectorSearch(input: Parameters<typeof pluginData.hostPluginDataVectorSearch>[1]): ReturnType<typeof pluginData.hostPluginDataVectorSearch>;
   /** Remove the project and the folder made for it; a linked repo stays. */
   removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>>;
   /** The repos of a project, in order. */
@@ -1068,6 +1096,19 @@ export interface IHost {
   receiveWebhook(input: ReceiveWebhookInput): Promise<ReceiveWebhookOutput>;
   /** The delivery attempts of a subscription, newest first. */
   webhookDeliveries(input: WebhookDeliveriesInput): Promise<WebhookDeliveriesOutput>;
+
+  // --- plugin reactions (methods/PluginReactions.ts; docs/PLUGIN_DATA.md, "Reactions"): host methods; the protocol rows wait for step p2b.
+  /** Bind a change of a plugin collection to an action. An `agent_wake` answer shows the exact tools and access the binding fixed (the approval); a webhook answers its secret once. `caller` is the person binding (default: the host). */
+  createPluginReaction(input: CreatePluginReactionInput, options?: { readonly caller?: AiCaller }): Promise<CreatePluginReactionOutput>;
+  listPluginReactions(input?: { readonly plugin?: string; readonly collection?: string; readonly enabled?: boolean }): Promise<{ reactions: PluginReactionWire[] }>;
+  getPluginReaction(input: { readonly id: string }): Promise<{ reaction: PluginReactionWire }>;
+  updatePluginReaction(input: UpdatePluginReactionInput): Promise<{ reaction: PluginReactionWire }>;
+  deletePluginReaction(input: { readonly id: string }): Promise<Record<string, never>>;
+  /** A dead delivery goes back to pending with its attempts reset. */
+  retryPluginReactionDelivery(input: { readonly id: string; readonly eventId: string }): Promise<{ retried: boolean }>;
+  listPluginReactionDeliveries(input: PluginReactionDeliveriesInput): Promise<{ deliveries: PluginReactionDeliveryWire[] }>;
+  /** One pass of the reaction dispatcher now (the wake and the 30 s sweep do the same). */
+  sweepPluginReactions(): Promise<void>;
   // --- turns and approvals (methods/Turns.ts, methods/Approvals.ts)
   /** Say something to a session without waiting for the turn: stored, queued or made a turn, and a `pending` turn runs in the host. */
   startTurn(input: turns.HostStartTurnInput): Promise<SendMessageOutput>;
@@ -1340,7 +1381,7 @@ export function registryAgentSource(
         ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(notes.length === 0 ? {} : { note: notes }),
         // the type's and the session's limits and permissions are laid over the agent's own: a person's choice (Full access) widens, a request still only narrows
-        settings: withLayerPermissions(withTypeLimits(agent.settings, config), config),
+        settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), config), config),
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
       }).catch(async error => { await catalogue?.aclose(); throw error; });
@@ -2051,6 +2092,8 @@ class Host implements IHost {
     }
     // the subscriptions deliver while the host runs; a store without webhooks, or a failure here, never stops the host
     await this.webhooks().catch((error: unknown) => console.warn("webhooks did not start", error));
+    // the plugin reactions run while the host runs; a failure here never stops the host
+    await this.pluginReactions().catch((error: unknown) => console.warn("plugin reactions did not start", error));
     this.advance("started");
     this.announce("started");
   }
@@ -2283,6 +2326,12 @@ class Host implements IHost {
     await Promise.race([Promise.allSettled([...this.detached]), new Promise((resolve) => setTimeout(resolve, DETACHED_GRACE_MS).unref())]);
     // drained: from here every door refuses, and the store closes
     this.advance("drained");
+    // the reaction dispatcher reads the bus and the store: stop it before they close
+    if (this.reactionsOpening !== undefined) {
+      const opened = this.reactionsOpening;
+      this.reactionsOpening = undefined;
+      await opened.then(({ dispatcher }) => dispatcher.stop()).catch(() => undefined);
+    }
     // the webhook consumers read the bus: stop them before it closes
     if (this.webhooksOpening !== undefined) {
       const opened = this.webhooksOpening;
@@ -2564,6 +2613,59 @@ class Host implements IHost {
 
   listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]> {
     return hostListIssueEvents(this, input);
+  }
+
+  pluginDataCollections(input: { readonly caller: AiCaller; readonly plugin?: string | undefined }): readonly PluginCollectionSummary[] {
+    return pluginData.hostPluginDataCollections(this, input);
+  }
+
+  pluginDataSchema(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string }): PluginDataSchemaView {
+    return pluginData.hostPluginDataSchema(this, input);
+  }
+
+  pluginDataList(input: Parameters<typeof pluginData.hostPluginDataList>[1]): ReturnType<typeof pluginData.hostPluginDataList> {
+    return pluginData.hostPluginDataList(this, input);
+  }
+
+  pluginDataGet(input: Parameters<typeof pluginData.hostPluginDataGet>[1]): Promise<PluginRecord> {
+    return pluginData.hostPluginDataGet(this, input);
+  }
+
+  pluginDataSubscribe(input: pluginData.PluginDataSubscribeInput): AsyncGenerator<pluginData.PluginDataStreamItem, void, undefined> {
+    this.assertOpen("subscribe");
+    return pluginData.hostPluginDataSubscribe(this, input);
+  }
+
+  pluginDataCreate(input: Parameters<typeof pluginData.hostPluginDataCreate>[1]): Promise<PluginRecord> {
+    return pluginData.hostPluginDataCreate(this, input);
+  }
+
+  pluginDataUpdate(input: Parameters<typeof pluginData.hostPluginDataUpdate>[1]): Promise<PluginRecord> {
+    return pluginData.hostPluginDataUpdate(this, input);
+  }
+
+  pluginDataDelete(input: Parameters<typeof pluginData.hostPluginDataDelete>[1]): Promise<boolean> {
+    return pluginData.hostPluginDataDelete(this, input);
+  }
+
+  pluginDataBatch(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string; readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]> {
+    return pluginData.hostPluginDataBatch(this, input);
+  }
+
+  pluginDataFilePut(input: Parameters<typeof pluginData.hostPluginDataFilePut>[1]): ReturnType<typeof pluginData.hostPluginDataFilePut> {
+    return pluginData.hostPluginDataFilePut(this, input);
+  }
+
+  pluginDataFileGet(input: Parameters<typeof pluginData.hostPluginDataFileGet>[1]): ReturnType<typeof pluginData.hostPluginDataFileGet> {
+    return pluginData.hostPluginDataFileGet(this, input);
+  }
+
+  pluginDataFileDelete(input: Parameters<typeof pluginData.hostPluginDataFileDelete>[1]): Promise<boolean> {
+    return pluginData.hostPluginDataFileDelete(this, input);
+  }
+
+  pluginDataVectorSearch(input: Parameters<typeof pluginData.hostPluginDataVectorSearch>[1]): ReturnType<typeof pluginData.hostPluginDataVectorSearch> {
+    return pluginData.hostPluginDataVectorSearch(this, input);
   }
 
   createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
@@ -2865,6 +2967,88 @@ class Host implements IHost {
       this.webhooksOpening = undefined;
     });
     return this.webhooksOpening;
+  }
+
+  private reactionsOpening: Promise<{ readonly dispatcher: ReactionDispatcher; readonly ports: ReturnType<typeof pluginReactionMethods.hostReactionPorts> }> | undefined;
+
+  /** The one reaction dispatcher of this host: made at first use (or `start()`), woken by the `plugin.**` bus events and swept every 30 s, until `dispose`. */
+  private pluginReactions(): Promise<{ readonly dispatcher: ReactionDispatcher; readonly ports: ReturnType<typeof pluginReactionMethods.hostReactionPorts> }> {
+    this.assertOpen("work");
+    this.reactionsOpening ??= (async () => {
+      const bus = (await this.bus()) as StoredBus;
+      const ports = pluginReactionMethods.hostReactionPorts(this);
+      const given = this.options.webhooks ?? {};
+      const secrets = webhookMethods.webhookSecretPort(this, this.secretDeps().masterKey);
+      const send = guardedFetch(given.fetch ?? ((input, init) => fetch(input, init)), { allowHttpLoopback: given.allowHttpLoopback, resolver: given.resolver });
+      const actions = createPluginReactionActions({
+        secrets,
+        fetch: send,
+        now: given.now ?? Date.now,
+        getAutomationGrant: (input) => this.getAutomationGrant(input) as never,
+        startAutomationRun: (input) => this.startAutomationRun(input),
+        startWake: (input) => turns.startTurnTrusted(this.turnHost, input),
+      });
+      const dispatcher = new ReactionDispatcher({
+        tenant: this.tenant,
+        reactions: ports.reactions,
+        data: ports.data,
+        actions,
+        subscribe: (onWake) => bus.consumer("plugin-reactions", [`${PLUGIN_DATA_EVENT_PREFIX}**`], () => onWake()),
+        log: (line) => console.warn(line),
+      });
+      await dispatcher.start();
+      return { dispatcher, ports };
+    })();
+    this.reactionsOpening.catch(() => {
+      this.reactionsOpening = undefined;
+    });
+    return this.reactionsOpening;
+  }
+
+  private async reactionDeps(caller?: AiCaller): Promise<pluginReactionMethods.PluginReactionMethodsDeps> {
+    const { dispatcher, ports } = await this.pluginReactions();
+    const given = this.options.webhooks ?? {};
+    return {
+      tenant: this.tenant,
+      reactions: ports.reactions,
+      data: ports.data,
+      secrets: webhookMethods.webhookSecretPort(this, this.secretDeps().masterKey),
+      urlGuard: { allowHttpLoopback: given.allowHttpLoopback, resolver: given.resolver },
+      dispatcher,
+      caller: (caller ?? HOST_CALLER).id,
+    };
+  }
+
+  async createPluginReaction(input: CreatePluginReactionInput, options: { readonly caller?: AiCaller } = {}): Promise<CreatePluginReactionOutput> {
+    return await pluginReactionMethods.createPluginReactionOf(await this.reactionDeps(options.caller), input);
+  }
+
+  async listPluginReactions(input: { readonly plugin?: string; readonly collection?: string; readonly enabled?: boolean } = {}): Promise<{ reactions: PluginReactionWire[] }> {
+    return await pluginReactionMethods.listPluginReactionsOf(await this.reactionDeps(), input);
+  }
+
+  async getPluginReaction(input: { readonly id: string }): Promise<{ reaction: PluginReactionWire }> {
+    return await pluginReactionMethods.getPluginReactionOf(await this.reactionDeps(), input.id);
+  }
+
+  async updatePluginReaction(input: UpdatePluginReactionInput): Promise<{ reaction: PluginReactionWire }> {
+    return await pluginReactionMethods.updatePluginReactionOf(await this.reactionDeps(), input);
+  }
+
+  async deletePluginReaction(input: { readonly id: string }): Promise<Record<string, never>> {
+    return await pluginReactionMethods.deletePluginReactionOf(await this.reactionDeps(), input.id);
+  }
+
+  async retryPluginReactionDelivery(input: { readonly id: string; readonly eventId: string }): Promise<{ retried: boolean }> {
+    return await pluginReactionMethods.retryPluginReactionDeliveryOf(await this.reactionDeps(), input);
+  }
+
+  async listPluginReactionDeliveries(input: PluginReactionDeliveriesInput): Promise<{ deliveries: PluginReactionDeliveryWire[] }> {
+    return await pluginReactionMethods.listPluginReactionDeliveriesOf(await this.reactionDeps(), input);
+  }
+
+  async sweepPluginReactions(): Promise<void> {
+    await (await this.pluginReactions()).dispatcher.pass();
   }
 
   async createWebhook(input: CreateWebhookInput): Promise<CreateWebhookOutput> {

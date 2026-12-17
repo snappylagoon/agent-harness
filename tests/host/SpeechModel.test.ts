@@ -44,14 +44,14 @@ describe("download reducer", () => {
 
 // The manager downloads a tiny pinned file through a fake fetch: no network.
 const BODY = new TextEncoder().encode("a tiny pretend model");
-const entryOf = (body: Uint8Array, over: Partial<ModelEntry> = {}): ModelEntry => ({
+const entryOf = (body: Uint8Array<ArrayBuffer>, over: Partial<ModelEntry> = {}): ModelEntry => ({
   ...WHISPER_TINY,
   url: "https://example.test/model.gguf",
   sizeBytes: body.length,
   sha256: createHash("sha256").update(body).digest("hex"),
   ...over,
 });
-const answer = (body: Uint8Array, status = 200): typeof fetch => (async () => new Response(body, { status })) as unknown as typeof fetch;
+const answer = (body: Uint8Array<ArrayBuffer>, status = 200): typeof fetch => (async () => new Response(body, { status })) as unknown as typeof fetch;
 
 describe("ModelManager", () => {
   const dirs: string[] = [];

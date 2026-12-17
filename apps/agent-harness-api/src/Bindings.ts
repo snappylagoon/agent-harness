@@ -2,10 +2,11 @@ import type { CommandHolds } from "@agent-harness/host";
 import { AiErrorCode } from "@agent-harness/core";
 import { selfEditJobStatus } from "@agent-harness/host";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
-import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
+import { Scope, SearchMode, WireErrorCode, pluginDataOpenApi, protocolRange, toOpenApi } from "@agent-harness/protocol";
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
+import { batchView, fileMetaView, hitPage, jsonParam, reactionInput, reactionOf, recordPage, recordView, subscribePluginData } from "./PluginData";
 import { lineageView, projectView } from "./Projects";
 import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
 import { scopeAllows } from "./Auth";
@@ -73,6 +74,50 @@ async function readFileBytes(c: CallContext, p: Params): Promise<Download> {
   await whole.stream.cancel().catch(() => undefined);
   const part = await c.host.readFile({ ...asked, range: { start: range.start, end: range.end + 1 } });
   return new Download(part.stream, file.mediaType, file.name, file.bytes, range);
+}
+
+/** The bytes of a plugin file: the whole file, or the part a Range names (the stream is cut here: the store has no ranged read). */
+async function readPluginFile(c: CallContext, p: Params): Promise<Download> {
+  const { meta, stream } = await c.host.pluginDataFileGet({ caller: who(c), plugin: p.plugin as string, collection: p.collection as string, id: p.id as string, field: p.field as string, scopeKind: p.scopeKind as string | undefined, scopeId: p.scopeId as string | undefined });
+  if (c.range === undefined) {
+    return new Download(stream, meta.mediaType, meta.name, meta.bytes, null);
+  }
+  const range = resolveRange(c.range, meta.bytes);
+  if (range === null) {
+    await stream.cancel().catch(() => undefined);
+    throw new ApiError(WireErrorCode.RangeNotSatisfiable, `the file has ${meta.bytes} bytes`, { size: meta.bytes });
+  }
+  return new Download(range.start === 0 && range.end === meta.bytes - 1 ? stream : byteRangeOf(stream, range.start, range.end + 1), meta.mediaType, meta.name, meta.bytes, range);
+}
+
+/** The bytes `[start, end)` of a stream. */
+function byteRangeOf(stream: ReadableStream<Uint8Array>, start: number, end: number): ReadableStream<Uint8Array> {
+  const reader = stream.getReader();
+  let at = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done || at >= end) {
+          controller.close();
+          await reader.cancel().catch(() => undefined);
+          return;
+        }
+        const from = Math.max(start - at, 0);
+        const to = Math.min(end - at, value.byteLength);
+        at += value.byteLength;
+        if (to > from) {
+          controller.enqueue(value.subarray(from, to));
+          if (at >= end) {
+            controller.close();
+            await reader.cancel().catch(() => undefined);
+          }
+          return;
+        }
+      }
+    },
+    cancel: async () => await reader.cancel().catch(() => undefined),
+  });
 }
 
 /** `after` of a turn feed: the last `seq` the client has. */
@@ -499,6 +544,38 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "issues.comment": (c, p) => c.host.commentIssue({ caller: who(c), issueId: p.issueId, text: p.text }),
   "issues.events": async (c, p) => pageOf(await c.host.listIssueEvents({ caller: who(c), issueId: p.issueId })),
 
+  // plugin data (the host returns a stored record; the wire's envelope drops what is internal and leaves `data` as the plugin wrote it)
+  "plugin_data.openapi": (c) => {
+    const caller = who(c);
+    const served = c.host.pluginDataCollections({ caller }).map((one) => c.host.pluginDataSchema({ caller, plugin: one.plugin, collection: one.name }));
+    return pluginDataOpenApi(toOpenApi(), served.map((one) => ({ plugin: one.plugin, name: one.name, scopes: one.scopes, api: one.apiLevel, schema: one.schema, schema_version: one.schemaVersion })));
+  },
+  "plugin_data.collections": (c, p) => pageOf(c.host.pluginDataCollections({ caller: who(c), plugin: p.plugin })),
+  "plugin_data.schema": (c, p) => c.host.pluginDataSchema({ caller: who(c), plugin: p.plugin, collection: p.collection }),
+  "plugin_data.list": async (c, p) =>
+    recordPage(await c.host.pluginDataList({ caller: who(c), plugin: p.plugin, collection: p.collection, scopeKind: p.scopeKind, scopeId: p.scopeId, filter: jsonParam("filter", p.filter), order: jsonParam("order", p.order), limit: p.limit, after: p.after })),
+  "plugin_data.query": async (c, p) =>
+    recordPage(await c.host.pluginDataList({ caller: who(c), plugin: p.plugin, collection: p.collection, scopeKind: p.scopeKind, scopeId: p.scopeId, filter: p.filter, order: p.order, limit: p.limit, after: p.after })),
+  "plugin_data.get": async (c, p) => recordView(await c.host.pluginDataGet({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.create": async (c, p) => recordView(await c.host.pluginDataCreate({ caller: who(c), plugin: p.plugin, collection: p.collection, data: p.data, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.update": async (c, p) =>
+    recordView(await c.host.pluginDataUpdate({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, data: p.data, version: p.version, merge: p.merge, scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.delete": async (c, p) => ({ deleted: await c.host.pluginDataDelete({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId }) }),
+  "plugin_data.files.put": async (c, p) =>
+    fileMetaView(await c.host.pluginDataFilePut({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, field: p.field, name: p.name, mediaType: c.contentType ?? "application/octet-stream", data: c.body ?? new Uint8Array(), scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.files.get": readPluginFile,
+  "plugin_data.files.delete": async (c, p) => ({ deleted: await c.host.pluginDataFileDelete({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, field: p.field, scopeKind: p.scopeKind, scopeId: p.scopeId }) }),
+  "plugin_data.vector_search": async (c, p) =>
+    hitPage(await c.host.pluginDataVectorSearch({ caller: who(c), plugin: p.plugin, collection: p.collection, mode: p.mode, text: p.text, vector: p.vector, limit: p.limit, scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.reactions.create": (c, p) => c.host.createPluginReaction(reactionInput(p), { caller: who(c) }),
+  "plugin_data.reactions.list": (c, p) => c.host.listPluginReactions({ plugin: p.plugin, collection: p.collection, enabled: p.enabled }),
+  "plugin_data.reactions.get": async (c, p) => reactionOf(await c.host.getPluginReaction({ id: p.id }), p),
+  "plugin_data.reactions.delete": async (c, p) => {
+    reactionOf(await c.host.getPluginReaction({ id: p.id }), p);
+    return c.host.deletePluginReaction({ id: p.id });
+  },
+  "plugin_data.batch": async (c, p) => batchView(await c.host.pluginDataBatch({ caller: who(c), plugin: p.plugin, collection: p.collection, ops: p.ops })),
+
   // projects (the host returns a project and its repos apart; the wire view has the repos inside)
   "projects.create": async (c, p) => projectView(await c.host.createProject({ caller: who(c), name: p.name, repos: p.repos })),
   "projects.add": async (c, p) => projectView(await c.host.addProject({ caller: who(c), path: p.path })),
@@ -617,6 +694,7 @@ export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {
   "terminals.attach": attachTerminal,
   "terminals.watch": watchTerminals,
   "speech.follow": followSpeech,
+  "plugin_data.subscribe": subscribePluginData,
 };
 
 /** The streams of the event log: with no `after` they start live from the bus head, and the subscribe result carries that head as its cursor. */

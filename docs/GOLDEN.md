@@ -25,7 +25,7 @@ A failed fast tier stops the live and app tiers. The app tier needs no SSO and r
 3. Flags: `--tier=fast|live|app|all`, `--skip-ollama` (Ollama cases are listed as skipped), `--skip-live`, `--only=<id>[,<id>...]`, `--from-diff=<base>`, `--report=<dir>`, `--jobs=N` (default 3), `--live-jobs=N` (default 3), `--max-usd=N` (the live tier stops when the summed cost passes it), `--calibrate=N`.
 4. Run the app tier in a separate worktree: `app:desktop` runs a stop-stale step that kills this checkout's own app, so never run it from the checkout you use.
 5. Only one gate runs at a time: the lock file `work/golden/.lock` makes a second run refuse to start.
-6. The `full` step (G00-full, the whole bdd and unit run) has its own 45 minute limit and can take more than 25 minutes on a developer machine. An outer timeout shorter than that (for example 1500 s) kills the run before a verdict (exit 143 or 124); run it in the background with a log and an outer timeout of at least 3000 s.
+6. Two steps are long by design. `G00-unit` (about 4,000 tests, some take 15 to 28 s each) has a 60 minute limit and can run for more than 25 minutes. `G00-full` (the whole bdd and unit run) has a 75 minute limit and can also take more than 25 minutes. An outer timeout shorter than that (for example 1500 s) kills the run before a verdict (exit 143 or 124) and the counts show 0/0/0. Run the fast tier in the background with a log and an outer timeout of at least 3000 s for one of these steps, or about 7200 s for the whole fast tier.
 7. Where output lives: the golden runner writes under `work/golden/` (the report and the lock) and the bench under `work/bench/` (its lock and `bench.log`); the self-edit proof's default output is under `work/` too. `/work/` is ignored by git and made on first use, so it is run output only and safe to delete (`rm -rf work` or `Remove-Item -Recurse work`) when no gate is running. A guard (`tests/guards/NoTrackedArtifacts.test.ts`) keeps anything under `work/`, and any database or log, out of the repository.
 8. The runner never kills by image name and only stops processes it started. It never touches your running app or your app data directory.
 
@@ -144,7 +144,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G50 | Sidecar binary smoke | The compiled sidecar starts clean and answers its health check. |
 | G51 | Desktop clean start | The desktop app starts and its sidecar logs no errors. |
 | G60a | Projects session on two repos | A session in a two-repo project reads both repos and is told them once. |
-| G60b | Workspace work | Work lands in the task worktree on its branch; unsafe removal is refused. |
+| G60b | Task folder work | Work lands in the task worktree on its branch; unsafe removal is refused. |
 | G60c | Projects through the sidecar | CLI and REST make the same project; scope and roles are enforced. |
 | G61 | Environment and git notes | The model names the branch and the shell from the turn notes alone. |
 | G62 | Orchestrator issue flow | The orchestrator files an issue, delegates, the chat goes on, the result arrives. |
@@ -223,3 +223,7 @@ The swarm that built this had no credentials, so these have not been done:
 - the real bench run (`LIVE=1 bun run bench -- --arms=A0,A1 --n=5 --max-usd=<cap>`, Haiku only, N >= 5): the bench is built and dry-run only, no live report exists;
 - the live tests written for the project workspace and never run: G62 (orchestrator issue flow) and G63 (read-only agents refuse a push). A third, "Agents pane states through the sidecar" (a done delegate turns idle after `sessions.mark_seen`), was not written: a delegate in `done` needs a model turn, so it is covered by the offline tests of `delegateState` and the sessions service.
 - the live G64 run of the self-edit core test on Haiku (being fixed on branch `fix/g64-live`) and its calibration with the rest of the live tier (see "Calibrating the self-edit tests"); until then it is advisory.
+
+## Plugin data live proof (opt-in, outside the golden tiers)
+
+`scripts/PluginDataLive.ts` (`bun run test:plugin-data-live`) proves the plugin data API end to end: REST, SSE through a stream ticket, WebSocket, files, vector search and an `agent_wake` reaction. It is not in the manifest and no gate runs it. `--fake` needs no AWS and no browser (the small test `tests/e2e/PluginDataLive.test.ts` runs it); the default live mode uses a real Bedrock model and Edge. See [PLUGIN_DATA.md](PLUGIN_DATA.md#live-proof).

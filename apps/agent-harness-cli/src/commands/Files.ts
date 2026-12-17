@@ -25,7 +25,7 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
-const mediaTypeOf = (path: string): string => MEDIA_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
+export const mediaTypeOf = (path: string): string => MEDIA_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
 
 /** Uploads one local file into a session and prints what the server made of it. */
 export async function uploadFile(ctx: Context, sessionId: string, path: string, name?: string): Promise<string> {

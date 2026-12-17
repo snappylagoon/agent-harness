@@ -4,8 +4,10 @@ import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { SessionEventKind } from "@agent-harness/sessions/Events";
 import { routeParams } from "@agent-harness/protocol/Method";
+import { sseRoutes } from "@agent-harness/protocol/Sse";
 import { METHOD_LIST, METHODS, DOMAINS } from "@agent-harness/protocol/methods/index";
 import { Scope, SCOPE_TABLE } from "@agent-harness/protocol/Scopes";
+import { HARNESS_PREFIX } from "@agent-harness/protocol/wire/Prefixes";
 import { AI_ERROR_CODES, ERROR_TABLE, WireErrorCode, responseStatusOf } from "@agent-harness/protocol/wire/Errors";
 import { FEED_KINDS, HOOK_EVENT_KINDS, LOOP_EVENTS, SESSION_EVENTS } from "@agent-harness/protocol/ws/Feed";
 
@@ -33,23 +35,23 @@ const paramsOf =(method: string): string[] => {
 };
 
 describe("the methods", () => {
-  test("every method of the document is in the registry and the other way round: 277", () => {
+  test("every method of the document is in the registry and the other way round: 305", () => {
     expect([...documented.keys()].sort()).toEqual(METHOD_LIST.map((method) => method.method).sort());
-    expect(METHOD_LIST).toHaveLength(277);
-    expect(routing).toHaveLength(277);
-    expect(contract).toHaveLength(277);
+    expect(METHOD_LIST).toHaveLength(305);
+    expect(routing).toHaveLength(305);
+    expect(contract).toHaveLength(305);
   });
 
   test("a registry key is the method's own name, and every domain holds the methods of its file", () => {
     for (const [key, method] of Object.entries(METHODS)) {
       expect(method.method as string).toBe(key);
     }
-    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(277);
+    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(305);
   });
 
-  test("transports: 241 rest, 14 ws, 22 rest+ws, each as the document says", () => {
+  test("transports: 254 rest, 15 ws, 36 rest+ws, each as the document says", () => {
     const count = (transport: string): number => METHOD_LIST.filter((method) => method.transport === transport).length;
-    expect([count("rest"), count("ws"), count("rest+ws")]).toEqual([241, 14, 22]);
+    expect([count("rest"), count("ws"), count("rest+ws")]).toEqual([254, 15, 36]);
     for (const method of METHOD_LIST) {
       expect(documented.get(method.method)!.transport).toBe(method.transport);
     }
@@ -96,6 +98,24 @@ describe("the methods", () => {
         for (const name of routeParams(route.route)) {
           expect(paramsOf(method.method)).toContain(name);
         }
+      }
+    }
+  });
+
+  test("every stream method has its own SSE route: under the prefix, unique, and none of a REST route", () => {
+    const shape = (route: string): string => route.replace(/\{[a-z_]+\}/g, "{}");
+    const rest = new Set(METHOD_LIST.flatMap((method) => (method.rest === undefined ? [] : [method.rest, ...(method.rest.alt ?? [])])).map((route) => shape(route.route)));
+    const routes = sseRoutes();
+    expect(routes).toHaveLength(METHOD_LIST.filter((method) => method.stream !== undefined).length);
+    const seen = new Set<string>();
+    for (const { method, route, ticketRoute } of routes) {
+      expect(route.startsWith(HARNESS_PREFIX + "/")).toBe(true);
+      expect(ticketRoute).toBe(route + "/ticket");
+      expect(rest.has(shape(route)) || rest.has(shape(ticketRoute))).toBe(false);
+      expect(seen.has(shape(route))).toBe(false);
+      seen.add(shape(route));
+      for (const name of routeParams(route)) {
+        expect(paramsOf(method.method)).toContain(name);
       }
     }
   });

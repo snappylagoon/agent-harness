@@ -52,7 +52,7 @@ const NOT_FOUND = [
   "session_not_found", "turn_not_found", "timeline_not_found", "message_not_found", "user_message_not_found", "request_not_found",
   "command_not_found", "ask_not_found", "feedback_not_found", "job_not_found", "memory_not_found", "memory_label_not_found", "tombstone_not_found", "session_type_not_found",
   "settings_version_not_found", "operation_run_not_found", "file_not_found", "marketplace_not_found", "mcp_server_not_found", "workspace_folder_not_found", "project_not_found", "project_repo_not_found", "worktree_not_found", "skill_not_found", "tool_not_found", "tool_group_not_found", "browser_profile_not_found", "agent_not_found", "prompt_not_found", "version_not_found",
-  "issue_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found", "speech_session_not_found",
+  "issue_not_found", "plugin_data_not_found", "reaction_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found", "speech_session_not_found",
 ] as const;
 
 const FORBIDDEN = [
@@ -67,7 +67,7 @@ const CONFLICT = [
   "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
   "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required",
-  "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy",
+  "checksum_mismatch", "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy",
 ] as const;
 
 const REFUSED = [
@@ -85,7 +85,7 @@ const REFUSED = [
   "mcp_server_invalid", "mcp_server_refused", "workspace_folder_invalid", "project_path_invalid", "project_url_invalid", "project_clone_failed", "project_owner_required", "workspace_name_invalid", "worktree_hook_refused", "path_too_long", "base_missing",
   "marketplace_invalid", "agent_unresolved", "agent_invalid", "prompt_invalid", "model_invalid", "command_invalid", "marketplace_needs_trust", "marketplace_pin_mismatch", "marketplace_unsupported_source", "marketplace_git_failed",
   "version_kind_unsupported", "version_content_too_large",
-  "issue_invalid", "webhook_url_invalid", "inbound_hook_invalid", "no_session",
+  "issue_invalid", "webhook_url_invalid", "inbound_hook_invalid", "reaction_invalid", "no_session",
   "terminal_cwd_invalid", "terminal_shell_not_found", "protected_path",
   "speech_consent_required", "speech_model_missing",
   "tool_group_derived", "browser_profile_invalid_pattern",
@@ -96,7 +96,7 @@ const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [409, ["file_limit_reached", "terminal_not_shared"]],
   [413, ["file_too_large", "terminal_input_too_large"]],
   [415, ["file_unsupported", "unsupported_audio_format"]],
-  [429, ["queue_full", "limit_reached", "terminal_limit_reached", "speech_backpressure"]],
+  [429, ["queue_full", "plugin_data_quota", "limit_reached", "terminal_limit_reached", "speech_backpressure"]],
   [501, ["files_not_configured", "trace_not_configured", "marketplace_not_configured", "mcp_not_configured", "workspace_folders_not_configured", "agents_not_configured", "prompts_not_configured", "models_not_configured", "commands_not_configured", "kind_not_implemented"]],
   [502, ["mcp_connect_failed", "speech_engine_failed", "speech_download_failed"]],
   [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available"]],
@@ -159,6 +159,7 @@ export const AI_ERROR_CODES = [
   "unresolvable_settings", "unsent_message", "unsupported_content", "unsupported_kind", "unsupported_model", "unsupported_setting",
   "unsupported_source", "unsupported_value",
   "version_conflict", "version_content_too_large", "version_kind_unsupported", "version_not_found", "version_record_failed", "versions_not_configured",
+  "plugin_data_quota", "plugin_data_not_found", "checksum_mismatch", "cursor_expired", "reaction_not_found", "reaction_invalid", "reaction_depth_exceeded", "vector_dimension_mismatch",
   "project_clone_failed", "project_conflict", "project_forbidden", "project_not_found", "project_owner_required", "project_path_invalid", "project_repo_dirty", "project_repo_duplicate", "project_repo_not_found", "project_slug_taken", "project_url_invalid",
   "base_missing", "path_too_long", "task_folder_missing", "task_folder_required", "task_folder_writer_busy", "workspace_name_invalid", "worktree_dirty", "worktree_hook_refused", "worktree_in_use", "worktree_not_found", "worktree_unmerged", "worktree_at_risk", "protected_path",
   "daily_spend_reached", "generation_not_found", "kind_not_implemented", "model_not_allowed", "output_limit_exceeded", "rate_limited",

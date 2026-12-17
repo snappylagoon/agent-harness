@@ -1,6 +1,8 @@
 import type { MethodName, Methods } from "@agent-harness/protocol";
 import type { z } from "zod";
 
+import type { PluginCollection } from "./PluginData";
+
 // The types of the client are derived from the registry: the params and results are the zod schemas (wire spelling, snake_case)
 // turned to the SDK's camelCase at the type level, the same rule `toWire` and `fromWire` apply at run time.
 
@@ -120,6 +122,8 @@ export type Operations = UnionToIntersection<{ [M in MethodName]: Nest<Segments<
 
 /** The client: the same type over REST and WebSocket and over a dispatch function. */
 export type AgentClient = Operations & {
+  /** Beside the generated `pluginData.*` functions: a typed door to one collection, `T` typing its records' `data`. */
+  readonly pluginData: { collection<T = Record<string, unknown>>(plugin: string, name: string): PluginCollection<T> };
   /** Which transport this is. */
   readonly kind: "rest" | "local";
   /** Call a method by its dotted wire name (the generic door the typed functions are made of). */

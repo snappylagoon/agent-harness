@@ -18,6 +18,9 @@ import type { ISessionMemoryLabelRepository } from "./MemoryLabels";
 import type { IBrowserProfileRepository } from "./BrowserProfiles";
 import type { ILineageRepository } from "./Lineage";
 import type { IToolGroupRepository } from "./ToolGroups";
+import type { IPluginDataRepository, IPluginTableRepository, PluginTableSpec } from "./PluginData";
+import type { IPluginVectorRepository } from "./PluginVectors";
+import type { IPluginReactionRepository } from "./PluginReactions";
 import type { IDocumentVersionRepository } from "./DocumentVersions";
 import type { ISessionAgentRepository } from "./SessionAgents";
 import type { ISessionViewRepository } from "./SessionViews";
@@ -78,6 +81,12 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly memoryLabels: ISessionMemoryLabelRepository;
   /** The custom tool groups (`tool_groups`), host-wide. */
   readonly toolGroups: IToolGroupRepository;
+  readonly pluginData: IPluginDataRepository;
+  /** The table tier of one collection (`plg_<plugin>__<collection>`); the document tier is `pluginData`. */
+  pluginTable(spec: PluginTableSpec): IPluginTableRepository;
+  /** The vectors of plugin collections and their lifecycle row (`plugin_vectors`, `plugin_vector_states`). */
+  readonly pluginVectors: IPluginVectorRepository;
+  readonly pluginReactions: IPluginReactionRepository;
   /** The lineage of task folders (`task_lineage`). */
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;

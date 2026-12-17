@@ -26,6 +26,7 @@ export { AUTOMATION_CEILINGS, AutomationTarget, AutomationArtifactKind, Executor
 export type { AutomationLimits, AutomationCapturePolicy, AutomationExecutionPolicy, ExecutorRequest, ExecutorIdentity, ExecutorResult, ExecutorHandle, ExecutorResources, ExecutorArtifactCandidate, ManagedExecutor, StopReceipt, StopReason, AssertionRecord } from "@agent-harness/protocol/AutomationExecution";
 export { ForgeId, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource } from "./Projects";
 export * from "./agents/index";
+export * from "./plugin-data/index";
 export * from "./versions/index";
 export { CATALOG_CHECK, CATALOG_TOOLS, MCP_LOADING, SKILL_RESOURCE_KINDS, type CatalogCheckMode, type CatalogToolName, type McpLoading, type SkillResourceKind } from "./CatalogNames";
 export { AiApprovalDuration, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped } from "./ask/index";

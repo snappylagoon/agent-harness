@@ -3,6 +3,13 @@ import type { Context } from "@deepseek-ai/cordis";
 /** The service keys a plugin may depend on. */
 export type ServiceKey = keyof Context & string;
 
+/** Plain data: what a plugin says it will use of `ctx.data`. The data service records what it actually declares. */
+export interface IPluginDataDeclaration {
+  readonly collections: readonly string[];
+  readonly files?: boolean | { readonly maxBytes?: number };
+  readonly vectors?: boolean;
+}
+
 export interface IPluginDefinition<TOptions> {
   /** Shown in snapshots and logs. */
   readonly name: string;
@@ -12,6 +19,8 @@ export interface IPluginDefinition<TOptions> {
    * `ctx.get("key")` (undefined when absent).
    */
   readonly inject?: readonly ServiceKey[];
+  /** What the plugin will use of `ctx.data` (plain data). */
+  readonly data?: IPluginDataDeclaration;
   /** Mount: register entries, listeners, services. Everything done through `ctx` is undone on disposal. */
   apply(ctx: Context, options: TOptions): void | Promise<void>;
 }
@@ -19,6 +28,7 @@ export interface IPluginDefinition<TOptions> {
 export interface IPlugin<TOptions> {
   readonly name: string;
   readonly inject?: ServiceKey[];
+  readonly data?: IPluginDataDeclaration;
   apply(ctx: Context, options: TOptions): void | Promise<void>;
 }
 
@@ -27,6 +37,7 @@ export function definePlugin<TOptions = Record<string, never>>(definition: IPlug
   return {
     name: definition.name,
     ...(definition.inject === undefined ? {} : { inject: [...definition.inject] }),
+    ...(definition.data === undefined ? {} : { data: definition.data }),
     apply: definition.apply,
   };
 }

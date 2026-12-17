@@ -1,4 +1,4 @@
-import type { AiJobState } from "@agent-harness/agent/tools/Jobs";
+import type { AiJobState } from "@agent-harness/agent";
 import type { SessionJob, SessionJobDelivery } from "../records";
 
 /** `ISessionJobRepository`: the background jobs of the sessions, written when they start and closed once. */

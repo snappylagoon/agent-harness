@@ -41,3 +41,25 @@ test.each([EventType.TaskFolderCreated, EventType.TaskFolderRemoved, EventType.T
   expect(await mayReceive(host, { id: "bob" } as never, fact)).toBe(false);
   expect(await mayReceive(host, { id: "ann" } as never, { ...fact, data: { ...fact.data, tenant: "foreign" } })).toBe(false);
 });
+
+// a plugin change wake: the scope of the record decides who is told (tenant provenance is checked first)
+const scopeHost = (viewer: string) => {
+  const project = newProject({ id: "p1", ownerId: "ann", tenant: "default", name: "Synthetic", slug: "synthetic", rootPath: "/synthetic" });
+  const session = { id: "s1", tenant: "default", ownerId: "ann" };
+  return { tenant: "default", withEnv: async (run: (env: unknown) => unknown) => run({ access: { ...OWNER_ONLY, canView: (c: { id: string }) => c.id === viewer }, uow: { projects: { get: async (_t: string, id: string) => (id === "p1" ? project : null) }, projectPeople: { list: async () => [] }, sessions: { get: async (id: string) => (id === "s1" ? session : null) } } }) } as unknown as OpsHost;
+};
+test.each([
+  ["user", "ann", "ann", true],
+  ["user", "ann", "bob", false],
+  ["project", "p1", "ann", true],
+  ["project", "p1", "bob", false],
+  ["project", "gone", "ann", false],
+  ["session", "s1", "ann", true],
+  ["session", "s1", "bob", false],
+  ["global", "all", "bob", true],
+  ["galaxy", "x", "ann", false],
+] as const)("plugin wake scope %s:%s for %s is %p", async (scopeKind, scopeId, callerId, allowed) => {
+  const fact = event("plugin.notes.note.create", { tenant: "default", plugin: "notes", collection: "note", seq: 1, scope_kind: scopeKind, scope_id: scopeId });
+  expect(await mayReceive(scopeHost("ann"), { id: callerId } as never, fact)).toBe(allowed);
+  expect(await mayReceive(scopeHost("ann"), { id: callerId } as never, { ...fact, data: { ...fact.data, tenant: "foreign" } })).toBe(false);
+});

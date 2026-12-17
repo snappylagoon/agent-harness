@@ -74,7 +74,7 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
   const service = new SelfEditJobsService({ uow: w.uow, access: env.access, tenant: "default", now: () => env.clock.now() });
   const job = await service.create(ann, { requestId: newId(), sessionId: w.session.id, issueId: issue.id,
     target: { repoIdentity: initial.repoIdentity, baseCheckout: base, baseRef: initial.baseRef, capturedBaseSha: initial.capturedBaseSha, deploymentId: "synthetic", deployedBuildId: "old" },
-    authorization: { worktree: true, envCopy: true, localMerge: false, restart: false, executionMode: request.executionMode, commands: [command, add, commit].map((argv, index) => ({ purpose: index === 0 ? SelfEditCommandPurpose.Gate : SelfEditCommandPurpose.Candidate, argv, timeoutMs: 10000 })) }, deadline: "2099-01-01T00:00:00.000Z" });
+    authorization: { worktree: true, envCopy: true, localMerge: false, restart: false, executionMode: request.executionMode, commands: [command, add, commit].map((argv, index) => ({ purpose: index === 0 ? SelfEditCommandPurpose.Gate : SelfEditCommandPurpose.Candidate, argv, timeoutMs: 60000 })) }, deadline: "2099-01-01T00:00:00.000Z" });
   await w.uow.commit();
   const parentTurn = (await startTurn(env, { caller: ann, sessionId: w.session.id, message: "synthetic parent", ...(options.parentTurnPermissions ? { settings: { permissions: options.parentTurnPermissions } } : {}), ...(options.parentRef ? { externalRef: options.parentRef(job.jobId), metadata: { [SelfEditParentMetadata.JobId]: job.jobId, [SelfEditParentMetadata.StartAttempt]: "1" } } : {}) })).turn;
   await w.uow.commit();

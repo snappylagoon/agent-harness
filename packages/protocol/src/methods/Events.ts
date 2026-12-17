@@ -38,6 +38,7 @@ export const events = methodsOf([
     errors: [],
     scope: Scope.EventsRead,
     stream: {
+      sse: { route: `${HARNESS_PREFIX}/streams/events` },
       event: z.union([WatchGap, BusEventView]),
       cursor: "the event's seq (a positive integer as a string)",
       replay: "from `after`: every matching event after that seq; a gap marker first when it is older than the log keeps. Without `after` live only, and the subscribe result's cursor is the head of the log",

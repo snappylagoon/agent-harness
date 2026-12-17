@@ -2,7 +2,8 @@
 
 import type { SessionToolCall } from "@agent-harness/sessions";
 import type { ISessionToolCallRepository } from "@agent-harness/sessions/repositories/ToolCalls";
-import { AiToolCallState, aiToolCallStateTerminal } from "@agent-harness/agent/tools/Call";
+import { AiToolCallState } from "@agent-harness/agent/ToolAuthorization";
+import { aiToolCallStateTerminal } from "@agent-harness/agent";
 import { SessionToolCallEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { without } from "./Support";

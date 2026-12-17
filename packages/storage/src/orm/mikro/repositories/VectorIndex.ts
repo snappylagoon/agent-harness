@@ -5,9 +5,8 @@
  * cosine in code. Nothing is cached: a rolled-back write never shows.
  */
 
-import type { SessionVector, VectorOwnerKind } from "@agent-harness/sessions";
+import { type SessionVector, type VectorOwnerKind, cosine } from "@agent-harness/sessions";
 import type { IVectorIndex, Nearest, NearestQuery } from "@agent-harness/sessions/repositories/VectorIndex";
-import { cosine } from "@agent-harness/sessions/search/Rank";
 import type { MikroUnit } from "../Unit";
 import { decodeVector, type VectorBytes } from "../VectorCodec";
 import { MikroSessionVectorRepository } from "./Embeddings";

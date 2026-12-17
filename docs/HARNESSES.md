@@ -1,12 +1,8 @@
 # Harnesses
 
-> **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi`, `codex`, `grok` and `antigravity` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi`, `codex`, `grok` and `antigravity` are opt in (`config/plugins.experimental.yaml`).
+> **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi`, `codex`, `grok` and `antigravity` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi`, `codex`, `grok` and `antigravity` are opt in (`config/plugins.experimental.yaml`; the desktop file has `grok` and `antigravity` rows that are off). Availability probing, the Sign in button and the harness choice in the app are not experimental: they are part of the stable Settings page.
 
-`grok` and `antigravity` run over ACP (sections "The grok harness" and "The antigravity harness") and `codex` over `codex app-server` (below). See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
-
-A harness is whatever runs the loop of one turn. This page covers the four we have (`agent-harness`, `claude_code`, `pi`,
-`codex`), the port they sit behind, how a request reaches one, and how to add another. Everything here was read in the code
-named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so.
+A harness is whatever runs the loop of one turn. This page covers the six we have (`agent-harness`, our own loop, then `claude_code`, `pi`, `codex`, `grok` and `antigravity`), the port they sit behind, how a request reaches one, and how to add another. The four **subscription harnesses** (`claude_code`, `codex`, `grok`, `antigravity`) run on the person's own vendor login: [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) has sign in, the policy rules and troubleshooting. `grok` and `antigravity` run over ACP ([ACP.md](ACP.md)); `codex` runs over `codex app-server`. See also the [plan](specs/2026-12-17-subscription-harnesses-plan.md). Everything here was read in the code named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so.
 
 ## TLDR
 
@@ -15,6 +11,7 @@ named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so
   turns them into the same events, records and spend, so subscribers cannot tell which one ran.
 - `claude_code` and `pi` are one class, `CliHarness` (spawn per turn, stdout read line by line), plus a small per-CLI **binding** (`packages/harnesses/src/bindings/`).
   `codex` is a `CliHarness` subclass, `CodexAppServerHarness` (`packages/harnesses/src/codex/`): a two-way JSON-RPC conversation with `codex app-server`.
+- `grok` and `antigravity` are ACP agents, not CLI bindings: `AcpHarness` (`packages/harnesses/src/acp/`) starts `grok agent stdio` or `agy acp` and speaks ACP, with one small **dialect** per vendor.
 - Claude Code and Codex can run on any model through a local **model gateway** (`packages/harnesses/src/model-gateway/`) that
   translates their vendor API into a call of our own client.
 - Each harness is mounted as a plugin (`packages/plugin-harnesses`); `HarnessRouter` picks one by id and fails loudly, never
@@ -32,8 +29,10 @@ named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so
 | `packages/agent/src/harness/Host.ts`, `cli/Host.ts` | what we give a harness (our tools over MCP) and how we answer its approvals and `ask_user_question` |
 | `packages/agent/src/harness/cli/` | `Process`, `Lines`, `Normaliser`, `Prompt`, `Environment`, `Route`, `Harness` (`CliHarness`), `WindowsShim` |
 | `packages/harnesses/src/bindings/` | `ClaudeCode.ts`, `Pi.ts` (+ `assets/pi_atlas_mcp.ts`); Codex is in `packages/harnesses/src/codex/` |
+| `packages/harnesses/src/acp/` | `AcpHarness`, `AcpClient`, `AcpSession` (the session machine), `AcpProcess`, `AcpSignals`, the dialects (`Dialect.ts` holds `GROK_DIALECT`; `AntigravityDialect.ts`) |
+| `packages/harnesses/src/availability/` | `Descriptors.ts` (`HARNESS_DESCRIPTORS`), `Availability.ts` (the reducer), `Probe.ts` (`HarnessProbe`), `Models.ts`, `Versions.ts` |
 | `packages/harnesses/src/model-gateway/` | `Gateway.ts`, `Codec.ts`, `codecs/{Anthropic,OpenAiChat,OpenAiResponses,OpenAiCommon}.ts` |
-| `packages/plugin-harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
+| `packages/plugin-harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex`, `Grok`, `Antigravity` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
 
 Dependency rule (from `packages/harnesses/src/index.ts`): `agent/` never imports `packages/harnesses`; a binding may import only
 `core/`, `tools/` and, from `agent/`, the harness port, records and identity, never the engine.
@@ -210,19 +209,20 @@ Facts behind it:
 
 A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The offline stub is `tests/bdd/plugins/Harnesses/StubCodex.ts`: `bun StubCodex.ts <text> <delay ms> <mode>` with the modes `tools`, `approve`, `fail`, `crash`; the harness appends `app-server`.
 
-## The four harnesses compared
+## The six harnesses compared
 
-| | `agent-harness` | `claude_code` | `pi` | `codex` |
-|---|---|---|---|---|
-| Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex app-server` process: JSON-RPC both ways on stdio |
-| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__atlas__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_atlas_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: only those needing no approval of ours) |
-| Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay capped at 60,000 rough tokens). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay for a new thread; **resume supported**: `options.resume` is sent as `thread/resume` (the thread id is the session id the turn records) |
-| Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | `item/agentMessage/delta` and the reasoning deltas become text and reasoning deltas |
-| Approvals | `hold` | `hold`: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules | `hold`: the extension blocks any tool the person did not approve, fails closed | `hold`: the thread starts with `approvalPolicy: on-request`; a server request to run a command, change a file or widen permissions goes to `AiCliHost.approve` (a yes is `accept`, a refusal cancels the turn); sandbox `read-only` (or `workspace-write` for a coding turn) |
-| Model route | any model, our client | Anthropic on Bedrock natively; other Bedrock via gateway (`anthropic` codec); Ollama directly | Bedrock natively; Ollama via `models.json` | always the gateway (`openai-responses` codec) |
-| Recorded versions | n/a | `2.1.` | `0.73.`, `1.3.` | `codex-cli 0.178.` |
-| Verified live | `tests/bdd/features/live/*` rows `own` on bedrock, ollama (and `scripted`) | same live features, rows `claude_code` on bedrock, ollama | same live features, rows `pi` on bedrock, ollama | the real `codex app-server` against a **scripted** local model only (`CodexBinary.feature`; skipped where `codex` is not installed); no paid API, Bedrock/Ollama never called. **Pending**: a run with a person's own `codex login` |
-| Stubbed offline | scripted `fake` provider | `StubCli.ts` stub executable (`FullLoop/CliHarnesses.feature`) | `StubPi.ts` stub | `StubCodex.ts` app-server stub (`FullLoop/CodexHarness.feature`) |
+| | `agent-harness` | `claude_code` | `pi` | `codex` | `grok` | `antigravity` |
+|---|---|---|---|---|---|---|
+| Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex app-server` process: JSON-RPC both ways on stdio | `grok agent stdio` process, over ACP (`AcpHarness`, `GROK_DIALECT`) | `agy acp` process, over ACP (`AcpHarness`, `ANTIGRAVITY_DIALECT`) |
+| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__atlas__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_atlas_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: only those needing no approval of ours) | the agent's own tools; we report them as signals. v1 gives it no client file or terminal methods | the agent's own tools, as for `grok` |
+| Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay capped at 60,000 rough tokens). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay for a new thread; **resume supported**: `options.resume` is sent as `thread/resume` | `session/new`, or `session/load` to resume (UNCONFIRMED until the live gate) | as `grok` (UNCONFIRMED until the live gate) |
+| Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | `item/agentMessage/delta` and the reasoning deltas | `session/update` chunks become text and reasoning deltas | as `grok` |
+| Approvals | `hold` | `hold` for our tools: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules. On the ambient route the person's own `~/.claude` settings also apply | `hold`: the extension blocks any tool the person did not approve, fails closed | `hold`: `approvalPolicy: on-request`; server requests go to `AiCliHost.approve` (a yes is `accept`, a refusal cancels the turn) | `hold`: `session/request_permission` is put to the person | `hold`: as `grok` |
+| Model route | any model, our client | the person's own login when no model is named (ambient route); Anthropic on Bedrock natively; other Bedrock via gateway (`anthropic` codec); Ollama directly | Bedrock natively; Ollama via `models.json` | always the gateway (`openai-responses` codec) | Grok picks its own model; our model name is not forwarded; models come from ACP discovery | Antigravity picks its own model; not forwarded; ACP discovery |
+| Auth route | none (our providers) | the person's own `claude auth login`; no token handling | the CLI's own provider config | the person's own `codex login` (pending live) or the gateway | `grok login` (`allowAmbientLogin: true`), or `apiKeySecret` (`secret:` reference, env only) | the person's own Google sign-in in `agy` (`allowAmbientLogin: true`); no API-key route |
+| Recorded versions | n/a | `2.1.` (descriptor minimum `2.1.0`, recorded `2.1.263`) | `0.73.`, `1.3.` | `codex-cli 0.178.` | placeholder `0.1.0` (no vendor login was available) | placeholder `0.1.0` |
+| Verified live | `tests/bdd/features/live/*` rows `own` on bedrock, ollama (and `scripted`) | same live features, rows `claude_code` on bedrock, ollama. **Pending**: a run on a person's own login | same live features, rows `pi` on bedrock, ollama | the real `codex app-server` against a **scripted** local model only (`CodexBinary.feature`; skipped where `codex` is not installed). **Pending**: a run with a person's own `codex login` | **Pending gate**: `tests/live/GrokLive.test.ts` (`AGH_LIVE_GROK=1`) | **Pending gate**: `tests/live/AntigravityLive.test.ts` (`AGH_LIVE_ANTIGRAVITY=1`) |
+| Stubbed offline | scripted `fake` provider | `StubCli.ts` stub executable (`FullLoop/CliHarnesses.feature`) | `StubPi.ts` stub | `StubCodex.ts` app-server stub (`FullLoop/CodexHarness.feature`) | `StubGrok.ts` over `StubAcp.ts` (`Harnesses/Grok.feature`) | `StubAgy.ts` over `StubAcp.ts` (`Harnesses/Antigravity.feature`) |
 
 How the sources back the table: capabilities in `Internal.ts` and `harnesses/src/index.ts`; session flags in `ClaudeCode.ts`,
 `Pi.ts`, `codex/`; live rows were grepped from `tests/bdd/features/live/*.feature` (the suite runs only with `LIVE=1`, per
@@ -368,7 +368,20 @@ common contract suite; there is no separate per-harness contract suite.
 
 ## Adding a harness as a plugin
 
-For another **coding CLI** (extends `docs/MODEL_GATEWAY.md` "How to add another CLI"):
+There are two routes. Pick by what the CLI speaks.
+
+- **ACP dialect route** (the CLI has an ACP server mode, as `grok agent stdio` and `agy acp` do): no binding. Add an `AcpDialect` (`packages/harnesses/src/acp/Dialect.ts`: the harness id, executable and argv, the `authenticate` method id or `null`, the child env allow list, version gates) and a plugin that builds an `AcpHarness` with it (`plugin-harnesses/src/Grok.ts` and `Antigravity.ts` are the models). Test it with a stub that extends `tests/bdd/plugins/Harnesses/StubAcp.ts`.
+- **`CliHarness` binding route** (the CLI prints its own JSON lines, as `claude`, `pi` and `codex exec` do): the steps below. (`codex` itself is a `CliHarness` subclass over `codex app-server`.)
+
+For either route, a **subscription harness** also needs these (the plan, "Parts"):
+
+1. A row in `HARNESS_DESCRIPTORS` (`availability/Descriptors.ts`) and the id in `HarnessId` (`core/src/Harnesses.ts`): executable, `.cmd` shims, version argv, minimum and recorded version, login argv, install hint, auth-status argv, docs link, models. The probe, `harnesses.status` and the Settings page read it; no literal lives elsewhere.
+2. The plugin in `BUNDLED_MODULES` (`apps/agent-harness-api/src/Modules.ts`) and a row in `config/plugins.desktop.yaml` (bundle-safety: a plugin missing there works in dev and fails in the packaged app), and a row in `config/plugins.experimental.yaml` while it is experimental.
+3. Child process rules: `windowsHide`, a minimal allow-list env (never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` unless an API-key route was chosen), captured stderr, `taskkill /T /F` on Windows, a key only by `secret:` reference and never in argv.
+4. Truthful `capabilities` (not `CLI_CAPABILITIES` by default), and the error `cli_approval_unavailable` when nobody can approve and the agent could write.
+5. Docs: a row in the comparison table above, in [EXPERIMENTAL.md](EXPERIMENTAL.md) and in [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md); a pending live gate under `tests/live/` for a login no agent has.
+
+For another **coding CLI** on the binding route (extends `docs/MODEL_GATEWAY.md` "How to add another CLI"):
 
 1. **Binding**: `packages/harnesses/src/bindings/<Cli>.ts` implementing `IAiCliBinding` (`cli/Harness.ts`): `name`, `executable`,
    `recordedAgainst`, `versionArgv`/`versionEnv`, `argv`, `route`, `hostArgv`, `hostEnv`, `skillsHome`, `skillsArgv`, `prompt`
@@ -413,7 +426,10 @@ All from code or `docs/MODEL_GATEWAY.md`.
 - **Gateway**: reasoning from a model is sent to Codex as a summary and dropped when Codex sends it back, so a model that needs
   its own reasoning replayed loses it on that route; `store`, `previous_response_id`, `background` and WebSocket transport
   are not served; some OpenAI error and Chat streaming shapes were not run against a real client (doc, "Not verified").
-- **Claude Code**: repository config is deliberately kept out (`--setting-sources user`): do not relax it.
+- **Claude Code**: repository config is deliberately kept out (`--setting-sources user`): do not relax it. The run on a person's own login (ambient route) was run only against stubs here (`StubCli.ts`); a live run is a **pending** gate. The plugin is in `config/plugins.yaml` (row `claude`), but it is not in `BUNDLED_MODULES` or `config/plugins.desktop.yaml`, so the packaged desktop engine does not mount it today (a gap, to be fixed in `apps/agent-harness-api/src/Modules.ts`).
+- **Grok**: the version to record is a placeholder (`0.1.0`); the auth method (`cached_token`), the permission request, `session/load` and the model list are **UNCONFIRMED** until `tests/live/GrokLive.test.ts` runs with a real login. `grok` has no auth-status command known, so the probe cannot tell signed out from ready (a working version is `ready`). No client file or terminal methods in v1. The desktop row is off.
+- **Antigravity**: as Grok (`tests/live/AntigravityLive.test.ts`); no login command (it signs in on first run, so `harnesses.sign_in` answers `harness_no_login_command`); no API-key route; the version gate table is empty until a live run records a quirk; `--gemini-dir` is off by default and its exact effect is unconfirmed.
+- **ACP harnesses** (`grok`, `antigravity`): our model name is not forwarded (the agent picks its model); our tools are not served over MCP to them; a hung process is killed as a tree after a cancel timeout, and a stale `session/update` after close is dropped.
 - **Pi**: no MCP and no permission prompts of its own, so approvals depend on the extension; `grep`/`find` are offered only if
   `rg`/`fd` are on PATH.
 - **Unrecognised lines** are kept only on the harness object. Live scenarios need `LIVE=1`, AWS credentials and Ollama.

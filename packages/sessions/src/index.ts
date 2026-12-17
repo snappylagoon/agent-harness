@@ -32,7 +32,9 @@ export * from "./records";
 
 // What a host passes the services and what a memory search takes (docs/HOST.md). The operations are the `./services` entry; the ports
 // are internal, except the unit of work a program is handed.
-export { canAdminTenant } from "./Access";
+export { ProjectAction, canAdminTenant, projectAllowed, withProjectPeople } from "./Access";
+export { profileOf, vectorsOf } from "./services/SessionEmbeddingModel";
+export type { Counts as EmbeddingCounts, Profile as EmbeddingProfile } from "./services/SessionEmbeddingModel";
 export { StaticAgentSource, builtAgent, isBuiltAgent } from "./Agents";
 export type { AgentForOptions, IAgentSource } from "./Agents";
 export type { TurnServices } from "./TurnServices";
@@ -45,6 +47,8 @@ export { type FileToolsInit, fileTools } from "./FileTools";
 export { type IssueToolsInit, issueTools } from "./IssueTools";
 export { type DelegateTalkToolsInit, delegateTalkToolSpecs, delegateTalkTools, setHostEnv } from "./DelegateTalkTools";
 export { MemoryAudienceSchema, MemoryMatchSchema, MemoryQuerySchema } from "./MemoryQuery";
+export type { MemoryEmbedding } from "./MemoryQuery";
+export type { SessionEnv } from "./services/Support";
 export type { LookupUnit } from "./MemoryLookup";
 export { agentIsMissing } from "./AgentCatalog";
 export type { AgentCatalogEntry, AgentMissing, IAgentCatalog } from "./AgentCatalog";
@@ -56,6 +60,13 @@ export type { IAutomationRunRepository, IAutomationGrantRepository, IAutomationA
 export type { ISessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 export type { IBrowserProfileRepository } from "./repositories/BrowserProfiles";
 export type { IToolGroupRepository } from "./repositories/ToolGroups";
+export type { IPluginDataRepository, IPluginTableRepository, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery, PluginTableSpec, PluginWriteMeta } from "./repositories/PluginData";
+export type { IPluginReactionRepository } from "./repositories/PluginReactions";
+export { DEFAULT_FILE_MAX_BYTES, FileStoreError } from "./files/FileStore";
+export type { IFileStore } from "./files/FileStore";
+export { blobKey } from "./files/Layout";
+export { cosine } from "./search/Rank";
+export type { IPluginVectorRepository, PluginUnembedded, PluginVectorCapabilities, PluginVectorHit, PluginVectorNearest, PluginVectorQuery, PluginVectorScope } from "./repositories/PluginVectors";
 export type { ILineageRepository } from "./repositories/Lineage";
 export type { ISessionQueueLeaseRepository } from "./repositories/QueueLeases";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./repositories/DocumentVersions";

@@ -257,7 +257,7 @@ export const turns = methodsOf([
     result: SubscriptionResult,
     errors: ["session_not_found", "turn_not_found", "no_live_feed"],
     scope: Scope.SessionsRead,
-    stream: { event: FeedLine, cursor: "the event's seq as a string", replay: "exact replay from the feed and the trace" },
+    stream: { sse: { route: `${HARNESS_PREFIX}/sessions/{session_id}/turns/{turn_id}/feed` }, event: FeedLine, cursor: "the event's seq as a string", replay: "exact replay from the feed and the trace" },
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,

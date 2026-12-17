@@ -27,6 +27,8 @@ The library is a Bun workspace of packages under `packages/`. There is no build 
 | `plugin-skills` | the skill directory plugin | `agent`, `kernel` |
 | `plugin-agents` | the agents catalogue: the `agents-directory` plugin (`*.agent.yaml` of the shipped, user, project and bundle scopes into the `agents` registry) and `writeAgent`, the write helper of `agents.save` (docs/AGENTS.md) | `core`, `kernel` |
 | `plugin-mcp` | MCP servers (docs/MCP.md): declared in the plugins file, connected by a person, shipped by a bundle; their tools in the `tools` registry as `<server>___<tool>`, the `/mcp:*` commands | `agent`, `core`, `kernel`, `plugin-tools` |
+| `plugin-data` | the `data` plugin: `ctx.data`, collections, files, vectors, consent (docs/PLUGIN_DATA.md) | `core`, `kernel`, `sessions` |
+| `plugin-notes-data` | the example plugin `notes-data`: a `notes` collection (docs/PLUGIN_DATA.md, "Example: notes-data") | `kernel`, `plugin-data` |
 | `plugin-marketplace` | plugin bundles (skills and commands in one folder, `Bundles`) and the marketplace that installs them (`Marketplace`: catalogues, install state, `/plugin:*` commands; docs/MARKETPLACE.md) | `agent`, `kernel`, `plugin-commands`, `plugin-projects`, `plugin-skills` |
 | `plugin-ui` | the `config/ui/` directory plugin: manifest files that put entries in the desktop app's slots (`ui` registry, docs/specs/UI_SLOTS.md) | `kernel`, `protocol` |
 | `plugin-commands` | commands (`/name`, docs/COMMANDS.md): the directory plugin (`Directory`), the embedded examples (`Examples`), the built-in domains (`Sessions`, `Turns`, `Memory`, `Files`, `Models`, `Debug`, `Client`) and the pure resolver (`resolveCommand`, `parseArguments`, `expandTemplate`) | `core`, `kernel` |

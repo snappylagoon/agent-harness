@@ -1,0 +1,28 @@
+{
+  "name": "@agent-harness/plugin-data",
+  "version": "0.1.0",
+  "description": "Plugin data: collections a plugin declares through ctx.data (document tier)",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Data": "./src/Data.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "@agent-harness/plugin-providers": "workspace:*",
+    "@agent-harness/plugin-storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

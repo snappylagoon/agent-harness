@@ -4,8 +4,9 @@
  * retain their tenant and owner; unknown provenance fails closed. Only the explicit UI/plugin metadata types are deployment-global.
  */
 
+import { PluginDataScope } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { EventType } from "@agent-harness/event-bus";
+import { EventType, PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
 import type { OpsHost } from "./Context";
 import { ProjectAction, projectAllowed, withProjectPeople } from "@agent-harness/sessions/services";
@@ -15,6 +16,9 @@ export type ReadEventsOutput = { readonly events: readonly BusEvent[]; readonly 
 export type EventsOptions = { readonly caller: AiCaller; readonly types: readonly string[]; readonly after?: number; readonly signal?: AbortSignal };
 
 const MAX_PAGE = 500;
+
+/** A plugin collection change wake: `plugin.<plugin>.<collection>.<op>` (four segments; `plugin.enabled` has two). */
+export const isPluginDataWake = (type: string): boolean => type.startsWith(PLUGIN_DATA_EVENT_PREFIX) && type.split(".").length === 4;
 
 const PUBLIC_METADATA = new Set<string>([
   EventType.UiPluginInstalled, EventType.UiPluginRemoved, EventType.UiPluginChanged,
@@ -35,12 +39,44 @@ export function eventInHostTenant(host: Pick<OpsHost, "tenant">, event: BusEvent
   return tenant === host.tenant || (tenant === undefined && PUBLIC_METADATA.has(event.type));
 }
 
+/**
+ * A plugin change wake carries the scope of the record: a user scope is for that user only, a project scope for who may view the
+ * project, a session scope for who may view the session, the global scope for any caller of the tenant. Any other scope kind is denied.
+ */
+async function mayReceivePluginWake(host: OpsHost, caller: AiCaller, event: BusEvent): Promise<boolean> {
+  const kind = event.data["scope_kind"];
+  const id = event.data["scope_id"];
+  if (typeof kind !== "string" || typeof id !== "string" || id === "") return false;
+  switch (kind) {
+    case PluginDataScope.User:
+      return caller.id === id;
+    case PluginDataScope.Project:
+      return await host.withEnv(async (env) => {
+        const project = await env.uow.projects.get(host.tenant, id);
+        const access = withProjectPeople(env.access, await env.uow.projectPeople.list(id), host.tenant);
+        return project !== null && projectAllowed(access, caller, project, ProjectAction.View);
+      });
+    case PluginDataScope.Session:
+      return await host.withEnv(async (env) => {
+        const session = await env.uow.sessions.get(id);
+        return session !== null && session.tenant === host.tenant && env.access.canView(caller, session);
+      });
+    case PluginDataScope.Global:
+      return true;
+    default:
+      return false;
+  }
+}
+
 /** Whether the caller may be told this event (see the file comment). */
 export async function mayReceive(host: OpsHost, caller: AiCaller, event: BusEvent): Promise<boolean> {
   if (!eventInHostTenant(host, event)) return false;
   const sessionId = event.data["session_id"];
   if (event.type === EventType.SessionDeleted) {
     return typeof sessionId === "string" && sessionId !== "" && event.data["owner_id"] === caller.id;
+  }
+  if (isPluginDataWake(event.type)) {
+    return await mayReceivePluginWake(host, caller, event);
   }
   return await host.withEnv(async (env) => {
     if (typeof sessionId === "string" && sessionId !== "") {

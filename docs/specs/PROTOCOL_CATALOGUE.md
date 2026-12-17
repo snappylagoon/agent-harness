@@ -1231,6 +1231,58 @@ An issue (the app's task) is a unit of work on a project: a state, an assignee, 
 
 **Gaps.** None: thin over the host (`createIssue`, `getIssue`, `listIssues`, `updateIssue`, `commentIssue`, `listIssueEvents`).
 
+### 4.25b Plugin data
+
+The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The collection is a path segment, so a hot-loaded plugin needs no new method. A collection is served only when its plugin set `api` to `read` or `read_write` and the user allowed it (`apiAllow` of the `data` plugin); any other is `plugin_data_not_found`. The methods call the same `PluginCollection` service plugin code calls. `data` is the plugin's own JSON: it is not case-mapped. Every method also works as a WebSocket request.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `plugin_data.openapi` | rest | `GET /api/v1/harness/plugin-data/openapi.json` | NEW | NEW | view (plugin data) |
+| `plugin_data.collections` | rest+ws | `GET /api/v1/harness/plugin-data`, `GET /api/v1/harness/plugin-data/{plugin}` | NEW | NEW | view (plugin data) |
+| `plugin_data.schema` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/schema` | NEW | NEW | view (plugin data) |
+| `plugin_data.list` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/records` | NEW | NEW | view (plugin data) |
+| `plugin_data.query` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/query` | NEW | NEW | view (plugin data) |
+| `plugin_data.get` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | view (plugin data) |
+| `plugin_data.create` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records` | NEW | NEW | run (plugin data) |
+| `plugin_data.update` | rest+ws | `PATCH /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
+| `plugin_data.delete` | rest+ws | `DELETE /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
+| `plugin_data.batch` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/batch` | NEW | NEW | run (plugin data) |
+| `plugin_data.files.put` | rest | `PUT /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}/files/{field}` | NEW | NEW | run (plugin data) |
+| `plugin_data.files.get` | rest | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}/files/{field}` | NEW | NEW | view (plugin data) |
+| `plugin_data.files.delete` | rest | `DELETE /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}/files/{field}` | NEW | NEW | run (plugin data) |
+| `plugin_data.vector_search` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/search` | NEW | NEW | view (plugin data) |
+| `plugin_data.reactions.create` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/reactions` | NEW | NEW | admin (plugin data) |
+| `plugin_data.reactions.list` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/reactions` | NEW | NEW | admin (plugin data) |
+| `plugin_data.reactions.get` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/reactions/{id}` | NEW | NEW | admin (plugin data) |
+| `plugin_data.reactions.delete` | rest+ws | `DELETE /api/v1/harness/plugin-data/{plugin}/{collection}/reactions/{id}` | NEW | NEW | admin (plugin data) |
+| `plugin_data.subscribe` | ws | none | NEW | NEW | view (plugin data) |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `plugin_data.openapi` | none | the OpenAPI document (an open JSON object) | none | the fixed routes plus, per served collection, its paths and a record schema whose `data` is the collection's JSON Schema |
+| `plugin_data.collections` | `plugin` | `{ items: PluginDataCollection[], next_cursor }` | none | only collections the API serves |
+| `plugin_data.schema` | `plugin` *req*; `collection` *req* | `PluginDataSchema` | `plugin_data_not_found` | |
+| `plugin_data.list` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `filter` (JSON text); `order` (JSON text); `after`; `limit` (1 to 200, default 50) | `{ items: PluginDataRecord[], next_cursor }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `invalid_cursor` | on one id the later scope wins |
+| `plugin_data.query` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `filter` (object); `order`; `after`; `limit` (1 to 200, default 50) | `{ items: PluginDataRecord[], next_cursor }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `invalid_cursor` | a safe `POST`: the same as `list`, with the filter in the body |
+| `plugin_data.get` | `plugin` *req*; `collection` *req*; `id` *req*; `scope_kind`; `scope_id` | `PluginDataRecord` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope` | |
+| `plugin_data.create` | `plugin` *req*; `collection` *req*; `data` *req*; `id`; `scope_kind`; `scope_id` | `PluginDataRecord` (201) | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | version 1; an id that exists is `version_conflict`; the quota is 429 |
+| `plugin_data.update` | `plugin` *req*; `collection` *req*; `id` *req*; `data` *req*; `version`; `merge`; `scope_kind`; `scope_id` | `PluginDataRecord` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | `version` is the version the caller read; a stale one is `version_conflict` (409); REST: `If-Match: "<version>"` is the same, and `get`, `create` and `update` answer `ETag: "<version>"` |
+| `plugin_data.delete` | `plugin` *req*; `collection` *req*; `id` *req*; `scope_kind`; `scope_id` | `{ deleted }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | soft delete |
+| `plugin_data.batch` | `plugin` *req*; `collection` *req*; `ops` *req* (1 to 100 of `{ op, id, data, version, merge, scope_kind, scope_id }`) | `{ results }`, one per op | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | one transaction: all or none |
+| `plugin_data.files.put` | `plugin` *req*; `collection` *req*; `id` *req*; `field` *req*; `name` (query); `scope_kind`; `scope_id` | `{ record_id, field, sha256, bytes, media_type, name }` (201) | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota`, `file_too_large`, `file_unsupported` | raw body, `Content-Type` is the media type |
+| `plugin_data.files.get` | `plugin` *req*; `collection` *req*; `id` *req*; `field` *req*; `scope_kind`; `scope_id` | the bytes (binary) | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `range_not_satisfiable` | 200, or 206 for a `Range` request |
+| `plugin_data.files.delete` | `plugin` *req*; `collection` *req*; `id` *req*; `field` *req*; `scope_kind`; `scope_id` | `{ deleted }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | metadata rows; the blob goes with the sweep |
+| `plugin_data.vector_search` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `mode` (`vector`, `text`, `hybrid`, default `hybrid`); `text`; `vector`; `limit` (1 to 200, default 10) | `{ items: [{ id, score, record }] }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope` | a safe `POST`; the mode needs its input |
+| `plugin_data.reactions.create` | `plugin` *req*; `collection` *req*; `ops` *req* (`create`, `update`, `delete`); `filter` (object); `scope_kind`; `scope_id`; `enabled`; `max_attempts`; `backoff_seconds`; `action` *req* (`{ kind: automation, grant_id }`, `{ kind: webhook, url }` or `{ kind: agent_wake, session_id, template, tools, access }`, snake_case kept) | `{ reaction, secret?, approval? }` (201); `approval` is `{ session_id, tools, access, asks_permission: false }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `reaction_invalid`, `webhook_url_invalid` | the binding is the one approval of an `agent_wake`: the woken turn gets exactly `tools` up to `access` and never asks; a webhook's `secret` is answered once |
+| `plugin_data.reactions.list` | `plugin` *req*; `collection` *req*; `enabled` | `{ reactions }` | `plugin_data_not_found`, `forbidden_scope` | |
+| `plugin_data.reactions.get` | `plugin` *req*; `collection` *req*; `id` *req* | `{ reaction }` | `reaction_not_found`, `forbidden_scope` | a reaction of another collection is `reaction_not_found` |
+| `plugin_data.reactions.delete` | `plugin` *req*; `collection` *req*; `id` *req* | `{}` | `reaction_not_found`, `forbidden_scope` | |
+| `plugin_data.subscribe` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `ops`; `include` (`ids` or `full`, default `ids`); `filter` (object); `after` | `{ sub, cursor }`; events `PluginDataChangeEvent` or a gap `{ kind: "gap", floor, head }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope` | the change events of the collection from `after`, then live; also Server-Sent Events at `GET /api/v1/harness/plugin-data/{plugin}/{collection}/events` |
+
+**Views.** `PluginDataRecord`: `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `PluginDataCollection`: `{ plugin, name, tier, scopes, schema_version, api }`. `PluginDataSchema`: the collection plus `schema` and `fields`.
+
+**Gaps.** Thin over the host (`pluginDataCollections`, `pluginDataSchema`, `pluginDataList`, `pluginDataGet`, `pluginDataCreate`, `pluginDataUpdate`, `pluginDataDelete`, `pluginDataBatch`). The `If-Match` and `ETag` headers are not read yet (`version` is a param). Reactions are a later step.
+
 ### 4.26 Terminals
 
 A terminal is a shell on a pty that the host runs ([DOCK_WORKSPACE_PLAN.md](DOCK_WORKSPACE_PLAN.md), 5.3 and 6). Access is the operator's: a token needs `terminals:run` to open, type into and close a terminal and `terminals:read` to list and watch; a caller that is not an operator is refused, and a host with `terminals.enabled` off answers `terminals_not_configured` to every method. The bytes travel as base64 in the JSON frames of the existing WebSocket: `terminals.attach` pushes `output` events whose cursor is the byte offset, `terminals.input` sends the typed bytes, and `terminals.ack` reports the characters the client has written to its screen so the host can pause the pty above 100000 unacked characters and resume below 5000. One client owns the size (`terminals.resize` with `intent: claim`); the others letterbox. A socket that falls behind is closed with `closed.reason: lagged` and subscribes again from its last cursor.

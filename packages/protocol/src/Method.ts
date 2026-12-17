@@ -40,6 +40,8 @@ export type StreamBinding = {
   readonly cursor: string;
   /** Whether and how the subscription resumes (`after`). */
   readonly replay: string;
+  /** The same stream as Server-Sent Events: a `GET` route under the harness prefix (`{param}` placeholders; the other params come from the query). Its ticket route is `<route>/ticket` (`sseRoutes`). */
+  readonly sse: { readonly route: string };
 };
 
 export type MethodDef<P extends z.ZodType = z.ZodType, R extends z.ZodType = z.ZodType> = {

@@ -302,6 +302,64 @@ What the chat reads when a session opens is bounded by what it shows, not by how
 
 No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth)` and the turn tables are keyed by `turn_id`. The new reads use plain SQL and `IN` lists that MikroORM already issues, so they run on SQLite, libSQL and PostgreSQL alike.
 
+## Plugin data tables: `plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_events`, `plugin_files`
+
+`MikroPluginDataRepository` (`repositories/PluginData.ts`; port `IPluginDataRepository`, `pluginData` on the unit of work; docs/PLUGIN_DATA.md): the ledger of the collections a plugin declares and the document tier. The entities are in `EntitiesPluginData.ts`. They are new tables, so `createSchema` makes them on libSQL, SQLite and PostgreSQL with no other DDL.
+
+**Table tier.** A collection with `tier: table` has its own table `plg_<plugin>__<collection>` (at most 63 bytes), made from its manifest by the pure `core/src/plugin-data/Ddl.ts` and run by `PluginTableData.ts` (`pluginTable` on the unit of work). Fixed columns: `tenant`, `scope_kind`, `scope_id`, `id`, `version`, `created_at`, `updated_at`, `deleted_at`; primary key `(tenant, scope_kind, scope_id, id)`. One column per field. These tables are made by DDL at declaration, not by `createSchema`. The ledger tables stay the same. A collection moved from the document tier takes its rows from `plugin_records`. `writeRecord` remains the one writer of `plugin_records` and `plugin_events`; the table tier has its own repository. docs/PLUGIN_DATA.md, "Table tier".
+
+| Table | Primary key | Other columns |
+|---|---|---|
+| `plugin_collections` | `(tenant, plugin, name)` | `tier`, `schema_version`, `state`, `checksum`, `created_at`, `updated_at` |
+| `plugin_migrations` | `(tenant, plugin, collection, version)` | `checksum`, `applied_at` |
+| `plugin_records` | `(tenant, plugin, collection, scope_kind, scope_id, id)` | `version`, `data`, `created_at`, `updated_at`, `deleted_at` |
+| `plugin_files` | `(tenant, plugin, collection, scope_kind, scope_id, record_id, field, sha256)` | `bytes`, `media_type`, `name`, `created_at` |
+
+`plugin_files` holds the metadata of the files attached to document fields, one row per field of a record and hash. Its index `ix_plugin_files_sha (tenant, plugin, collection, sha256)` serves the quota (`fileUsage`, each hash counted once) and the sweep (`referencedHashes`). The bytes are not in the table: they live in the files seam (`IFileStore`), keyed by the hash. `purge` removes the collection's file rows too.
+
+- **Scope is data.** `scope_kind` and `scope_id` are free text columns in the key, so a new kind of scope needs no migration. `get`, `list` and the writes take the whole key. Only `query` and `count` read across the scopes of one collection (never across a plugin or a tenant).
+- **JSON as text.** `data` is the `json()` column (text) on all three dialects.
+- **Compare-and-set on `version`.** A create gives version 1. `update(key, id, data, expectedVersion)` changes the row only where the version still matches (`unit.race`) and returns null when it lost. Every update and delete adds 1.
+- **Query, count, usage, upsert.** `query(keys, { filter, order, limit, after })` returns a page and a `nextCursor`; `count(keys, filter)` counts the same rows; `usage(collectionKey)` returns `{ rows, bytes }` over the live rows of all scopes (the sum of the length of the JSON text of `data`). The filter is the parsed AST of `core/src/plugin-data/Filter.ts`; `PluginDataFilter.ts` compiles it to a bound `where` (SQLite and libSQL: `json_extract(data, ?)`; PostgreSQL: `data::json ->> ?` with a cast). The repository always adds the key, the scopes and `deleted_at is null` itself. `upsert` is an insert with `on conflict do nothing`, then a compare-and-set on the version.
+- **Soft delete.** A delete sets `deleted_at`. `get` and `list` omit the row. A create with the same id revives it with its version plus 1.
+- **Checksum ledger.** `recordMigration` inserts one row per applied version. The same version with the same checksum is a no-op. Another checksum raises `AiErrorCode.ChecksumMismatch`.
+- **Indexed declared fields.** The document tier has one index, `ix_plugin_records_list`, for the listing order. A query on a declared field scans the rows of the scope for now. An expression index or a generated column belongs to the table tier (step p6). Capability note: no dialect-specific index is made in this tier.
+
+`plugin_events` holds the change events (docs/PLUGIN_DATA.md, "Change events"). Primary key `seq` (autoincrement: AUTOINCREMENT on SQLite and libSQL, an identity sequence on PostgreSQL). Other columns: `id` (unique, `uq_plugin_events_id`), `tenant`, `plugin`, `collection`, `record_id`, `op`, `before`, `after`, `changed` (JSON, nullable), `version`, `schema_version`, `scope_kind`, `scope_id`, `occurred_at`, `caused_by` (JSON), `correlation_id`, `depth`. Index `ix_plugin_events_replay (tenant, plugin, collection, seq)`. `writeRecord` is the one writer: the record row, the event row and the bus row commit or roll back together. On PostgreSQL it takes `pg_advisory_xact_lock(7300301)` before the event insert. `events`, `eventHead` and `pruneEvents` (7 days, newest 100000 per tenant) are on the repository; `purge` also deletes the events.
+
+Test: `tests/storage/PluginData.test.ts` and `tests/storage/PluginEvents.test.ts`, on the store `STORAGE_URL` selects.
+
+### Vector tables: `plugin_vectors`, `plugin_vector_states`
+
+`MikroPluginVectorRepository` (`repositories/PluginVectors.ts`; port `IPluginVectorRepository`, `pluginVectors` on the unit of work). The sessions' own vectors (`session_vectors`) are not touched.
+
+| Table | Primary key | Other columns |
+|---|---|---|
+| `plugin_vectors` | `(tenant, plugin, collection, scope_kind, scope_id, record_id, model, generation, chunk_index)` | `dimensions`, `vector` (Float32 blob, `VectorBlob`), `embedded_at`; index `ix_plugin_vectors_generation` on `(tenant, plugin, collection, generation, embedded_at)` |
+| `plugin_vector_states` | `(tenant, plugin, collection)` | `state` (`PluginDataVectorState`), `active_generation`, `building_generation`, `model`, `dimension`, `metric`, `reason`, `updated_at` |
+
+- **Generations.** A generation is one build of a collection's vectors. A change of model or dimension makes generation + 1: the old one keeps serving (`nearest` names the generation) until the swap, and `deleteGeneration` removes the old rows after it. The lifecycle is the pure reducer `transitionVector` (`packages/core/src/plugin-data/VectorLifecycle.ts`).
+- **No truncation.** `put` refuses a vector whose length is not its `dimensions` (`AiErrorCode.VectorDimensionMismatch`). A search vector of another size matches nothing.
+- **Live records only.** `nearest` joins `plugin_records` and skips a soft-deleted record. The scope is in the key because an id repeats across scopes; `scopes` limits a search.
+- **Brute force (default).** Reads the newest `scanLimit + 1` rows of the generation, ranks in code (cosine, dot, negated l2: a higher score is nearer; one hit per record), and says `truncated` when the bound cut. Capabilities (`capabilities()`): exact, scan bounded, no native index.
+- **pgvector (opt-in, `vectorIndex: "pgvector"`).** `MikroPluginVectorsPgvector` keeps an `embedding vector` column on the same row and ranks in the database; `installPluginVectorsPgvector` adds the column and a partial HNSW index per dimension (cosine, at most 2000). `truncated` is always false. Dot and l2 are exact scans.
+- **Work queue.** `plugin_records` has three hidden nullable columns, `embedded_at`, `embedded_model` and `embedded_hash`, set only by `markEmbedded`. `listUnembedded` returns live records never embedded, embedded with another model, or changed after `embedded_at`; the caller compares the hash of the source text to skip a record whose text did not change.
+
+Test: `tests/storage/PluginVectors.test.ts` (brute force, and pgvector when Docker or `PGVECTOR_URL` is reachable), `tests/core/PluginDataVectorLifecycle.test.ts`.
+
+## Plugin reaction tables: `plugin_reactions`, `plugin_reaction_deliveries`
+
+`MikroPluginReactionRepository` (`repositories/PluginReactions.ts`; port `IPluginReactionRepository`, `pluginReactions` on the unit of work; docs/PLUGIN_DATA.md, "Reactions"): the reaction bindings and one delivery per event and binding. The entities are in `EntitiesPluginData.ts`. They are new tables, so `createSchema` makes them on libSQL, SQLite and PostgreSQL with no other DDL. The repository never writes `plugin_events` (the dispatcher reads them with `pluginData.events`).
+
+| Table | Primary key | Other columns |
+|---|---|---|
+| `plugin_reactions` | `id` | `tenant`, `plugin`, `collection`, `scope_kind`, `scope_id` (both null: every scope), `ops`, `filter`, `action`, `backoff_seconds` (JSON), `enabled`, `max_attempts`, `created_by`, `created_at`, `cursor_seq` |
+| `plugin_reaction_deliveries` | `(reaction_id, event_id)` | `event_seq`, `state` (`pending`, `delivered`, `dead`), `attempts`, `next_attempt_at`, `last_error`, `created_at`, `updated_at` |
+
+The primary key of a delivery is the dedupe key `reaction:event`: `enqueueDelivery` of a second row with the same key is a no-op. Indexes: `ix_plugin_reactions_collection (tenant, plugin, collection)` and `ix_plugin_reaction_deliveries_due (state, next_attempt_at)`. `advanceCursor` only moves `cursor_seq` forward. `deleteReaction` also deletes the deliveries (no foreign key). The delivery states change only in `reduceDelivery` (`packages/core/src/plugin-data/Reactions.ts`).
+
+Test: `tests/storage/PluginReactions.test.ts` and `tests/core/PluginReactions.test.ts`.
+
 ## Seen marker: `session_views`
 
 `MikroSessionViewRepository` (`repositories/SessionViews.ts`; port `ISessionViewRepository`, `sessionViews` on the unit of work; docs/AGENT_SESSIONS.md, "Agent states and the seen marker"): when a viewer last opened a session, in `packages/storage/src/orm/mikro/EntitiesViews.ts`. Columns `tenant`, `session_id`, `viewer_id`, `viewed_at`; primary key `(tenant, session_id, viewer_id)`. A new table (the schema only adds tables, so it is not a column of `sessions`), so `createSchema` adds it to an existing store. No foreign key; `SessionRepository.delete` removes a session's rows. Index `ix_session_views_session (session_id)`. The methods are `upsert(view)` (update, else insert) and `ofSessions(tenant, viewerId, sessionIds)` (one query for a whole listing).

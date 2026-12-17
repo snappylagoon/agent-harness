@@ -12,6 +12,14 @@ export const AiErrorCode = {
   SelfEditInvalid: "self_edit_invalid",
   SelfEditNotFound: "self_edit_not_found",
   SelfEditConflict: "self_edit_conflict",
+  /** `plugin_migrations`: a version was applied with another checksum (docs/PLUGIN_DATA.md). */
+  ChecksumMismatch: "checksum_mismatch",
+  /** `plugin_events`: the `after_seq` cursor is older than the retained change events (docs/PLUGIN_DATA.md). */
+  CursorExpired: "cursor_expired",
+  /** Plugin reactions (docs/PLUGIN_DATA.md, "Reactions"). */
+  ReactionNotFound: "reaction_not_found",
+  ReactionInvalid: "reaction_invalid",
+  ReactionDepthExceeded: "reaction_depth_exceeded",
   AutomationScriptNotFound: "automation_script_not_found",
   AutomationResourceNotFound: "automation_resource_not_found",
   BrowserResourceNotFound: "browser_resource_not_found",
@@ -96,6 +104,12 @@ export const AiErrorCode = {
   /** The call asks for more output tokens than the token's `maxOutputTokens`. */
   OutputLimitExceeded: "output_limit_exceeded",
   PlaintextSecretRefused: "plaintext_secret_refused",
+  /** A plugin data budget refused the write: `max_rows`, `max_bytes` or a rate (docs/PLUGIN_DATA.md). */
+  PluginDataQuota: "plugin_data_quota",
+  /** The public API has no such collection or record, or the collection is closed to it (the two look the same: a closed one is not revealed). */
+  PluginDataNotFound: "plugin_data_not_found",
+  /** A vector's length differs from the dimension its collection declared: a vector is never truncated or padded (docs/PLUGIN_DATA.md). */
+  VectorDimensionMismatch: "vector_dimension_mismatch",
   /** A project write lost a race: the project changed since the caller read it (compare-and-set on `updatedAt`). */
   ProjectConflict: "project_conflict",
   /** The caller sees the project but may not change it. */

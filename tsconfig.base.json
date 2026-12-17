@@ -109,6 +109,9 @@
       "@agent-harness/plugin-skills/*": [
         "./packages/plugin-skills/src/*"
       ],
+      "@agent-harness/plugin-data/*": [
+        "./packages/plugin-data/src/*"
+      ],
       "@agent-harness/plugin-storage/*": [
         "./packages/plugin-storage/src/*"
       ],

@@ -22,11 +22,13 @@
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
         "@agent-harness/plugin-models": "workspace:*",
+        "@agent-harness/plugin-notes-data": "workspace:*",
         "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
@@ -89,6 +91,7 @@
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
@@ -235,6 +238,7 @@
         "@agent-harness/protocol": "workspace:*",
         "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
         "@opentelemetry/api": "^1.10.0",
+        "ajv": "^8.20.0",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -277,6 +281,7 @@
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
@@ -443,6 +448,21 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/plugin-data": {
+      "name": "@agent-harness/plugin-data",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/plugin-providers": "workspace:*",
+        "@agent-harness/plugin-storage": "workspace:*",
+        "@agent-harness/sessions": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/plugin-extractors": {
       "name": "@agent-harness/plugin-extractors",
       "version": "0.1.0",
@@ -513,6 +533,18 @@
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
         "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/plugin-notes-data": {
+      "name": "@agent-harness/plugin-notes-data",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -821,6 +853,8 @@
 
     "@agent-harness/plugin-commands": ["@agent-harness/plugin-commands@workspace:packages/plugin-commands"],
 
+    "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:packages/plugin-data"],
+
     "@agent-harness/plugin-extractors": ["@agent-harness/plugin-extractors@workspace:packages/plugin-extractors"],
 
     "@agent-harness/plugin-harnesses": ["@agent-harness/plugin-harnesses@workspace:packages/plugin-harnesses"],
@@ -830,6 +864,8 @@
     "@agent-harness/plugin-mcp": ["@agent-harness/plugin-mcp@workspace:packages/plugin-mcp"],
 
     "@agent-harness/plugin-models": ["@agent-harness/plugin-models@workspace:packages/plugin-models"],
+
+    "@agent-harness/plugin-notes-data": ["@agent-harness/plugin-notes-data@workspace:packages/plugin-notes-data"],
 
     "@agent-harness/plugin-projects": ["@agent-harness/plugin-projects@workspace:packages/plugin-projects"],
 

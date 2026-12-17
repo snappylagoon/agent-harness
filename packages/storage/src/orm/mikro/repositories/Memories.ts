@@ -12,17 +12,8 @@
 import { normalStatement, tagsMatch } from "@agent-harness/core";
 import { SessionRefused } from "@agent-harness/sessions/services";
 import type { MemoryBoundary } from "@agent-harness/sessions/MemoryBoundary";
-import { cosine, rankChannels, SCAN_BOUND } from "@agent-harness/sessions/search/Rank";
 import {
-  type MemoryAudience,
-  type MemoryHit,
-  type MemoryQuery,
-  jsPattern,
-  memoryHit,
-  memoryScopeEmpty,
-  queryTerms,
-} from "@agent-harness/sessions/MemoryQuery";
-import {
+  cosine,
   EMBEDDING_MAX_ATTEMPTS,
   embeddingAttemptLimit,
   type MemoryVisibility,
@@ -32,6 +23,16 @@ import {
   type SessionVector,
   sessionMemoryBare,
 } from "@agent-harness/sessions";
+import { rankChannels, SCAN_BOUND } from "@agent-harness/sessions/search/Rank";
+import {
+  type MemoryAudience,
+  type MemoryHit,
+  type MemoryQuery,
+  jsPattern,
+  memoryHit,
+  memoryScopeEmpty,
+  queryTerms,
+} from "@agent-harness/sessions/MemoryQuery";
 import type { ISessionMemoryRepository, MemoryPageCursor, MemorySearchPage, Neighbours } from "@agent-harness/sessions/repositories/Memories";
 import { statementHash } from "@agent-harness/sessions/MemoryTombstones";
 import { EventType } from "@agent-harness/event-bus";

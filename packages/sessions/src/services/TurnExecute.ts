@@ -26,6 +26,8 @@ import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "..
 import { newSessionTurnTrace, sessionTurnResuming } from "../records";
 import { type TurnSeparator, branchedFromOf, factsOfLast, reasoningOf, separatorsFor } from "../Separators";
 import { withoutMemory } from "../SettingsLadder";
+import { trustedWakeOf, withTrustedWake } from "./TrustedWake";
+import type { TrustedWake } from "./TrustedWake";
 import { latestSpec, withReading } from "../Spec";
 import { FORMAT as TRACE_FORMAT, type TraceWriter, tracePrefix, traceSettings, traceWriterFor } from "../Trace";
 import { TurnEvents, beforeTheLoop, prepared } from "../TurnEvents";
@@ -48,6 +50,12 @@ import { INLINE, type TurnResult } from "./TurnTypes";
  * does not import the sub-agent runner, which starts and executes turns itself. `explicit` is the approver the host gave
  * the lead's run, before the session approver below.
  */
+/** The `wake` option of `agentFor` for a turn a reaction woke; nothing for any other turn. */
+function wakeOption(metadata: Readonly<Record<string, string>>): { readonly wake?: TrustedWake } {
+  const wake = trustedWakeOf(metadata);
+  return wake === null ? {} : { wake };
+}
+
 export type DelegateRunnerFactory = (
   env: SessionEnv,
   sessionId: string,
@@ -104,7 +112,7 @@ export async function* executeClaimed(
   const uow = env.uow;
   const request = turnRequestOf(turn.request);
   const ran = await loadRunSettings(env, session);
-  let config = ran.config;
+  let config = withTrustedWake(ran.config, request.metadata);
   const runtime = ran.runtime;
   // the spec the agent source builds the turn from
   const spec = request.agent ?? (await latestSpec(uow, session));
@@ -204,6 +212,7 @@ export async function* executeClaimed(
     const built = await env.agents.agentFor(session, config, {
       runtime,
       binding: ran.binding ?? null,
+      ...wakeOption(request.metadata),
       services: services.services,
       commit: withReading(sourceJournal.commit, async (read) => await sourceJournal.reading(read)),
     });

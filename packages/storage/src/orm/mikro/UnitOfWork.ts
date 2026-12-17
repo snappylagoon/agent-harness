@@ -35,6 +35,11 @@ import type {
   IToolGroupRepository,
   ISessionQueueLeaseRepository,
   ISessionSettingsRepository,
+  IPluginDataRepository,
+  IPluginTableRepository,
+  PluginTableSpec,
+  IPluginVectorRepository,
+  IPluginReactionRepository,
 } from "@agent-harness/sessions";
 import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
 import type { ISessionMemoryRepository } from "@agent-harness/sessions/repositories/Memories";
@@ -84,6 +89,11 @@ import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 import { MikroBrowserProfileRepository } from "./repositories/BrowserProfiles";
 import { MikroLineageRepository } from "./repositories/Lineage";
 import { MikroToolGroupRepository } from "./repositories/ToolGroups";
+import { MikroPluginTableRepository } from "./repositories/PluginTableData";
+import { MikroPluginDataRepository } from "./repositories/PluginData";
+import { MikroPluginVectorRepository } from "./repositories/PluginVectors";
+import { MikroPluginVectorsPgvector } from "./repositories/PluginVectorsPgvector";
+import { MikroPluginReactionRepository } from "./repositories/PluginReactions";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
 import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
@@ -111,6 +121,10 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   /** The tenant's memory label registry. */
   readonly memoryLabels: ISessionMemoryLabelRepository;
   readonly toolGroups: IToolGroupRepository;
+  readonly pluginData: IPluginDataRepository;
+  readonly pluginTable: (spec: PluginTableSpec) => IPluginTableRepository;
+  readonly pluginVectors: IPluginVectorRepository;
+  readonly pluginReactions: IPluginReactionRepository;
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;
   readonly sessionAgents: ISessionAgentRepository;
@@ -193,6 +207,10 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
     this.toolGroups = new MikroToolGroupRepository(unit);
+    this.pluginData = new MikroPluginDataRepository(unit);
+    this.pluginTable = (spec) => new MikroPluginTableRepository(unit, this.pluginData as MikroPluginDataRepository, spec);
+    this.pluginVectors = indexes.pgvector === undefined ? new MikroPluginVectorRepository(unit) : new MikroPluginVectorsPgvector(unit, indexes.pgvector.approximate);
+    this.pluginReactions = new MikroPluginReactionRepository(unit);
     this.lineage = new MikroLineageRepository(unit);
     this.browserProfiles = new MikroBrowserProfileRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);

@@ -1,6 +1,6 @@
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
-type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection">;
+type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "pluginTable">;
 
 /** Runtime surface of the erased repository contracts. Adding a port/member requires an explicit borrowing decision. */
 const REPOSITORIES = {
@@ -22,6 +22,8 @@ const REPOSITORIES = {
   documentVersions: { append: true, latest: true, get: true, list: true, keys: true, purgeContent: true, prune: true, putBlob: true, getBlobs: true },
   memoryLabels: { list: true, get: true, getById: true, add: true, ensure: true, save: true, delete: true },
   toolGroups: { list: true, get: true, getByName: true, put: true, delete: true },
+  pluginData: { getCollection: true, putCollection: true, listMigrations: true, recordMigration: true, create: true, get: true, list: true, update: true, delete: true, query: true, count: true, usage: true, upsert: true, putFile: true, listFiles: true, deleteFile: true, deleteFilesOfRecord: true, fileUsage: true, referencedHashes: true, purge: true, events: true, eventHead: true, pruneEvents: true, takeRecords: true },
+  pluginVectors: { capabilities: true, getState: true, putState: true, put: true, deleteRecord: true, deleteGeneration: true, countGeneration: true, nearest: true, listUnembedded: true, markEmbedded: true },
   lineage: { put: true, listByProject: true, listByChild: true, listByParent: true },
   browserProfiles: { list: true, get: true, getByName: true, put: true, delete: true },
   sessions: { get: true, holdKeys: true, list: true, countOfType: true, childrenOfMany: true, childrenOf: true, byIds: true, childCounts: true, byKey: true, addOnce: true, add: true, save: true, move: true, setTitle: true, teamsOf: true, fillTeam: true, delete: true },
@@ -49,6 +51,7 @@ const REPOSITORIES = {
   secrets: { add: true, getForUse: true, find: true, list: true, listByTenant: true, replace: true, delete: true, touch: true },
   secretKeys: { ensure: true, get: true, current: true, list: true, listAll: true, rewrap: true, retire: true },
   apiTokens: { create: true, getForAuth: true, list: true, touch: true, revoke: true },
+  pluginReactions: { putReaction: true, getReaction: true, listReactions: true, deleteReaction: true, advanceCursor: true, enqueueDelivery: true, dueDeliveries: true, saveDelivery: true, listDeliveries: true },
 } satisfies { readonly [Repository in keyof ServiceRepositories]: { readonly [Method in keyof ServiceRepositories[Repository]]: true } };
 
 /** Borrow only repository contract methods and lostConnection; never proxy the storage objects themselves. */

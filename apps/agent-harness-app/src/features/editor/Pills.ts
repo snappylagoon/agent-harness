@@ -5,9 +5,9 @@ import { Decoration, EditorView, MatchDecorator, ViewPlugin, WidgetType } from "
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 
 import { tokenPattern } from "./AttachmentTokens";
-import { ICONS } from "./PillIcons";
+import { IMAGE_SHAPES, KIND_SHAPES } from "./PillIcons";
 import type { Shape } from "./PillIcons";
-import { CatalogueStatus, Candidate, PillIcon, PillKind, REFERENCE_KINDS, ReferenceState, referenceState, resolveKind, scanReferences } from "./ReferenceTokens";
+import { CatalogueStatus, Candidate, PillKind, REFERENCE_KINDS, ReferenceState, referenceState, resolveKind, scanReferences } from "./ReferenceTokens";
 import type { ReferenceCatalogue } from "./ReferenceTokens";
 
 /** How many attachments the row holds. A token above it has nothing to stand for and stays plain text. */
@@ -44,7 +44,7 @@ class PillWidget extends WidgetType {
     pill.setAttribute("aria-label", `Image #${this.number}`);
     const label = document.createElement("span");
     label.textContent = `Image #${this.number}`;
-    pill.append(svgIcon(ICONS.image), label);
+    pill.append(svgIcon(IMAGE_SHAPES), label);
     return pill;
   }
 }
@@ -120,7 +120,7 @@ class ReferenceWidget extends WidgetType {
     pill.dataset["state"] = this.state;
     pill.setAttribute("role", "img");
     pill.setAttribute("aria-label", `${row.prefix}: ${this.label}${unavailable ? " (unavailable)" : ""}`);
-    const icon = svgIcon(ICONS[row.icon]);
+    const icon = svgIcon(KIND_SHAPES[row.icon(this.id)]);
     icon.style.color = `var(${row.colorToken})`;
     const label = document.createElement("span");
     label.textContent = this.label;

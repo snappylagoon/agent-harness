@@ -310,11 +310,13 @@ export async function timelineOf(
 
 /** Refuse a harness this deployment does not have, listing the ones it does. */
 export function requireHarness(env: SessionEnv, runtime: SessionRuntime | null | undefined): void {
-  if (runtime !== null && runtime !== undefined && runtime.harness !== null && !env.harnesses.has(runtime.harness)) {
-    throw new SessionRefused(
-      "unknown_harness",
-      `no harness '${runtime.harness}': this deployment has ${env.harnesses.names().join(", ")}`,
-    );
+  requireHarnessName(env, runtime?.harness);
+}
+
+/** Refuse a harness name (a session's own, `SessionConfig.harness`, or a type's) this deployment does not have. Null or absent: nothing to check. */
+export function requireHarnessName(env: SessionEnv, name: string | null | undefined): void {
+  if (name !== null && name !== undefined && !env.harnesses.has(name)) {
+    throw new SessionRefused("unknown_harness", `no harness '${name}': this deployment has ${env.harnesses.names().join(", ")}`);
   }
 }
 

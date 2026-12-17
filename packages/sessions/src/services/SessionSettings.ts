@@ -20,7 +20,7 @@ import type { Session, SessionAgent, SessionConfig, SessionSettings, SessionType
 import { widenings } from "../SettingsGuard";
 import { EMPTY_CONFIG, agentLayerOf, diffConfigs, effectiveConfig, effectiveSessionConfig, withoutKeys } from "../SettingsLadder";
 import type { ConfigDiff } from "../SettingsLadder";
-import { loadSession, requireGraphSettings, requireIntRange, sameSets } from "./Support";
+import { loadSession, requireGraphSettings, requireHarnessName, requireIntRange, sameSets } from "./Support";
 import type { SessionEnv } from "./Support";
 
 // ── get ────────────────────────────────────────────────────────────────────────
@@ -135,6 +135,7 @@ export async function updateSessionSettings(env: SessionEnv, input: UpdateSessio
   const config = withoutKeys(sessionConfigOverriddenBy(carried ? before : EMPTY_CONFIG, given), input.unset ?? []);
   const typeLayer = await env.uow.sessionTypes.latestSettings(session.sessionType);
   requireGraphSettings(typeLayer?.runtime ?? null, config);
+  requireHarnessName(env, config.harness);
   if (!canConfigureTypes(env.access, input.caller)) {
     const type = effectiveConfig(typeLayer);
     const held = new Set(widenings(type, before));
@@ -247,6 +248,7 @@ export async function copySessionSettings(env: SessionEnv, fromSessionId: string
   if (latest === null) {
     return;
   }
+  requireHarnessName(env, latest.config.harness);
   await env.uow.sessionSettings.add(
     newSessionSettings({ sessionId: toSessionId, version: 1, config: latest.config, createdAt: env.clock.now(), createdBy: by.id }),
   );

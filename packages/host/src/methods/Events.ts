@@ -21,6 +21,8 @@ const PUBLIC_METADATA = new Set<string>([
   EventType.PluginEnabled, EventType.PluginDisabled,
   // Host-wide custom tool groups: the event carries a group id only, no session, so no tenant.
   EventType.ToolGroupsChanged,
+  // Host-wide script tools (and the skills linked to them): the event carries a tool name and a scope only.
+  EventType.ScriptToolsChanged,
   // Host-wide browser access profiles: the event carries a profile id only.
   EventType.BrowserProfilesChanged,
 ]);

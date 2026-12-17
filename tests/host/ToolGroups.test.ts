@@ -19,6 +19,9 @@ const tool = (name: string, access: "read" | "write", plugin: string | null, ser
   plugin,
   server,
   tokens,
+  tokensMethod: "estimate" as const,
+  scope: null,
+  linkedSkill: null,
   groups: [] as string[],
 });
 
@@ -88,7 +91,7 @@ describe("the methods", () => {
     const { uow } = fresh();
     const env = { uow };
     const host = {
-      kernel: { root: { tools: { list: () => TOOLS.map((one) => ({ id: one.name, entry: { access: one.access, description: "" }, owner: one.plugin })) } } },
+      kernel: { root: { get: () => undefined, tools: { list: () => TOOLS.map((one) => ({ id: one.name, entry: { access: one.access, description: "" }, owner: one.plugin })) } } },
       withEnv: async <T>(work: (env: unknown) => PromiseLike<T>): Promise<T> => await work(env),
     } as unknown as IHost;
     return { host, uow };

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TOOL_TOPICS, ToolTopic, toolTopicOf } from "@agent-harness/core";
+import { SCRIPT_TOOL_NAMES, TOOL_TOPICS, ToolTopic, toolTopicOf } from "@agent-harness/core";
 import { ASK_USER_QUESTION, BuiltinTool } from "@agent-harness/agent";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { MEMORY_TOOL } from "@agent-harness/agent/tools/Memory";
@@ -31,6 +31,7 @@ const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
   [ToolTopic.Models, [MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL]],
   [ToolTopic.Prompts, [PROMPT_GET_TOOL, PROMPT_EDIT_TOOL]],
   [ToolTopic.UiPlugins, Object.values(UI_PLUGIN_TOOLS)],
+  [ToolTopic.Scripts, Object.values(SCRIPT_TOOL_NAMES)],
   [ToolTopic.McpSetup, [MCP_INSTALL_TOOL]],
   [ToolTopic.Automation, Object.keys(automationCatalogueDescriptions)],
   [ToolTopic.Questions, [ASK_USER_QUESTION]],

@@ -322,14 +322,18 @@ export type { ISkillInvocation, SkillShell } from "./skills/Invoke";
 export type { AiSkill } from "./skills/Skill";
 export { HIGH_RISK_TOOLS, AiPermissionMode, aiPermissionSettingsEffectiveMode, aiPermissionSettingsInherited, aiPermissionSettingsNarrowed, commandLinesOf, AiShellProfile, AiShellProfileSchema } from "./tools/Permissions";
 export type { AiPermissionSettings } from "./tools/Permissions";
-export { AiToolFailure, LocalRuntime, tool } from "./tools/Local";
+export { AiToolFailure, LocalRuntime, tool, validationMessage } from "./tools/Local";
 // An MCP server as a tool runtime, and the three ways to reach one (`mcpHttp`, `mcpStdio`, `mcpMemory`); what `plugin-mcp` mounts from config.
 export { McpRuntime } from "./tools/Mcp";
 export { http as mcpHttp, memory as mcpMemory, stdio as mcpStdio } from "./tools/Transports";
 export type { IAiMcpTransport } from "./tools/Transports";
 export { SEPARATOR as TOOL_NAME_SEPARATOR } from "./tools/Router";
 export { aiToolListEverything } from "./tools/Contract";
+export { AiOwnTools } from "./tools/Own";
 export type { AiToolError, AiToolSpec, AiUnaskedCall, IAiToolRuntime, AiToolInvocation, AiToolOutcome, AiToolList } from "./tools/Contract";
+export { SCRIPT_TOOL_TRUST } from "./tools/ScriptToolsService";
+export type { IScriptToolsService, ScriptToolListing, ScriptToolTrust } from "./tools/ScriptToolsService";
+export type { ISkillWriterService, SkillWriterScope } from "./skills/SkillWriterService";
 // A screen over every tool result before the model reads it (`ScreenedRuntime`), and what a host gives it (`IAiRedactor`): the PII scrubber, the secrets redactor.
 export { ScreenedRuntime } from "./tools/Screen";
 export type { AiRedaction, IAiRedactor } from "./tools/Screen";

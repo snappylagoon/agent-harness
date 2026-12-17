@@ -5,6 +5,7 @@ import { readSkillText, registerSkill } from "./Directory";
 
 // The skills of `config/skills/agha-*`, as text, so a compiled program carries them (docs/MARKETPLACE.md, "Internal skills").
 import aghaAddMcp from "../../../config/skills/agha-add-mcp/SKILL.md" with { type: "text" };
+import aghaAddTool from "../../../config/skills/agha-add-tool/SKILL.md" with { type: "text" };
 import aghaAddSkill from "../../../config/skills/agha-add-skill/SKILL.md" with { type: "text" };
 import aghaEditModels from "../../../config/skills/agha-edit-models/SKILL.md" with { type: "text" };
 import aghaEditPrompts from "../../../config/skills/agha-edit-prompts/SKILL.md" with { type: "text" };
@@ -41,6 +42,7 @@ import shellRefWindows from "../../../config/skills/agha-shell-files/references/
 export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   "agha-add-mcp": aghaAddMcp,
   "agha-add-skill": aghaAddSkill,
+  "agha-add-tool": aghaAddTool,
   "agha-edit-core": aghaEditCore,
   "agha-edit-models": aghaEditModels,
   "agha-edit-prompts": aghaEditPrompts,

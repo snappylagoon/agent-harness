@@ -75,7 +75,7 @@
     "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4,
     "plugin-trace->agent": 1,
-    "sessions->agent": 93,
+    "sessions->agent": 91,
     "sessions->core": 139,
     "storage->agent": 4,
     "storage->sessions": 51,

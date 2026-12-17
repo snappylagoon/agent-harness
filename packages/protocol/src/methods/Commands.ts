@@ -103,6 +103,8 @@ const SkillView = z.object({
     files: Count.meta({ description: "The text files attached to the skill, added when the model reads them" }),
   }).optional().meta({ description: "An ESTIMATE of what the skill occupies in context (`tokens_method`). The host always sets it" }),
   tokens_method: TokenCountMethodWire.optional().meta({ description: "How `tokens` was counted; once per row" }),
+  scope: z.enum(["user", "project"]).nullable().meta({ description: "The scope of the script tools the skill is linked to (a skill written with its tools has one); null when it has no linked tool" }),
+  linked_tools: z.array(str).meta({ description: "The names of the script tools whose manifest names this skill (the `skill` link); empty for a skill with none" }),
 });
 
 const SkillDetail = SkillView.extend({
@@ -123,6 +125,8 @@ const ToolView = z.object({
   tokens: Count.meta({ description: "An ESTIMATE of the tokens the tool's definition (name, description, input schema) adds to every request (`tokens_method`)" }),
   tokens_method: TokenCountMethodWire.optional().meta({ description: "How `tokens` was counted. The host always sets it" }),
   groups: z.array(str).meta({ description: "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones" }),
+  scope: z.enum(["user", "project"]).nullable().meta({ description: "For a script tool (`script___<name>`): where it lives, in the person's workspace (project) or for the person (user); null for any other tool" }),
+  linked_skill: str.nullable().meta({ description: "For a script tool: the skill it is linked to; null for a tool with none and for any other tool" }),
 });
 
 const ToolDetail = ToolView.extend({

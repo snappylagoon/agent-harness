@@ -23,6 +23,7 @@ import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { matchesSearch, toolServerTotals } from "./Collection";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { LoadingToggle } from "./LoadingToggle";
+import { scopeBadge, toolLinkLabel } from "./ScriptBadges";
 import { ScrollPages } from "./ScrollPages";
 import { ToolGroupEditorDialog } from "./ToolGroupEditorDialog";
 import type { GroupDraft } from "./ToolGroupEditor";
@@ -46,13 +47,24 @@ function ToolDetail({ tool }: { tool: ToolItem }) {
   const client = useClient();
   const detail = useQuery({ queryKey: keys.commands.tool(tool.name), queryFn: async () => (await client.tools.get({ name: tool.name })).tool, retry: false });
   const skills = detail.data?.usedBySkills ?? [];
-  return skills.length === 0 ? null : (
-    <span className="mt-1 flex flex-wrap items-center gap-1 text-xs" data-slot="used-by-skills">
-      Used by skills:
-      {skills.map((skill) => (
-        <InspectLink key={skill} target={{ kind: "skill", name: skill }} what={skill}><code className="font-mono">{skill}</code></InspectLink>
-      ))}
-    </span>
+  const linked = toolLinkLabel(tool);
+  return (
+    <>
+      {linked === null ? null : (
+        <span className="mt-1 flex flex-wrap items-center gap-1 text-xs" data-slot="linked-skill">
+          Linked skill:
+          <InspectLink target={{ kind: "skill", name: linked }} what={linked}><code className="font-mono">{linked}</code></InspectLink>
+        </span>
+      )}
+      {skills.length === 0 ? null : (
+        <span className="mt-1 flex flex-wrap items-center gap-1 text-xs" data-slot="used-by-skills">
+          Used by skills:
+          {skills.map((skill) => (
+            <InspectLink key={skill} target={{ kind: "skill", name: skill }} what={skill}><code className="font-mono">{skill}</code></InspectLink>
+          ))}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -61,6 +73,10 @@ function Badges({ tool }: { tool: ToolItem }) {
     <div className="flex gap-1">
       <Badge variant={tool.access === "write" ? "outline" : "secondary"}>{tool.access === "write" ? "write" : "read"}</Badge>
       {tool.enabled ? null : <Badge variant="outline">off</Badge>}
+      {(() => {
+        const scope = scopeBadge(tool.scope);
+        return scope === null ? null : <Badge variant={scope.variant} title={scope.title} data-slot="script-scope">{scope.label}</Badge>;
+      })()}
     </div>
   );
 }

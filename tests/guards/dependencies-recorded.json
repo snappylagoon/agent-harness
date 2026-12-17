@@ -197,6 +197,11 @@
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   },
+  "packages/plugin-script-tools": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  },
   "packages/plugin-providers": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",

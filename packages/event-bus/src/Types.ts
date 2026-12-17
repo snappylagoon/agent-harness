@@ -52,6 +52,8 @@ export const EventType = {
   MemoryChanged: "memory.changed",
   /** A custom tool group was written or removed: `data` is `{ group_id }`, ids only; no session, so no tenant (host-wide). */
   ToolGroupsChanged: "tool_groups.changed",
+  /** A script tool, or a skill that may link to one, changed: `data` is `{ name, scope, op }` (names only; `name` and `scope` are null for a skills change that names no tool); no session, so no tenant (host-wide). */
+  ScriptToolsChanged: "script_tools.changed",
   /** A browser access profile was written or removed: `data` is `{ profile_id }`, ids only; no session, so no tenant (host-wide). */
   BrowserProfilesChanged: "browser_profiles.changed",
   UiPluginInstalled: "ui_plugin.installed",

@@ -25,6 +25,7 @@ import { ArchiveProblem, folderNameOf, isZipName, readFolder, zipFolder } from "
 import { CollectionCard, CollectionGrid } from "../../features/settings/CollectionGrid";
 import { CollectionToolbar, useCollectionView } from "../../features/settings/CollectionToolbar";
 import { HistoryDialog } from "../../features/settings/HistoryDialog";
+import { scopeBadge, skillLinkLabels } from "../../features/settings/ScriptBadges";
 import { WARNING_CLASS, brokenBadge } from "../../features/settings/SkillReferences";
 import { ScrollPages } from "../../features/settings/ScrollPages";
 import { SkillExportDialog } from "../../features/settings/SkillExport";
@@ -83,6 +84,21 @@ function SkillTotals({ skills }: { skills: readonly SkillRow[] }) {
     <p className="mb-3 text-xs text-muted-foreground" title={ESTIMATE_NOTE} data-slot="skill-totals">
       In context now: <span className="tabular-nums">{tokensLabel(total.always)}</span> for {skills.length} {skills.length === 1 ? "skill" : "skills"}. Loading every instruction and file would add <span className="tabular-nums">{tokensLabel(total.onDemand)}</span>. These counts are estimates.
     </p>
+  );
+}
+
+/** The scope badge of a skill that has linked script tools, and the tools it is linked to. */
+function ScriptLink({ skill }: { skill: ListedSkill }) {
+  const scope = scopeBadge(skill.scope);
+  const tools = skillLinkLabels(skill);
+  return scope === null && tools.length === 0 ? null : (
+    <span className="flex flex-wrap items-center gap-1 text-xs" data-slot="linked-tools">
+      {scope === null ? null : <Badge variant={scope.variant} title={scope.title} data-slot="script-scope">{scope.label}</Badge>}
+      {tools.length === 0 ? null : "Linked tools:"}
+      {tools.map((tool) => (
+        <InspectLink key={tool} target={{ kind: "tool", name: tool }} what={tool}><code className="font-mono">{tool}</code></InspectLink>
+      ))}
+    </span>
   );
 }
 
@@ -151,7 +167,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
               <TableRow key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
                 <TableCell className="align-top"><span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Badge variant="outline">{skill.group}</Badge><Badge variant="secondary">{originLabel(skill.origin)}</Badge></span></TableCell>
-                <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}</TableCell>
+                <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}<ScriptLink skill={skill} /></TableCell>
                 <TableCell className="align-top text-right"><SkillTokens skill={skill} /></TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></span></TableCell>
               </TableRow>
@@ -166,6 +182,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
               <span className="flex items-center gap-1"><Badge variant="outline" className="w-fit">{skill.group}</Badge><Badge variant="secondary" className="w-fit">{originLabel(skill.origin)}</Badge></span>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
               <SkillTokens skill={skill} />
+              <ScriptLink skill={skill} />
               <div className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" className="w-fit" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></div>
             </CollectionCard>
           ))}

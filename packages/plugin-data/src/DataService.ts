@@ -21,6 +21,11 @@ import { storageOf } from "@agent-harness/plugin-storage/Storage";
 import { WriteRate, effectiveLimits } from "./Budget";
 import type { BudgetLimits } from "./Budget";
 import { PluginCollection } from "./PluginCollection";
+import { modelEmbedder } from "./ModelEmbedder";
+import { VectorDrain } from "./VectorDrain";
+import { PluginVectorPort } from "./VectorPort";
+import type { TextEmbedder } from "./VectorPort";
+import type { MemoryEmbedding } from "@agent-harness/sessions/MemoryQuery";
 
 /** Plain data only (docs/BUNDLE_CONTRACT.md): the default ceilings of a collection whose manifest sets none. */
 export interface IDataOptions {
@@ -113,14 +118,31 @@ export class DataService extends Service implements IDataService {
       throw new SessionConflict(AiErrorCode.InvalidInput, "the table tier is not served yet (plan step p6): declare the document tier", { tier: manifest.tier });
     }
     await this.declare(plugin, manifest);
+    const vectors = manifest.vector === undefined ? undefined : await this.vectorsOf(plugin, manifest);
     const deps = {
       open: () => this.open(),
       tenant: () => this.tenant,
       validator: this.validator,
       limits: effectiveLimits(manifest.limits, this.defaults),
       rate: this.rate,
+      ...(vectors === undefined ? {} : { vectors }),
     };
     return new PluginCollection(plugin, manifest, deps);
+  }
+
+  /** The vector port and drain of a collection whose manifest has a `vector` block; `ensure` reads or creates its state (a changed model starts a new generation). */
+  private async vectorsOf(plugin: string, manifest: PluginCollectionManifest): Promise<{ port: PluginVectorPort; drain: VectorDrain }> {
+    const spec = manifest.vector as NonNullable<PluginCollectionManifest["vector"]>;
+    // the seam as it is at each use: the per-collection model, falling back to the global setting
+    const embedder = (): TextEmbedder | null => {
+      const seam = (this.ctx as Context).get("embedding") as { embeddingFor?: (model?: string, dimensions?: number) => MemoryEmbedding | null } | undefined;
+      const setting = seam?.embeddingFor?.(spec.model, spec.dimension) ?? null;
+      return setting === null ? null : modelEmbedder(this.ctx as Context, setting, () => this.tenant, () => this.open(), liveClock(this.ctx as Context));
+    };
+    const common = { plugin, collection: manifest.name, from: spec.from, open: () => this.open(), tenant: () => this.tenant, embedder };
+    const port = new PluginVectorPort(common);
+    await port.ensure({ model: spec.model, dimension: spec.dimension, metric: spec.metric });
+    return { port, drain: new VectorDrain(port, common) };
   }
 
   private async declare(plugin: string, manifest: PluginCollectionManifest): Promise<void> {
@@ -184,6 +206,7 @@ export class DataService extends Service implements IDataService {
       const removing = step(lifecycleOf(stored), { kind: E.RemoveRequested });
       await uow.pluginData.putCollection({ ...stored, state: stateName(removing) });
       removed = await uow.pluginData.purge({ tenant, plugin, collection });
+      await new PluginVectorPort({ plugin, collection, from: "", open: () => this.open(), tenant: () => tenant, embedder: () => null }).purge(uow);
       const done = step(removing, { kind: E.RemoveCompleted });
       await uow.pluginData.putCollection({ ...stored, state: stateName(done) });
       await uow.commit();

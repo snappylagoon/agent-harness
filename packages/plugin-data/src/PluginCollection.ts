@@ -9,6 +9,8 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 
 import { checkSize, quotaError, recordBytes } from "./Budget";
 import type { BudgetLimits, BudgetRefusal, WriteRate } from "./Budget";
+import type { VectorDrain, VectorDrainOutcome } from "./VectorDrain";
+import type { PluginVectorPort, VectorQueryMode, VectorResult } from "./VectorPort";
 
 /** Where a document lives: the kind is one of the manifest's `scopes`, the id says which one (a user id, a project id). */
 export type PluginScope = { readonly kind: string; readonly id: string };
@@ -47,7 +49,17 @@ export interface CollectionDeps {
   readonly validator: SchemaValidator;
   readonly limits: BudgetLimits;
   readonly rate: WriteRate;
+  /** Present when the manifest declares a `vector` field. */
+  readonly vectors?: { readonly port: PluginVectorPort; readonly drain: VectorDrain };
 }
+
+export type PluginSearchOptions = {
+  readonly scopes: readonly PluginScope[];
+  readonly mode: VectorQueryMode;
+  readonly text?: string;
+  readonly vector?: readonly number[];
+  readonly k?: number;
+};
 
 const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict =>
   new SessionConflict(AiErrorCode.InvalidInput, message, detail);
@@ -98,6 +110,38 @@ export class PluginCollection {
           ...(options.after === undefined ? {} : { after: options.after }),
         }),
     );
+  }
+
+  /** Search the `vector` field: by vector, by words, or both fused (rank fusion). Scopes follow the same rule as `list`. Raises `invalid_input` when the manifest has no vector. */
+  async search(options: PluginSearchOptions): Promise<VectorResult & { readonly rows: readonly PluginRecord[] }> {
+    const port = this.deps.vectors?.port;
+    if (port === undefined) {
+      throw invalid("the collection declares no vector field");
+    }
+    this.keys(options.scopes);
+    const result = await port.query({
+      mode: options.mode,
+      scopes: options.scopes,
+      k: Math.min(Math.max(1, Math.floor(options.k ?? 10)), PLUGIN_DATA_LIST_MAX),
+      ...(options.text === undefined ? {} : { text: options.text }),
+      ...(options.vector === undefined ? {} : { vector: options.vector }),
+    });
+    const rows = await this.run(async (uow) => {
+      const found: PluginRecord[] = [];
+      for (const hit of result.hits) {
+        const row = await uow.pluginData.get(this.key(hit.scope), hit.id);
+        if (row !== null) {
+          found.push(row);
+        }
+      }
+      return found;
+    });
+    return { ...result, rows };
+  }
+
+  /** One embed pass over the queue of this collection (the host schedules it). Null: no vector field. */
+  async backfill(batchSize?: number): Promise<VectorDrainOutcome | null> {
+    return (await this.deps.vectors?.drain.run(batchSize)) ?? null;
   }
 
   async count(scopes: readonly PluginScope[], filter?: unknown): Promise<number> {
@@ -270,6 +314,8 @@ export class PluginCollection {
         return row;
       }
       case "delete":
+        // the vectors go in the same unit as the soft delete
+        await this.deps.vectors?.port.delete(op.id, op.scope, uow);
         return await uow.pluginData.delete(key, op.id);
       default: {
         const never: never = op;

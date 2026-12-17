@@ -1,6 +1,6 @@
 # Plugin data
 
-Status: Partly built. Steps p0 to p2 exist: the pure module in `packages/core/src/plugin-data/` (manifest, name rules, lifecycle, JSON Schema check, filter), the ledger and document tier storage, and the in-process API `ctx.data` (`packages/plugin-data`). Events, vectors, files, the table tier and the public API (p2b) are planned: see `specs/2026-12-17-plugin-data-plan.md`.
+Status: Partly built. Steps p0 to p2 and p4 exist: the pure module in `packages/core/src/plugin-data/` (manifest, name rules, lifecycle, JSON Schema check, filter), the ledger and document tier storage, and the in-process API `ctx.data` (`packages/plugin-data`). Events, files, the table tier and the public API (p2b) are planned: see `specs/2026-12-17-plugin-data-plan.md`.
 
 A plugin can keep durable state in collections. This page says what a collection manifest holds and which rules the host checks. Plugins are full trust. The collection API is not a sandbox.
 
@@ -96,3 +96,33 @@ const notes = await dataOf(ctx).collection("my-plugin", { name: "note", scopes: 
 - **Not a sandbox.** Plugins are full trust. The budgets stop a mistake, not an attack. libSQL is the only driver in the packaged app. The code also runs on SQLite and PostgreSQL through the same layer.
 
 The public REST, SSE and WebSocket API (step p2b) is still proposed.
+
+## Vectors
+
+A collection with a `vector` block gets a vector index over the text of one field. The `vector.field` is a declared field of type `vector`; its value is not stored in the document. `vector.from` names the field the text comes from. Code: `packages/plugin-data/src/VectorPort.ts`, `VectorDrain.ts`, `Hybrid.ts`; storage: `plugin_vectors` and `plugin_vector_states`.
+
+**Generations.** A generation is one build of the vectors with one model and one dimension. A change of the model or the dimension makes generation + 1. The old generation keeps serving searches while the new one is built. The reducer is `packages/core/src/plugin-data/VectorLifecycle.ts`.
+
+| State | Meaning | Event to move on |
+|---|---|---|
+| `empty` | No state yet | `backfill_started` |
+| `backfilling` | First build, nothing serves | `backfill_completed` (ready), `failed` |
+| `ready` | One generation serves | `model_changed` (migrating) |
+| `migrating` | Old serves, new is built | `swap_done` (ready), `failed` |
+| `failed` | Reason kept, old generation (if any) still serves | `retry` |
+
+**Swap.** When no live record is left in the queue, ONE unit sets the active generation and the state. The vectors of the old generation are deleted in a later unit, never inside the swap.
+
+**Dimension.** A vector whose length is not the declared dimension is refused (`vector_dimension_mismatch`). Nothing is cut or padded. A model that answers a wrong size moves the build to `failed`.
+
+**Drain.** `VectorDrain.run()` embeds one batch of the collection: claim (read the queue), embed (no unit open while the model is called), write (one short unit). The queue is the rows whose hidden `embedded_hash`, `embedded_model` (stored as `model@dimension`) or `embedded_at` say the vector is missing or old. A row whose source text is unchanged is only marked. A row the model failed on stays queued; its tries are counted in the drain (`maxAttempts` of the seam), and the build moves to `failed` when every queued row is given up on. The host schedules the drain: `collection.backfill()`. DataService starts no timer.
+
+**Model.** The model of a collection is `vector.model`. The `embedding` seam gives its setting with `embeddingFor(model, dimensions)`: the global setting when the model is absent or equal to the global one, else the same batch and attempts with that model. With no `embedding` seam mounted, nothing is embedded and a text query raises `invalid_input`.
+
+**Search.** `collection.search({ scopes, mode, text?, vector?, k? })`, modes `vector`, `text`, `hybrid`. It follows the scope rule of `list` (a later scope wins on the same id). The answer has `rows`, `hits` and `{ truncated, scanned, generation, state }`. `hybrid` fuses the vector list and the text list with reciprocal rank fusion (k = 60).
+
+**Capability.** `port.capability()` says what the adapter does: `exact`, `approximate`, `scanBounded`, `maxDimension`, `nativeIndex`. The brute-force adapter (all drivers) is exact and bounded: it ranks the newest 5000 vectors and says `truncated: true` when it cut. The pgvector adapter has a native index. sqlite-vec and libSQL native vectors are NOT built in this run.
+
+**Text path.** The text half of `text` and `hybrid` is minimal: it reads the live rows of each scope (at most 2000) and ranks them by how many query words the `from` field holds. FTS5 and tsvector are not wired yet.
+
+**Delete and purge.** `delete` removes the vectors of the record in the same unit. `purge` removes every generation and resets the state. A write to a record needs no vector call: its `updated_at` puts it back in the queue.

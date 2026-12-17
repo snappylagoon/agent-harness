@@ -24,3 +24,15 @@ describe("chat history panel", () => {
     expect(viewport).not.toMatch(/focus(-visible|-within)?:(ring|outline)/);
   });
 });
+
+describe("raw inputs", () => {
+  const sidebar = readFileSync(join(UI, "..", "..", "features", "sidebar", "SidebarFrame.tsx"), "utf8");
+  test("the sidebar search draws its ring inside", () => {
+    expect(sidebar).toContain("focus-visible:ring-inset");
+    expect(sidebar).not.toContain("ring-offset");
+  });
+  test("a base rule draws the outline of a plain text field inside", () => {
+    const css = readFileSync(join(UI, "..", "..", "index.css"), "utf8");
+    expect(css).toMatch(/textarea:focus-visible\s*\{\s*outline-offset: -2px/);
+  });
+});

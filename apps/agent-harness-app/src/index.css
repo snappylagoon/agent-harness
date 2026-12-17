@@ -17,6 +17,11 @@
   html {
     @apply font-sans;
     }
+  /* A text field draws the keyboard focus outline of the browser INSIDE its border (the same rule as the ring-inset of the input primitives). */
+  input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]):focus-visible,
+  textarea:focus-visible {
+    outline-offset: -2px;
+    }
 }
 /* The title of the new-session landing: the text is plain foreground at full opacity, and a LIGHTER band sweeps over it from left to right
    (a gradient clipped to the text: foreground, band, foreground). The gradient is wider than the text and its background position moves

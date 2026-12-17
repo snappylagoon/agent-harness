@@ -420,6 +420,19 @@ The "experimental toggles" are the options of **this app** (`src/features/settin
 
 In a sent message of the person, `$skill`, `@file` and `@folder` tokens are drawn as chips (`features/chat/MessageChips.ts`, `ReferenceChip.tsx`; see docs/EDITOR.md). The chip is a view over the text and is gated by the catalogue: `useKnownReferences` reads `skills.list`; while it loads or if it failed, the text stays plain and nothing blocks. A skill that the list does not know stays text. Agent blocks, the edit form and attachments are unchanged. Follow-up: the app has no path catalogue in the transcript yet, and the check that a file exists (a host call) is not done, so `@file` and `@folder` stay text until it is added. The `skill.loaded` row and the warning row for an unresolved skill come from the live feed only, and so do the rows of the agent event `skill.tools_checked` (`SkillToolsRows`: `Skill a: tools loaded: x, y`, and one warning per tool that could not be loaded, `Skill a: tool x is disabled and was not loaded`; words in `features/chat/SkillLoadedText.ts`); the stored transcript does not carry `skill.loaded` yet.
 
+## Kind icons
+
+The icon of a kind of thing has one home, `features/kinds/KindIcons.ts`. A place that names the thing imports the icon from there and does not pick a lucide icon.
+
+| Kind | Icon | Where it shows |
+|---|---|---|
+| Skill | `graduation-cap` (`SkillIcon`) | the `$` picker rows, the skill rows of the "+" menu, the `$skill` pill and chip, the skill-loaded rows, the skill links of Settings (Skills, Tools) and of the inspect dialog, the skill picker of an agent form |
+| Slash command | `square-terminal` (`CommandIcon`) | the `/` picker rows, the command rows and the Commands entry of the "+" menu |
+| File | by extension (`fileIconFor`) | the `@` picker rows, the `@file` pill and chip, the files of the explorer, the attachment rows |
+| Folder | `folder`, `folder-open` when open | the same places as a file |
+
+`fileIconFor(path, kind, open?)` picks by the last extension in a table (`file-text`, `file-code`, `file-json`, `file-image`, `file-spreadsheet`, `file-archive`, `file-audio`, `file-video`, `file-terminal`, `file-lock` for lock files and `.env`); an unknown extension, no extension and a dotfile are `file`. The pills of the editor are not React: they draw the lucide shapes of `features/kinds/KindShapes.ts`, and a test keeps those equal to the lucide icons. The `square-terminal` glyph is also the Terminal tab of the dock (`features/layout/TabIcons.ts`): the command and the terminal share it on purpose. The icons of an AI lab, provider or model are a separate rule (docs/AI_ICONS.md, `AiIcon`).
+
 ## Layout model
 
 `src/features/layout/` holds the shared workspace model. Settings > Experimental > Dock workspace (`dockEnabled`, on by default) selects Dockview or the fallback renderer over that same scoped document. Turning it off changes presentation, not route ownership, session identity or the project Tasks invariant.

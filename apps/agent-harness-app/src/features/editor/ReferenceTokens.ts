@@ -9,6 +9,7 @@
 // (`$review`, `$Review`) is a skill candidate.
 
 import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
+import { KindIconName, PathKind, fileIconName } from "../kinds/KindIconNames";
 
 /**
  * The kinds of reference a pill can stand for. The wire values are those of `ContextReferenceKind` in `@agent-harness/core` (snake_case).
@@ -21,17 +22,14 @@ export const DOLLAR = "$";
 export const AT_SIGN = "@";
 export type ReferenceSigil = typeof DOLLAR | typeof AT_SIGN;
 
-/** The icons of the registry; `Pills.ts` draws each one. */
-export const PillIcon = { Skill: "skill", File: "file", Folder: "folder" } as const;
-export type PillIcon = (typeof PillIcon)[keyof typeof PillIcon];
-
 export type KindRow = {
   readonly sigil: ReferenceSigil;
   /** The accessible prefix: the label of the pill reads `Skill: review`. */
   readonly prefix: string;
   /** The CSS variable that colours the icon. */
   readonly colorToken: string;
-  readonly icon: PillIcon;
+  /** The lucide icon of the pill for an id (a file by its extension, `features/kinds/KindIcons.ts`). */
+  readonly icon: (id: string) => KindIconName;
   /** The text the pill shows for an id. */
   readonly label: (id: string) => string;
 };
@@ -39,9 +37,9 @@ export type KindRow = {
 const baseName = (path: string): string => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? path;
 
 export const REFERENCE_KINDS: Readonly<Record<PillKind, KindRow>> = {
-  [PillKind.Skill]: { sigil: DOLLAR, prefix: "Skill", colorToken: "--primary", icon: PillIcon.Skill, label: (id) => id },
-  [PillKind.File]: { sigil: AT_SIGN, prefix: "File", colorToken: "--muted-foreground", icon: PillIcon.File, label: baseName },
-  [PillKind.Folder]: { sigil: AT_SIGN, prefix: "Folder", colorToken: "--muted-foreground", icon: PillIcon.Folder, label: (id) => `${baseName(id)}/` },
+  [PillKind.Skill]: { sigil: DOLLAR, prefix: "Skill", colorToken: "--primary", icon: () => KindIconName.Skill, label: (id) => id },
+  [PillKind.File]: { sigil: AT_SIGN, prefix: "File", colorToken: "--muted-foreground", icon: (id) => fileIconName(id, PathKind.File), label: baseName },
+  [PillKind.Folder]: { sigil: AT_SIGN, prefix: "Folder", colorToken: "--muted-foreground", icon: (id) => fileIconName(id, PathKind.Folder), label: (id) => `${baseName(id)}/` },
 };
 
 /** What a token is before the catalogue is asked: a skill name or a path (file or folder, the catalogue tells). */

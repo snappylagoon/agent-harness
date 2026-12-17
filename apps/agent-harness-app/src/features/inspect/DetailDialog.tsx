@@ -5,8 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-import { fadeMask } from "../../lib/ScrollEdges";
-import { useScrollEdges } from "../../lib/useScrollEdges";
+import { useFadeScroll } from "../../lib/useFadeScroll";
 
 // A read-only detail of one row of a settings collection (docs/APP.md, "Settings collections"): a title, badges, label/value fields and long texts. The header stays put and
 // the body scrolls inside the dialog with the same edge fade as the lists. Skills, Tools and MCP servers keep `InspectDialog`.
@@ -41,16 +40,14 @@ function CopyButton({ text, label }: { readonly text: string; readonly label: st
 
 /** The scrolling part. Its own component, so the scroll hook mounts with the dialog content (a portal, drawn after the dialog opens), not with the page. */
 function DetailBody({ fields, blocks }: { readonly fields: readonly DetailField[]; readonly blocks: readonly DetailBlock[] | undefined }) {
-  const { ref, edges, update } = useScrollEdges(true);
-  const mask = fadeMask(edges);
+  const fade = useFadeScroll();
   return (
     <div
-      ref={ref}
+      ref={fade.ref}
       data-slot="detail-body"
-      data-fade-top={edges.top ? "" : undefined}
-      data-fade-bottom={edges.bottom ? "" : undefined}
-      onScroll={update}
-      style={mask === undefined ? undefined : { maskImage: mask, WebkitMaskImage: mask }}
+      {...fade.attributes}
+      onScroll={fade.onScroll}
+      style={fade.style}
       className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
     >
       <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">

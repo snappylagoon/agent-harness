@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the scroll feather of the app: one component `FadeScroll` and hook `useFadeScroll` (replacing `useScrollEdges`) for the chat history, the pickers, `ScrollArea`, `DetailDialog` and the attachment row. The feather at an edge is `min(24 px, distance to that edge)`: none at the very top or end, easing in between. docs/APP.md, "Scroll feather".
+
 - Changed the kind icons of the app: a skill is the lucide `graduation-cap` and a slash command `square-terminal` everywhere they show (pickers, the "+" menu, pills, chips, Settings); files and folders use `fileIconFor` (by extension) in the `@` picker, the pills, the explorer and the attachment rows. One home: `features/kinds/KindIcons.ts`. The reference pill registry `REFERENCE_KINDS` has `icon: (id) => KindIconName` instead of `PillIcon`. docs/APP.md, "Kind icons".
 
 - Added the AI icons: `bun run icons:sync` (`scripts/SyncAiIcons.ts`, `--check`) downloads the models.dev and OpenRouter icons into `apps/agent-harness-app/src/assets/ai-icons/` with a `manifest.json`; the app has `aiIconFor`, `AiIcon` and the optional `providerId` and `labId` of `ModelEntry`; the model picker mark shows the icon, with the letter as fallback. docs/AI_ICONS.md.

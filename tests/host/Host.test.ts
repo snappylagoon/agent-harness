@@ -203,6 +203,7 @@ describe("doctor", () => {
   test.each([
     ["pi", "@agent-harness/plugin-harnesses/Pi", "the pi CLI harness"],
     ["codex", "@agent-harness/plugin-harnesses/Codex", "the codex CLI harness"],
+    ["antigravity", "@agent-harness/plugin-harnesses/Antigravity", "the antigravity ACP harness"],
     ["grok", "@agent-harness/plugin-harnesses/Grok", "the grok ACP harness"],
   ])("a loaded experimental plugin (%s) is a warning line, and a default host has none", async (id, module, what) => {
     expect((await (await open()).doctor()).warnings.join("\n")).not.toContain("experimental");

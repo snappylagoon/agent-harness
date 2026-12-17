@@ -6,6 +6,7 @@ import { TraceCollapsible, TraceCollapsibleTrigger, TraceLine, TraceTitle } from
 import { Placement, WorkPhase, elapsedOf, formatElapsed } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
+import { FINAL_ANCHOR } from "./TranscriptJump";
 import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState";
 
 // How a turn's rows are laid out: the steps live under "Working for Ns" while the turn goes, and fold into ONE "Worked for X" row when it ends
@@ -48,8 +49,10 @@ function WorkDrawer({ view, children }: { readonly view: TurnView; readonly chil
  * The parts of the turn in order. `nodes[i]` is the drawn part `i`; `tail` is the reasoning still open at the end (a step). While the turn works the nodes are
  * listed as they are under the "Working for" row; once it ended the steps are inside one drawer, put where the first step was, and what stays out keeps its order.
  */
-export function WorkLayout({ view, work, nodes, tail }: { readonly view: TurnView; readonly work: TurnWork; readonly nodes: readonly ReactNode[]; readonly tail: ReactNode }): ReactNode {
+export function WorkLayout({ view, work, nodes: parts, tail }: { readonly view: TurnView; readonly work: TurnWork; readonly nodes: readonly ReactNode[]; readonly tail: ReactNode }): ReactNode {
   if (work.phase === WorkPhase.Queued) return null;
+  // The final message carries the anchor the message rail jumps to (`TranscriptJump.tsx`); it is placed outside the drawer, so the anchor never is inside it.
+  const nodes = parts.map((node, at) => (at === work.final ? <div key="final" data-anchor={FINAL_ANCHOR} className="min-w-0">{node}</div> : node));
   if (work.phase === WorkPhase.Working) {
     return (
       <>

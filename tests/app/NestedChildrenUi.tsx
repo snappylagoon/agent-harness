@@ -33,7 +33,12 @@ export function nestedChildrenTests(): void {
       expect(disclosure.getAttribute("aria-expanded")).toBe("false");
       expect(view.queryByRole("list", { name: "Sub-agents" })).toBeNull();
       expect(view.container.querySelector("[data-slot=nested-agent]")).toBeNull();
-      expect(view.getByText("Done (unseen)")).toBeTruthy();
+      const icon = view.getByRole("button", { name: "researcher: Done (unseen)" });
+      expect(icon.getAttribute("title")).toBe("researcher: Done (unseen)");
+      expect(within(icon).getByRole("img", { name: "Done, unseen" })).toBeTruthy();
+      fireEvent.click(icon);
+      expect(window.location.hash).not.toBe(`#/sessions/${session.id}`);
+      window.location.hash = `#/sessions/${session.id}`;
       await queries.invalidateQueries({ queryKey: keys.agents.all });
       view.rerender(tree("Renamed lead"));
       expect(view.getByRole("button", { name: "Expand 1 sub-agent of Renamed lead" }).getAttribute("aria-expanded")).toBe("false");

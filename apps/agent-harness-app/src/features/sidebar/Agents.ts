@@ -1,5 +1,7 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { DelegateState } from "@agent-harness/client-sdk";
+import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+
+import { AttentionState } from "../attention/Attention";
 
 import { labelOf, markOf } from "../subagents/States";
 import type { AgentView, Mark } from "../subagents/States";
@@ -60,4 +62,29 @@ export function sortAgents<T extends Pick<DelegateItem, "id" | "agentState" | "u
       (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0) ||
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+}
+
+/** How many sub-agent icons the collapsed strip shows before it says "+N". */
+export const STRIP_CAP = 6;
+
+/** The attention dot of a sub-agent in the collapsed strip, from its state: needs you, working, done and unseen; the rest has no dot (its words are in the label). */
+export function stripDot(view: AgentView): AttentionState | null {
+  switch (view.state) {
+    case DelegateState.Blocked:
+      return AttentionState.NeedsYou;
+    case DelegateState.Working:
+      return AttentionState.Working;
+    case DelegateState.Done:
+      return AttentionState.DoneUnseen;
+    case DelegateState.Idle:
+    case DelegateState.Unknown:
+      return null;
+    default:
+      return assertNever(view.state, "agent state");
+  }
+}
+
+/** The icons the strip shows and how many more there are. */
+export function stripOf<T>(items: readonly T[], cap: number = STRIP_CAP): { readonly shown: readonly T[]; readonly more: number } {
+  return { shown: items.slice(0, cap), more: Math.max(0, items.length - cap) };
 }

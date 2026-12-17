@@ -32,6 +32,7 @@ import { navigate } from "../../router/Router";
 import { ACCESS_CHOICES, NEW_DEFINITION, copyOf, definitionOf, formOf, missingLines, missingText, originLabel, searchTexts, words } from "./Agents";
 import type { AgentForm, AgentMissing, AgentRow, Definition } from "./Agents";
 import { matchesSearch } from "./Collection";
+import { ModelText } from "../models/AiIcon";
 import { HistoryDialog } from "./HistoryDialog";
 import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
 import { settingsAddress } from "./SettingsNav";
@@ -145,7 +146,7 @@ function AgentsTable({ agents, act, acting }: { agents: readonly AgentRow[]; act
               <div className="mt-1"><Badges agent={agent} /></div>
             </TableCell>
             <TableCell className="max-w-80 align-top whitespace-normal text-muted-foreground">{agent.description}</TableCell>
-            <TableCell className="align-top text-muted-foreground">{agent.model ?? "The session's own"}</TableCell>
+            <TableCell className="align-top text-muted-foreground"><ModelText address={agent.model} empty="The session's own" /></TableCell>
             <TableCell className="text-right align-top"><span className="inline-flex"><Actions agent={agent} act={act} busy={acting === agent.id} /></span></TableCell>
           </TableRow>
         ))}
@@ -162,7 +163,7 @@ function AgentsGrid({ agents, act, acting }: { agents: readonly AgentRow[]; act:
           <NameButton agent={agent} act={act} />
           <Badges agent={agent} />
           <p className="text-sm text-muted-foreground">{agent.description}</p>
-          <p className="text-xs text-muted-foreground">Model: {agent.model ?? "the session's own"}</p>
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">Model: <ModelText address={agent.model} empty="the session's own" /></p>
           <div className="mt-auto pt-1"><Actions agent={agent} act={act} busy={acting === agent.id} /></div>
         </CollectionCard>
       ))}

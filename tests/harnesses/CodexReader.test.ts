@@ -1,0 +1,108 @@
+import { describe, expect, test } from "bun:test";
+import { CodexReader, usageOf } from "@agent-harness/harnesses/codex/Reader";
+import { approvalReplyOf, approvalRequestOf } from "@agent-harness/harnesses/codex/Approvals";
+import { CodexApprovalRequest } from "@agent-harness/harnesses/codex/Protocol";
+import { CodexBinding } from "@agent-harness/harnesses";
+
+function read(method: string, params: Record<string, unknown>, reader = new CodexReader()) {
+  return reader.read(method, params);
+}
+
+const command = { id: "c1", type: "commandExecution", command: "ls", status: "inProgress" };
+
+describe("codex reader: one notification, its events", () => {
+  const table: [string, string, Record<string, unknown>, unknown][] = [
+    ["thread started is the session", "thread/started", { thread: { id: "thr" } }, [{ type: "init", sessionId: "thr" }]],
+    ["a text delta starts the message and streams", "item/agentMessage/delta", { delta: "hi" }, [{ type: "message_start" }, { type: "text_delta", text: "hi" }]],
+    ["a reasoning summary delta", "item/reasoning/summaryTextDelta", { delta: "hm" }, [{ type: "message_start" }, { type: "reasoning_delta", text: "hm" }]],
+    ["a reasoning text delta", "item/reasoning/textDelta", { delta: "hm" }, [{ type: "message_start" }, { type: "reasoning_delta", text: "hm" }]],
+    ["a finished message is a text block", "item/completed", { item: { id: "m", type: "agentMessage", text: "yo" } }, [{ type: "block", part: { kind: "text", text: "yo" } }]],
+    ["a finished reasoning is a reasoning block", "item/completed", { item: { id: "r", type: "reasoning", summary: ["a"], content: ["b"] } }, [{ type: "block", part: { kind: "reasoning", text: "a\nb" } }]],
+    ["a started command is the tool shell", "item/started", { item: command }, [{ type: "block", part: { kind: "tool_use", toolUseId: "c1", name: "shell", input: { command: "ls" } } }, { type: "message_stop" }]],
+    ["a finished command is its result", "item/completed", { item: { ...command, status: "completed", aggregatedOutput: "a b", exitCode: 0 } }, [{ type: "block" }, { type: "message_stop" }, { type: "tool_result", toolUseId: "c1", output: "a b", isError: false }]],
+    ["a failed command is an error", "item/completed", { item: { ...command, status: "completed", exitCode: 2 } }, [{ type: "block" }, { type: "message_stop" }, { type: "tool_result", isError: true }]],
+    ["a file change is apply_patch", "item/started", { item: { id: "f1", type: "fileChange", changes: [{ path: "a.txt", kind: { type: "add" } }] } }, [{ type: "block", part: { name: "apply_patch", input: { changes: [{ path: "a.txt", kind: "add" }] } } }, { type: "message_stop" }]],
+    ["our own mcp tool has its plain name", "item/started", { item: { id: "k1", type: "mcpToolCall", server: "atlas", tool: "session_search", arguments: { q: 1 } } }, [{ type: "block", part: { name: "session_search", input: { q: 1 } } }, { type: "message_stop" }]],
+    ["another server's mcp tool keeps its server", "item/started", { item: { id: "k2", type: "mcpToolCall", server: "other", tool: "t", arguments: {} } }, [{ type: "block", part: { name: "mcp__other__t" } }, { type: "message_stop" }]],
+    ["a retried error is kept, not an end", "error", { error: { message: "net" }, willRetry: true }, [{ type: "unrecognised" }]],
+    ["a final error is an api error", "error", { error: { message: "no login" }, willRetry: false }, [{ type: "api_error", message: "no login" }]],
+    ["a failed turn is an error result", "turn/completed", { turn: { id: "u", status: "failed", error: { message: "boom" } } }, [{ type: "api_error", message: "boom" }, { type: "result", isError: true, kind: "turn_failed" }]],
+    ["an interrupted turn has no result of its own", "turn/completed", { turn: { id: "u", status: "interrupted" } }, []],
+    ["a completed turn with no message is a result", "turn/completed", { turn: { id: "u", status: "completed" } }, [{ type: "result", isError: false, kind: "completed" }]],
+    ["a quiet notification is dropped", "thread/status/changed", {}, []],
+  ];
+  for (const [name, method, params, expected] of table) {
+    test(name, () => expect(read(method, params)).toMatchObject(expected as never));
+  }
+
+  test("an unknown notification is not read (the caller keeps it as unrecognised)", () => {
+    expect(read("brand/new", {})).toBeNull();
+    expect(new CodexReader().parse('{"method":"brand/new"}')).toMatchObject([{ type: "unrecognised" }]);
+  });
+
+  test("a turn: usage is summed, with the cached tokens apart, on the message end", () => {
+    const reader = new CodexReader();
+    reader.read("item/agentMessage/delta", { delta: "x" });
+    reader.read("item/completed", { item: { id: "m", type: "agentMessage", text: "x" } });
+    const last = (input: number, cached: number, output: number) => ({ tokenUsage: { last: { inputTokens: input, cachedInputTokens: cached, outputTokens: output } } });
+    reader.read("thread/tokenUsage/updated", last(24, 8, 5));
+    reader.read("thread/tokenUsage/updated", last(10, 0, 2));
+    const events = reader.read("turn/completed", { turn: { id: "u", status: "completed" } });
+    expect(events).toMatchObject([
+      { type: "message_end", usage: { inputTokens: 26, outputTokens: 7, cacheReadTokens: 8 } },
+      { type: "message_stop" },
+      { type: "result", text: "x" },
+    ]);
+  });
+
+  test("usage: input minus cached, never negative", () => {
+    expect(usageOf({ inputTokens: 5, cachedInputTokens: 9, outputTokens: 1 })).toMatchObject({ inputTokens: 0, cacheReadTokens: 9 });
+  });
+});
+
+describe("codex approvals: request and reply", () => {
+  const C = CodexApprovalRequest;
+  test("a command is the shell with its command", () => {
+    expect(approvalRequestOf(C.CommandExecution, { itemId: "i", command: "rm x" })).toEqual({ toolName: "shell", input: { command: "rm x" }, toolUseId: "i" });
+  });
+  test("a file change is apply_patch", () => {
+    expect(approvalRequestOf(C.FileChange, { itemId: "i", reason: "r" })).toMatchObject({ toolName: "apply_patch", toolUseId: "i" });
+  });
+
+  const table: [string, CodexApprovalRequest, boolean, boolean, unknown][] = [
+    ["command yes", C.CommandExecution, true, false, { decision: "accept" }],
+    ["command no", C.CommandExecution, false, false, { decision: "decline" }],
+    ["command canceled", C.CommandExecution, false, true, { decision: "cancel" }],
+    ["command yes but canceled", C.CommandExecution, true, true, { decision: "cancel" }],
+    ["file change yes", C.FileChange, true, false, { decision: "accept" }],
+    ["file change no", C.FileChange, false, false, { decision: "decline" }],
+    ["permissions yes grants what was asked, for the turn", C.Permissions, true, false, { permissions: { network: { enabled: true } }, scope: "turn" }],
+    ["permissions no grants nothing", C.Permissions, false, false, { permissions: {} }],
+    ["permissions canceled grants nothing", C.Permissions, true, true, { permissions: {} }],
+  ];
+  for (const [name, method, allow, canceled, reply] of table) {
+    test(name, () => {
+      expect(approvalReplyOf(method, { permissions: { network: { enabled: true } } }, { allow }, canceled)).toEqual(reply as never);
+    });
+  }
+});
+
+describe("codex environment", () => {
+  test("the ambient route never copies a model key into the child", () => {
+    const keep = { ...process.env };
+    process.env.OPENAI_API_KEY = "sk-secret";
+    process.env.ANTHROPIC_API_KEY = "sk-ant-secret";
+    process.env.CODEX_HOME = "/home/me/.codex";
+    try {
+      const env = new CodexBinding().environment();
+      expect(Object.keys(env)).not.toContain("OPENAI_API_KEY");
+      expect(Object.keys(env)).not.toContain("ANTHROPIC_API_KEY");
+      expect(env.CODEX_HOME).toBe("/home/me/.codex");
+    } finally {
+      for (const key of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "CODEX_HOME"]) {
+        if (keep[key] === undefined) delete process.env[key];
+        else process.env[key] = keep[key];
+      }
+    }
+  });
+});

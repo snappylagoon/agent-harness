@@ -1,8 +1,10 @@
 import { CliHarness } from "@agent-harness/agent/harness/cli/index";
-import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
+import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
 import { aiHarnessCapabilities, namedEntry } from "@agent-harness/agent/harness/index";
 import type { AiHarnessCapabilities, AiHarnessEntry, AiHarnessRegistry, IAiHarness } from "@agent-harness/agent/harness/index";
-import { ClaudeCodeBinding, CodexBinding, PiBinding } from "./bindings";
+import { ClaudeCodeBinding, PiBinding } from "./bindings";
+import { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarness";
+import { CodexBinding } from "./codex/Binding";
 
 /**
  * Harnesses: what is one coding CLI's own.
@@ -55,6 +57,7 @@ import { ClaudeCodeBinding, CodexBinding, PiBinding } from "./bindings";
  */
 
 export { ClaudeCodeBinding, CodexBinding, PiBinding } from "./bindings";
+export { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarness";
 export { AiModelGateway, startModelGateway } from "./model-gateway";
 
 export const STRANDS = "strands";
@@ -70,10 +73,28 @@ type CliBindingClass = {
   new (): IAiCliBinding & { readonly codingTools: readonly string[] };
 };
 
-const CLIS: readonly (readonly [CliBindingClass, string])[] = [
-  [ClaudeCodeBinding, "the claude CLI as the loop, with our tools reached over MCP"],
-  [PiBinding, "the pi CLI as the loop, with our endpoint as an extension"],
-  [CodexBinding, "the codex CLI as the loop, on any model through the model gateway"],
+/**
+ * What the spawn-per-turn CLI harnesses report (`CliHarness.capabilities`: Claude Code and Pi): approvals held, needing a CLI
+ * and a filesystem. Pi reaches approvals only through our extension and has no resume or text deltas worth the name; Codex has its own
+ * (`CODEX_CAPABILITIES`).
+ */
+export const CLI_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
+  approvals: "hold",
+  needs: new Set(["cli", "filesystem"]),
+});
+
+type CliEntry = {
+  readonly binding: CliBindingClass;
+  readonly description: string;
+  readonly capabilities: AiHarnessCapabilities;
+  readonly make: (binding: IAiCliBinding, config: CliHarnessOptions) => CliHarness;
+};
+
+const CLIS: readonly CliEntry[] = [
+  { binding: ClaudeCodeBinding, description: "the claude CLI as the loop, with our tools reached over MCP", capabilities: CLI_CAPABILITIES, make: (b, c) => new CliHarness(b, c) },
+  { binding: PiBinding, description: "the pi CLI as the loop, with our endpoint as an extension", capabilities: CLI_CAPABILITIES, make: (b, c) => new CliHarness(b, c) },
+  // codex runs over `codex app-server` (JSON-RPC both ways), not as spawn-per-turn lines
+  { binding: CodexBinding, description: "the codex CLI as the loop, over its app-server, with approvals held", capabilities: CODEX_CAPABILITIES, make: (b, c) => new CodexAppServerHarness(c, b as CodexBinding) },
 ];
 
 function pick(options: Readonly<Record<string, unknown>>, camel: string, snake: string): unknown {
@@ -91,9 +112,9 @@ function pick(options: Readonly<Record<string, unknown>>, camel: string, snake: 
  *   credentials and the checkout's toolchains)
  * - `options`: the binding's own, such as the CLI's tools; they win over what `coding` sets
  */
-function cli(Binding: CliBindingClass): (options: Readonly<Record<string, unknown>>) => IAiHarness {
+function cli(entry: CliEntry): (options: Readonly<Record<string, unknown>>) => IAiHarness {
   return (options) => {
-    const binding = new Binding();
+    const binding = new entry.binding();
     const own: Record<string, unknown> = {};
     if (options.coding) {
       own.tools = binding.codingTools;
@@ -108,7 +129,7 @@ function cli(Binding: CliBindingClass): (options: Readonly<Record<string, unknow
     }
     const state = pick(options, "stateDir", "state_dir");
     const given = (options.options ?? {}) as Readonly<Record<string, unknown>>;
-    return new CliHarness(binding, {
+    return entry.make(binding, {
       cwd: String(options.cwd ?? "."),
       model: (options.model as string | null | undefined) ?? null,
       env: (options.env as Readonly<Record<string, string>> | null | undefined) ?? null,
@@ -120,12 +141,12 @@ function cli(Binding: CliBindingClass): (options: Readonly<Record<string, unknow
 
 /** Add the coding CLIs to `registry`: `claude_code`, `pi` and `codex`. */
 export function registerHarnesses(registry: AiHarnessRegistry): AiHarnessRegistry {
-  for (const [Binding, description] of CLIS) {
+  for (const cliEntry of CLIS) {
     const entry: AiHarnessEntry = {
-      name: new Binding().name,
-      description,
-      capabilities: CLI_CAPABILITIES,
-      build: cli(Binding),
+      name: new cliEntry.binding().name,
+      description: cliEntry.description,
+      capabilities: cliEntry.capabilities,
+      build: cli(cliEntry),
     };
     registry.register(entry);
   }
@@ -137,17 +158,12 @@ export function registerHarnesses(registry: AiHarnessRegistry): AiHarnessRegistr
  * run one.
  */
 export function registerHarnessNames(registry: AiHarnessRegistry): AiHarnessRegistry {
-  for (const [Binding, description] of CLIS) {
-    registry.register(namedEntry(new Binding().name, description, CLI_CAPABILITIES));
+  for (const cliEntry of CLIS) {
+    registry.register(namedEntry(new cliEntry.binding().name, cliEntry.description, cliEntry.capabilities));
   }
   return registry.register(namedEntry(STRANDS, "the Strands loop, on Bedrock", STRANDS_CAPABILITIES));
 }
 
-/** What every CLI harness reports (`CliHarness.capabilities`): approvals held, needing a CLI and a filesystem. */
-export const CLI_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
-  approvals: "hold",
-  needs: new Set(["cli", "filesystem"]),
-});
 /**
  * What claude_code reports, and what is true on its ambient route (the person's own login). Approvals are held for OUR tools
  * (the permission prompt tool). A built-in the person pre-allowed in their own `~/.claude` settings runs unasked, which this
@@ -159,7 +175,5 @@ export const CLAUDE_CODE_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabili
   needs: new Set(["cli", "filesystem"]),
 });
 export * from "./availability/index";
-
-export * from "./acp";
 
 export * from "./acp";

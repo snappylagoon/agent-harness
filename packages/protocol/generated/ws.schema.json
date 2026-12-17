@@ -79,6 +79,12 @@
     ]
   },
   "x-methods": {
+    "client.log": {
+      "transport": "rest+ws",
+      "scope": "notifications:write",
+      "params": "client.log.params",
+      "result": "client.log.result"
+    },
     "turns.start": {
       "transport": "rest+ws",
       "scope": "turns:run",
@@ -3839,6 +3845,71 @@
         "count"
       ],
       "additionalProperties": {}
+    },
+    "client.log.params": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "longtask",
+                  "error",
+                  "unhandled_rejection",
+                  "slow_fetch",
+                  "failed_fetch"
+                ]
+              },
+              "name": {
+                "description": "A fetch route (method and path) or an error name",
+                "type": "string",
+                "maxLength": 200
+              },
+              "message": {
+                "description": "A short error message, never content",
+                "type": "string",
+                "maxLength": 200
+              },
+              "ms": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600000
+              },
+              "status": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "client.log.result": {
+      "type": "object",
+      "properties": {
+        "logged": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "logged"
+      ],
+      "additionalProperties": false
     },
     "turns.start.params": {
       "type": "object",

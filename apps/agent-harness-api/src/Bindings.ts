@@ -639,6 +639,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   },
   "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings(who(c)) }),
   "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(who(c), p.preferences) }),
+  "client.log": (c, p) => ({ logged: c.host.logClientEvents({ caller: who(c), events: p.events }) }),
   "presence.set": async (c, p) => {
     try {
       c.host.setPresence({ caller: who(c), clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null, typing: p.typing ?? false });

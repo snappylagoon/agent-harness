@@ -72,7 +72,7 @@ alone) are in `features/models/AiIcon.tsx`. A place reuses them; none copies the
 |---|---|---|
 | composer model button, session settings dialog | the chosen model | lab, `md` |
 | model picker rows (composer popover, the model fields of Settings, executors, agents) | a model | lab, `md` |
-| model picker group headings, and filter chips of the popover | a provider | provider, `sm` (a form's chip row has none: it sizes the panel) |
+| model picker group headings, and filter chips of the popover | a provider | provider, `sm` (a form's chip row has none: it sizes the panel; the overflow list of the chip row shows them in both) |
 | Settings, Models: Models view (name, Lab column), card grid | model, lab | lab |
 | Settings, Models: Providers view | provider | provider |
 | Settings, Models: Provider models view | provider model, Provider column | lab on the id, provider in the column |

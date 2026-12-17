@@ -1,6 +1,32 @@
 // Dictation session machine (plan: docs/specs/2026-12-16-composer-dictation-plan.md, "The session machine").
 // Pure: no UI, no timers, no I/O. The owner feeds events in and runs the returned effects.
+//
+// Live insertion (plan docs/specs/2026-12-17-faster-dictation-plan.md, 4.3). Listening and Stopping carry one `Capture`: Live (phrases go into the draft as they
+// arrive) or Buffer (the text waits for the end). The reducer never sees the draft: it hands the owner an InsertPhrase effect, the owner inserts at the end of
+// `committed` (at its own caret for the first phrase) and answers with PhraseInserted{start,end}, the real range.
+//
+// | Event (run is current)    | Live                                                   | Buffer                                  |
+// | Phrase(text)              | InsertPhrase{text, at: committed}; delivered += text;   | queuedPhrases += text                   |
+// |                           | interim cleared                                         |                                         |
+// | PhraseInserted(start,end) | committed = {committed.start ?? start, end}             | ignored                                 |
+// | Partial(text)             | interim = text (a pending pill, not in the draft)       | ignored                                 |
+// | DraftEdited(edit)         | committed = mapSpan(committed, edit) (below)            | ignored                                 |
+// | DraftCleared | DraftSessionChanged | to Buffer: queued [], delivered kept (inserted text stays) | stays                       |
+// | Stop                      | Stopping with the same Capture (interim cleared)        | Stopping with the same Capture          |
+// | Final(text), in Stopping  | Commit{text: the part of text not in delivered, span}   | Commit{text: the part not in delivered} |
+// | Cancel                    | Idle; the inserted text stays (no undo)                 | Idle                                    |
+//
+// mapSpan (Commit.ts), the edit is [a, a+deleted): entirely before the span: the span shifts; at or after its end: unchanged; touching the span: the text is the
+// person's now, the span follows the edit (start = min, end moves by the edit) and the next phrase is still inserted at its end.
+//
+// Final reconcile: `delivered` is the raw phrases inserted so far. The final text is the whole transcript of the engine. When the final text starts with
+// delivered (white space ignored: the engine and the phrase list may differ in spaces), only the rest is committed (nothing when there is none). When it
+// does not start with delivered (the engine corrected an earlier phrase), nothing more is committed: the inserted text stands, the person already has it.
+// A Buffer that never inserted has delivered "", so it commits the whole final text, as before.
 import { assertNever } from "@agent-harness/client-sdk";
+
+import type { DraftEdit, Span } from "./Commit";
+import { mapSpan } from "./Commit";
 
 /** The owner fires NoSpeechExpired this long after the no_speech error appears. */
 export const NO_SPEECH_CLEAR_MS = 2500;
@@ -37,11 +63,23 @@ const REASON_OF_FAILURE: Record<HostFailure, DictationErrorReason> = {
   [HostFailure.Unknown]: DictationErrorReason.Interrupted,
 };
 
+/** How a recording puts its text into the composer. Live inserts each phrase when it arrives; Buffer holds the text until the end. */
+export const LiveMode = { Live: "live", Buffer: "buffer" } as const;
+export type LiveMode = (typeof LiveMode)[keyof typeof LiveMode];
+
+export type Capture =
+  | { mode: typeof LiveMode.Live; /** The text inserted so far; null until the owner reports the first insert. */ committed: Span | null; /** The raw phrases inserted so far. */ delivered: string; /** The open phrase, not in the draft. */ interim: string }
+  | { mode: typeof LiveMode.Buffer; queuedPhrases: string[]; /** Phrases a Live capture inserted before it fell back to Buffer. */ delivered: string };
+
+const liveCapture: Capture = { mode: LiveMode.Live, committed: null, delivered: "", interim: "" };
+const bufferCapture: Capture = { mode: LiveMode.Buffer, queuedPhrases: [], delivered: "" };
+const captureOf = (mode: LiveMode | undefined): Capture => (mode === LiveMode.Live ? liveCapture : bufferCapture);
+
 export type DictationState =
   | { phase: typeof DictationPhase.Idle; lastRun: number }
   | { phase: typeof DictationPhase.Preparing; run: number }
-  | { phase: typeof DictationPhase.Listening; run: number; queuedPhrases: string[] }
-  | { phase: typeof DictationPhase.Stopping; run: number; queuedPhrases: string[] }
+  | ({ phase: typeof DictationPhase.Listening; run: number } & Capture)
+  | ({ phase: typeof DictationPhase.Stopping; run: number } & Capture)
   | { phase: typeof DictationPhase.Error; run: number; reason: DictationErrorReason; retryable: boolean; /** The engine's own words for a local engine failure (host `detail`); null when the host gave none. */ detail: string | null };
 
 export const DictationEventKind = {
@@ -51,6 +89,11 @@ export const DictationEventKind = {
   EngineFailed: "engine_failed",
   Ready: "ready",
   Phrase: "phrase",
+  Partial: "partial",
+  PhraseInserted: "phrase_inserted",
+  DraftEdited: "draft_edited",
+  DraftCleared: "draft_cleared",
+  DraftSessionChanged: "draft_session_changed",
   Stop: "stop",
   Cancel: "cancel",
   DeviceLost: "device_lost",
@@ -66,7 +109,7 @@ export const DictationEventKind = {
 const K = DictationEventKind;
 
 type RunKind =
-  | typeof K.PermissionDenied | typeof K.ModelMissing | typeof K.EngineFailed | typeof K.Ready | typeof K.Stop
+  | typeof K.PermissionDenied | typeof K.ModelMissing | typeof K.EngineFailed | typeof K.Stop | typeof K.DraftCleared | typeof K.DraftSessionChanged
   | typeof K.DeviceLost | typeof K.Interrupted | typeof K.SessionChanged | typeof K.Empty | typeof K.NoSpeechExpired;
 
 /** Start, Cancel, Retry and Dismiss are commands from the person and carry no run. */
@@ -74,11 +117,19 @@ export type DictationEvent =
   | { kind: typeof K.Start | typeof K.Cancel | typeof K.Retry | typeof K.Dismiss }
   | { kind: RunKind; run: number }
   | { kind: typeof K.HostFailed; run: number; failure: HostFailure; /** The cause the host named, shown with an engine failure only. */ detail?: string }
-  | { kind: typeof K.Phrase | typeof K.Final; run: number; text: string };
+  /** The mode of the new recording comes from the voice preference `liveText`; without one it is Buffer. */
+  | { kind: typeof K.Ready; run: number; mode?: LiveMode }
+  | { kind: typeof K.Phrase | typeof K.Final | typeof K.Partial; run: number; text: string }
+  /** The owner inserted a phrase and reports the range it really took (space rules included). */
+  | { kind: typeof K.PhraseInserted; run: number; start: number; end: number }
+  | { kind: typeof K.DraftEdited; run: number; edit: DraftEdit };
 
-export const DictationEffectKind = { Commit: "commit", ClearNoSpeechTimer: "clear_no_speech_timer", StartNoSpeechTimer: "start_no_speech_timer" } as const;
+export const DictationEffectKind = { Commit: "commit", InsertPhrase: "insert_phrase", ClearNoSpeechTimer: "clear_no_speech_timer", StartNoSpeechTimer: "start_no_speech_timer" } as const;
 export type DictationEffect =
-  | { kind: typeof DictationEffectKind.Commit; text: string; queued: string[] }
+  /** The end of the recording: the text still to put in. `span` is the inserted text of a Live capture (put `text` at its end); null in Buffer. An empty `text` is never sent. */
+  | { kind: typeof DictationEffectKind.Commit; text: string; queued: string[]; span: Span | null }
+  /** Live: insert one phrase (trimmed) at the end of `at`, or at the caret of the recording when `at` is null; answer with PhraseInserted. */
+  | { kind: typeof DictationEffectKind.InsertPhrase; text: string; at: Span | null }
   | { kind: typeof DictationEffectKind.ClearNoSpeechTimer | typeof DictationEffectKind.StartNoSpeechTimer };
 
 export type DictationResult = { state: DictationState; effects: DictationEffect[]; refused: boolean };
@@ -110,16 +161,57 @@ function onPreparing(state: Extract<DictationState, { phase: "preparing" }>, eve
     case K.PermissionDenied: return to(fail(state.run, DictationErrorReason.Microphone));
     case K.ModelMissing: return to(fail(state.run, DictationErrorReason.ModelMissing));
     case K.EngineFailed: return to(fail(state.run, DictationErrorReason.Engine));
-    case K.Ready: return to({ phase: DictationPhase.Listening, run: state.run, queuedPhrases: [] });
-    case K.Stop: return to({ phase: DictationPhase.Stopping, run: state.run, queuedPhrases: [] });
+    case K.Ready: return to({ phase: DictationPhase.Listening, run: state.run, ...captureOf(event.mode) });
+    case K.Stop: return to({ phase: DictationPhase.Stopping, run: state.run, ...bufferCapture });
     default: return same(state);
   }
 }
 
+/** What a Capture does with the events both Listening and Stopping see. */
+function onCapture(state: Extract<DictationState, { mode: LiveMode }>, event: DictationEvent): DictationState {
+  if (state.mode !== LiveMode.Live) return state;
+  switch (event.kind) {
+    case K.PhraseInserted: return { ...state, committed: { start: state.committed?.start ?? event.start, end: event.end } };
+    case K.DraftEdited: return state.committed === null ? state : { ...state, committed: mapSpan(state.committed, event.edit) };
+    default: return state;
+  }
+}
+
+const toBuffer = (state: Extract<DictationState, { mode: LiveMode }>): DictationState =>
+  state.mode === LiveMode.Live ? { phase: state.phase, run: state.run, mode: LiveMode.Buffer, queuedPhrases: [], delivered: state.delivered } as DictationState : state;
+
+/** The part of the final text the draft does not have yet; white space is ignored when the delivered phrases are matched. */
+export function restOfFinal(finalText: string, delivered: string): string {
+  const text = finalText.trim();
+  const want = delivered.replace(/\s+/gu, "");
+  if (want === "") return text;
+  let matched = 0;
+  let at = 0;
+  while (at < text.length && matched < want.length) {
+    const char = text[at]!;
+    if (!/\s/u.test(char)) {
+      if (char !== want[matched]) return "";
+      matched += 1;
+    }
+    at += 1;
+  }
+  return matched < want.length ? "" : text.slice(at).trim();
+}
+
 function onListening(state: Extract<DictationState, { phase: "listening" }>, event: DictationEvent): DictationResult {
   switch (event.kind) {
-    case K.Phrase: return to({ ...state, queuedPhrases: [...state.queuedPhrases, event.text] });
-    case K.Stop: return to({ phase: DictationPhase.Stopping, run: state.run, queuedPhrases: state.queuedPhrases });
+    case K.Phrase: {
+      if (state.mode === LiveMode.Buffer) return to({ ...state, queuedPhrases: [...state.queuedPhrases, event.text] });
+      const text = event.text.trim();
+      if (text === "") return same(state);
+      return to({ ...state, delivered: state.delivered + text, interim: "" }, [{ kind: DictationEffectKind.InsertPhrase, text, at: state.committed }]);
+    }
+    case K.Partial: return state.mode === LiveMode.Live ? to({ ...state, interim: event.text }) : same(state);
+    case K.PhraseInserted:
+    case K.DraftEdited: return to(onCapture(state, event));
+    case K.DraftCleared:
+    case K.DraftSessionChanged: return to(toBuffer(state));
+    case K.Stop: return to(state.mode === LiveMode.Live ? { ...state, phase: DictationPhase.Stopping, interim: "" } : { ...state, phase: DictationPhase.Stopping });
     case K.Cancel: return to(idle(state.run));
     case K.DeviceLost: return to(fail(state.run, DictationErrorReason.DeviceLost));
     case K.Interrupted:
@@ -131,7 +223,15 @@ function onListening(state: Extract<DictationState, { phase: "listening" }>, eve
 
 function onStopping(state: Extract<DictationState, { phase: "stopping" }>, event: DictationEvent): DictationResult {
   switch (event.kind) {
-    case K.Final: return to(idle(state.run), [{ kind: DictationEffectKind.Commit, text: event.text, queued: state.queuedPhrases }]);
+    case K.Final: {
+      const text = restOfFinal(event.text, state.delivered);
+      const commit: DictationEffect = { kind: DictationEffectKind.Commit, text, queued: state.mode === LiveMode.Buffer ? state.queuedPhrases : [], span: state.mode === LiveMode.Live ? state.committed : null };
+      return to(idle(state.run), text === "" ? [] : [commit]);
+    }
+    case K.PhraseInserted:
+    case K.DraftEdited: return to(onCapture(state, event));
+    case K.DraftCleared:
+    case K.DraftSessionChanged: return to(toBuffer(state));
     case K.Empty: return to(fail(state.run, DictationErrorReason.NoSpeech), [{ kind: DictationEffectKind.StartNoSpeechTimer }]);
     case K.EngineFailed: return to(fail(state.run, DictationErrorReason.Transcription, true));
     // an unknown failure while the host transcribes the rest may be a one-off: it can be retried; a named one says what to change instead
@@ -143,7 +243,7 @@ function onStopping(state: Extract<DictationState, { phase: "stopping" }>, event
 function onError(state: Extract<DictationState, { phase: "error" }>, event: DictationEvent): DictationResult {
   switch (event.kind) {
     case K.Retry:
-      return state.retryable ? to({ phase: DictationPhase.Stopping, run: state.run + 1, queuedPhrases: [] }) : same(state);
+      return state.retryable ? to({ phase: DictationPhase.Stopping, run: state.run + 1, ...bufferCapture }) : same(state);
     case K.Dismiss: return to(idle(state.run), leaving(state));
     case K.NoSpeechExpired: return state.reason === DictationErrorReason.NoSpeech ? to(idle(state.run)) : same(state);
     default: return same(state);
@@ -165,6 +265,9 @@ export function reduceDictation(state: DictationState, event: DictationEvent): D
     default: return assertNever(state);
   }
 }
+
+/** The open phrase of a Live capture, for the pending pill; "" when there is none. */
+export const interimOf = (state: DictationState): string => (state.phase === DictationPhase.Listening && state.mode === LiveMode.Live ? state.interim : "");
 
 export const isBusy = (state: DictationState): boolean =>
   state.phase === DictationPhase.Preparing || state.phase === DictationPhase.Listening || state.phase === DictationPhase.Stopping;

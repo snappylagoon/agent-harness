@@ -5,6 +5,7 @@ import { DEMO_PHRASE } from "@agent-harness/app/demo/Speech";
 import { AudioSourceErrorKind } from "@agent-harness/app/features/dictation/AudioSource";
 import { SPEECH_FRAME_BYTES } from "@agent-harness/core/Speech";
 import { createDictationController, pcm16ToBase64, type DictationTimers, type SpeechApi } from "@agent-harness/app/features/dictation/DictationController";
+import type { Span } from "@agent-harness/app/features/dictation/Commit";
 import { DictationErrorReason as R, DictationPhase as P, NO_SPEECH_CLEAR_MS } from "@agent-harness/app/features/dictation/DictationState";
 import { createFakeAudioSource } from "@agent-harness/app/features/dictation/FakeAudioSource";
 import { AudioSourceFailure } from "@agent-harness/app/features/dictation/SourceFailure";
@@ -178,6 +179,113 @@ async function scriptedWorld() {
   await controller.start();
   return { speech, source, commits, controller };
 }
+
+/** A Live recording on the scripted host: the draft is a string the world edits through onInsert and onCommit, like the composer does. */
+async function liveWorld() {
+  const speech = scripted();
+  const source = createFakeAudioSource();
+  const box = { draft: "" };
+  const commits: string[] = [];
+  const inserts: { text: string; at: Span | null }[] = [];
+  let place = true;
+  const controller = createDictationController({
+    speech: speech.api,
+    source,
+    voice: () => ({ language: undefined, deviceId: null, liveText: true }),
+    onInsert: (text, at) => {
+      inserts.push({ text, at });
+      if (!place) return null;
+      const start = at === null ? box.draft.length : at.end;
+      const lead = start > 0 ? " " : "";
+      box.draft = box.draft.slice(0, start) + lead + text + box.draft.slice(start);
+      return { start, end: start + lead.length + text.length };
+    },
+    onCommit: (text) => {
+      commits.push(text);
+      box.draft += (box.draft === "" ? "" : " ") + text;
+    },
+  });
+  await controller.start();
+  return { speech, source, box, commits, inserts, controller, noPlace: () => void (place = false) };
+}
+
+describe("a live recording on a scripted host", () => {
+  test("each phrase is inserted before stop and the final adds only the rest", async () => {
+    const w = await liveWorld();
+    w.speech.push({ kind: "phrase", run: 1, text: "hello there" });
+    await until(() => w.box.draft === "hello there", "first phrase");
+    w.speech.push({ kind: "phrase", run: 1, text: "my friend" });
+    await until(() => w.box.draft === "hello there my friend", "second phrase");
+    expect(w.inserts.map((i) => i.at)).toEqual([null, { start: 0, end: 11 }]);
+    expect(w.commits).toEqual([]);
+    await w.controller.stop();
+    w.speech.push({ kind: "final", run: 1, text: "hello there my friend again" });
+    await until(() => w.commits.length === 1, "rest");
+    expect(w.commits).toEqual(["again"]);
+    expect(w.controller.getState().phase).toBe(P.Idle);
+  });
+
+  test("a final with nothing beyond the inserted phrases commits nothing", async () => {
+    const w = await liveWorld();
+    w.speech.push({ kind: "phrase", run: 1, text: "all of it" });
+    await until(() => w.box.draft === "all of it", "phrase");
+    await w.controller.stop();
+    w.speech.push({ kind: "final", run: 1, text: "all of it" });
+    await until(() => w.controller.getState().phase === P.Idle, "idle");
+    expect(w.commits).toEqual([]);
+  });
+
+  test("cancel keeps the text already inserted", async () => {
+    const w = await liveWorld();
+    w.speech.push({ kind: "phrase", run: 1, text: "keep me" });
+    await until(() => w.box.draft === "keep me", "phrase");
+    await w.controller.cancel();
+    expect(w.controller.getState().phase).toBe(P.Idle);
+    expect(w.box.draft).toBe("keep me");
+    expect(w.commits).toEqual([]);
+  });
+
+  test("a cleared draft falls back to Buffer: later phrases wait for the end", async () => {
+    const w = await liveWorld();
+    w.speech.push({ kind: "phrase", run: 1, text: "first" });
+    await until(() => w.inserts.length === 1, "first phrase");
+    w.box.draft = "";
+    w.controller.draftEdited({ start: 0, deleted: 5, inserted: 0 });
+    w.controller.draftCleared();
+    w.speech.push({ kind: "phrase", run: 1, text: "second" });
+    await until(() => (w.controller.getState() as { queuedPhrases?: string[] }).queuedPhrases?.length === 1, "queued");
+    expect(w.inserts).toHaveLength(1);
+    await w.controller.stop();
+    w.speech.push({ kind: "final", run: 1, text: "first second" });
+    await until(() => w.commits.length === 1, "commit");
+    expect(w.commits).toEqual(["second"]);
+  });
+
+  test("a session change falls back to Buffer the same way", async () => {
+    const w = await liveWorld();
+    w.controller.sessionChanged();
+    w.speech.push({ kind: "phrase", run: 1, text: "elsewhere" });
+    await until(() => (w.controller.getState() as { queuedPhrases?: string[] }).queuedPhrases?.length === 1, "queued");
+    expect(w.inserts).toEqual([]);
+  });
+
+  test("a phrase the owner cannot place goes to onCommit and the recording continues as Buffer", async () => {
+    const w = await liveWorld();
+    w.noPlace();
+    w.speech.push({ kind: "phrase", run: 1, text: "lost?" });
+    await until(() => w.commits.length === 1, "commit");
+    expect(w.commits).toEqual(["lost?"]);
+    expect(w.controller.getState()).toMatchObject({ phase: P.Listening, mode: "buffer" });
+  });
+
+  test("a Buffer recording (live text off) inserts nothing before the end", async () => {
+    const w = await scriptedWorld();
+    w.speech.push({ kind: "phrase", run: 1, text: "wait" });
+    await until(() => (w.controller.getState() as { queuedPhrases?: string[] }).queuedPhrases?.length === 1, "queued");
+    expect(w.commits).toEqual([]);
+    expect(w.controller.getView().interim).toBe("");
+  });
+});
 
 describe("on a scripted host", () => {
   test("an event of another run is ignored", async () => {

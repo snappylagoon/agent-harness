@@ -719,6 +719,14 @@
     "message": "The language you speak. Automatic lets the engine detect it. A change applies to the next dictation.",
     "comment": "Voice settings: help for the spoken-language select."
   },
+  "app.voice.liveText": {
+    "message": "Insert text while speaking",
+    "comment": "Voice settings: label of the switch that puts each dictated phrase into the message box as it is recognised instead of at the end."
+  },
+  "app.voice.liveTextHelp": {
+    "message": "Each phrase appears in the message box when it is recognised. Off: the text appears when you stop.",
+    "comment": "Voice settings: help text of the insert-while-speaking switch."
+  },
   "app.voice.micGuidanceTitle": {
     "message": "If the microphone is blocked",
     "comment": "Voice settings: label before the instructions for allowing the microphone on the person's operating system."

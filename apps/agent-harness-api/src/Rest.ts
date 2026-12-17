@@ -44,7 +44,7 @@ export type RestDeps = {
   readonly peer: (request: Request) => string | null;
 };
 
-type Route = {
+export type Route = {
   readonly method: MethodDef;
   readonly verb: string;
   readonly pattern: RegExp;
@@ -53,7 +53,7 @@ type Route = {
   readonly dynamic: number;
 };
 
-const compile = (method: MethodDef, verb: string, route: string): Route => {
+export const compile = (method: MethodDef, verb: string, route: string): Route => {
   const names: string[] = [];
   const source = route
     .split("/")

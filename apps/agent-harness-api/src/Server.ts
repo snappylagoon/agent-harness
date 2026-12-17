@@ -14,6 +14,8 @@ import { handleV1, isV1Path } from "./v1/Router";
 import { isWebBundlePath, serveWebBundle } from "./WebBundle";
 import type { V1Options } from "./v1/Router";
 import type { RequestLog, RestOptions } from "./Rest";
+import { handleSse, isSsePath } from "./SseStream";
+import { createStreamTickets } from "./StreamTickets";
 import { DEFAULT_WS_OPTIONS, createWebSocketHandlers, wsUpgradeHeaders } from "./Ws";
 import type { WsData, WsOptions } from "./Ws";
 import type { DeploymentAdmission, DeploymentContinuity } from "./DeploymentAdmission";
@@ -86,6 +88,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     corsOrigins: options.corsOrigins ?? [],
     ...(options.log === undefined ? {} : { log: options.log }),
   };
+  const tickets = createStreamTickets();
   const sockets = createWebSocketHandlers({ host, dispatch, options: { ...DEFAULT_WS_OPTIONS, ...options.ws }, closing });
   let inFlight = 0;
   let stopping: Promise<void> | null = null;
@@ -142,6 +145,9 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     }
     if (isHookPath(path)) {
       return await handleHook(request, host, closing);
+    }
+    if (isSsePath(path)) {
+      return (await handleSse(request, { host, dispatch, options: rest, closing, peer, tickets })) ?? errorResponse(new ApiError(WireErrorCode.MethodNotFound, `no route ${request.method} ${path}`), newId());
     }
     if (isCataloguePath(path)) {
       return await handleRest(request, { host, dispatch, options: rest, closing, peer });

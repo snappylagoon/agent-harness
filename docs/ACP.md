@@ -216,6 +216,9 @@ UNCONFIRMED until the live gate (`tests/live/GrokLive.test.ts`): that the real G
 | `initialize` | `meta.info` for the version (the option `version` when it fails). Answers protocol version 1 |
 | `authenticate` | no agha call: the connection is already resolved. Only the listed method id `agha_profile` (type `agent`) is accepted; any other id is an invalid params error |
 | `session/new` | `projects.add({ path: cwd })`, then `sessions.create({ sessionType: "chat", project })`. The ACP session id is the agha session id |
+| `session/load` | `sessions.get`, `sessions.transcript` (all pages), `sessions.settings.get`; see "Load, modes and commands" |
+| `session/set_mode` | `sessions.settings.update` (merge of `agent.permissions.mode`) |
+| available commands (after `session/new` and `session/load`) | `commands.list`, `skills.list` |
 | `session/prompt` | `turns.start`, then `turns.follow`. A feed that ends with no `turn.ended` is settled with `turns.get`; a turn that still waits is followed again from the last cursor |
 | `session/update` (sent) | `translateFeedEvent` of each feed event, in feed order |
 | `session/cancel` | `turns.cancel` (kept if it arrives before `turns.start` answered) |
@@ -233,9 +236,9 @@ The client gets the four options of `PERMISSION_OPTIONS`. The outcome maps with 
 
 ### Capabilities and decisions
 
-- `initialize` advertises no `loadSession` (step a4), no image, audio or embedded context in prompts (text, text resources and links are read), no MCP over http or sse. The prompt text is the text blocks, the text of embedded resources and the URIs of links, one per line.
+- `initialize` advertises `loadSession` (a4; see "Load, modes and commands"), no image, audio or embedded context in prompts (text, text resources and links are read), no MCP over http or sse. The prompt text is the text blocks, the text of embedded resources and the URIs of links, one per line.
 - v1 does not call the client's `fs/*` or `terminal/*` methods. agha uses its own tools on the `cwd`.
-- Client MCP servers in `session/new` are recorded in a log line and ignored in v1. Mounting them through `plugin-mcp` is step a4.
+- Client MCP servers in `session/new` and `session/load` are recorded in a log line and ignored until the step that mounts them (a4, the MCP part).
 - The project of a session is the one `projects.add` makes for the request `cwd` (the same folder gives the same project). No workspace is derived in v1: the session works in the project root. When `projects.add` fails, the session is made with no project and the host logs why.
 - A second `session/prompt` while one is open is answered with an invalid request error (`a prompt is already open in this session`); the first goes on.
 - A `turns.start` that fails, or that queues the message behind a turn in flight, answers the prompt with a JSON-RPC error. It goes through the reducer as a synthetic turn (`START_FAILED_TURN`) that starts and fails at once.
@@ -244,6 +247,18 @@ The client gets the four options of `PERMISSION_OPTIONS`. The outcome maps with 
 - `$/cancel_request` on an open `session/prompt` acts like `session/cancel`.
 
 Tests: `tests/acp-agent/Host.test.ts` (a plain `AcpConnection` plays the editor, `createFakeLocal` plays the server).
+
+### Load, modes and commands (plan step a4)
+
+**a4 spec check** (agentclientprotocol.com, session-setup, session-modes and slash-commands pages). `session/load` takes `sessionId`, `cwd` and `mcpServers`, and a client may call it only when `agentCapabilities.loadSession` is true. The agent MUST replay the whole conversation as `session/update` notifications before it answers; the result is `{}` and may carry the initial mode state. The page shows `user_message_chunk` and `agent_message_chunk`; the tool and thought kinds are the same updates as live delivery. Live-only notices are not replayed. `SessionModeState` is `{ currentModeId, availableModes: [{ id, name, description? }] }` in the setup result. `session/set_mode` takes `sessionId` and `modeId` (one of the listed ids); the result is empty and the agent may send `current_mode_update { currentModeId }`. `available_commands_update` carries `availableCommands: [{ name, description, input?: { hint } }]`. The `name` has no slash: a command runs as ordinary prompt text that starts with `/`. The plan table matched all of this; it only lacked the settings key and the paging, now in the plan and here.
+
+**`session/load`.** The host checks `sessionId` and `cwd` (invalid params when missing), calls `sessions.get` (`session_not_found` is invalid params), reads every page of `sessions.transcript` (limit 200, following `next_cursor` until it is null) and reads the mode. It then sends the updates of `transcriptToUpdates` (`Replay.ts`, pure) in order, and answers `{ modes }`. So the replay always finishes before the answer, and a loaded session needs no new phase: it is `idle` and takes `session/prompt` at once. The replay reuses `translateFeedEvent` through synthetic feed events, so a replayed turn and a live one give the same updates (the tool kind mapping is the same). It shows the person's text (a skill body or a command expansion, which only the model reads, is left out; the typed `command_line` is shown), assistant text, reasoning, and each tool call with its result (`completed`, or `failed` for an error result or a stored state other than `succeeded`). A call with no result message that was denied, canceled or failed is closed as `failed`. A system message and the turn separators are not shown. A load for a session already live replays again and keeps the live entry. A load while that session has an open prompt (any phase but `idle`, also one that opened while the pages were read) is refused with an invalid request error: the replay would mix with the live updates. This is a guarded check in the host, not a reducer event, because it changes no state.
+
+**Modes.** The modes are the agha permission modes, one to one: `manual`, `auto`, `bypass_permissions`, `autonomous` (`AcpModeId`, names and descriptions in `Constants.ts`). `session/new` and `session/load` answer `modes` with the current one, read from `sessions.settings.get` (`settings.effective.agent.permissions.mode`; the older `autonomous: true` reads as `autonomous`; unset or a failed read is `manual`, with a note). `session/set_mode` with an unknown id is invalid params; otherwise the host calls `sessions.settings.update` with `config: { agent: { permissions: { mode } } }` (merged over the session's own layer), answers `{}` and then sends `current_mode_update`. The new mode applies from the next turn: the open turn keeps the one it started with. A write the server refuses (for example `session_settings_forbidden`, a mode wider than the session type allows to a caller that is not an operator) is a JSON-RPC error and no update is sent.
+
+**Commands.** After the `session/new` and `session/load` answers are written, the host sends one `available_commands_update` built by `commandsToAvailable` from `commands.list` and `skills.list` (scope any, for the session): the names are `cmd:<name>` and `skill:<name>` (the editor adds the slash), with the description and, when the command has arguments or a hint, an input hint (`<a> <b>`). A disabled or not allowed command is left out. A failing list is a note on standard error and an empty part of the list, never a failed `session/new`. A prompt that starts with a slash is sent to `turns.start` as plain text: the agha composer resolves `/cmd:` and `/skill:` itself.
+
+Tests: `tests/acp-agent/Replay.test.ts` (tables for the transcript, commands and modes), `tests/acp-agent/Host.test.ts` (load, modes and commands over the fake client) and the scenarios of `tests/bdd/features/fake/acp_agent.feature`.
 
 ## Starting it from an editor
 
@@ -267,7 +282,7 @@ Tests: `tests/cli/Acp.test.ts` (the command over a fake client, a scripted edito
 ## Not built yet
 
 - The ACP client for `antigravity` (plan step h5).
-- `session/load`, modes, commands, client MCP servers (plan steps a4 and a5). The adapter core and the host exist (above).
+- Client MCP servers (plan step a4, the MCP part) and the harness side (a5). The adapter core, the host, load, modes and commands exist (above).
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.
 - Live checks against real vendor CLIs and a real editor.

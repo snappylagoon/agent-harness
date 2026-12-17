@@ -8,7 +8,7 @@
 // `$$`, `${x}`, `$(x)` (no letter first), and the all-caps env names (`$HOME`, `$PATH`, `$MY_VAR`: capital letters, digits and `_` only). A lower-case or mixed-case word
 // (`$review`, `$Review`) is a skill candidate.
 
-import { ContextReferenceKind } from "@agent-harness/core";
+import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 
 /**
  * The kinds of reference a pill can stand for. The wire values are those of `ContextReferenceKind` in `@agent-harness/core` (snake_case).

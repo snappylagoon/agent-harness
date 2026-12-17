@@ -304,7 +304,7 @@ The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) regi
   name (`@agent-harness/plugin-tools/Runtime` from `plugin-tools/src/Builtin.ts`), because a relative import inside the package is
   bundled as a private copy.
 - A file row that was never mounted successfully is not watched.
-- Plugins are full-trust in-process code. Nothing here stops one plugin from unmounting another's service.
+- Plugins are full-trust in-process code. Nothing here stops one plugin from unmounting another's service. See [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md) for the capability and trust model.
 - The reload measurements (docs/RELOAD.md) were taken on Windows only; the swap itself is portable but the figures are not.
 - Install with plain `bun install`: each package declares its own dependencies (including `@smithy/types`, which `agent` imports), so the isolated linker works; the kernel is one copy that plugins `require` through the host (`docs/PACKAGES.md`).
 

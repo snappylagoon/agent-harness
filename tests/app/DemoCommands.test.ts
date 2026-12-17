@@ -38,7 +38,7 @@ describe("the demo lists", () => {
   });
 
   test.each([
-    ["skills", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.skills.list({})).items.map((item) => item.name), ["pdf-report", "release-notes", "house-style"]],
+    ["skills", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.skills.list({})).items.map((item) => item.name), ["pdf-report", "release-notes", "house-style", "code-review", "commit-message", "test-plan"]],
     ["tools", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.tools.list({})).items.slice(0, 2).map((item) => item.name), ["bash", "current_time"]],
     ["plugins", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.plugins.list({})).items.filter((item) => item.status === "failed").map((item) => item.id), ["ollama"]],
   ])("%s", async (_what, read, expected) => {

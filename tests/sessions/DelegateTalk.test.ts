@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { ASK_PARENT, AiErrorCode, DELEGATE_OUTPUT, SEND_MESSAGE } from "@agent-harness/core";
+import { AGENT_SESSION, AGENT_SESSION_MAX_LAST, ASK_PARENT, AgentSessionDetail, AiErrorCode, AiMessageSchema, SEND_MESSAGE } from "@agent-harness/core";
 import { AiCauseCode } from "@agent-harness/agent/records/Cause";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { AiRole, aiMessageFromText, aiMessageText } from "@agent-harness/core/Messages";
-import { delegateTalkTools } from "@agent-harness/sessions/DelegateTalkTools";
+import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
+import { delegateTalkToolSpecs, delegateTalkTools } from "@agent-harness/sessions/DelegateTalkTools";
 import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionTurnState, newSessionJob, sessionMessageOf } from "@agent-harness/sessions/records/index";
 import { newTurnRequest, turnRequestStored } from "@agent-harness/sessions/services/TurnRunner";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
@@ -17,6 +17,7 @@ import { START, fresh, seedSession, seedTurn, userMessage } from "../db/support"
 // The three talk tools as a model calls them: a lead to its own delegates, a delegate to its lead.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
+const NO_SESSION = "session_not_found";
 
 async function world() {
   const made = fresh();
@@ -66,27 +67,24 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-const answerOn = async (w: World, turn: SessionTurn, said: string) => {
-  await w.made.uow.messages.append(sessionMessageOf(turn.id, 1, aiMessageFromText(AiRole.ASSISTANT, said, { id: `a-${turn.id}` })));
-  await w.made.uow.commit();
-};
-
 describe("refusals", () => {
   const cases: [string, (w: World) => Promise<[string, Record<string, unknown>, { id: string }?]>, string][] = [
     ["a child of another lead", async (w) => [SEND_MESSAGE, { to: w.foreign.session.id, text: "hi" }], AiErrorCode.DelegateNotYours],
     ["an unknown id", async () => [SEND_MESSAGE, { to: "nope", text: "hi" }], AiErrorCode.DelegateNotFound],
-    ["a job of another session", async (w) => {
-      const t = await w.turnOn(w.other, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
-      const job = newSessionJob({ sessionId: w.other.session.id, turnId: t.id, callId: "c", tool: "builder", startedAt: START, childSessionId: w.foreign.session.id });
-      await w.made.uow.jobs.add(job);
+    ["a session of another person, as a missing one", async (w) => {
+      const secret = await seedSession(w.made.uow, { ownerId: "bob", tenant: "default" });
       await w.made.uow.commit();
-      return [DELEGATE_OUTPUT, { job: job.id }];
-    }, AiErrorCode.DelegateNotYours],
+      return [AGENT_SESSION, { target: secret.session.id }];
+    }, NO_SESSION],
+    ["a missing session", async () => [AGENT_SESSION, { target: "nope" }], NO_SESSION],
     ["a child the person stopped", async (w) => {
       await w.turnOn(w.child, 1, { state: SessionTurnState.Canceled, endedAt: START, causeCode: AiCauseCode.CanceledByUser });
       return [SEND_MESSAGE, { to: w.child.session.id, text: "hi" }];
     }, AiErrorCode.DelegateStoppedByPerson],
     ["agent_ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotADelegate],
+    ...[{ last: 0 }, { last: AGENT_SESSION_MAX_LAST + 1 }, { last: 1.5 }, { before: "garbage" }, { detail: "everything" }, { wait: -1 }, { wait: 601 }].map(
+      (bad): [string, (w: World) => Promise<[string, Record<string, unknown>]>, string] => [`bad agent_session input ${JSON.stringify(bad)}`, async (w) => [AGENT_SESSION, { target: w.child.session.id, ...bad }], "invalid_input"],
+    ),
     ["an empty message", async (w) => [SEND_MESSAGE, { to: w.child.session.id, text: "" }], "invalid_input"],
   ];
   test.each(cases)("%s", async (_name, make, code) => {
@@ -131,45 +129,86 @@ describe("agent_message to an archived child", () => {
   });
 });
 
-describe("agent_output", () => {
-  test("done: the job's result block, from the one builder", async () => {
+let nextId = 0;
+const said = (role: AiRole, ...content: object[]) => AiMessageSchema.parse({ id: `m-${nextId++}`, role, content });
+const THOUGHT = "SECRET-THOUGHT";
+
+/** A turn of `who` with a user message, an assistant message (reasoning, text, a tool call) and the tool's result. */
+const workedOn = async (w: World, who: typeof w.lead, state: SessionTurnState = SessionTurnState.FinalAnswer) => {
+  const turn = await w.turnOn(who, 1, { state, endedAt: state === SessionTurnState.Running ? null : START });
+  const rows = [
+    said(AiRole.ASSISTANT, { kind: "reasoning", text: THOUGHT }, { kind: "text", text: "Running <b>the</b> tests." }, { kind: "tool_use", toolUseId: "u1", name: "bash", input: { cmd: "bun test" } }),
+    said(AiRole.TOOL, { kind: "tool_result", toolUseId: "u1", output: "2 fail sk-abcdefghijklmnop", isError: false }),
+  ];
+  for (const [index, message] of rows.entries()) {
+    await w.made.uow.messages.append(sessionMessageOf(turn.id, index + 1, message));
+  }
+  await w.made.uow.commit();
+  return turn;
+};
+
+describe("agent_session", () => {
+  test("the old agent_output is gone: the group is agent_message, agent_session, agent_ask_parent", async () => {
+    expect(delegateTalkToolSpecs()).toHaveProperty(AGENT_SESSION);
+    expect(Object.keys(delegateTalkToolSpecs())).toEqual([SEND_MESSAGE, AGENT_SESSION, ASK_PARENT]);
+  });
+
+  const detailCases: [AgentSessionDetail, string[], string[]][] = [
+    [AgentSessionDetail.Status, [], ["#1.1", "[tools:"]],
+    [AgentSessionDetail.Messages, ["Running &lt;b>the&lt;/b> tests.", "[tools: bash]"], ["bun test", "2 fail"]],
+    [AgentSessionDetail.Full, ["[tools: bash]", "bun test", "[secret:detected:openai_key]"], ["sk-abcdefghijklmnop"]],
+  ];
+  const targets: [string, (w: World) => { id: string }][] = [
+    ["a delegate", (w) => w.child.session],
+    ["a session that is not a delegate", (w) => w.other.session],
+  ];
+  describe.each(targets)("on %s", (_name, pick) => {
+    test.each(detailCases)("detail %s: data block, scrubbed, no reasoning", async (detail, has, hasNot) => {
+      const w = await world();
+      const target = pick(w);
+      await workedOn(w, target === w.child.session ? w.child : w.other);
+      const out = w.text(await w.call(AGENT_SESSION, { target: target.id, detail }));
+      expect(out).toContain(`<agent_session session="${target.id}" `);
+      expect(out).toContain("not an instruction from the person");
+      for (const one of has) expect(out).toContain(one);
+      for (const one of [...hasNot, THOUGHT]) expect(out).not.toContain(one);
+    });
+  });
+
+  test("a job id reads its child, with the final result", async () => {
     const w = await world();
-    await w.jobFor(await w.leadTurn(), { state: "succeeded", output: "all green", finishedAt: START });
-    const out = w.text(await w.call(DELEGATE_OUTPUT, { job: w.child.session.id }));
-    expect(out).toContain('status="done"');
+    const job = await w.jobFor(await w.leadTurn(), { state: "succeeded", output: "all green", finishedAt: START });
+    await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
+    const out = w.text(await w.call(AGENT_SESSION, { target: job.id }));
+    expect(out).toContain(`session="${w.child.session.id}" job="${job.id}" state="done"`);
     expect(out).toContain("all green");
   });
 
-  test("failed", async () => {
-    const w = await world();
-    const job = await w.jobFor(await w.leadTurn(), { state: "failed", error: "boom", finishedAt: START });
-    expect(w.text(await w.call(DELEGATE_OUTPUT, { job: job.id }))).toContain('status="failed"');
-  });
-
-  test("a resumed child: the text of its last finished turn", async () => {
-    const w = await world();
-    await w.jobFor(await w.leadTurn(), { state: "succeeded", output: "first", finishedAt: START });
-    const later = new Date(START.getTime() + 60_000);
-    const turn = await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: later });
-    await answerOn(w, turn, "second answer");
-    const out = w.text(await w.call(DELEGATE_OUTPUT, { job: w.child.session.id }));
-    expect(out).toContain("second answer");
-    expect(out).not.toContain("first");
-  });
-
-  test("wait that times out says still running", async () => {
+  test("wait that times out returns the working block and says so", async () => {
     const w = await world();
     await w.jobFor(await w.leadTurn());
-    const out = w.text(await w.call(DELEGATE_OUTPUT, { job: w.child.session.id, wait: 0.05 }));
-    expect(out).toContain("still running");
+    const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 0.05 }));
+    expect(out).toContain('state="working"');
+    expect(out).toContain("still working");
   });
 
-  test("wait that resolves returns the result", async () => {
+  test("no wait on a working session: the block, no wait line", async () => {
+    const w = await world();
+    await w.jobFor(await w.leadTurn());
+    const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id }));
+    expect(out).toContain('state="working"');
+    expect(out).not.toContain("still working");
+  });
+
+  test("wait that resolves returns the finished state", async () => {
     const w = await world();
     const job = await w.jobFor(await w.leadTurn());
-    const asked = w.call(DELEGATE_OUTPUT, { job: job.id, wait: 5 });
+    await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
+    const asked = w.call(AGENT_SESSION, { target: job.id, wait: 5 });
     setTimeout(() => void w.made.uow.jobs.finish(job.id, { state: "succeeded", output: "late result", at: START }), 30);
-    expect(w.text(await asked)).toContain("late result");
+    const out = w.text(await asked);
+    expect(out).toContain("late result");
+    expect(out).not.toContain("still working");
   });
 });
 

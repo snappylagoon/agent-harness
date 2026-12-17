@@ -6,9 +6,8 @@
  * `SessionNotFound`), reads only the tail of the active timeline (turns from the end, as few as `last` messages need),
  * and derives the state with `agentSessionStateOf`. Nothing is dropped here: the renderer filters content parts.
  */
-import { AGENT_SESSION_DEFAULT_LAST, AGENT_SESSION_MAX_LAST, AgentSessionDetail, AiErrorCode } from "@agent-harness/core";
+import { AGENT_SESSION_DEFAULT_LAST, AGENT_SESSION_MAX_LAST, AgentSessionDetail, AiErrorCode, AiRole, aiMessageText } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
 import { aiJobStateTerminal, jobResultText } from "@agent-harness/agent";
 import type { AgentSessionView } from "./AgentSessionRender";
 import { agentSessionStateOf } from "./AgentSessionState";

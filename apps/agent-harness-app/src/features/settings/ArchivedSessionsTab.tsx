@@ -26,6 +26,7 @@ import type { ArchivedFilters, ArchivedRow, ArchivedSession } from "./ArchivedSe
 import { CollectionToolbar, FilterGroup } from "./CollectionToolbar";
 import { ScrollPages } from "./ScrollPages";
 import { DetailDialog } from "../inspect/DetailDialog";
+import { ModelText } from "../models/AiIcon";
 import { useDetail } from "../inspect/useDetail";
 
 // Settings > Sessions > Archived (docs/APP.md, "Archived sessions"): every archived session (the engine's `closed`) in one list: chats, project sessions and the
@@ -255,7 +256,7 @@ export function ArchivedSessionsTab() {
                           <div className="mt-1"><Badge variant="outline">{KIND_LABEL[row.kind]}</Badge></div>
                         </TableCell>
                         <TableCell className="align-top text-muted-foreground">{row.projectName ?? "-"}</TableCell>
-                        <TableCell className="align-top text-muted-foreground">{row.model ?? "-"}</TableCell>
+                        <TableCell className="align-top text-muted-foreground"><ModelText address={row.model} empty="-" /></TableCell>
                         <TableCell className="align-top text-muted-foreground"><time dateTime={row.archivedAt} title={display.formatTime(row.archivedAt)}>{display.formatShort(row.archivedAt)}</time></TableCell>
                         <TableCell className="text-right align-top">
                           <RowActions row={row} busy={!free} onRestore={() => requestRestore([row.id])} onDelete={() => send({ type: FlowEventType.RequestDelete, ids: [row.id] })} />

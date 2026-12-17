@@ -10,6 +10,7 @@ import { keys } from "../../client/Query";
 import { loadState } from "../../client/LoadState";
 import { CHAT_CONTAINER, CHAT_GUTTERS, ComposerDock, dockPadding, useDock } from "../../features/chat/ComposerDock";
 import type { ModelChoice } from "../../features/chat/Settings";
+import { ModelText } from "../../features/models/AiIcon";
 import { MODEL_LABEL, NO_CHOICE, labelsForModel, turnSettings } from "../../features/chat/Settings";
 import { useSidebarProject } from "../../features/sidebar/CurrentProject";
 import { useScopedSessions } from "../../features/sidebar/ScopedSessions";
@@ -123,7 +124,7 @@ export function NewSessionScreen() {
                     <ItemTitle>{row.title ?? "Untitled session"}</ItemTitle>
                     <ItemDescription>
                       {row.agentRef}
-                      {row.labels[MODEL_LABEL] === undefined ? "" : ` / ${row.labels[MODEL_LABEL]}`} /{" "}
+                      {row.labels[MODEL_LABEL] === undefined ? null : <> / <ModelText address={row.labels[MODEL_LABEL]} className="align-middle" /></>} /{" "}
                       <time dateTime={row.updatedAt} title={new Date(row.updatedAt).toLocaleString()}>
                         {formatRelative(row.updatedAt)}
                       </time>

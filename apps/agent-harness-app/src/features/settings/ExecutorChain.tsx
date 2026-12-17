@@ -6,6 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
+import { AiLabelled } from "../models/AiIcon";
+import { AiIconScope } from "../models/AiIcons";
+import type { AiIconQuery } from "../models/AiIcons";
 import { ModelPicker } from "../models/ModelPicker";
 import { useOfferings } from "../models/Offerings";
 import { ENDPOINT_KINDS } from "../../../../../packages/core/src/operations/Names";
@@ -37,22 +40,27 @@ const REQUEST_FIELDS = [
   { key: "temperature", label: "Temperature", integer: false },
 ] as const;
 
-export type Choice = { readonly value: string; readonly label: string; readonly disabled?: boolean };
+/** A choice of a select; `icon` (a model's address) puts its maker's mark in front of the label, in the list and in the closed trigger. */
+export type Choice = { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly icon?: AiIconQuery };
+
+const ChoiceFace = ({ choice }: { choice: Choice }) => (choice.icon === undefined ? <>{choice.label}</> : <AiLabelled name={choice.label} {...choice.icon}>{choice.label}</AiLabelled>);
 
 export function PickOne({ label, value, choices, onChange }: { label: string; value: string; choices: readonly Choice[]; onChange: (value: string) => void }) {
   return (
     <Select items={Object.fromEntries(choices.map((choice) => [choice.value, choice.label]))} value={value} onValueChange={(next) => onChange(next as string)}>
       <SelectTrigger aria-label={label} className="w-56 max-w-full">
-        <SelectValue />
+        <SelectValue>{(shown: string) => { const choice = choices.find((one) => one.value === shown); return choice === undefined ? shown : <ChoiceFace choice={choice} />; }}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {choices.map((choice) => (
-          <SelectItem key={choice.value} value={choice.value} disabled={choice.disabled === true}>{choice.label}</SelectItem>
+          <SelectItem key={choice.value} value={choice.value} disabled={choice.disabled === true}><ChoiceFace choice={choice} /></SelectItem>
         ))}
       </SelectContent>
     </Select>
   );
 }
+
+const modelIcon = (address: string): AiIconQuery => ({ modelId: address, scope: AiIconScope.Lab });
 
 /** The models that can answer a decision, cheapest first, as `<name> [badge] <price>`; the current one stays visible when it is not listed. `hidden` counts the offerings left out. */
 export function useDecisionChoices(current: string | undefined): { readonly choices: readonly Choice[]; readonly hidden: number } {
@@ -62,7 +70,7 @@ export function useDecisionChoices(current: string | undefined): { readonly choi
     const listed = decisionChoices(items);
     const unknown = current !== undefined && current !== INHERIT && current !== "" && !listed.some((one) => one.address === current);
     return {
-      choices: [...(unknown ? [{ value: current, label: current }] : []), ...listed.map((one) => ({ value: one.address, label: `${one.label} [${one.badge}] ${decisionPriceLabel(one)}` }))],
+      choices: [...(unknown ? [{ value: current, label: current, icon: modelIcon(current) }] : []), ...listed.map((one) => ({ value: one.address, icon: modelIcon(one.address), label: `${one.label} [${one.badge}] ${decisionPriceLabel(one)}` }))],
       hidden: hiddenDecisionCount(items),
     };
   }, [offerings.data, current]);

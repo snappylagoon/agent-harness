@@ -8,6 +8,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { AiMark } from "../../features/models/AiIcon";
+import { AiIconScope, iconOf } from "../../features/models/AiIcons";
 import { useOfferings } from "../../features/models/Offerings";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
@@ -69,6 +71,7 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
                         <DropdownMenuRadioItem value="">{DEFAULT_MODEL}</DropdownMenuRadioItem>
                         {models.data?.map((offering) => (
                           <DropdownMenuRadioItem key={offering.address} value={offering.address}>
+                            <AiMark name={offering.name ?? offering.address} {...iconOf(offering, offering.address)} scope={AiIconScope.Lab} />
                             {offering.name ?? offering.address}
                           </DropdownMenuRadioItem>
                         ))}

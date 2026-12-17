@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the harness `antigravity` (plugin `@agent-harness/plugin-harnesses/Antigravity`, export `antigravity`): `agy acp` over ACP on the person's own Google sign-in (row option `allowAmbientLogin: true`, no API-key route), optional row option `geminiDir` (adds `--gemini-dir <path>`, off by default), a version gate on `agentInfo.version`. Experimental; its desktop row in `config/plugins.desktop.yaml` is off.
+
 - Added the protocol method `harnesses.sign_in` (`POST /api/v1/harness/harnesses/{harness_id}/sign_in`, `terminals:run`, catalogue 4.31): opens a terminal that runs the login command of a `signed_out` harness and probes again when it ends; the error codes `harness_not_signed_out` and `harness_no_login_command`; the event type `harness.availability_changed` (`harness_id`, `state`, `previous_state`, `probe_id`; scope `events:read`). Registry: 312 methods.
 
 - Changed the `codex` harness: it runs `codex app-server` (JSON-RPC on stdio) instead of `codex exec --json`: approvals are held and put to the person, a thread resumes (`thread/resume`), and text streams as deltas. `CodexBinding` moved to `packages/harnesses/src/codex/`; `CodexAppServerHarness` and `CODEX_CAPABILITIES` are exported from `@agent-harness/harnesses`; `codex-cli 0.178.` is the recorded version.

@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./AgentHarness": "./src/AgentHarness.ts",
+    "./Antigravity": "./src/Antigravity.ts",
     "./ClaudeCode": "./src/ClaudeCode.ts",
     "./Codex": "./src/Codex.ts",
     "./Grok": "./src/Grok.ts",

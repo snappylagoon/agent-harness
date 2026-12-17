@@ -59,6 +59,13 @@ plugins:
     module: "@agent-harness/plugin-harnesses/Grok"
     enabled: false
     options: { allowAmbientLogin: true }
+  # antigravity over ACP (docs/HARNESSES.md): needs the person's own `agy` install and Google sign-in (agy signs in on first run). Experimental
+  # (docs/EXPERIMENTAL.md), so it is off here: set `enabled: true` to offer it. Its own sign-in is the ambient route, hence allowAmbientLogin;
+  # there is no API-key route. `geminiDir: <path>` (off by default) adds `--gemini-dir <path>` to `agy acp`.
+  - id: antigravity
+    module: "@agent-harness/plugin-harnesses/Antigravity"
+    enabled: false
+    options: { allowAmbientLogin: true }
   - id: projects
     module: "@agent-harness/plugin-projects/Detect"
   - id: builtin

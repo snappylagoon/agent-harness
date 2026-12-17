@@ -38,6 +38,11 @@ export interface IHarnessPluginOptions {
    * resolved through the secrets service when a turn starts, handed to the child's environment only, and never put in argv or logged.
    */
   readonly apiKeySecret?: string;
+  /**
+   * Antigravity only, OFF by default: a directory handed to `agy acp --gemini-dir <path>` (the CLI's own home). A path, never a secret.
+   * When absent the flag is not added.
+   */
+  readonly geminiDir?: string;
 }
 
 /** The plain-data capabilities a registry entry carries (`needs` as a list: an entry is data, not a Set). */

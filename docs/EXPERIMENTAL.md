@@ -20,7 +20,7 @@ in offline CI, and they are about 4,000 lines.
 | The `pi` CLI harness | `harnesses/bindings/Pi.ts`, `plugin-harnesses/Pi` (harness id `pi`) | Stub-tested only: no real Pi run in offline CI |
 | The `codex` CLI harness | `harnesses/codex/` (`CodexAppServerHarness`), `plugin-harnesses/Codex` (harness id `codex`) | Runs `codex app-server`: approvals held, resume, text deltas. The real binary is run only against a scripted model; the run with a person's own login is pending; it needs the gateway for a model route |
 | The `grok` harness | `harnesses/acp/`, `plugin-harnesses/Grok` (harness id `grok`) | Tested against a stub ACP agent and scripted peers only; the auth method, the permission request, resume and the version to record are unconfirmed until the live gate (`tests/live/GrokLive.test.ts`). Bundled, but its desktop row is off |
-| The `antigravity` harness | `harnesses/availability/` (harness id `antigravity`) | Descriptor, probe and sign in from Settings only, no turns yet; the version is a placeholder and no status command is known, so no live check was run |
+| The `antigravity` harness | `harnesses/acp/`, `plugin-harnesses/Antigravity` (harness id `antigravity`) | Tested against a stub ACP agent and scripted peers only; the auth method, the permission request, resume, `--gemini-dir` and the version to record are unconfirmed until the live gate (`tests/live/AntigravityLive.test.ts`). Bundled, but its desktop row is off |
 | The model gateway and its three codecs (`anthropic`, `openai-chat`, `openai-responses`) | `harnesses/model-gateway/` | The only path to Claude Code or Codex on a model that is not the vendor's; some error and chat-streaming shapes were never run against a real client, and Bedrock and Ollama were never called behind it (docs/MODEL_GATEWAY.md, "Not verified") |
 
 Not experimental, although they appear in the same investigation: the own loop (`agent-harness`) and the Claude Code binding
@@ -39,6 +39,9 @@ approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consoli
    - id: grok
      module: "@agent-harness/plugin-harnesses/Grok"
      options: { allowAmbientLogin: true }   # the person's own `grok login`; or apiKeySecret: "secret:env:XAI_API_KEY"
+   - id: antigravity
+     module: "@agent-harness/plugin-harnesses/Antigravity"
+     options: { allowAmbientLogin: true }   # the person's own `agy` Google sign-in; geminiDir: <path> (off by default) adds --gemini-dir
    ```
 
 2. The CLI must be installed and its version recorded (docs/HARNESSES.md). A row is `allowAmbientLogin: false` unless you set it: the

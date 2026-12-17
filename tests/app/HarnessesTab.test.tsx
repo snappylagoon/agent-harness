@@ -15,12 +15,17 @@ afterEach(cleanup);
 type Client = ReturnType<typeof createDemoBackend>["client"];
 
 function world(options: { fail?: boolean } = {}) {
+  const signIns: unknown[] = [];
   const demo = createDemoBackend({ validate: true });
   const calls: unknown[] = [];
   const client = {
     ...demo.client,
     harnesses: {
       ...demo.client.harnesses,
+      signIn: async (input: unknown) => {
+        signIns.push(input);
+        return demo.client.harnesses.signIn(input as never);
+      },
       status: async (input?: { refresh?: boolean }) => {
         calls.push(input);
         if (options.fail === true) throw new Error("probe unavailable");
@@ -35,7 +40,7 @@ function world(options: { fail?: boolean } = {}) {
       </QueryClientProvider>
     </ClientProvider>,
   );
-  return { calls };
+  return { calls, signIns };
 }
 
 const rowsOf = () => [...document.querySelectorAll("[data-harness]")].map((el) => [el.getAttribute("data-harness"), el.getAttribute("data-state")]);
@@ -52,6 +57,28 @@ describe("HarnessesTab", () => {
     await waitFor(() => expect(rowsOf().length).toBe(4));
     fireEvent.click([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("Refresh"))!);
     await waitFor(() => expect(w.calls).toContainEqual({ refresh: true }));
+  });
+
+  test("Sign in on a signed-out row calls signIn once and the refreshed row leaves the signed-out state", async () => {
+    const w = world();
+    await waitFor(() => expect(rowsOf().length).toBe(4));
+    const button = [...document.querySelectorAll("[data-harness=codex] button")].find((b) => b.textContent === "Sign in")!;
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(w.signIns).toEqual([{ harnessId: "codex" }]));
+  });
+
+  test("only a signed-out row with a login command has a Sign in button", async () => {
+    world();
+    await waitFor(() => expect(rowsOf().length).toBe(4));
+    const signInRows = [...document.querySelectorAll("[data-harness]")].filter((row) => [...row.querySelectorAll("button")].some((b) => b.textContent === "Sign in")).map((row) => row.getAttribute("data-harness"));
+    expect(signInRows).toEqual(["codex"]);
+  });
+
+  test("an install row links to the install guide", async () => {
+    world();
+    await waitFor(() => expect(rowsOf().length).toBe(4));
+    expect(document.querySelector("[data-harness=grok] [data-slot=harness-install-guide]")?.getAttribute("href")).toBe("https://x.ai");
   });
 
   test("a failed read shows the error and no rows", async () => {

@@ -5,6 +5,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { APPROVAL_INVALIDATES } from "./approvals";
 import { AUTOMATION_INVALIDATES } from "./automation";
 import { BROWSER_INVALIDATES } from "./browser";
+import { HARNESS_INVALIDATES } from "./harnesses";
 import { ISSUE_INVALIDATES } from "./issues";
 import { PROJECT_INVALIDATES } from "./projects";
 import { SESSION_INVALIDATES } from "./sessions";
@@ -19,6 +20,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   ...APPROVAL_INVALIDATES,
   ...AUTOMATION_INVALIDATES,
   ...BROWSER_INVALIDATES,
+  ...HARNESS_INVALIDATES,
 };
 
 /** Event types that make no query stale; every EventType member is in INVALIDATES or here (tests/app/BusRefresh.test.ts). None of them is subscribed by the invalidation stream except HostRestarting. */

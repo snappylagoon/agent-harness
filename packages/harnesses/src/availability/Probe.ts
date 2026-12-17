@@ -137,11 +137,12 @@ export class HarnessProbe {
     return this.#states.get(id) ?? INITIAL_AVAILABILITY;
   }
 
-  async probe(id: HarnessId, options: HarnessProbeOptions = {}): Promise<HarnessAvailabilityState> {
+  /** `kind` is the event the result is applied as: `probe_result` (default) or `login_finished` (the re-probe after a sign-in terminal ended: applied only from `signed_out`). */
+  async probe(id: HarnessId, options: HarnessProbeOptions = {}, kind: AvailabilityEventKind = AvailabilityEventKind.ProbeResult): Promise<HarnessAvailabilityState> {
     const probeId = (this.#lastId.get(id) ?? 0) + 1;
     this.#lastId.set(id, probeId);
     const finding = await this.#run(descriptorOf(id), { ...this.#options, ...options });
-    const next = reduceAvailability(this.state(id), { kind: AvailabilityEventKind.ProbeResult, probeId, finding });
+    const next = reduceAvailability(this.state(id), { kind, probeId, finding });
     this.#states.set(id, next);
     return next;
   }

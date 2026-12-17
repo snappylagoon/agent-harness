@@ -35,8 +35,8 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
-import { HarnessesState, hostHarnessesStatus } from "./methods/Harnesses";
-import type { HarnessStatusView, HarnessesOptions } from "./methods/Harnesses";
+import { HarnessesState, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
+import type { HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
 import { SpeechError } from "./speech/Engine";
@@ -1217,6 +1217,8 @@ export interface IHost {
   speechStatus(input: { readonly caller: AiCaller; readonly model?: string | undefined }): SpeechStatusView;
   /** `harnesses.status`: the subscription harnesses with their availability. The first call probes; `refresh: true` probes again. */
   harnessesStatus(input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessStatusView[] }>;
+  /** `harnesses.sign_in`: open a terminal that runs the login command of a signed out harness; when it ends the harness is probed again and `harness.availability_changed` is published if its state changed. Needs terminals on and an operator. */
+  harnessesSignIn(input: { readonly caller: AiCaller; readonly harnessId: HarnessId; readonly cols?: number | undefined; readonly rows?: number | undefined }): Promise<SignInResult>;
   /** Download a local speech model of the catalogue (default: the pinned default). Without `consent: true`: `speech_consent_required`, nothing is fetched. An unknown id: `invalid_input`. */
   speechDownload(input: { readonly caller: AiCaller; readonly consent: boolean; readonly modelId?: string | undefined }): ModelStatus;
   speechDownloadCancel(input: { readonly caller: AiCaller; readonly modelId?: string | undefined }): ModelStatus;
@@ -2356,7 +2358,8 @@ class Host implements IHost {
     this.stopScriptToolsWatch();
     disposeStatusService(this);
     disposeWorktreeWatch(this);
-    // the shells first: a pty must never outlive the host that started it
+    // the sign-in watchers end first (no probe after the stop), then the shells: a pty must never outlive the host that started it
+    await this.harnessesState?.stop();
     await this.closeAllTerminals();
     await this.runner.stop();
     // an open dictation session ends with the host
@@ -3545,9 +3548,17 @@ class Host implements IHost {
 
   private harnessesState: HarnessesState | null = null;
 
+  private harnesses(): HarnessesState {
+    this.harnessesState ??= new HarnessesState(this.options.harnesses ?? {}, (change) => publishHostEvent(this, EventType.HarnessAvailabilityChanged, change.harness_id, change));
+    return this.harnessesState;
+  }
+
   harnessesStatus(input: Parameters<IHost["harnessesStatus"]>[0]): ReturnType<IHost["harnessesStatus"]> {
-    this.harnessesState ??= new HarnessesState(this.options.harnesses ?? {});
-    return hostHarnessesStatus(this.harnessesState, input);
+    return hostHarnessesStatus(this.harnesses(), input);
+  }
+
+  harnessesSignIn(input: Parameters<IHost["harnessesSignIn"]>[0]): ReturnType<IHost["harnessesSignIn"]> {
+    return hostHarnessesSignIn(this, this.harnesses(), this.terminals(), input);
   }
 
   private speechState: SpeechState | null = null;

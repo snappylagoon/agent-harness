@@ -15,3 +15,19 @@ The script tools plugin ([SCRIPT_TOOLS.md](../../SCRIPT_TOOLS.md)) adds three fi
 `tool_run`: Run the script tool `name` with `args` (an object that fits the tool's args_schema). A person is asked before every run. A disabled tool, a tool whose files changed on disk and arguments that do not fit are refused with the reason.
 
 Each tool offered as `script___<name>` has the description of its own manifest, written by the model that created the tool.
+
+## The changed `skill_write` description
+
+`skill_write` (plugin `skills-authored`) now says that `files` attach to the skill, that `tools` (`{name, manifest, source}` each, as in `tool_write`) writes script tools with the skill on create, all or nothing, and that `delete` leaves the linked tools in place with their link cleared. The source is `packages/plugin-skills/src/Authored.ts`. `skill_write` has no row in `tests/guards/evidence-gate.json`, so no hash changed.
+
+## The internal skill
+
+`config/skills/agha-add-tool/SKILL.md` is a new on-demand skill. It is loaded only when the model asks for it. It is not in the system prompt, which is unchanged.
+
+## What was and was not benchmarked
+
+- Nothing was benchmarked. No model was asked to choose between the old and the new wording.
+- The unit tests prove the schemas and the behavior, not that a model picks the right tool.
+- A live proof with a model profile is a separate step; its result is not stated here unless a line below says so.
+
+Live proof: not recorded in this report yet.

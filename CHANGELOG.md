@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the internal skill `agha-add-tool` (`config/skills/agha-add-tool`, embedded by `skills-internal`): how an agent writes a script tool and its paired skill. Completed docs/SCRIPT_TOOLS.md.
+
 - Changed the app: the Tools tab and the tool picker show the scope (`user` or `workspace`) and the linked skill of a script tool; the Skills tab and picker show the scope and the linked tools of a skill; `useBusInvalidation` refreshes the tool and skill lists on `EventType.ScriptToolsChanged`. docs/SCRIPT_TOOLS.md.
 
 - Added to the `tool_write` tool: op `create` takes an optional `skill` object (`name`, `description`, `body`, `when_to_use`) and writes a skill that lists the tool, all or nothing; `update` keeps the `skill` link; `delete` updates the skill list and warns. `IScriptToolsService` implements `createTools`, `deleteTools` and `unlinkSkill`; `relinkTool` is new in `@agent-harness/plugin-script-tools/Store`. docs/SCRIPT_TOOLS.md, "Skill link".

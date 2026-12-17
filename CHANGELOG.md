@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the chat of the app: a turn that works shows "Working for 12s", its steps and a "Working…" spinner row; when it ends all its steps (thoughts, text between steps, tool calls) fold into one closed row "Worked for 1m 16s" that opens on a press. The final message, sub-agent rows, calls waiting for an approval or an answer, the error and the actions stay outside. A turn with no step has no row. The length is `ended_at - started_at` of the stored turn. The copy action takes the final message only. `TurnView` has the optional `startedAt` and `endedAt`. docs/APP.md, "Working and Worked for".
+
 - Fixed a skill body showing in the user's message bubble: the wire text part (`AiMessagePart` in `@agent-harness/protocol`) had no `source`, so `sessions.transcript`, `turns.get` and `turns.queue.list` dropped the tag the app reads to hide the body and show the `$name` badge. The wire text part now has an optional `source` `{ kind, name }` (`kind` is a `ContextReferenceKind`). The queued message of the app also hides skill parts and turn notes (`textOfEntry`), so editing it gives only the typed text. docs/COMMANDS.md, "Skill mentions".
 
 - Changed the model picker of the app: the filter chips are one row that never wraps and scrolls sideways with a feather and no scrollbar (`ChipRow`, `ChipFit`), with a count button at its right end that lists every chip once some are cut off; the empty model choice and a sub-agent's model with no icon show the sparkle, not a robot or a blank.

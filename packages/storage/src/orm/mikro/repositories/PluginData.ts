@@ -61,7 +61,7 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     const now = this.unit.now();
     const stored = await this.unit.one<PluginRecord>(PluginRecordEntity, { ...key, id });
     if (stored === null) {
-      const row: PluginRecord = { ...key, id, version: 1, data, createdAt: now, updatedAt: now, deletedAt: null };
+      const row: PluginRecord = { ...key, id, version: 1, data, createdAt: now, updatedAt: now, deletedAt: null, embeddedAt: null, embeddedModel: null, embeddedHash: null };
       await this.writeRecord(PluginChangeOp.Create, null, row, meta, async () => {
         await this.unit.insert(PluginRecordEntity, row);
         return true;
@@ -202,7 +202,7 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
 
   async upsert(key: PluginDataKey, id: string, data: Record<string, unknown>, meta: PluginWriteMeta = {}): Promise<PluginRecord | null> {
     const now = this.unit.now();
-    const fresh: PluginRecord = { ...key, id, version: 1, data, createdAt: now, updatedAt: now, deletedAt: null };
+    const fresh: PluginRecord = { ...key, id, version: 1, data, createdAt: now, updatedAt: now, deletedAt: null, embeddedAt: null, embeddedModel: null, embeddedHash: null };
     let inserted = false;
     await this.writeRecord(PluginChangeOp.Create, null, fresh, meta, async () => {
       const result = await this.unit.use((em) => em.createQueryBuilder(PluginRecordEntity).insert(fresh as never).onConflict().ignore().execute("run"));
@@ -354,7 +354,7 @@ type RawRow = Record<string, unknown>;
 
 const date = (v: unknown): Date | null => (v === null || v === undefined ? null : new Date(Number(v)));
 
-function recordOf(row: RawRow): PluginRecord {
+export function recordOf(row: RawRow): PluginRecord {
   const data = typeof row["data"] === "string" ? decodeJson(row["data"]) : row["data"];
   return {
     tenant: String(row["tenant"]),
@@ -368,6 +368,9 @@ function recordOf(row: RawRow): PluginRecord {
     createdAt: date(row["created_at"]),
     updatedAt: date(row["updated_at"]),
     deletedAt: date(row["deleted_at"]),
+    embeddedAt: date(row["embedded_at"]),
+    embeddedModel: row["embedded_model"] === null || row["embedded_model"] === undefined ? null : String(row["embedded_model"]),
+    embeddedHash: row["embedded_hash"] === null || row["embedded_hash"] === undefined ? null : String(row["embedded_hash"]),
   };
 }
 

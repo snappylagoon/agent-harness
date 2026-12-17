@@ -1,9 +1,9 @@
 @codex-binary
 Feature: The real codex CLI, through the gateway, on a scripted model
-  Only where the `codex` binary is installed. Codex is started by the harness with a throw-away CODEX_HOME that points it at the
+  Only where the `codex` binary is installed. Codex is started by the harness as `codex app-server` with a throw-away CODEX_HOME that points it at the
   local gateway (its Responses wire), so it talks to a scripted model on this machine and **no paid API is called**. What it
   proves is that a real codex-cli accepts the generated configuration and arguments, speaks to the gateway, and that its
-  `codex exec --json` output is read by the binding.
+  `codex app-server` conversation (initialize, thread, turn, streamed items) is read by the harness.
 
   @slow
   Scenario: codex answers with what the scripted model says

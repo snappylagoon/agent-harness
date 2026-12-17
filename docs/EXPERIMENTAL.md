@@ -18,7 +18,7 @@ in offline CI, and they are about 4,000 lines.
 | Area | Where | Why |
 |---|---|---|
 | The `pi` CLI harness | `harnesses/bindings/Pi.ts`, `plugin-harnesses/Pi` (harness id `pi`) | Stub-tested only: no real Pi run in offline CI |
-| The `codex` CLI harness | `harnesses/bindings/Codex.ts`, `plugin-harnesses/Codex` (harness id `codex`) | The real binary is run only against a scripted model; it always needs the gateway |
+| The `codex` CLI harness | `harnesses/codex/` (`CodexAppServerHarness`), `plugin-harnesses/Codex` (harness id `codex`) | Runs `codex app-server`: approvals held, resume, text deltas. The real binary is run only against a scripted model; the run with a person's own login is pending; it needs the gateway for a model route |
 | The `grok` and `antigravity` harnesses | `harnesses/availability/` (harness ids `grok`, `antigravity`) | Descriptor and probe only, no turns yet; versions are placeholders and no status command is known, so no live check was run |
 | The model gateway and its three codecs (`anthropic`, `openai-chat`, `openai-responses`) | `harnesses/model-gateway/` | The only path to Claude Code or Codex on a model that is not the vendor's; some error and chat-streaming shapes were never run against a real client, and Bedrock and Ollama were never called behind it (docs/MODEL_GATEWAY.md, "Not verified") |
 

@@ -11,8 +11,8 @@ import { issueTools } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
 /**
- * What a plugins file says to mount the two issue tools (`issue_read`, `issue_write`): an
- * agent files and moves the issues of its chat's task board (docs/ISSUES.md). The chat and its project are the session the call
+ * What a plugins file says to mount the three issue tools (`issue_read`, `issue_write`, `issue_review`): an
+ * agent files and moves the issues of its chat's task board, and the review run of a task gives its verdict (docs/ISSUES.md). The chat and its project are the session the call
  * runs in, the person is the caller of the call, the tenant is the `tenant` seam's (or the option); no call names one. An agent
  * lists the tools in `tools.enabled` to use them. Issue text is untrusted, so every text written and returned passes the secret
  * scrubber (`[secret:detected:<kind>]`).
@@ -45,7 +45,7 @@ function storageOf(ctx: Context): IStorageSeam {
   return seam as IStorageSeam;
 }
 
-/** Plugin `tools-issues`: the two issue tools, registered once. It reads the storage seam as it is at each call. */
+/** Plugin `tools-issues`: the three issue tools, registered once. It reads the storage seam as it is at each call. */
 export default definePlugin<IssueToolOptions>({
   name: "tools-issues",
   inject: ["tools"],

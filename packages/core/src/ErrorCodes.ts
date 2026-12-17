@@ -174,6 +174,10 @@ export const AiErrorCode = {
   IssueNotFound: "issue_not_found",
   /** The state change is not in the transition table (`ISSUE_TRANSITIONS`). */
   IssueTransitionInvalid: "issue_transition_invalid",
+  /** A close of an `in_review` task by an agent is refused while `delegation.review` is `reviewer`: the review run closes it (`issue_review`). */
+  IssueReviewRequired: "issue_review_required",
+  /** `issue_review` called by a session without the matching issue label, or on an issue that is not `in_review`. */
+  IssueReviewRefused: "issue_review_refused",
   /** No webhook subscription with this id. */
   WebhookNotFound: "webhook_not_found",
   /** No inbound webhook hook with this name. */

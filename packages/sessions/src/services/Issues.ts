@@ -37,6 +37,11 @@ export type IssueServiceOptions = {
   /** The tenant the service serves. */
   readonly tenant: string;
   readonly clock?: Clock;
+  /**
+   * Whether a task of this project, on this chat's board (null: no chat), must be closed by a review run: an agent closing an `in_review`
+   * task is then refused (`issue_review_required`). Default: never. The host wires it to the session setting `delegation.review` being `reviewer`.
+   */
+  readonly reviewRequired?: (projectId: string, sessionId: string | null) => Promise<boolean> | boolean;
 };
 
 /** A person or an agent: an assignee, or the author of a change. */
@@ -84,6 +89,8 @@ export type UpdateIssueInput = {
   /** The `updatedAt` the caller read; another write since then gives `issue_conflict`. Omitted: the stored one. */
   readonly expectedUpdatedAt?: Date;
   readonly actor?: IssueActor;
+  /** True only on the `issue_review` tool path: the review run may close an `in_review` task. */
+  readonly reviewRun?: boolean;
 };
 
 export type ListIssuesInput = Omit<IssueFilter, "projectId" | "sessionId"> & {
@@ -211,6 +218,16 @@ export class IssueService {
       if (!issueTransitionAllowed(issue.state, input.state)) {
         throw new SessionConflict(AiErrorCode.IssueTransitionInvalid, `an issue cannot go from ${issue.state} to ${input.state}`);
       }
+    }
+    if (
+      issue.state === IssueState.InReview &&
+      state === IssueState.Closed &&
+      input.reviewRun !== true &&
+      input.actor !== undefined &&
+      input.actor.kind === IssueActorKind.Agent &&
+      (await this.options.reviewRequired?.(issue.projectId, issue.sessionId)) === true
+    ) {
+      throw new SessionRefused(AiErrorCode.IssueReviewRequired, "a review run must close this task: ask the reviewer");
     }
     if (state === IssueState.Closed) {
       const reason = input.closeReason ?? issue.closeReason;

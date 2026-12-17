@@ -51016,7 +51016,7 @@
             ]
           },
           "422": {
-            "description": "Error: issue_invalid",
+            "description": "Error: issue_invalid, issue_review_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -51025,7 +51025,8 @@
               }
             },
             "x-error-codes": [
-              "issue_invalid"
+              "issue_invalid",
+              "issue_review_required"
             ]
           },
           "500": {
@@ -66487,6 +66488,8 @@
           "issue_conflict",
           "issue_invalid",
           "issue_not_found",
+          "issue_review_refused",
+          "issue_review_required",
           "issue_transition_invalid",
           "job_not_found",
           "kind_not_implemented",

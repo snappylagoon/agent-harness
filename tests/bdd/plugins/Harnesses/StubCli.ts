@@ -2,7 +2,15 @@
 // text given as its first argument. The optional second argument is a delay in milliseconds before it answers (a slow turn); a
 // third, `tools`, makes it use its Read tool first (answered "file says hi") and then say the text.
 // Offline; the harness runs it as `command` instead of the real executable.
-const text = process.argv[2] ?? "stub";
+// A first argument `env:A,B` makes it say which of those variables its own environment has: `A=present,B=absent`.
+const first = process.argv[2] ?? "stub";
+const text = first.startsWith("env:")
+  ? first
+      .slice(4)
+      .split(",")
+      .map((name) => `${name}=${process.env[name] === undefined ? "absent" : "present"}`)
+      .join(",")
+  : first;
 const delay = Number(process.argv[3] ?? 0);
 const tools = process.argv[4] === "tools";
 

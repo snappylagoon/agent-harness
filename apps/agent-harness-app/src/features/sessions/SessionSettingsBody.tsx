@@ -21,6 +21,7 @@ import type { ModelChoice } from "../chat/Settings";
 import { SessionUsage } from "../cost/SessionUsage";
 import { sessionSettingsSource } from "../history/History";
 import { HistoryPanel } from "../history/HistoryPanel";
+import { HarnessField } from "./HarnessField";
 import { SessionAgent } from "./SessionAgent";
 import { IDLE_SAVE, runSave } from "./SaveSteps";
 import type { SaveState } from "./SaveSteps";
@@ -159,6 +160,15 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
             </div>
             <FieldDescription>Used for the next message, here and in the composer. Default model leaves it to the session defaults.</FieldDescription>
           </Field>
+          <HarnessField
+            value={typeof form.draft["harness"] === "string" ? form.draft["harness"] : null}
+            inherited={typeof origin.inherited["harness"] === "string" ? origin.inherited["harness"] : null}
+            onChange={(next) => {
+              const { harness: _gone, ...rest } = form.draft;
+              void _gone;
+              form.edit(next === null ? rest : { ...rest, harness: next });
+            }}
+          />
           <OriginProvider value={origin}>
             <SettingsSections form={form} without={["model"]} subject="this session" />
           </OriginProvider>

@@ -14,7 +14,7 @@ import { ModelSwitchReason } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core";
 import { canConfigureTypes } from "../Access";
 import { switchingModel } from "../ModelSwitch";
-import { SessionConflict, SessionForbidden, SessionNotFound } from "../Errors";
+import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
 import {
   newSessionTypeSettings,
   sessionConfigOverriddenBy,
@@ -166,6 +166,9 @@ export async function applySessionTypeSettings(
   } else {
     // What a type is does not reset with its settings.
     runtime = latest !== null ? latest.runtime : null;
+  }
+  if (config.harness !== undefined) {
+    throw new SessionRefused("type_harness_in_runtime", "a type names its harness in its runtime (runtime.harness), not in its settings: only a session sets harness there");
   }
   requireGraphSettings(runtime, config);
   requireHarness(env, runtime);

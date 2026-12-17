@@ -148,4 +148,14 @@ export const CLI_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
   approvals: "hold",
   needs: new Set(["cli", "filesystem"]),
 });
+/**
+ * What claude_code reports, and what is true on its ambient route (the person's own login). Approvals are held for OUR tools
+ * (the permission prompt tool). A built-in the person pre-allowed in their own `~/.claude` settings runs unasked, which this
+ * shape cannot say, so `approvals: "hold"` is not a promise about those: docs/HARNESSES.md, "Claude Code on your own login".
+ * It needs the CLI and a filesystem; it needs no `network` of ours.
+ */
+export const CLAUDE_CODE_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
+  approvals: "hold",
+  needs: new Set(["cli", "filesystem"]),
+});
 export * from "./availability/index";

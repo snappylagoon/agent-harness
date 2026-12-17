@@ -82,7 +82,7 @@ export class MikroUnit {
     readonly clock: IClock = new SystemClock(),
     readonly dialect: Dialect = "sqlite",
     /** The PostgreSQL schema the tables are in: MikroORM qualifies its own statements, the raw ones find it by `search_path`. */
-    private readonly schema: string | null = null,
+    readonly schema: string | null = null,
     /** A new entity manager, for when the connection of the transaction is gone and the old one cannot be rolled back. */
     private readonly replacement: (() => SqlEntityManager) | null = null,
     private readonly connectionTransactions: ConnectionTransactions | null = null,

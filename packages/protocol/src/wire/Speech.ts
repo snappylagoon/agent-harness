@@ -10,5 +10,6 @@ export const SPEECH_QUALITIES = ["poor", "fair", "good"] as const;
 export const SPEECH_DOWNLOAD_FAILURES = ["network", "checksum", "disk_full", "unknown"] as const;
 export const SPEECH_BACKENDS = ["cpu", "gpu"] as const;
 export const SPEECH_VADS = ["energy", "adaptive"] as const;
+export const SPEECH_EARLIES = ["auto", "off"] as const;
 /** A model's language list: BCP-47 base codes, or this marker for any language. */
 export const SPEECH_ANY_LANGUAGE = "*";

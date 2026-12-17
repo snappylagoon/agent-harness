@@ -8,6 +8,7 @@ import { AiCallerSchema } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { ModelLibrary } from "@agent-harness/host";
+import { HarnessProbe } from "@agent-harness/harnesses";
 import { createClient, createLocalClient } from "@agent-harness/client-sdk/index";
 import type { AgentClient } from "@agent-harness/client-sdk/index";
 import { METHODS, toWire } from "@agent-harness/protocol";
@@ -99,7 +100,9 @@ export async function startWorld(fake: Record<string, unknown> = {}): Promise<Wo
   }) as unknown as typeof fetch;
   const localTranscriber: LocalTranscriber = { availability: () => ({ available: false, reason: "the model is not downloaded" }), transcribe: async () => "" };
   const speech = { models: new ModelLibrary({ dataDir, fetch: noFetch }), dataDir };
-  const running = await startServer({ auth, access: new WithAdmin(), localTranscriber, speech }, {}, fake);
+  // no vendor CLI is found: the probe never runs a real executable of the machine
+  const harnesses = { probe: new HarnessProbe({ resolve: () => null }) };
+  const running = await startServer({ auth, access: new WithAdmin(), localTranscriber, speech, harnesses }, {}, fake);
   // the chat type keeps facts for their owner, so a fact can be added by hand
   const latest = await running.host.withEnv((env) => env.uow.sessionTypes.latestSettings("chat"));
   await running.host.withEnv((env) =>

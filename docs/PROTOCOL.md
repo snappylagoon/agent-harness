@@ -1,6 +1,6 @@
 # Protocol
 
-`@agent-harness/protocol` (`packages/protocol`) is the contract between a client and the host: the 306 methods of the API, their params and results as zod schemas, the error table, the WebSocket messages, the feed events, the case rule between the wire and the SDK, and two generators (an OpenAPI document and a JSON Schema bundle). The API server, the SDK, the CLI and the desktop app all derive from it, so they cannot drift ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
+`@agent-harness/protocol` (`packages/protocol`) is the contract between a client and the host: the 311 methods of the API, their params and results as zod schemas, the error table, the WebSocket messages, the feed events, the case rule between the wire and the SDK, and two generators (an OpenAPI document and a JSON Schema bundle). The API server, the SDK, the CLI and the desktop app all derive from it, so they cannot drift ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
 
 It is a **library**, not a server: it holds data and schemas. It depends on `zod` and nothing else, imports no Node module and no other package of the repository, so it bundles for a webview. A guard test (`tests/protocol/Guards.test.ts`) keeps it that way. The reference for what each method means is [specs/PROTOCOL_CATALOGUE.md](specs/PROTOCOL_CATALOGUE.md); a test reads that document and fails when the registry disagrees with it.
 
@@ -34,7 +34,7 @@ Every method is declared once with these members (a member the catalogue is sile
 | Member | Meaning |
 |---|---|
 | `method` | The dotted name, `sessions.create` |
-| `transport` | `rest`, `ws` or `rest+ws` (241, 14 and 21 methods) |
+| `transport` | `rest`, `ws` or `rest+ws` (257, 16 and 38 methods) |
 | `rest` | `{ verb, route, status }`; the route has `{param}` placeholders, each a member of `params`. Optional: `alt` (other routes of the method), `body: "raw"` (file upload), `response: "binary" \| "ndjson"`, `safe` (a `POST` that reads), `headers`, `query`. Absent for a `ws` method |
 | `summary` | One line |
 | `params` | A strict zod object in wire spelling (snake_case): the fields the catalogue lists, with their types, defaults and limits |
@@ -54,7 +54,7 @@ A token carries scopes; the effective permission is the intersection of the scop
 | Catalogue access | Scope | Methods |
 |---|---|---|
 | none, no token | `public` | `meta.health` |
-| any caller | `*` | `meta.info`, `meta.whoami`, `models.*`, `operations.catalogue`, `config.describe`, `config.explain`, `config.keys`, the `session_types` reads, `commands.get`, `commands.export` |
+| any caller | `*` | `meta.info`, `meta.whoami`, `models.*`, `operations.catalogue`, `config.describe`, `config.explain`, `config.keys`, the `session_types` reads, `commands.get`, `commands.export`, `harnesses.status` (the subscription harnesses and their availability, catalogue 4.31) |
 | view a session | `sessions:read` | `sessions.get`, `list`, `children`, `timelines`, `transcript`, `summaries.list`, `project.get`, `operations.list`, `operations.get`, `watch`; `turns.get`, `list`, `queue.list`, `follow`, `feedback.get` |
 | none (creates), admin | `sessions:write` | `sessions.create`, `update`, `delete`, `branch_from_message`, `operations.run` |
 | run | `turns:run` | `turns.start`, `steer`, `cancel`, `answer`, `queue.withdraw`, `queue.promote`, `queue.edit.begin`, `queue.edit.commit`, `queue.edit.cancel`; `sessions.regenerate`, `edit_and_regenerate`; `approvals.answer`, `claim`, `release`; `jobs.cancel` |
@@ -117,6 +117,8 @@ The `speech.*` methods are dictation into the composer (catalogue 4.27). The hos
 A session: `speech.start` (`model`, `language`, `run`) answers `{ session_id, run }` and is refused for a remote address without consent; `speech.audio` (WebSocket only: `session_id`, `run`, `seq`, `pcm_b64`) sends 100 ms frames of 16 kHz mono PCM16 little-endian (3200 bytes, base64) and answers `{ accepted_seq }` (the frame is queued, not yet processed; at most 300 frames queue, then `speech_backpressure`, retryable: send the same `seq` again); `speech.follow` pushes `phrase`, `final`, `empty`, `error` (with `code` and an optional `detail`, the engine's own message) and `ended` events, each with the client's `run`; `speech.stop` ends it (`cancel` discards). Constants are in `core/src/Speech.ts`. The whole path (engine, model, consent, platforms): [DICTATION.md](DICTATION.md).
 
 Error codes (in `AiErrorCode` and the error table): `speech_not_available` (503), `speech_consent_required` (422), `speech_model_missing` (422), `speech_engine_failed` (502), `speech_session_busy` (409), `speech_session_not_found` (404), `speech_download_failed` (502).
+
+The `harnesses.status` method (`GET /api/v1/harness/harnesses`, `rest+ws`, catalogue 4.31, scope: any caller) lists the four subscription harnesses (`claude_code`, `codex`, `grok`, `antigravity`) with their availability: `state` is `missing`, `outdated`, `signed_out`, `ready` or `unsupported_version`, and `can_start`, `can_sign_in` and `can_install` are derived from it. The first call probes the executables on the host (version, then login status: fixed read-only commands, a minimal environment that holds no API key, a timeout, `taskkill /T /F` on Windows); a later call answers the cached state, and `refresh: true` probes again. `harness_id` limits the answer to one harness. The wire vocabularies are `HARNESS_IDS` and `HARNESS_AVAILABILITIES` in `packages/protocol/src/wire/Harnesses.ts`, kept equal to the core's by `tests/protocol/Harnesses.test.ts`. The host holds one `HarnessProbe` (made at first use; the `harnesses.probe` host option lets a test pass stubs).
 
 ## Tool groups
 

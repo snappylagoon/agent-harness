@@ -24,7 +24,8 @@
 
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { AiStopReason, aiCallError, isAiCallError, log } from "@agent-harness/core/generation/index";
-import { aiMessageToolUses, aiMessageWithId } from "@agent-harness/core/Messages";
+import { aiMessageSkills, aiMessageToolUses, aiMessageWithId } from "@agent-harness/core/Messages";
+import type { AiMessage } from "@agent-harness/core/Messages";
 import { announceCacheMiss } from "../../engine/CacheMiss";
 import { withCachePoint } from "../../engine/Caching";
 import { callModel } from "../../engine/ModelCall";
@@ -33,13 +34,13 @@ import type { AiNodeInput } from "../../engine/Node";
 import { recoverable, recovered } from "../../engine/Recovery";
 import { aiGraphStepPrice, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
-import { AiContextBuildingEvent, AiContextBuiltEvent, AiModelPurpose } from "../../events/Kinds";
+import { AiContextBuildingEvent, AiContextBuiltEvent, AiModelPurpose, AiSkillToolsCheckedEvent } from "../../events/Kinds";
 import { HookEvent } from "../../hooks/Names";
 import { RESUME, aiAgentContextAppended, aiAgentContextInstructionSources, aiAgentContextSystemParts, aiAgentContextToContext } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
 import { AiGeneratedExtension, AiGeneratedSchema, AiToolsDeclaredSchema, latest, stepMessage } from "../../records/Messages";
 import type { AiToolsDeclared } from "../../records/Messages";
-import { catalogMessageFor } from "../../Catalog";
+import { catalogMessageFor, loadSkillTools } from "../../Catalog";
 import { aiToolSetTools } from "../../tools/Toolset";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
@@ -76,6 +77,37 @@ export class Generate extends AiNode {
     }
   }
 
+  /**
+   * First pass only: the skills the turn's user message loaded (text parts with a skill `source`) name tools in
+   * `allowed-tools`. Each is loaded when it waits in the lazy catalog; the rest is told by one `skill.tools_checked` event.
+   * Returns the step message that stores the load, or `null`.
+   */
+  private async loadSkillTools(context: AiAgentContext, step: AiGraphStep): Promise<AiMessage | null> {
+    if (latest(context.turn.messages, AiGeneratedExtension) !== null) {
+      return null;
+    }
+    const names = new Set<string>();
+    for (const message of context.turn.messages) {
+      for (const part of aiMessageSkills(message)) {
+        if (part.source !== undefined) {
+          names.add(part.source.name);
+        }
+      }
+    }
+    if (names.size === 0) {
+      return null;
+    }
+    const known = new Set((step.catalog?.servers() ?? []).flatMap((server) => server.tools.map((tool) => tool.name)));
+    const skills = [...names].map((name) => ({ name, allowedTools: context.skills.find((skill) => skill.name === name)?.allowedTools ?? null }));
+    const { message, results } = loadSkillTools(step.toolset, skills, known);
+    for (const result of results) {
+      if (result.load.length > 0 || result.unavailable.length > 0) {
+        await emitEvent(step, AiSkillToolsCheckedEvent, { skill: result.skill, loaded: result.load, unavailable: result.unavailable });
+      }
+    }
+    return message;
+  }
+
   async run(input: AiNodeInput, step: AiGraphStep): Promise<AiNodeOutput> {
     let context = input.context;
     const pass = context.turn.spend.steps;
@@ -86,6 +118,12 @@ export class Generate extends AiNode {
     const stored = catalog === null ? [] : [catalog];
     if (catalog !== null) {
       context = aiAgentContextAppended(context, catalog);
+    }
+    // the same first pass loads the deferred tools the skills of the user's message name (never a grant: see `loadSkillTools`)
+    const skillTools = await this.loadSkillTools(context, step);
+    if (skillTools !== null) {
+      stored.push(skillTools);
+      context = aiAgentContextAppended(context, skillTools);
     }
     // with a lazy catalog the tools the run offers change as the model loads them: read from the live set
     const tools = step.toolset.catalog.size > 0 ? aiToolSetTools(step.toolset) : context.tools;

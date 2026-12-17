@@ -14,6 +14,7 @@ const scrolled = (previousTop: number, top: number, distance: number): FollowEve
 const grew: FollowEvent = { type: FollowEventType.ContentGrew };
 const programmatic: FollowEvent = { type: FollowEventType.ProgrammaticScroll };
 const opened: FollowEvent = { type: FollowEventType.WorkOpened };
+const jumped: FollowEvent = { type: FollowEventType.JumpedAway };
 const pressed: FollowEvent = { type: FollowEventType.ScrollToEndPressed };
 
 const run = (start: FollowState, events: readonly FollowEvent[]): FollowState => events.reduce(reduceFollow, start);
@@ -43,6 +44,9 @@ describe("follow transitions", () => {
     ["a programmatic scroll leaves escaped", E, programmatic, E],
     ["a Worked for row opened by hand releases the pin", F, opened, E],
     ["a Worked for row opened while escaped stays escaped", E, opened, E],
+    ["a jump from the message rail releases the pin", F, jumped, E],
+    ["a jump while escaped stays escaped", E, jumped, E],
+    ["the scroll to end control still follows after a jump", E, pressed, F],
     ["the scroll-to-end control returns", E, pressed, F],
     ["the scroll-to-end control while following", F, pressed, F],
   ];

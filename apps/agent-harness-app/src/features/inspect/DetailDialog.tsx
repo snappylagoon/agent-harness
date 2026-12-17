@@ -74,10 +74,12 @@ function DetailBody({ fields, blocks }: { readonly fields: readonly DetailField[
   );
 }
 
-export function DetailDialog({ open, onOpenChange, title, description, badges, fields, blocks, actions }: {
+export function DetailDialog({ open, onOpenChange, title, icon, description, badges, fields, blocks, actions }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly title: string;
+  /** A mark in front of the title (the icon of a lab or a provider); decorative. */
+  readonly icon?: ReactNode;
   readonly description?: ReactNode;
   readonly badges?: ReactNode;
   readonly fields: readonly DetailField[];
@@ -88,7 +90,7 @@ export function DetailDialog({ open, onOpenChange, title, description, badges, f
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-3 sm:max-w-2xl" data-slot="detail-dialog">
         <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle className="break-all">{title}</DialogTitle>
+          {icon === undefined ? <DialogTitle className="break-all">{title}</DialogTitle> : <div className="flex min-w-0 items-center gap-2">{icon}<DialogTitle className="min-w-0 break-all">{title}</DialogTitle></div>}
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
           {badges === undefined ? null : <div className="flex flex-wrap gap-1">{badges}</div>}
         </DialogHeader>

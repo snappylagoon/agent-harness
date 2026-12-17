@@ -2,19 +2,15 @@ import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
 import { CollapsibleContent } from "@/components/ui/collapsible";
-import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { TraceCollapsible, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { Placement, WorkPhase, elapsedOf, formatElapsed } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
-import { TOOL_ICONS } from "../kinds/KindIcons";
-import { ToolIconKind } from "./ToolIcons";
 import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState";
 
 // How a turn's rows are laid out: the steps live under "Working for Ns" while the turn goes, and fold into ONE "Worked for X" row when it ends
 // (docs/APP.md, "Working and Worked for"). `feed/TurnWork.ts` decides what folds; this file only draws it.
 
-/** The glyph of the "Worked for" row: the hammer, the icon of a mix of tools. */
-const DrawerIcon = TOOL_ICONS[ToolIconKind.Mixed];
 
 /** The live row: "Working for 12s". The seconds change every second, so the row is not announced (the spinner row carries the status). */
 function WorkingHeader({ view }: { readonly view: TurnView }): ReactNode {
@@ -37,7 +33,6 @@ function WorkDrawer({ view, children }: { readonly view: TurnView; readonly chil
     <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(view.turnId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
         <TraceLine>
-          <TraceIcon data-tool-icon={ToolIconKind.Mixed}><DrawerIcon /></TraceIcon>
           <TraceTitle>{length === null ? "Worked" : `Worked for ${length}`}</TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>

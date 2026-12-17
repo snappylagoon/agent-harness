@@ -16,6 +16,8 @@
     "build": "bun ../../scripts/BuildSidecar.ts src/bin.ts dist/agent-harness --minify --registered-workers"
   },
   "dependencies": {
+    "@agent-harness/acp": "workspace:*",
+    "@agent-harness/acp-agent": "workspace:*",
     "@agent-harness/api": "workspace:*",
     "@agent-harness/client-sdk": "workspace:*",
     "@agent-harness/core": "workspace:*",

@@ -41,6 +41,7 @@ import { SPEECH_COMMANDS } from "./commands/Speech";
 import { MEMORY_COMMANDS } from "./commands/Memory";
 import { PROFILE_COMMANDS } from "./commands/Profiles";
 import { RUN_COMMANDS } from "./commands/Run";
+import { acp } from "./commands/Acp";
 import { serve } from "./commands/Serve";
 import { SESSION_COMMANDS } from "./commands/Sessions";
 import { COMPLETION_COMMANDS } from "./Completion";
@@ -48,6 +49,7 @@ import { COMPLETION_COMMANDS } from "./Completion";
 /** The command table: the one list the dispatch, `--help`, the completion scripts and the docs read. */
 export const COMMANDS: readonly Command[] = [
   serve,
+  acp,
   ...RUN_COMMANDS,
   ...SESSION_COMMANDS,
   ...FILE_COMMANDS,

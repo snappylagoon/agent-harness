@@ -193,6 +193,8 @@
         "agha": "./src/bin.ts",
       },
       "dependencies": {
+        "@agent-harness/acp": "workspace:*",
+        "@agent-harness/acp-agent": "workspace:*",
         "@agent-harness/api": "workspace:*",
         "@agent-harness/client-sdk": "workspace:*",
         "@agent-harness/core": "workspace:*",
@@ -231,7 +233,9 @@
       "dependencies": {
         "@agent-harness/acp": "workspace:*",
         "@agent-harness/agent": "workspace:*",
+        "@agent-harness/client-sdk": "workspace:*",
         "@agent-harness/core": "workspace:*",
+        "@agent-harness/protocol": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",

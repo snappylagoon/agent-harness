@@ -84,6 +84,8 @@ import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 import { MikroBrowserProfileRepository } from "./repositories/BrowserProfiles";
 import { MikroLineageRepository } from "./repositories/Lineage";
 import { MikroToolGroupRepository } from "./repositories/ToolGroups";
+import type { IPluginDataRepository } from "@agent-harness/sessions/repositories/PluginData";
+import { MikroPluginDataRepository } from "./repositories/PluginData";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
 import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
@@ -111,6 +113,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   /** The tenant's memory label registry. */
   readonly memoryLabels: ISessionMemoryLabelRepository;
   readonly toolGroups: IToolGroupRepository;
+  readonly pluginData: IPluginDataRepository;
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;
   readonly sessionAgents: ISessionAgentRepository;
@@ -193,6 +196,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
     this.toolGroups = new MikroToolGroupRepository(unit);
+    this.pluginData = new MikroPluginDataRepository(unit);
     this.lineage = new MikroLineageRepository(unit);
     this.browserProfiles = new MikroBrowserProfileRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);

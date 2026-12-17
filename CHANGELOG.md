@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the composer picker keys: Enter picks the highlighted row and never sends, Enter while the list loads is held (`PickerKey.Hold`), Enter with no row sends the text as typed; a `/` in the middle of the text opens only for an empty query or a known command or skill name, and `$` plus an all-upper-case word (`$HOME`) opens nothing. `pickerKeyOf` takes `PickerRows` instead of a boolean; `detectTrigger` takes an optional `known` list.
+
 - Changed the four issue tools (`issue_create`, `issue_update`, `issue_list`, `issue_comment`) into two: `issue_read` (op `list`) and `issue_write` (ops `create`, `update`, `comment`); the constants are `ISSUE_READ`, `ISSUE_WRITE`, `IssueReadOp` and `IssueWriteOp`. Shipped agents list the new names (docs/ISSUES.md).
 
 - Changed the UI plugin tools: the eight `ui_plugin_*` tools are two, `ui_plugin_read` (ops `docs`, `list`, `validate`; no approval) and `ui_plugin_write` (ops `scaffold`, `install`, `disable`, `restore`, `preview`; a person approves every call). `UI_PLUGIN_TOOLS` is now `{ read, write }`, with `UiPluginReadOp` and `UiPluginWriteOp`; the install gate and the protected-paths hook judge the op.

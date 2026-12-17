@@ -71,3 +71,19 @@ test("the demo has four local models; downloads and removals act on one model ea
   await expect(client.speech.modelRemove({ modelId: "nope" })).rejects.toMatchObject({ code: "invalid_input" });
   expect((await client.speech.modelRemove({ modelId: "parakeet-tdt-v3" })).state).toBe("not_downloaded");
 });
+
+test.each([
+  { name: "auto is accepted", early: "auto", ok: true },
+  { name: "off is accepted", early: "off", ok: true },
+  { name: "another value is refused", early: "always", ok: false },
+])("start early: $name", async ({ early, ok }) => {
+  const { client } = createDemoBackend({ validate: true });
+  await client.speech.download({ consent: true });
+  await states(client, 2);
+  const started = client.speech.start({ run: 1, early } as never);
+  if (ok) {
+    await started;
+  } else {
+    await expect(started).rejects.toBeDefined();
+  }
+});

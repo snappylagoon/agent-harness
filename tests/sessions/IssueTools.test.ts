@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { parseAgentYaml } from "@agent-harness/core";
-import { AiErrorCode, ISSUE_LIMITS, ISSUE_READ, ISSUE_REVIEW, ISSUE_TOOL_NAMES, ISSUE_WRITE, IssueCloseReason, IssueLinkRole, IssueReviewResult, IssueState, IssueWriteOp } from "@agent-harness/core";
+import { AiErrorCode, ISSUE_LIMITS, ISSUE_READ, ISSUE_REVIEW, ISSUE_TOOL_NAMES, ISSUE_WRITE, IssueCloseReason, IssueLinkRole, IssueReadScope, IssueReviewResult, IssueState, IssueWriteOp } from "@agent-harness/core";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { ISSUE_REVIEW_DESCRIPTION, issueToolSpecs, issueTools } from "@agent-harness/sessions/IssueTools";
+import { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION, issueToolSpecs, issueTools } from "@agent-harness/sessions/IssueTools";
 import { ISSUE_LABEL_KEY } from "@agent-harness/sessions/services/DelegateIssues";
 import { newProject, newSessionProject } from "@agent-harness/sessions/records/index";
 import { fresh, seedSession, seedTurn } from "../db/support";
@@ -74,6 +74,45 @@ describe("on the board of the chat", () => {
     const made = w.json(await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "From delegate" }, w.delegate)).issue;
     expect(made).toMatchObject({ assignee: "builder", created_by: "builder" });
     expect(w.json(await w.call(ISSUE_READ, {}, w.chat)).issues).toHaveLength(1);
+  });
+});
+
+describe("the scope of issue_read", () => {
+  /** Task "mine" on the chat, "other chat" on a second chat of the same project, "elsewhere" on a chat of another project. */
+  async function board() {
+    const w = await world();
+    const second = (await seedSession(w.uow, { ownerId: ann.id, tenant: "default", agentRef: "orchestrator" })).session;
+    const other = newProject({ tenant: "default", name: "Q", slug: "q", rootPath: "/q", ownerId: ann.id });
+    await w.uow.projects.create(other);
+    const away = (await seedSession(w.uow, { ownerId: ann.id, tenant: "default", agentRef: "orchestrator" })).session;
+    await w.uow.sessionProjects.bind(newSessionProject({ sessionId: second.id, projectId: w.project.id }));
+    await w.uow.sessionProjects.bind(newSessionProject({ sessionId: away.id, projectId: other.id }));
+    await w.uow.commit();
+    await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "mine" }, w.chat);
+    await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "other chat" }, second);
+    await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "elsewhere" }, away);
+    return { ...w, second, away };
+  }
+  const titles = (listed: { issues: { title: string }[] }) => listed.issues.map((issue) => issue.title);
+
+  test.each([
+    ["default is the project", {}, ["mine", "other chat"]],
+    ["project", { scope: IssueReadScope.Project }, ["mine", "other chat"]],
+    ["session", { scope: IssueReadScope.Session }, ["mine"]],
+  ])("%s", async (_name, input, expected) => {
+    const w = await board();
+    expect(titles(w.json(await w.call(ISSUE_READ, input, w.chat)))).toEqual(expected);
+  });
+
+  test("a delegate reads the project too, and another project is never returned", async () => {
+    const w = await board();
+    expect(titles(w.json(await w.call(ISSUE_READ, {}, w.delegate)))).toEqual(["mine", "other chat"]);
+    expect(titles(w.json(await w.call(ISSUE_READ, {}, w.away)))).toEqual(["elsewhere"]);
+  });
+
+  test("a chat with no project is still refused", async () => {
+    const w = await board();
+    expect(await w.call(ISSUE_READ, {}, w.bare)).toMatchObject({ kind: "failed", error: { code: AiErrorCode.IssueInvalid } });
   });
 });
 
@@ -220,6 +259,7 @@ describe("issue_review", () => {
 
   test("the spec is listed and described", () => {
     expect(Object.keys(issueToolSpecs())).toEqual([...ISSUE_TOOL_NAMES]);
+    expect(issueToolSpecs()[ISSUE_READ]?.tool.description).toBe(ISSUE_READ_DESCRIPTION);
     expect(issueToolSpecs()[ISSUE_REVIEW]?.tool.description).toBe(ISSUE_REVIEW_DESCRIPTION);
   });
 });

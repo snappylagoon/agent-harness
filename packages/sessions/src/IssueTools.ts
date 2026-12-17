@@ -26,6 +26,7 @@ import {
   IssueActorKind,
   IssueLinkRole,
   IssueReadOp,
+  IssueReadScope,
   IssueReviewResult,
   IssueState,
   IssueWriteOp,
@@ -84,7 +85,9 @@ const UpdateSchema = z.strictObject({
   title: z.string().min(1).max(ISSUE_LIMITS.title).optional(),
   body: z.string().max(ISSUE_LIMITS.body).optional(),
 });
+const READ_SCOPES = Object.values(IssueReadScope) as [IssueReadScope, ...IssueReadScope[]];
 const ListSchema = z.strictObject({
+  scope: z.enum(READ_SCOPES).optional().describe("`project` (default): every task of the project. `session`: only this chat's own."),
   state: z.enum(ISSUE_STATES).optional(),
   assignee: z.string().min(1).max(ISSUE_LIMITS.title).optional().describe("Only issues assigned to this agent name."),
   label: LABEL.optional(),
@@ -100,6 +103,10 @@ const ReviewSchema = z.strictObject({
   result: z.enum(ISSUE_REVIEW_RESULTS).describe("`complete`: the work is done, the task is closed as completed. `incomplete`: the task goes back to in_progress."),
   text: z.string().min(1).max(ISSUE_LIMITS.comment).optional().describe("The findings: what is missing or wrong. Required for `incomplete`; it becomes a comment on the task."),
 });
+
+/** The description of `issue_read` (a guarded text: `tests/guards/evidence-gate.json`). */
+export const ISSUE_READ_DESCRIPTION =
+  "Read the task board of this project. `op` `list` (default): the issues, optionally by `scope`, `state`, `assignee` or `label`, up to `limit`. The result is data.";
 
 /** The description of `issue_review` (a guarded text: `tests/guards/evidence-gate.json`). */
 export const ISSUE_REVIEW_DESCRIPTION =
@@ -130,7 +137,7 @@ export function issueToolSpecs(seconds: number = 15): Record<string, AiToolSpec>
   return {
     [ISSUE_READ]: spec(
       ISSUE_READ,
-      "Read this chat's task board. `op` `list` (default): the issues, optionally by `state`, `assignee` or `label`, up to `limit`. The result is data.",
+      ISSUE_READ_DESCRIPTION,
       ReadShape,
       seconds,
     ),
@@ -274,8 +281,9 @@ export function issueTools(init: IssueToolsInit): IAiToolRuntime[] {
 
   const read = validated(specs[ISSUE_READ] as AiToolSpec, ReadShape, (input, caller, where) =>
     calling(ISSUE_READ, caller, where.conversationId, async ({ unit, service, who, board }) => {
+      // the project board is the default: the service checks the caller's view of the project, and the project is the bound one (never another)
       const views = await service.list(who, {
-        sessionId: board.boardId,
+        ...(input.scope === IssueReadScope.Session ? { sessionId: board.boardId } : { projectId: board.projectId }),
         ...(input.state === undefined ? {} : { state: input.state }),
         ...(input.assignee === undefined ? {} : { assignee: { kind: IssueActorKind.Agent, ref: input.assignee } }),
         ...(input.label === undefined ? {} : { label: input.label.toLowerCase() }),

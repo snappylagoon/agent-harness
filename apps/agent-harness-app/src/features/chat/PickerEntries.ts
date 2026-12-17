@@ -3,6 +3,7 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import { assertNever } from "@agent-harness/client-sdk";
 
 import { MentionScope } from "./MentionSyntax";
+import { scopeBadge } from "../settings/ScriptBadges";
 
 // What the pickers and the "+" menu's lists show, as plain data: a row for each command or skill, the words that say why one cannot be chosen,
 // the order, and the search. Pure; the components only draw them.
@@ -27,6 +28,8 @@ export type PickerRow = {
   readonly badge: CommandItem["kind"] | "";
   /** Where it came from (`builtin`, `user`, `workspace`, `plugin`); empty for a skill. */
   readonly origin: string;
+  /** The scope badge of a script-tool skill (`user`, `workspace`); absent for any other row. */
+  readonly scope?: string;
   readonly confirm: boolean;
   /** The absolute path of a file or folder row; empty for a command or a skill. */
   readonly path: string;
@@ -85,6 +88,7 @@ export function skillRow(item: SkillItem): PickerRow {
     name: item.name,
     namespace: null,
     description: item.description,
+    ...(scopeBadge(item.scope) === null ? {} : { scope: scopeBadge(item.scope)!.label }),
     hint: item.inputs.map((input) => `<${input.name}>`).join(" "),
     badge: "",
     origin: "",

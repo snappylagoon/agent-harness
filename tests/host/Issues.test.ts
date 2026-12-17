@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { IssueCloseReason, IssueEventKind, IssueState } from "@agent-harness/core";
+import { IssueCloseReason, IssueEventKind, IssueLinkRole, IssueState } from "@agent-harness/core";
+import { IssueService } from "@agent-harness/sessions/services/Issues";
+import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 
@@ -99,5 +101,26 @@ describe("a change of an issue", () => {
     const events = await host.listIssueEvents({ caller: ann, issueId: issue.id });
     expect(events.map((one) => one.kind)).toEqual([IssueEventKind.Created, IssueEventKind.Commented, IssueEventKind.StateChanged, IssueEventKind.Commented]);
     expect(events.map((one) => one.seq)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("the links of an issue", () => {
+  test("an old issue has none; a link comes back with the issue; its bus event has no session id", async () => {
+    const { host, projectId } = await open();
+    const { issue } = await host.createIssue({ caller: ann, projectId, title: "Work" });
+    expect((await host.getIssue({ caller: ann, issueId: issue.id })).links).toEqual([]);
+
+    const service = (env: { uow: never }) => new IssueService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant });
+    await host.withEnv((env) => service(env as never).link(ann, issue.id, { role: IssueLinkRole.Worker, sessionId: "ses_w", turnId: "trn_w", jobId: "job_1", agentRef: "builder" }));
+
+    const got = await host.getIssue({ caller: ann, issueId: issue.id });
+    expect(got.links).toMatchObject([{ role: "worker", sessionId: "ses_w", turnId: "trn_w", jobId: "job_1", agentRef: "builder" }]);
+    expect((await host.listIssues({ caller: ann, projectId }))[0]!.links).toHaveLength(1);
+
+    const logged = await host.withEnv(async (env) => await (env.uow as unknown as { eventLog: { read(a: number, l: number): Promise<{ type: string; data: Record<string, unknown> }[]> } }).eventLog.read(0, 100));
+    const linked = logged.filter((one) => one.data["kind"] === IssueEventKind.Linked);
+    expect(linked).toHaveLength(1);
+    expect(linked[0]!.data).toMatchObject({ change: IssueEventKind.Linked, issue_id: issue.id });
+    expect(JSON.stringify(linked[0]!.data)).not.toContain("ses_w");
   });
 });

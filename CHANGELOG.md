@@ -9,6 +9,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 - Changed the delegation `issue` to optional in a project chat: the catalog delegate tools take `issue` as an optional argument (`required` is only `["task"]`), a delegation with none starts and leaves no task, and `builtin:issue_before_delegation` still blocks a given number that is unknown or closed. `AiDelegate.issue` is `"required" | "optional"`; `catalogDelegates` takes `issue: "optional" | null` instead of `issueRequired`.
 
+- Added issue links (step s1 of the orchestrator review plan): the table `issue_links` (`origin`, `worker`, `reviewer`), the log kind `linked` (bus `issue.updated`, `change: "linked"`, no session id), and `links` on the wire `Issue` (`IssueLink`: `role`, `session_id`, `turn_id`, `job_id`, `agent_ref`, `created_at`) with the SDK, `agha issues get` and the demo backend.
+
 - Removed the Input and Output titles of a tool row (the Error title of a failed call stays).
 
 - Changed the Archived banner of a session: one row (icon, Archived, "Read-only. Restore to continue.", Restore on the right); the sentence is cut with an ellipsis when the chat is narrow.

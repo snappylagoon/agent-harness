@@ -20,7 +20,7 @@ const REPOSITORIES = {
   projects: { create: true, get: true, getBySlug: true, list: true, update: true, remove: true, addRepo: true, listRepos: true, getRepo: true, updateRepo: true, removeRepo: true },
   sessionProjects: { bind: true, get: true, listByProject: true, remove: true },
   projectPeople: { add: true, list: true, remove: true },
-  issues: { create: true, get: true, getByNumber: true, list: true, update: true, setLabels: true, listLabels: true, listLabelsOf: true, appendEvent: true, listEvents: true, removeByProject: true },
+  issues: { create: true, get: true, getByNumber: true, list: true, update: true, setLabels: true, listLabels: true, listLabelsOf: true, addLink: true, listLinks: true, listLinksOf: true, appendEvent: true, listEvents: true, removeByProject: true },
   documentVersions: { append: true, latest: true, get: true, list: true, keys: true, purgeContent: true, prune: true, putBlob: true, getBlobs: true },
   memoryLabels: { list: true, get: true, getById: true, add: true, ensure: true, save: true, delete: true },
   toolGroups: { list: true, get: true, getByName: true, put: true, delete: true },

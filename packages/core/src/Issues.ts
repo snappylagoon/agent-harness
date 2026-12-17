@@ -18,6 +18,11 @@ export const IssueActorKind = { Person: "person", Agent: "agent" } as const;
 export type IssueActorKind = (typeof IssueActorKind)[keyof typeof IssueActorKind];
 export const ISSUE_ACTOR_KINDS = Object.values(IssueActorKind) as [IssueActorKind, ...IssueActorKind[]];
 
+/** What a link ties an issue to: the turn that created it, the worker that picked it up, the reviewer. */
+export const IssueLinkRole = { Origin: "origin", Worker: "worker", Reviewer: "reviewer" } as const;
+export type IssueLinkRole = (typeof IssueLinkRole)[keyof typeof IssueLinkRole];
+export const ISSUE_LINK_ROLES = Object.values(IssueLinkRole) as [IssueLinkRole, ...IssueLinkRole[]];
+
 /** What an `issue_events` row records. The log is append-only. */
 export const IssueEventKind = {
   Created: "created",
@@ -28,6 +33,7 @@ export const IssueEventKind = {
   Unlabeled: "unlabeled",
   Commented: "commented",
   Updated: "updated",
+  Linked: "linked",
 } as const;
 export type IssueEventKind = (typeof IssueEventKind)[keyof typeof IssueEventKind];
 export const ISSUE_EVENT_KINDS = Object.values(IssueEventKind) as [IssueEventKind, ...IssueEventKind[]];

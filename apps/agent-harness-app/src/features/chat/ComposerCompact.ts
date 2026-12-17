@@ -36,7 +36,7 @@ export const METER_COMPACT = "@max-[22rem]/chat:sr-only @max-[22rem]/chat:focus-
  * geometry"): its controls are `--chrome-control-height` tall, it never wraps, and it clips on the x axis only (so a focus ring is not cut above or below). It is not there when no chip
  * renders (`has-[button]`). Written out in full so Tailwind finds the classes.
  */
-export const STATUS_ROW = "mt-1.5 hidden min-h-(--chrome-control-height) flex-nowrap items-center gap-2 overflow-x-clip whitespace-nowrap px-0.5 has-[button]:flex";
+export const STATUS_ROW = "mt-0.5 hidden min-h-(--chrome-control-height) flex-nowrap items-center gap-2 overflow-x-clip whitespace-nowrap px-0.5 has-[button]:flex";
 
 /** The left group takes what the sub-agents chip leaves and shrinks: the folders chip first (`STATUS_FOLDERS_CHIP`), then the workspace chip (`STATUS_WORKSPACE_CHIP`). */
 export const STATUS_START = "flex min-w-0 flex-1 items-center gap-1";

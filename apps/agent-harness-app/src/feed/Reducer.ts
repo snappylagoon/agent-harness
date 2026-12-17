@@ -58,6 +58,13 @@ export type DelegateResult = ReturnType<typeof parseDelegateResults>["results"][
 /** The `trigger` of a turn that a delegate's result started. */
 export const JOB_RESULT_TRIGGER = TURN_TRIGGERS[0];
 
+/** One `skill.loaded` event: the skills put in the context, the names that did not resolve, and the tools the skills added. */
+export type SkillLoad = {
+  readonly skills: readonly { readonly name: string; readonly size: number }[];
+  readonly unresolved: readonly string[];
+  readonly tools: readonly string[];
+};
+
 export type LiveTurn = {
   readonly turnId: string | null;
   /** The first user message without its result blocks: what the person said ("" for a turn a result started). */
@@ -88,6 +95,8 @@ export type LiveTurn = {
   readonly gap: boolean;
   /** The dividers above the turn, from `turn.separator` lines. */
   readonly separators: readonly TurnSeparator[];
+  /** The `skill.loaded` rows of the turn, in order. Live only: the stored transcript carries none. */
+  readonly skillLoads: readonly SkillLoad[];
   readonly lastSeq: number;
 };
 
@@ -113,6 +122,7 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   model: null,
   gap: false,
   separators: [],
+  skillLoads: [],
   lastSeq: 0,
 });
 
@@ -292,6 +302,16 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
       return ["settings_changed", "day_gap", "branched"].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
+    }
+    case FeedKind.skillLoaded: {
+      const names = (value: unknown): string[] => asArray(value).filter((name): name is string => typeof name === "string" && name !== "");
+      const skills = asArray(event["skills"]).flatMap((entry) => {
+        const skill = asDict(entry);
+        const name = asString(skill["name"]);
+        return name === "" ? [] : [{ name, size: typeof skill["size"] === "number" ? skill["size"] : 0 }];
+      });
+      const load: SkillLoad = { skills, unresolved: names(event["unresolved"]), tools: names(event["tools"]) };
+      return skills.length + load.unresolved.length + load.tools.length === 0 ? state : { ...state, skillLoads: [...state.skillLoads, load] };
     }
     case FeedKind.turnPersisted:
       return {

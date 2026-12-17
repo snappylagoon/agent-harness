@@ -33,4 +33,6 @@ bun scripts/BundledGrepProof.ts --kind compiled --work <new folder>   # the comp
 bun scripts/BundledGrepProof.ts --kind script --work <new folder> --no-workers   # the old build: must fail loudly, naming the worker
 ```
 
+The script runner (`packages/script-runner`, [SCRIPT_RUNNER.md](SCRIPT_RUNNER.md)) is a child-process owner that follows rules 3 and 4 above: hidden window, allow-listed environment, empty bunfig written to the data folder.
+
 The script builds the bundle into `<work>/build`, starts it on a temporary data folder and a free port with a minimal environment, runs one turn and a grep-mode history search (it goes through `grepScan` and its worker), and prints `RESULT PASS` or `RESULT FAIL`. Only the process it started is stopped, by pid. `scripts/CompiledDictationProof.ts` does the same for dictation with a real model. Use the same pattern for a new feature that touches files, workers, child processes or plugin options. The checklist and the diagnosis steps are in the `bundle-safety` skill (`.claude/skills/bundle-safety/SKILL.md`).

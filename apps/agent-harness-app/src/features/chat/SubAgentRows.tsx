@@ -73,8 +73,8 @@ function useNow(active: boolean): Date {
   return now;
 }
 
-/** The turns of a sub-agent's own session, read when its row is open and re-read every few seconds while it works (the bus has no tool event). */
-export const CHILD_POLL_MS = 3000;
+/** The turns of a sub-agent's own session, read when its row is open and re-read slowly while it works (the bus has no tool event; a turn event refreshes it sooner). */
+export const CHILD_POLL_MS = 10_000;
 function useChildTurns(sessionId: string | null, open: boolean, working: boolean): TurnView[] {
   const client = useClient();
   const query = useQuery({

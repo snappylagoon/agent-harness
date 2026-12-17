@@ -2,6 +2,8 @@
 
 > **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi` and `codex` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi` and `codex` are opt in (`config/plugins.experimental.yaml`).
 
+Planned: an ACP client for `grok` and `antigravity` and `codex app-server` for `codex`. See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
+
 A harness is whatever runs the loop of one turn. This page covers the four we have (`agent-harness`, `claude_code`, `pi`,
 `codex`), the port they sit behind, how a request reaches one, and how to add another. Everything here was read in the code
 named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so.

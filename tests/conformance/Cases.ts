@@ -349,6 +349,8 @@ export const CASES: readonly Case[] = [
   // speech (dictation): the world has a fake engine and no network; the model is not downloaded, so a local start is refused and no session exists
   // harnesses: the status of the four vendor CLIs; none is installed in the world, so every row is missing
   { method: "harnesses.status", params: () => ({}) },
+  // sign in opens a terminal: the conformance host runs none, so it answers the gate; the real thing is tests/api/HarnessSignIn.test.ts
+  { method: "harnesses.sign_in", params: () => ({ harnessId: "codex" }), error: "terminals_not_configured" },
   { method: "speech.status", params: () => ({}) },
   { method: "speech.download", params: () => ({ consent: true }) },
   { method: "speech.download_cancel", params: () => ({}) },

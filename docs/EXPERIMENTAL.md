@@ -19,7 +19,7 @@ in offline CI, and they are about 4,000 lines.
 |---|---|---|
 | The `pi` CLI harness | `harnesses/bindings/Pi.ts`, `plugin-harnesses/Pi` (harness id `pi`) | Stub-tested only: no real Pi run in offline CI |
 | The `codex` CLI harness | `harnesses/bindings/Codex.ts`, `plugin-harnesses/Codex` (harness id `codex`) | The real binary is run only against a scripted model; it always needs the gateway |
-| The `grok` and `antigravity` harnesses | `harnesses/availability/` (harness ids `grok`, `antigravity`) | Descriptor and probe only, no turns yet; versions are placeholders and no status command is known, so no live check was run |
+| The `grok` and `antigravity` harnesses | `harnesses/availability/` (harness ids `grok`, `antigravity`) | Descriptor, probe and sign in from Settings only, no turns yet; versions are placeholders and no status command is known, so no live check was run |
 | The model gateway and its three codecs (`anthropic`, `openai-chat`, `openai-responses`) | `harnesses/model-gateway/` | The only path to Claude Code or Codex on a model that is not the vendor's; some error and chat-streaming shapes were never run against a real client, and Bedrock and Ollama were never called behind it (docs/MODEL_GATEWAY.md, "Not verified") |
 
 Not experimental, although they appear in the same investigation: the own loop (`agent-harness`) and the Claude Code binding

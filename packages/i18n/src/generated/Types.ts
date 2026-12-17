@@ -180,6 +180,8 @@ export interface MessageValues {
   "app.voice.language": {  };
   "app.voice.languageAuto": {  };
   "app.voice.languageHelp": {  };
+  "app.voice.liveText": {  };
+  "app.voice.liveTextHelp": {  };
   "app.voice.micGuidanceTitle": {  };
   "app.voice.microphone": {  };
   "app.voice.microphoneDefault": {  };

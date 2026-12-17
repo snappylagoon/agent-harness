@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 
 import { useClient, useConnection } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -229,6 +230,9 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
               {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label === "" ? t("app.voice.microphoneNumbered", { number: index + 1 }) : device.label}</option>)}
               {prefs.deviceId !== null && !devices.some((device) => device.deviceId === prefs.deviceId) ? <option value={prefs.deviceId}>{t("app.voice.microphoneMissing")}</option> : null}
             </select>
+          </SettingsRow>
+          <SettingsRow label={t("app.voice.liveText")} htmlFor="voice-live-text" description={t("app.voice.liveTextHelp")}>
+            <Switch id="voice-live-text" checked={prefs.liveText} onCheckedChange={(checked) => setVoicePrefs({ liveText: checked })} aria-label={t("app.voice.liveText")} />
           </SettingsRow>
           <SettingsRow label={t("app.voice.shortcut", { chord: DICTATION_CHORD })}>
             <div role="radiogroup" aria-label={t("app.voice.shortcut", { chord: DICTATION_CHORD })} className="flex flex-col gap-1 text-sm">

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the kind icons of the app: a skill is the lucide `graduation-cap` and a slash command `square-terminal` everywhere they show (pickers, the "+" menu, pills, chips, Settings); files and folders use `fileIconFor` (by extension) in the `@` picker, the pills, the explorer and the attachment rows. One home: `features/kinds/KindIcons.ts`. The reference pill registry `REFERENCE_KINDS` has `icon: (id) => KindIconName` instead of `PillIcon`. docs/APP.md, "Kind icons".
+
 - Added the AI icons: `bun run icons:sync` (`scripts/SyncAiIcons.ts`, `--check`) downloads the models.dev and OpenRouter icons into `apps/agent-harness-app/src/assets/ai-icons/` with a `manifest.json`; the app has `aiIconFor`, `AiIcon` and the optional `providerId` and `labId` of `ModelEntry`; the model picker mark shows the icon, with the letter as fallback. docs/AI_ICONS.md.
 
 - Fixed worktrees not found when the engine has no `PATH`: `runGit` runs the absolute git path (`locateGit`, `resolveGit`, `setGitResolver`, `IGitLocateOptions` in `@agent-harness/plugin-projects`); a missing git is a `GitError` with the new `GitErrorCode.NotFound` (`git_not_found`); `probeGit` says why in `indeterminate.why` (`IndeterminateWhy`) and the stored warning reads `git not found` or `git timed out`. Added `listWorktreesFromFiles` (the list read from files when git cannot be run), the optional `source` and `gitProblem` of `IWorktreeScan`, and the warning `worktrees read from files (...)` in `projects.workspaces.list`. The Workspaces tab shows the warnings. A repo stored from its files is probed with git again once per run. docs/PROJECTS.md.

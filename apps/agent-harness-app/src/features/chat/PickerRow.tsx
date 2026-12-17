@@ -1,7 +1,9 @@
 import { assertNever } from "@agent-harness/client-sdk";
-import { FileIcon, FolderIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { FileKindIcon } from "../kinds/FileKindIcon";
+import { CommandIcon, PathKind, SkillIcon } from "../kinds/KindIcons";
 import { KIND_LABEL, RowKind } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 
@@ -12,9 +14,9 @@ import type { PickerRow } from "./PickerEntries";
 export function RowView({ row }: { row: PickerRow }) {
   switch (row.kind) {
     case RowKind.Command:
-      return <NameRow row={row} prefix="/" />;
+      return <NameRow row={row} prefix="/" Icon={CommandIcon} />;
     case RowKind.Skill:
-      return <NameRow row={row} prefix="$" />;
+      return <NameRow row={row} prefix="$" Icon={SkillIcon} />;
     case RowKind.File:
     case RowKind.Folder:
       return <PathRow row={row} />;
@@ -24,21 +26,21 @@ export function RowView({ row }: { row: PickerRow }) {
 }
 
 function PathRow({ row }: { row: PickerRow }) {
-  const Icon = row.kind === RowKind.Folder ? FolderIcon : FileIcon;
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <FileKindIcon path={row.name} kind={row.kind === RowKind.Folder ? PathKind.Folder : PathKind.File} aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span className="truncate text-sm font-medium">{row.name}</span>
       {row.description === "" ? null : <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{row.description}</span>}
     </span>
   );
 }
 
-function NameRow({ row, prefix }: { row: PickerRow; prefix: string }) {
+function NameRow({ row, prefix, Icon }: { row: PickerRow; prefix: string; Icon: LucideIcon }) {
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">
+          <Icon aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
           <span className="shrink-0 font-mono text-sm font-medium">{`${prefix}${row.name}`}</span>
           {row.hint === "" ? null : <span className="truncate font-mono text-xs text-muted-foreground">{row.hint}</span>}
         </span>

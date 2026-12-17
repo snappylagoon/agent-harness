@@ -97,6 +97,17 @@ export function mentionPickerTests(): void {
     });
   });
 
+  describe("the @ picker: icons", () => {
+    test("a file row has the icon of its extension, a folder row the folder", async () => {
+      const ui = await mentionChat();
+      type(ui.box, "@app");
+      await waitFor(() => expect(files()).toEqual(["app.ts", "app"]));
+      const [file, folder] = within(body().getByRole("listbox", { name: "Files and folders" })).getAllByRole("option");
+      expect(file!.querySelector("svg.lucide-file-code")).not.toBeNull();
+      expect(folder!.querySelector("svg.lucide-folder")).not.toBeNull();
+    });
+  });
+
   describe("the @ picker: requests", () => {
     test("typing fast sends one request, after the wait", async () => {
       const ui = await mentionChat();

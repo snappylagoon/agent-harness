@@ -16,6 +16,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { Link } from "../../router/Router";
+import { SkillIcon } from "../kinds/KindIcons";
 import { chipView, mcpLink, toolLink } from "../settings/SkillReferences";
 import { originLabel, readOnlyTools } from "../settings/Mcp";
 import { StatusBadge } from "../settings/McpServers";
@@ -188,7 +189,7 @@ function UsedBySkills({ skills }: { skills: readonly string[] }) {
     <Section title="Used by skills">
       <div className="flex flex-wrap gap-1.5">
         {skills.map((skill) => (
-          <Button key={skill} type="button" variant="outline" size="xs" className="font-mono" onClick={() => inspect({ kind: "skill", name: skill })}>{skill}</Button>
+          <Button key={skill} type="button" variant="outline" size="xs" className="font-mono" onClick={() => inspect({ kind: "skill", name: skill })}><SkillIcon aria-hidden="true" data-icon="inline-start" />{skill}</Button>
         ))}
       </div>
     </Section>

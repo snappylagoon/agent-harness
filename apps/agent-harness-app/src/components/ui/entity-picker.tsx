@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import type { LucideIcon } from "lucide-react";
 import { CheckIcon, ChevronDownIcon, SearchIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { KeyboardEvent, ReactElement, RefObject } from "react";
@@ -76,8 +77,8 @@ export function EntityPicker(props: EntityPickerProps) {
       <ChevronDownIcon aria-hidden />
     </>
   );
-  const list = <EntityList input={input} items={items} status={source.status} noun={descriptor.noun} values={values} multiple={multiple} label={label} onChoose={choose} onBackspace={backspace} />;
-  const chips = multiple && values.length > 0 ? <Chips values={values} unknown={unknown} nameOf={nameOf} disabled={disabled === true} onRemove={(one) => props.multiple === true && props.onChange(values.filter((value) => value !== one))} /> : null;
+  const list = <EntityList icon={descriptor.icon} input={input} items={items} status={source.status} noun={descriptor.noun} values={values} multiple={multiple} label={label} onChoose={choose} onBackspace={backspace} />;
+  const chips = multiple && values.length > 0 ? <Chips icon={descriptor.icon} values={values} unknown={unknown} nameOf={nameOf} disabled={disabled === true} onRemove={(one) => props.multiple === true && props.onChange(values.filter((value) => value !== one))} /> : null;
   const single = !multiple && unknown.length > 0 ? <Warning name={unknown[0]!} /> : null;
 
   if (variant === "popover") {
@@ -137,7 +138,7 @@ function Warning({ name }: { readonly name: string }) {
   );
 }
 
-function Chips({ values, unknown, nameOf, disabled, onRemove }: { readonly values: readonly string[]; readonly unknown: readonly string[]; readonly nameOf: (id: string) => string; readonly disabled: boolean; readonly onRemove: (id: string) => void }) {
+function Chips({ icon: Icon, values, unknown, nameOf, disabled, onRemove }: { readonly icon?: LucideIcon | undefined; readonly values: readonly string[]; readonly unknown: readonly string[]; readonly nameOf: (id: string) => string; readonly disabled: boolean; readonly onRemove: (id: string) => void }) {
   return (
     <ul aria-label="Selected" className="flex flex-wrap gap-1.5">
       {values.map((one) => {
@@ -145,7 +146,7 @@ function Chips({ values, unknown, nameOf, disabled, onRemove }: { readonly value
         return (
           <li key={one} data-chip={one} {...(off ? { "data-unknown": "" } : {})}>
             <Badge variant={off ? "outline" : "secondary"} title={off ? "Not found on this machine" : undefined} className={cn("gap-1", off && "border-amber-500/60 text-amber-600 dark:text-amber-400")}>
-              {off ? <TriangleAlertIcon aria-hidden /> : null}
+              {off ? <TriangleAlertIcon aria-hidden /> : Icon === undefined ? null : <Icon aria-hidden />}
               {nameOf(one)}
               <button type="button" aria-label={`Remove ${nameOf(one)}`} disabled={disabled} className="rounded-full outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50" onClick={() => onRemove(one)}>
                 <XIcon aria-hidden className="size-3" />
@@ -159,6 +160,7 @@ function Chips({ values, unknown, nameOf, disabled, onRemove }: { readonly value
 }
 
 type ListProps = {
+  readonly icon?: LucideIcon | undefined;
   readonly input: RefObject<HTMLInputElement | null>;
   readonly items: readonly PickerItem[];
   readonly status: "pending" | "error" | "success";
@@ -170,7 +172,7 @@ type ListProps = {
   readonly onBackspace: (event: KeyboardEvent) => void;
 };
 
-function EntityList({ input, items, status, noun, values, multiple, label, onChoose, onBackspace }: ListProps) {
+function EntityList({ icon: Icon, input, items, status, noun, values, multiple, label, onChoose, onBackspace }: ListProps) {
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const { rows, more } = visibleRows(items, query);
@@ -231,6 +233,7 @@ function EntityList({ input, items, status, noun, values, multiple, label, onCho
               <span className="mt-0.5 size-4 shrink-0">{chosen ? <CheckIcon aria-hidden className="size-4" /> : null}</span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-2">
+                  {Icon === undefined ? null : <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
                   <span className="truncate font-medium">{row.label}</span>
                   {row.badge === undefined ? null : <Badge variant="secondary">{row.badge}</Badge>}
                 </span>

@@ -1,5 +1,6 @@
 import { useLocalization } from "@agent-harness/i18n/react";
-import { EyeIcon, FolderPlusIcon, PaperclipIcon, PlusIcon, SparklesIcon, SquareSlashIcon } from "lucide-react";
+import { EyeIcon, FolderPlusIcon, PaperclipIcon, PlusIcon } from "lucide-react";
+import { CommandIcon, SkillIcon } from "../kinds/KindIcons";
 import { Suspense, lazy } from "react";
 import type { Dispatch, ReactNode } from "react";
 
@@ -92,7 +93,7 @@ export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAd
         <Sub
           sub="skills"
           label={engine.t("app.composer.skills")}
-          icon={<SparklesIcon />}
+          icon={<SkillIcon />}
           plus={plus}
           onPlus={onPlus}
           hint={
@@ -115,7 +116,7 @@ export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAd
             }}
           />
         </Sub>
-        <Sub sub="commands" label={engine.t("app.composer.commands")} icon={<SquareSlashIcon />} hint={<Kbd>/</Kbd>} plus={plus} onPlus={onPlus}>
+        <Sub sub="commands" label={engine.t("app.composer.commands")} icon={<CommandIcon />} hint={<Kbd>/</Kbd>} plus={plus} onPlus={onPlus}>
           <CommandsList sessionId={sessionId} onChoose={onChoose} />
         </Sub>
         <DropdownMenuItem onClick={onAddFolder}>

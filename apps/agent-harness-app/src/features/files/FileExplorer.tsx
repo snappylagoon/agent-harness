@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, ChevronRightIcon, ChevronsDownUpIcon, FileIcon, FolderClosedIcon, FolderOpenIcon, LinkIcon, MoreHorizontalIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, ChevronsDownUpIcon, LinkIcon, MoreHorizontalIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { PathKind, fileIconFor } from "../kinds/KindIcons";
 import type { KeyboardEvent } from "react";
 import { useEffect, useReducer, useRef, useState } from "react";
 
@@ -238,7 +239,7 @@ function Row({ row, onOpen, selected, tabbable, dispatch }: RowProps) {
     );
   }
   const folder = row.kind === RowKind.Folder;
-  const Icon = folder ? (row.open ? FolderOpenIcon : FolderClosedIcon) : row.link ? LinkIcon : FileIcon;
+  const Icon = row.kind === RowKind.Folder ? fileIconFor(row.path, PathKind.Folder, row.open) : row.link ? LinkIcon : fileIconFor(row.path, PathKind.File);
   const toggle = (): void => dispatch(row.kind === RowKind.Folder && row.open ? { type: FileTreeEventKind.Collapse, path: row.path } : { type: FileTreeEventKind.Expand, path: row.path });
   return (
     <div

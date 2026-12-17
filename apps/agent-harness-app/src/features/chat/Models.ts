@@ -1,6 +1,6 @@
 // The logic under the model selector, free of React: the offerings of `models.list` as entries (name, maker, supported reasoning
 // efforts), grouped by serving provider, filtered, with favourites, Ctrl+n shortcuts and reasoning carry-over.
-import { LOCAL_REASONING_CHOICES, localReasoningChoice, providerDisplayName, reasoningChoices } from "@agent-harness/core/ModelSelection";
+import { LOCAL_REASONING_CHOICES, ReasoningChoiceKind as ReasoningKindValue, localReasoningChoice, providerDisplayName, reasoningChoices } from "@agent-harness/core/ModelSelection";
 import type { ReasoningChoiceKind, ReasoningChoiceState } from "@agent-harness/core/ModelSelection";
 export { ReasoningChoiceKind } from "@agent-harness/core/ModelSelection";
 
@@ -71,6 +71,32 @@ export function entryOf(offering: OfferingLike): ModelEntry {
     defaultEffort,
     reasoning: kind,
   };
+}
+
+/** One row of `harnesses.models` as the selector reads it. */
+export type HarnessModelsRow = {
+  readonly harnessId: string;
+  readonly name: string;
+  readonly models: readonly { readonly id: string; readonly name: string; readonly isDefault: boolean }[];
+};
+
+/**
+ * The models of harnesses as entries: ONE group `harness:<id>` per harness, named after it (no gateway provider groups). The address is the id the CLI takes (the value of the
+ * `model` label); the reasoning is unknown (never "none"), so the selector shows no effort control. The icon is looked up by the harness id (`providerId`).
+ */
+export function harnessEntries(rows: readonly HarnessModelsRow[]): ModelEntry[] {
+  return rows.flatMap((row) =>
+    row.models.map((model): ModelEntry => ({
+      address: model.id,
+      name: model.name,
+      groupId: `harness:${row.harnessId}`,
+      groupName: row.name,
+      providerId: row.harnessId,
+      efforts: [],
+      defaultEffort: null,
+      reasoning: ReasoningKindValue.Unknown,
+    })),
+  );
 }
 
 export type ModelGroup = { readonly id: string; readonly name: string; readonly entries: readonly ModelEntry[] };

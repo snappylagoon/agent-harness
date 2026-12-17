@@ -15,9 +15,31 @@ const SEEDS: Readonly<Record<HarnessId, Seed>> = {
   [HarnessId.Antigravity]: { name: "Antigravity", state: HarnessAvailability.Outdated, version: "0.9.0", minimumVersion: "1.0.0", installHint: "Download Antigravity from its website", loginCommand: "antigravity login", docsUrl: "https://antigravity.google" },
 };
 
+type ModelsRow = MethodResult<"harnesses.models">["harnesses"][number];
+
+/** The models the demo lists for a ready harness (what `harnesses.models` answers from the descriptors on a host); any other state lists none. */
+const DEMO_MODELS: Readonly<Partial<Record<HarnessId, ModelsRow["models"]>>> = {
+  [HarnessId.ClaudeCode]: [
+    { id: "sonnet", name: "Sonnet", isDefault: true },
+    { id: "opus", name: "Opus", isDefault: false },
+    { id: "haiku", name: "Haiku", isDefault: false },
+  ],
+};
+
 export function createHarnesses(): Script {
   let probeId = 1;
   return {
+    "harnesses.models": (params) => {
+      const p = (params ?? {}) as { refresh?: boolean; harnessId?: string };
+      if (p.refresh === true) probeId += 1;
+      const ids = HARNESS_IDS.filter((id) => p.harnessId === undefined || p.harnessId === id);
+      return {
+        harnesses: ids.map((id): ModelsRow => {
+          const state = SEEDS[id].state;
+          return { harnessId: id, state, source: "descriptor", probeId, models: state === HarnessAvailability.Ready ? [...(DEMO_MODELS[id] ?? [])] : [] };
+        }),
+      };
+    },
     "harnesses.status": (params) => {
       const p = (params ?? {}) as { refresh?: boolean; harnessId?: string };
       if (p.refresh === true) probeId += 1;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { AiAgentConfigSchema } from "@agent-harness/agent";
-import { BASH_OUTPUT_LINES, bashTitle, bashView, contextMeter, contextUsage, contextWindowOf } from "@agent-harness/app/features/chat/Adapter";
+import { bashTitle, bashView, contextMeter, contextUsage, contextWindowOf } from "@agent-harness/app/features/chat/Adapter";
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import type { ContextMeasure } from "@agent-harness/app/features/chat/Adapter";
 import { toolServerTotals } from "@agent-harness/app/features/settings/Collection";
@@ -191,12 +191,6 @@ describe("a shell call in the chat", () => {
     ["no output yet", call({ command: "ls" }, null), { exit: null, output: "" }],
   ])("the view of %s", (_name, tool, expected) => {
     expect(bashView(tool)).toMatchObject(expected);
-  });
-
-  test("a long output shows its first lines and counts the rest", () => {
-    const view = bashView(call({ command: "x" }, `[exit 0 in 1.0 s]\n${lines(30)}`));
-    expect(view?.shown.split("\n")).toHaveLength(BASH_OUTPUT_LINES);
-    expect(view?.hiddenLines).toBe(30 - BASH_OUTPUT_LINES);
   });
 
   test("another tool has no shell view, and a long command is cut in the title", () => {

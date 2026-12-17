@@ -500,6 +500,19 @@ A thin rail of tick marks sits at the right edge of the chat, one mark per turn,
 
 In a sent message of the person, `$skill`, `@file` and `@folder` tokens are drawn as chips (`features/chat/MessageChips.ts`, `ReferenceChip.tsx`; see docs/EDITOR.md). The chip is a view over the text and is gated by the catalogue: `useKnownReferences` reads `skills.list`; while it loads or if it failed, the text stays plain and nothing blocks. A skill that the list does not know stays text. Agent blocks, the edit form and attachments are unchanged. Follow-up: the app has no path catalogue in the transcript yet, and the check that a file exists (a host call) is not done, so `@file` and `@folder` stay text until it is added. The `skill.loaded` row and the warning row for an unresolved skill come from the live feed only, and so do the rows of the agent event `skill.tools_checked` (`SkillToolsRows`: `Skill a: tools loaded: x, y`, and one warning per tool that could not be loaded, `Skill a: tool x is disabled and was not loaded`; words in `features/chat/SkillLoadedText.ts`); the stored transcript does not carry `skill.loaded` yet.
 
+## Long messages
+
+A message longer than 15 lines is cut, not scrolled. The person's bubble, a tool call's request (its input) and result (its output, a shell call's command and output too), and a sub-agent's Input and Output bubbles show their first 15 lines with a feather over the last two and a "Show full message" button at the bottom right. The button turns into "Show less". The assistant's own answer and its streaming text are not cut.
+
+- One component, `components/ui/clamped-content.tsx` (`ClampedContent`), and one rule file, `lib/Clamp.ts`. `CLAMP_LINES` is 15.
+- The cut is CSS: `max-height: 15lh` on a box with `overflow: hidden` and no scrollbar, so the first paint is already cut. The button shows only while the content is taller than 15 lines (`overflowsLines`, read with a ResizeObserver, so streaming text that grows past 15 lines is cut when it does).
+- The feather is a `mask-image` gradient: it has no colour, so it matches the bubble, the tool row and both themes. It sits on the text box only; the button and the message actions under the bubble are never faded.
+- The text stays in the page, so it can be selected and copied while it is cut, and the copy actions copy the whole message.
+- State: `ClampState` (`Collapsed`, `Expanded`) and `clampReducer`; the choice is kept per message key (`turnId:messageId:user`, `turnId:callId:input`, and so on) while the app is open, like the Worked for drawer, so a card that draws again keeps it. The button has `aria-expanded` and `aria-controls`.
+- Tool text is drawn up to `MAX_EXPANDED_CHARS` (100,000 characters). Past that, the expanded box says "Showing the first N of M characters". The data is never cut.
+- A shell call's old "Show N more lines" button (12 lines) is gone: the output uses this clamp.
+- Demo page: `work-fixture.html?only=long` (a 40-line message, a long request and result, a long shell output, a long sub-agent report).
+
 ## Scroll feather
 
 One component, `FadeScroll` (`components/ui/fade-scroll.tsx`), and one hook, `useFadeScroll` (`lib/useFadeScroll.ts`), make a scroll box with feathered edges. The hook form returns `{ ref, style, onScroll, edges, attributes }` for a primitive that renders its own element: the chat history viewport (`MessageScrollerViewport`), cmdk's `CommandList`, the Base UI `ScrollArea` viewport and the `DetailDialog` body use it, so there is no second copy of the logic. The horizontal attachment row uses `FadeScroll axis="x"`. (`code-block.tsx` keeps the CSS utilities `scroll-fade-x` and `scroll-fade-y`: it scrolls on both axes.)

@@ -100,6 +100,8 @@ export const AiErrorCode = {
   PlaintextSecretRefused: "plaintext_secret_refused",
   /** A plugin data budget refused the write: `max_rows`, `max_bytes` or a rate (docs/PLUGIN_DATA.md). */
   PluginDataQuota: "plugin_data_quota",
+  /** A vector's length differs from the dimension its collection declared: a vector is never truncated or padded (docs/PLUGIN_DATA.md). */
+  VectorDimensionMismatch: "vector_dimension_mismatch",
   /** A project write lost a race: the project changed since the caller read it (compare-and-set on `updatedAt`). */
   ProjectConflict: "project_conflict",
   /** The caller sees the project but may not change it. */

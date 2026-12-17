@@ -9,7 +9,9 @@ export {
   PluginDataScope,
   PluginDataState,
   PluginDataTier,
+  PluginDataVectorEventKind,
   PluginDataVectorMetric,
+  PluginDataVectorState,
   isKnownScope,
 } from "./Names";
 export {
@@ -28,6 +30,8 @@ export { compileSchema, createSchemaValidator } from "./Validate";
 export type { PluginDataRecordError, PluginDataValidation, SchemaValidator } from "./Validate";
 export { PLUGIN_DATA_TRANSITIONS, servingVersion, transitionCollection } from "./Lifecycle";
 export type { PluginDataLifecycle, PluginDataLifecycleEvent, PluginDataTransition } from "./Lifecycle";
+export { PLUGIN_DATA_VECTOR_TRANSITIONS, servingGeneration, transitionVector, vectorSpecChanged } from "./VectorLifecycle";
+export type { PluginDataVectorEvent, PluginDataVectorLifecycle, PluginDataVectorSpec, PluginDataVectorTransition } from "./VectorLifecycle";
 export {
   PLUGIN_DATA_BUILTIN_FIELDS,
   PLUGIN_DATA_FILTER_LIMITS,

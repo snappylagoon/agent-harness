@@ -2,17 +2,17 @@ import { dirname, join, resolve } from "node:path";
 
 import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
 import { SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
-import type { IScriptToolsService, ScriptToolTrust } from "@agent-harness/agent";
+import type { IScriptToolsService, ISkillWriterService, ScriptToolTrust } from "@agent-harness/agent";
 import { definePlugin } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 
 import { MAX_EXPOSED_NAME, buildScriptTurnTools } from "./Exposure";
 import { executeTool, schemaProblem } from "./Execute";
 import type { IExecuteDeps, RunScript } from "./Execute";
-import { ToolManifestSchema, TOOL_ACCESS, TOOL_INTERPRETERS } from "./Manifest";
+import { SKILL_NAME_RULE, ToolManifestSchema, TOOL_ACCESS, TOOL_INTERPRETERS } from "./Manifest";
 import { ToolScope, listTools } from "./Scopes";
 import type { IToolEntry, IToolRoots } from "./Scopes";
-import { createTool, deleteTool, updateTool } from "./Store";
+import { createTool, deleteTool, relinkTool, updateTool } from "./Store";
 import type { IToolInput } from "./Store";
 import { lifecycleOf, setDisabled } from "./State";
 import { ToolTrust, TrustVerdict } from "./Trust";
@@ -55,6 +55,7 @@ export interface IScriptToolsOptions {
 type Input = Readonly<Record<string, unknown>>;
 
 const str = (input: Input, key: string): string => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 const SCOPES: readonly string[] = [ToolScope.user, ToolScope.project];
 const READ_OPS = ["list", "get"] as const;
@@ -71,6 +72,9 @@ class ScriptToolsService extends Service implements IScriptToolsService {
       turnTools(sessionId: string): ReturnType<IScriptToolsService["turnTools"]>;
       trustOf(name: string, projectRoot: string | null): ScriptToolTrust;
       rootOf(conversationId: string | null): string | null;
+      createTools: NonNullable<IScriptToolsService["createTools"]>;
+      deleteTools: NonNullable<IScriptToolsService["deleteTools"]>;
+      unlinkSkill: NonNullable<IScriptToolsService["unlinkSkill"]>;
     },
   ) {
     super(ctx, "script-tools");
@@ -83,6 +87,15 @@ class ScriptToolsService extends Service implements IScriptToolsService {
   }
   projectRootOf(sessionId: string): string | null {
     return this.impl.rootOf(sessionId.replaceAll("-", ""));
+  }
+  createTools(...args: Parameters<NonNullable<IScriptToolsService["createTools"]>>): Promise<string[]> {
+    return this.impl.createTools(...args);
+  }
+  deleteTools(...args: Parameters<NonNullable<IScriptToolsService["deleteTools"]>>): Promise<void> {
+    return this.impl.deleteTools(...args);
+  }
+  unlinkSkill(...args: Parameters<NonNullable<IScriptToolsService["unlinkSkill"]>>): Promise<string[]> {
+    return this.impl.unlinkSkill(...args);
   }
 }
 
@@ -175,10 +188,9 @@ export default definePlugin<IScriptToolsOptions>({
       return json({ ...summary(entry, roots), manifest: entry.tool.manifest, source: entry.tool.entryText });
     };
 
-    const inputOf = (input: Input, call: IToolCall | undefined): IToolInput => {
+    const buildInput = (input: Input, author: string): IToolInput => {
       const given = typeof input["manifest"] === "object" && input["manifest"] !== null && !Array.isArray(input["manifest"]) ? (input["manifest"] as Record<string, unknown>) : {};
       const interpreter = given["interpreter"] as keyof typeof DEFAULT_ENTRY;
-      const author = conversationOf(call) ?? "model";
       const parsed = MANIFEST_INPUT.safeParse({ entry: DEFAULT_ENTRY[interpreter], ...given, name: str(input, "name"), created_by: author });
       if (!parsed.success) {
         throw new Error(`the manifest is not valid: ${parsed.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ")}`);
@@ -193,29 +205,80 @@ export default definePlugin<IScriptToolsOptions>({
       }
       return { fields: parsed.data, entryText: source };
     };
+    const inputOf = (input: Input, call: IToolCall | undefined): IToolInput => buildInput(input, conversationOf(call) ?? "model");
+
+    /** The skills plugin's service (optional: each plugin works alone). Typed by the contract in `@agent-harness/agent`, never imported from the plugin. */
+    const skillWriter = (): ISkillWriterService | undefined => ctx.get("skill-writer" as never) as ISkillWriterService | undefined;
+    /** The `skill` object of `tool_write create`, checked before anything is written; null when the model gave none. */
+    const skillOf = (input: Input): { name: string; description: string; body: string; whenToUse?: string } | null => {
+      const given = input["skill"];
+      if (given === undefined || given === null) {
+        return null;
+      }
+      if (typeof given !== "object" || Array.isArray(given)) {
+        throw new Error("`skill` is an object: name, description, body and optionally when_to_use");
+      }
+      const field = (key: string): string => (typeof (given as Input)[key] === "string" ? ((given as Input)[key] as string).trim() : "");
+      const name = field("name");
+      if (!SKILL_NAME_RULE.test(name)) {
+        throw new Error(`"${name}" is not a skill name: lowercase words joined by single hyphens`);
+      }
+      if (field("description") === "" || field("body") === "") {
+        throw new Error("a skill needs a description and a body");
+      }
+      return { name, description: field("description"), body: field("body"), ...(field("when_to_use") === "" ? {} : { whenToUse: field("when_to_use") }) };
+    };
 
     const writeOps: Readonly<Record<string, (input: Input, call?: IToolCall) => Promise<string>>> = {
       create: async (input, call) => {
         const scope = scopeOf(input);
         const roots = rootsOf(conversationOf(call));
-        const tool = inputOf(input, call);
-        const refusal = nameRefusal(tool.fields.name);
+        const given = skillOf(input);
+        const base = inputOf(input, call);
+        const refusal = nameRefusal(base.fields.name);
         if (refusal !== null) {
           throw new Error(refusal);
         }
+        // the pair: validate and look up everything before the first write
+        const writer = skillWriter();
+        if ((given !== null || base.fields.skill !== undefined) && writer === undefined) {
+          throw new Error("the skills plugin is not mounted: a tool cannot be linked to a skill");
+        }
+        if (given !== null && base.fields.skill !== undefined && base.fields.skill !== given.name) {
+          throw new Error("`manifest.skill` and `skill.name` name different skills: give one");
+        }
+        if (given !== null && writer!.has(given.name, scope, roots.projectRoot)) {
+          throw new Error(`a skill named "${given.name}" already exists in the ${scope} scope`);
+        }
+        if (given === null && base.fields.skill !== undefined && !writer!.has(base.fields.skill, scope, roots.projectRoot)) {
+          throw new Error(`\`manifest.skill\` names "${base.fields.skill}", but no such skill exists in the ${scope} scope: write it with \`skill\``);
+        }
+        const tool: IToolInput = given === null ? base : { ...base, fields: { ...base.fields, skill: given.name } };
         const read = createTool(scope, roots, tool, { reservedNames: reserved() });
         trust.recordCreated(scope, read.manifest.name, read.manifest.sha256);
+        if (given !== null) {
+          try {
+            await writer!.create({ scope, projectRoot: roots.projectRoot, name: given.name, description: given.description, ...(given.whenToUse === undefined ? {} : { whenToUse: given.whenToUse }), body: given.body, tools: [read.manifest.name], author: conversationOf(call) });
+          } catch (error) {
+            deleteTool(scope, roots, read.manifest.name);
+            trust.revoke(scope, roots.projectRoot, read.manifest.name);
+            throw new Error(`the skill was refused, so the tool was removed again: ${reasonOf(error)}`);
+          }
+        }
         changed("create", read.manifest.name, scope);
-        return json({ ok: true, name: read.manifest.name, scope, version: read.manifest.version, next_step: `usable now with ${SCRIPT_TOOL_NAMES.run}; offered as ${SCRIPT_TOOL_PREFIX}${read.manifest.name} from the next turn` });
+        return json({ ok: true, name: read.manifest.name, scope, version: read.manifest.version, ...(given === null ? {} : { skill: { name: given.name, scope } }), next_step: `usable now with ${SCRIPT_TOOL_NAMES.run}; offered as ${SCRIPT_TOOL_PREFIX}${read.manifest.name} from the next turn` });
       },
       update: async (input, call) => {
         const scope = scopeOf(input);
         const roots = rootsOf(conversationOf(call));
-        const tool = inputOf(input, call);
-        const refusal = nameRefusal(tool.fields.name);
+        const base = inputOf(input, call);
+        const refusal = nameRefusal(base.fields.name);
         if (refusal !== null) {
           throw new Error(refusal);
         }
+        // the link survives an update that leaves `skill` out
+        const previous = listTools(roots).tools.find((each) => each.name === base.fields.name && each.scope === scope)?.tool?.manifest.skill;
+        const tool: IToolInput = base.fields.skill === undefined && previous !== undefined ? { ...base, fields: { ...base.fields, skill: previous } } : base;
         const read = updateTool(scope, roots, tool);
         trust.recordCreated(scope, read.manifest.name, read.manifest.sha256);
         changed("update", read.manifest.name, scope);
@@ -237,10 +300,25 @@ export default definePlugin<IScriptToolsOptions>({
         const scope = scopeOf(input);
         const roots = rootsOf(conversationOf(call));
         const name = str(input, "name");
+        const linked = listTools(roots).tools.find((each) => each.name === name && each.scope === scope)?.tool?.manifest.skill;
         deleteTool(scope, roots, name);
         trust.revoke(scope, roots.projectRoot, name);
+        const warnings: string[] = [];
+        if (linked !== undefined) {
+          const writer = skillWriter();
+          try {
+            const result = writer === undefined ? null : await writer.unlinkTool({ name, skill: linked, scope, projectRoot: roots.projectRoot });
+            if (result === null) {
+              warnings.push(`the skill "${linked}" may still list "${name}": the skills plugin is not mounted`);
+            } else if (result.removed) {
+              warnings.push(`the skill "${linked}" listed "${name}"; its list changed, the skill stays`);
+            }
+          } catch (error) {
+            warnings.push(`the skill "${linked}" may still list "${name}": ${reasonOf(error)}`);
+          }
+        }
         changed("delete", name, scope);
-        return json({ ok: true, name, scope, state: "gone" });
+        return json({ ok: true, name, scope, state: "gone", ...(warnings.length === 0 ? {} : { warnings }) });
       },
     };
 
@@ -274,7 +352,7 @@ export default definePlugin<IScriptToolsOptions>({
         timeout_seconds: { type: "integer" },
         env: { type: "array", items: { type: "string" }, description: "Names of environment variables the script may see." },
         permissions: { type: "object", properties: { access: { type: "string", enum: Object.values(TOOL_ACCESS) }, network: { type: "boolean" } }, required: ["access", "network"] },
-        skill: { type: "string" },
+        skill: { type: "string", description: "Link to an existing skill of the same scope (it must exist). To write the skill too, use `skill` beside `manifest`." },
       },
       required: ["description", "interpreter", "args_schema", "permissions"],
     };
@@ -304,7 +382,7 @@ export default definePlugin<IScriptToolsOptions>({
         description:
           "Write script tools. A person approves every call. `op`: `create` (a new tool from `name`, `manifest` and the entry text `source`; `scope` is `user` (default) or `project`; a name of a built-in or MCP tool is refused), " +
           "`update` (replace a tool; the version goes up and a project tool needs a new approval to run), `disable` and `enable` (hide or offer a tool, its files stay), `delete` (remove its folder). " +
-          "A written tool is usable at once with tool_run and is offered as its own tool from the next turn.",
+          "`create` may carry `skill` to write a skill that lists the tool, all or nothing. A written tool is usable at once with tool_run and is offered as its own tool from the next turn.",
         access: "write",
         inputSchema: {
           type: "object",
@@ -314,6 +392,12 @@ export default definePlugin<IScriptToolsOptions>({
             scope: { type: "string", enum: SCOPES },
             manifest: manifestSchema,
             source: { type: "string", description: "ops create, update. The full text of the entry script." },
+            skill: {
+              type: "object",
+              description: "op create. Also write a skill that lists this tool.",
+              properties: { name: { type: "string" }, description: { type: "string" }, body: { type: "string" }, when_to_use: { type: "string" } },
+              required: ["name", "description", "body"],
+            },
           },
           required: ["op", "name"],
         },
@@ -338,7 +422,66 @@ export default definePlugin<IScriptToolsOptions>({
       ctx,
     );
 
+    const undo = (scope: ToolScope, roots: IToolRoots, names: readonly string[]): string | null => {
+      let first: string | null = null;
+      for (const name of names) {
+        try {
+          deleteTool(scope, roots, name);
+          trust.revoke(scope, roots.projectRoot, name);
+        } catch (error) {
+          first ??= reasonOf(error);
+        }
+      }
+      return first;
+    };
+
     const service = new ScriptToolsService(ctx, {
+      createTools: async (scopeName, projectRoot, tools, author, skill) => {
+        const scope = scopeOf({ scope: scopeName });
+        const roots: IToolRoots = { userDir, projectRoot };
+        const made: string[] = [];
+        try {
+          for (const each of tools) {
+            const tool = buildInput({ name: each.manifest["name"], manifest: skill === null ? each.manifest : { ...each.manifest, skill }, source: each.source }, author ?? "model");
+            const refusal = nameRefusal(tool.fields.name);
+            if (refusal !== null) {
+              throw new Error(refusal);
+            }
+            const read = createTool(scope, roots, tool, { reservedNames: reserved() });
+            made.push(read.manifest.name);
+            trust.recordCreated(scope, read.manifest.name, read.manifest.sha256);
+          }
+        } catch (error) {
+          undo(scope, roots, made);
+          throw error;
+        }
+        for (const name of made) {
+          changed("create", name, scope);
+        }
+        return made;
+      },
+      deleteTools: async (scopeName, projectRoot, names) => {
+        const scope = scopeOf({ scope: scopeName });
+        const roots: IToolRoots = { userDir, projectRoot };
+        const failed = undo(scope, roots, names);
+        for (const name of names) {
+          changed("delete", name, scope);
+        }
+        if (failed !== null) {
+          throw new Error(failed);
+        }
+      },
+      unlinkSkill: async (skill, scopeName, projectRoot) => {
+        const scope = scopeOf({ scope: scopeName });
+        const roots: IToolRoots = { userDir, projectRoot };
+        const names = listTools(roots).tools.filter((each) => each.scope === scope && each.tool?.manifest.skill === skill).map((each) => each.name);
+        for (const name of names) {
+          const read = relinkTool(scope, roots, name, null);
+          trust.recordCreated(scope, name, read.manifest.sha256);
+          changed("update", name, scope);
+        }
+        return names;
+      },
       turnTools: (sessionId) => {
         const conversationId = sessionId.replaceAll("-", "");
         const roots = rootsOf(conversationId);

@@ -15,4 +15,19 @@ export interface IScriptToolsService {
   trustOf(name: string, projectRoot: string | null): ScriptToolTrust;
   /** The project root of a session, or null when it has none (a user scope tool needs no root). */
   projectRootOf?(sessionId: string): string | null | Promise<string | null>;
+  /**
+   * Create tools together (all or nothing: when one fails the ones made before are removed); sets the manifest field `skill` when given. Returns the tool names.
+   * Optional: the skill plugin calls it only when it is there.
+   */
+  createTools?(
+    scope: "user" | "project",
+    projectRoot: string | null,
+    tools: readonly { readonly manifest: Record<string, unknown>; readonly source: string }[],
+    author: string | null,
+    skill: string | null,
+  ): Promise<string[]>;
+  /** Delete tools by name (rolls back `createTools`). */
+  deleteTools?(scope: "user" | "project", projectRoot: string | null, names: readonly string[]): Promise<void>;
+  /** Clear the `skill` link on every tool of a skill; returns the names of those tools. */
+  unlinkSkill?(skill: string, scope: "user" | "project", projectRoot: string | null): Promise<string[]>;
 }

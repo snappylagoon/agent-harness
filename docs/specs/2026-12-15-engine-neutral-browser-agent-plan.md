@@ -166,6 +166,8 @@ Built so far: slice 1 (the protocol contract `BrowserDriverScript.ts`, its golde
 
 Slice 5 (Rust side): `driver/inpage.rs` (`InPageEngine`, `ScriptHost`, `ChannelHost`), `driver/nonce.rs` (`NonceGuard`), the `engine` and `profile` fields of the Rust `open` request; an `in_page` pane still refuses `native_unavailable` until the Windows wiring is proven live. Needs a benchmark report before shipping: any tool-description wording, and any agent-visible tool for login handoff, secrets or engine choice.
 
+Slice 6: the neutral surface `browser/surface/` (`SurfaceOwner`, `SurfacePlan`, wry owners for macOS and Linux, the Unix socket owner transport, watchdog facts on the existing facts channel), with the watchdog reducer and the platform-keyed `BrowserCustody` assertion. Pending: every macOS and Linux behaviour is unproven (list in `docs/BROWSER.md`, "macOS and Linux surfaces"); the agent claim, prepare and perform flow is not ported off Windows; the `--owner-request` entry is not extended for Unix sockets.
+
 Optional after slice 5 (own spec): CEF engine behind the same trait, only if measured limits justify it.
 
 ## 7. Safety

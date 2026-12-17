@@ -184,13 +184,13 @@ export const AiErrorCode = {
   InboundHookInvalid: "inbound_hook_invalid",
   /** A webhook URL the guard refuses (not https, a private address, user info, or not a URL). */
   WebhookUrlInvalid: "webhook_url_invalid",
-  /** `send_message` or `delegate_output` named a session or job that is not one of the caller's own delegates. */
+  /** `agent_message` or `agent_output` named a session or job that is not one of the caller's own delegates. */
   DelegateNotYours: "delegate_not_yours",
   /** No delegate (job or child session) with this id. */
   DelegateNotFound: "delegate_not_found",
   /** The person stopped this delegate: it takes no message from its lead. */
   DelegateStoppedByPerson: "delegate_stopped_by_person",
-  /** `ask_parent` was called in a session that is not a delegate's. */
+  /** `agent_ask_parent` was called in a session that is not a delegate's. */
   NotADelegate: "not_a_delegate",
   /** A task folder (workspace) name is empty, has a path separator, `..`, an edge space or a Windows device name. */
   WorkspaceNameInvalid: "workspace_name_invalid",

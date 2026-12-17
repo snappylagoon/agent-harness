@@ -1,4 +1,4 @@
-// The structured messages an agent sends to the conversation as a tagged block (`<delegate_question ...>` from `ask_parent`, a `<delegate_result ...>` read back by
+// The structured messages an agent sends to the conversation as a tagged block (`<delegate_question ...>` from `agent_ask_parent`, a `<delegate_result ...>` read back by
 // `read_delegate`): one pure parser, so the bubble draws the words and the ids apart instead of the raw tags. The builders (packages/sessions DelegateTalkTools) escape
 // a `<` before a letter, a slash, `!` or `?` as `&lt;` so the text cannot close the block; this undoes exactly that.
 

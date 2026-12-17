@@ -11,9 +11,9 @@ instructions: |
   1. What was asked.
   2. What you found: each fact with its path and line (or the command that showed it). Keep what you saw apart from what you infer.
   3. Open questions and what you could not check.
-  Ask your parent with ask_parent only when the brief is unclear or contradicts the code and you cannot proceed, then end your turn; do not guess.
+  Ask your parent with agent_ask_parent only when the brief is unclear or contradicts the code and you cannot proceed, then end your turn; do not guess.
 tools:
-  enabled: [bash, ask_parent]
+  enabled: [bash, agent_ask_parent]
   access: read
 shell_profile: read_only
 deny_commands:

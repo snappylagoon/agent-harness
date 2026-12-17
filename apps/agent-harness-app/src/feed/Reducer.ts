@@ -1,6 +1,7 @@
 import { TURN_TRIGGERS, parseDelegateResults } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
@@ -58,6 +59,23 @@ export type DelegateResult = ReturnType<typeof parseDelegateResults>["results"][
 /** The `trigger` of a turn that a delegate's result started. */
 export const JOB_RESULT_TRIGGER = TURN_TRIGGERS[0];
 
+/** One `skill.loaded` event: the skills put in the context, the names that did not resolve, and the tools the skills added. */
+export type SkillLoad = {
+  readonly skills: readonly { readonly name: string; readonly size: number }[];
+  readonly unresolved: readonly string[];
+  readonly tools: readonly string[];
+};
+
+/** Why a tool a skill names was not loaded (`SkillToolWhy` in the agent package, as it comes on the wire). */
+export type SkillToolWhyName = "denied" | "disabled" | "missing" | "deferred_refused";
+
+/** One `skill.tools_checked` event: the tools a skill's `allowed-tools` got loaded, and those that could not be. */
+export type SkillToolsCheck = {
+  readonly skill: string;
+  readonly loaded: readonly string[];
+  readonly unavailable: readonly { readonly name: string; readonly why: SkillToolWhyName }[];
+};
+
 export type LiveTurn = {
   readonly turnId: string | null;
   /** The first user message without its result blocks: what the person said ("" for a turn a result started). */
@@ -88,6 +106,10 @@ export type LiveTurn = {
   readonly gap: boolean;
   /** The dividers above the turn, from `turn.separator` lines. */
   readonly separators: readonly TurnSeparator[];
+  /** The `skill.loaded` rows of the turn, in order. Live only: the stored transcript carries none. */
+  readonly skillLoads: readonly SkillLoad[];
+  /** The `skill.tools_checked` rows of the turn, in order. Live only. */
+  readonly skillChecks: readonly SkillToolsCheck[];
   readonly lastSeq: number;
 };
 
@@ -113,6 +135,8 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   model: null,
   gap: false,
   separators: [],
+  skillLoads: [],
+  skillChecks: [],
   lastSeq: 0,
 });
 
@@ -177,8 +201,19 @@ export const reasoningOf = (message: Dict): string =>
     .filter((text) => text !== "")
     .join("\n\n");
 
+/** A text part the engine appended for a `$skill` mention: its `source` has kind `skill` (`aiSkillParts` in core; the app reads plain data). */
+const isSkillPart = (part: Dict): boolean => part["kind"] === "text" && asDict(part["source"])["kind"] === ContextReferenceKind.Skill;
+
+/** The names of the skills a stored message loaded, in order: read from the `source` of its text parts, never from the text. */
+export const skillsOf = (message: Dict): string[] =>
+  asArray(message["content"])
+    .map(asDict)
+    .filter(isSkillPart)
+    .map((part) => asString(asDict(part["source"])["name"]))
+    .filter((name) => name !== "");
+
 /**
- * The text parts of a stored message, joined, without its turn notes: every leading `<note name="...">...</note>` text part of a user
+ * The text parts of a stored message, joined, without its turn notes and skill parts: every leading `<note name="...">...</note>` text part of a user
  * message (the run ends at the first part that is not one, and the last part is never a note) is a fact told to the model, not something the person wrote
  * (`aiIsNotePart` in core; the app reads plain data, so the rule is repeated here).
  */
@@ -193,7 +228,7 @@ export const textOf = (message: Dict): string =>
           const text = asString(lead["text"]);
           return lead["kind"] === "text" && text.startsWith('<note name="') && text.endsWith("</note>");
         });
-      return part["kind"] === "text" && !note;
+      return part["kind"] === "text" && !note && !isSkillPart(part);
     })
     .map((part) => asString(part["text"]))
     .join("");
@@ -228,7 +263,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       if (message["role"] === "user") {
         const { results, rest } = parseDelegateResults(text);
         const first = !state.userSeen;
-        const said = { messageId: null, text: rest, attachments: attachmentsOf(message) };
+        const said = { messageId: null, text: rest, attachments: attachmentsOf(message), skills: skillsOf(message) };
         const started = first && results.length > 0 && rest === "";
         return {
           ...state,
@@ -292,6 +327,27 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
       return ["settings_changed", "day_gap", "branched"].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
+    }
+    case FeedKind.skillLoaded: {
+      const names = (value: unknown): string[] => asArray(value).filter((name): name is string => typeof name === "string" && name !== "");
+      const skills = asArray(event["skills"]).flatMap((entry) => {
+        const skill = asDict(entry);
+        const name = asString(skill["name"]);
+        return name === "" ? [] : [{ name, size: typeof skill["size"] === "number" ? skill["size"] : 0 }];
+      });
+      const load: SkillLoad = { skills, unresolved: names(event["unresolved"]), tools: names(event["tools"]) };
+      return skills.length + load.unresolved.length + load.tools.length === 0 ? state : { ...state, skillLoads: [...state.skillLoads, load] };
+    }
+    case FeedKind.skillToolsChecked: {
+      const skill = asString(event["skill"]);
+      const loaded = asArray(event["loaded"]).filter((name): name is string => typeof name === "string" && name !== "");
+      const unavailable = asArray(event["unavailable"]).flatMap((entry) => {
+        const row = asDict(entry);
+        const name = asString(row["name"]);
+        const why = asString(row["why"]);
+        return name === "" || why === "" ? [] : [{ name, why: why as SkillToolWhyName }];
+      });
+      return skill === "" || loaded.length + unavailable.length === 0 ? state : { ...state, skillChecks: [...state.skillChecks, { skill, loaded, unavailable }] };
     }
     case FeedKind.turnPersisted:
       return {

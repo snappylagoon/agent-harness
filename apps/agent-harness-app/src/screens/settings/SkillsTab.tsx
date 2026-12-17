@@ -29,6 +29,7 @@ import { WARNING_CLASS, brokenBadge } from "../../features/settings/SkillReferen
 import { ScrollPages } from "../../features/settings/ScrollPages";
 import { SkillExportDialog } from "../../features/settings/SkillExport";
 import { ADD_KIND, SCOPE_LABEL, copyNameOf, groupSkills, looksLikeSource, skillMdOf, trustLines } from "../../features/settings/Skills";
+import { originLabel } from "../../features/chat/AgentPicker";
 import type { AddKind, Contents, InstallScope, MarketplaceState, SkillRow } from "../../features/settings/Skills";
 import { ESTIMATE_NOTE, alwaysInContext, skillTokensTitle, skillTotals, tokensLabel } from "../../features/tokens/Tokens";
 import { messageOf } from "../../lib/Errors";
@@ -149,7 +150,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
             {visible.map((skill) => (
               <TableRow key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
                 <TableCell className="align-top"><span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
-                <TableCell className="align-top"><Badge variant="outline">{skill.group}</Badge></TableCell>
+                <TableCell className="align-top"><span className="flex items-center gap-1"><Badge variant="outline">{skill.group}</Badge><Badge variant="secondary">{originLabel(skill.origin)}</Badge></span></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}</TableCell>
                 <TableCell className="align-top text-right"><SkillTokens skill={skill} /></TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></span></TableCell>
@@ -162,7 +163,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
           {visible.map((skill) => (
             <CollectionCard key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
               <span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span>
-              <Badge variant="outline" className="w-fit">{skill.group}</Badge>
+              <span className="flex items-center gap-1"><Badge variant="outline" className="w-fit">{skill.group}</Badge><Badge variant="secondary" className="w-fit">{originLabel(skill.origin)}</Badge></span>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
               <SkillTokens skill={skill} />
               <div className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" className="w-fit" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></div>

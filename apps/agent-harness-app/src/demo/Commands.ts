@@ -4,6 +4,8 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
 import { TokenCountMethod, countTexts } from "../../../../packages/core/src/TextTokens";
+import { ContextReferenceKind } from "../../../../packages/core/src/ContextReferenceKind";
+import { SkillOrigin } from "../../../../packages/core/src/SkillOrigin";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
 import { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "../../../../packages/core/src/ToolGroups";
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
@@ -167,6 +169,16 @@ export function withSkillMentions(text: string): string {
   return known.reduce((all, name) => `${all}\n\n[Skill: ${name}]\n${SKILL_BODIES[name]}\n[/Skill]`, text);
 }
 
+/** The content parts of a demo user message: the typed text, then one part per appended skill block, each with its `source` (as the host stores it). */
+export function userContent(text: string): { kind: "text"; text: string; source?: { kind: string; name: string } }[] {
+  const blocks = [...text.matchAll(/\n\n\[Skill: ([^\]]+)\]\n[\s\S]*?\n\[\/Skill\]/g)];
+  const first = blocks[0]?.index;
+  if (first === undefined) {
+    return [{ kind: "text", text }];
+  }
+  return [{ kind: "text", text: text.slice(0, first) }, ...blocks.map((block) => ({ kind: "text" as const, text: block[0], source: { kind: ContextReferenceKind.Skill as string, name: block[1]! } }))];
+}
+
 export type CommandsHooks = {
   /** Call another method of the demo (`turns.start`, `sessions.update`): what an action does is what the method does. */
   call(method: string, params: Record<string, unknown>): unknown;
@@ -176,6 +188,9 @@ export const SKILLS = [
   { name: "pdf-report", description: "Turn findings into a short PDF report with a summary and a table", loading: "on_demand", plugin: "skills", inputs: [{ name: "title", description: "The title of the report" }], origin: "internal", editable: false },
   { name: "release-notes", description: "Write release notes from a list of changes, grouped by kind", loading: "on_demand", plugin: "skills", inputs: [], origin: "internal", editable: false },
   { name: "house-style", description: "The writing rules of the team: plain words, short sentences, no filler", loading: "inline", plugin: "skills", inputs: [], origin: "internal", editable: false },
+  { name: "code-review", description: "Review a change for bugs, from a skill folder of Claude Code", loading: "on_demand", plugin: "skills", inputs: [], origin: SkillOrigin.Claude, editable: false },
+  { name: "commit-message", description: "Write a commit message from the staged changes", loading: "on_demand", plugin: "skills", inputs: [], origin: SkillOrigin.Agents, editable: false },
+  { name: "test-plan", description: "Draft a test plan for a feature, from a skill folder of Codex", loading: "on_demand", plugin: "skills", inputs: [], origin: SkillOrigin.Codex, editable: false },
 ];
 
 /** What the demo skills refer to: pdf-report declares one tool that is mounted and one that is not, names a third in its body, and meets an ambiguous name, an MCP server and one that is off. */

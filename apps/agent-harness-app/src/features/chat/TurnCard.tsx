@@ -12,6 +12,7 @@ import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycles } from "./Versions";
 import { TurnSeparators } from "./Separators";
+import { SkillLoadedRows, SkillToolsRows } from "./SkillLoadedRow";
 import { TurnMessages } from "./TurnMessages";
 import { TurnChip } from "../changes/TurnChip";
 import { useNearViewport } from "./useNearViewport";
@@ -131,6 +132,8 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
     <article ref={articleRef} className="flex flex-col gap-3" data-turn={view.turnId} data-state={view.state}>
       <Slot slot={UiSlot.TurnBefore} ctx={turnContext} />
       <TurnSeparators separators={view.separators} modelName={modelName} />
+      <SkillLoadedRows loads={view.skillLoads} />
+      <SkillToolsRows checks={view.skillChecks} />
       <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter}>
         {pending ? <Loader2Icon aria-label="Working" role="status" data-slot="turn-spinner" className="size-4 text-muted-foreground motion-safe:animate-spin" /> : null}
       </TurnMessages>

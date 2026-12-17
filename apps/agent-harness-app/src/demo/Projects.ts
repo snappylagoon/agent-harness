@@ -262,7 +262,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       .filter(([, one]) => one.projectId === projectId && one.workspace === workspace)
       .map(([id]) => context.sessions.get(id))
       .filter((one) => one !== undefined && one.state !== "closed")
-      .sort((a, b) => (a!.createdAt < b!.createdAt ? -1 : a!.createdAt > b!.createdAt ? 1 : a!.id < b!.id ? -1 : 1));
+      .sort((a, b) => (a!.createdAt < b!.createdAt ? -1 : a!.createdAt > b!.createdAt ? 1 : a!.id.localeCompare(b!.id, undefined, { numeric: true })));
     return open[0]?.id ?? null;
   };
   const script: Script = {

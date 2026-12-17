@@ -6,7 +6,7 @@
  * prepared, and stored. Together they are a turn's trace, from the request to the response (`specs/agent-kit/06-sessions.md`):
  *
  *     session.created · request.queued · request.applied · turn.appended · turn.claimed · turn.separator (0 to 3)
- *     · turn.prepared · <the loop's events> · turn.persisted · session.state_changed
+ *     · skill.loaded (0 or 1) · turn.prepared · <the loop's events> · turn.persisted · session.state_changed
  *
  * **One envelope.** Every event carries the loop's envelope (`id`, `kind`, `seq`, `at`, `agentId`, `conversationId`,
  * `caller`, `turnId`) and `sessionId`, so a reader reads both layers the same way. `id` is `<turnId>:<seq>` and `seq` is the
@@ -44,6 +44,7 @@ export const SessionEventKind = {
   TurnClaimed: "turn.claimed",
   TurnPrepared: "turn.prepared",
   TurnSeparator: "turn.separator",
+  SkillLoaded: "skill.loaded",
   TurnPersisted: "turn.persisted",
 } as const;
 export type SessionEventKind = (typeof SessionEventKind)[keyof typeof SessionEventKind];
@@ -172,6 +173,20 @@ export const TurnSeparatorEventSchema = z
   })
   .readonly();
 
+/** What the message loaded or could not load, written once on the turn's first run, after the separators (nothing when it named no skill). */
+export const SkillLoadedEventSchema = z
+  .strictObject({
+    ...SESSION_EVENT_BASE,
+    kind: z.literal(SessionEventKind.SkillLoaded).default(SessionEventKind.SkillLoaded),
+    /** The skills whose body was appended to the message, and its size. */
+    skills: z.array(z.strictObject({ name: z.string().min(1), size: z.number().int().min(0) })).default(() => []),
+    /** The skills a client named that the host could not resolve: a warning, the turn ran without them. */
+    unresolved: z.array(z.string().min(1)).default(() => []),
+    /** The tools the skills added (none yet: a skill grants no tool). */
+    tools: z.array(z.string().min(1)).default(() => []),
+  })
+  .readonly();
+
 /**
  * What was stored when the turn ended: its state and what it spent. Written by the process that ran it, or by the sweeper
  * that found it abandoned.
@@ -291,6 +306,7 @@ export const AiSessionEventSchema = z.discriminatedUnion("kind", [
   TurnClaimedEventSchema,
   TurnPreparedEventSchema,
   TurnSeparatorEventSchema,
+  SkillLoadedEventSchema,
   TurnPersistedEventSchema,
 ]);
 export type AiSessionEvent = z.infer<typeof AiSessionEventSchema>;

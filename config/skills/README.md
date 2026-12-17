@@ -50,6 +50,20 @@ A person calls it with `$name text` (a mention, docs/COMMANDS.md) or `/name text
 
 Claude Code's folders are read only when asked for: `claude: { home, project, nested }` adds `<home>/.claude/skills`, `<project>/.claude/skills` and, with `nested`, every `.claude/skills` up to four folders below the project, after the configured ones (they lose to them). A folder that is not there is skipped.
 
+### Skill roots
+
+`external: { home, project, codexHome, nested, sources }` adds the skill folders of other harnesses, read-only: `skills.put` never writes there, they are not in `directory` or `directories`, and `skills.list` gives the harness as `origin` (`SkillOrigin` in `packages/core/src/SkillOrigin.ts`; the app shows it as a label in the Skills tab and the pickers). `sources` limits it to some of `dsh`, `agents`, `antigravity`, `claude`, `codex` (default all). A folder that is not there is skipped. `home: "~"` is the OS home (a config file cannot know it); `claude` keeps working.
+
+| Origin | Project roots (from `project` up to the folder with `.git`) | Person roots |
+|---|---|---|
+| `dsh` | `.dsh/skills` | `<home>/.dsh/skills` |
+| `agents` | `.agents/skills` | `<home>/.agents/skills` |
+| `antigravity` | `.agent/skills` | `<home>/.gemini/config/skills`, `<home>/.gemini/antigravity/skills` |
+| `claude` | `.claude/skills` (with `nested`, also below the project) | `<home>/.claude/skills` |
+| `codex` | `.codex/skills` | `<codexHome>/skills` (default `<home>/.codex/skills`) |
+
+Order of precedence (first wins): `directory` and `directories`, then the project roots, then the person roots; in each, the order of the table. The loser of a name is named in `skills/warned`, with the folder that won. The desktop app (`config/plugins.desktop.yaml`, row `skills-directory`) turns on the person roots; it has no `project` (a config file does not know the open project), so the project roots are read only where `project` is given.
+
 The on-demand listing in the system message is capped: a description (with its `when_to_use`) at 1,536 characters, the listing at 8,000; past that the next skills are names only, and past twice that they are counted in one line. A skill is loadable by name whether it is listed or not (`SKILL_LISTING_LIMITS`).
 
 A skill's entry has a `version`: a short hash of its text, files and fields. The trace records it with each call of the skill (a `$name` mention, the `skills` tool), so it names the exact text that was used.

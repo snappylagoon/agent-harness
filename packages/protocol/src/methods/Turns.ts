@@ -9,6 +9,7 @@ import { limitParam, page } from "../wire/Pagination";
 import { Count, Id, OpenMap, StringMap, Timestamp } from "../wire/Primitives";
 import {
   AnswerDuration,
+  ContextReference,
   Feedback,
   MessageInput,
   Rating,
@@ -41,6 +42,7 @@ const startParams = {
   external_ref: str.optional(),
   client_data: OpenMap.optional().meta({ description: "Stored, never read" }),
   traceparent: str.optional(),
+  references: z.array(ContextReference).optional().meta({ description: "The pills of the message, typed {kind, id, label?} next to the text" }),
   expand_commands: z.boolean().default(false).meta({ description: "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)" }),
 };
 
@@ -50,6 +52,7 @@ const startResult = z.object({
   queued: z.boolean(),
   waiting_on: WaitingOn.nullable(),
   created: z.boolean(),
+  ignored_references: z.array(z.strictObject({ kind: z.string(), id: z.string() })).default([]).meta({ description: "The references the host did not take (a kind it does not know); the message was sent without them" }),
 });
 
 const startErrors = ["session_forbidden", "session_state", "queue_full", "no_agent_source", "limit_reached", "external_ref_taken", "invalid_input", "not_a_user_message", "task_folder_missing"] as const;

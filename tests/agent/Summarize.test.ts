@@ -39,3 +39,25 @@ describe("the summary is a run of summaries.session that is skipped, not failed,
     expect(eventsOf(events, "operation.failed")).toEqual([]);
   });
 });
+
+describe("the summary keeps the newest skill bodies of what it covers, within the budget", () => {
+  const withSkill = (id: string, name: string, body: string): AiMessage => {
+    const base = user(id, long);
+    return { ...base, content: [...base.content, { kind: "text", text: body, source: { kind: "skill", name } }] };
+  };
+  const block = (name: string, size: number): string => `[Skill: ${name}]\n${"x".repeat(size)}\n[/Skill]`;
+  const cases: { name: string; first: string; second: string; kept: string[] }[] = [
+    { name: "both fit", first: block("a", 50), second: block("b", 50), kept: ["a", "b"] },
+    { name: "a body at the per-skill cap range still fits", first: block("a", 15_000), second: block("b", 15_000), kept: ["a", "b"] },
+    { name: "a body over the per-skill cap is skipped", first: block("a", 50), second: block("b", 25_000), kept: ["a"] },
+  ];
+
+  test.each(cases)("$name", async (row) => {
+    const messages = [withSkill("u1", "a", row.first), assistant("a1", long), withSkill("u2", "b", row.second), assistant("a2", long), user("u3", long)];
+    const { step } = recordingStep(new ScriptedGenerator(SUMMARY));
+    const out = await new Summarize({ over: 10, keepRecentTurns: 1 }).run({ context: agentContext(messages, { turnLength: 1 }) }, step);
+    const parts = (out.messages[0]?.content ?? []).filter((part) => part.kind === "text" && part.source !== undefined);
+    expect(parts.map((part) => (part.kind === "text" ? part.source?.name : ""))).toEqual(row.kept);
+    expect(parts.map((part) => (part.kind === "text" ? part.text : ""))).toEqual(row.kept.map((name) => (name === "a" ? row.first : row.second)));
+  });
+});

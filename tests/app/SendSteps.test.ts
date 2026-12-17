@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { IDLE_SEND, SendEventType, SendKind, SendStep, reduceSend, runSend } from "@agent-harness/app/screens/sessions/SendSteps";
 import type { SendCalls, SendEvent, SendState } from "@agent-harness/app/screens/sessions/SendSteps";
 import { AgentError, CLIENT_ERROR_CODES } from "@agent-harness/client-sdk";
-import { fileKey } from "@agent-harness/app/features/chat/SendSteps";
+import { fileKey, startRequest } from "@agent-harness/app/features/chat/SendSteps";
 
 // The three calls of a first message (create, attach, start): the machine, and a retry that resumes at the failed step.
 
@@ -150,5 +150,20 @@ describe("reduceSend", () => {
     ["Failed on Idle is ignored", IDLE_SEND, { type: SendEventType.Failed, error: "x" }, SendKind.Idle],
   ] as const)("%s", (_name, state, event, expected) => {
     expect(reduceSend(state as SendState, event as SendEvent).kind).toBe(expected);
+  });
+});
+
+describe("startRequest", () => {
+  const ref = { kind: "skill", id: "review" } as const;
+  test.each([
+    ["no references, timeline or settings", {}, ["sessionId", "message", "expandCommands"]],
+    ["an empty references list is omitted", { references: [] }, ["sessionId", "message", "expandCommands"]],
+    ["references are kept", { references: [ref] }, ["sessionId", "message", "expandCommands", "references"]],
+    ["a null timeline is omitted", { timelineId: null }, ["sessionId", "message", "expandCommands"]],
+    ["a timeline and settings are kept", { timelineId: "t1", settings: {} }, ["sessionId", "message", "expandCommands", "timelineId", "settings"]],
+  ] as const)("%s", (_name, extra, keys) => {
+    const request = startRequest({ sessionId: "s1", message: "hi", ...extra } as Parameters<typeof startRequest>[0]);
+    expect(Object.keys(request).sort()).toEqual([...keys].sort());
+    expect(request.expandCommands).toBe(true);
   });
 });

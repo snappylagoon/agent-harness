@@ -23,6 +23,8 @@ export const FeedKind = {
   toolResult: "tool.result",
   turnPersisted: "turn.persisted",
   turnSeparator: "turn.separator",
+  skillLoaded: "skill.loaded",
+  skillToolsChecked: "skill.tools_checked",
   feedEnd: "feed.end",
   feedGap: "feed.gap",
 } as const;

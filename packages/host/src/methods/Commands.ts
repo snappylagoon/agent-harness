@@ -10,6 +10,7 @@
 
 import { AiErrorCode, CommandErrorCode, InspectErrorCode, SkillReferenceSource, TokenCountMethod, assertNever, commandInvocation, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
+import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, RegistryKey } from "@agent-harness/kernel";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
@@ -338,8 +339,8 @@ export function commandGate(host: IHost): ICommandGate {
 
 // ── skills, tools and plugins ───────────────────────────────────────────────────────────────────────────────────────
 
-/** Where a skill comes from: a user-owned folder, a bundle (`<name>:` ids), a plugin's own (`internal`) or one a deployment ships. */
-export const SkillOrigin = { User: "user", Internal: "internal", Shipped: "shipped" } as const;
+/** Where a skill comes from (core `SkillOrigin`): kept exported here for the importers of the host. */
+export { SkillOrigin };
 
 export type SkillListed = {
   readonly name: string;
@@ -347,7 +348,7 @@ export type SkillListed = {
   readonly loading: string;
   readonly plugin: string | null;
   readonly inputs: readonly { readonly name: string; readonly description: string }[];
-  /** `user`, `bundle:<name>`, `internal` or `shipped`. */
+  /** `user`, `bundle:<name>`, `internal`, `shipped`, or the harness folder it was read from: `claude`, `dsh`, `agents`, `codex`, `antigravity` (core `SkillOrigin`). */
   readonly origin: string;
   /** Only a user-owned skill can be written with `skills.put`: the others are copied to edit. */
   readonly editable: boolean;
@@ -378,11 +379,15 @@ const INTERNAL_SKILLS_MODULE = "@agent-harness/plugin-skills/Internal";
 
 const skillFilesOf = (host: IHost): SkillsFiles | undefined => host.kernel.root.get("skillsFiles" as never) as SkillsFiles | undefined;
 
-/** The origin of a registered skill: a folder under a user-owned root is `user`, an id with a `<name>:` prefix is a bundle's, the internal plugin's is `internal`, the rest is shipped. */
+/** The origin of a registered skill: a folder under a user-owned root is `user`, one read from another harness's folder says which (read-only), an id with a `<name>:` prefix is a bundle's, the internal plugin's is `internal`, the rest is shipped. */
 function originOf(host: IHost, id: string, entry: object, owner: string | undefined): string {
   const directory = (entry as Partial<ISkillFolderEntry>).directory;
   if (directory !== undefined && skillFilesOf(host)?.owns(directory) === true) {
     return SkillOrigin.User;
+  }
+  const external = (entry as Partial<ISkillFolderEntry>).origin;
+  if (external !== undefined) {
+    return external;
   }
   const colon = id.indexOf(":");
   if (colon > 0) {

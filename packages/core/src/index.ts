@@ -10,6 +10,7 @@ export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";
 export { AiErrorCode } from "./ErrorCodes";
+export { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "./ContextReferenceKind";
 export { BINARY_SNIFF_BYTES, FILE_VIEW_DEFAULT_BYTES, FILE_VIEW_MAX_BYTES, LineEnding } from "./FileView";
 export { BROWSER_SKILL, BROWSER_TOOL_NAMES, SKILL_TURN_TOOLS } from "./BrowserTools";
 export { SkillReferenceSource, SkillReferenceStatus } from "./SkillReferences";
@@ -90,7 +91,7 @@ export { LOCAL_HOSTS, LocalUrlReason, localUrl } from "@agent-harness/protocol/L
 export type { LocalUrlResult } from "@agent-harness/protocol/LocalUrl";
 export { GLOB_MAX, GREP_MAX_PATTERN, PatternError, compileRegex, globToRegExp } from "./PatternSearch";
 export { mediaTypeFor } from "./Media";
-export { AiContentKind, type AiExtension, type AiFile, AiFileSchema, type AiMessage, AiMessageSchema, AiStoredFileSchema, AiRole, aiMessageFromText, aiMessageText, aiIsNotePart } from "./Messages";
+export { AiContentKind, type AiExtension, type AiFile, AiFileSchema, type AiMessage, AiMessageSchema, AiStoredFileSchema, AiRole, aiMessageFromText, aiMessageText, aiMessageSkills, aiMessageSentText, aiIsNotePart, type AiText, type AiTextSource } from "./Messages";
 export { aiMessageExtensions, aiMessageToolResults, aiMessageToolUses, defineExtension } from "./Messages";
 export { TurnTrigger } from "./TurnTrigger";
 export { AI_CACHE_TTLS, AiCacheTtl } from "./Messages";

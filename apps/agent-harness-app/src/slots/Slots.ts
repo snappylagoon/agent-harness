@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { MethodParams } from "@agent-harness/client-sdk";
+
 import type { HeaderApi } from "../screens/chat/HeaderActions";
 import type { TurnRow } from "../features/chat/TurnActionEntries";
 import { SLOT_CARDINALITY, UiSlot as ContractSlot } from "./Mirror.generated";
@@ -7,6 +9,9 @@ import { SLOT_CARDINALITY, UiSlot as ContractSlot } from "./Mirror.generated";
 // THE SLOT REGISTRY (docs/specs/UI_SLOTS.md). A slot is a named place in the UI that takes contributions. A contribution has a namespaced id
 // (`<owner>/<id>`), an order, an optional `when` and a `render`. The built-ins register here too, so the list is never empty and a plugin's
 // entry sorts with them. One registry per mounted app (`SlotsProvider`), so a test mounts its own and nothing is shared between two apps.
+
+/** A pill of the message as `turns.start` carries it (`{kind, id, label?}`). */
+export type ContextReference = NonNullable<MethodParams<"turns.start">["references"]>[number];
 
 /** The slot ids: the contract's table (the generated mirror). */
 export const UiSlot = ContractSlot;
@@ -44,7 +49,7 @@ export type PaletteSlotContext = SlotFacts & { readonly run: (act: () => void) =
 export type ComposerSlotContext = SlotFacts & {
   readonly sessionId?: string;
   readonly running: boolean;
-  readonly send: (text: string, files: readonly File[]) => Promise<void>;
+  readonly send: (text: string, files: readonly File[], references?: readonly ContextReference[]) => Promise<void>;
   readonly stop?: () => void;
 };
 

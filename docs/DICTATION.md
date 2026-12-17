@@ -85,12 +85,13 @@ A language list is base codes; the helper `speechLanguageSupported(language, lan
 
 ## Session options
 
-`speech.start` takes four options, per session:
+`speech.start` takes five options, per session:
 
 | Option | Default | Meaning |
 |---|---|---|
 | `remove_fillers` | false | Take "um", "uh", "er" and "ah" out as whole words, any case, with the comma after them; a filler that opened a sentence passes its capital on (`removeFillers` in `speech/TextCleanup.ts`, pure) |
 | `vocabulary` | none | At most 200 entries `{ term, heard_as? }`. With `heard_as`: whole-word, case-insensitive occurrences of it become `term` (`applyVocabulary`, one pass, the longest phrase wins). Without it, the term is a spelling hint: it goes to the local engine as the `prompt` (never to a remote model) and the worker uses it when the loaded model takes it (`vocabulary` of a model with that feature, else the whisper initial prompt, else nothing) |
+| `vad` | `energy` | The voice activity detector: `energy` (`EnergyVad`, a fixed level) or `adaptive` (`AdaptiveEnergyVad`, follows the noise floor). The app setting `dictation.vad` (`energy` or `adaptive`, default `energy`) carries it |
 | `use_gpu` | false | Try the GPU backend for a local model. On any load failure (an error or a crash) the host loads on the CPU and keeps the reason; `speech.status` `backend` shows `use_gpu`, `active` and `gpu_fallback`. The GPU is not tried again until the setting is turned off and on. Absent means false |
 | `keep_loaded_s` | unchanged (900) | Seconds the engine stays loaded while idle, 0 to 86400. Host-wide: the last value wins. 0 unloads right after each phrase |
 
@@ -102,6 +103,15 @@ The vocabulary is applied first, then the fillers (so a `heard_as` may hold a fi
 | loaded | run | unload, load, run | . | unload, load | unload | no engine | unload if the same model | unload |
 
 The AI cleanup of a transcript (a language model rewriting it) is not built: it needs a benchmark report first (the evidence gate in AGENTS.md).
+
+## Voice activity detection, silence guard and noise tags
+
+The cutter (`VadCutter`, `speech/Vad.ts`) turns 100 ms frames into phrases with a detector behind the `Vad` interface. The session option `vad` (setting `dictation.vad`) picks it: `energy` (default, fixed RMS threshold 0.01) or `adaptive`. The default stays `energy`: the replay in [reports/2026-12-17-dictation-vad-adaptive.md](specs/reports/2026-12-17-dictation-vad-adaptive.md) does not justify a change yet (d7 decides with the real engine). An injected detector factory (tests) wins over the option.
+
+- **Adaptive detector** (`AdaptiveEnergyVad`). The level of a frame is `20 log10(rms)` in dBFS (floor -100). A frame is speech when its level is above `max(minDb, floor + marginDb)`; defaults `marginDb` 12, `minDb` -45, start floor -55. The noise floor is updated only by frames that are not speech and only while no phrase is open (the cutter passes `phraseOpen`): `floor = 0.95 floor + 0.05 level`. Speech never raises it; slow rising noise is followed while idle.
+- **Steady-noise escape** (`NoiseEscape`, a cutter option; on for `adaptive` sessions with 10 frames and 4 dB, off for `energy`). When 10 consecutive speech frames of an open phrase stay within 4 dB of each other (a fan or hum; speech varies by syllable), the phrase is closed without that run, and the detector takes the run's level as its floor, so the hum does not keep a phrase open until the 30 s maximum.
+- **Silence guard** (`hasAudibleWindow`). A closed phrase with no 30 ms window above -55 dBFS is dropped before the engine: never transcribed, no timing report.
+- **Noise tags** (`stripNoiseTags`, in `cleanTranscript`, always on). `[..]`, `(..)`, `*..*` and music notes are removed from the text and the spacing tidied; a phrase of only tags becomes empty and is dropped. Text in other scripts is untouched.
 
 ## Destination and consent
 

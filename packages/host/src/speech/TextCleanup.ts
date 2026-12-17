@@ -44,6 +44,26 @@ export function removeFillers(text: string): string {
     .trim();
 }
 
+/** Bracketed or starred non-speech tags an engine writes for sound ("[BLANK_AUDIO]", "(coughs)", "*laughs*") and music notes. Content of up to 60 characters, no nesting. */
+const NOISE_TAG = /\[[^\][\n]{0,60}\]|\([^()\n]{0,60}\)|\*[^*\n]{1,60}\*|[\u266A\u266B\u266C\u2669\u{1F3B5}\u{1F3B6}]+/gu;
+
+/**
+ * Remove the non-speech tags: `[..]`, `(..)`, `*..*` and music note characters. A text of only tags becomes empty; tags inside a sentence leave
+ * the words around them with tidy spacing. Other text, in any script, is untouched.
+ */
+export function stripNoiseTags(text: string): string {
+  if (!NOISE_TAG.test(text)) {
+    NOISE_TAG.lastIndex = 0;
+    return text;
+  }
+  NOISE_TAG.lastIndex = 0;
+  return text
+    .replace(NOISE_TAG, " ")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+([,.;:!?…])/g, "$1")
+    .trim();
+}
+
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const heardOf = (entry: VocabularyEntry): string => entry.heardAs?.trim() ?? "";
 
@@ -74,10 +94,10 @@ export function vocabularyHints(vocabulary: readonly VocabularyEntry[]): string 
 }
 
 /**
- * The session's cleanup of one text: the vocabulary first, then the fillers. The order lets a `heardAs` phrase hold a filler word ("cube er nets");
+ * The session's cleanup of one text: the noise tags always, then the vocabulary, then the fillers. The order lets a `heardAs` phrase hold a filler word ("cube er nets");
  * the cost is that a term that is itself a filler word is removed again.
  */
 export function cleanTranscript(text: string, options: CleanupOptions): string {
-  const spelled = applyVocabulary(text, options.vocabulary);
+  const spelled = applyVocabulary(stripNoiseTags(text), options.vocabulary);
   return (options.removeFillers ? removeFillers(spelled) : spelled).trim();
 }

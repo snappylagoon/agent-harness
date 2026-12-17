@@ -19,6 +19,7 @@ import { createSessionAgents } from "./SessionAgents";
 import { demoCache } from "./Composition";
 import { createMarketplace } from "./Marketplace";
 import { SKILLS, createCommands, userContent, withSkillMentions } from "./Commands";
+import type { DemoCommandLine } from "./Commands";
 import type { DemoContext } from "./Context";
 import { createFiles, createHistorySearch } from "./Files";
 import { createFileTree } from "./FileTree";
@@ -98,6 +99,8 @@ export type DemoTurn = {
   depth: number;
   state: string;
   userText: string;
+  /** Set when a prompt command sent the message: `userText` is its expansion (hidden), this its typed line (shown). */
+  command?: DemoCommandLine;
   userMessageId: string;
   answerText: string;
   answerMessageId: string | null;
@@ -287,7 +290,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const transcriptTurn = (turn: DemoTurn) => {
     const messages: { id: string; turnId: string; sequence: number; message: Record<string, unknown>; createdAt: string }[] = [
-      { id: turn.userMessageId, turnId: turn.id, sequence: 1, message: { role: "user", content: userContent(turn.userText) }, createdAt: turn.createdAt },
+      { id: turn.userMessageId, turnId: turn.id, sequence: 1, message: { role: "user", content: userContent(turn.userText, turn.command) }, createdAt: turn.createdAt },
     ];
     if (turn.delegations.length > 0) {
       messages.push({
@@ -494,7 +497,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     }
     emit(turn, "commit", FeedKind.turnStarted, { step: 1 });
     emit(turn, "commit", FeedKind.modelRequested, { step: 1, purpose: "agent", address: turn.model, messageId: `${turn.id}-live` });
-    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "user", content: userContent(turn.userText) }, index: 0 });
+    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "user", content: userContent(turn.userText, turn.command) }, index: 0 });
     await sleep();
     await announceDelegations(turn);
     if (turn.scripted !== undefined) {
@@ -588,7 +591,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     finish(turn, "final_answer");
   };
 
-  const newTurn = (session: DemoSession, timelineId: string, text: string, settings?: unknown): DemoTurn => {
+  const newTurn = (session: DemoSession, timelineId: string, text: string, settings?: unknown, command?: DemoCommandLine): DemoTurn => {
     const held = timelineTurns(session.id, timelineId);
     const depth = held.length + 1;
     const choice = demoChoiceOf(settings);
@@ -608,6 +611,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       depth,
       state: "running",
       userText: text,
+      ...(command === undefined ? {} : { command }),
       userMessageId: `${id}-m1`,
       answerText: "",
       answerMessageId: null,
@@ -702,17 +706,17 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     return item;
   };
 
-  const start = (session: DemoSession, timelineId: string, text: string, settings?: unknown) => {
-    const turn = newTurn(session, timelineId, text, settings);
+  const start = (session: DemoSession, timelineId: string, text: string, settings?: unknown, command?: DemoCommandLine) => {
+    const turn = newTurn(session, timelineId, text, settings, command);
     return turn;
   };
 
-  const startResult = (turn: DemoTurn, text: string) => ({
+  const startResult = (turn: DemoTurn, text: string, command?: DemoCommandLine) => ({
     request: {
       id: nextId("req"),
       sessionId: turn.sessionId,
       seq: turn.depth,
-      content: { role: "user", content: [{ kind: "text", text }] },
+      content: { role: "user", content: userContent(text, command) },
       authorId: "demo-user",
       authorKind: "user",
       kind: "message",
@@ -743,6 +747,9 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     return content.map((part) => (part.kind === "text" ? (part.text ?? "") : "")).join("");
   };
 
+  /** The demo-only param `commands.run` adds to `turns.start`: the command a message was sent for (not on the wire). */
+  const commandOf = (params: unknown): DemoCommandLine | undefined => (params as { commandLine?: DemoCommandLine }).commandLine;
+
   const regenerate = (sessionId: string, turnId: string, text: string | null, onTimeline: string | undefined, settings?: unknown) => {
     const session = sessionOf(sessionId);
     const original = turnOf(sessionId, turnId);
@@ -763,7 +770,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     session.activeTimelineId = timelineId;
     session.members = { ...session.members, [timelineId]: prefix.map((turn) => turn.id) };
     session.branches = { ...session.branches, [timelineId]: { parent: source, from, reason: text === null ? "regenerate" : "edit" } };
-    const turn = start(session, timelineId, text ?? original.userText, settings);
+    const turn = start(session, timelineId, text ?? original.userText, settings, text === null ? original.command : undefined);
     return { session: sessionView(session), timeline: timelineView(session, timelineId), turn: turnView(turn), branchedFromTurnId: from };
   };
 
@@ -806,8 +813,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const memory = createMemory(context);
   queue = createQueue(context, {
     running: (sessionId) => [...turns.values()].find((candidate) => candidate.sessionId === sessionId && !candidate.ended),
-    begin: (session, timelineId, text, settings) => {
-      const turn = newTurn(session, timelineId, text, settings);
+    begin: (session, timelineId, text, settings, command) => {
+      const turn = newTurn(session, timelineId, text, settings, command);
       // a queued message that says "delegate" starts its sub-agent when it runs, as it would have had the lead been idle
       if (/delegate/i.test(text)) {
         delegate(session, turn, text);
@@ -1105,16 +1112,16 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const ignoredReferences = (params.references ?? []).filter((reference) => !(CONTEXT_REFERENCE_KINDS as readonly string[]).includes(reference.kind)).map((reference) => ({ kind: reference.kind as string, id: reference.id }));
       const running = [...turns.values()].find((candidate) => candidate.sessionId === session.id && !candidate.ended);
       if (running !== undefined) {
-        const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings);
+        const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings, commandOf(params));
         touch(session); // the queue changed: `session.updated` tells the other views (the app reads the queue again on it)
-        return { ...startResult(running, text), ignoredReferences, request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
+        return { ...startResult(running, text, commandOf(params)), ignoredReferences, request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
       }
-      const turn = start(session, params.timelineId ?? session.activeTimelineId, text, params.settings);
+      const turn = start(session, params.timelineId ?? session.activeTimelineId, text, params.settings, commandOf(params));
       memory.extract(session, turn);
       if (/delegate/i.test(text)) {
         delegate(session, turn, text);
       }
-      return { ...startResult(turn, text), ignoredReferences };
+      return { ...startResult(turn, text, commandOf(params)), ignoredReferences };
     },
     "turns.list": (params) => {
       const session = sessionOf(params.sessionId);

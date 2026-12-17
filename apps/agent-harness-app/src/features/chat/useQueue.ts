@@ -21,7 +21,7 @@ export type QueueEntry = Awaited<ReturnType<AgentClient["turns"]["queue"]["list"
 /** How often a lease is renewed while a message is edited. Tests shorten it. */
 export const queueTiming = { renewMs: 30_000 };
 
-/** The text of a request's message as typed: `textOf` of the feed, so a skill body and a turn note are not shown, nor handed back to the composer by an edit (the host keeps the skill parts on commit). */
+/** The text of a request's message as typed: `textOf` of the feed, so a skill body, a command's expansion and a turn note are not shown, nor handed back to the composer by an edit (the host keeps the skill parts on commit and expands a command line again); a prompt command shows as the line typed for it. */
 export function textOfEntry(entry: QueueEntry): string {
   return textOf(entry.content as unknown as Dict);
 }

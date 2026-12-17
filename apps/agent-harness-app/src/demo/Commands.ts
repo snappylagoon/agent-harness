@@ -4,7 +4,7 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
 import { TokenCountMethod, countTexts } from "../../../../packages/core/src/TextTokens";
-import { ContextReferenceKind } from "../../../../packages/core/src/ContextReferenceKind";
+import { TextSourceKind } from "../../../../packages/protocol/src/TextSourceKind";
 import { SkillOrigin } from "../../../../packages/core/src/SkillOrigin";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
 import { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "../../../../packages/core/src/ToolGroups";
@@ -169,14 +169,26 @@ export function withSkillMentions(text: string): string {
   return known.reduce((all, name) => `${all}\n\n[Skill: ${name}]\n${SKILL_BODIES[name]}\n[/Skill]`, text);
 }
 
-/** The content parts of a demo user message: the typed text, then one part per appended skill block, each with its `source` (as the host stores it). */
-export function userContent(text: string): { kind: "text"; text: string; source?: { kind: string; name: string } }[] {
+/** A prompt command a demo message was sent for: its name and the line the person typed (`/name arguments`). */
+export type DemoCommandLine = { readonly name: string; readonly line: string };
+
+/**
+ * The content parts of a demo user message: the typed text, then one part per appended skill block, each with its `source` (as the host stores it). A prompt
+ * command's message is the two parts the host stores: the typed line (`command_line`, shown) and the expansion (`command`, hidden).
+ */
+export function userContent(text: string, command?: DemoCommandLine): { kind: "text"; text: string; source?: { kind: string; name: string } }[] {
+  if (command !== undefined) {
+    return [
+      { kind: "text", text: command.line, source: { kind: TextSourceKind.CommandLine, name: command.name } },
+      { kind: "text", text, source: { kind: TextSourceKind.Command, name: command.name } },
+    ];
+  }
   const blocks = [...text.matchAll(/\n\n\[Skill: ([^\]]+)\]\n[\s\S]*?\n\[\/Skill\]/g)];
   const first = blocks[0]?.index;
   if (first === undefined) {
     return [{ kind: "text", text }];
   }
-  return [{ kind: "text", text: text.slice(0, first) }, ...blocks.map((block) => ({ kind: "text" as const, text: block[0], source: { kind: ContextReferenceKind.Skill as string, name: block[1]! } }))];
+  return [{ kind: "text", text: text.slice(0, first) }, ...blocks.map((block) => ({ kind: "text" as const, text: block[0], source: { kind: TextSourceKind.Skill as string, name: block[1]! } }))];
 }
 
 export type CommandsHooks = {
@@ -405,7 +417,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       switch (command.kind) {
         case "prompt": {
           const expanded = expand(command, values, typeof raw === "string" ? raw.trim() : Object.values(values).join(" "));
-          const sent = hooks.call("turns.start", { sessionId: session.id, message: expanded }) as Record<string, unknown>;
+          const sent = hooks.call("turns.start", { sessionId: session.id, message: expanded, commandLine: { name: command.name, line: `/${command.name}${typeof raw === "string" ? (raw.trim() === "" ? "" : ` ${raw.trim()}`) : ` ${Object.values(values).join(" ")}`}` } satisfies DemoCommandLine }) as Record<string, unknown>;
           return { kind: "prompt", command: command.name, text: expanded, ...sent };
         }
         case "client":

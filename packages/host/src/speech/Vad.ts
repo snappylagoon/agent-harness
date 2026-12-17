@@ -56,6 +56,7 @@ export class VadCutter {
   private silentRun = 0;
   /** Frames of the open phrase up to its last speech frame (what a close keeps). */
   private keepFrames = 0;
+  private lastSpeech = false;
 
   constructor(
     private readonly vad: Vad,
@@ -68,9 +69,15 @@ export class VadCutter {
     return this.open !== null;
   }
 
+  /** Whether the last frame pushed was speech (read-only; a measure hook, it changes no cut decision). */
+  get lastFrameWasSpeech(): boolean {
+    return this.lastSpeech;
+  }
+
   /** One frame in; the phrase it closed, if any. */
   push(frame: Float32Array): Float32Array | null {
     const speech = this.vad.isSpeech(frame);
+    this.lastSpeech = speech;
     if (this.open === null) {
       if (!speech) {
         this.preRoll.push(frame);

@@ -18,7 +18,7 @@
 
 import type { AiAgent } from "@agent-harness/agent/Agent";
 import type { AiDelegate, AiDelegateRun, IAiDelegateRunner } from "@agent-harness/agent/Delegates";
-import { type AiSlot, delegateSlotsOf, logDelegateDone, logDelegateWait } from "@agent-harness/agent/Slots";
+import { type AiSlot, delegateSlotsOf, logDelegateDone, logDelegateWait } from "@agent-harness/agent";
 import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";

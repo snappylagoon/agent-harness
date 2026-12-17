@@ -194,4 +194,21 @@ describe("preferences", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(currentVoicePrefs().liveText).toBe(true));
   });
+
+  test("the speech detector choice updates the vad preference", async () => {
+    const w = world();
+    const select = (await w.view.findByLabelText("Speech detector")) as HTMLSelectElement;
+    expect(select.value).toBe("energy");
+    fireEvent.change(select, { target: { value: "adaptive" } });
+    await waitFor(() => expect(currentVoicePrefs().vad).toBe("adaptive"));
+  });
+
+  test("the early transcription choice updates the early preference and the page says it is local only", async () => {
+    const w = world();
+    const select = (await w.view.findByLabelText("Early transcription")) as HTMLSelectElement;
+    expect(select.value).toBe("auto");
+    fireEvent.change(select, { target: { value: "off" } });
+    await waitFor(() => expect(currentVoicePrefs().early).toBe("off"));
+    expect(w.view.getByText(/Local models only/)).toBeTruthy();
+  });
 });

@@ -702,6 +702,18 @@ export const messages: Messages = {
     ],
     ")"
   ],
+  "app.voice.early": [
+    "ËËáárly tráánscrïïptïïôôn"
+  ],
+  "app.voice.earlyAuto": [
+    "ÁÁüütôômáátïïc"
+  ],
+  "app.voice.earlyHelp": [
+    "Stáárts tôô tráánscrïïbëë áá phráásëë bëëfôôrëë yôôüü stôôp, sôô thëë tëëxt ááppëëáárs sôôôônëër. Lôôcáál môôdëëls ôônly: áá rëëmôôtëë môôdëël nëëvëër dôôëës thïïs. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
+  ],
+  "app.voice.earlyOff": [
+    "ÔÔff"
+  ],
   "app.voice.failedChecksum": [
     "Thëë dôôwnlôôáádëëd fïïlëë dïïd nôôt máátch ïïts chëëcksüüm, sôô ïït wáás dïïscáárdëëd. Try áágááïïn."
   ],
@@ -841,6 +853,18 @@ export const messages: Messages = {
       "name"
     ],
     " (üünáávááïïlááblëë)"
+  ],
+  "app.voice.vad": [
+    "Spëëëëch dëëtëëctôôr"
+  ],
+  "app.voice.vadAdaptive": [
+    "ÁÁdáápts tôô rôôôôm nôôïïsëë"
+  ],
+  "app.voice.vadEnergy": [
+    "Fïïxëëd lëëvëël"
+  ],
+  "app.voice.vadHelp": [
+    "Hôôw thëë áápp tëëlls spëëëëch frôôm sïïlëëncëë. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
   ],
   "app.voice.withdraw": [
     "Wïïthdrááw pëërmïïssïïôôn"

@@ -5,7 +5,7 @@ import { Scope } from "../Scopes";
 import { SubscriptionResult } from "../ws/Messages";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Id } from "../wire/Primitives";
-import { SPEECH_BACKENDS, SPEECH_DESTINATIONS, SPEECH_DOWNLOAD_FAILURES, SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SPEECH_QUALITIES, SPEECH_VADS } from "../wire/Speech";
+import { SPEECH_BACKENDS, SPEECH_DESTINATIONS, SPEECH_DOWNLOAD_FAILURES, SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SPEECH_QUALITIES, SPEECH_EARLIES, SPEECH_VADS } from "../wire/Speech";
 import { WatchGap } from "./Subscriptions";
 
 // The speech domain (docs/specs/2026-12-16-dictation-transcription-client-plan.md): dictation into the composer. The host cuts the audio
@@ -162,6 +162,7 @@ export const speech = methodsOf([
       remove_fillers: z.boolean().default(false).meta({ description: "Take um, uh, er and ah out of every phrase and of the final text" }),
       vocabulary: z.array(SpeechVocabularyEntry).max(200).default([]).meta({ description: "Words and phrases the person wants spelled their way (at most 200)" }),
       vad: z.enum(SPEECH_VADS).optional().meta({ description: "The voice activity detector: energy (a fixed level) or adaptive (follows the noise floor of the room); absent means energy" }),
+      early: z.enum(SPEECH_EARLIES).optional().meta({ description: "Early transcription: auto starts a speculative transcription on a quiet phrase end (local models only); off never does; absent means auto" }),
       use_gpu: z.boolean().default(false).meta({ description: "Try the GPU for a local model; on any load failure the CPU is used and `speech.status` `backend.gpu_fallback` says why. Absent means false" }),
       keep_loaded_s: int.min(0).max(86400).optional().meta({ description: "Seconds the local engine stays loaded while idle (host-wide, the last value wins); absent leaves the timer as it was (default 900)" }),
     }),

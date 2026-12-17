@@ -84,6 +84,10 @@ The `/api/v1/ai` routes are outside the method catalogue (they are not in `opena
 
 The table is `SCOPE_TABLE` in `src/Scopes.ts`; a test checks that every method names a scope of it.
 
+## Message references
+
+`turns.start` and `turns.steer` take an optional `references` list next to the message text: `[{ kind, id, label? }]`. `kind` is `skill`, `file`, `folder` or `image` (`ContextReferenceKind` in `@agent-harness/core`); `id` is what the text token names (a skill name, a path). The text stays the source of truth; the list says which tokens the person picked as pills. The params object is strict: a client that sends `references` to a host without the field is refused, and an unknown `kind` is refused as invalid input. No offsets are carried (a later offset would count UTF-16 code units).
+
 ## Terminals
 
 The `terminals.*` methods run a shell on a pty in the host (catalogue 4.26). A terminal is a shell, so `terminals:run` is enforced for these methods (a token without it and without `*` is refused `forbidden_scope`), a caller that is not an operator is refused, and an agent session token never holds it without a human approval. A host with `terminals.enabled` off answers `terminals_not_configured`; `meta.info` `features.terminals` tells a client whether to offer the kind.

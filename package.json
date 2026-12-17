@@ -37,6 +37,7 @@
     "openrouter:generate": "bun packages/openrouter/scripts/Generate.ts",
     "openrouter:check": "bun packages/openrouter/scripts/Check.ts",
     "openrouter:drift": "bun packages/openrouter/scripts/Drift.ts",
+    "replay:speech": "bun scripts/SpeechReplay.ts",
     "eval:decisions": "bun scripts/EvaluateDecisions.ts",
     "golden": "bun scripts/Golden.ts",
     "bench": "bun scripts/Bench.ts",

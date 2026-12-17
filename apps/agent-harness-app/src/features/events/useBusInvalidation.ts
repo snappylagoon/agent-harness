@@ -3,7 +3,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
-import { EventType } from "@agent-harness/event-bus";
+import { EventType, PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
 
 import { useConnection } from "../../client/ClientProvider";
 import type { SwapChannel } from "../../connection/Swap";
@@ -69,9 +69,22 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.BrowserProfilesChanged]: [keys.commands.browserProfiles],
 };
 
+/**
+ * The wildcard row of the plugin data family: a plugin collection change wake is `plugin.<plugin>.<collection>.<op>`, so no exact type can be
+ * listed. A plugin screen reads through the commands queries today; the key group moves to its own when the plugin data screens come.
+ */
+export const PLUGIN_FAMILY_INVALIDATES: readonly QueryKey[] = [keys.commands.plugins];
+
+/** The keys an event type makes stale: its exact row, else the plugin data family row for a four-segment `plugin.` type. */
+export function invalidatesOf(type: string): readonly QueryKey[] {
+  const exact = INVALIDATES[type];
+  if (exact !== undefined) return exact;
+  return type.startsWith(PLUGIN_DATA_EVENT_PREFIX) && type.split(".").length === 4 ? PLUGIN_FAMILY_INVALIDATES : [];
+}
+
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
 // as one pattern per topic family (`session.**`): the host takes at most 32 topic patterns, and the types are more than that. A type in a family with no entry above invalidates nothing.
-export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`))];
+export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`)), `${PLUGIN_DATA_EVENT_PREFIX}**`];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 
@@ -132,7 +145,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
           swap?.markPending(); // the stream is expected to drop next
         } else {
           browser?.fact(one);
-          mark(INVALIDATES[String(one.type)] ?? []);
+          mark(invalidatesOf(String(one.type)));
         }
       }
     } catch {

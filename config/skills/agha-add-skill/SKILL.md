@@ -10,7 +10,9 @@ Context: the person wants a skill in the app, not a file in a repository.
 
 Call `skill_write`. It writes the skill to the app's own skills folder. The skill is listed at once. The person approves the call.
 
-To read skills, call `skills`: `op` `list` finds skills, `load` gives one, `file` reads a file of one.
+To read your own skills before an edit, call `skill_read`: `op` `list` (default) lists them, `get` gives one with its body and files. It asks no one.
+
+To load any skill to follow it, call `skills`: `op` `list` finds skills, `load` gives one, `file` reads a file of one.
 
 Never write a `SKILL.md` into `config/skills/`, the workspace, or any folder you can reach. The app does not list those.
 

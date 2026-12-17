@@ -21,6 +21,7 @@ mic - AudioSource (web or cpal) - 100 ms PCM16 frames - ws speech.audio -> host 
 
 - **App** (`apps/agent-harness-app/src/features/dictation/`): the `AudioSource` is the web one (`WebAudioSource`, an audio worklet) or the native one (`NativeAudioSource`, see [APP.md](APP.md), "Native microphone capture"). The controller (`DictationController`, with the state in `DictationState`) sends 100 ms frames of 16 kHz mono PCM16 (3200 bytes, base64 in `pcm_b64`). Every event carries the client's `run`; an event with an old `run` is dropped.
 - **Host** (`packages/host/src/speech/`): `SpeechService` keeps the session (`SessionState`, a reducer) and the voice activity detector (`Vad`). The VAD hears every frame, so the live session stays on the host. For each phrase it builds a PCM16 mono 16 kHz WAV and calls `AiClient.transcribe` with the address of the session. The network cost with a remote address is the voiced phrases only.
+- **Timing hook** (internal, not a wire change): `SpeechServiceOptions.onPhraseTiming` is called once per decoded phrase with a `PhraseTiming` (`phraseSeq`, `speechEndMs`, `closedMs`, `decodeStartMs`, `decodeEndMs`, `samples`, `flushed`), all from the injected clock. It is off by default and an error in it is ignored. The latency replay uses it.
 - **Constants** are in `packages/core/src/Speech.ts` (`SPEECH_FRAME_BYTES`, `SpeechEventKind`, `SpeechDestination`, `DEFAULT_DICTATION_MODEL`).
 
 ## Backpressure of `speech.audio`

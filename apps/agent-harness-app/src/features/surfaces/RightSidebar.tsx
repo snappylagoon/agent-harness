@@ -1,6 +1,6 @@
 import { FolderTreeIcon, GitBranchIcon } from "lucide-react";
-import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { useEffect, useMemo, useRef } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useMemo } from "react";
 
 import { sidebarResizeHandleClass, sidebarWidthMotion } from "@/components/SidebarToggleIcon";
 import { cn } from "cn";
@@ -12,9 +12,10 @@ import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
-import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, shownWidth, useRightSidebar } from "./RightSidebarState";
+import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
 import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
+import { useResizeDrag } from "../../lib/useResizeDrag";
 
 // The right column (slot `app.sidebar.right`): a collapsible, resizable column on the window's right edge beside every screen that has a session or a
 // project. Each entry is a tab, and a project adds the built-in Files tab (the file explorer) first. The column exists when there is a tab: with no project and
@@ -34,7 +35,37 @@ export function RightSidebar() {
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);
   const { state, tab } = useRightSidebar();
-  const drag = useRef<{ x: number; start: number } | null>(null);
+  // The drag writes the width on the frame and the aside (once per frame) and the handle's `aria-valuenow`; the store gets one `SetWidth` at release.
+  const drag = useResizeDrag((event) => {
+    const handle = event.currentTarget;
+    const frameNode = handle.closest<HTMLElement>("[data-slot=right-sidebar-frame]");
+    const aside = frameNode?.querySelector<HTMLElement>("aside") ?? null;
+    const startX = event.clientX;
+    const start = clampWidth(getRightSidebar().state.width, window.innerWidth);
+    const widthAt = (x: number): number => clampWidth(start + startX - x, window.innerWidth);
+    const paint = (next: number): void => {
+      if (aside === null || !aside.isConnected) return; // the column was closed under the drag: nothing to draw
+      if (frameNode !== null) frameNode.style.width = `${next}px`;
+      if (aside !== null) aside.style.width = `${next}px`;
+      handle.setAttribute("aria-valuenow", String(next));
+    };
+    // `data-resizing` (no easing) stays until the next frame, so the width the commit sets is not eased towards.
+    const release = (): void => void requestAnimationFrame(() => frameNode?.removeAttribute("data-resizing"));
+    frameNode?.setAttribute("data-resizing", "true");
+    return {
+      resize: (x) => paint(widthAt(x)),
+      finish: (x) => {
+        const next = widthAt(x);
+        paint(next);
+        dispatchRightSidebar({ kind: RightSidebarEventKind.SetWidth, width: next });
+        release();
+      },
+      cancel: () => {
+        paint(start);
+        release();
+      },
+    };
+  });
 
   const withFiles = projectId !== null;
   const available = (entries.length > 0 || withFiles) && (sessionId !== undefined || projectId !== null);
@@ -52,23 +83,15 @@ export function RightSidebar() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  useEffect(
-    () => () => {
-      document.body.style.removeProperty("user-select");
-      document.body.style.removeProperty("cursor");
-    },
-    [],
-  );
 
   if (!available) {
     return null;
   }
   const isOpen = state.phase !== RightSidebarPhase.Closed;
-  const resizing = state.phase === RightSidebarPhase.Resizing;
-  const width = clampWidth(shownWidth(state), window.innerWidth);
-  // One frame for every state, so its width animates with the left sidebar's tokens (none while the edge is dragged or under reduced motion) and ends at 0 when closed.
+  const width = clampWidth(state.width, window.innerWidth);
+  // One frame for every state, so its width animates with the left sidebar's tokens (none while the edge is dragged, see `data-resizing`, or under reduced motion) and ends at 0 when closed.
   const frame = (children: ReactNode) => (
-    <div data-slot="right-sidebar-frame" data-state={state.phase} style={{ width: isOpen ? width : 0 }} className={cn("relative flex min-h-0 shrink-0", !resizing && sidebarWidthMotion(isOpen))}>
+    <div data-slot="right-sidebar-frame" data-state={state.phase} style={{ width: isOpen ? width : 0 }} className={cn("relative flex min-h-0 shrink-0", sidebarWidthMotion(isOpen))}>
       {children}
     </div>
   );
@@ -81,20 +104,6 @@ export function RightSidebar() {
   const filesActive = withFiles && !workspacesActive && (tab === FILES_TAB || found === undefined);
   const active = filesActive || workspacesActive ? null : (found ?? entries[0]!);
 
-  const endDrag = (event: PointerEvent<HTMLElement>, commit: boolean): void => {
-    if (drag.current === null) {
-      return;
-    }
-    drag.current = null;
-    document.body.style.removeProperty("user-select");
-    document.body.style.removeProperty("cursor");
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      // The capture is already gone.
-    }
-    dispatchRightSidebar({ kind: commit ? RightSidebarEventKind.DragEnd : RightSidebarEventKind.DragCancel });
-  };
   const onKey = (event: KeyboardEvent<HTMLElement>): void => {
     const next = event.key === "ArrowLeft" ? width + KEY_STEP : event.key === "ArrowRight" ? width - KEY_STEP : event.key === "Home" ? SIDEBAR_MIN : event.key === "End" ? SIDEBAR_MAX : null;
     if (next !== null) {
@@ -105,7 +114,7 @@ export function RightSidebar() {
 
   return frame(
     <>
-      <div className="flex min-h-0 w-full overflow-hidden">
+      <div data-slot="right-sidebar-clip" className="flex min-h-0 w-full overflow-hidden">
         <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width }} className="flex shrink-0 flex-col border-l bg-background">
           <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
             {tabCount > 1 || withFiles ? (
@@ -159,27 +168,7 @@ export function RightSidebar() {
         tabIndex={0}
         title="Drag to resize, double click to reset"
         className={cn(sidebarResizeHandleClass, "left-0")}
-        onPointerDown={(event) => {
-          if (event.button !== 0) {
-            return;
-          }
-          drag.current = { x: event.clientX, start: width };
-          dispatchRightSidebar({ kind: RightSidebarEventKind.DragStart });
-          document.body.style.setProperty("user-select", "none");
-          document.body.style.setProperty("cursor", "col-resize");
-          try {
-            event.currentTarget.setPointerCapture(event.pointerId);
-          } catch {
-            // No capture (a test DOM): the drag still follows the events it gets.
-          }
-        }}
-        onPointerMove={(event) => {
-          if (drag.current !== null) {
-            dispatchRightSidebar({ kind: RightSidebarEventKind.DragMove, width: drag.current.start + drag.current.x - event.clientX });
-          }
-        }}
-        onPointerUp={(event) => endDrag(event, true)}
-        onPointerCancel={(event) => endDrag(event, false)}
+        {...drag}
         onDoubleClick={() => dispatchRightSidebar({ kind: RightSidebarEventKind.ResetWidth })}
         onKeyDown={onKey}
       />

@@ -19,6 +19,7 @@ export const REQUIRED_SEAMS: readonly string[] = ["storage"];
 export const EXPERIMENTAL_PLUGINS: readonly { readonly entry: RegExp; readonly what: string }[] = [
   { entry: /plugin-harnesses\/(?:src\/)?Pi(?:\.ts)?$/, what: "the pi CLI harness" },
   { entry: /plugin-harnesses\/(?:src\/)?Codex(?:\.ts)?$/, what: "the codex CLI harness (it runs through the model gateway, also experimental)" },
+  { entry: /plugin-harnesses\/(?:src\/)?Grok(?:\.ts)?$/, what: "the grok ACP harness" },
 ];
 
 export interface IDoctorSeam {

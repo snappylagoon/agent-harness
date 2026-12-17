@@ -5,11 +5,15 @@
 # - pi    the pi CLI as the loop, with our endpoint as an extension (harness id `pi`)
 # - codex the codex CLI as the loop; it always runs on a model through the model gateway (docs/MODEL_GATEWAY.md), which is
 #         experimental as well (harness id `codex`)
+# - grok  the grok CLI as the loop over ACP (`grok agent stdio`), on the person's own `grok login` (harness id `grok`)
 #
 # A CLI harness refuses to be built until its CLI is installed and its version is recorded (docs/HARNESSES.md); `allowAmbientLogin`
-# is off, so the assistant names the model the CLI runs on.
+# is off, so the assistant names the model the CLI runs on. `grok` has no model to name: give its row `allowAmbientLogin: true`
+# (the person's own login) or `apiKeySecret: "secret:env:XAI_API_KEY"` (an API key by reference).
 plugins:
   - id: pi
     module: "@agent-harness/plugin-harnesses/Pi"
   - id: codex
     module: "@agent-harness/plugin-harnesses/Codex"
+  - id: grok
+    module: "@agent-harness/plugin-harnesses/Grok"

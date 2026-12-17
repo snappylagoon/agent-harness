@@ -1,6 +1,6 @@
 # ACP (Agent Client Protocol)
 
-Status: draft. Written in plan step a1 and finished in plan step a5 (`docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base is built. The users of the base are not built yet. Facts below were checked against agentclientprotocol.com on 2026-12-17.
+Status: draft. Written in plan step a1 and finished in plan step a5 (`docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base and the Grok client are built. `agha acp` is not built yet. Facts below were checked against agentclientprotocol.com on 2026-12-17.
 
 ## What ACP is
 
@@ -8,7 +8,7 @@ ACP is a JSON-RPC 2.0 protocol between a client (an editor such as Zed or JetBra
 
 agha uses ACP in two directions:
 
-- **agha as client.** The harnesses `grok` and `antigravity` speak ACP. The harness client (plan steps h4 and h5) will start the vendor CLI and drive it. Not built yet.
+- **agha as client.** The harnesses `grok` and `antigravity` speak ACP. `grok` is built (plan step h4, below); `antigravity` (step h5) is not.
 - **agha as agent.** `agha acp` (plan steps a2 to a5) will let an editor drive agha. Not built yet.
 
 Both directions share `packages/acp`. That package is built.
@@ -128,9 +128,34 @@ Client role, to test an agent: use `role: AcpPeerRole.Client` and `step.request(
 
 `replayJsonl(lines, role)` turns a recorded transcript into steps. A line is either a tagged record (`{"direction":"in","message":{...}}`, direction seen from the scripted peer) or a raw JSON-RPC frame (the direction follows from the method and the role). Blank lines and lines that start with `#` are skipped. Only the method is matched, unless `matchParams` is true.
 
+## The client side: Grok
+
+Code: `packages/harnesses/src/acp/`; the plugin is `plugin-harnesses/Grok` (docs/HARNESSES.md, "The grok harness"). `AcpClient` starts `grok agent stdio`
+(`windowsHide`, allow-list environment, bounded stderr, tree kill) and runs one session through the reducer `reduceAcpSession`.
+
+| From | Event | To |
+|---|---|---|
+| starting | initialize answered | initialized |
+| initialized | authenticate accepted | authenticated |
+| initialized | authenticate refused | closed (`auth_required`, process killed) |
+| authenticated | session/new (or session/load) answered | idle |
+| idle | prompt sent | prompting |
+| prompting | cancel requested (the `session/cancel` notification) | prompting, cancel requested |
+| prompting | stop reason, or cancel confirmed | idle |
+| prompting | no cancel confirmation in time | closing (process killed) |
+| any live phase | process exit | closed (a turn in flight is lost) |
+
+The full table, with effects, is the header of `packages/harnesses/src/acp/AcpSession.ts`; `tests/harnesses/AcpSession.test.ts` holds it as a test.
+
+`GROK_DIALECT` holds what is Grok's: the arguments (`agent stdio`), the auth method `cached_token`, the key variable `XAI_API_KEY`
+and the environment allow list. `initialize` advertises protocol 1 and no file or terminal capability (agha v1 does not use ACP
+client file or terminal methods). Corrections to the plan's method table, from the real spec: `session/cancel` is a notification, not a
+request; `authenticate` exists and takes a method id from the `initialize` result; commands arrive as `available_commands_update`.
+UNCONFIRMED until the live gate (`tests/live/GrokLive.test.ts`): that the real Grok offers `cached_token` and asks permission before a write.
+
 ## Not built yet
 
-- The ACP client for `grok` and `antigravity` (plan steps h4, h5).
+- The ACP client for `antigravity` (plan step h5).
 - `agha acp` and the package `packages/acp-agent` (plan steps a2 to a5).
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.

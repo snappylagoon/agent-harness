@@ -204,14 +204,14 @@ const referencePlugin = ViewPlugin.fromClass(
 /** The reference pills extension; give the validity with `referenceCatalogue.of(catalogue)`. Without a ready catalogue no token is a pill. */
 export const referencePills = [referenceTheme, referencePlugin];
 
-export type DrawnPill = { readonly kind: PillKind; readonly id: string; readonly label: string; readonly from: number; readonly to: number };
+export type DrawnPill = { readonly kind: PillKind; readonly id: string; readonly label: string; readonly state: ReferenceState; readonly from: number; readonly to: number };
 
 /** The tokens drawn as a pill (valid or unavailable) now, in order, UTF-16 offsets; optionally of one kind. */
 export function drawnPills(view: EditorView, kind?: PillKind): readonly DrawnPill[] {
   const found: DrawnPill[] = [];
   view.plugin(referencePlugin)?.decorations.between(0, view.state.doc.length, (from, to, value) => {
     const widget = value.spec.widget as ReferenceWidget;
-    if (kind === undefined || widget.kind === kind) found.push({ kind: widget.kind, id: widget.id, label: widget.label, from, to });
+    if (kind === undefined || widget.kind === kind) found.push({ kind: widget.kind, id: widget.id, label: widget.label, state: widget.state, from, to });
   });
   return found;
 }

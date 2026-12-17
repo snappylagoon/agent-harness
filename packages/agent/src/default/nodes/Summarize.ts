@@ -8,7 +8,9 @@ import {
   aiMessageExtensions,
   aiMessageText,
   aiMessageFromText,
+  aiMessageSkills,
   type AiMessage,
+  type AiText,
   roughTokenCounter,
   summarize,
   OPERATIONS,
@@ -313,6 +315,35 @@ function finishedAnswer(message: AiMessage): boolean {
 /** What the `summarize` operation answers when it worked. */
 type AiSummary = Exclude<Awaited<ReturnType<typeof summarize>>, AiCallError>;
 
+/** What compaction re-attaches of skill bodies, in characters: one body at most, and all bodies together (about 5k and 25k tokens). */
+export const KEPT_SKILL_CHARS = 20_000;
+export const KEPT_SKILLS_TOTAL_CHARS = 100_000;
+
+/**
+ * The newest body of each skill in the covered messages, newest first while the budget lasts, returned oldest to newest.
+ * A body longer than the per-skill cap is skipped.
+ */
+export function keptSkillParts(covered: readonly AiMessage[]): readonly AiText[] {
+  const seen = new Set<string>();
+  const kept: AiText[] = [];
+  let spent = 0;
+  for (const message of [...covered].reverse()) {
+    for (const part of [...aiMessageSkills(message)].reverse()) {
+      const name = part.source?.name as string;
+      if (seen.has(name)) {
+        continue;
+      }
+      seen.add(name);
+      if (part.text.length > KEPT_SKILL_CHARS || spent + part.text.length > KEPT_SKILLS_TOTAL_CHARS) {
+        continue;
+      }
+      spent += part.text.length;
+      kept.push(part);
+    }
+  }
+  return kept.reverse();
+}
+
 /** The two messages a summary is stored as: its text (a `user` message that says what it is) and the record that says what it covers. */
 export function summaryMessages(input: {
   readonly node: string;
@@ -330,7 +361,9 @@ export function summaryMessages(input: {
   const said = result.keepMessages.map((id) => saidBlock(id, aiMessageText(byId.get(id) as AiMessage)));
   const kept = said.length > 0 ? `\n\n${KEPT_LEAD}\n\n${said.join("\n\n")}` : "";
   const text = `${SUMMARY_LEAD}\n\n${result.text}${leftOut}${kept}`;
-  const summary = aiMessageFromText(AiRole.USER, text, { id: input.ids() });
+  const made = aiMessageFromText(AiRole.USER, text, { id: input.ids() });
+  // the newest skill bodies stay visible to the model, after the text (aiMessageText skips them, so the stored body is unchanged)
+  const summary: AiMessage = { ...made, content: [...made.content, ...keptSkillParts(input.covered)] };
   const summaryId = summary.id as string;
   const covers = input.covered.map((message) => message.id).filter((id): id is string => id !== null);
   const record = AiSummarizedSchema.parse({

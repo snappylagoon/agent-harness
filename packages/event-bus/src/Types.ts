@@ -85,6 +85,8 @@ export const EventType = {
   TurnSteered: "turn.steered",
   /** The queue of turns waiting on a session changed. */
   TurnQueueChanged: "turn_queue.changed",
+  /** A subscription harness changed availability (a `harnesses.status` probe, or the re-probe after a sign-in terminal ended): `data` is `{ harness_id, state, previous_state, probe_id }` (`previous_state` is null on the first probe; ids and small state only); host-wide, no session. */
+  HarnessAvailabilityChanged: "harness.availability_changed",
   /** A person claimed a pending approval. */
   ApprovalClaimed: "approval.claimed",
   /** A claim on a pending approval was released. */

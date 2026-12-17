@@ -248,6 +248,22 @@ tree on timeout (`taskkill /T /F /PID` on Windows). The child env is an allow li
 temp, locale): never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. A timeout in the auth command says nothing about the login, so it counts
 as `ready`. The probe id grows per harness and the last state is cached. Tests pass `path`, `resolve` and `spawn` to use stub executables.
 
+### Sign in and the availability event
+
+`harnesses.sign_in` (`POST /api/v1/harness/harnesses/{harness_id}/sign_in`, scope `terminals:run`, catalogue 4.31) is the Sign in button of Settings. Code: `hostHarnessesSignIn` and `HarnessesState` in `packages/host/src/methods/Harnesses.ts`.
+It runs a shell, so it has the gate of `terminals.create`: the host option `terminals.enabled` (else `terminals_not_configured`) and an operator (else `session_forbidden`).
+
+| Event | From | To | Result |
+|---|---|---|---|
+| `harnesses.sign_in` | `signed_out` | `signed_out` | opens one terminal titled "<Name> sign in", types `<executable> <loginArgv>; exit` (`& exit` in cmd), answers `{ harness_id, terminal_id, command }` |
+| `harnesses.sign_in`, a login terminal is already open | `signed_out` | `signed_out` | answers the same `terminal_id`: one login per harness |
+| `harnesses.sign_in` | `ready`, `missing`, `outdated`, `unsupported_version` | no change | `harness_not_signed_out` (409) |
+| `harnesses.sign_in`, no login command (Antigravity: `loginArgv` is empty, it signs in on first run) | any | no change | `harness_no_login_command` (422); the app shows the text and no button |
+| the login terminal exits or is closed | `signed_out` | the probe's finding (`login_finished`) | the host probes again; a stale probe id is ignored by the reducer |
+| the host stops | any | no change | the watchers end without a probe |
+
+A closed login terminal with the state still `signed_out` changes nothing and publishes nothing: the row stays `signed_out` and the button stays (retry is the same call). A first probe of a harness whose state kind differs from the last one announced (a harness never announced counts as `previous_state: null`), from `harnesses.status` or from the re-probe after a login, publishes one fact event `harness.availability_changed` (`EventType.HarnessAvailabilityChanged`, docs/EVENT_BUS.md) with `harness_id`, `state`, `previous_state` and `probe_id`; the Settings page refreshes from it. The login runs the vendor CLI in the person's own shell: the host copies no token, and no `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` is given to it by this feature. Tests: `tests/api/HarnessSignIn.test.ts` (a scripted pty and a fake-spawn probe), the scenario in `tests/bdd/plugins/Harnesses/HarnessSignIn.feature` (a stub CLI that is signed out until its `login` ran).
+
 ## Adding a harness as a plugin
 
 For another **coding CLI** (extends `docs/MODEL_GATEWAY.md` "How to add another CLI"):

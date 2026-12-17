@@ -27,6 +27,7 @@ export * from "./MemoryLabel";
 export * from "./BrowserProfile";
 export * from "./Lineage";
 export * from "./ToolGroup";
+export * from "./PluginData";
 export * from "./Message";
 export * from "./OperationRun";
 export * from "./QueueLease";

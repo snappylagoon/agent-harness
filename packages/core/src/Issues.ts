@@ -75,6 +75,9 @@ export const ISSUE_REVIEW_RESULTS = Object.values(IssueReviewResult) as [IssueRe
 /** The `op` of `issue_read`. */
 export const IssueReadOp = { List: "list" } as const;
 export type IssueReadOp = (typeof IssueReadOp)[keyof typeof IssueReadOp];
+/** The `scope` of `issue_read`: `project` (default) is every task of the chat's project, `session` only the tasks of the chat's own board. */
+export const IssueReadScope = { Project: "project", Session: "session" } as const;
+export type IssueReadScope = (typeof IssueReadScope)[keyof typeof IssueReadScope];
 /** The `op` of `issue_write`. */
 export const IssueWriteOp = { Create: "create", Update: "update", Comment: "comment" } as const;
 export type IssueWriteOp = (typeof IssueWriteOp)[keyof typeof IssueWriteOp];

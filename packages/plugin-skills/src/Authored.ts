@@ -2,8 +2,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 
 import { definePlugin } from "@agent-harness/kernel";
+import type { IToolCall } from "@agent-harness/kernel";
+import type { IScriptToolsService, ISkillWriterService, SkillWriterScope } from "@agent-harness/agent";
+import { Service } from "@deepseek-ai/cordis";
 
-import { SKILL_FILE_LIMITS, joinUserSkills, parseSkillMarkdown, noteOwnSkillWrite, readSkillFiles, readSkillFolder, recordSkillReloads, registerSkill, skillFolderSnapshot, skillFolders } from "./Directory";
+import { SKILL_FILE_LIMITS, joinUserSkills, parseSkillMarkdown, noteOwnSkillWrite, readSkillFiles, readSkillFolder, recordSkillReloads, registerSkill, skillFolderSnapshot, skillFolders, skillToolsOf } from "./Directory";
 import type { ISkillRead } from "./Directory";
 
 /**
@@ -21,6 +24,8 @@ import type { ISkillRead } from "./Directory";
 export interface ISkillsAuthoredOptions {
   /** The folder the model's skills live in. */
   readonly directory: string;
+  /** A fixed project root for every session (default: the working folder of the session of the call). Plain data. */
+  readonly projectRoot?: string | null;
 }
 
 export const SKILL_WRITE_TOOL = "skill_write";
@@ -35,13 +40,14 @@ const reason = (error: unknown): string => (error instanceof Error ? error.messa
 /** A front-matter value on one line, quoted so a colon or a quote in the text cannot change the document. */
 const quoted = (text: string): string => JSON.stringify(text.replace(/\s+/g, " ").trim());
 
-export function skillMarkdown(input: { readonly name: string; readonly description: string; readonly whenToUse: string; readonly loading: string; readonly body: string; readonly modelInvocable?: boolean; readonly userInvocable?: boolean }): string {
+export function skillMarkdown(input: { readonly name: string; readonly description: string; readonly whenToUse: string; readonly loading: string; readonly body: string; readonly modelInvocable?: boolean; readonly userInvocable?: boolean; readonly tools?: readonly string[] }): string {
   return [
     "---",
     `name: ${input.name}`,
     `description: ${quoted(input.description)}`,
     ...(input.whenToUse === "" ? [] : [`when_to_use: ${quoted(input.whenToUse)}`]),
     `loading: ${input.loading}`,
+    ...(input.tools === undefined || input.tools.length === 0 ? [] : [`tools: ${JSON.stringify(input.tools)}`]),
     ...(input.modelInvocable === false ? ["disable-model-invocation: true"] : []),
     ...(input.userInvocable === false ? ["user-invocable: false"] : []),
     "---",
@@ -135,6 +141,66 @@ export function writeSkillFolder(directory: string, name: string, skillMd: strin
   }
 }
 
+type SkillEntry = Parameters<typeof registerSkill>[1];
+type Input = Readonly<Record<string, unknown>>;
+
+/** What `skill_write` and the `skill-writer` service both ask of the one writer (`write` below). */
+interface IWriteRequest {
+  readonly op: "create" | "edit";
+  readonly scope: SkillWriterScope;
+  readonly root: string | null;
+  readonly name: string;
+  readonly description?: string;
+  readonly whenToUse?: string;
+  readonly body?: string;
+  readonly loading: string;
+  readonly modelInvocable?: boolean;
+  readonly userInvocable?: boolean;
+  readonly tools: readonly string[];
+  readonly files?: Readonly<Record<string, string>>;
+  readonly author: string | null;
+}
+
+interface IPlan {
+  readonly dir: string;
+  readonly folder: string;
+  readonly skillMd: string;
+  readonly files: Readonly<Record<string, string>>;
+}
+
+export const PROJECT_SKILLS_SUBDIR = [".agent-harness", "skills"] as const;
+
+const SCOPES: readonly string[] = ["user", "project"];
+
+/** A SKILL.md from front matter data and a body (the edit path keeps every key it does not change). */
+const markdownOf = (data: Record<string, unknown>, body: string): string => `---\n${Bun.YAML.stringify(data, null, 2).trimEnd()}\n---\n${body.endsWith("\n") ? body : `${body}\n`}`;
+
+class SkillWriterService extends Service implements ISkillWriterService {
+  constructor(
+    ctx: ConstructorParameters<typeof Service>[0],
+    private readonly impl: {
+      create: ISkillWriterService["create"];
+      remove: ISkillWriterService["remove"];
+      unlinkTool: ISkillWriterService["unlinkTool"];
+      has: ISkillWriterService["has"];
+    },
+  ) {
+    super(ctx, "skill-writer");
+  }
+  create(input: Parameters<ISkillWriterService["create"]>[0]): ReturnType<ISkillWriterService["create"]> {
+    return this.impl.create(input);
+  }
+  remove(input: Parameters<ISkillWriterService["remove"]>[0]): Promise<void> {
+    return this.impl.remove(input);
+  }
+  unlinkTool(input: Parameters<ISkillWriterService["unlinkTool"]>[0]): ReturnType<ISkillWriterService["unlinkTool"]> {
+    return this.impl.unlinkTool(input);
+  }
+  has(name: string, scope: SkillWriterScope, projectRoot: string | null): boolean {
+    return this.impl.has(name, scope, projectRoot);
+  }
+}
+
 export default definePlugin<ISkillsAuthoredOptions>({
   name: "skills-authored",
   inject: ["tools", "skills", "commands"],
@@ -142,14 +208,18 @@ export default definePlugin<ISkillsAuthoredOptions>({
     const directory = resolve(options.directory);
     mkdirSync(directory, { recursive: true });
     const registered = new Map<string, () => void>();
-    const register = (skill: Parameters<typeof registerSkill>[1]): void => {
+    const register = (skill: SkillEntry): void => {
       registered.get(skill.name)?.();
       registered.set(skill.name, registerSkill(ctx, skill, skill.name));
     };
-    // every folder read again: an edited skill replaces its registration, so a write shows at once (this plugin is not watched)
-    const load = (announce: boolean): { folder: string; skill: Parameters<typeof registerSkill>[1] }[] => {
-      const loaded: { folder: string; skill: Parameters<typeof registerSkill>[1] }[] = [];
-      for (const folder of skillFolders(directory)) {
+    const unregister = (name: string): void => {
+      registered.get(name)?.();
+      registered.delete(name);
+    };
+    // every folder of one skills directory read again: an edited skill replaces its registration, so a write shows at once (this plugin is not watched)
+    const loadDir = (dir: string, announce: boolean): { folder: string; skill: SkillEntry }[] => {
+      const loaded: { folder: string; skill: SkillEntry }[] = [];
+      for (const folder of skillFolders(dir)) {
         try {
           const { skill, warnings } = readSkillFolder(folder);
           register(skill);
@@ -163,98 +233,290 @@ export default definePlugin<ISkillsAuthoredOptions>({
       }
       return loaded;
     };
-    joinUserSkills(ctx, [directory], () => void load(false));
-    recordSkillReloads(ctx, load(true));
+    joinUserSkills(ctx, [directory], () => void loadDir(directory, false));
+    recordSkillReloads(ctx, loadDir(directory, true));
+
+    /** The working folder of a conversation (what the file tools report as theirs), as the script tools plugin finds it. Null when no tool says. */
+    const sessionFolder = (conversationId: string | null): string | null => {
+      if (conversationId === null) {
+        return null;
+      }
+      for (const id of ctx.tools.ids()) {
+        const workspace = ctx.tools.get(id)?.workspace;
+        if (workspace !== undefined) {
+          try {
+            return workspace({ conversationId });
+          } catch {
+            // a tool that cannot say its folder: ask the next
+          }
+        }
+      }
+      return null;
+    };
+    const rootOf = (call: IToolCall | undefined): string | null => {
+      if (options.projectRoot !== undefined) {
+        return options.projectRoot;
+      }
+      const id = call?.extras?.["conversationId"];
+      return typeof id === "string" ? sessionFolder(id) : null;
+    };
+    const dirOf = (scope: SkillWriterScope, root: string | null): string => {
+      if (scope === "user") {
+        return directory;
+      }
+      if (root === null) {
+        throw new Error("the project scope is not available: this session has no project");
+      }
+      return join(resolve(root), ...PROJECT_SKILLS_SUBDIR);
+    };
+    // a project's skills are registered the first time a call names its root (a project is not known when the plugin starts)
+    const projectsLoaded = new Set<string>();
+    const ready = (scope: SkillWriterScope, root: string | null): string => {
+      const dir = dirOf(scope, root);
+      if (scope === "project" && !projectsLoaded.has(dir) && existsSync(dir)) {
+        projectsLoaded.add(dir);
+        loadDir(dir, true);
+      }
+      return dir;
+    };
+    const refresh = (): void => ctx.get("skillsFiles")?.refresh();
+    const scriptTools = (): IScriptToolsService | undefined => ctx.get("script-tools" as never) as IScriptToolsService | undefined;
+    const record = async (scope: SkillWriterScope, name: string, content: Record<string, unknown> | null, author: string | null): Promise<void> => {
+      const versions = ctx.get("versions");
+      if (versions === undefined || scope !== "user") {
+        return;
+      }
+      try {
+        await versions.record("skill", name, content, { author, source: "tool" });
+      } catch (error) {
+        console.warn(`skill history could not record '${name}': ${reason(error)}`);
+      }
+    };
+    const taken = (name: string, root: string | null): boolean =>
+      ctx.skills.has(name) || existsSync(join(directory, name)) || (root !== null && existsSync(join(dirOf("project", root), name)));
+
+    /** Check a request and build what is written; nothing is touched. Throws the reason. */
+    const plan = (req: IWriteRequest): IPlan => {
+      if (!SKILL_NAME_RULE.test(req.name)) {
+        throw new Error(`"${req.name}" is not a skill name: lowercase words joined by single hyphens`);
+      }
+      if (req.loading !== "" && !LOADING.has(req.loading)) {
+        throw new Error(`loading is on_demand or inline, not "${req.loading}"`);
+      }
+      const dir = ready(req.scope, req.root);
+      const folder = join(dir, req.name);
+      if (req.op === "create") {
+        const description = (req.description ?? "").trim();
+        const body = (req.body ?? "").trim();
+        if (description === "" || body === "") {
+          throw new Error("a skill needs a description and a body");
+        }
+        if (taken(req.name, req.root)) {
+          throw new Error(`a skill named ${req.name} exists; choose another name, nothing is replaced (use op edit to change your own skill)`);
+        }
+        const skillMd = skillMarkdown({ name: req.name, description, whenToUse: (req.whenToUse ?? "").trim(), loading: req.loading || "on_demand", body, modelInvocable: req.modelInvocable !== false, userInvocable: req.userInvocable !== false, tools: req.tools });
+        return { dir, folder, skillMd, files: { ...req.files } };
+      }
+      if (!existsSync(join(folder, "SKILL.md"))) {
+        throw new Error(`no skill named ${req.name} in your own ${req.scope} skills; only a skill you own is edited`);
+      }
+      const { data, body: oldBody } = parseSkillMarkdown(readFileSync(join(folder, "SKILL.md"), "utf8"));
+      const next: Record<string, unknown> = { ...data, name: req.name };
+      const flat = (value: string): string => value.trim().replace(/\s+/g, " ");
+      if (req.description !== undefined) {
+        next["description"] = flat(req.description);
+      }
+      if (req.whenToUse !== undefined) {
+        next["when_to_use"] = flat(req.whenToUse);
+      }
+      if (req.loading !== "") {
+        next["loading"] = req.loading;
+      }
+      for (const [given, key, flag] of [[req.modelInvocable === undefined ? undefined : !req.modelInvocable, "disable-model-invocation", true], [req.userInvocable === undefined ? undefined : !req.userInvocable, "user-invocable", false]] as const) {
+        if (given !== undefined) {
+          if (given) {
+            next[key] = flag;
+          } else {
+            delete next[key];
+          }
+        }
+      }
+      const body = req.body !== undefined ? req.body.trim() : oldBody.trim();
+      if (body === "" || (typeof next["description"] === "string" && next["description"] === "")) {
+        throw new Error("a skill needs a description and a body");
+      }
+      // files given are added or replaced; the others stay
+      return { dir, folder, skillMd: markdownOf(next, body), files: { ...readSkillFiles(folder).files, ...req.files } };
+    };
+
+    /** Write a planned skill, register it, record it and refresh the list. */
+    const commit = async (planned: IPlan, name: string, scope: SkillWriterScope, author: string | null): Promise<SkillEntry> => {
+      const { skill } = writeSkillFolder(planned.dir, name, planned.skillMd, planned.files);
+      register(skill);
+      await record(scope, name, skillFolderSnapshot(planned.folder, skill), author);
+      refresh();
+      return skill;
+    };
+
+    const removeSkill = async (scope: SkillWriterScope, root: string | null, name: string, author: string | null): Promise<void> => {
+      const folder = join(ready(scope, root), name);
+      if (!SKILL_NAME_RULE.test(name) || !existsSync(join(folder, "SKILL.md"))) {
+        throw new Error(`no skill named ${name} in your own ${scope} skills; only a skill you own is deleted`);
+      }
+      rmSync(folder, { recursive: true, force: true });
+      unregister(name);
+      await record(scope, name, null, author);
+      refresh();
+    };
+
+    const unlinkTool = async (input: { name: string; skill: string; scope: SkillWriterScope; projectRoot: string | null }): Promise<{ removed: boolean }> => {
+      const dir = ready(input.scope, input.projectRoot);
+      const folder = join(dir, input.skill);
+      const path = join(folder, "SKILL.md");
+      if (!SKILL_NAME_RULE.test(input.skill) || !existsSync(path)) {
+        return { removed: false };
+      }
+      const { data, body } = parseSkillMarkdown(readFileSync(path, "utf8"));
+      const listed = skillToolsOf(readFileSync(path, "utf8"));
+      if (!listed.includes(input.name)) {
+        return { removed: false };
+      }
+      const next = { ...data };
+      const rest = listed.filter((tool) => tool !== input.name);
+      if (rest.length === 0) {
+        delete next["tools"];
+      } else {
+        next["tools"] = rest;
+      }
+      await commit({ dir, folder, skillMd: markdownOf(next, body.trim()), files: readSkillFiles(folder).files }, input.skill, input.scope, null);
+      return { removed: true };
+    };
+
+    const service = new SkillWriterService(ctx, {
+      create: async (input) => {
+        const planned = plan({ op: "create", scope: input.scope, root: input.projectRoot, name: input.name, description: input.description, whenToUse: input.whenToUse, body: input.body, loading: "", tools: input.tools ?? [], files: input.files, author: input.author });
+        await commit(planned, input.name, input.scope, input.author);
+        return { folder: planned.folder };
+      },
+      remove: (input) => removeSkill(input.scope, input.projectRoot, input.name, null),
+      unlinkTool,
+      has: (name, scope, root) => existsSync(join(ready(scope, root), name, "SKILL.md")),
+    });
+    void service;
+
+    const stringMap = (value: unknown, key: string): Record<string, string> | undefined => {
+      if (value === undefined) {
+        return undefined;
+      }
+      if (typeof value !== "object" || value === null || Array.isArray(value) || Object.values(value).some((text) => typeof text !== "string")) {
+        throw new Error(`${key} is an object of file path to text`);
+      }
+      return value as Record<string, string>;
+    };
+    const toolsOf = (value: unknown): { name: string; manifest: Record<string, unknown>; source: string }[] => {
+      if (!Array.isArray(value)) {
+        throw new Error("tools is a list of {name, manifest, source}");
+      }
+      return value.map((item) => {
+        const tool = item as Record<string, unknown> | null;
+        if (tool === null || typeof tool !== "object" || typeof tool["name"] !== "string" || typeof tool["source"] !== "string" || typeof tool["manifest"] !== "object" || tool["manifest"] === null) {
+          throw new Error("each tool is {name, manifest, source}");
+        }
+        if (!SKILL_NAME_RULE.test(tool["name"])) {
+          throw new Error(`"${tool["name"]}" is not a tool name: lowercase words joined by single hyphens`);
+        }
+        return { name: tool["name"], manifest: tool["manifest"] as Record<string, unknown>, source: tool["source"] };
+      });
+    };
+
     ctx.tools.register(
       SKILL_WRITE_TOOL,
       {
         description:
-          "Create or edit a skill of the person's own. `op` `create` (default) makes a new skill; `edit` changes one the person owns, and a field you leave out stays as it is. " +
-          "`description` and `when_to_use` are what is read to choose the skill, so keep them specific; `body` is what the skill tells you to do. Create refuses a taken name. A person approves every call.",
+          "Create, edit or delete a skill of the person's own. `op` `create` (default) makes a new skill; `edit` changes one the person owns (a field you leave out stays; `files` are added or replaced); `delete` removes one (its script tools stay, unlinked). " +
+          "`scope` `user` (default) or `project` (the session's workspace, `.agent-harness/skills`). `description` and `when_to_use` are what is read to choose the skill, so keep them specific; `body` is what the skill tells you to do. " +
+          "`files` (path to text, such as `scripts/run.ts`) attach to the skill. On create, `tools` (`{name, manifest, source}` each, as in `tool_write`) writes the skill's own script tools too, all or nothing. Create refuses a taken name. A person approves every call.",
         access: "write",
         inputSchema: {
           type: "object",
           properties: {
-            op: { type: "string", enum: ["create", "edit"], description: "`create` (default) or `edit`." },
+            op: { type: "string", enum: ["create", "edit", "delete"], description: "`create` (default), `edit` or `delete`." },
             name: { type: "string", description: "Lowercase words joined by hyphens, such as `release-notes`." },
+            scope: { type: "string", enum: ["user", "project"], description: "`user` (default) or `project`." },
             description: { type: "string", description: "One or two sentences: what the skill does." },
             when_to_use: { type: "string", description: "When to use it: what the person asks for." },
             body: { type: "string", description: "The instructions, in markdown." },
             loading: { type: "string", enum: ["on_demand", "inline"], description: "`on_demand` (default) lists it and loads the body when used." },
             disable_model_invocation: { type: "boolean", description: "True: only the person calls it (`/name`); you do not." },
             user_invocable: { type: "boolean", description: "False: only you call it; the person has no `/name`." },
+            files: { type: "object", additionalProperties: { type: "string" }, description: "Files beside SKILL.md: path to text (scripts go under `scripts/`)." },
+            tools: {
+              type: "array",
+              description: "On create: script tools written with the skill.",
+              items: { type: "object", properties: { name: { type: "string" }, manifest: { type: "object" }, source: { type: "string" } }, required: ["name", "manifest", "source"] },
+            },
           },
           required: ["name"],
         },
-        handler: async (input, call) => {
+        handler: async (input: Input, call) => {
           const op = str(input, "op") || "create";
           const name = str(input, "name");
-          if (op !== "create" && op !== "edit") {
-            throw new Error(`op is create or edit, not "${op}"`);
+          const scope = str(input, "scope") || "user";
+          if (op !== "create" && op !== "edit" && op !== "delete") {
+            throw new Error(`op is create, edit or delete, not "${op}"`);
           }
-          if (!SKILL_NAME_RULE.test(name)) {
-            throw new Error(`"${name}" is not a skill name: lowercase words joined by single hyphens`);
+          if (!SCOPES.includes(scope)) {
+            throw new Error(`scope is "user" or "project", not "${scope}"`);
           }
-          const folder = join(directory, name);
-          const loading = str(input, "loading");
-          if (loading !== "" && !LOADING.has(loading)) {
-            throw new Error(`loading is on_demand or inline, not "${loading}"`);
+          const where = scope as SkillWriterScope;
+          const root = rootOf(call);
+          const author = typeof call.extras?.conversationId === "string" ? call.extras.conversationId : null;
+          if (op === "delete") {
+            await removeSkill(where, root, name, author);
+            const cleared = (await scriptTools()?.unlinkSkill?.(name, where, root)) ?? [];
+            return `deleted skill ${name}; ${cleared.length === 0 ? "no script tool was linked to it" : `its script tools stay, and their skill link is cleared: ${cleared.join(", ")}`}`;
           }
-          let skillMd: string;
-          let files: Record<string, string> = {};
-          if (op === "create") {
-            const description = str(input, "description");
-            const body = str(input, "body");
-            if (description === "" || body === "") {
-              throw new Error("a skill needs a description and a body");
+          if (op === "edit" && input["tools"] !== undefined) {
+            throw new Error("tools are not changed here: use tool_write to change a script tool");
+          }
+          const tools = input["tools"] === undefined ? [] : toolsOf(input["tools"]);
+          const text = (key: string): string | undefined => (typeof input[key] === "string" ? (input[key] as string) : undefined);
+          const planned = plan({
+            op,
+            scope: where,
+            root,
+            name,
+            ...(text("description") === undefined ? {} : { description: text("description") }),
+            ...(text("when_to_use") === undefined ? {} : { whenToUse: text("when_to_use") }),
+            ...(text("body") === undefined ? {} : { body: text("body") }),
+            loading: str(input, "loading"),
+            ...(typeof input["disable_model_invocation"] === "boolean" ? { modelInvocable: input["disable_model_invocation"] !== true } : op === "create" ? { modelInvocable: true } : {}),
+            ...(typeof input["user_invocable"] === "boolean" ? { userInvocable: input["user_invocable"] } : {}),
+            tools: tools.map((tool) => tool.name),
+            files: stringMap(input["files"], "files"),
+            author,
+          });
+          let made: string[] = [];
+          if (tools.length > 0) {
+            const service = scriptTools();
+            if (service?.createTools === undefined || service.deleteTools === undefined) {
+              throw new Error("the script tools plugin is not mounted");
             }
-            if (existsSync(folder) || ctx.skills.has(name)) {
-              throw new Error(`a skill named ${name} exists; choose another name, nothing is replaced (use op edit to change your own skill)`);
-            }
-            skillMd = skillMarkdown({ name, description, whenToUse: str(input, "when_to_use"), loading: loading || "on_demand", body, modelInvocable: input["disable_model_invocation"] !== true, userInvocable: input["user_invocable"] !== false });
-          } else {
-            if (!existsSync(join(folder, "SKILL.md"))) {
-              throw new Error(`no skill named ${name} in your own skills; only a skill you own is edited`);
-            }
-            const { data, body: oldBody } = parseSkillMarkdown(readFileSync(join(folder, "SKILL.md"), "utf8"));
-            const next: Record<string, unknown> = { ...data, name };
-            const set = (key: string, value: unknown): void => {
-              if (value !== undefined) {
-                next[key] = value;
+            made = await service.createTools(where, root, tools.map((tool) => ({ manifest: { ...tool.manifest, name: tool.name }, source: tool.source })), author, name);
+          }
+          try {
+            await commit(planned, name, where, author);
+          } catch (error) {
+            if (made.length > 0) {
+              try {
+                await scriptTools()?.deleteTools?.(where, root, made);
+              } catch (undo) {
+                console.warn(`skill_write could not remove the tools of '${name}' again: ${reason(undo)}`);
               }
-            };
-            const text = (key: string): string | undefined => (typeof input[key] === "string" ? str(input, key).replace(/\s+/g, " ") : undefined);
-            set("description", text("description"));
-            set("when_to_use", text("when_to_use"));
-            set("loading", loading === "" ? undefined : loading);
-            for (const [argument, key, flag] of [["disable_model_invocation", "disable-model-invocation", true], ["user_invocable", "user-invocable", false]] as const) {
-              if (typeof input[argument] === "boolean") {
-                if (input[argument] === flag) {
-                  next[key] = flag;
-                } else {
-                  delete next[key];
-                }
-              }
             }
-            const body = typeof input["body"] === "string" ? str(input, "body") : oldBody.trim();
-            if (body === "" || (typeof next["description"] === "string" && next["description"] === "")) {
-              throw new Error("a skill needs a description and a body");
-            }
-            skillMd = `---\n${Bun.YAML.stringify(next, null, 2).trimEnd()}\n---\n${body.endsWith("\n") ? body : `${body}\n`}`;
-            files = readSkillFiles(folder).files;
+            throw error;
           }
-          const { skill } = writeSkillFolder(directory, name, skillMd, files);
-          register(skill);
-          const versions = ctx.get("versions");
-          if (versions !== undefined) {
-            const author = typeof call.extras?.conversationId === "string" ? call.extras.conversationId : null;
-            try {
-              await versions.record("skill", skill.name, skillFolderSnapshot(folder, skill), { author, source: "tool" });
-            } catch (error) {
-              console.warn(`skill history could not record '${name}': ${reason(error)}`);
-            }
-          }
-          return `${op === "create" ? "created" : "edited"} skill ${name} in ${folder}; it is listed now and is called with $${name} or /${name}`;
+          return `${op === "create" ? "created" : "edited"} skill ${name} in ${planned.folder}${made.length === 0 ? "" : ` with script tools ${made.join(", ")}`}; it is listed now and is called with $${name} or /${name}`;
         },
       },
       ctx,

@@ -1504,6 +1504,7 @@ class Host implements IHost {
 
   private readonly stopConfigHooks: () => void;
   private readonly stopUiWatch: () => void;
+  private readonly stopScriptToolsWatch: () => void;
 
   /** The feed turns publish to and `followTurn` reads: the option, or the in-process one `following` asks for. */
   private readonly feed: ITurnFeed | null;
@@ -1561,6 +1562,7 @@ class Host implements IHost {
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
     this.stopUiWatch = this.forwardUiChanges();
+    this.stopScriptToolsWatch = this.forwardScriptToolChanges();
     if (options.onEvent !== undefined) {
       this.listeners.add(options.onEvent);
     }
@@ -2253,6 +2255,7 @@ class Host implements IHost {
     this.advance("dispose");
     this.stopConfigHooks();
     this.stopUiWatch();
+    this.stopScriptToolsWatch();
     disposeStatusService(this);
     disposeWorktreeWatch(this);
     // the shells first: a pty must never outlive the host that started it
@@ -2920,6 +2923,42 @@ class Host implements IHost {
         void publishHostEvent(this, EventType.UiPluginChanged, null, { revision: listUi(this).revision });
       });
     });
+  }
+
+  /**
+   * A script tool change (the plugin's cordis event `script-tools/changed`) and a skill change (`registry/changed` of `skills`: the skill writer links a tool to a
+   * skill) both become one `script_tools.changed` per tick. The last tool change of the tick names itself; a skills change alone names none.
+   */
+  private forwardScriptToolChanges(): () => void {
+    const root = this.kernel.root as unknown as { on(name: string, handler: (change: never) => void): () => void };
+    let pending: { name: string | null; scope: string | null; op: string } | null = null;
+    const flush = (next: { name: string | null; scope: string | null; op: string }): void => {
+      const queued = pending !== null;
+      pending = pending === null || next.name !== null ? next : pending;
+      if (queued) {
+        return;
+      }
+      queueMicrotask(() => {
+        const data = pending;
+        pending = null;
+        if (data !== null) {
+          // a watcher's notice never fails the host (and a closed host publishes nothing)
+          void publishHostEvent(this, EventType.ScriptToolsChanged, null, { name: data.name, scope: data.scope, op: data.op });
+        }
+      });
+    };
+    const stopTools = root.on("script-tools/changed", (change: { readonly op?: unknown; readonly name?: unknown; readonly scope?: unknown }) => {
+      flush({ name: typeof change?.name === "string" ? change.name : null, scope: typeof change?.scope === "string" ? change.scope : null, op: typeof change?.op === "string" ? change.op : "changed" });
+    });
+    const stopSkills = root.on("registry/changed", (change: { readonly registry?: unknown }) => {
+      if (change?.registry === "skills") {
+        flush({ name: null, scope: null, op: "skills" });
+      }
+    });
+    return () => {
+      stopTools();
+      stopSkills();
+    };
   }
 
   getTurnTrace(input: GetTurnTraceInput): Promise<GetTurnTraceOutput> {

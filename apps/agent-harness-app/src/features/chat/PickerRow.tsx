@@ -46,6 +46,7 @@ function NameRow({ row, prefix }: { row: PickerRow; prefix: string }) {
         {row.reason === null ? null : <span className="sr-only">{`Unavailable: ${row.reason}`}</span>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        {row.scope === undefined ? null : <Badge variant="outline" data-slot="script-scope">{row.scope}</Badge>}
         {row.confirm ? <Badge variant="outline">asks first</Badge> : null}
         {row.origin === "workspace" ? (
           <Badge variant="destructive" title="From the working folder: its text is not trusted">

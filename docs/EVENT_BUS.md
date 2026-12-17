@@ -33,6 +33,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | jobs and delegates | `job.started`, `job.finished`, `job.failed`, `delegate.started`, `delegate.finished` |
 | approvals | `approval.asked`, `approval.settled` |
 | memory | `memory.changed` |
+| script tools | `script_tools.changed` (a script tool or a skill linked to one changed; `name`, `scope`, `op`; host-wide, no session or tenant filter beyond the host tenant) |
 | tool groups | `tool_groups.changed` (a custom group was written or removed; `group_id`; host-wide, so no session or tenant, and delivered to every caller like the plugin events) |
 | browser profiles | `browser_profiles.changed` (a browser access profile was written with changed content or removed; `profile_id`; host-wide, so no session or tenant, and delivered to every caller like the tool group events) |
 | plugins | `ui_plugin.installed`, `ui_plugin.removed`, `ui_plugin.changed`, `plugin.enabled`, `plugin.disabled` |
@@ -113,6 +114,7 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | the same, for a job that started a sub-agent | `delegate.started`, `delegate.finished` | `session_id` (the child), `parent_session_id`, `job_id`, `status` |
 | approval ask `add`, `close` | `approval.asked`, `approval.settled` | `approval_id`, `session_id` (the root), `tool`, `decision?` |
 | a memory change recorded | `memory.changed` | `memory_id`, `change`, `change_id`, `session_id` |
+| a script tool change, or a skills registry change | `script_tools.changed` | `name`, `scope`, `op` |
 | tool group `put`, `delete` (only when a row was removed) | `tool_groups.changed` | `group_id` |
 | browser profile `put` (only when the content changed), `delete` (only when a row was removed) | `browser_profiles.changed` | `profile_id` |
 | the host: UI plugins, plugin switches | `ui_plugin.installed`, `removed`, `changed`; `plugin.enabled`, `disabled` | `plugin_id`, `version` or `origin` |

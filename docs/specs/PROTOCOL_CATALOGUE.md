@@ -1230,6 +1230,38 @@ An issue (the app's task) is a unit of work on a project: a state, an assignee, 
 
 **Gaps.** None: thin over the host (`createIssue`, `getIssue`, `listIssues`, `updateIssue`, `commentIssue`, `listIssueEvents`).
 
+### 4.25b Plugin data
+
+The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The collection is a path segment, so a hot-loaded plugin needs no new method. A collection is served only when its plugin set `api` to `read` or `read_write` and the user allowed it (`apiAllow` of the `data` plugin); any other is `plugin_data_not_found`. The methods call the same `PluginCollection` service plugin code calls. `data` is the plugin's own JSON: it is not case-mapped. Every method also works as a WebSocket request.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `plugin_data.collections` | rest+ws | `GET /api/v1/harness/plugin-data`, `GET /api/v1/harness/plugin-data/{plugin}` | NEW | NEW | view (plugin data) |
+| `plugin_data.schema` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/schema` | NEW | NEW | view (plugin data) |
+| `plugin_data.list` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/records` | NEW | NEW | view (plugin data) |
+| `plugin_data.query` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/query` | NEW | NEW | view (plugin data) |
+| `plugin_data.get` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | view (plugin data) |
+| `plugin_data.create` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records` | NEW | NEW | run (plugin data) |
+| `plugin_data.update` | rest+ws | `PATCH /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
+| `plugin_data.delete` | rest+ws | `DELETE /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
+| `plugin_data.batch` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/batch` | NEW | NEW | run (plugin data) |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `plugin_data.collections` | `plugin` | `{ items: PluginDataCollection[], next_cursor }` | none | only collections the API serves |
+| `plugin_data.schema` | `plugin` *req*; `collection` *req* | `PluginDataSchema` | `plugin_data_not_found` | |
+| `plugin_data.list` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `filter` (JSON text); `order` (JSON text); `after`; `limit` (1 to 200, default 50) | `{ items: PluginDataRecord[], next_cursor }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `invalid_cursor` | on one id the later scope wins |
+| `plugin_data.query` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `filter` (object); `order`; `after`; `limit` (1 to 200, default 50) | `{ items: PluginDataRecord[], next_cursor }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `invalid_cursor` | a safe `POST`: the same as `list`, with the filter in the body |
+| `plugin_data.get` | `plugin` *req*; `collection` *req*; `id` *req*; `scope_kind`; `scope_id` | `PluginDataRecord` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope` | |
+| `plugin_data.create` | `plugin` *req*; `collection` *req*; `data` *req*; `id`; `scope_kind`; `scope_id` | `PluginDataRecord` (201) | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | version 1; an id that exists is `version_conflict`; the quota is 429 |
+| `plugin_data.update` | `plugin` *req*; `collection` *req*; `id` *req*; `data` *req*; `version`; `merge`; `scope_kind`; `scope_id` | `PluginDataRecord` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | `version` is the version the caller read; a stale one is `version_conflict` (409) |
+| `plugin_data.delete` | `plugin` *req*; `collection` *req*; `id` *req*; `scope_kind`; `scope_id` | `{ deleted }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | soft delete |
+| `plugin_data.batch` | `plugin` *req*; `collection` *req*; `ops` *req* (1 to 100 of `{ op, id, data, version, merge, scope_kind, scope_id }`) | `{ results }`, one per op | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | one transaction: all or none |
+
+**Views.** `PluginDataRecord`: `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `PluginDataCollection`: `{ plugin, name, tier, scopes, schema_version, api }`. `PluginDataSchema`: the collection plus `schema` and `fields`.
+
+**Gaps.** Thin over the host (`pluginDataCollections`, `pluginDataSchema`, `pluginDataList`, `pluginDataGet`, `pluginDataCreate`, `pluginDataUpdate`, `pluginDataDelete`, `pluginDataBatch`). The `If-Match` and `ETag` headers are not read yet (`version` is a param). Subscribe, vector search, files and reactions are later steps.
+
 ### 4.26 Terminals
 
 A terminal is a shell on a pty that the host runs ([DOCK_WORKSPACE_PLAN.md](DOCK_WORKSPACE_PLAN.md), 5.3 and 6). Access is the operator's: a token needs `terminals:run` to open, type into and close a terminal and `terminals:read` to list and watch; a caller that is not an operator is refused, and a host with `terminals.enabled` off answers `terminals_not_configured` to every method. The bytes travel as base64 in the JSON frames of the existing WebSocket: `terminals.attach` pushes `output` events whose cursor is the byte offset, `terminals.input` sends the typed bytes, and `terminals.ack` reports the characters the client has written to its screen so the host can pause the pty above 100000 unacked characters and resume below 5000. One client owns the size (`terminals.resize` with `intent: claim`); the others letterbox. A socket that falls behind is closed with `closed.reason: lagged` and subscribes again from its last cursor.

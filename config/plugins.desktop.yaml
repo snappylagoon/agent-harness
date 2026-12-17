@@ -12,7 +12,7 @@ plugins:
   # plugin data: collections a plugin declares through ctx.data (docs/PLUGIN_DATA.md); default ceilings for a collection that sets none
   - id: data
     module: "@agent-harness/plugin-data/Data"
-    options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600 }
+    options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600, apiAllow: [] }
   # who served each step of a turn, for the trace (relative to the sidecar's working folder, the app data folder; the trace store itself is AGENT_HARNESS_TRACE_DIR)
   - id: trace-archive
     module: "@agent-harness/plugin-trace/Archive"

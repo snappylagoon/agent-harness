@@ -85,6 +85,10 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { ProjectBindings, loadBinding } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
+import * as pluginData from "./methods/PluginData";
+import type { PluginDataBatchOpInput, PluginDataSchemaView } from "./methods/PluginData";
+import type { PluginCollectionSummary } from "@agent-harness/plugin-data";
+import type { PluginRecord } from "@agent-harness/sessions";
 import { hostCreateSelfEditJob, hostGetSelfEditJob, hostCancelSelfEditJob, hostRetrySelfEditJob } from "./methods/SelfEdit";
 import type { SelfEditCallerInput } from "./methods/SelfEdit";
 import type { CreateSelfEditInput } from "@agent-harness/core";
@@ -918,6 +922,19 @@ export interface IHost {
   commentIssue(input: IssueCaller & { readonly issueId: string; readonly text: string }): Promise<IssueEvent>;
   /** The log of an issue, oldest first. */
   listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]>;
+  /** The collections of plugin data the public API serves (opened by the plugin and allowed by the user), of one plugin or of all. */
+  pluginDataCollections(input: { readonly caller: AiCaller; readonly plugin?: string | undefined }): readonly PluginCollectionSummary[];
+  /** The manifest of one served collection; `plugin_data_not_found` when it is closed to the API. */
+  pluginDataSchema(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string }): PluginDataSchemaView;
+  /** Records in the scopes the caller names; the same `PluginCollection` service plugin code uses. */
+  pluginDataList(input: Parameters<typeof pluginData.hostPluginDataList>[1]): ReturnType<typeof pluginData.hostPluginDataList>;
+  pluginDataGet(input: Parameters<typeof pluginData.hostPluginDataGet>[1]): Promise<PluginRecord>;
+  pluginDataCreate(input: Parameters<typeof pluginData.hostPluginDataCreate>[1]): Promise<PluginRecord>;
+  /** `version` is the version the caller read: a stale one is `version_conflict`. */
+  pluginDataUpdate(input: Parameters<typeof pluginData.hostPluginDataUpdate>[1]): Promise<PluginRecord>;
+  pluginDataDelete(input: Parameters<typeof pluginData.hostPluginDataDelete>[1]): Promise<boolean>;
+  /** Up to 100 writes in one transaction. */
+  pluginDataBatch(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string; readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]>;
   /** Remove the project and the folder made for it; a linked repo stays. */
   removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>>;
   /** The repos of a project, in order. */
@@ -2547,6 +2564,38 @@ class Host implements IHost {
 
   listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]> {
     return hostListIssueEvents(this, input);
+  }
+
+  pluginDataCollections(input: { readonly caller: AiCaller; readonly plugin?: string | undefined }): readonly PluginCollectionSummary[] {
+    return pluginData.hostPluginDataCollections(this, input);
+  }
+
+  pluginDataSchema(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string }): PluginDataSchemaView {
+    return pluginData.hostPluginDataSchema(this, input);
+  }
+
+  pluginDataList(input: Parameters<typeof pluginData.hostPluginDataList>[1]): ReturnType<typeof pluginData.hostPluginDataList> {
+    return pluginData.hostPluginDataList(this, input);
+  }
+
+  pluginDataGet(input: Parameters<typeof pluginData.hostPluginDataGet>[1]): Promise<PluginRecord> {
+    return pluginData.hostPluginDataGet(this, input);
+  }
+
+  pluginDataCreate(input: Parameters<typeof pluginData.hostPluginDataCreate>[1]): Promise<PluginRecord> {
+    return pluginData.hostPluginDataCreate(this, input);
+  }
+
+  pluginDataUpdate(input: Parameters<typeof pluginData.hostPluginDataUpdate>[1]): Promise<PluginRecord> {
+    return pluginData.hostPluginDataUpdate(this, input);
+  }
+
+  pluginDataDelete(input: Parameters<typeof pluginData.hostPluginDataDelete>[1]): Promise<boolean> {
+    return pluginData.hostPluginDataDelete(this, input);
+  }
+
+  pluginDataBatch(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string; readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]> {
+    return pluginData.hostPluginDataBatch(this, input);
   }
 
   createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {

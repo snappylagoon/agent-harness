@@ -623,17 +623,18 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
       await step("live 6 UI in Edge", 120_000, async () => {
         const route = sseOf(METHOD.subscribe, collectionParams)!;
         await page.evaluate(
-          async ({ api, tok, route }) => {
-            const reply = await fetch(`${api}${route}/ticket`, { method: "POST", headers: { Authorization: `Bearer ${tok}` } });
+          async ({ api, tok, route, ops, full }) => {
+            const reply = await fetch(`${api}${route}/ticket`, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ include: full }) });
             const ticket = (await reply.json()).data.ticket as string;
             const seen: string[] = [];
             (window as unknown as { __pd: string[] }).__pd = seen;
             const source = new EventSource(`${api}${route}?ticket=${ticket}`);
-            source.onmessage = (event) => seen.push(event.data);
-            source.addEventListener("create", (event) => seen.push((event as MessageEvent).data));
+            // a frame is named by the op of the change (`event: create`), so `onmessage` never sees it: listen on every op.
+            // The default `include` is `ids` (no record data in the event), so the ticket asks for `full`: the page looks for the title in the data.
+            for (const op of ops) source.addEventListener(op, (event) => seen.push((event as MessageEvent).data));
             await new Promise((resolve) => (source.onopen = resolve));
           },
-          { api: base, tok: token, route },
+          { api: base, tok: token, route, ops: [...PLUGIN_DATA_SUBSCRIBE_OPS], full: PLUGIN_DATA_SUBSCRIBE_INCLUDES[1] },
         );
         const title = `ui-note-${Date.now()}`;
         await rest(wire, METHOD.create, collectionParams, { data: { title, body: "seen in the browser" } });

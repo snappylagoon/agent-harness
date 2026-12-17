@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the agent event `skill.tools_checked` and automatic loading of deferred tools a loaded skill names in `allowed-tools` (`AiToolsLoaded` by `skill`); disabled or missing tools warn and never grant. docs/AGENT_LOOP.md, docs/COMMANDS.md, docs/APP.md, docs/PROTOCOL.md.
 - Added the live desktop spec `tests/e2e/ComposerPills.webview2.ts` (composer pills, typed skill reference, skill body loaded; written, live run pending). docs/WEBVIEW2_TESTS.md, docs/GOLDEN.md.
 - Added the pills of the composer as typed references on send: `ComposerSlotContext.send` is `(text, files, references?)` and the chat and new-session screens pass them to `turns.start` with `startRequest`. A skill pill whose skill is gone is shown Unavailable and the send still goes (the host skips it). docs/EDITOR.md, docs/APP.md.
 - Added transcript chips: a known `$skill` in a sent message is drawn as a chip with the look of the composer pill (`@file` and `@folder` chips wait for a path check). The `skill.loaded` row and a warning row for a skill that was not found show in the live transcript. docs/APP.md, docs/EDITOR.md.

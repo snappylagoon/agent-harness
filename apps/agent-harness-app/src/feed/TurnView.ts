@@ -5,7 +5,7 @@ import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
 import { inlineParts, readResult, reasoningOf, skillsOf, textOf, toolStatusOf } from "./Reducer";
 import { parseDelegateResults } from "@agent-harness/client-sdk";
-import type { DelegateResult, LiveTurn, Part, SkillLoad, ToolView, TurnSeparator, Usage } from "./Reducer";
+import type { DelegateResult, LiveTurn, Part, SkillLoad, SkillToolsCheck, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
 import { attachmentsOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
@@ -45,6 +45,8 @@ export type TurnView = {
   readonly separators: readonly TurnSeparator[];
   /** The `skill.loaded` rows: live feed only, empty for a stored turn. */
   readonly skillLoads: readonly SkillLoad[];
+  /** The `skill.tools_checked` rows: live feed only, empty for a stored turn. */
+  readonly skillChecks: readonly SkillToolsCheck[];
 };
 
 export type TranscriptTurn = MethodResult<"sessions.transcript">["items"][number];
@@ -73,6 +75,7 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     userMessageId: null,
     separators: live.separators,
     skillLoads: live.skillLoads,
+    skillChecks: live.skillChecks,
   };
 }
 
@@ -199,6 +202,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     userMessageId,
     separators: item.separators,
     skillLoads: [],
+    skillChecks: [],
   };
 }
 

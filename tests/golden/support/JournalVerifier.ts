@@ -303,7 +303,7 @@ const FORBIDDEN_KINDS: readonly string[] = [
 ];
 
 /** Kinds that are warnings, never failures. */
-const WARNING_KINDS: readonly string[] = [K.ModelRetrying, K.ModelCacheMissSuspected];
+const WARNING_KINDS: readonly string[] = [K.ModelRetrying, K.ModelCacheMissSuspected, K.SkillToolsChecked];
 
 const FORBIDDEN_PLUGIN_EVENTS: readonly string[] = [PLUGIN_EVENTS.McpWarned, PLUGIN_EVENTS.SkillsRefused, PLUGIN_EVENTS.BundlesRefused];
 const FAILED_CALL_STATES: readonly string[] = [AiToolCallState.Failed, AiToolCallState.Denied];

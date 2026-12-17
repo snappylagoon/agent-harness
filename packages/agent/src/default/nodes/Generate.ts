@@ -25,7 +25,7 @@
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { AiStopReason, aiCallError, isAiCallError, log } from "@agent-harness/core/generation/index";
 import { aiMessageSkills, aiMessageToolUses, aiMessageWithId } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import type { AiMessage } from "@agent-harness/core";
 import { announceCacheMiss } from "../../engine/CacheMiss";
 import { withCachePoint } from "../../engine/Caching";
 import { callModel } from "../../engine/ModelCall";

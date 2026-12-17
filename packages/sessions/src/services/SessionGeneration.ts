@@ -11,8 +11,7 @@
  * The unit of work in `env` is held for the whole turn and committed by the journal as the loop goes: do not share it.
  */
 
-import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
+import type { AiAgentConfig, AiAgentResponse } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core/Caller";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";

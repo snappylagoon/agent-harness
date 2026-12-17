@@ -11,8 +11,7 @@
  *     const output = await run;                                  // or: for await (const item of run)
  */
 
-import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
+import type { AiAgentConfig, AiAgentResponse } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";

@@ -1,6 +1,6 @@
 # ACP (Agent Client Protocol)
 
-Status: draft. Written in plan step a1 and finished in plan step a5 (`docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base, the Grok client, the adapter core and the host of `agha acp` are built. Facts below were checked against agentclientprotocol.com on 2026-12-17.
+Status: draft. Written in plan step a1 and finished in plan step a5 (`docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base, the Grok and Antigravity clients, the adapter core and the host of `agha acp` are built. Facts below were checked against agentclientprotocol.com on 2026-12-17.
 
 ## What ACP is
 
@@ -8,7 +8,7 @@ ACP is a JSON-RPC 2.0 protocol between a client (an editor such as Zed or JetBra
 
 agha uses ACP in two directions:
 
-- **agha as client.** The harnesses `grok` and `antigravity` speak ACP. `grok` is built (plan step h4, below); `antigravity` (step h5) is not.
+- **agha as client.** The harnesses `grok` and `antigravity` speak ACP. Both are built (plan steps h4 and h5, below).
 - **agha as agent.** `agha acp` (plan steps a2 to a5) lets an editor drive agha. The core, the host and the command are built.
 
 Both directions share `packages/acp`. That package is built.
@@ -180,9 +180,9 @@ States: `idle`, `prompting`, `waiting_permission`, `canceling`, `closed` (a disc
 
 Stale events are dropped (no effect, same state): events of another turn than the current one, an answer to an ask that is not the pending one or was already answered, `session/cancel` in idle (it is a notification, so no error), feed, approval and answer events while canceling, and every event after `closed`. A turn that completes just as the cancel arrives is answered `cancelled`. A `suspended` end never closes the prompt.
 
-## The client side: Grok
+## The client side: Grok and Antigravity
 
-Code: `packages/harnesses/src/acp/`; the plugin is `plugin-harnesses/Grok` (docs/HARNESSES.md, "The grok harness"). `AcpClient` starts `grok agent stdio`
+Code: `packages/harnesses/src/acp/`; the plugins are `plugin-harnesses/Grok` and `plugin-harnesses/Antigravity` (docs/HARNESSES.md, "The grok harness" and "The antigravity harness"). Both share `AcpClient`; a dialect holds what differs. `AcpClient` starts `grok agent stdio`
 (`windowsHide`, allow-list environment, bounded stderr, tree kill) and runs one session through the reducer `reduceAcpSession`.
 
 | From | Event | To |
@@ -204,6 +204,13 @@ and the environment allow list. `initialize` advertises protocol 1 and no file o
 client file or terminal methods). Corrections to the plan's method table, from the real spec: `session/cancel` is a notification, not a
 request; `authenticate` exists and takes a method id from the `initialize` result; commands arrive as `available_commands_update`.
 UNCONFIRMED until the live gate (`tests/live/GrokLive.test.ts`): that the real Grok offers `cached_token` and asks permission before a write.
+
+`ANTIGRAVITY_DIALECT` (`AntigravityDialect.ts`) holds what is Antigravity's. Checked 2026-12-17 against antigravity.google/docs/cli/acp:
+`agy acp [flags]` starts the agent (JSON-RPC on stdin and stdout), and sign-in is the person's own cached Google sign-in, so there is no API-key
+route and the dialect calls no `authenticate` (`authenticateMethodId` is `null`). `--gemini-dir <path>` is an optional row option, off by default.
+`versionGate` reads `agentInfo.version` from `initialize` and refuses one below the minimum; quirk gates are a table keyed by version (empty).
+UNCONFIRMED until the live gate (`tests/live/AntigravityLive.test.ts`): the `authMethods` ids, how a write is asked (`session/request_permission` is the
+ACP standard), `loadSession` support, what `--gemini-dir` does, any version quirk. The IDE ACP guide answered 404 when fetched.
 
 ## Agent side: the host (plan step a3)
 
@@ -266,7 +273,6 @@ Tests: `tests/cli/Acp.test.ts` (the command over a fake client, a scripted edito
 
 ## Not built yet
 
-- The ACP client for `antigravity` (plan step h5).
 - `session/load`, modes, commands, client MCP servers (plan steps a4 and a5). The adapter core and the host exist (above).
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.

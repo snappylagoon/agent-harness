@@ -29,6 +29,7 @@ function named(text: string): string {
 }
 
 const STUB = `${import.meta.dir}/StubCli.ts`.replaceAll("\\", "/");
+const STUB_AGY = `${import.meta.dir}/StubAgy.ts`.replaceAll("\\", "/");
 const STUB_GROK = `${import.meta.dir}/StubGrok.ts`.replaceAll("\\", "/");
 
 /** What a request answered, or the error it ended in. */
@@ -81,9 +82,9 @@ export const harnessSteps = new StepRegistry<HarnessWorld>();
 
 const PLUGINS = `${import.meta.dir}/../../../../packages`.replaceAll("\\", "/");
 
-/** `$STUB_GROK` is the stub grok ACP agent, `$STUB` the stub CLI; `./packages/` is the packages folder, absolute (a module is imported from a path). */
+/** `$STUB_GROK` and `$STUB_AGY` are the stub ACP agents, `$STUB` the stub CLI; `./packages/` is the packages folder, absolute (a module is imported from a path). */
 function withStub(yaml: string): string {
-  return yaml.replaceAll("$STUB_GROK", STUB_GROK).replaceAll("$STUB", STUB).replaceAll("./packages/", `${PLUGINS}/`);
+  return yaml.replaceAll("$STUB_AGY", STUB_AGY).replaceAll("$STUB_GROK", STUB_GROK).replaceAll("$STUB", STUB).replaceAll("./packages/", `${PLUGINS}/`);
 }
 
 async function boot(world: HarnessWorld, yaml: string): Promise<void> {
@@ -97,9 +98,9 @@ async function boot(world: HarnessWorld, yaml: string): Promise<void> {
 }
 
 /** A turn on an agent whose model says "own says hi" (what our own graph answers), over the harness from the router. */
-async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null, cancelOnSpeech = false): Promise<void> {
+async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null, cancelOnSpeech = false, resume?: string): Promise<void> {
   try {
-    const chosen = harness === undefined ? await world.router.harnessFor(named(id), { cwd: process.cwd() }) : harness;
+    const chosen = harness === undefined ? await world.router.harnessFor(named(id), { cwd: process.cwd(), ...(resume === undefined ? {} : { resume }) }) : harness;
     const agent = new AiAgent("worker", {
       model: "test:m",
       client: new ScriptedGenerator(answer("own says hi")),
@@ -176,6 +177,10 @@ harnessSteps.step("the router builds a harness named {string} for {string}", asy
 
 harnessSteps.step("I ask through the router for {string}", async (world: HarnessWorld, id: string) => {
   await ask(world, named(id));
+});
+
+harnessSteps.step("I ask through the router for {string} resuming the session {string}", async (world: HarnessWorld, id: string, session: string) => {
+  await ask(world, named(id), undefined, false, session);
 });
 
 harnessSteps.step("I open the session {string} on {string}", async (world: HarnessWorld, session: string, id: string) => {

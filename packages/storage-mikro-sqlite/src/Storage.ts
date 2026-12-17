@@ -11,7 +11,7 @@
 import { MikroORM } from "@mikro-orm/sqlite";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { type RawConnection, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
+import { type RawConnection, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 
 /** `BEGIN IMMEDIATE` and the asynchronous wait for the write lock (`storage/orm/mikro/Begin.ts`), as a MikroORM `onCreateConnection` hook. */
@@ -44,6 +44,9 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
   await connection.execute("PRAGMA foreign_keys = ON");
   if (path !== ":memory:") {
     await connection.execute("PRAGMA journal_mode = WAL");
+    for (const pragma of WAL_PRAGMAS) {
+      await connection.execute(pragma);
+    }
   }
   // better-sqlite3 waits 5 s for a lock by default, blocking the thread: 0, and `begin` waits asynchronously (Begin.ts)
   await connection.execute("PRAGMA busy_timeout = 0");

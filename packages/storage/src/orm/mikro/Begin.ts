@@ -10,6 +10,8 @@
  * `PRAGMA busy_timeout = 0`.
  */
 
+import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
+
 type Query = { readonly sql: string };
 
 /** The raw connection MikroORM's Kysely driver hands out, as far as this file touches it. */
@@ -25,6 +27,20 @@ export function busy(error: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * The durability and file-size settings of a file store in WAL mode, run on every new connection (docs/SQLITE.md, "WAL settings").
+ * `synchronous = NORMAL` is safe in WAL (a power loss may lose the last commits, never corrupt the file) and skips the fsync of each
+ * commit (the slow part on Windows). `journal_size_limit` shrinks the `-wal` file back after a checkpoint, `wal_autocheckpoint` is the
+ * page count that triggers one.
+ */
+export const WAL_JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024;
+export const WAL_AUTOCHECKPOINT_PAGES = 1000;
+export const WAL_PRAGMAS: readonly string[] = [
+  "PRAGMA synchronous = NORMAL",
+  `PRAGMA journal_size_limit = ${WAL_JOURNAL_SIZE_LIMIT_BYTES}`,
+  `PRAGMA wal_autocheckpoint = ${WAL_AUTOCHECKPOINT_PAGES}`,
+];
 
 /** What a file store does when it begins a transaction. */
 export type BeginPolicy = {
@@ -64,11 +80,19 @@ export function wrapBegin(connection: RawConnection, policy: BeginPolicy, hooks:
   connection.executeQuery = async (query: Query): Promise<unknown> => {
     const begin = isBegin(query);
     const statement = begin && policy.immediate ? { ...query, sql: "begin immediate" } : query;
-    const deadline = performance.now() + policy.busyMs;
+    const startedAt = performance.now();
+    const deadline = startedAt + policy.busyMs;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await execute(statement);
+        const result = await execute(statement);
+        if (attempt > 0 && begin) {
+          hostLog(HostLogLevel.Warn, HostLogKind.SqlBusy, { phase: "begin", retries: attempt, waitedMs: Math.round(performance.now() - startedAt), outcome: "begun" });
+        }
+        return result;
       } catch (error) {
+        if (begin && attempt > 0 && busy(error) && performance.now() >= deadline) {
+          hostLog(HostLogLevel.Error, HostLogKind.SqlBusy, { phase: "begin", retries: attempt, waitedMs: Math.round(performance.now() - startedAt), outcome: "gave_up" });
+        }
         if (begin && policy.immediate && busy(error) && hooks.recover !== undefined) {
           execute = await hooks.recover();
           // a `begin immediate` that found the lock taken holds nothing: waiting and trying again is safe

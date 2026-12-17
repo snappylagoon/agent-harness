@@ -21,6 +21,7 @@ import { LockMode, type EntitySchema } from "@mikro-orm/core";
 import type { SqlEntityManager } from "@mikro-orm/sql";
 
 import { AsyncLock, deferred, type IClock, SystemClock } from "@agent-harness/core";
+import { HostLogKind, HostLogLevel, HostLogThresholdMs, hostLog } from "@agent-harness/core/HostLog";
 import { CONSTRAINT_PREFIX } from "./Columns";
 
 export type MikroEntity = EntitySchema<any>;
@@ -39,34 +40,132 @@ export type ReadOptions = { readonly orderBy?: object; readonly limit?: number; 
 
 type SettledEventLogStep<T> = { kind: "waiting"; settled: Promise<void> } | { kind: "complete"; value: T };
 
+/** How long a unit waits for the connection lease (and a settlement) before it fails with `LeaseTimeoutError`. */
+export const DEFAULT_LEASE_TIMEOUT_MS = 15_000;
+
+/** What holds the connection lease: the label of the unit that took it and since when (a `performance.now()` value). */
+export type LeaseHolder = { readonly label: string; readonly since: number };
+
+/** A wait for the connection lease (or for a settlement) that ran out: names the unit that holds it and for how long. */
+export class LeaseTimeoutError extends Error {
+  readonly code = "lease_timeout";
+  constructor(
+    readonly waiter: string,
+    readonly waitedMs: number,
+    readonly holder: string | null,
+    readonly heldMs: number | null,
+  ) {
+    super(
+      `${waiter} waited ${Math.round(waitedMs)} ms for the database connection; ` +
+        (holder === null ? "no unit holds it" : `held by "${holder}" for ${Math.round(heldMs ?? 0)} ms`),
+    );
+    this.name = "LeaseTimeoutError";
+  }
+}
+
+export type ConnectionTransactionsOptions = {
+  /** How long `acquire` waits; default `DEFAULT_LEASE_TIMEOUT_MS`. 0 or less: no limit. */
+  readonly timeoutMs?: number;
+  /** After this long a held lease is logged by the watchdog; default `HostLogThresholdMs.LeaseHeld`. */
+  readonly heldWarnMs?: number;
+};
+
+export const UNLABELLED_UNIT = "unlabelled";
+
 /** A physical connection has one transaction owner, even when it serves many logical units. */
 export class ConnectionTransactions {
   private readonly lock = new AsyncLock();
   private state: { readonly kind: "ready" } | { readonly kind: "failed"; readonly error: unknown } = { kind: "ready" };
+  private holder: LeaseHolder | null = null;
+  private waiting = 0;
+  readonly timeoutMs: number;
+  private readonly heldWarnMs: number;
+
+  constructor(options: ConnectionTransactionsOptions = {}) {
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_LEASE_TIMEOUT_MS;
+    this.heldWarnMs = options.heldWarnMs ?? HostLogThresholdMs.LeaseHeld;
+  }
 
   fail(error: unknown): void { this.state = { kind: "failed", error }; }
 
-  async acquire(signal?: AbortSignal): Promise<() => void> {
+  /** The unit that holds the lease now, or null. */
+  get current(): LeaseHolder | null { return this.holder; }
+
+  /** The error for a wait that ran out now, naming the holder. */
+  timeout(waiter: string, waitedMs: number): LeaseTimeoutError {
+    const held = this.holder;
+    return new LeaseTimeoutError(waiter, waitedMs, held?.label ?? null, held === null ? null : performance.now() - held.since);
+  }
+
+  /**
+   * Take the lease. Waits at most `timeoutMs` (then `LeaseTimeoutError`, naming the holder) and leaves the queue when it gives up, so a
+   * waiter that failed never takes the lease later. A lease held longer than `heldWarnMs` is logged by a watchdog while it is held
+   * (it is only logged: the holder may be mid-statement, so a rollback from here is not provably safe).
+   */
+  async acquire(signal?: AbortSignal, label: string = UNLABELLED_UNIT): Promise<() => void> {
     signal?.throwIfAborted();
     const ended = deferred();
-    return await new Promise<() => void>((resolve, reject) => {
-      const cancel = (): void => reject(signal?.reason);
-      signal?.addEventListener("abort", cancel, { once: true });
-      void this.lock.run(async () => {
-        signal?.throwIfAborted();
-        if (this.state.kind === "failed") throw this.state.error;
-        signal?.removeEventListener("abort", cancel);
-        resolve(() => ended.resolve());
-        await ended.promise;
-      }).catch(reject).finally(() => signal?.removeEventListener("abort", cancel));
-    });
+    const requested = performance.now();
+    const blockedBy = this.holder?.label ?? null;
+    this.waiting += 1;
+    let gaveUp = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await new Promise<() => void>((resolve, reject) => {
+        const cancel = (): void => { gaveUp = true; reject(signal?.reason); };
+        signal?.addEventListener("abort", cancel, { once: true });
+        if (this.timeoutMs > 0) {
+          timer = setTimeout(() => {
+            gaveUp = true;
+            const error = this.timeout(label, performance.now() - requested);
+            hostLog(HostLogLevel.Error, HostLogKind.LeaseWait, { label, outcome: "timeout", waitedMs: Math.round(error.waitedMs), holder: error.holder, heldMs: error.heldMs === null ? null : Math.round(error.heldMs) });
+            reject(error);
+          }, this.timeoutMs);
+        }
+        void this.lock.run(async () => {
+          if (gaveUp) return;
+          signal?.throwIfAborted();
+          if (this.state.kind === "failed") throw this.state.error;
+          signal?.removeEventListener("abort", cancel);
+          const granted = performance.now();
+          const waitedMs = granted - requested;
+          if (waitedMs >= HostLogThresholdMs.LeaseWait) {
+            hostLog(HostLogLevel.Warn, HostLogKind.LeaseWait, { label, outcome: "granted", waitedMs: Math.round(waitedMs), holder: blockedBy });
+          }
+          const held: LeaseHolder = { label, since: granted };
+          this.holder = held;
+          const watchdog = setTimeout(() => {
+            hostLog(HostLogLevel.Warn, HostLogKind.LeaseHeld, { label, phase: "still_held", heldMs: Math.round(performance.now() - granted), waiters: this.waiting });
+          }, this.heldWarnMs);
+          (watchdog as { unref?: () => void }).unref?.();
+          ended.promise.then(() => {
+            clearTimeout(watchdog);
+            const heldMs = performance.now() - granted;
+            if (heldMs >= this.heldWarnMs) {
+              hostLog(HostLogLevel.Warn,HostLogKind.LeaseHeld, { label, phase: "released", heldMs: Math.round(heldMs) });
+            }
+          });
+          if (timer !== undefined) clearTimeout(timer);
+          resolve(() => ended.resolve());
+          await ended.promise;
+          if (this.holder === held) this.holder = null;
+        }).catch(reject).finally(() => signal?.removeEventListener("abort", cancel));
+      });
+    } finally {
+      this.waiting -= 1;
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 }
 
-type Transaction = { readonly kind: "idle" } | { readonly kind: "active"; readonly release: () => void };
+type Transaction = { readonly kind: "idle" } | { readonly kind: "active"; readonly release: () => void; readonly startedAt: number };
 
 export class MikroUnit {
   private transaction: Transaction = { kind: "idle" };
+
+  /** Names this unit in the host log (lease waits, holds, slow transactions). Set it where the unit is opened. */
+  label: string = UNLABELLED_UNIT;
+  private statements = 0;
 
   /** Weakly held across commits (a rollback drops them): an atomic write refreshes records loaded by this unit. */
   private readonly remembered = new Map<string, WeakRef<object>[]>();
@@ -114,14 +213,15 @@ export class MikroUnit {
   /** The entity manager, inside the unit's transaction (begun now if it is not yet). Call only with the turn held. */
   private async begun(): Promise<SqlEntityManager> {
     if (!this.open) {
-      const release = await this.connectionTransactions?.acquire() ?? (() => undefined);
+      const release = await this.connectionTransactions?.acquire(undefined, this.label) ?? (() => undefined);
       try {
         await this.manager.begin();
       } catch (error) {
         release();
         throw error;
       }
-      this.transaction = { kind: "active", release };
+      this.statements = 0;
+      this.transaction = { kind: "active", release, startedAt: performance.now() };
       if (this.schema !== null) {
         // for this transaction only, so it cannot leak into the pool
         await this.manager.execute(`set local search_path to "${this.schema.replaceAll('"', '""')}"`, [], "run");
@@ -137,9 +237,12 @@ export class MikroUnit {
   async use<T>(work: (em: SqlEntityManager) => Promise<T>): Promise<T> {
     return await this.exclusive(async () => {
       try {
-        return await work(await this.begun());
+        const em = await this.begun();
+        this.statements += 1;
+        return await work(em);
       } catch (error) {
         if (isBusy(error)) {
+          hostLog(HostLogLevel.Warn, HostLogKind.SqlBusy, { phase: "statement", label: this.label, outcome: "abandoned" });
           await this.abandon();
         }
         throw error;
@@ -165,7 +268,13 @@ export class MikroUnit {
   private settled(): void {
     const transaction = this.transaction;
     this.transaction = { kind: "idle" };
-    if (transaction.kind === "active") transaction.release();
+    if (transaction.kind === "active") {
+      const ms = performance.now() - transaction.startedAt;
+      if (ms >= HostLogThresholdMs.SlowTransaction) {
+        hostLog(HostLogLevel.Warn, HostLogKind.SlowTransaction, { label: this.label, ms: Math.round(ms), statements: this.statements });
+      }
+      transaction.release();
+    }
   }
 
   /** Mikro's identity map: always empty here, which a scenario checks. */
@@ -189,7 +298,17 @@ export class MikroUnit {
         signal?.throwIfAborted();
         if (this.open) {
           const settled = new Promise<void>((resolve, reject) => {
+            const waitedFrom = performance.now();
+            const limit = this.connectionTransactions?.timeoutMs ?? 0;
+            const timer = limit > 0 ? setTimeout(() => {
+              cleanup();
+              const error = this.connectionTransactions?.timeout(`${this.label} (event log)`, performance.now() - waitedFrom)
+                ?? new LeaseTimeoutError(`${this.label} (event log)`, limit, this.label, null);
+              hostLog(HostLogLevel.Error, HostLogKind.LeaseWait, { label: this.label, outcome: "settle_timeout", waitedMs: Math.round(error.waitedMs), holder: error.holder });
+              reject(error);
+            }, limit) : undefined;
             const cleanup = (): void => {
+              if (timer !== undefined) clearTimeout(timer);
               this.settlementWaiters.delete(done);
               signal?.removeEventListener("abort", cancel);
             };
@@ -202,14 +321,15 @@ export class MikroUnit {
         }
         // The parent's queue stays held, but the operation's own statements use its own queue. No nested acquisition.
         const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement, this.connectionTransactions);
+        operation.label = `${this.label} (event log)`;
         try {
           // A canceled reader must leave the connection queue without beginning a transaction later.
           if (this.connectionTransactions !== null) {
-            const release = await this.connectionTransactions.acquire(signal);
+            const release = await this.connectionTransactions.acquire(signal, operation.label);
             try {
               signal?.throwIfAborted();
               await operation.manager.begin();
-              operation.transaction = { kind: "active", release };
+              operation.transaction = { kind: "active", release, startedAt: performance.now() };
             } catch (error) {
               release();
               throw error;

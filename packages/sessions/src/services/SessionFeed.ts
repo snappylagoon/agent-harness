@@ -84,7 +84,10 @@ async function* stored(
   if (env.trace === null) {
     return;
   }
-  for (const span of await env.uow.traces.ofTurn(turnId)) {
+  const spans = await env.uow.traces.ofTurn(turnId);
+  // the lease on the one connection ends here: the blob reads and the consumer's own pace (a `yield`) hold no transaction open
+  await env.uow.commit();
+  for (const span of spans) {
     for await (const line of readTrace(env.trace.store, span.blobRef, { includeDeltas })) {
       const seq = Number(line.e["seq"] ?? 0);
       if (seq > after && (through === null || seq <= through)) {
@@ -92,8 +95,6 @@ async function* stored(
       }
     }
   }
-  // a long follow holds no transaction open between reads
-  await env.uow.commit();
 }
 
 function wanted(line: FeedLine, includeDeltas: boolean): boolean {

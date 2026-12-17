@@ -34,8 +34,8 @@ export class StorageService extends Service implements IStorageService {
     return this.storage.capabilities;
   }
 
-  unitOfWork(): Promise<ISessionUnitOfWork> {
-    return this.storage.unitOfWork();
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork> {
+    return this.storage.unitOfWork(label);
   }
 }
 

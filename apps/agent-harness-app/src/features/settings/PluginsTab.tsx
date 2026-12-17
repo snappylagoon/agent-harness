@@ -39,6 +39,25 @@ const registers = (plugin: PluginItem): string => (plugin.registries.length === 
 
 type Show = (plugin: PluginItem) => void;
 
+/** The data a plugin declared, as one nonwrapping line of chips: each collection (tier, scopes), then files and vectors. */
+function DataChips({ plugin }: { plugin: PluginItem }) {
+  const data = plugin.data;
+  if (data === undefined) {
+    return null;
+  }
+  return (
+    <div className="flex min-w-0 flex-nowrap gap-1 overflow-x-auto" aria-label="Declared data">
+      {data.collections.map((collection) => (
+        <Badge key={collection.name} variant="outline" title={`${collection.tier}, scopes: ${collection.scopes.join(", ")}, api: ${collection.api}`}>
+          {collection.name}
+        </Badge>
+      ))}
+      {data.files ? <Badge variant="secondary">files</Badge> : null}
+      {data.vectors ? <Badge variant="secondary">vectors</Badge> : null}
+    </div>
+  );
+}
+
 /** The id as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
 function IdButton({ plugin, onShow }: { plugin: PluginItem; onShow: Show }) {
   return (
@@ -64,6 +83,7 @@ function PluginsTable({ plugins, onShow }: { plugins: readonly PluginItem[]; onS
             <TableCell className="align-top whitespace-normal">
               <div><IdButton plugin={plugin} onShow={onShow} /></div>
               <code className="font-mono text-xs text-muted-foreground">{plugin.module}</code>
+              <DataChips plugin={plugin} />
             </TableCell>
             <TableCell className="align-top"><Badge variant={LOOK[plugin.status].badge}>{plugin.status}</Badge></TableCell>
             <TableCell className="align-top whitespace-normal text-muted-foreground">{registers(plugin)}</TableCell>
@@ -85,6 +105,7 @@ function PluginsGrid({ plugins, onShow }: { plugins: readonly PluginItem[]; onSh
           </div>
           <code className="font-mono text-xs break-all text-muted-foreground">{plugin.module}</code>
           <p className="text-sm text-muted-foreground">Registers: {registers(plugin)}</p>
+          <DataChips plugin={plugin} />
         </CollectionCard>
       ))}
     </CollectionGrid>

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import {
+  AiApprovalDuration,
   AiErrorCode,
   PluginDataEventKind as E,
   PluginDataState as S,
@@ -22,6 +23,8 @@ import { storageOf } from "@agent-harness/plugin-storage/Storage";
 import { WriteRate, effectiveLimits } from "./Budget";
 import type { BudgetLimits } from "./Budget";
 import { PluginCollection } from "./PluginCollection";
+import { needsAsk } from "./Consent";
+import type { ConsentAction, ConsentAsk } from "./Consent";
 import { FileRuntime, sweepFiles } from "./PluginFiles";
 import type { PluginFileTarget } from "./PluginFiles";
 import type { IFileStore } from "@agent-harness/sessions/FileStores";
@@ -48,6 +51,11 @@ export interface IDataOptions {
    * collection that asks for it. A collection is on the API only when its manifest `api` is `read` or `read_write` AND it is allowed here.
    */
   readonly apiAllow?: readonly string[];
+  /**
+   * Asks the person once before a create-collection or a purge (the answer is remembered per plugin and action). Left out: the
+   * action is allowed, as on an unattended path. Not plain data: a host supplies it as `{ source: () => value }`.
+   */
+  readonly consent?: ConsentAsk;
 }
 
 /** What a live collection is, as the registry and the public API list it. */
@@ -61,6 +69,8 @@ export interface PluginCollectionSummary {
   readonly api: PluginDataApi;
   /** What the public API serves after the user's switch: `none` when the collection is not allowed. */
   readonly apiLevel: PluginDataApi;
+  /** `write` when the manifest lets the API write the collection (`read_write`), else `read`: the flag plugin tools that write look at. */
+  readonly access: "read" | "write";
 }
 
 const DEFAULT_GRACE_SECONDS = 86_400;
@@ -118,6 +128,9 @@ export class DataService extends Service implements IDataService {
   /** The live collections by `<plugin>/<collection>`: a declaration adds one, an unmount or a purge removes it. */
   private readonly live = new Map<string, PluginCollection>();
   private readonly apiAllow: ReadonlySet<string>;
+  private readonly consent: ConsentAsk | undefined;
+  /** The actions the person granted, `<plugin>/<action>`. */
+  private readonly granted = new Set<string>();
 
   constructor(
     ctx: Context,
@@ -125,6 +138,7 @@ export class DataService extends Service implements IDataService {
   ) {
     super(ctx, "data");
     this.apiAllow = new Set(options.apiAllow ?? []);
+    this.consent = options.consent;
     const clock = liveClock(ctx);
     this.rate = new WriteRate(() => clock.now(), options.ratePerMinute);
     this.graceSeconds = options.graceSeconds ?? DEFAULT_GRACE_SECONDS;
@@ -196,6 +210,9 @@ export class DataService extends Service implements IDataService {
       // the vector port and drain read the document rows: a table with vectors is a later step
       throw new SessionConflict(AiErrorCode.InvalidInput, "a vector field is not served on the table tier yet: declare the document tier", { tier: manifest.tier });
     }
+    if (!(await this.stored(plugin, manifest.name))) {
+      await this.consentTo(plugin, "create_collection", manifest.name);
+    }
     await this.declare(plugin, manifest);
     const vectors = manifest.vector === undefined ? undefined : await this.vectorsOf(plugin, manifest);
     const deps = {
@@ -242,7 +259,43 @@ export class DataService extends Service implements IDataService {
       schemaVersion: manifest.schema_version,
       api: manifest.api,
       apiLevel: this.apiLevel(handle.plugin, manifest.name),
+      access: manifest.api === PluginDataApi.ReadWrite ? "write" : "read",
     };
+  }
+
+  /** What a plugin declared and has live: its collections, and whether any has a file or a vector. */
+  declaredData(plugin: string): { readonly collections: readonly { name: string; tier: string; scopes: readonly string[]; api: string }[]; readonly files: boolean; readonly vectors: boolean } {
+    const handles = [...this.live.values()].filter((handle) => handle.plugin === plugin);
+    const fieldTypes = handles.flatMap((handle) => Object.values(handle.manifest.fields ?? {}).map((field) => field.type as string));
+    return {
+      collections: handles.map(({ manifest }) => ({ name: manifest.name, tier: manifest.tier, scopes: manifest.scopes, api: manifest.api })).sort((a, b) => a.name.localeCompare(b.name)),
+      files: handles.some(({ manifest }) => manifest.file !== undefined) || fieldTypes.includes("file"),
+      vectors: handles.some(({ manifest }) => manifest.vector !== undefined) || fieldTypes.includes("vector"),
+    };
+  }
+
+  private async stored(plugin: string, collection: string): Promise<boolean> {
+    const uow = await this.open();
+    try {
+      return (await uow.pluginData.getCollection(this.tenant, plugin, collection)) !== null;
+    } finally {
+      await uow[Symbol.asyncDispose]();
+    }
+  }
+
+  /** A person-initiated action asks once per plugin and action; no callback allows it (an unattended path never asks). */
+  private async consentTo(plugin: string, action: ConsentAction, collection: string): Promise<void> {
+    const key = `${plugin}/${action}`;
+    if (this.consent === undefined || !needsAsk({ action, initiator: "person", alreadyGranted: this.granted.has(key) })) {
+      return;
+    }
+    const duration = await this.consent({ plugin, action, collection });
+    if (duration === null) {
+      throw new SessionConflict(AiErrorCode.ApprovalDenied, `${action} was not allowed for ${plugin}`, { plugin, action });
+    }
+    if (duration !== AiApprovalDuration.Once) {
+      this.granted.add(key);
+    }
   }
 
   /** Deletes the blobs of dropped files that no record names and that are older than the grace period (the only deleter of plugin blobs). */
@@ -353,6 +406,7 @@ export class DataService extends Service implements IDataService {
   /** The one way to remove data: state removing, every row hard-deleted, state removed. Returns how many rows went. */
   async purge(plugin: string, collection: string): Promise<number> {
     let removed = 0;
+    await this.consentTo(plugin, "purge", collection);
     this.live.delete(`${plugin}/${collection}`);
     const tenant = this.tenant;
     const uow = await this.open();

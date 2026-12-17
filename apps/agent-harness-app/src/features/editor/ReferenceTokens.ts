@@ -8,6 +8,8 @@
 // `$$`, `${x}`, `$(x)` (no letter first), and the all-caps env names (`$HOME`, `$PATH`, `$MY_VAR`: capital letters, digits and `_` only). A lower-case or mixed-case word
 // (`$review`, `$Review`) is a skill candidate.
 
+import { ContextReferenceKind } from "@agent-harness/core";
+
 /**
  * The kinds of reference a pill can stand for. The wire values are those of `ContextReferenceKind` in `@agent-harness/core` (snake_case).
  * A new kind is one more value and one more row in `REFERENCE_KINDS`.
@@ -163,6 +165,29 @@ export function buildReferences(text: string, known: KnownReferences): readonly 
   const built: BuiltReference[] = [];
   for (const token of scanReferences(text)) {
     const kind = resolveKind(token, known);
+    if (kind === null) continue;
+    const key = `${kind}\0${token.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    built.push({ kind, id: token.id, label: REFERENCE_KINDS[kind].label(token.id) });
+  }
+  return built;
+}
+
+/** A reference as `turns.start` carries it (`references`): the wire kind, the id the token names, the label the person saw. */
+export type SendReference = { readonly kind: ContextReferenceKind; readonly id: string; readonly label?: string };
+
+/**
+ * The references a send carries, built from the text through one function for both editors. It is the valid tokens of `buildReferences` (same order, same dedupe) plus the skills whose token
+ * is still in the text and that are drawn as unavailable (`unavailableSkills`: the skill was known and is gone): they are sent too, the host records them
+ * unresolved (warn, never block). Image tokens are not references here. An empty list means the caller omits the field.
+ */
+export function referencesForSend(text: string, known: KnownReferences, unavailableSkills: Iterable<string> = []): readonly SendReference[] {
+  const gone = new Set(unavailableSkills);
+  const seen = new Set<string>();
+  const built: SendReference[] = [];
+  for (const token of scanReferences(text)) {
+    const kind = resolveKind(token, known) ?? (token.candidate === Candidate.Skill && gone.has(token.id) ? PillKind.Skill : null);
     if (kind === null) continue;
     const key = `${kind}\0${token.id}`;
     if (seen.has(key)) continue;

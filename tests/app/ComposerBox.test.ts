@@ -45,3 +45,10 @@ test("success leaves newer input and a box reset invalidates late failure", asyn
   await expect(failing).rejects.toThrow();
   expect(readBox("s").draft).toBe("replacement");
 });
+
+test("sendBox hands the references to send as the third argument", async () => {
+  const references = [{ kind: "skill", id: "review" }] as const;
+  let received: unknown;
+  await sendBox("refs", "$review go", [], async (_text, _files, given) => { received = given; }, references);
+  expect(received).toEqual(references);
+});

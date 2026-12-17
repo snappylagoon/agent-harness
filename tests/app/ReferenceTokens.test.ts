@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildReferences, caretReferenceWins, PillKind, referenceState, scanReferences } from "@agent-harness/app/features/editor/ReferenceTokens";
+import { buildReferences, caretReferenceWins, PillKind, referencesForSend, referenceState, scanReferences } from "@agent-harness/app/features/editor/ReferenceTokens";
 import type { KnownReferences, ReferenceCatalogue } from "@agent-harness/app/features/editor/ReferenceTokens";
 
 const ids = (text: string) => scanReferences(text).map((token) => `${token.sigil}${token.candidate}:${token.id}`);
@@ -70,4 +70,20 @@ describe("referenceState", () => {
     [review, { status: "loading" }, "pill", "pill"],
     [review, { status: "failed" }, "unavailable", "unavailable"],
   ] as const)("%j with %j after %j is %s", (token, catalogue, previous, expected) => expect(referenceState(token, catalogue, previous)).toBe(expected));
+});
+
+describe("referencesForSend: what a send carries next to the text", () => {
+  const withQuoted: KnownReferences = { ...known, paths: new Set([...known.paths, "my dir/b.ts"]) };
+  test.each([
+    ["valid skill and file", "$review @src/a.ts", [], [["skill", "review"], ["file", "src/a.ts"]]],
+    ["a duplicate once", "$review $review", [], [["skill", "review"]]],
+    ["an unknown token dropped", "$nope @gone", [], []],
+    ["an unavailable skill kept", "$nope $review", ["nope"], [["skill", "nope"], ["skill", "review"]]],
+    ["an unavailable skill no longer in the text dropped", "$review", ["nope"], [["skill", "review"]]],
+    ["shell words are not references", "$HOME $20k", ["HOME", "20k"], []],
+    ["a quoted path", '@"my dir/b.ts"', [], [["file", "my dir/b.ts"]]],
+    ["a folder", "@src/", [], [["folder", "src/"]]],
+  ] as const)("%s", (_name, text, unavailable, expected) => {
+    expect(referencesForSend(text, withQuoted, unavailable).map((reference) => [reference.kind, reference.id])).toEqual(expected);
+  });
 });

@@ -1,7 +1,8 @@
 import { useLocalization } from "@agent-harness/i18n/react";
 import { useDisplayFormat } from "../localization/DisplayFormat";
 import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
-import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useSkillList } from "./Menus";
 import type { ClipboardEvent, KeyboardEvent, RefObject } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
@@ -70,6 +71,9 @@ import { ConfirmKind, FeedbackKind, RunEnd, useRunCommand } from "./useRunComman
 import { registerDelegatesMenu } from "./ClientActions";
 import { ComposerStop } from "./StopButton";
 import { usePicker } from "./usePicker";
+import { CatalogueStatus, PillKind, referencesForSend } from "../editor/ReferenceTokens";
+import type { ReferenceCatalogue } from "../editor/ReferenceTokens";
+import type { ComposerSlotContext } from "../../slots/Slots";
 import { queueTiming, useQueue } from "./useQueue";
 
 // The Prompt Input pattern (Input Group): the message, attachment chips, the "+" menu (the file picker `native.pickFiles`, skills, commands) and drag and drop, the
@@ -95,7 +99,7 @@ export type ComposerProps = {
   /** The agent is working: Stop shows, and a message is queued behind the turn instead of starting one. */
   readonly running: boolean;
   /** Send the message and upload the files (the server starts a turn or queues it); rejects when it failed (the call has already reported why). */
-  readonly onSend: (text: string, files: readonly File[]) => Promise<void>;
+  readonly onSend: ComposerSlotContext["send"];
   /** Cancel the running turn. Without it (the landing) there is no Stop. */
   readonly onStop?: () => void;
   /** Open the chat header's attachments dialog (the "+" menu's View attachments). */
@@ -392,7 +396,9 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     try {
       // a folder named in the message is given before it goes, so the model can reach it on this turn; it never fails the send
       if (folderPaths.waits(text)) await folderPaths.link(text, false);
-      await sendBox(boxId, text, chips.map((chip) => chip.file), onSend);
+      const drawnSkills = box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id) ?? [];
+      const references = referencesForSend(text, known, drawnSkills);
+      await sendBox(boxId, text, chips.map((chip) => chip.file), onSend, references.length === 0 ? undefined : references);
       if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch {
       const failed = boxSendStore(boxId).current;
@@ -410,6 +416,12 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   };
 
   const picker = usePicker({ sessionId, box, anchor, draft, setDraft, ...(sessionId === null ? {} : { run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) }) });
+  // What the reference pills validate against: the skills of the list, and the paths this box picked. `submit` reads `known` when it runs.
+  const skillList = useSkillList(true);
+  const pickedPaths = picker.picked;
+  const skillNames = skillList.data;
+  const known = useMemo(() => ({ skills: new Set((skillNames ?? []).map((skill) => skill.name)), paths: new Set(pickedPaths.keys()), folders: new Set([...pickedPaths].filter(([, folder]) => folder).map(([path]) => path)) }), [skillNames, pickedPaths]);
+  const catalogue = useMemo<ReferenceCatalogue>(() => (skillList.isError ? { status: CatalogueStatus.Failed } : skillNames === undefined ? { status: CatalogueStatus.Loading } : { status: CatalogueStatus.Ready, ...known }), [skillList.isError, skillNames, known]);
 
   const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
 
@@ -556,6 +568,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
               label={engine.t("app.composer.message")}
               autoFocus={!!autoFocus}
               attachments={chips.length}
+              references={catalogue}
               aria={picker.boxProps}
               handleRef={box}
               onKeyDownCapture={(event) => { if (onBoxKey(event)) event.stopPropagation(); }}

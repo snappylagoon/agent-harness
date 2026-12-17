@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the pills of the composer as typed references on send: `ComposerSlotContext.send` is `(text, files, references?)` and the chat and new-session screens pass them to `turns.start` with `startRequest`. A skill pill whose skill is gone is shown Unavailable and the send still goes (the host skips it). docs/EDITOR.md, docs/APP.md.
 - Changed the composer picker keys: Enter picks the highlighted row and never sends, Enter while the list loads is held (`PickerKey.Hold`), Enter with no row sends the text as typed; a `/` in the middle of the text opens only for an empty query or a known command or skill name, and `$` plus an all-upper-case word (`$HOME`) opens nothing. `pickerKeyOf` takes `PickerRows` instead of a boolean; `detectTrigger` takes an optional `known` list.
 
 - Added skill roots from other harnesses: the `skills-directory` option `external: { home, project, codexHome, nested, sources }` reads `.dsh/skills`, `.agents/skills`, `.agent/skills`, `.claude/skills`, `.codex/skills` (project, up to the repository root) and the person's `~/.dsh`, `~/.agents`, `~/.gemini`, `~/.claude`, `$CODEX_HOME` folders, read-only. `skills.list` `origin` gains `claude`, `dsh`, `agents`, `codex` and `antigravity`; the values are `SkillOrigin` in `@agent-harness/core/SkillOrigin`. The desktop config mounts a `skills-directory` row for the person roots.

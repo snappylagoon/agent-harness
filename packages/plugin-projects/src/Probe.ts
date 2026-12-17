@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 
-import { GitError, normalizePath, runGit as defaultRunGit } from "./Git";
+import { GitError, GitErrorCode, normalizePath, runGit as defaultRunGit } from "./Git";
 import type { GitRunner } from "./Git";
 
 export interface IProbeOptions {
@@ -14,14 +14,18 @@ export interface IProbeOptions {
  * What a folder is to git.
  * - `repo`: inside a working tree. `root` is the top level, `branch` is null when detached or unborn, `mainCheckout` is the main working tree of a linked worktree (else null).
  * - `not-repo`: git says it is not a working tree. `bare` is true for a bare repository (reported as not a work tree).
- * - `indeterminate`: git could not answer (timeout, git missing). `marker` is the nearest folder above with a `.git` file or folder, found by a scan that runs only here.
+ * - `indeterminate`: git could not answer. `why` says whether git was not found or timed out. `marker` is the nearest folder above with a `.git` file or folder, found by a scan that runs only here.
  * - `error`: git refused (`dubious ownership`): the message is git's, never reported as not-repo; the safe.directory override is not passed.
  */
 export type ProbeResult =
   | { readonly kind: "repo"; readonly root: string; readonly branch: string | null; readonly defaultBranch: string | null; readonly linkedWorktree: boolean; readonly mainCheckout: string | null }
   | { readonly kind: "not-repo"; readonly bare: boolean }
-  | { readonly kind: "indeterminate"; readonly marker: string | null }
+  | { readonly kind: "indeterminate"; readonly marker: string | null; readonly why: IndeterminateWhy }
   | { readonly kind: "error"; readonly message: string };
+
+/** Why git did not answer: it was not found, or it timed out. */
+export const IndeterminateWhy = { NotFound: "not_found", TimedOut: "timed_out" } as const;
+export type IndeterminateWhy = (typeof IndeterminateWhy)[keyof typeof IndeterminateWhy];
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -64,7 +68,8 @@ export function probeGit(path: string, options: IProbeOptions = {}): ProbeResult
     const message = messageOf(error);
     if (/dubious ownership|safe\.directory/i.test(message)) return { kind: "error", message };
     if (/not a git repository/i.test(message)) return { kind: "not-repo", bare: false };
-    if (error instanceof GitError && !error.timedOut && !/ENOENT|not found/i.test(message)) return { kind: "error", message };
-    return { kind: "indeterminate", marker: markerAbove(path) };
+    const missing = (error instanceof GitError && error.code === GitErrorCode.NotFound) || /ENOENT|not found/i.test(message);
+    if (error instanceof GitError && !error.timedOut && !missing) return { kind: "error", message };
+    return { kind: "indeterminate", marker: markerAbove(path), why: missing ? IndeterminateWhy.NotFound : IndeterminateWhy.TimedOut };
   }
 }

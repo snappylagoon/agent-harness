@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 
-import { markerAbove, probeGit } from "./Probe";
+import { IndeterminateWhy, markerAbove, probeGit } from "./Probe";
 import type { IProbeOptions, ProbeResult } from "./Probe";
 import { remoteOf } from "./Remotes";
 import type { IRemote } from "./Remotes";
@@ -101,6 +101,9 @@ export function readMarker(dir: string): IMarkerRepo | null {
 
 /** The reason text of a probe that could not be answered by git. */
 export const GIT_COULD_NOT_RUN = "git could not be run";
+/** The two reasons git did not answer, as the warning words them. */
+export const GIT_NOT_FOUND_TEXT = "git not found";
+export const GIT_TIMED_OUT_TEXT = "git timed out";
 
 /**
  * What a folder is: the git probe, and when git cannot answer (`indeterminate`: not on PATH, a timeout; `error`: `dubious ownership`) the `.git`
@@ -124,7 +127,7 @@ export function probeOrMarker(path: string, options: IProbeOptions = {}): Marker
   if (found === null) {
     return { probe, via: "git", warning: null, remotes: null };
   }
-  const warning = probe.kind === "error" ? `${GIT_COULD_NOT_RUN}: ${probe.message}` : `${GIT_COULD_NOT_RUN}: it did not answer (not found, or too slow)`;
+  const warning = `${GIT_COULD_NOT_RUN}: ${probe.kind === "error" ? probe.message : probe.why === IndeterminateWhy.NotFound ? GIT_NOT_FOUND_TEXT : GIT_TIMED_OUT_TEXT}`;
   const repo: ProbeResult = { kind: "repo", root: found.root, branch: found.branch, defaultBranch: found.defaultBranch, linkedWorktree: found.linkedWorktree, mainCheckout: found.mainCheckout };
   return { probe: repo, via: "marker", warning, remotes: found.remotes };
 }

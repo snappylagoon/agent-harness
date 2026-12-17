@@ -149,3 +149,7 @@ export const CLI_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
   needs: new Set(["cli", "filesystem"]),
 });
 export * from "./availability/index";
+
+export * from "./acp";
+
+export * from "./acp";

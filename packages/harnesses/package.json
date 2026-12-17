@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@agent-harness/core": "workspace:*",
+    "@agent-harness/acp": "workspace:*",
     "@agent-harness/agent": "workspace:*"
   },
   "devDependencies": {

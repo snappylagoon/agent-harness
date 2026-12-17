@@ -18,6 +18,7 @@ import { dragRegionProps } from "../features/shell/WindowFrame";
 import { useWindowFrame } from "../features/shell/WindowFrameState";
 import { keepSheetForNextArrivalAt } from "./SheetKeep";
 import { Link, matchRoute, navigate, useHashPath } from "../router/Router";
+import { ResizeHoldKind } from "../lib/ResizeHold";
 import { useResizeDrag } from "../lib/useResizeDrag";
 
 const controlClass = "flex h-(--chrome-control-height) w-full shrink-0 items-center rounded-lg text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-current:bg-sidebar-accent aria-current:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground";
@@ -64,7 +65,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
         release();
       },
     };
-  });
+  }, { kind: ResizeHoldKind.Center });
   const newSession = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const newSessionLabel = engine.t(newSessionLabelId(newSession.kind));
   const tip = (label: string, control: ReactElement) => expanded ? control : <Tip label={label} side="right">{control}</Tip>;

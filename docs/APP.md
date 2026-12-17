@@ -954,11 +954,27 @@ While a panel is drag-resized, the layers below the drag wait and do their work 
 
 Outside a drag nothing changes, except that the native browser's measure is coalesced to one per animation frame, and its style observer ignores a change that only moves a width (`--sidebar-width`, `width`, `flex`): the pane's own size observer covers it. While the native view is hidden in a drag, the pane shows its placeholder text. A drag of a dock divider (Dockview's own sash) is not held: the library does not expose its start and end. Check it with the resize probe: during a drag the counters `dock_layout`, `layout_changed`, `native_measure`, `native_geometry_ipc` and `pty_resize` stay near zero, then show one burst at release.
 
+## Static center during a left drag
+
+While the left sidebar or the shell rail is dragged, the center (`SidebarInset`: transcript, composer, ChatAside, dock) does not re-wrap and nothing at its right edge moves. `lib/CenterFreeze.ts` follows the resize hold. A drag of kind `ResizeHoldKind.Center` (`beginResizeHold(kind)`, passed by `useResizeDrag(begin, { kind })`; the default `Other` keeps the old API, and the right sidebar drag uses it) freezes the center:
+
+- At the press, the center's width is measured once and written as `--center-frozen-width`, with `data-center-frozen` on the `SidebarInset` node. `index.css` gives each child of the center that width (`width` and `min-width`), aligns them to the right (`align-items: flex-end`) and clips (`overflow: hidden`). During the drag only the left edge of the clip moves: the center slides under it.
+- At release the attribute and the variable go in the same task as the commit (the hold ends after `finish`), so the center reflows once, to its final width. The probe counts `center_freeze` and `center_release`: 1 and 1 per drag, none per move.
+- States (pure `reduceCenterFreeze`, table in `tests/app/CenterFreeze.test.tsx`): **Idle**, **Resizing** (any hold: `data-center-resizing`), **Frozen**. Cancel, lost capture, blur, a press without a move and an unmount all end the hold, so they release the freeze. A window resize while frozen drops to Resizing (the measured width is stale), so the center follows live for the rest of that drag.
+
+Why CSS and an attribute, and not a wrapper component: no React render at the start or the end, no new node in the tree (the focus, the scroll positions and the native browser's `.main-surface` lookup keep their DOM), and the dock is not laid out because the hold gate already skips it and its root keeps the old width. The sticky rows keep their `--chrome-height`. Reduced motion needs nothing: the drag has no easing.
+
+While any drag holds (`data-center-resizing`) the center has `contain: layout paint`, `text-wrap: wrap` (no `balance` or `pretty`) and no transitions; the right sidebar frame has `contain: size layout paint` under `[data-resizing]`. Risk: layout containment makes the center the containing block of a `position: fixed` descendant for the length of a drag; popovers and tooltips are portals and are not affected. The transcript scroller has `scrollbar-gutter: stable` always, so a scrollbar does not shift the text.
+
+Every edge drag also shows a transparent full-viewport layer (`data-slot="resize-drag-overlay"`) until it ends, so a native embed under the pointer cannot take the pointer up.
+
+Visual trade-off: when the sidebar is widened the center is cut at its left side, and when it is narrowed an empty strip shows at the left, until release. Check it with the probe: `window.__resizeProbe.run({ target: "left" })` and read `counters`.
+
 ## Resize probe
 
 A frame-time probe for drag-resizing (the left sidebar, the right sidebar and the dock dividers). It is diagnostic: it changes no resize behaviour. `lib/ResizeProbe.ts`; the tests are `tests/app/ResizeProbe.test.ts` and `tests/scripts/ResizeProbeRun.test.ts`.
 
-- **Counters.** Hot paths call `probeCount(ProbeCounter.X)`, a no-op until the probe is armed: `dock_layout` (`SyncResize.ts`, each `api.layout`), `layout_changed` (`DockviewView.tsx`, each dock layout event), `native_measure` (`NativeBrowserPane.tsx`, `useBrowserOverlayBox.ts`), `native_geometry_ipc` (`Surface.ts`, each geometry command to the shell), `sidebar_render` (the left rail), `right_sidebar_render`, `pty_resize` (the terminal size sent to the host after the debounce).
+- **Counters.** Hot paths call `probeCount(ProbeCounter.X)`, a no-op until the probe is armed: `dock_layout` (`SyncResize.ts`, each `api.layout`), `layout_changed` (`DockviewView.tsx`, each dock layout event), `native_measure` (`NativeBrowserPane.tsx`, `useBrowserOverlayBox.ts`), `native_geometry_ipc` (`Surface.ts`, each geometry command to the shell), `sidebar_render` (the left rail), `right_sidebar_render`, `pty_resize` (the terminal size sent to the host after the debounce), `center_freeze` and `center_release` (the center frozen at a left or rail drag and released: 1 and 1).
 - **Frames.** While armed, a `requestAnimationFrame` loop records the frame deltas and a `PerformanceObserver` counts long tasks.
 - **Report.** `{durationMs, frames, p50, p95, p99, maxFrameMs, droppedFramesOver20ms, longTasks, counters}` (milliseconds; nearest-rank percentiles of the frame deltas).
 - **Handles.** `data-resize-handle="left"` (the sidebar rail) and `"right"` (the right sidebar edge); `dock` is the first dock library divider (`.dv-sash`). The script presses, moves and releases them with real pointer events along an out-and-back path.

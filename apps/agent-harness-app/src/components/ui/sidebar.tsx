@@ -36,6 +36,7 @@ import {
 import { SidebarOpenEventKind, reduceSidebarOpen } from "@/components/ui/lib/sidebar-open"
 import { SidebarSide, SidebarToggleIcon, sidebarResizeHandleClass } from "@/components/SidebarToggleIcon"
 import { ProbeCounter, probeCount } from "@/lib/ResizeProbe"
+import { ResizeHoldKind } from "@/lib/ResizeHold"
 import { useResizeDrag } from "@/lib/useResizeDrag"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
@@ -359,7 +360,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
         release()
       },
     }
-  })
+  }, { kind: ResizeHoldKind.Center })
 
   if (isMobile || collapsed) {
     return null // the sheet is not resizable, and a collapsed sidebar opens only from its toggle button

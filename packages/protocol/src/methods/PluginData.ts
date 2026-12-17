@@ -5,6 +5,8 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { cursorParam, limitParam, page } from "../wire/Pagination";
 import { Timestamp } from "../wire/Primitives";
+import { SubscriptionResult } from "../ws/Messages";
+import { WatchGap } from "./Subscriptions";
 
 // The public API of plugin data (docs/PLUGIN_DATA.md, "Public API"): a fixed generic method set over the collections plugins declare.
 // The collection is a path segment, never a method name: a hot-loaded plugin needs no new route. The plugin's own field names live in
@@ -64,6 +66,31 @@ const BatchOp = z.strictObject({
   merge: z.boolean().optional().meta({ description: "An update merges the top-level keys of `data` into the stored data" }),
   scope_kind: scopeKind,
   scope_id: scopeId,
+});
+
+/** The ops a change event can carry (`PluginChangeOp` in `packages/core`). */
+export const PLUGIN_DATA_SUBSCRIBE_OPS = ["create", "update", "delete"] as const;
+export const PLUGIN_DATA_SUBSCRIBE_INCLUDES = ["ids", "full"] as const;
+
+/** The change event of a plugin collection in wire spelling; `before` and `after` are null when `include` is `ids`. */
+export const PluginDataChangeEvent = z.object({
+  id: str,
+  seq: z.number().int(),
+  plugin,
+  collection,
+  record_id: str,
+  op: z.enum(PLUGIN_DATA_SUBSCRIBE_OPS),
+  before: z.record(z.string(), z.unknown()).nullable(),
+  after: z.record(z.string(), z.unknown()).nullable(),
+  changed: z.array(str).nullable(),
+  version,
+  schema_version: z.number().int(),
+  scope_kind: str,
+  scope_id: str,
+  occurred_at: str,
+  caused_by: z.record(z.string(), z.unknown()).nullable(),
+  correlation_id: str.nullable(),
+  depth: z.number().int(),
 });
 
 const readErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope"] as const;
@@ -217,5 +244,31 @@ export const pluginData = methodsOf([
     scope: Scope.PluginDataWrite,
     ...NEW,
     idempotent: false,
+  }),
+  defineMethod({
+    method: "plugin_data.subscribe",
+    transport: "ws",
+    summary: "The change events of a collection (create, update, delete) from a cursor, then live; the same stream as Server-Sent Events",
+    params: z.strictObject({
+      plugin,
+      collection,
+      scope_kind: scopeKind,
+      scope_id: scopeId,
+      ops: z.array(z.enum(PLUGIN_DATA_SUBSCRIBE_OPS)).min(1).optional().meta({ description: "Only these ops. Left out: all three" }),
+      include: z.enum(PLUGIN_DATA_SUBSCRIBE_INCLUDES).default("ids").meta({ description: "`ids`: `before` and `after` are null (refetch the record); `full`: the record data too" }),
+      filter: filterBody,
+      after: str.optional().meta({ description: "The last seq the client has" }),
+    }),
+    result: SubscriptionResult,
+    errors: readErrors,
+    scope: Scope.PluginDataRead,
+    stream: {
+      sse: { route: `${one}/events` },
+      event: z.union([WatchGap, PluginDataChangeEvent]),
+      cursor: "the event's seq (a positive integer as a string)",
+      replay: "from `after`: every matching event after that seq; a gap marker when it is older than the log keeps. Without `after` live only",
+    },
+    ...NEW,
+    idempotent: true,
   }),
 ]);

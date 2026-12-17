@@ -41,7 +41,7 @@ Every method is declared once with these members (a member the catalogue is sile
 | `result` | The zod schema of the envelope's `data` (REST) or of the response frame's `result` (WebSocket) |
 | `errors` | The codes the catalogue lists; each is in the error table |
 | `scope` | The scope a token needs (below) |
-| `stream` | For a subscription: the `event` schema of its notifications, what the cursor is and how it replays |
+| `stream` | For a subscription: the `event` schema of its notifications, what the cursor is, how it replays, and `sse.route`, the path of the same stream as Server-Sent Events (required: every stream method has one) |
 | `host`, `hostStatus` | The host method that implements it, `NEW` when it does not exist yet, `SERVER` when the server answers from its own state; and the catalogue's status (`EXISTS`, `EXTEND`, `NEW`, `SERVER`) |
 | `idempotent` | Repeating the call is harmless: a read, a safe `POST`, a call that takes an idempotency key, or one the catalogue calls idempotent |
 
@@ -74,7 +74,7 @@ A token carries scopes; the effective permission is the intersection of the scop
 | change the inbox, the preferences and the client presence | `notifications:write` | `notifications.mark_seen`, `notifications.dismiss`, `notifications.answer_self_edit`, `notifications.settings.set`, `presence.set` |
 | view a project / change one (docs/PROJECTS.md) | `projects:read` / `projects:write` | `projects.get`, `list`, `repos.list`, `people.list`, `workspaces.list` / `projects.create`, `add`, `update`, `remove`, `repos.add`, `remove`, `redetect`, `people.add`, `remove`, `workspaces.create`, `remove` |
 | view webhooks / change them (docs/EVENT_BUS.md) | `webhooks:read` / `webhooks:write` | `webhooks.list`, `deliveries`, `inbound_list` / `webhooks.create`, `update`, `delete`, `test`, `inbound_create`, `inbound_delete` |
-| view the records of a plugin collection the API serves / write them (docs/PLUGIN_DATA.md, "Public API") | `plugin_data:read` / `plugin_data:write` (`plugin_data:admin` is reserved) | `plugin_data.collections`, `schema`, `list`, `query`, `get` / `plugin_data.create`, `update`, `delete`, `batch` |
+| view the records of a plugin collection the API serves / write them (docs/PLUGIN_DATA.md, "Public API") | `plugin_data:read` / `plugin_data:write` (`plugin_data:admin` is reserved) | `plugin_data.collections`, `schema`, `list`, `query`, `get`, `subscribe` / `plugin_data.create`, `update`, `delete`, `batch` |
 | view an issue / change one (docs/ISSUES.md) | `issues:read` / `issues:write` | `issues.get`, `list`, `events` / `issues.create`, `update`, `comment` |
 | run a terminal (a shell: open, type, resize, attach, close) / view terminals (docs/specs/DOCK_WORKSPACE_PLAN.md, 6 and 7) | `terminals:run` / `terminals:read` | `terminals.create`, `update`, `close`, `resize`, `input`, `attach`, `ack` / `terminals.list`, `get`, `watch`, `shells` |
 | dictation: the status of the local engine and models / download a local model with consent, remove one, consent to a remote model, start, send audio, stop, follow (docs/specs/2026-12-16-dictation-transcription-client-plan.md) | `speech:read` / `speech:write` | `speech.status` / `speech.download`, `download_cancel`, `model_remove`, `consent`, `start`, `audio`, `stop`, `follow` |
@@ -150,10 +150,31 @@ One endpoint, `/api/v1/harness/ws`, subprotocol `agent-harness.v1`. A frame is o
 
 `FeedLine` is `{ v: 1, c, e }` with `c` one of `commit`, `observe`, `session`, `marker`, and `e` an event discriminated on `kind`: the 44 loop events, the 3 `hook.*` events (`hook.started`, `hook.completed`, `hook.failed`, class `observe`; the catalogue predates them, so they come from [HOOKS.md](HOOKS.md)), the 13 session events and the 3 markers (`feed.gap`, `feed.end`, `trace.dropped`). The catalogue lists the payload field names of each event, not their types: a field whose type the catalogue or the code states is typed, the rest are `unknown` and optional. A client that does not know a `kind` ignores it.
 
+### Server-Sent Events
+
+Every stream method is also served as Server-Sent Events (SSE) by one generic adaptor. The route of a stream is `stream.sse.route`: a path under `/api/v1/harness` with `{param}` placeholders, like a REST route. The params that are not in the path come from the query string, with the same coercion as REST. `sseRoutes()` (`src/Sse.ts`) lists every stream method with its `route` and its `ticketRoute` (`<route>/ticket`), derived from the catalogue, so a route cannot exist that the catalogue does not describe. For example, `plugin_data.subscribe` is `GET /api/v1/harness/plugin-data/{plugin}/{collection}/events`.
+
+An SSE frame carries the same JSON as the WebSocket notification:
+
+| Field | Value |
+|---|---|
+| `id` | The cursor of the item. A client resumes with it |
+| `event` | The `kind` of the event (or its `op`); else `message`. A gap is `gap` (`SseEventName.Gap`) |
+| `data` | The JSON of the notification's `event` |
+
+- The first frame is `retry: 3000` (`SSE_RETRY_MS`).
+- After 15 seconds of silence the server sends the comment `: ping` (`SSE_PING_SECONDS`).
+- A bus gap is sent as `event: gap` with `{ kind: "gap", floor, head }`, as on the WebSocket.
+- Before the server ends the stream it sends `event: closed` (`SseEventName.Closed`) with `{ reason, cursor?, error? }`. `reason` is `ended`, `lagged`, `access_lost` or `error` (`ClosedReasonCode`).
+- A client resumes with the `Last-Event-ID` header (a browser sends it by itself) or the `after` query param.
+- A browser `EventSource` cannot send an `Authorization` header. It asks for a **stream ticket**: `POST <route>/ticket` with the bearer token and the params of the stream answers `{ ok: true, data: { ticket, expires_at } }`. `GET <route>?ticket=<ticket>` then opens the stream with no header. A ticket lives 60 seconds (`STREAM_TICKET_TTL_SECONDS`), works once, and is bound to the method, the params and the scopes of its token. A second use or an expired ticket is `unauthenticated` (401). A token never goes into a URL.
+
+The server side is in [API_SERVER.md](API_SERVER.md), "Server-Sent Events".
+
 ## Adding a method
 
 1. Add `defineMethod({ ... })` to the file of its domain in `src/methods/` (a new domain: a new file, exported from `src/methods/index.ts` and added to `DOMAINS` and `METHODS`). Write `params` as a strict object in snake_case with the catalogue's types and limits; reuse the views of `src/wire/Views.ts`. A shared object gets an id in the `NAMED` table at the end of that file, so a generated document names it once.
-2. Put its `{param}` placeholders in `params`, pick its `scope` (add a row to `SCOPE_TABLE` only for a new scope), list its `errors` (every code must be in `ERROR_TABLE`; a new code goes in `src/wire/Errors.ts`).
+2. For a stream method, set `stream.sse.route` (every stream needs one). Put its `{param}` placeholders in `params`, pick its `scope` (add a row to `SCOPE_TABLE` only for a new scope), list its `errors` (every code must be in `ERROR_TABLE`; a new code goes in `src/wire/Errors.ts`).
 3. Add it to `docs/specs/PROTOCOL_CATALOGUE.md` first: the consistency test (`tests/protocol/Registry.test.ts`) compares names, transports, routes, host status, params and errors with the document, and the count assertions (80, and 69, 6 and 5) change with it.
 4. Run `bun run protocol:generate` and commit the two generated files; `tests/protocol/Generated.test.ts` fails when they are out of date.
 

@@ -34,8 +34,11 @@ describe("matchPrior", () => {
 });
 
 describe("carryOver", () => {
-  const run = (state: FindingState, refound: boolean, complete = true, changed = true, capped = false) =>
-    carryOver([prior("p1", { state })], { refound: new Set(refound ? ["p1"] : []) }, complete, changed, capped)[0];
+  const run = (state: FindingState, refound: boolean, complete = true, changed = true, capped = false) => {
+    const out = carryOver([prior("p1", { state })], { refound: new Set(refound ? ["p1"] : []) }, complete, changed, capped)[0];
+    if (out === undefined) throw new Error("carryOver returned no entry for the one prior");
+    return out;
+  };
   const rows: readonly (readonly [string, FindingState, boolean, boolean, boolean, boolean, CarryAction, FindingState])[] = [
     // label, state, refound, complete, changed, capped, action, next
     ["pending, re-found", FindingState.Pending, true, true, true, false, CarryAction.Keep, FindingState.Pending],

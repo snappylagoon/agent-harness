@@ -28,6 +28,7 @@
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
         "@agent-harness/plugin-models": "workspace:*",
+        "@agent-harness/plugin-notes-data": "workspace:*",
         "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
@@ -449,6 +450,7 @@
       "dependencies": {
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/plugin-providers": "workspace:*",
         "@agent-harness/plugin-storage": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
       },
@@ -527,6 +529,18 @@
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
         "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/plugin-notes-data": {
+      "name": "@agent-harness/plugin-notes-data",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -826,6 +840,8 @@
     "@agent-harness/plugin-mcp": ["@agent-harness/plugin-mcp@workspace:packages/plugin-mcp"],
 
     "@agent-harness/plugin-models": ["@agent-harness/plugin-models@workspace:packages/plugin-models"],
+
+    "@agent-harness/plugin-notes-data": ["@agent-harness/plugin-notes-data@workspace:packages/plugin-notes-data"],
 
     "@agent-harness/plugin-projects": ["@agent-harness/plugin-projects@workspace:packages/plugin-projects"],
 

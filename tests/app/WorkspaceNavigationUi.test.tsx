@@ -71,7 +71,7 @@ describe("real route-owned sidebar activation", () => {
   test("dock tab: an orchestrator chat tab shows its decorative role icon and keeps its name", async () => {
     const { view, a } = await world(true);
     const tab = view.getByRole("tab", { name: a.title ?? "" });
-    await waitFor(() => expect(tab.querySelector("svg[data-tab-icon].lucide-workflow")).toBeTruthy());
+    await waitFor(() => expect(tab.querySelector("svg[data-tab-icon].lucide-robot-arm")).toBeTruthy());
     expect(tab.querySelector("svg[data-tab-icon]")?.getAttribute("aria-hidden")).toBe("true");
   }, 30_000);
 

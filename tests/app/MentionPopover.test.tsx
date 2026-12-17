@@ -12,7 +12,7 @@ import { cleanup, fireEvent, releaseDom, render, within } from "./Dom";
 
 releaseDom();
 
-// The `@` popover drawn directly with fixed props: one visible thing per search state, headings only for mixed kinds, the file row's name then folder.
+// The `@` popover drawn directly with fixed props: one visible thing per search state, a heading for every kind shown, the file row's name then folder.
 
 const hit = (name: string, dir: string, kind: "file" | "folder" = "file") => ({ name, path: `/p/${dir}/${name}`, dir, kind, root: "/p" });
 const file = fileRow(hit("App.tsx", "src"));
@@ -79,7 +79,7 @@ describe("the group headings", () => {
   test.each([
     ["commands and skills", [row(RowKind.Command, "a"), row(RowKind.Skill, "b")], ["Commands", "Skills"]],
     ["files and folders", [file, folder], ["Files", "Folders"]],
-    ["one kind", [file, fileRow(hit("b.ts", "src"))], []],
+    ["one kind", [file, fileRow(hit("b.ts", "src"))], ["Files"]],
   ] as const)("%s", (_name, rows, headings) => {
     const screen = draw(rows, { kind: SearchViewKind.List, items: [] });
     for (const label of ["Commands", "Skills", "Files", "Folders"]) {

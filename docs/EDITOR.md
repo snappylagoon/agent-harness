@@ -72,15 +72,32 @@ Rules in the composer, when the CodeMirror box is on:
 - A pill deleted by hand (Backspace, Delete, cut, a selection) takes its attachment with it, and the tokens above it move down. An attachment never stays attached without its pill. Undo of the insert removes the token and so the attachment; a redo puts back only text.
 - The sent text keeps the `[Image #N]` tokens. The attachments travel separately, in the order of their numbers, so the model can match a token to its file.
 
-## Chips in the sent transcript
-
-A sent message draws the same tokens as chips: `features/chat/MessageChips.ts` (`splitMessageText`) cuts the text with `scanReferences` and `resolveKind` (same word-start and trailing-space rules, UTF-16 offsets) and `ReferenceChip.tsx` draws each known token (`data-slot="reference-chip"`, `data-kind`, the full id as tooltip, the label `Skill: review`). The chip shares the icon table (`PillIcons.ts`) and the look of the editor pill (20px, rounded, `bg-muted`, 12px text). The stored text is unchanged.
-
 ## The reference pills
 
 A skill is a token `$name`; a file or a folder is `@path`, or `@"a path with spaces"` (quoted as `quotePath` writes it). The token is plain text, and the text stays the source of truth: copy, a draft and the sent message carry it, and a pill is only a CodeMirror view over it (`Decoration.replace` with a widget, `span.cm-reference-pill` with `data-kind` and `data-state`, role `img`, the label `Skill: review`). Offsets are UTF-16 code units. The picker still inserts text; there is no insert of a pill.
 
-Grammar (`ReferenceTokens.ts`, `scanReferences`, table tests in `tests/app/ReferenceTokens.test.ts`): a token starts at a word start (the start of the text or after whitespace) and ends at whitespace or the end of the text. So `$20k`, `a$b`, `x@y.com` and `$review,` stay text. `# The editor core and the CodeMirror message box
+Grammar (`ReferenceTokens.ts`, `scanReferences`, table tests in `tests/app/ReferenceTokens.test.ts`): a token starts at a word start (the start of the text or after whitespace) and ends at whitespace or the end of the text. So `$20k`, `a$b`, `x@y.com` and `$review,` stay text. `$` takes only the shape of a skill name (a letter first, then letters, digits and `- _ . :`) and rejects shell-like words: `$1` and any digit-first word, `$`, `${x}`, `$(x)` and the all-caps names (`$HOME`, `$PATH`, `$MY_VAR`). A lower-case or mixed-case word is a skill candidate.
+
+A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `file`, `folder`; the wire values equal the context reference kinds): sigil, accessible prefix, colour token, icon and label (a skill shows its name; a file or folder shows the base name, a folder with a trailing slash).
+
+Whether a token is a pill depends on the catalogue, the facet `referenceCatalogue` (the last value wins; the default is `loading`). The catalogue is a union by status: `loading`, `failed`, or `ready` with `skills`, `paths` (files and folders) and `folders` (which of the paths are folders). The composer box takes it as the optional prop `references`; the composer feeds it with the skills list and the paths the person picked.
+
+| State | Event | Next |
+|---|---|---|
+| Text | text changes or the catalogue becomes ready, and the token is known | Pill |
+| Pill | the catalogue becomes ready without it | Unavailable (muted; send is allowed, the host skips it) |
+| Pill or Unavailable | the catalogue is loading or failed | unchanged (no validation) |
+| Text | the catalogue is loading or failed | Text |
+| Unavailable | the catalogue knows it again | Pill |
+
+
+`referenceState(token, catalogue, previous)` is the pure function; the plugin remembers what it drew for `previous`, so a failed list never turns a pill into text. The plugin scans the whole document when it changes or the catalogue changes. The pills are in `EditorView.atomicRanges` with the image pills: an arrow skips one in one press, Backspace and Delete remove the whole token. While an IME composes, the decorations only move with the text and are rebuilt when it ends.
+
+**What send carries.** The text stays the source of truth: it is sent as typed, with `$name`, `@path` and `[Image #N]` in it. Send also builds `references` (`[{ kind, id, label? }]`, the wire `ContextReference`) from the text with `referencesForSend(text, known, drawnSkills)`: the valid tokens, once each, plus the skill pills drawn Unavailable (the skill was a pill and is now gone), so the host records them `unresolved` and skips them; a missing skill warns and never blocks the send. There are no offsets on the wire (the model reads the text; offsets in a client are UTF-16). The composer hands the list to `onSend(text, files, references?)` (absent when empty), and both screens that start a turn put it into `turns.start` with `startRequest` (`features/chat/SendSteps.ts`). A message sent while a turn runs goes through the same call, so the host queues or steers it with its references.
+
+`EditorController.pills(kind?)` returns the drawn pills (`kind`, `id`, `label`, `from`, `to`); `removePill({ from, to })` deletes the token and one space beside it as an edit of the person (undo covers it), and does nothing when the range is not exactly a drawn pill. `caretReferenceWins(text, caret)` is true when the word at the caret is an `@` token, so `@src/app/x.ts` does not open the slash picker (the picker step calls it). `buildReferences(text, known)` lists the valid tokens once each. The textarea has no pills.
+
+**Picker keys with pills.** A skill or file picked from the `# The editor core and the CodeMirror message box
 
 Status: built, and the default of the chat message box (2026-12-16). The box is a CodeMirror editor. The switch "CodeMirror message box" (the flag `composerCodemirror`, kept in the browser storage of the window; its default is on) turns it off, and the box is the plain textarea again. The component tests start with the switch off (`pinFlagDefault` in `tests/app/Dom.ts`); the files about the CodeMirror box set it themselves. Not tried by hand yet: a real IME, touch and a screen reader. The editor core is built to be reused: a future file editor starts with markdown files.
 
@@ -154,7 +171,11 @@ Rules in the composer, when the CodeMirror box is on:
 - A pill deleted by hand (Backspace, Delete, cut, a selection) takes its attachment with it, and the tokens above it move down. An attachment never stays attached without its pill. Undo of the insert removes the token and so the attachment; a redo puts back only text.
 - The sent text keeps the `[Image #N]` tokens. The attachments travel separately, in the order of their numbers, so the model can match a token to its file.
 
- takes only the shape of a skill name (a letter first, then letters, digits and `- _ . :`) and rejects shell-like words: `$1` and any digit-first word, `$`, `${x}`, `$(x)` and the all-caps names (`$HOME`, `$PATH`, `$MY_VAR`). A lower-case or mixed-case word is a skill candidate.
+## The reference pills
+
+A skill is a token `$name`; a file or a folder is `@path`, or `@"a path with spaces"` (quoted as `quotePath` writes it). The token is plain text, and the text stays the source of truth: copy, a draft and the sent message carry it, and a pill is only a CodeMirror view over it (`Decoration.replace` with a widget, `span.cm-reference-pill` with `data-kind` and `data-state`, role `img`, the label `Skill: review`). Offsets are UTF-16 code units. The picker still inserts text; there is no insert of a pill.
+
+Grammar (`ReferenceTokens.ts`, `scanReferences`, table tests in `tests/app/ReferenceTokens.test.ts`): a token starts at a word start (the start of the text or after whitespace) and ends at whitespace or the end of the text. So `$20k`, `a$b`, `x@y.com` and `$review,` stay text. `$` takes only the shape of a skill name (a letter first, then letters, digits and `- _ . :`) and rejects shell-like words: `$1` and any digit-first word, `$`, `${x}`, `$(x)` and the all-caps names (`$HOME`, `$PATH`, `$MY_VAR`). A lower-case or mixed-case word is a skill candidate.
 
 A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `file`, `folder`; the wire values equal the context reference kinds): sigil, accessible prefix, colour token, icon and label (a skill shows its name; a file or folder shows the base name, a folder with a trailing slash).
 
@@ -168,11 +189,18 @@ Whether a token is a pill depends on the catalogue, the facet `referenceCatalogu
 | Text | the catalogue is loading or failed | Text |
 | Unavailable | the catalogue knows it again | Pill |
 
+
 `referenceState(token, catalogue, previous)` is the pure function; the plugin remembers what it drew for `previous`, so a failed list never turns a pill into text. The plugin scans the whole document when it changes or the catalogue changes. The pills are in `EditorView.atomicRanges` with the image pills: an arrow skips one in one press, Backspace and Delete remove the whole token. While an IME composes, the decorations only move with the text and are rebuilt when it ends.
 
 **What send carries.** The text stays the source of truth: it is sent as typed, with `$name`, `@path` and `[Image #N]` in it. Send also builds `references` (`[{ kind, id, label? }]`, the wire `ContextReference`) from the text with `referencesForSend(text, known, drawnSkills)`: the valid tokens, once each, plus the skill pills drawn Unavailable (the skill was a pill and is now gone), so the host records them `unresolved` and skips them; a missing skill warns and never blocks the send. There are no offsets on the wire (the model reads the text; offsets in a client are UTF-16). The composer hands the list to `onSend(text, files, references?)` (absent when empty), and both screens that start a turn put it into `turns.start` with `startRequest` (`features/chat/SendSteps.ts`). A message sent while a turn runs goes through the same call, so the host queues or steers it with its references.
 
-`EditorController.pills(kind?)` returns the drawn pills (`kind`, `id`, `label`, `from`, `to`); `removePill({ from, to })` deletes the token and one space beside it as an edit of the person (undo covers it), and does nothing when the range is not exactly a drawn pill. `caretReferenceWins(text, caret)` is true when the word at the caret is an `@` token, so `@src/app/x.ts` does not open the slash picker (the picker step calls it). `buildReferences(text, known)` lists the valid tokens once each; the send step uses it later. The textarea has no pills.
+`EditorController.pills(kind?)` returns the drawn pills (`kind`, `id`, `label`, `from`, `to`); `removePill({ from, to })` deletes the token and one space beside it as an edit of the person (undo covers it), and does nothing when the range is not exactly a drawn pill. `caretReferenceWins(text, caret)` is true when the word at the caret is an `@` token, so `@src/app/x.ts` does not open the slash picker (the picker step calls it). `buildReferences(text, known)` lists the valid tokens once each. The textarea has no pills.
+
+, `/` or `@` list puts plain text in the box (`$name `, `@path `), and the pill is drawn from it. Enter picks the highlighted row and never sends. Enter while the list loads is held (`PickerKey.Hold`: the key is consumed and nothing is sent). Enter with a ready list and no row passes to the box, which sends the text as typed. The rules are in docs/APP.md, "The pickers". The textarea has no pills: it keeps the token as plain text, and the host reads the same `$name` scan of the text.
+
+## Chips in the sent transcript
+
+A sent message draws the same tokens as chips: `features/chat/MessageChips.ts` (`splitMessageText`) cuts the text with `scanReferences` and `resolveKind` (same word-start and trailing-space rules, UTF-16 offsets) and `ReferenceChip.tsx` draws each known token (`data-slot="reference-chip"`, `data-kind`, the full id as tooltip, the label `Skill: review`). The chip shares the icon table (`PillIcons.ts`) and the look of the editor pill (20px, rounded, `bg-muted`, 12px text). The stored text is unchanged.
 
 ## What it does not change
 

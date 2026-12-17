@@ -152,7 +152,7 @@ describe("stripUnusableFix", () => {
     const input = f({ suggestion_code: "load(" });
     const out = stripUnusableFix(input);
     expect("suggestion_code" in out).toBe(false);
-    expect(out).toEqual({ ...input, suggestion_code: undefined } && (({ suggestion_code: _s, ...rest }) => rest)(input));
+    expect(out).toEqual({ path: input.path, content: input.content, existing_code: input.existing_code, category: input.category, severity: input.severity, start_line: 20, end_line: 22 });
   });
   test("a usable fix returns the same object", () => {
     const input = f({ suggestion_code: "const x = load(b);" });

@@ -1,6 +1,92 @@
 # Script tools
 
-Status: in progress. This page describes what is built: the tool store, the lifecycle, the trust record, the plugin with its three tools and the next-turn exposure. The skill link (a tool and a skill written and kept in sync) is built. Later steps add the editor UI.
+Status: built (steps s0, s1, w2, w3, w4 and this page). The live proof is in [the report](specs/reports/2026-12-17-script-tools-descriptions.md).
+
+Live proof: `bun scripts/ScriptToolsLive.ts --bundle-only` proves the compiled host mounts the plugin (passed); `bun scripts/ScriptToolsLive.ts` is the opt-in live scenario in Edge with `pc-aws-sso` / `root-dev` (not completed: the SSO token was expired; see the report).
+
+Context: a workspace needs small tools that the model can write and reuse. This page says what a script tool is, where it lives, how it runs, who approves it and what it cannot promise. Sections after "Overview" describe each part in detail.
+
+## Overview
+
+A **script tool** is a script (bash, Python or TypeScript) with a manifest. The model writes it with `tool_write`. The person approves the write. After that, the tool runs with `tool_run`, and it is offered as the native tool `script___<name>` from the next turn. A script tool can be paired with a skill that explains when to use it (see "Skill link").
+
+### Scopes
+
+| Scope | Folder | Trust |
+|---|---|---|
+| `user` | `<app data>/tools` | Trusted by its creation |
+| `project` (the workspace) | `<workspace>/.agent-harness/tools` | Untrusted on a new machine; the first run and each changed hash ask the person |
+
+A project tool of the same name shadows the user tool.
+
+### The manifest
+
+`tool.json` is a wire object (snake_case keys). The fields are in "Manifest fields". The model gives `description`, `interpreter`, `args_schema`, `permissions` and optionally `entry`, `timeout_seconds`, `env` and `skill`. The plugin adds `name`, `version`, `sha256`, `created_by` and `created_at`. Limits: entry 256 KiB, manifest 64 KiB, description 1 024 characters, name 64 characters, timeout 1 to 600 seconds (30 by default).
+
+### The run contract
+
+The script reads one JSON object on stdin: the arguments, already checked against `args_schema`. It writes one JSON envelope on stdout: `{"ok": true, "text": "...", "files": []}` (`files` is optional). Other stdout is returned as raw text and marked unstructured. A non-zero exit is a failure with the tail of stderr. The working folder is the workspace when the session has one, else the tool folder. The script sees only the environment variables named in `env`, plus the minimal set of [the runner](SCRIPT_RUNNER.md).
+
+Bash (`run.sh`):
+
+```bash
+#!/usr/bin/env bash
+set -eu
+input="$(cat)"
+name="$(printf '%s' "$input" | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+printf '{"ok":true,"text":"Hello, %s"}' "${name:-world}"
+```
+
+Python (`run.py`):
+
+```python
+import json, sys
+args = json.load(sys.stdin)
+name = args.get("name", "world")
+print(json.dumps({"ok": True, "text": f"Hello, {name}"}))
+```
+
+TypeScript (`run.ts`, run by Bun):
+
+```ts
+const args = JSON.parse(await Bun.stdin.text()) as { name?: string };
+const name = args.name ?? "world";
+console.log(JSON.stringify({ ok: true, text: `Hello, ${name}` }));
+```
+
+### Runtimes and what is promised per platform
+
+| Interpreter | Linux and macOS | Windows |
+|---|---|---|
+| `typescript` | Bun: the app's own Bun, `bun` on the PATH, or the compiled host as Bun | the same |
+| `bash` | `bash`, else `sh` | Git Bash only (Git for Windows); never PowerShell |
+| `python` | `uv`, `python3`, `python` (Python 3 only) | `uv`, `python3`, `python`, `py -3` (the Microsoft Store stub is refused) |
+
+TypeScript works on every platform with no install. Bash on Windows and Python anywhere need the interpreter installed. When it is missing, the run ends with `runtime_missing` and a message that says what to install. Nothing falls back to another interpreter. Details: [SCRIPT_RUNNER.md](SCRIPT_RUNNER.md).
+
+### Approval and trust
+
+`tool_write` asks the person on every call and shows the source. `tool_run` asks before every call. A project tool that is new to the machine, or whose hash changed, asks again. See "Approval" and "Trust" below.
+
+### Hot reload and groups
+
+No restart is needed. Create, update, disable, enable and delete show at the next turn ("Next-turn exposure"). The app lists update at once through the event `script_tools.changed`. In tool groups, every `script___<name>` tool is in the `scripts` group ([TOOL_GROUPS.md](TOOL_GROUPS.md)).
+
+### The pair with skills
+
+`tool_write create` can take a `skill` object and write the paired skill in the same call, all or nothing. `skill_write` can take `tools` and do the same from the other side. The internal skill `agha-add-tool` tells an agent how. See "Skill link".
+
+### The shared runner
+
+Script tools and automation use one engine, `@agent-harness/script-runner`: the same interpreter search, the same limits, the same environment allow-list, `windowsHide` on every child. See [SCRIPT_RUNNER.md](SCRIPT_RUNNER.md) and [AUTOMATION.md](AUTOMATION.md).
+
+### Honest limits
+
+- A script runs with the rights of the person who runs the app. It can read and write the files the person can, and use the network. The `permissions` field (`access`, `network`) is a label for the approval prompt and the group of the tool. It is not a sandbox.
+- The environment allow-list and the timeout limit accidents. They do not stop a script that is written to cause harm.
+- The protection is the person's approval, the hash of the files and the trust record. Read the source in the approval prompt.
+- A project tool arrives with a repository. Treat it as code from that repository.
+- Isolation of scripts (a sandbox) is not built.
 
 ## Tool store (step s1, library only)
 

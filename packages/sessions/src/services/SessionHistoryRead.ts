@@ -32,7 +32,7 @@ import { z } from "zod";
 
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { AiErrorCode, assertNever } from "@agent-harness/core";
-import { aiBytesSize } from "@agent-harness/core/Messages";
+import { aiBytesSize, aiIsDisplayOnlyPart } from "@agent-harness/core/Messages";
 import type { AiFile, AiMessage } from "@agent-harness/core/Messages";
 import { allowed, SessionAction } from "../Access";
 import { SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
@@ -202,6 +202,10 @@ function partsOf(message: AiMessage, room: Room): Rendered {
   for (const part of message.content) {
     switch (part.kind) {
       case "text": {
+        if (aiIsDisplayOnlyPart(part)) {
+          // the line typed for a prompt command: the model reads its expansion, the part after it
+          break;
+        }
         const taken = room.take(part.text);
         cut ||= taken.cut;
         parts.push({ kind: "text", text: taken.text, ...(taken.cut ? { truncated: true } : {}) });

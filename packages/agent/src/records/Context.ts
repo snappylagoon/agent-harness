@@ -11,6 +11,7 @@ import {
   AiRole,
   aiMessageExtensions,
   aiMessageFromText,
+  aiMessageForModel,
   type AiMessage,
   ContextKind,
   type AiSystemPart,
@@ -350,7 +351,8 @@ export function aiAgentContextSentMessages(
       continue; // placed at its anchor
     }
     if (message.role.sent && !(message.id !== null && hidden.has(message.id))) {
-      shown.push(message);
+      // the line typed for a prompt command is for the person; the model reads the command's expansion in its place
+      shown.push(aiMessageForModel(message));
     }
   }
   return shown;

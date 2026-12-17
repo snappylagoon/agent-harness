@@ -1,4 +1,4 @@
-import { AiUsageSchema, AiRole, aiMessageText, type AiMessage, OPERATIONS, shown } from "@agent-harness/core";
+import { AiUsageSchema, AiRole, aiMessageModelText, aiMessageText, type AiMessage, OPERATIONS, shown } from "@agent-harness/core";
 import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
 import type { AiTitle } from "@agent-harness/core/operations/Results";
 import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
@@ -98,7 +98,7 @@ export class Title extends AspectNode<TitleInput, AiTitle, AiTitled> {
  */
 async function firstSentenceTitle(node: string, step: AiGraphStep, context: AiAgentContext): Promise<AiNodeOutput> {
   const first = aiAgentContextSentMessages(context).find((m) => m.role === AiRole.USER);
-  const text = first !== undefined ? firstSentence(aiMessageText(first)) : "";
+  const text = first !== undefined ? firstSentence(aiMessageModelText(first)) : "";
   if (!text) {
     return AiNodeOutput.success();
   }

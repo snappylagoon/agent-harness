@@ -10,7 +10,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { HOOK_DEFAULT_TENANT, HookDecisionKind, HookEvent, HookKind, TurnHooks } from "@agent-harness/agent";
-import { AiErrorCode, AiMessageSchema, aiMessageText } from "@agent-harness/core";
+import { AiErrorCode, AiMessageSchema, TextSourceKind, aiMessageModelText } from "@agent-harness/core";
 import type { AiMessage } from "@agent-harness/core";
 import { SessionRefused } from "./Errors";
 import type { HookDispatcher, HookFields, HookRunScope } from "@agent-harness/agent";
@@ -199,7 +199,7 @@ export async function gateUserPrompt(env: SessionEnv, session: Session, message:
     return env.redactor !== null ? env.redactor.scrub(screened) : screened;
   };
   const verdict = await hooks.gate(HookEvent.UserPromptSubmit, {
-    prompt: seen(aiMessageText(message)),
+    prompt: seen(aiMessageModelText(message)),
     author_id: message.caller !== null ? message.caller.id : null,
     session_type: session.sessionType,
     attachments: message.content.flatMap((file) => (file.kind === "file" ? [file] : [])).map((file) => ({ name: file.name, media_type: file.mediaType })),
@@ -224,8 +224,10 @@ export async function gateUserPrompt(env: SessionEnv, session: Session, message:
   }
   let content: AiMessage["content"] = message.content;
   if (modified !== undefined) {
-    const at = content.findIndex((part) => part.kind === "text");
-    const kept = content.map((part, index) => (index === at ? { kind: "text" as const, text: modified } : part)).filter((part, index) => part.kind !== "text" || index === at || ("source" in part && part.source !== undefined));
+    // the rewrite replaces the text the model reads: the typed text, or a command's expansion (the line typed for it, a skill body and the rest stay)
+    const reads = (part: AiMessage["content"][number]): boolean => part.kind === "text" && (part.source === undefined || part.source.kind === TextSourceKind.Command);
+    const at = content.findIndex(reads);
+    const kept = content.map((part, index) => (index === at ? { kind: "text" as const, text: modified, ...(part.kind === "text" && part.source !== undefined ? { source: part.source } : {}) } : part)).filter((part, index) => part.kind !== "text" || index === at || part.source !== undefined);
     content = at < 0 ? [{ kind: "text", text: modified }, ...kept] : kept;
   }
   if (verdict.additionalContext !== null) {

@@ -25,6 +25,7 @@ import type { TitleInput } from "@agent-harness/agent/operations/Chat";
 import { AiSummarizedExtension } from "@agent-harness/agent/records/Messages";
 import {
   SessionActionErrorCode,
+  aiMessageModelText,
   aiMessageText,
   assertNever,
   type AiCaller,
@@ -232,7 +233,7 @@ async function titleNow(env: SessionEnv, input: RunSessionOperationInput): Promi
   const stored = [...(await env.uow.messages.ofTurns(first.map((turn) => turn.id)))];
   const depth = new Map(first.map((turn) => [turn.id, turn.depth]));
   stored.sort((a, b) => (depth.get(a.turnId) ?? 0) - (depth.get(b.turnId) ?? 0) || a.sequence - b.sequence);
-  const said = stored.map((row) => row.message).filter((message) => message.role.sent && aiMessageText(message).trim() !== "");
+  const said = stored.map((row) => row.message).filter((message) => message.role.sent && aiMessageModelText(message).trim() !== "");
   const head = first[first.length - 1];
   if (said.length === 0 || head === undefined) {
     throw nothingToRun("this session has no turn yet: there is nothing to title it from");

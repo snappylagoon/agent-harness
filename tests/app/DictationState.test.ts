@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
   canCancel, canRetry, canStart, canStop, DictationEffectKind, DictationErrorReason as R, DictationEventKind as K, DictationPhase as P, HostFailure,
-  initialDictation, isBusy, NO_SPEECH_CLEAR_MS, reduceDictation, type DictationEvent, type DictationState,
+  initialDictation, isBusy, LiveMode, NO_SPEECH_CLEAR_MS, reduceDictation, type DictationEvent, type DictationState,
 } from "@agent-harness/app/features/dictation/DictationState";
 
 const idle: DictationState = { phase: P.Idle, lastRun: 4 };
 const preparing: DictationState = { phase: P.Preparing, run: 5 };
-const listening: DictationState = { phase: P.Listening, run: 5, queuedPhrases: ["a"] };
-const stopping: DictationState = { phase: P.Stopping, run: 5, queuedPhrases: ["a", "b"] };
+const listening: DictationState = { phase: P.Listening, run: 5, mode: LiveMode.Buffer, queuedPhrases: ["a"], delivered: "" };
+const stopping: DictationState = { phase: P.Stopping, run: 5, mode: LiveMode.Buffer, queuedPhrases: ["a", "b"], delivered: "" };
 const err = (reason: R, retryable = false, detail: string | null = null): DictationState => ({ phase: P.Error, run: 5, reason, retryable, detail });
 const ev = (kind: DictationEvent["kind"], extra: object = {}) => ({ kind, run: 5, ...extra }) as DictationEvent;
 
@@ -17,10 +17,11 @@ describe("transition table", () => {
     ["Preparing+PermissionDenied", preparing, ev(K.PermissionDenied), err(R.Microphone)],
     ["Preparing+ModelMissing", preparing, ev(K.ModelMissing), err(R.ModelMissing)],
     ["Preparing+EngineFailed", preparing, ev(K.EngineFailed), err(R.Engine)],
-    ["Preparing+Ready", preparing, ev(K.Ready), { phase: P.Listening, run: 5, queuedPhrases: [] }],
-    ["Preparing+Stop", preparing, ev(K.Stop), { phase: P.Stopping, run: 5, queuedPhrases: [] }],
-    ["Listening+Phrase", listening, ev(K.Phrase, { text: "b" }), { phase: P.Listening, run: 5, queuedPhrases: ["a", "b"] }],
-    ["Listening+Stop", listening, ev(K.Stop), { phase: P.Stopping, run: 5, queuedPhrases: ["a"] }],
+    ["Preparing+Ready", preparing, ev(K.Ready), { phase: P.Listening, run: 5, mode: LiveMode.Buffer, queuedPhrases: [], delivered: "" }],
+    ["Preparing+Ready live", preparing, ev(K.Ready, { mode: LiveMode.Live }), { phase: P.Listening, run: 5, mode: LiveMode.Live, committed: null, delivered: "", interim: "" }],
+    ["Preparing+Stop", preparing, ev(K.Stop), { phase: P.Stopping, run: 5, mode: LiveMode.Buffer, queuedPhrases: [], delivered: "" }],
+    ["Listening+Phrase", listening, ev(K.Phrase, { text: "b" }), { phase: P.Listening, run: 5, mode: LiveMode.Buffer, queuedPhrases: ["a", "b"], delivered: "" }],
+    ["Listening+Stop", listening, ev(K.Stop), { phase: P.Stopping, run: 5, mode: LiveMode.Buffer, queuedPhrases: ["a"], delivered: "" }],
     ["Listening+Cancel", listening, { kind: K.Cancel }, { phase: P.Idle, lastRun: 5 }],
     ["Listening+DeviceLost", listening, ev(K.DeviceLost), err(R.DeviceLost)],
     ["Listening+HostFailed engine", listening, ev(K.HostFailed, { failure: HostFailure.EngineStopped }), err(R.EngineStopped)],
@@ -39,7 +40,7 @@ describe("transition table", () => {
     ["Stopping+Final", stopping, ev(K.Final, { text: "x" }), { phase: P.Idle, lastRun: 5 }],
     ["Stopping+Empty", stopping, ev(K.Empty), err(R.NoSpeech)],
     ["Stopping+EngineFailed", stopping, ev(K.EngineFailed), err(R.Transcription, true)],
-    ["Error+Retry (retryable)", err(R.Transcription, true), { kind: K.Retry }, { phase: P.Stopping, run: 6, queuedPhrases: [] }],
+    ["Error+Retry (retryable)", err(R.Transcription, true), { kind: K.Retry }, { phase: P.Stopping, run: 6, mode: LiveMode.Buffer, queuedPhrases: [], delivered: "" }],
     ["Error+Start", err(R.Engine), { kind: K.Start }, { phase: P.Preparing, run: 6 }],
     ["Error+Dismiss", err(R.Engine), { kind: K.Dismiss }, { phase: P.Idle, lastRun: 5 }],
     ["Error(no_speech)+NoSpeechExpired", err(R.NoSpeech), ev(K.NoSpeechExpired), { phase: P.Idle, lastRun: 5 }],
@@ -54,6 +55,11 @@ describe("stale events keep the same state object", () => {
   const runEvents: DictationEvent[] = [
     ...[K.PermissionDenied, K.ModelMissing, K.EngineFailed, K.Ready, K.Stop, K.DeviceLost, K.Interrupted, K.SessionChanged, K.Empty, K.NoSpeechExpired].map((k) => ev(k, { run: 4 })),
     ev(K.Phrase, { run: 4, text: "t" }),
+    ev(K.Partial, { run: 4, text: "t" }),
+    ev(K.PhraseInserted, { run: 4, start: 0, end: 1 }),
+    ev(K.DraftEdited, { run: 4, edit: { start: 0, deleted: 0, inserted: 1 } }),
+    ev(K.DraftCleared, { run: 4 }),
+    ev(K.DraftSessionChanged, { run: 4 }),
     ev(K.Final, { run: 4, text: "t" }),
   ];
   test.each([["idle", { phase: P.Idle, lastRun: 5 } as DictationState], ["preparing", preparing], ["listening", listening], ["stopping", stopping], ["error", err(R.NoSpeech)]])("%s", (_n, state) => {
@@ -91,13 +97,13 @@ describe("rules", () => {
   });
 
   test("Final commits the text with the queued phrases in order", () => {
-    expect(reduceDictation(stopping, ev(K.Final, { text: "x" })).effects).toEqual([{ kind: DictationEffectKind.Commit, text: "x", queued: ["a", "b"] }]);
+    expect(reduceDictation(stopping, ev(K.Final, { text: "x" })).effects).toEqual([{ kind: DictationEffectKind.Commit, text: "x", queued: ["a", "b"], span: null }]);
   });
 
   test("phrases queue in arrival order", () => {
-    let state: DictationState = { phase: P.Listening, run: 5, queuedPhrases: [] };
+    let state: DictationState = { ...listening, queuedPhrases: [] } as DictationState;
     for (const text of ["one", "two", "three"]) state = reduceDictation(state, ev(K.Phrase, { text })).state;
-    expect(state).toEqual({ phase: P.Listening, run: 5, queuedPhrases: ["one", "two", "three"] });
+    expect(state).toMatchObject({ phase: P.Listening, queuedPhrases: ["one", "two", "three"] });
   });
 
   test("Empty starts the no_speech timer; leaving that error clears it", () => {

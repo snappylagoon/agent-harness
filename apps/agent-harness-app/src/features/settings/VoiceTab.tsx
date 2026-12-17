@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_DICTATION_MODEL, SpeechDestination, SpeechModelState } from "@agent-harness/core/Speech";
+import { DEFAULT_DICTATION_MODEL, SpeechDestination, SpeechEarly, SpeechModelState, SpeechVad } from "@agent-harness/core/Speech";
 import type { Localization } from "@agent-harness/i18n";
 import { useLocalization } from "@agent-harness/i18n/react";
 import { useEffect, useState } from "react";
@@ -233,6 +233,18 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
           </SettingsRow>
           <SettingsRow label={t("app.voice.liveText")} htmlFor="voice-live-text" description={t("app.voice.liveTextHelp")}>
             <Switch id="voice-live-text" checked={prefs.liveText} onCheckedChange={(checked) => setVoicePrefs({ liveText: checked })} aria-label={t("app.voice.liveText")} />
+          </SettingsRow>
+          <SettingsRow label={t("app.voice.vad")} htmlFor="voice-vad" description={t("app.voice.vadHelp")}>
+            <select id="voice-vad" value={prefs.vad} onChange={(event) => setVoicePrefs({ vad: event.target.value as SpeechVad })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
+              <option value={SpeechVad.Energy}>{t("app.voice.vadEnergy")}</option>
+              <option value={SpeechVad.Adaptive}>{t("app.voice.vadAdaptive")}</option>
+            </select>
+          </SettingsRow>
+          <SettingsRow label={t("app.voice.early")} htmlFor="voice-early" description={t("app.voice.earlyHelp")}>
+            <select id="voice-early" value={prefs.early} onChange={(event) => setVoicePrefs({ early: event.target.value as SpeechEarly })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
+              <option value={SpeechEarly.Auto}>{t("app.voice.earlyAuto")}</option>
+              <option value={SpeechEarly.Off}>{t("app.voice.earlyOff")}</option>
+            </select>
           </SettingsRow>
           <SettingsRow label={t("app.voice.shortcut", { chord: DICTATION_CHORD })}>
             <div role="radiogroup" aria-label={t("app.voice.shortcut", { chord: DICTATION_CHORD })} className="flex flex-col gap-1 text-sm">

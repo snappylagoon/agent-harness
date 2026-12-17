@@ -209,6 +209,18 @@ async function liveWorld() {
   return { speech, source, box, commits, inserts, controller, noPlace: () => void (place = false) };
 }
 
+describe("the detector and early transcription on speech.start", () => {
+  test.each<[string, { vad?: string; early?: string }, object]>([
+    ["are sent when the voice preference has them", { vad: "adaptive", early: "off" }, { vad: "adaptive", early: "off" }],
+    ["are left out when it has none", {}, {}],
+  ])("%s", async (_name, voice, expected) => {
+    const speech = scripted();
+    const controller = createDictationController({ speech: speech.api, source: createFakeAudioSource(), voice: () => ({ language: undefined, deviceId: null, ...voice }), onCommit: () => undefined });
+    await controller.start();
+    expect(speech.calls.start).toEqual([{ run: 1, ...expected }]);
+  });
+});
+
 describe("a live recording on a scripted host", () => {
   test("each phrase is inserted before stop and the final adds only the rest", async () => {
     const w = await liveWorld();

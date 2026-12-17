@@ -2,14 +2,13 @@
 import { InputGroupButton } from "@/components/ui/input-group";
 import { PathKind, fileIconFor } from "../kinds/KindIcons";
 
-import { CHIP_HIDDEN, LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
+import { STATUS_FOLDERS_CHIP } from "./ComposerCompact";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { Tip } from "../sidebar/Tip";
 import { folderName } from "../settings/Folders";
 import { folderTip, givenChipFolders, repoChipFolders, useProjectRepos, useWorkspaceFolders } from "../settings/FolderLists";
 
-// What the composer says of the folders the model's file tools can reach besides the session's own (docs/PLUGINS.md, "Folders you add"): one chip where the model
-// selector was, with the folder's name (or how many), and each folder with its access in the tooltip. Nothing when none is given or the list cannot be read
+// What the composer says of the folders the model's file tools can reach besides the session's own (docs/PLUGINS.md, "Folders you add"): one chip in the status row under the composer card, with the folder's name (or how many), and each folder with its access in the tooltip. Nothing when none is given or the list cannot be read
 // (a host with no list, a token that may not read it). In a project the chip names only that project's folders (its repos), not every folder given to the model; elsewhere it names the
 // folders given to every session. A click opens the Folders modal over the chat.
 
@@ -32,9 +31,9 @@ export function FoldersChip({ onOpen }: { onOpen: () => void }) {
   const tip = folderTip(projectId, folders);
   return (
     <Tip label={tip}>
-      <InputGroupButton type="button" size="xs" aria-label={`Folders the model can reach: ${folders.map((folder) => folder.path).join(", ")}`} data-slot="folders-chip" className={CHIP_HIDDEN.folders} onClick={onOpen}>
+      <InputGroupButton type="button" size="xs" aria-label={`Folders the model can reach: ${folders.map((folder) => folder.path).join(", ")}`} data-slot="folders-chip" className={STATUS_FOLDERS_CHIP} onClick={onOpen}>
         <FolderIcon aria-hidden="true" />
-        <span className={LABEL_HIDDEN[LabelTier.Secondary]}>{text}</span>
+        <span>{text}</span>
       </InputGroupButton>
     </Tip>
   );

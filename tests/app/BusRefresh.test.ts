@@ -7,6 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoOptions } from "@agent-harness/app/demo/Backend";
 import { createEndpointRef } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "@agent-harness/app/connection/Swap";
+import { NO_UI_EFFECT } from "@agent-harness/app/features/events/invalidation";
 import { INVALIDATES, PLUGIN_FAMILY_INVALIDATES, TYPES, invalidatesOf, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
 
@@ -322,4 +323,13 @@ describe("the topics the app subscribes to", () => {
     expect(TYPES.length).toBeLessThanOrEqual(32);
     expect(TYPES).toContain("task_folder.**");
   });
+});
+
+test("every EventType member is mapped in INVALIDATES or listed as no-UI", () => {
+  for (const type of Object.values(EventType)) {
+    const mapped = type in INVALIDATES;
+    const noUi = NO_UI_EFFECT.includes(type);
+    expect({ type, mapped: mapped || noUi }).toEqual({ type, mapped: true });
+    expect({ type, both: mapped && noUi }).toEqual({ type, both: false });
+  }
 });

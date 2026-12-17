@@ -3,3 +3,8 @@ export * from "./Store";
 export * from "./Scopes";
 export * from "./Lifecycle";
 export * from "./Trust";
+export * from "./State";
+export * from "./Execute";
+export * from "./Exposure";
+export { default as scriptToolsPlugin } from "./Tools";
+export type { IScriptToolsChange, IScriptToolsOptions } from "./Tools";

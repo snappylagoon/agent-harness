@@ -22,6 +22,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [Issue tools: issue_read and issue_write](reports/2026-12-16-issue-tools-merge.md) | Built: the four issue tools are two, each with an `op`; no benchmark run, only tool names changed |
 | [UI plugin tools: ui_plugin_read and ui_plugin_write](reports/2026-12-16-ui-plugin-tools-merge.md) | Built: the eight `ui_plugin_*` tools are two, each with an `op`; no benchmark run, only tool names changed |
 | [Session tools: one `session` tool](reports/2026-12-16-session-tool-merge.md) | Built: `session_search` and `session_read` are one read-only tool, `session`, with `op` `search` (default) or `read`; no benchmark run, only tool names changed |
+| [Script tools: descriptions of tool_read, tool_write and tool_run](reports/2026-12-17-script-tools-descriptions.md) | Built: three new tools, no earlier text changed; no benchmark run |
 | [Main/dev checkpoint and missing proof](reports/2026-12-14-main-dev-proof-status.md) | Pending: complete committed dev inventory, accepted main baseline and explicit build/runtime/self-edit promotion gates |
 | [Native Windows runner architecture investigation](reports/2026-12-14-playwright-native-architecture-e6dcc44835d0.md) | Historical investigation: capability and station boundaries; retained for dev provenance |
 | [Native Windows runner options](reports/2026-12-14-playwright-native-options-c83614b4fe0c.md) | Historical investigation: measured alternatives and limits; no production isolation claim |

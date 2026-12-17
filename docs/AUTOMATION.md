@@ -41,6 +41,8 @@ The immutable catalogue and its source editor are implemented independently of t
 
 ## Shared script runner
 
+Script tools are a separate feature from the automation catalogue: a script tool is a tool the model calls ([SCRIPT_TOOLS.md](SCRIPT_TOOLS.md)); an automation script is JavaScript or TypeScript saved in a session. Both use one runner engine.
+
 Context: the script tools and automation use one runner, `@agent-harness/script-runner` ([SCRIPT_RUNNER.md](SCRIPT_RUNNER.md)). The adapter `packages/playwright-runner/src/RunnerAdapter.ts` maps the executor port to that runner. It has two pure functions and starts nothing.
 
 What is shared:

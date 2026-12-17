@@ -7,7 +7,7 @@ import type { Page } from "playwright-core";
 
 import { reload, waitFor } from "./support/Index";
 
-export type AppClient = { readonly client: AgentClient; readonly baseUrl: string };
+export type AppClient = { readonly client: AgentClient; readonly baseUrl: string; /** The bearer token of the page, for a spec that calls a route the SDK has no method for (plugin data). */ readonly token: string };
 
 const SIDECAR_URL = /^https?:\/\/(127\.0\.0\.1|localhost):\d+\//;
 
@@ -37,7 +37,7 @@ export async function connectClient(page: Page): Promise<AppClient> {
   try {
     await reload(page);
     const seen = await waitFor(() => currentSidecar(requests), 30_000, "an authorised request of the page to its sidecar (address and token)");
-    return { client: createClient({ baseUrl: seen.baseUrl, token: seen.token }), baseUrl: seen.baseUrl };
+    return { client: createClient({ baseUrl: seen.baseUrl, token: seen.token }), baseUrl: seen.baseUrl, token: seen.token };
   } finally {
     page.off("request", onRequest);
   }

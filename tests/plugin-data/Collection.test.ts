@@ -58,7 +58,7 @@ const user: PluginScope = { kind: "user", id: "u1" };
 const project: PluginScope = { kind: "project", id: "p1" };
 
 describe("a plugin collection", () => {
-  test("create, update, stale version, quota, cross-scope read and the table tier", async () => {
+  test("create, update, stale version, quota, cross-scope read", async () => {
     const data = await open();
     const notes = await data.collection("notes", manifest({ limits: { max_rows: 3 } }));
 
@@ -82,7 +82,6 @@ describe("a plugin collection", () => {
     expect(await code(notes.batch([{ op: "delete", scope: user, id: "c" }, { op: "update", scope: user, id: "zz", data: { title: "x" } }]))).toBe(AiErrorCode.VersionConflict);
     expect(await notes.get("c", [user])).not.toBeNull();
 
-    expect(await code(data.collection("notes", manifest({ name: "grid", tier: "table" })))).toBe(AiErrorCode.InvalidInput);
     expect(await code(data.collection("notes", manifest({ schema: { type: "object" } })))).toBe(AiErrorCode.ChecksumMismatch);
     expect(await data.purge("notes", "note")).toBeGreaterThan(0);
   });

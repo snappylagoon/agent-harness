@@ -55,3 +55,18 @@ export type {
 } from "./Filter";
 export { PLUGIN_EVENT_REDACTED, PLUGIN_EVENT_RETENTION, PluginChangeOp } from "./Events";
 export type { PluginChangeEvent } from "./Events";
+export {
+  DdlDialect,
+  PLUGIN_FIELD_NAME,
+  PLUGIN_TABLE_FIXED_COLUMNS,
+  PLUGIN_TABLE_HIDDEN_COLUMNS,
+  PluginMigrationOpKind,
+  PluginMigrationOpSchema,
+  PluginMigrationStepSchema,
+  columnType,
+  dropTableStatement,
+  indexName,
+  planTable,
+  quoteIdentifier,
+} from "./Ddl";
+export type { PluginMigrationOp, PluginMigrationStep, PluginTablePlan, PluginTablePlanInput } from "./Ddl";

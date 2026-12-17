@@ -322,3 +322,30 @@ The package `packages/plugin-notes-data` declares one collection `notes` through
 - `api: read_write`. The `data` row lists `notes-data/notes` in `apiAllow`.
 
 The plugin has `inject: ["data"]`. Its `apply` calls `dataOf(ctx).collection("notes-data", notesManifest(options))`. To call the collection, use the public API (`plugin_data.*`, the SDK `sdk.pluginData.collection<T>()` or `agha plugin-data`) with the key `notes-data/notes`.
+
+## Live proof
+
+Status: written (step p7), not run yet. The orchestrator runs it after the merge.
+
+`scripts/PluginDataLive.ts`, `bun run test:plugin-data-live [--fake] [--shots <dir>] [--model <provider:offering>] [--ui-path <route>]`. It is opt-in: no golden tier, no default gate ([GOLDEN.md](GOLDEN.md)). Every fact is read from the REST, SSE or WebSocket wire or from the database (the temp file, opened read only with `bun:sqlite`), never from the words of an agent. It prints START and END with seconds for each step, and `STALE: <step>` for a step over its limit. It stops only what it started and removes its temp folder.
+
+| Step | Proves |
+|---|---|
+| 1 | `notes-data/notes` is in the served collections (`api: read_write`) |
+| 2 | REST create, GET, PATCH at the version read, PATCH at a stale version is 409 `version_conflict` |
+| 3 | SSE through the generic adaptor (`POST <route>/ticket`, then `GET <route>?ticket=`) and WebSocket `plugin_data.subscribe` see the create and the update; an SSE reconnect with `Last-Event-ID` replays the update and not the create |
+| 4 | a file on a note (`plugin_files` row) and a vector search that finds the note first |
+| 5 | an `agent_wake` reaction on notes create: the woken agent writes only a derived note, no `session_approval_asks` row exists for its session, and the create event of the derived note arrives on the stream |
+| 6 (live) | in Edge, a browser `EventSource` (with a ticket, over CORS) sees a change made through REST; with `--ui-path` the text of the note must appear in that page |
+
+**`--fake`.** No AWS, no browser, no cost. A real server on a free port, the scripted fake provider, a temp libSQL file. Embeddings: the model `fake:hash` of the fake provider (a deterministic hash of the words, 1024 dimensions, no network); the script prints which model it uses. The woken agent calls a tool `note_add` that the script registers (no agent tool for notes exists, and none is added). Exit 0 when every fact held.
+
+**Live.** It checks `aws sts get-caller-identity --profile root-dev` first. When that fails it exits 2 and tells you to run `aws sso login --profile root-dev` yourself (the script never does, and never uses another profile). Then it builds the host (`bun scripts/BuildSidecar.ts apps/agent-harness-api/src/Sidecar.ts <tmp>/host.exe --minify --worker packages/plugin-extractors/src/Worker.ts`, [DICTATION.md](DICTATION.md#live-proof)), starts it on a temp data folder with a free port and a launch token (`config/plugins.desktop.yaml`, model files of `config/profiles/pc-aws-sso`, `AGENT_HARNESS_AGENT_MODEL`), starts the dev server of the app on a free port, and drives a new Edge (`channel: msedge`, `playwright-core`), never the desktop app. Model: `bedrock-eu:eu.anthropic.claude-haiku-5-5` by default (`--model` to change). The woken agent makes one or two turns. Screenshots: one per step in `--shots` (default `work/plugin-data-live/shots`).
+
+**Gaps at the tip it was written on.** The routes come from the protocol catalogue at run time, never from a guess. Where the tree has no route, the step prints `SKIP` with the reason (a skip is not a failure):
+
+- `ETag` and `If-Match` are not read yet. Step 2 uses the `version` of the body, and says so. It switches to `If-Match` when the GET answers an `ETag` header.
+- Files and vector search have no REST route. `--fake` calls `PluginCollection.files` and `.search` in process. The live mode skips both. A route that appears in the catalogue is named in the skip text: its body must then be coded in the script.
+- Reactions are host methods only. `--fake` calls `createPluginReaction`. Live mode uses the REST route `plugin_data.reactions.create` when the catalogue has it, with the binding as body, and skips otherwise. The live agent has no note tool: the binding gives it `bash`, and the template tells it one `bun -e` fetch that creates the derived note over REST with the launch token.
+- The app has no page that lists notes: step 6 proves the browser path and prints the gap unless `--ui-path` names a page.
+- Finding: a wake lays `approvals.autoApprove = <binding access>` over the session config, but a turn request may not raise the level of the agent (`auto_approve_not_allowed`, `packages/agent/src/Turn.ts`). A default agent (level none) refuses every wake. `--fake` sets the agent default to `write` so the proof goes on; the live host has no such default, so live step 5 fails until the wake stops raising the level.

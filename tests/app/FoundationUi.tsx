@@ -158,6 +158,7 @@ export function foundationTests(): void {
       const transcript = await demo.client.sessions.transcript({ sessionId: session.id });
       const ui = render(<TurnMessages view={{ ...viewOfTranscript(transcript.items[0]!), reasoning: "first I think" }} />);
       expect(ui.getByText("use a tool please")).toBeTruthy();
+      fireEvent.click(ui.container.querySelector("[data-slot=work-drawer-trigger]")!); // the steps of an ended turn are folded until opened
       expect(ui.getByText("Thought")).toBeTruthy();
       const line = ui.container.querySelector("[data-tool] [data-slot=trace-title]")!;
       expect(line.textContent).toMatch(/^Ran /);

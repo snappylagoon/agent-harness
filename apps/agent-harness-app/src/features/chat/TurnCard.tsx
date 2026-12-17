@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { TurnStage, badgeOf, isTerminal } from "../../feed/TurnStage";
+import { finalTextOf, workOf } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
 import { TooltipGroup } from "../sidebar/Tip";
 import { RevealActions } from "./MessageReveal";
@@ -67,7 +68,9 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   }, [editAsked]);
   const badge = badgeOf(view.state);
   // What the person sees, as markdown source: the text parts of the answer in order.
-  const answerText = view.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n\n");
+  // Copy takes the final message only; a turn with no final message (it ended on a step) offers every text it said.
+  const work = workOf(view);
+  const answerText = finalTextOf(view, work) ?? view.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n\n");
 
   const editForm =
     editing === null ? undefined : (
@@ -99,10 +102,8 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   // The answer's row, from the left: the stop button, the state pill (and a plugin's badge), then the built-in actions (versions, copy, rating, regenerate,
   // branch, options, retry: features/chat/TurnActionEntries.tsx) and a plugin's after them, then the chip. The plain "answered" state says nothing the answer does not, so only the other states keep
   // their Badge (a running one has none). Tokens, cost and the trace are in the options.
-  // A running turn says nothing in words: until the first thing (text, reasoning or a tool call) shows, a spinner turns in the message body, where the
-  // content will appear (not in this row); then the content is the sign.
-  const started = view.parts.some((part) => part.kind !== "user" && part.kind !== "report") || view.streaming !== "" || view.reasoning !== "";
-  const pending = view.state === TurnStage.Running && !started;
+  // A running turn shows "Working for Ns" above its steps (WorkDrawer.tsx) and a "Working…" spinner row under them, while it runs and not while it waits for a person.
+  const working = view.live && view.state === TurnStage.Running;
   const state =
     view.state === TurnStage.FinalAnswer || view.state === TurnStage.Running ? null : (
       <Badge variant={badge.variant} data-slot="turn-state" data-state={view.state}>
@@ -137,7 +138,12 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       <SkillLoadedRows loads={view.skillLoads} />
       <SkillToolsRows checks={view.skillChecks} />
       <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter}>
-        {pending ? <Loader2Icon aria-label="Working" role="status" data-slot="turn-spinner" className="size-4 text-muted-foreground motion-safe:animate-spin" /> : null}
+        {working ? (
+          <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2Icon aria-label="Working" role="status" data-slot="turn-spinner" className="size-4 motion-safe:animate-spin" />
+            <span aria-hidden="true">Working…</span>
+          </div>
+        ) : null}
       </TurnMessages>
       <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
     </article>

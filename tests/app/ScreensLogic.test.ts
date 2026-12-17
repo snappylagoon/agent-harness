@@ -10,7 +10,7 @@ import { filterFacts, orderFacts, parseTags, sortFacts } from "@agent-harness/ap
 import type { Fact } from "@agent-harness/app/features/memory/Memory";
 import { hitTarget, historyParams, memoryParams } from "@agent-harness/app/features/search/Search";
 import type { HistoryHit, SearchForm } from "@agent-harness/app/features/search/Search";
-import { memoryLabelsModeOf, parseSettings, showSetting, splitWarnings } from "@agent-harness/app/features/settings/Settings";
+import { delegationReviewOn, memoryLabelsModeOf, parseSettings, showSetting, splitWarnings } from "@agent-harness/app/features/settings/Settings";
 import { buildTree, failureOf, flatten, foldDeltas, nodesOfTurn, rowOfLine } from "@agent-harness/app/features/trace/Trace";
 import type { TraceNode } from "@agent-harness/app/features/trace/Trace";
 import { isRefusal } from "@agent-harness/app/lib/Errors";
@@ -160,6 +160,12 @@ describe("settings", () => {
     [undefined, "create"],
     [{ operations: { memory: { options: { labels: { mode: "existing" } } } } }, "existing"],
   ])("the label mode of %p is %p", (config, expected) => expect(memoryLabelsModeOf(config as never)).toBe(expected as never));
+
+  test.each([
+    [undefined, false],
+    [{ delegation: { review: "off" } }, false],
+    [{ delegation: { review: "reviewer" } }, true],
+  ])("the review setting of %p is on: %p", (config, expected) => expect(delegationReviewOn(config as never)).toBe(expected));
 
   test("a value whose key names a secret is never shown", () => {
     expect(showSetting("provider.apiKey", "sk-1")).toBe("(hidden)");

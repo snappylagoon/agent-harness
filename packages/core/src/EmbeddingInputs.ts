@@ -11,6 +11,7 @@
  */
 
 import { assertNever } from "@agent-harness/protocol/Never";
+import { TextSourceKind } from "@agent-harness/protocol/TextSourceKind";
 import { chunkText } from "./Chunking";
 import type { ChunkOptions } from "./Chunking";
 import { AiFileMedium } from "./Media";
@@ -31,6 +32,8 @@ export const EmbeddingSkipReason = {
   EmptyText: "empty_text",
   /** A skill body the host added (a text part with a `source`): not what was said, so it is not indexed. */
   SkillBody: "skill_body",
+  /** A prompt command's expansion: the typed line next to it is what is indexed. */
+  CommandExpansion: "command_expansion",
   Reasoning: "reasoning",
   ToolUse: "tool_use",
   ToolResult: "tool_result",
@@ -112,8 +115,8 @@ export function embeddingInputsOf(
   message.content.forEach((part, partIndex) => {
     switch (part.kind) {
       case "text":
-        if (part.source !== undefined) {
-          skipped.push({ partIndex, kind: part.kind, reason: EmbeddingSkipReason.SkillBody });
+        if (part.source !== undefined && part.source.kind !== TextSourceKind.CommandLine) {
+          skipped.push({ partIndex, kind: part.kind, reason: part.source.kind === TextSourceKind.Command ? EmbeddingSkipReason.CommandExpansion : EmbeddingSkipReason.SkillBody });
         } else {
           addText(part.text, partIndex, part.kind);
         }

@@ -30,6 +30,7 @@
  * and the drain's adaptive split (`SessionEmbedding.ts`) covers whatever is still over.
  */
 
+import { aiIsDisplayOnlyPart } from "./Messages";
 import { MESSAGE_OVERHEAD, roughTokenCounter } from "./Tokens";
 import type { AiTokenCounter } from "./Tokens";
 
@@ -93,7 +94,7 @@ export const denseTokenCounter: AiTokenCounter = (messages) => {
   let total = 0;
   for (const message of messages) {
     if (message.content.every((part) => part.kind === "text")) {
-      total += MESSAGE_OVERHEAD + message.content.reduce((sum, part) => sum + (part.kind === "text" ? denseTextTokens(part.text) : 0), 0);
+      total += MESSAGE_OVERHEAD + message.content.reduce((sum, part) => sum + (part.kind === "text" && !aiIsDisplayOnlyPart(part) ? denseTextTokens(part.text) : 0), 0);
     } else {
       total += roughTokenCounter([message]);
     }

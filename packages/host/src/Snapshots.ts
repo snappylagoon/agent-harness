@@ -1,11 +1,13 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import type { Dirent } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve, sep } from "node:path";
 
 import { holdsSecrets } from "@agent-harness/agent";
-import { runGit } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { AsyncLock } from "@agent-harness/core/Async";
+import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
+import { runGitAsync } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 
 // The per-turn snapshot of a session's working folder (docs/specs/FREEHAND_ADOPTION_PLAN.md, F6a): a hidden git
 // repository per session, outside the folder, one ref per turn. The user's folder is never written to.
@@ -86,8 +88,10 @@ export type RestoreResult =
 export interface TurnSnapshotsOptions {
   /** Where the hidden repositories and lock files live: `<app data>/snapshots`. */
   readonly snapshotsDir: string;
-  /** The git runner (default `runGit`). */
-  readonly run?: GitRunner;
+  /** The git runner (default `runGitAsync`). */
+  readonly run?: GitRunnerLike;
+  /** List the files with `git ls-files` when the folder is a git repository (default true); false always walks. */
+  readonly useGitList?: boolean;
   /** More files than this turns snapshots off (default 50,000). */
   readonly maxFiles?: number;
   /** A file over this many bytes is left out (default 1 MB). */
@@ -141,13 +145,36 @@ interface Walked {
   readonly excluded: string[];
 }
 
-function walk(folder: string, maxFiles: number, maxFileBytes: number): Walked {
-  const kept = new Set<string>();
-  const excluded: string[] = [];
+/** How many entries the walk reads before it hands the event loop back. */
+const YIELD_EVERY = 200;
+const yieldLoop = (): Promise<void> => new Promise((done) => setImmediate(done));
+
+/** Keeps or leaves out one file path. A file over the cap, or one that may hold secrets, goes to `excluded`. */
+async function keep(full: string, path: string, walked: Walked, maxFileBytes: number): Promise<void> {
+  let big = false;
+  if (!holdsSecrets(path)) {
+    try {
+      big = (await stat(full)).size > maxFileBytes;
+    } catch {
+      return; // gone while we read
+    }
+  }
+  if (big || holdsSecrets(path)) {
+    walked.excluded.push(path);
+  } else {
+    walked.kept.add(path);
+  }
+}
+
+/** The async walk: it yields to the event loop every `YIELD_EVERY` entries, so a big folder never freezes the host. */
+async function walk(folder: string, maxFiles: number, maxFileBytes: number): Promise<Walked> {
+  const walked: Walked = { kept: new Set<string>(), excluded: [] };
   let seen = 0;
-  const visit = (dir: string, rel: string): void => {
-    const entries: Dirent[] = readdirSync(dir, { withFileTypes: true });
+  let steps = 0;
+  const visit = async (dir: string, rel: string): Promise<void> => {
+    const entries = await readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
+      if (++steps % YIELD_EVERY === 0) await yieldLoop();
       if (SKIPPED_NAMES.includes(entry.name)) {
         continue;
       }
@@ -156,25 +183,50 @@ function walk(folder: string, maxFiles: number, maxFileBytes: number): Walked {
       if (entry.isDirectory()) {
         // A nested repository is not ours to store: git would make it a gitlink.
         if (existsSync(join(full, ".git"))) {
-          excluded.push(`${path}/`);
+          walked.excluded.push(`${path}/`);
           continue;
         }
-        visit(full, path);
+        await visit(full, path);
         continue;
       }
       seen += 1;
       if (seen > maxFiles) {
         throw new TooMany();
       }
-      if (holdsSecrets(path) || (entry.isFile() && statSync(full).size > maxFileBytes)) {
-        excluded.push(path);
-        continue;
-      }
-      kept.add(path);
+      await keep(full, path, walked, maxFileBytes);
     }
   };
-  visit(folder, "");
-  return { kept, excluded };
+  await visit(folder, "");
+  return walked;
+}
+
+/**
+ * The file list from git when the folder is a repository: tracked files and untracked files that are not ignored (one process, no walk).
+ * Null when git cannot answer; the caller then walks. Ignored files are not snapshotted on this path.
+ */
+async function listFromGit(folder: string, run: GitRunnerLike, maxFiles: number, maxFileBytes: number): Promise<Walked | null> {
+  if (!existsSync(join(folder, ".git"))) return null;
+  let text: string;
+  try {
+    text = await run(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], folder, { timeoutMs: 120_000, raw: true });
+  } catch {
+    return null;
+  }
+  const walked: Walked = { kept: new Set<string>(), excluded: [] };
+  const paths = [...new Set(text.split("\0").filter((path) => path !== ""))];
+  if (paths.length > maxFiles * 2) throw new TooMany();
+  let seen = 0;
+  for (const raw of paths) {
+    if (++seen % YIELD_EVERY === 0) await yieldLoop();
+    if (raw.endsWith("/")) {
+      walked.excluded.push(raw); // a nested repository
+      continue;
+    }
+    if (raw.split("/").some((part) => SKIPPED_NAMES.includes(part))) continue;
+    if (walked.kept.size + walked.excluded.length >= maxFiles) throw new TooMany();
+    await keep(join(folder, raw), raw, walked, maxFileBytes);
+  }
+  return walked;
 }
 
 /** One anchored gitignore line for `path` (glob characters escaped). */
@@ -188,7 +240,10 @@ function sameDir(a: string, b: string): boolean {
 }
 
 export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshots {
-  const run = options.run ?? runGit;
+  const run = options.run ?? runGitAsync;
+  // one checkpoint or restore at a time in this host: the walk and the git calls of two sessions never pile up
+  const queue = new AsyncLock();
+  const useGitList = options.useGitList ?? true;
   const maxFiles = options.maxFiles ?? DEFAULT_MAX_FILES;
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const lockTimeoutMs = options.lockTimeoutMs ?? 30_000;
@@ -261,33 +316,42 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
   /** Runs git after a yield, so two checkpoints of one process still hand over between steps. */
   async function step(sessionId: string, folder: string, args: string[]): Promise<string> {
     await tick();
-    return run(gitArgs(sessionId, folder, args), folder, { timeoutMs: 300_000 });
+    return await run(gitArgs(sessionId, folder, args), folder, { timeoutMs: 300_000 });
   }
 
-  function init(sessionId: string, folder: string): void {
+  async function init(sessionId: string, folder: string): Promise<void> {
     const hidden = gitDir(sessionId);
     if (existsSync(join(hidden, "HEAD"))) {
       return;
     }
-    run(["init", "-q", "--bare", hidden], root);
+    await run(["init", "-q", "--bare", hidden], root);
     mkdirSync(join(hidden, "no-hooks"), { recursive: true });
     writeFileSync(join(hidden, "no-excludes"), "");
-    // The same values are kept in the repository's own config, so a later reader sees them.
-    const own = (key: string, value: string): string => run(["--git-dir", hidden, "config", key, value], folder);
-    own("core.bare", "false");
-    for (let i = 0, args = configArgs(sessionId); i < args.length; i += 2) {
-      const [key, value] = (args[i + 1] ?? "").split(/=(.*)/s);
-      own(key ?? "", value ?? "");
+    // The same values are kept in the repository's own config, so a later reader sees them. One write of the file, not one git
+    // process per key (a config process costs about 100 ms on a Windows host with a virus scanner).
+    const sections = new Map<string, string[]>();
+    const args = configArgs(sessionId);
+    for (let i = 0; i < args.length; i += 2) {
+      const [name, value] = (args[i + 1] ?? "").split(/=(.*)/s);
+      const dot = (name ?? "").indexOf(".");
+      const section = (name ?? "").slice(0, dot);
+      const quoted = (value ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      sections.set(section, [...(sections.get(section) ?? []), `\t${(name ?? "").slice(dot + 1)} = "${quoted}"`]);
     }
+    sections.set("core", [...(sections.get("core") ?? []), "\tbare = false"]);
+    const text = [...sections].map(([section, lines]) => `[${section}]\n${lines.join("\n")}\n`).join("");
+    appendFileSync(join(hidden, "config"), text);
   }
 
   async function take(sessionId: string, folder: string, turnId: string): Promise<Checkpoint | SnapshotOffResult> {
-    init(sessionId, folder);
+    await init(sessionId, folder);
     writeFileSync(join(gitDir(sessionId), FOLDER_FILE), folder);
     let walked: Walked;
     try {
       await tick();
-      walked = walk(folder, maxFiles, maxFileBytes);
+      const started = performance.now();
+      walked = (useGitList ? await listFromGit(folder, run, maxFiles, maxFileBytes) : null) ?? (await walk(folder, maxFiles, maxFileBytes));
+      hostLog(HostLogLevel.Debug, HostLogKind.Snapshot, { phase: "list", files: walked.kept.size, ms: Math.round(performance.now() - started) });
     } catch (error) {
       if (error instanceof TooMany) {
         return { off: SnapshotOff.TooManyFiles };
@@ -322,7 +386,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
       return { off: SnapshotOff.HomeOrRoot };
     }
     try {
-      const done = await withLock(sessionId, () => take(sessionId, resolve(folder), turnId));
+      const done = await queue.run(() => withLock(sessionId, () => take(sessionId, resolve(folder), turnId)));
       return done ?? { off: SnapshotOff.Locked };
     } catch (error) {
       return { off: SnapshotOff.GitFailed, detail: error instanceof Error ? error.message : String(error) };
@@ -358,11 +422,11 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
 
   const ref = (id: string): string => `${TURN_REF}${id}`;
   const goodIds = (...ids: string[]): boolean => ids.every((id) => SAFE_ID.test(id));
-  const plain = (sessionId: string, args: string[]): string => run(["--git-dir", gitDir(sessionId), "-c", "core.quotepath=false", ...args], root);
+  const plain = async (sessionId: string, args: string[]): Promise<string> => await run(["--git-dir", gitDir(sessionId), "-c", "core.quotepath=false", ...args], root);
   const inBatches = <T>(items: T[]): T[][] => Array.from({ length: Math.ceil(items.length / BATCH) }, (_, i) => items.slice(i * BATCH, (i + 1) * BATCH));
 
-  const numstatOf = (sessionId: string, fromId: string, toId: string): Map<string, [number | null, number | null]> => {
-    const parts = plain(sessionId, ["diff", "--numstat", "-M", "-z", ref(fromId), ref(toId)]).split("\0");
+  const numstatOf = async (sessionId: string, fromId: string, toId: string): Promise<Map<string, [number | null, number | null]>> => {
+    const parts = (await plain(sessionId, ["diff", "--numstat", "-M", "-z", ref(fromId), ref(toId)])).split("\0");
     const out = new Map<string, [number | null, number | null]>();
     const count = (text: string | undefined): number | null => (text === "-" || text === undefined ? null : Number(text));
     for (let i = 0; i < parts.length; i += 1) {
@@ -381,9 +445,9 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     return out;
   };
 
-  const statOf = (sessionId: string, fromId: string, toId: string): SnapshotFileStat[] => {
-    const changes = parseChanges(plain(sessionId, ["diff", "--name-status", "-M", "-z", ref(fromId), ref(toId)]));
-    const counts = numstatOf(sessionId, fromId, toId);
+  const statOf = async (sessionId: string, fromId: string, toId: string): Promise<SnapshotFileStat[]> => {
+    const [names, counts] = await Promise.all([plain(sessionId, ["diff", "--name-status", "-M", "-z", ref(fromId), ref(toId)]), numstatOf(sessionId, fromId, toId)]);
+    const changes = parseChanges(names);
     return changes.map((change) => ({ ...change, added: counts.get(change.path)?.[0] ?? null, removed: counts.get(change.path)?.[1] ?? null }));
   };
 
@@ -416,7 +480,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
   };
 
   /** Other sessions whose folder overlaps `folder` and that took a snapshot at or after `sinceSeconds`. */
-  function overlapping(sessionId: string, folder: string, sinceSeconds: number): string[] {
+  async function overlapping(sessionId: string, folder: string, sinceSeconds: number): Promise<string[]> {
     const key = (value: string): string => (process.platform === "win32" ? resolve(value).toLowerCase() : resolve(value));
     const mine = key(folder);
     const found: string[] = [];
@@ -431,7 +495,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
         continue;
       }
       try {
-        const last = Number(plain(other, ["for-each-ref", "--sort=-committerdate", "--count=1", "--format=%(committerdate:unix)", TURN_REF]));
+        const last = Number(await plain(other, ["for-each-ref", "--sort=-committerdate", "--count=1", "--format=%(committerdate:unix)", TURN_REF]));
         if (last >= sinceSeconds) {
           found.push(other);
         }
@@ -443,11 +507,11 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
   }
 
   /** The files of `changes` whose working copy is not what the snapshot `toId` holds. */
-  function changedSince(sessionId: string, folder: string, changes: SnapshotChange[], toId: string): string[] {
+  async function changedSince(sessionId: string, folder: string, changes: SnapshotChange[], toId: string): Promise<string[]> {
     const present = changes.filter((change) => change.status !== "deleted");
     const wanted = new Map<string, string>();
     for (const part of inBatches(present.map((change) => change.path))) {
-      for (const row of plain(sessionId, ["--literal-pathspecs", "ls-tree", "-r", "-z", ref(toId), "--", ...part]).split("\0")) {
+      for (const row of (await plain(sessionId, ["--literal-pathspecs", "ls-tree", "-r", "-z", ref(toId), "--", ...part])).split("\0")) {
         const found = /^\d+ blob (\w+)\t([\s\S]*)$/.exec(row);
         if (found !== null) {
           wanted.set(found[2] ?? "", found[1] ?? "");
@@ -456,7 +520,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     }
     const hashes = new Map<string, string>();
     for (const part of inBatches(present.map((change) => change.path).filter((path) => existsSync(join(folder, path))))) {
-      const out = run(gitArgs(sessionId, folder, ["hash-object", "--no-filters", "--", ...part]), folder).split("\n");
+      const out = (await run(gitArgs(sessionId, folder, ["hash-object", "--no-filters", "--", ...part]), folder)).split("\n");
       part.forEach((path, i) => hashes.set(path, (out[i] ?? "").trim()));
     }
     const conflicts: string[] = [];
@@ -480,11 +544,11 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
     if (folder === null || !existsSync(folder)) {
       return { off: SnapshotOff.NoFolder };
     }
-    const done = await withLock(sessionId, async (): Promise<RestoreResult> => {
-      const changes = parseChanges(plain(sessionId, ["diff", "--name-status", "-M", "-z", ref(fromId), ref(toId)]));
-      const since = Number(plain(sessionId, ["log", "-1", "--format=%ct", ref(fromId)]));
-      const overlap = overlapping(sessionId, folder, since);
-      const conflicts = changedSince(sessionId, folder, changes, toId);
+    const done = await queue.run(() => withLock(sessionId, async (): Promise<RestoreResult> => {
+      const changes = parseChanges(await plain(sessionId, ["diff", "--name-status", "-M", "-z", ref(fromId), ref(toId)]));
+      const since = Number(await plain(sessionId, ["log", "-1", "--format=%ct", ref(fromId)]));
+      const overlap = await overlapping(sessionId, folder, since);
+      const conflicts = await changedSince(sessionId, folder, changes, toId);
       if (overlap.length > 0 || conflicts.length > 0) {
         return { conflicts, overlap };
       }
@@ -505,7 +569,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
         await step(sessionId, folder, ["--literal-pathspecs", "checkout", ref(fromId), "--", ...part]);
       }
       return { undone: changes };
-    });
+    }));
     return done ?? { off: SnapshotOff.Locked };
   }
 
@@ -528,7 +592,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
         return { off: SnapshotOff.BadId };
       }
       try {
-        const text = run(
+        const text = await run(
           ["--git-dir", gitDir(sessionId), "-c", "core.quotepath=false", "diff", "--name-status", "-M", "-z", `${TURN_REF}${fromTurnId}`, `${TURN_REF}${toTurnId}`],
           root,
         );
@@ -541,7 +605,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
       if (!SAFE_ID.test(sessionId) || !existsSync(gitDir(sessionId))) {
         return [];
       }
-      const text = run(["--git-dir", gitDir(sessionId), "for-each-ref", "--format=%(refname:short)", TURN_REF], root);
+      const text = await run(["--git-dir", gitDir(sessionId), "for-each-ref", "--format=%(refname:short)", TURN_REF], root);
       return text.split("\n").filter((line) => line !== "").map((line) => line.replace(/^turns\//, ""));
     },
     async turns(sessionId) {
@@ -562,7 +626,7 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
         return { off: SnapshotOff.BadId };
       }
       try {
-        return { files: statOf(sessionId, fromId, toId) };
+        return { files: await statOf(sessionId, fromId, toId) };
       } catch (error) {
         return failed(error);
       }
@@ -572,8 +636,9 @@ export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshot
         return { off: SnapshotOff.BadId };
       }
       try {
-        const sections = parsePatch(plain(sessionId, ["diff", "-U3", "-M", "--no-color", "--no-ext-diff", ref(fromId), ref(toId)]));
-        const all = statOf(sessionId, fromId, toId).map((file, i) => ({ ...file, binary: sections[i]?.binary ?? false, hunks: sections[i]?.hunks ?? [] }));
+        const [patch, stats] = await Promise.all([plain(sessionId, ["diff", "-U3", "-M", "--no-color", "--no-ext-diff", ref(fromId), ref(toId)]), statOf(sessionId, fromId, toId)]);
+        const sections = parsePatch(patch);
+        const all = stats.map((file, i) => ({ ...file, binary: sections[i]?.binary ?? false, hunks: sections[i]?.hunks ?? [] }));
         return { files: path === undefined ? all : all.filter((file) => file.path === path) };
       } catch (error) {
         return failed(error);

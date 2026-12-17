@@ -14,6 +14,7 @@
     { "pattern": "tests/api/**", "ids": ["G41", "G00-unit"] },
     { "pattern": "tests/host/SpeechTiming.test.ts", "ids": ["G00-unit"] },
     { "pattern": "tests/host/SpeechReplay.test.ts", "ids": ["G00-unit"] },
+    { "pattern": "tests/host/SpeechWarm.test.ts", "ids": ["G00-unit"] },
     { "pattern": "scripts/SpeechReplay.ts", "ids": ["G00-unit", "G00-typecheck"] },
     { "pattern": "packages/agent/src/tools/Candidates*", "ids": ["G64"] },
     { "pattern": "packages/agent/**", "ids": ["G01", "G20", "G20b", "G21", "G22", "G23", "G26", "G00-typecheck", "G00-unit"] },

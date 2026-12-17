@@ -164,6 +164,15 @@ export class SpeechState {
     this.control?.configure(settings);
   }
 
+  /** Start loading the local model in the background. Never awaited, never throws: a failure is left to the first decode. */
+  warm(modelId: string): void {
+    try {
+      void this.transcriber?.warm?.(modelId).catch(() => undefined);
+    } catch {
+      // a synchronous failure of the engine is not a failure of the session
+    }
+  }
+
   /** Let the engine release a model's file before it is deleted. */
   async release(modelId: string): Promise<void> {
     await this.control?.release(modelId);
@@ -269,6 +278,8 @@ export function hostSpeechStart(
   if (destination === SpeechDestination.Local) {
     // the engine settings are the host's, the last session's value wins; a session without `use_gpu` is a CPU session, one without `keep_loaded_s` leaves the timer as it was
     state.configureEngine({ useGpu: input.useGpu === true, keepLoadedS: input.keepLoadedS });
+    // a local model loads in the background now, so the first phrase does not wait for it; a remote address never reaches this branch
+    state.warm(localModelId(model));
   }
   return started;
 }

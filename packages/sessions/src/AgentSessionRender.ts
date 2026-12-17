@@ -40,7 +40,7 @@ type AgentSessionAbsent = {
 export type AgentSessionView = AgentSessionFacts &
   AgentSessionAbsent & {
     /** Oldest first: the window that was asked for. */
-    readonly messages: readonly { readonly position: string; readonly role: string; readonly message: AiMessage }[];
+    readonly messages: readonly { readonly position: string; readonly cursor: string; readonly role: string; readonly message: AiMessage }[];
   };
 
 export type AgentSessionRenderOptions = { readonly detail: AgentSessionDetail; readonly scrub: (text: string) => string };
@@ -94,7 +94,8 @@ export function renderAgentSession(view: AgentSessionView, options: AgentSession
   let truncated = false;
   /** Scrub, escape, cap: a text as data. */
   const data = (text: string, limit: number): string => {
-    const clean = escaped(options.scrub(text));
+    // a continuation line is indented: a line that starts with `#<digits>` can only be the start of a real message
+    const clean = escaped(options.scrub(text)).replace(/\r\n|\r|\n/g, "\n  ");
     const out = shown(clean, limit);
     truncated ||= out !== clean;
     return out;
@@ -107,9 +108,9 @@ export function renderAgentSession(view: AgentSessionView, options: AgentSession
     }
   }
 
-  const blocks: string[] = [];
+  const blocks: { readonly text: string; readonly cursor: string }[] = [];
   if (options.detail !== AgentSessionDetail.Status) {
-    for (const { position, message } of view.messages) {
+    for (const { position, cursor, message } of view.messages) {
       const line = agentSessionLineOf(message, options.detail);
       if (line === null) {
         continue;
@@ -130,7 +131,7 @@ export function renderAgentSession(view: AgentSessionView, options: AgentSession
           }
         }
       }
-      blocks.push(block);
+      blocks.push({ text: block, cursor });
     }
   }
 
@@ -138,31 +139,44 @@ export function renderAgentSession(view: AgentSessionView, options: AgentSession
   if (view.state === "idle" && view.turns === 0) {
     tail.push("it has not started a turn");
   }
-  if (FINISHED.includes(view.state) && view.result !== null) {
+  // `status` is the state only: no result
+  if (options.detail !== AgentSessionDetail.Status && FINISHED.includes(view.state) && view.result !== null) {
     tail.push(`<result>\n${data(view.result, AGENT_SESSION_MESSAGE_CHARS)}\n</result>`);
   }
 
-  // the whole block is capped: keep the newest messages, drop the oldest
-  let budget = AGENT_SESSION_TOTAL_CHARS - tail.join("\n").length;
+  // The whole block is capped, header, closing tag, notice and result included. The room for messages is what the worst case of the
+  // fixed lines leaves: the header with `truncated="true"` and the longest cursor, and the "older" line.
+  const headOf = (showing: number, flag: boolean, nextBefore: string | null): string =>
+    `<agent_session session="${attr(view.sessionId)}"${view.jobId === null ? "" : ` job="${attr(view.jobId)}"`} state="${view.state}" turns="${view.turns}" ` +
+    `last_activity="${age(view.lastActivityAgeSeconds)}" showing="${showing}" truncated="${flag}"` +
+    `${nextBefore === null ? "" : ` next_before="${attr(nextBefore)}"`}>`;
+  const longestCursor = [view.olderCursor, ...blocks.map((block) => block.cursor)].reduce<string>((most, one) => (one !== null && one.length > most.length ? one : most), "");
+  const olderLine = (count: number): string => `[${count} older messages not shown: ask for fewer with last]`;
+  const fixed = [headOf(blocks.length, true, longestCursor), olderLine(blocks.length), ...tail, "</agent_session>", AGENT_SESSION_NOTICE];
+  let budget = AGENT_SESSION_TOTAL_CHARS - fixed.join("\n").length - 1;
   let first = blocks.length;
-  while (first > 0 && budget - (blocks[first - 1] as string).length - 1 >= 0) {
+  while (first > 0 && budget - (blocks[first - 1] as { text: string }).text.length - 1 >= 0) {
     first -= 1;
-    budget -= (blocks[first] as string).length + 1;
+    budget -= (blocks[first] as { text: string }).text.length + 1;
   }
-  const kept = blocks.slice(first);
+  const kept = blocks.slice(first).map((block) => block.text);
+  if (first === blocks.length && blocks.length > 0) {
+    // even the newest block does not fit: show it cut, never an empty window
+    const mark = " [cut to fit]";
+    kept.push(`${(blocks[blocks.length - 1] as { text: string }).text.slice(0, Math.max(0, budget - 1 - mark.length))}${mark}`);
+    first -= 1;
+    truncated = true;
+  }
   if (first > 0) {
     truncated = true;
-    kept.unshift(`[${first} older messages not shown: ask for fewer with last]`);
+    kept.unshift(olderLine(first));
   }
   if (view.hasOlder) {
     truncated = true;
   }
-  const nextBefore = view.hasOlder ? view.olderCursor : null;
+  // dropped blocks: page back from the oldest message that is shown, so no message falls in a gap
+  const nextBefore = first > 0 ? (blocks[first] as { cursor: string }).cursor : view.hasOlder ? view.olderCursor : null;
 
-  const head =
-    `<agent_session session="${attr(view.sessionId)}"${view.jobId === null ? "" : ` job="${attr(view.jobId)}"`} state="${view.state}" turns="${view.turns}" ` +
-    `last_activity="${age(view.lastActivityAgeSeconds)}" showing="${blocks.length - first}" truncated="${truncated}"` +
-    `${nextBefore === null ? "" : ` next_before="${attr(nextBefore)}"`}>`;
-  const text = [head, ...kept, ...tail, "</agent_session>", AGENT_SESSION_NOTICE].join("\n");
+  const text = [headOf(blocks.length - first, truncated, nextBefore), ...kept, ...tail, "</agent_session>", AGENT_SESSION_NOTICE].join("\n");
   return { text, truncated, nextBefore };
 }

@@ -254,6 +254,7 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
 
   const look = validated(specs[AGENT_SESSION] as AiToolSpec, SessionSchema, (input, caller, where) =>
     calling(AGENT_SESSION, caller, where.conversationId, async ({ unit, who }) => {
+      const stopped = () => where.signal?.aborted === true;
       // the read is the `session` tool's: its access is the policy's `view`, not the caller's own delegates
       const env = createSessionEnv({ uow: unit.uow, access: policy });
       const once = async () => {
@@ -263,7 +264,7 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
       };
       const deadline = Date.now() + (input.wait ?? 0) * 1000;
       let now = await once();
-      while (now.state === AgentSessionState.Working && Date.now() < deadline) {
+      while (now.state === AgentSessionState.Working && Date.now() < deadline && !stopped()) {
         await new Promise((resolve) => setTimeout(resolve, Math.min(poll, Math.max(1, deadline - Date.now()))));
         // a fresh read: a unit that shares a connection sees the other turn's commits at the next read
         now = await once();

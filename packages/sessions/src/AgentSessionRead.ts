@@ -52,7 +52,7 @@ async function resolve(env: SessionEnv, target: string): Promise<{ readonly sess
   return { sessionId: target, job: null };
 }
 
-/** The newest job whose child session this is, else null. */
+/** The newest job whose child session this is, else null (`listBySession` gives a session's jobs newest first). */
 async function jobOfChild(env: SessionEnv, childId: string, parentId: string | null): Promise<SessionJob | null> {
   if (parentId === null) {
     return null;
@@ -79,16 +79,20 @@ async function resultOf(env: SessionEnv, job: SessionJob | null, last: SessionTu
 export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionInput): Promise<AgentSessionView> {
   const detail = input.detail ?? AgentSessionDetail.Messages;
   const want = detail === AgentSessionDetail.Status ? 0 : (input.last ?? AGENT_SESSION_DEFAULT_LAST);
-  if (!Number.isInteger(want) || want < 0 || want > AGENT_SESSION_MAX_LAST) {
+  if (detail !== AgentSessionDetail.Status && (!Number.isInteger(want) || want < 1 || want > AGENT_SESSION_MAX_LAST)) {
     throw new SessionRefused(AiErrorCode.InvalidInput, `last is a whole number from 1 to ${AGENT_SESSION_MAX_LAST}`);
   }
   const cursor = input.before === undefined || input.before === null ? null : decodeCursor(input.before);
 
   const found = await resolve(env, input.target);
   // the same check as the `session` tool's read: missing, hidden and foreign tenant are one refusal
-  const session = await loadSession(env, found.sessionId, input.caller, { action: SessionAction.View });
+  // every refusal names only what the caller typed: never the child session a job id maps to
+  const refused = () => new SessionNotFound("session_not_found", `no session ${input.target}`);
+  const session = await loadSession(env, found.sessionId, input.caller, { action: SessionAction.View }).catch((error: unknown) => {
+    throw error instanceof SessionNotFound ? refused() : error;
+  });
   if (session.tenant !== input.tenant) {
-    throw new SessionNotFound("session_not_found", `no session ${found.sessionId}`);
+    throw refused();
   }
 
   const turns = session.activeTimelineId === null ? [] : [...(await env.uow.turns.onTimeline(session.activeTimelineId))].filter((turn) => turn.sessionId === session.id).sort((a, b) => a.depth - b.depth);
@@ -114,7 +118,7 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
         if (cursor !== null && turn.depth === cursor.depth && row.sequence >= cursor.sequence) {
           continue;
         }
-        collected.push({ position: positionOf({ depth: turn.depth, sequence: row.sequence }), role: String(row.message.role), message: row.message, createdAt: row.createdAt });
+        collected.push({ position: positionOf({ depth: turn.depth, sequence: row.sequence }), cursor: encodeCursor({ depth: turn.depth, sequence: row.sequence }), role: String(row.message.role), message: row.message, createdAt: row.createdAt });
         seen += agentSessionLineOf(row.message, detail) === null ? 0 : 1;
       }
     }
@@ -143,7 +147,7 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
     state: agentSessionStateOf({ currentTurn, lastTurn, job }),
     turns: turns.length,
     lastActivityAgeSeconds: newest === null ? null : Math.max(0, Math.floor((env.clock.now().getTime() - newest) / 1000)),
-    messages: window.map(({ position, role, message }) => ({ position, role, message })),
+    messages: window.map(({ position, cursor, role, message }) => ({ position, cursor, role, message })),
     hasOlder: older,
     olderCursor,
     result: await resultOf(env, job, lastTurn, currentTurn),

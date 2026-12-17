@@ -110,3 +110,15 @@ Other facts: in run 4 the model also called `full` (`last` 10) on its own for a 
 Cost (run 4, 5, 6): orchestrator 22 model calls each, 0.0091, 0.0095 and 0.0082 USD; builder 5, 9 and 7 calls, 0.0020, 0.0027 and 0.0024 USD. The progress question took 8 s, 9 s and 10 s. Each run took 84 s to 97 s.
 
 Still not measured: more than three runs and one model; whether the model picks `status` after a wording the user gives; the `wait` path; the compiled sidecar; a long transcript above 50 shown messages in a live run (the unit test covers paging).
+
+## Review findings fixed
+
+Date: 2026-12-17. An independent review found five defects. Each has a test that failed on the code before the fix (run first, 12 failures) and passes after (109 tests in the four scoped files pass).
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | `status` showed the `<result>` of a finished session | the renderer leaves the result out at `status` | `AgentSessionRender.test.ts`: a finished session at each detail |
+| 2 | The 16,000 cap did not count the header, notice, older line and result; `next_before` skipped the dropped messages; a huge newest block could leave an empty window | the cap counts everything; each message has its own cursor and `next_before` is the cursor of the oldest shown; the newest block is cut to fit | Render: the cap with the result, the cursor of the oldest shown, the huge newest block. Read: 45 messages of 1,200 characters at `last=30`, paged with `next_before` to every message once, each block within the cap |
+| 3 | A job id of a session the caller may not view named the child session | every refusal is `no session <target>` with the typed target | `AgentSessionRead.test.ts`: another person and another tenant, with a job id |
+| 4 | (a) `jobOfChild` comment; (b) `last` 0 passed but the text said 1 to 50; (c) a newline in a child text could forge a `#9.9` line | (a) first of `listBySession` is the newest (it returns newest first), so the code stays and a test pins it; (b) the reader is strict at 1..50 (`status` ignores `last`); (c) continuation lines are indented | Read: newest job; `last` 0, 51 and 1.5; Render: forged line in a message and in a tool output |
+| 5 | Missing tests | a wait that fails mid-poll, an aborted call; the wait loop ignored the abort signal and kept polling until the wait ended: it now stops | `DelegateTalk.test.ts`: the mid-poll error (passed before the fix: no defect), the aborted call (failed before) |

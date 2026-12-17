@@ -71,7 +71,7 @@ export type ResizeDragHandlers = {
 };
 
 type Run = {
-  state: ResizeDragState;
+  drag: ResizeDragState;
   readonly session: ResizeSession;
   readonly element: HTMLElement;
   readonly endHold: () => void;
@@ -94,12 +94,12 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
     if (current === null) {
       return;
     }
-    const next = reduceResizeDrag(current.state, event);
+    const next = reduceResizeDrag(current.drag, event);
     if (next.phase !== ResizeDragPhase.Idle) {
       return; // a stale event, or another pointer
     }
     run.current = null;
-    current.state = next;
+    current.drag = next;
     if (current.frame !== null) {
       cancelAnimationFrame(current.frame);
     }
@@ -155,7 +155,7 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
           // The capture is already gone, or this DOM has none.
         }
       };
-      run.current = { state, session, element, endHold, detach, frame: null, pendingX: null };
+      run.current = { drag: state, session, element, endHold, detach, frame: null, pendingX: null };
       try {
         element.setPointerCapture(pointerId);
       } catch {
@@ -170,7 +170,7 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
     if (current === null) {
       return;
     }
-    const state = current.state;
+    const state = current.drag;
     if (state.phase !== ResizeDragPhase.Dragging || state.pointerId !== event.pointerId) {
       return; // another pointer
     }

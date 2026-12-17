@@ -6,6 +6,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { DelegateTasksView } from "@agent-harness/app/features/board/DelegateTasksView";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { IssueLinkRole } from "@agent-harness/core/Issues";
 
 import { cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
 
@@ -25,7 +26,7 @@ async function world() {
   const { session } = await demo.client.sessions.create({ title: "In shop", project: project.id, agent: "orchestrator" });
   const { session: other } = await demo.client.sessions.create({ title: "Other chat", project: project.id, agent: "orchestrator" });
   window.localStorage.setItem(PROJECT_KEY, project.id);
-  return { connection, client: demo.client, project, session, other };
+  return { connection, client: demo.client, link: demo.linkIssue, project, session, other };
 }
 
 const openBoard = (connection: Connection) => {
@@ -85,6 +86,55 @@ export function boardTests(): void {
       fireEvent.change(within(dialog).getByLabelText("Add a comment"), { target: { value: "looks <b>good</b>" } });
       fireEvent.click(within(dialog).getByRole("button", { name: "Comment" }));
       await waitFor(() => within(within(dialog).getByRole("region", { name: "Activity" })).getByText("looks <b>good</b>"));
+    });
+
+    describe("links", () => {
+      /** A task with its origin in a chat and a worker, and an old one with no links. */
+      async function linked() {
+        const made = await world();
+        const task = await made.client.issues.create({ title: "Linked task", projectId: made.project.id, assignee: { kind: "agent", ref: "orchestrator" } });
+        await made.client.issues.create({ title: "Old task", projectId: made.project.id });
+        const { session: worker } = await made.client.sessions.create({ title: "Worker chat", project: made.project.id, agent: "orchestrator" });
+        made.link(task.id, { role: IssueLinkRole.Origin, sessionId: made.session.id, turnId: "turn-1", jobId: null, agentRef: null });
+        made.link(task.id, { role: IssueLinkRole.Worker, sessionId: worker.id, turnId: "turn-2", jobId: null, agentRef: "builder" });
+        return { ...made, worker };
+      }
+      const openTask = async (title: string) => {
+        fireEvent.click(await body().findByRole("button", { name: new RegExp(title) }));
+        return waitFor(() => body().getByRole("dialog"));
+      };
+
+      test("the dialog lists where the task was created and who worked on it", async () => {
+        const { connection } = await linked();
+        openBoard(connection);
+        const dialog = await openTask("Linked task");
+        const links = await waitFor(() => within(dialog).getByRole("region", { name: "Links" }));
+        await waitFor(() => within(links).getByRole("button", { name: "Created in turn" }));
+        expect(within(links).getByRole("button", { name: "Worked by builder" })).not.toBeNull();
+      });
+
+      test("a click on the worker row opens the sub-agent session", async () => {
+        const { connection, worker } = await linked();
+        openBoard(connection);
+        const dialog = await openTask("Linked task");
+        fireEvent.click(await within(dialog).findByRole("button", { name: "Worked by builder" }));
+        await waitFor(() => expect(window.location.hash).toContain(worker.id));
+      });
+
+      test("an old task with no links has no Links section", async () => {
+        const { connection } = await linked();
+        openBoard(connection);
+        const dialog = await openTask("Old task");
+        await waitFor(() => within(dialog).getByRole("region", { name: "Activity" }));
+        expect(within(dialog).queryByRole("heading", { name: "Links" })).toBeNull();
+      });
+
+      test("the card shows the worker when it is not the assignee", async () => {
+        const { connection } = await linked();
+        openBoard(connection);
+        const card = (await body().findByText("Linked task")).closest("[data-slot=board-card]") as HTMLElement;
+        expect(within(card).getByText("builder")).not.toBeNull();
+      });
     });
 
     test.each([

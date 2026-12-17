@@ -27,6 +27,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Models (`models`) | `model_catalogue`, `model_edit` |
 | Prompts (`prompts`) | `prompt_get`, `prompt_edit` |
 | UI plugins (`ui-plugins`) | `ui_plugin_read` (ops docs, list, validate), `ui_plugin_write` (ops scaffold, install, disable, restore, preview) |
+| Script tools (`scripts`) | `tool_read`, `tool_write`, `tool_run` and every native `script___<name>` tool (docs/SCRIPT_TOOLS.md); the names are `SCRIPT_TOOL_NAMES` and `SCRIPT_TOOL_PREFIX` in `packages/core/src/ToolGroups.ts` |
 | MCP setup (`mcp-setup`) | `mcp_install` |
 | Automation (`automation`) | `automation_script_create`, `automation_script_update`, `automation_script_get`, `automation_script_list` |
 | Questions (`questions`) | `ask_user_question` |
@@ -34,6 +35,8 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Other (`other`) | a tool no row names (a plugin of the deployment's own, such as the tool of a sub-agent). A safety net: `tests/host/ToolTopics.test.ts` fails when a tool the product registers lands here |
 
 The groups are listed in this order, then one per MCP server by name. Adding a tool: add its name (or prefix) to its row; the test names every registered tool.
+
+A group per scope (user, project) for the `script___` tools is not built: a derived group does not carry a scope, and adding one to `GroupedTool` is a wide change. The `scripts` group holds all of them.
 
 Custom groups are **host-wide**: every person and project of the host sees the same ones. A name is unique (`tool_group_name_taken`).
 

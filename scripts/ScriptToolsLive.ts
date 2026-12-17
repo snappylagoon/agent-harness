@@ -23,7 +23,7 @@ import { createClient } from "@agent-harness/client-sdk/index";
 import { driveUntil, toolRecords } from "../tests/e2e/Live";
 import type { Live } from "../tests/e2e/Live";
 import { freePort } from "../tests/e2e/support/Ports";
-import { sendMessage } from "../tests/e2e/support/Chat";
+import { sendMessage as sendRaw } from "../tests/e2e/support/Chat";
 import { makeRepo } from "../tests/e2e/support/Seed";
 import { setPermission } from "../tests/e2e/Steps";
 
@@ -143,6 +143,17 @@ async function bundleProof(client: ReturnType<typeof createClient>): Promise<voi
 }
 
 let shotNumber = 0;
+/** Types the text and checks it stayed in the box (a composer that is still loading drops it), then sends. */
+async function sendMessage(page: import("playwright-core").Page, text: string): Promise<void> {
+  const box = page.getByRole("textbox", { name: "Message", exact: true }).first();
+  for (let tries = 0; tries < 15; tries += 1) {
+    await box.fill(text).catch(() => undefined);
+    if ((await box.inputValue().catch(() => "")) === text) break;
+    await page.waitForTimeout(1_000);
+  }
+  await sendRaw(page, text);
+}
+
 async function shot(page: import("playwright-core").Page, name: string): Promise<void> {
   shotNumber += 1;
   const file = join(shots, `${String(shotNumber).padStart(2, "0")}-${name}.png`);

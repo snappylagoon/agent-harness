@@ -1241,7 +1241,7 @@ An issue (the app's task) is a unit of work on a project: a state, an assignee, 
 | `issues.comment` | `text` *req* (10000) | `IssueEvent` | `issue_not_found`, `issue_invalid`, `project_forbidden` | |
 | `issues.events` | none | `{ items: IssueEvent[], next_cursor }`, oldest first | `issue_not_found` | |
 
-**Views.** `Issue`: `{ id, tenant, project_id, session_id, parent_id, number, title, body, state, close_reason, assignee_kind, assignee_ref, created_by_kind, created_by_ref, external_ref, position, labels, created_at, updated_at, closed_at }`. `IssueEvent`: `{ id, issue_id, seq, kind, actor_kind, actor_ref, data, created_at }`.
+**Views.** `Issue`: `{ id, tenant, project_id, session_id, parent_id, number, title, body, state, close_reason, assignee_kind, assignee_ref, created_by_kind, created_by_ref, external_ref, position, labels, links, created_at, updated_at, closed_at }`. `IssueLink`: `{ role (origin, worker, reviewer), session_id, turn_id, job_id, agent_ref, created_at }`, oldest first, `[]` for an old issue. `IssueEvent` (`kind` includes `linked`): `{ id, issue_id, seq, kind, actor_kind, actor_ref, data, created_at }`.
 
 **Gaps.** None: thin over the host (`createIssue`, `getIssue`, `listIssues`, `updateIssue`, `commentIssue`, `listIssueEvents`).
 

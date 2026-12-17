@@ -61,7 +61,7 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Scri
     events.set(issue.id, [...list, event]);
     return event;
   };
-  const view = (issue: Issue): Issue => ({ ...issue, labels: [...issue.labels] });
+  const view = (issue: Issue): Issue => ({ ...issue, labels: [...issue.labels], links: [...issue.links] });
   const clean = (labels: readonly string[]): string[] => [...new Set(labels.map((label) => label.trim().toLowerCase()).filter((label) => label !== ""))].sort();
   const checkLabels = (labels: string[]): string[] => {
     if (labels.length > 20 || labels.some((label) => label.length > 50)) {
@@ -99,6 +99,7 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Scri
         externalRef: p.externalRef ?? null,
         position: p.position ?? 0,
         labels: checkLabels(clean(p.labels ?? [])),
+        links: [],
         createdAt: at,
         updatedAt: at,
         closedAt: null,

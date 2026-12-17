@@ -322,6 +322,24 @@ No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth
 
 Test: `tests/storage/PluginData.test.ts`, on the store `STORAGE_URL` selects.
 
+### Vector tables: `plugin_vectors`, `plugin_vector_states`
+
+`MikroPluginVectorRepository` (`repositories/PluginVectors.ts`; port `IPluginVectorRepository`, `pluginVectors` on the unit of work). The sessions' own vectors (`session_vectors`) are not touched.
+
+| Table | Primary key | Other columns |
+|---|---|---|
+| `plugin_vectors` | `(tenant, plugin, collection, scope_kind, scope_id, record_id, model, generation, chunk_index)` | `dimensions`, `vector` (Float32 blob, `VectorBlob`), `embedded_at`; index `ix_plugin_vectors_generation` on `(tenant, plugin, collection, generation, embedded_at)` |
+| `plugin_vector_states` | `(tenant, plugin, collection)` | `state` (`PluginDataVectorState`), `active_generation`, `building_generation`, `model`, `dimension`, `metric`, `reason`, `updated_at` |
+
+- **Generations.** A generation is one build of a collection's vectors. A change of model or dimension makes generation + 1: the old one keeps serving (`nearest` names the generation) until the swap, and `deleteGeneration` removes the old rows after it. The lifecycle is the pure reducer `transitionVector` (`packages/core/src/plugin-data/VectorLifecycle.ts`).
+- **No truncation.** `put` refuses a vector whose length is not its `dimensions` (`AiErrorCode.VectorDimensionMismatch`). A search vector of another size matches nothing.
+- **Live records only.** `nearest` joins `plugin_records` and skips a soft-deleted record. The scope is in the key because an id repeats across scopes; `scopes` limits a search.
+- **Brute force (default).** Reads the newest `scanLimit + 1` rows of the generation, ranks in code (cosine, dot, negated l2: a higher score is nearer; one hit per record), and says `truncated` when the bound cut. Capabilities (`capabilities()`): exact, scan bounded, no native index.
+- **pgvector (opt-in, `vectorIndex: "pgvector"`).** `MikroPluginVectorsPgvector` keeps an `embedding vector` column on the same row and ranks in the database; `installPluginVectorsPgvector` adds the column and a partial HNSW index per dimension (cosine, at most 2000). `truncated` is always false. Dot and l2 are exact scans.
+- **Work queue.** `plugin_records` has three hidden nullable columns, `embedded_at`, `embedded_model` and `embedded_hash`, set only by `markEmbedded`. `listUnembedded` returns live records never embedded, embedded with another model, or changed after `embedded_at`; the caller compares the hash of the source text to skip a record whose text did not change.
+
+Test: `tests/storage/PluginVectors.test.ts` (brute force, and pgvector when Docker or `PGVECTOR_URL` is reachable), `tests/core/PluginDataVectorLifecycle.test.ts`.
+
 ## Seen marker: `session_views`
 
 `MikroSessionViewRepository` (`repositories/SessionViews.ts`; port `ISessionViewRepository`, `sessionViews` on the unit of work; docs/AGENT_SESSIONS.md, "Agent states and the seen marker"): when a viewer last opened a session, in `packages/storage/src/orm/mikro/EntitiesViews.ts`. Columns `tenant`, `session_id`, `viewer_id`, `viewed_at`; primary key `(tenant, session_id, viewer_id)`. A new table (the schema only adds tables, so it is not a column of `sessions`), so `createSchema` adds it to an existing store. No foreign key; `SessionRepository.delete` removes a session's rows. Index `ix_session_views_session (session_id)`. The methods are `upsert(view)` (update, else insert) and `ofSessions(tenant, viewerId, sessionIds)` (one query for a whole listing).

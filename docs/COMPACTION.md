@@ -67,6 +67,7 @@ batch). It does nothing until the size passes the threshold.
    text, the span's latest message, and every kept message), so a carried message that no longer fits is skipped and listed in
    `skippedMessages`, and the total never grows without bound. A record from before carry-over has no `kept` and carries nothing.
    The update rule added to the prompt when there is a previous summary is the prompt `op_summaries_session_update`.
+12. **Skill bodies stay.** The summary message gets, after its text, the newest body of each skill that the covered messages (an earlier summary included) carry as a sourced text part (`source: { kind: "skill", name }`), newest first, one per name, until 100,000 characters are spent; a body over 20,000 characters is skipped (`KEPT_SKILL_CHARS`, `KEPT_SKILLS_TOTAL_CHARS` in `Summarize.ts`). The parts keep their source and exact text; `aiMessageText` skips them, so the stored summary and `AiSummarized.body` are unchanged.
 
 ## Provenance
 

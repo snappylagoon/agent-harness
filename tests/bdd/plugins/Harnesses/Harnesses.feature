@@ -30,6 +30,22 @@ Feature: Harnesses as plugins
     And the harness "pi" says it has approvals "hold" and needs "cli, filesystem"
     And the registry id "claude_code" is owned by the plugin "claude"
 
+  Scenario: naming claude_code runs it on the person's own login, and no key of the host reaches the child
+    Given the host environment has "ANTHROPIC_API_KEY" set to "sk-host-secret"
+    And the host environment has "OPENAI_API_KEY" set to "sk-host-other"
+    And the host environment has "CLAUDE_CONFIG_DIR" set to "somewhere"
+    When the plugins file becomes:
+      """
+      plugins:
+        - id: claude
+          module: ./packages/plugin-harnesses/src/ClaudeCode.ts
+          options: { command: ["bun", "$STUB", "env:ANTHROPIC_API_KEY,OPENAI_API_KEY,CLAUDE_CONFIG_DIR"] }
+        - id: router
+          module: ./packages/plugin-harnesses/src/Router.ts
+      """
+    And I ask through the router for "claude_code"
+    Then the answer is "ANTHROPIC_API_KEY=absent,OPENAI_API_KEY=absent,CLAUDE_CONFIG_DIR=present"
+
   Scenario: the factories build the real harnesses
     Then the router builds a harness named "claude_code" for "claude-code"
     And the router builds a harness named "pi" for "pi"

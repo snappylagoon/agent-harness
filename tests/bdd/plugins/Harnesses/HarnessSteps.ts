@@ -33,6 +33,9 @@ export class HarnessWorld {
 
   outcome: Outcome | undefined;
 
+  /** The host's own variables a scenario set, put back at the end. */
+  readonly restore: (() => void)[] = [];
+
   get live(): IKernel {
     if (this.kernel === undefined) {
       throw new Error("no kernel booted yet");
@@ -45,6 +48,9 @@ export class HarnessWorld {
   }
 
   async dispose(): Promise<void> {
+    for (const undo of this.restore.splice(0)) {
+      undo();
+    }
     await this.kernel?.dispose();
   }
 }
@@ -85,6 +91,18 @@ async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null)
     world.outcome = { error: error instanceof Error ? error : new Error(String(error)) };
   }
 }
+
+harnessSteps.step("the host environment has {string} set to {string}", (world: HarnessWorld, name: string, value: string) => {
+  const before = process.env[name];
+  process.env[name] = value;
+  world.restore.push(() => {
+    if (before === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = before;
+    }
+  });
+});
 
 harnessSteps.step("a kernel booted from this plugins file:", async (world: HarnessWorld, yaml: string) => {
   await boot(world, yaml);

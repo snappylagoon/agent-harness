@@ -1,5 +1,5 @@
 /**
- * The per-vendor quirks of an ACP agent: how to start it, what to say in `initialize`, which `authenticate`
+ * The per-vendor quirks of an ACP agent (Grok here, Antigravity in AntigravityDialect.ts): how to start it, what to say in `initialize`, which `authenticate`
  * method to use, which environment to give it, and a version gate.
  *
  * ACP facts checked against agentclientprotocol.com on 2026-12-17 (see `@agent-harness/acp` Methods.ts):
@@ -11,6 +11,8 @@
  *    `grok agent stdio` advertises an auth method with id `cached_token`, and that it asks permission with
  *    `session/request_permission`. The plan names both; a live check with the real `grok` settles them.
  *    The client picks `cached_token` only when the agent lists it in `authMethods` (or lists none).
+ *
+ * Antigravity facts and UNCONFIRMED items are in AntigravityDialect.ts.
  *
  * Safety: the child environment is an allowlist (`cliEnvironment`), never the ambient one. `ANTHROPIC_API_KEY`
  * and `OPENAI_API_KEY` are never copied. `XAI_API_KEY` is set only from a secret value the caller resolved and

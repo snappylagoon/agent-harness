@@ -10,5 +10,5 @@ export {
   type HarnessAvailabilityState,
   type ProbeFinding,
 } from "./Availability";
-export { DEFAULT_PROBE_TIMEOUT_MS, HarnessProbe, classifyVersion, minimalEnv, resolveExecutable, type HarnessProbeOptions, type ProbeResolve, type ProbeSpawn, type SpawnResult } from "./Probe";
+export { DEFAULT_PROBE_TIMEOUT_MS, HarnessProbe, bunSpawn, classifyVersion, minimalEnv, resolveExecutable, type HarnessProbeOptions, type ProbeResolve, type ProbeSpawn, type SpawnResult } from "./Probe";
 export { compareVersions, parseVersion } from "./Versions";

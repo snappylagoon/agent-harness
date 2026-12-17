@@ -154,6 +154,10 @@ export const AiErrorCode = {
   TerminalInputTooLarge: "terminal_input_too_large",
   /** The host does not run terminals (`terminals.enabled` is off). */
   TerminalsNotConfigured: "terminals_not_configured",
+  /** `harnesses.sign_in` for a harness whose state is not `signed_out` (it is ready, missing, outdated or unsupported: nothing to sign in to). */
+  HarnessNotSignedOut: "harness_not_signed_out",
+  /** `harnesses.sign_in` for a harness that has no separate login command (Antigravity signs in on first run). */
+  HarnessNoLoginCommand: "harness_no_login_command",
   /** The host cannot dictate here: no speech engine for this platform or architecture (`speech.status` says why), or the engine did not load. */
   SpeechNotAvailable: "speech_not_available",
   /** `speech.download` was called without the person's consent (`consent: true`). Nothing is downloaded without it. */

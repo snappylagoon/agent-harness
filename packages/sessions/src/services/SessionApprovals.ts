@@ -293,7 +293,7 @@ export type AskView = PendingApproval & Readonly<Pick<SessionApprovalAsk, "state
 
 /** The stored record as the wire view: the record's `toolInput` is the view's `input`. */
 export function askOf(record: SessionApprovalAsk): AskView {
-  return { ...pendingOf(record), state: record.state, answer: record.answer, answeredBy: record.answeredBy, answeredAt: record.answeredAt };
+  return { ...pendingApprovalOf(record), state: record.state, answer: record.answer, answeredBy: record.answeredBy, answeredAt: record.answeredAt };
 }
 
 export type ListPendingApprovalsInput = { readonly caller: AiCaller; readonly sessionId: string };

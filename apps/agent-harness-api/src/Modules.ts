@@ -46,6 +46,7 @@ import * as skillsDirectory from "@agent-harness/plugin-skills/Directory";
 import * as skillsAuthored from "@agent-harness/plugin-skills/Authored";
 import * as skillsInternal from "@agent-harness/plugin-skills/Internal";
 import * as storage from "@agent-harness/plugin-storage/Storage";
+import * as data from "@agent-harness/plugin-data/Data";
 import * as toolsBuiltin from "@agent-harness/plugin-tools/Builtin";
 import * as toolsIssues from "@agent-harness/plugin-tools/Issues";
 import * as toolsDelegateTalk from "@agent-harness/plugin-tools/DelegateTalk";
@@ -110,6 +111,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-skills/Authored": skillsAuthored,
   "@agent-harness/plugin-skills/Internal": skillsInternal,
   "@agent-harness/plugin-storage/Storage": storage,
+  "@agent-harness/plugin-data/Data": data,
   "@agent-harness/plugin-tools/Builtin": toolsBuiltin,
   "@agent-harness/plugin-tools/Issues": toolsIssues,
   "@agent-harness/plugin-tools/DelegateTalk": toolsDelegateTalk,

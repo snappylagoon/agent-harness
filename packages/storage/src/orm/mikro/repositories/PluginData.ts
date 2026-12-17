@@ -70,6 +70,10 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     return changed === 0 ? null : { ...stored, ...revived };
   }
 
+  async purge(key: PluginDataCollectionKey): Promise<number> {
+    return await this.unit.delete(PluginRecordEntity, { ...key });
+  }
+
   async get(key: PluginDataKey, id: string): Promise<PluginRecord | null> {
     return await this.unit.one<PluginRecord>(PluginRecordEntity, { ...key, id, deletedAt: null });
   }

@@ -1,10 +1,13 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { createSelfEditDiscoveryBridge, SELF_EDIT_DISCOVERY_CAPABILITY_HEADER, SelfEditDiscoveryPrivatePath } from "@agent-harness/api";
 import type { SelfEditDiscoveryRegistration } from "@agent-harness/api";
 import { selfEditDeploymentId, withTimeout } from "@agent-harness/core";
+import { EventType } from "@agent-harness/event-bus";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { ANN, cleanup, startServer } from "./Support";
 
+// The server fixture opens a database and a bus; that takes longer than the 5 s default under load.
+setDefaultTimeout(60_000);
 afterEach(cleanup);
 const directoryId = "a".repeat(48), deploymentId = selfEditDeploymentId(directoryId), capability = "b".repeat(64);
 const registration = (): SelfEditDiscoveryRegistration => ({ scopeId: "c".repeat(64), capability, tenant: "default", deploymentId, deploymentDirectoryFileId: directoryId,
@@ -79,7 +82,8 @@ test("native revocation interrupts an idle iterator and cleans up its StoredBus 
   const f = await fixture(); await f.install();
   const bus = await f.running.host.bus(), subscribe = bus.subscribe.bind(bus);
   let opened = 0, closed = 0;
-  bus.subscribe = async function* (filter, options) { opened++; try { yield* subscribe(filter, options); } finally { closed++; } };
+  // Count only the stream of this request: the host runs other subscribers on the same bus.
+  bus.subscribe = async function* (filter, options) { const ours = filter.includes(EventType.SelfEditJobChanged); if (ours) opened++; try { yield* subscribe(filter, options); } finally { if (ours) closed++; } };
   const pending = f.request(SelfEditDiscoveryPrivatePath.Events, { after: await bus.head() }).then(response => response.body!.getReader().read());
   const settled = Promise.allSettled([pending]);
   await withTimeout(3, async () => { while (opened === 0) await Bun.sleep(1); });

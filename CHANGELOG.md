@@ -9,6 +9,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 - Changed the Archived banner of a session: one row (icon, Archived, "Read-only. Restore to continue.", Restore on the right); the sentence is cut with an ellipsis when the chat is narrow.
 
+- Changed the long-message box: an expanded tool request or result and an expanded agent or sub-agent message are at most `EXPANDED_MAX_HEIGHT` (32rem) tall and scroll inside it, with a thin scrollbar clipped by the rounded container and the feather at the top and bottom edges; "Show less" stays under the box. The person's own bubble still shows its whole text (`expandedScroll` of `ClampedContent`).
+
 - Changed the long-message button: Show full message and Show less span the whole row (the text stays on the left for agent messages and on the right for the person's bubble).
 
 - Changed the rows with a disclosure in the chat (Worked for, tool rows, Thought, sub-agent rows, agent message headers): a press anywhere on the row toggles it; the chevron stays next to the text.

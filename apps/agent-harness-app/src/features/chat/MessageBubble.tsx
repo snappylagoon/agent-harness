@@ -7,7 +7,7 @@ import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { ClampedContent } from "@/components/ui/clamped-content";
 
 // The ONE bubble of the chat: the person's message (right, no icon) and an agent's message (left: a header line with the agent's icon and label, the bubble under it)
-// are this component with another side, so they cannot drift. Long text wraps and stays inside the container. A long message is cut by `ClampedContent` ("Show full message"), never scrolled.
+// are this component with another side, so they cannot drift. Long text wraps and stays inside the container. A long message is cut by `ClampedContent` ("Show full message"); expanded, it scrolls in a box of `EXPANDED_MAX_HEIGHT`.
 
 export const BubbleSide = { Left: "left", Right: "right" } as const;
 export type BubbleSide = (typeof BubbleSide)[keyof typeof BubbleSide];
@@ -70,7 +70,7 @@ export function BlockBubble({ icon, lead, label, text, meta, variant, open, onTo
   const own = useId();
   return (
     <MessageBubble side={BubbleSide.Left} icon={icon} lead={lead} label={label} variant={variant} open={open} onToggle={onToggle}>
-      <ClampedContent messageKey={clampKey ?? own} toggleSide="start"><span>{text}</span></ClampedContent>
+      <ClampedContent messageKey={clampKey ?? own} toggleSide="start" expandedScroll bleed="0.75rem"><span>{text}</span></ClampedContent>
       {meta.length === 0 ? null : <span data-slot="agent-message-meta" className="text-xs text-muted-foreground">{meta.join(" · ")}</span>}
     </MessageBubble>
   );

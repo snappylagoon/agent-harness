@@ -25,9 +25,8 @@ import {
   sessionIdOfConversation,
 } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { AiToolErrorKind, aiToolError } from "@agent-harness/agent";
+import { AiToolErrorKind, aiToolError, validationMessage } from "@agent-harness/agent";
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
-import { validationMessage } from "@agent-harness/agent/tools/Local";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
 import { SessionRefused } from "./Errors";

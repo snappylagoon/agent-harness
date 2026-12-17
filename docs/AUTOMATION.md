@@ -39,6 +39,22 @@ Outcomes are `succeeded`, `failed`, `cancelled`, `timed_out`, `lost` and `reject
 
 The immutable catalogue and its source editor are implemented independently of that gate. The existing [native Browser](BROWSER.md) and its app testing fixtures remain separate; no production shell CDP endpoint or personal browser profile is used for managed execution. Reusable login state remains unavailable until protected storage and key lifecycle proof exists.
 
+## Shared script runner
+
+Script tools are a separate feature from the automation catalogue: a script tool is a tool the model calls ([SCRIPT_TOOLS.md](SCRIPT_TOOLS.md)); an automation script is JavaScript or TypeScript saved in a session. Both use one runner engine.
+
+Context: the script tools and automation use one runner, `@agent-harness/script-runner` ([SCRIPT_RUNNER.md](SCRIPT_RUNNER.md)). The adapter `packages/playwright-runner/src/RunnerAdapter.ts` maps the executor port to that runner. It has two pure functions and starts nothing.
+
+What is shared:
+
+- `toRunRequest` builds the runner request from an `ExecutorRequest`. The script input is `inputs`. The timeout is the smaller of the time left to `deadlineAt` and `policy.limits.durationMs`, clamped by the runner (1 ms to 600 s). The output cap is `policy.limits.logBytes`. The script sees no parent environment variable. The host picks the file, working folder and data folder.
+- `toExecutorResult` maps a runner result to an `ExecutorResult`: a finished run with an `ok` envelope is `succeeded`; a finished run without one, or a failed run, is `failed`; `timed_out` and `aborted` map to `timed_out` and `cancelled`. Logs are the text and the stderr tail, cut to `logBytes`. `resultJson` is the envelope or null. Cleanup is `exited` only for a finished run, else `unconfirmed`. Assertions and artifacts stay empty.
+
+What is not yet:
+
+- Execution stays refused. `createManagedExecutor` still returns `isolation_unavailable` until the isolation acceptance passes. Nothing calls the adapter.
+- The driver and the wire shapes did not change.
+
 ## Durable request boundary
 
 The feature branch exposes session-scoped `automation.grants` and `automation.runs` SDK/API methods. A grant request pins exact script revision/hash, opaque JSON inputs, target and bounded policy. A person with session Admin access and `automation:authorize` must decide it; sensitive trace capture needs separate explicit consent. Requesting execution needs session Run access and `automation:run`. Source write permission grants neither execution nor approval authority. A grant authorizes one execution; duplicate request IDs return the same durable record, while different work conflicts. An explicit retry needs a terminal original and a fresh approval for its pinned source/inputs/target. No side effects replay automatically.

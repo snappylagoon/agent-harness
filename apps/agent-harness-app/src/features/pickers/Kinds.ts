@@ -2,6 +2,7 @@ import { isRefusal } from "../../lib/Errors";
 import { disabledReason, originLabel } from "../chat/AgentPicker";
 import { useSkillList, useToolList } from "../chat/Menus";
 import { sessionSearchText } from "../palette/Palette";
+import { scopeBadge } from "../settings/ScriptBadges";
 import { sortProfiles, modeLabel } from "../settings/BrowserProfiles";
 import type { ProfileRow } from "../settings/BrowserProfiles";
 import { useAgentList, useBrowserProfileList, useMcpServerList, usePromptList, useSessionList, useSessionTypeList } from "./Hooks";
@@ -73,7 +74,7 @@ export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
   },
   skills: {
     noun: "skill",
-    useItems: () => itemsOf(useSkillList(true), (one) => ({ id: one.name, label: one.name, description: one.description, badge: originLabel(one.origin), searchText: joined(one.name, one.description) })),
+    useItems: () => itemsOf(useSkillList(true), (one) => ({ id: one.name, label: one.name, description: one.description, badge: scopeBadge(one.scope)?.label ?? originLabel(one.origin), searchText: joined(one.name, one.description) })),
   },
   mcp: {
     noun: "MCP server",
@@ -84,7 +85,7 @@ export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
     useItems: () =>
       itemsOf(useToolList(null, true), (one) => {
         const group = one.server ?? one.plugin;
-        return { id: one.name, label: one.name, description: one.description, badge: one.access, searchText: joined(one.name, one.description, group), ...(group === null ? {} : { group }) };
+        return { id: one.name, label: one.name, description: one.description, badge: scopeBadge(one.scope) === null ? one.access : `${one.access}, ${scopeBadge(one.scope)!.label}`, searchText: joined(one.name, one.description, group), ...(group === null ? {} : { group }) };
       }),
   },
   session_types: {

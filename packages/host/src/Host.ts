@@ -5,7 +5,8 @@ import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { browserTools, type BrowserToolsPort } from "./browser/Tools";
-import { AiToolUnion } from "@agent-harness/agent";
+import { AiToolUnion, SCRIPT_TOOL_TRUST, aiToolListEverything } from "@agent-harness/agent";
+import type { IScriptToolsService } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
@@ -79,7 +80,7 @@ import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiP
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
 import type { ExportSessionInput, ExportSessionOutput } from "./methods/Export";
-import { BUILTIN_HOOKS, issueBeforeDelegationHook } from "./BuiltinHooks";
+import { BUILTIN_HOOKS, issueBeforeDelegationHook, scriptToolGateHook } from "./BuiltinHooks";
 import { createGitReader } from "./GitReader";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
@@ -1317,7 +1318,15 @@ export function registryAgentSource(
         (env) => sessionBrowserRestriction(env, session, (name, error) => onNoteSkipped?.(`browser_profile:${name}`, error)),
       ).then((resolved) => resolved.restriction, (error: unknown) => { onNoteSkipped?.("browser_profile", error); return undefined; });
       const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools, restriction);
-      const sources = [agent.turnTools, catalogue, visibleBrowser].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
+      // the script tools of the `script-tools` service (docs/SCRIPT_TOOLS.md): a per-turn source, unioned after the registry runtime, so the script___ tools show
+      // whatever tools.enabled of the agent says; it is built again at each turn start, so a tool created, updated, disabled or deleted shows at the next turn. No service: no source.
+      const scripts = await (root.get("script-tools" as never) as IScriptToolsService | undefined)?.turnTools(session);
+      if (process.env["AGENT_HARNESS_DEBUG_SCRIPT_TOOLS"] === "1") {
+        // debug: which script tools this turn offers (empty: the service gave none)
+        const offered = scripts === undefined ? [] : (await scripts.tools(aiToolListEverything())).map((spec) => spec.tool.name);
+        process.stderr.write(`[script-tools] session ${session.id} turn tools: ${offered.join(",") || "(none)"}\n`);
+      }
+      const sources = [agent.turnTools, catalogue, visibleBrowser, scripts].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       const made = await registryAgent(root, {
         name: "agent",
@@ -1504,6 +1513,7 @@ class Host implements IHost {
 
   private readonly stopConfigHooks: () => void;
   private readonly stopUiWatch: () => void;
+  private readonly stopScriptToolsWatch: () => void;
 
   /** The feed turns publish to and `followTurn` reads: the option, or the in-process one `following` asks for. */
   private readonly feed: ITurnFeed | null;
@@ -1540,7 +1550,12 @@ class Host implements IHost {
     setHostEnv((uow) => liveSessionEnv(this.kernel.root, uow, this.fixed()));
     this.client = registryClient(kernel.root);
     this.modelApi = new ModelApi({ client: this.client, offerings: async () => await listModels(this) });
+    const scriptTools = (): IScriptToolsService | undefined => kernel.root.get("script-tools" as never) as IScriptToolsService | undefined;
     this.hooks = dispatcherOf(options.hooks, [
+      scriptToolGateHook({
+        trustOf: (name, projectRoot) => scriptTools()?.trustOf(name, projectRoot) ?? SCRIPT_TOOL_TRUST.unknown,
+        projectRootOf: async (sessionId) => (await scriptTools()?.projectRootOf?.(sessionId)) ?? null,
+      }),
       issueBeforeDelegationHook(async (sessionId, number) =>
         await this.withEnv(async (env) => {
           const bound = await env.uow.sessionProjects.get(sessionId);
@@ -1556,6 +1571,7 @@ class Host implements IHost {
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
     this.stopUiWatch = this.forwardUiChanges();
+    this.stopScriptToolsWatch = this.forwardScriptToolChanges();
     if (options.onEvent !== undefined) {
       this.listeners.add(options.onEvent);
     }
@@ -2248,6 +2264,7 @@ class Host implements IHost {
     this.advance("dispose");
     this.stopConfigHooks();
     this.stopUiWatch();
+    this.stopScriptToolsWatch();
     disposeStatusService(this);
     disposeWorktreeWatch(this);
     // the shells first: a pty must never outlive the host that started it
@@ -2917,6 +2934,42 @@ class Host implements IHost {
         void publishHostEvent(this, EventType.UiPluginChanged, null, { revision: listUi(this).revision });
       });
     });
+  }
+
+  /**
+   * A script tool change (the plugin's cordis event `script-tools/changed`) and a skill change (`registry/changed` of `skills`: the skill writer links a tool to a
+   * skill) both become one `script_tools.changed` per tick. The last tool change of the tick names itself; a skills change alone names none.
+   */
+  private forwardScriptToolChanges(): () => void {
+    const root = this.kernel.root as unknown as { on(name: string, handler: (change: never) => void): () => void };
+    let pending: { name: string | null; scope: string | null; op: string } | null = null;
+    const flush = (next: { name: string | null; scope: string | null; op: string }): void => {
+      const queued = pending !== null;
+      pending = pending === null || next.name !== null ? next : pending;
+      if (queued) {
+        return;
+      }
+      queueMicrotask(() => {
+        const data = pending;
+        pending = null;
+        if (data !== null) {
+          // a watcher's notice never fails the host (and a closed host publishes nothing)
+          void publishHostEvent(this, EventType.ScriptToolsChanged, null, { name: data.name, scope: data.scope, op: data.op });
+        }
+      });
+    };
+    const stopTools = root.on("script-tools/changed", (change: { readonly op?: unknown; readonly name?: unknown; readonly scope?: unknown }) => {
+      flush({ name: typeof change?.name === "string" ? change.name : null, scope: typeof change?.scope === "string" ? change.scope : null, op: typeof change?.op === "string" ? change.op : "changed" });
+    });
+    const stopSkills = root.on("registry/changed", (change: { readonly registry?: unknown }) => {
+      if (change?.registry === "skills") {
+        flush({ name: null, scope: null, op: "skills" });
+      }
+    });
+    return () => {
+      stopTools();
+      stopSkills();
+    };
   }
 
   getTurnTrace(input: GetTurnTraceInput): Promise<GetTurnTraceOutput> {

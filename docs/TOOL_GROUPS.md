@@ -27,6 +27,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Models (`models`) | `model_catalogue`, `model_edit` |
 | Prompts (`prompts`) | `prompt_get`, `prompt_edit` |
 | UI plugins (`ui-plugins`) | `ui_plugin_read` (ops docs, list, validate), `ui_plugin_write` (ops scaffold, install, disable, restore, preview) |
+| Script tools (`scripts`) | `tool_read`, `tool_write`, `tool_run` and every native `script___<name>` tool (docs/SCRIPT_TOOLS.md); the names are `SCRIPT_TOOL_NAMES` and `SCRIPT_TOOL_PREFIX` in `packages/core/src/ToolGroups.ts` |
 | MCP setup (`mcp-setup`) | `mcp_install` |
 | Automation (`automation`) | `automation_script_create`, `automation_script_update`, `automation_script_get`, `automation_script_list` |
 | Questions (`questions`) | `ask_user_question` |
@@ -34,6 +35,8 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Other (`other`) | a tool no row names (a plugin of the deployment's own, such as the tool of a sub-agent). A safety net: `tests/host/ToolTopics.test.ts` fails when a tool the product registers lands here |
 
 The groups are listed in this order, then one per MCP server by name. Adding a tool: add its name (or prefix) to its row; the test names every registered tool.
+
+`tools.list` lists each `script___<name>` tool (with `scope` and `linked_skill`; docs/SCRIPT_TOOLS.md). A group per scope (user, project) for the `script___` tools is not built: a derived group does not carry a scope, and adding one to `GroupedTool` is a wide change. The `scripts` group holds all of them. A tool written in a turn is in the group at the next turn: the group is built from the registry and the script tools of each call (no restart).
 
 Custom groups are **host-wide**: every person and project of the host sees the same ones. A name is unique (`tool_group_name_taken`).
 
@@ -83,6 +86,10 @@ One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array 
 ## Tools tab
 
 Settings, Tools reads `tool_groups.list` and draws the tools as one section per group, with a **Group** switcher, a folding heading (`enabled / member`, tokens) and, for a custom group, Edit and Delete; **New group** and Edit open an editor with a tool picker and a pattern box with a live preview, whose lifecycle is one reducer (`features/settings/ToolGroupEditor.ts`). `tool_groups.changed` refreshes the lists and marks an open draft outdated. Derived groups are read-only. The details are in docs/APP.md ("Tools tab and tool groups").
+
+## Skills and tools in sync
+
+`skill_write` (plugin `skills-authored`) takes `scope` (`user` by default, or `project`: `<workspace>/.agent-harness/skills`, refused when the session has no workspace; a name taken in either scope is refused), `files` (path to text, under the same caps as every skill folder; scripts go under `scripts/`) and, on create, `tools` (`{name, manifest, source}` each). With `tools`, the script tools are written first through the optional `script-tools` service (`createTools`), then the skill, whose front matter lists them (`tools: ["name"]`; `skillToolsOf` reads it) and whose tools carry `skill` in `tool.json`. When the skill half fails, `deleteTools` removes the tools again: all or nothing. `op: "delete"` removes an own skill, keeps its tools and clears their `skill` link (`unlinkSkill`). The other plugin reaches the skill side through the `skill-writer` service (`ISkillWriterService` in `@agent-harness/agent`: `create`, `remove`, `unlinkTool`, `has`); neither plugin imports the other, and each works alone. After every write the `skillsFiles` reread runs, so the next turn and the composer picker list the change; the skill is a normal registered skill, so the groups above apply unchanged.
 
 ## Skill references
 

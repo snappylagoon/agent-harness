@@ -111,7 +111,7 @@ export async function newChat(page: Page): Promise<void> {
 
 /** Choose a permission mode ("Full access", "Always ask") in the composer footer's selector. */
 export async function setPermission(page: Page, label: string): Promise<void> {
-  await page.locator('[data-slot="permission-selector"]').click();
+  await page.locator('[data-slot="permission-selector"]').first().click();
   await page.getByRole("menuitemradio", { name: label }).click();
 }
 

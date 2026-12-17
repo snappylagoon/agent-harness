@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added skill roots from other harnesses: the `skills-directory` option `external: { home, project, codexHome, nested, sources }` reads `.dsh/skills`, `.agents/skills`, `.agent/skills`, `.claude/skills`, `.codex/skills` (project, up to the repository root) and the person's `~/.dsh`, `~/.agents`, `~/.gemini`, `~/.claude`, `$CODEX_HOME` folders, read-only. `skills.list` `origin` gains `claude`, `dsh`, `agents`, `codex` and `antigravity`; the values are `SkillOrigin` in `@agent-harness/core/SkillOrigin`. The desktop config mounts a `skills-directory` row for the person roots.
+
 - Changed the four issue tools (`issue_create`, `issue_update`, `issue_list`, `issue_comment`) into two: `issue_read` (op `list`) and `issue_write` (ops `create`, `update`, `comment`); the constants are `ISSUE_READ`, `ISSUE_WRITE`, `IssueReadOp` and `IssueWriteOp`. Shipped agents list the new names (docs/ISSUES.md).
 
 - Changed the UI plugin tools: the eight `ui_plugin_*` tools are two, `ui_plugin_read` (ops `docs`, `list`, `validate`; no approval) and `ui_plugin_write` (ops `scaffold`, `install`, `disable`, `restore`, `preview`; a person approves every call). `UI_PLUGIN_TOOLS` is now `{ read, write }`, with `UiPluginReadOp` and `UiPluginWriteOp`; the install gate and the protected-paths hook judge the op.

@@ -286,7 +286,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 - an approver that fails or does not answer in time: the turn ends `failed`, whatever `onDeny` says;
 - a model error the recovery rules cannot repair: the turn ends `failed`.
 
-Everything else is information for the model and the loop goes on: a failing command (its exit code and output are the result), a timeout (text with the limit, no exit code), a refused or thrown tool (any `AiToolErrorKind`, as `<kind> error (<code>): <message>`), a rejected `edit_file` (its code and a hint), a deny rule, a tool never enabled, and a steering message (said as a `user` message before the next model call; it stops the tool batch in flight first).
+Everything else is information for the model and the loop goes on: a failing command (its exit code and output are the result), a timeout (text with the limit, no exit code), a refused or thrown tool (any `AiToolErrorKind`, as `<kind> error (<code>): <message>`), a rejected `file_write` op `edit` (its code and a hint), a deny rule, a tool never enabled, and a steering message (said as a `user` message before the next model call; it stops the tool batch in flight first).
 
 | Situation | What happens | Where |
 |---|---|---|

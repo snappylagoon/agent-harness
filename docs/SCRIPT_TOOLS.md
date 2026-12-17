@@ -176,7 +176,7 @@ Why the per-turn path: the host unions the `script-tools` source after the regis
 
 ### Collisions
 
-`create` and `update` refuse a name that equals the name of a registered tool (an underscore read as a hyphen: `read-file` for `read_file`) or of `tool_read`, `tool_write`, `tool_run`. A script name has no underscore, so it can never read as `<server>___<tool>` of an MCP server, and the prefix `script___` keeps the native names apart.
+`create` and `update` refuse a name that equals the name of a registered tool (an underscore read as a hyphen: `file-read` for `file_read`) or of `tool_read`, `tool_write`, `tool_run`. A script name has no underscore, so it can never read as `<server>___<tool>` of an MCP server, and the prefix `script___` keeps the native names apart.
 
 ### Not done here
 

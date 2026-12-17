@@ -187,7 +187,7 @@ Live tier, lane parallel, in `tests/golden/projects` (G63 is in `ReadOnlyAgents.
 
 ## Self-edit core test
 
-G64 is in `tests/golden/host/SelfEditCore.golden.test.ts` (live tier, lane parallel; see [SELF_EDIT.md](SELF_EDIT.md)). Its offline part runs in a plain `bun test` with no model and no credentials: the real built-in tools (`edit_file`, `bash` with `git commit`, `candidate_start`, `candidate_call`, `candidate_logs`, `log_read`, `candidate_stop`) run in the order a model would call them against a temp git repo and a fake candidate program that serves a string read from a file of the worktree; it asserts the new string in the `candidate_call` result, the `listening` line in both logs, the stopped candidate, no running process, and the live port untouched. Its live part (`LIVE=1`, Haiku, a pending owner gate) lets the shipped `core-builder` do the same in a temp git worktree of this repository and asserts the order of its tool calls and that the main checkout is not changed.
+G64 is in `tests/golden/host/SelfEditCore.golden.test.ts` (live tier, lane parallel; see [SELF_EDIT.md](SELF_EDIT.md)). Its offline part runs in a plain `bun test` with no model and no credentials: the real built-in tools (`file_write` op `edit`, `bash` with `git commit`, `candidate_start`, `candidate_call`, `candidate_logs`, `log_read`, `candidate_stop`) run in the order a model would call them against a temp git repo and a fake candidate program that serves a string read from a file of the worktree; it asserts the new string in the `candidate_call` result, the `listening` line in both logs, the stopped candidate, no running process, and the live port untouched. Its live part (`LIVE=1`, Haiku, a pending owner gate) lets the shipped `core-builder` do the same in a temp git worktree of this repository and asserts the order of its tool calls and that the main checkout is not changed.
 
 ## Known flaky offline test
 
@@ -201,7 +201,7 @@ The FreeHand bench (plan: [FREEHAND_ADOPTION_PLAN.md](specs/FREEHAND_ADOPTION_PL
 bun run bench -- --arms=A0,A1 --n=5 --max-usd=2 [--models=<addr,addr>] [--tasks=<ids>] [--report=<path>] [--fake]
 ```
 
-- **Arms.** A0 is the shipped desktop tools (`bash`, `list_files`, `read_file`, `write_file`, `edit_file`); A1 is `bash` only. The arms are `ARMS` in `scripts/bench/Pure.ts`.
+- **Arms.** A0 is the shipped desktop tools (`bash`, `file_read`, `file_write`); A1 is `bash` only. The arms are `ARMS` in `scripts/bench/Pure.ts`.
 - **Model.** `--models`, else `AGH_E2E_MODEL`, else Haiku 4.5 on Bedrock. Same model, same seed and same tasks in every arm; the runs are interleaved trial by trial, so a provider drift hits the arms alike. It needs `LIVE=1` (else exit 2) and takes the lock `work/bench/.lock`.
 - **Progress and STALE.** One line per run on stdout and in `work/bench/bench.log`: `[t+123s] 7/80 A1 t04 trial 2 PASS 14.2s $0.003`. Every run has its own timeout (100 s); a log that does not grow for 2 minutes prints `STALE: <step>` and exits 3.
 - **Budget.** `--max-usd` stops starting runs when the cost sum reaches the cap, writes the partial report and exits 4.

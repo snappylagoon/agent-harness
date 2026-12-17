@@ -52,6 +52,7 @@ const startResult = z.object({
   queued: z.boolean(),
   waiting_on: WaitingOn.nullable(),
   created: z.boolean(),
+  ignored_references: z.array(z.strictObject({ kind: z.string(), id: z.string() })).default([]).meta({ description: "The references the host did not take (a kind it does not know); the message was sent without them" }),
 });
 
 const startErrors = ["session_forbidden", "session_state", "queue_full", "no_agent_source", "limit_reached", "external_ref_taken", "invalid_input", "not_a_user_message", "task_folder_missing"] as const;

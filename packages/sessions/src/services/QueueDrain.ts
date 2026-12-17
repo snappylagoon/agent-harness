@@ -51,6 +51,7 @@ import { AgentSpecSchema } from "../Spec";
 import { LeaseKind, leaseState, releaseLease } from "./QueueLeases";
 import type { SessionEnv } from "./Support";
 import { createTurn, loadRunSettings, newTurnRequest } from "./TurnRunner";
+import type { SkillLoad } from "./TurnStart";
 
 /** One message for consecutive requests of one author: the blocks of each, in order. A single request is its own message. */
 export function merged(group: readonly SessionRequest[]): AiMessage {
@@ -160,6 +161,7 @@ export async function drainQueue(
   try {
     turn = await createTurn(env, session, timeline, asked, {
       externalRef: (given["external_ref"] as string | null | undefined) ?? null,
+      skillLoad: skillLoadOf(group),
     });
   } catch (error) {
     if (!(error instanceof SessionRefused)) {
@@ -185,6 +187,25 @@ export async function drainQueue(
   survivor.appliedAt = now;
   await uow.requests.move(survivor, RequestEventKind.Apply);
   return turn;
+}
+
+/** What the group's requests loaded and could not load, each skill once (the requests of a group are one paragraph). */
+function skillLoadOf(group: readonly SessionRequest[]): SkillLoad {
+  const skills: { name: string; size: number }[] = [];
+  const unresolved: string[] = [];
+  for (const request of group) {
+    for (const one of (request.options["skills_loaded"] as { name: string; size: number }[] | undefined) ?? []) {
+      if (!skills.some((seen) => seen.name === one.name)) {
+        skills.push(one);
+      }
+    }
+    for (const name of (request.options["unresolved"] as string[] | undefined) ?? []) {
+      if (!unresolved.includes(name)) {
+        unresolved.push(name);
+      }
+    }
+  }
+  return { skills, unresolved };
 }
 
 /** Forget everything that is waiting: each request is `dropped`, with the reason. Does not commit. */

@@ -18387,6 +18387,27 @@
                         },
                         "created": {
                           "type": "boolean"
+                        },
+                        "ignored_references": {
+                          "default": [],
+                          "description": "The references the host did not take (a kind it does not know); the message was sent without them",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -18394,7 +18415,8 @@
                         "turn",
                         "queued",
                         "waiting_on",
-                        "created"
+                        "created",
+                        "ignored_references"
                       ],
                       "additionalProperties": false
                     }
@@ -18874,6 +18896,27 @@
                         },
                         "created": {
                           "type": "boolean"
+                        },
+                        "ignored_references": {
+                          "default": [],
+                          "description": "The references the host did not take (a kind it does not know); the message was sent without them",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -18881,7 +18924,8 @@
                         "turn",
                         "queued",
                         "waiting_on",
-                        "created"
+                        "created",
+                        "ignored_references"
                       ],
                       "additionalProperties": false
                     }
@@ -70313,6 +70357,73 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "const": "skill.loaded"
+                      },
+                      "id": {
+                        "description": "`<turnId>:<seq>`",
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "agentId": {
+                        "type": "string"
+                      },
+                      "conversationId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "caller": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Caller"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "messageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "skills": {},
+                      "unresolved": {},
+                      "tools": {}
+                    },
+                    "required": [
+                      "kind",
+                      "seq",
+                      "sessionId"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "const": "turn.persisted"
                       },
                       "id": {
@@ -70520,7 +70631,8 @@
               "memory_extracted",
               "operation",
               "operation_attempt",
-              "separator"
+              "separator",
+              "skill"
             ]
           },
           "parent_id": {

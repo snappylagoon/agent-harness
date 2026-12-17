@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SpeechEventKind, SpeechVad } from "@agent-harness/core/Speech";
+import { SpeechEarly, SpeechEventKind, SpeechVad } from "@agent-harness/core/Speech";
 import { bytesToBase64 } from "@agent-harness/core/Wav";
 import { DriverTranscriber, FakeEngine, FakeEngineDriver } from "@agent-harness/host";
 import { SPEECH_FRAME_BYTES } from "@agent-harness/host/speech/Destination";
@@ -150,5 +150,16 @@ describe("the vad option on the wire", () => {
     { name: "an unknown detector is refused", vad: "loudest", ok: false },
   ])("$name", ({ vad, ok }) => {
     expect(params.safeParse({ vad }).success).toBe(ok);
+  });
+});
+
+describe("the early option on the wire", () => {
+  const params = METHOD_LIST.find((one) => one.method === "speech.start")!.params;
+  test.each([
+    { name: "auto is accepted", early: SpeechEarly.Auto, ok: true },
+    { name: "off is accepted", early: SpeechEarly.Off, ok: true },
+    { name: "an unknown mode is refused", early: "always", ok: false },
+  ])("$name", ({ early, ok }) => {
+    expect(params.safeParse({ early }).success).toBe(ok);
   });
 });

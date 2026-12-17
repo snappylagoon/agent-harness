@@ -307,11 +307,11 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
       )}
       <SessionSettingsDialog sessionId={overlay === Overlay.Settings ? sessionId : null} onClose={() => closeOverlay(Overlay.Settings)} shownTimelineId={timelineId ?? timelines.data?.activeTimelineId ?? null} onShowTimeline={setTimelineId} />
       {archived ? (
-        <Alert className="m-4 w-auto @xl/chat:mx-6 @3xl/chat:mx-8" role="status">
-          <ArchiveIcon />
-          <AlertTitle>Archived</AlertTitle>
-          <AlertDescription>This session is read-only. Restore it to continue the conversation.</AlertDescription>
-          <Button type="button" size="sm" variant="outline" className="col-start-2 mt-1 w-fit" disabled={sessionActions.restore.isPending} onClick={() => sessionActions.restore.mutate(sessionId)}>
+        <Alert className="m-4 flex w-auto items-center gap-2 py-1.5 @xl/chat:mx-6 @3xl/chat:mx-8" role="status">
+          <ArchiveIcon className="shrink-0" />
+          <AlertTitle className="shrink-0">Archived</AlertTitle>
+          <AlertDescription className="min-w-0 flex-1 truncate" title="This session is read-only. Restore it to continue the conversation.">This session is read-only. Restore it to continue the conversation.</AlertDescription>
+          <Button type="button" size="sm" variant="outline" className="shrink-0" disabled={sessionActions.restore.isPending} onClick={() => sessionActions.restore.mutate(sessionId)}>
             Restore
           </Button>
         </Alert>

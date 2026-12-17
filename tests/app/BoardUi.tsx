@@ -17,6 +17,8 @@ const GIT = String.raw`C:\Work\shop-git`;
 const PROJECT_KEY = "agent-harness-app.sidebar.project";
 
 const body = () => within(document.body);
+// `expect(element).toBeNull()` formats the element when it fails, which hangs on a DOM: compare a boolean.
+const has = (selector: string): boolean => document.querySelector(selector) !== null;
 
 /** A demo world with a project "Shop" and a chat in it; the project is the selected one. */
 async function world() {
@@ -180,6 +182,34 @@ export function boardTests(): void {
         expect(within(one).getByText("No tasks")).not.toBeNull();
         expect(one.querySelector("[data-slot=board-cards]")?.className).toContain("min-h-24");
       }
+    });
+
+    test("a card is lifted by a drag, Escape puts it back and sends nothing", async () => {
+      const { connection, client, project } = await world();
+      const issue = await client.issues.create({ title: "Hold me", projectId: project.id });
+      openBoard(connection);
+      const card = (await body().findByText("Hold me")).closest("[data-slot=board-card]") as HTMLElement;
+      fireEvent.pointerDown(card, { button: 0, clientX: 5, clientY: 5 });
+      expect(has("[data-slot=board-drag-overlay]")).toBe(false);
+      fireEvent.pointerMove(window, { clientX: 40, clientY: 30 });
+      await waitFor(() => expect(has("[data-slot=board-drag-overlay]")).toBe(true));
+      expect(has("[data-slot=board-ghost]")).toBe(true);
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(has("[data-slot=board-ghost]")).toBe(false));
+      await waitFor(() => expect(has("[data-slot=board-drag-overlay]")).toBe(false));
+      expect((await client.issues.get({ issueId: issue.id })).state).toBe("open");
+      expect(within(column("Open")).getByText("Hold me")).not.toBeNull();
+    });
+
+    test("a press that does not move is a click and starts no drag", async () => {
+      const { connection, client, project } = await world();
+      await client.issues.create({ title: "Just click", projectId: project.id });
+      openBoard(connection);
+      const card = (await body().findByText("Just click")).closest("[data-slot=board-card]") as HTMLElement;
+      fireEvent.pointerDown(card, { button: 0, clientX: 5, clientY: 5 });
+      fireEvent.pointerMove(window, { clientX: 6, clientY: 5 });
+      fireEvent.pointerUp(window, { clientX: 6, clientY: 5 });
+      expect(has("[data-slot=board-drag-overlay]")).toBe(false);
     });
 
     describe("views", () => {

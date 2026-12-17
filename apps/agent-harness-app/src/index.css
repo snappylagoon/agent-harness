@@ -122,3 +122,11 @@
 [data-slot="message-scroller-viewport"] {
   scrollbar-gutter: stable;
 }
+
+/* The slot a dragged card will take on the task board: it opens from nothing, so the cards below are pushed down smoothly. */
+@keyframes board-slot-in {
+  from { opacity: 0; transform: scaleY(0.2); max-height: 0; }
+  to { opacity: 1; transform: scaleY(1); max-height: 24rem; }
+}
+.board-slot-in { animation: board-slot-in 140ms ease-out; transform-origin: top; }
+@media (prefers-reduced-motion: reduce) { .board-slot-in { animation: none; } }

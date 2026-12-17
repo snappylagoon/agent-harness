@@ -4,6 +4,7 @@ import type {
   IAccessService,
   IAgentEntry,
   IClockService,
+  IDataService,
   ICommandEntry,
   ICommandsWorkspaceService,
   IEmbeddingService,
@@ -82,6 +83,8 @@ declare module "@deepseek-ai/cordis" {
     secrets: ISecretsService;
     /** The history of the file-backed documents (agents, prompts, skills, MCP servers). Not a booted seam key: the host provides it. Absent: no history. */
     versions: IVersionsService;
+    /** The plugin data service: collections a plugin declares (docs/PLUGIN_DATA.md). Not a booted seam key: the `data` row provides it. Absent: none. */
+    data: IDataService;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

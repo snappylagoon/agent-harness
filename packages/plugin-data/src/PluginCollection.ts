@@ -1,0 +1,280 @@
+import { randomUUID } from "node:crypto";
+
+import { AiErrorCode, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
+import type { PluginCollectionManifest, PluginDataFilterError, SchemaValidator } from "@agent-harness/core";
+import type { PluginRecord } from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/Errors";
+import type { PluginDataKey } from "@agent-harness/sessions/repositories/PluginData";
+import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+
+import { checkSize, quotaError, recordBytes } from "./Budget";
+import type { BudgetLimits, BudgetRefusal, WriteRate } from "./Budget";
+
+/** Where a document lives: the kind is one of the manifest's `scopes`, the id says which one (a user id, a project id). */
+export type PluginScope = { readonly kind: string; readonly id: string };
+
+export const PLUGIN_DATA_LIST_MAX = 200;
+export const PLUGIN_DATA_BATCH_MAX = 100;
+
+export type PluginListOptions = {
+  /** The scopes to read, in order of rising priority: on the same id the LATER scope wins (`[user, project]`: the project one). */
+  readonly scopes: readonly PluginScope[];
+  readonly filter?: unknown;
+  readonly order?: unknown;
+  readonly limit?: number;
+  readonly after?: string;
+};
+export type PluginListPage = { readonly rows: readonly PluginRecord[]; readonly nextCursor: string | null };
+
+export type PluginWriteOptions = { readonly scope: PluginScope };
+export type PluginUpdateOptions = PluginWriteOptions & {
+  /** The version the caller read. Left out: the version read now (last writer wins). A stale one raises `version_conflict`. */
+  readonly expectedVersion?: number;
+  /** Merge the top-level keys of `data` into the stored data, instead of replacing it. */
+  readonly merge?: boolean;
+};
+
+export type PluginBatchOp =
+  | { readonly op: "create"; readonly scope: PluginScope; readonly data: Record<string, unknown>; readonly id?: string }
+  | { readonly op: "update"; readonly scope: PluginScope; readonly id: string; readonly data: Record<string, unknown>; readonly expectedVersion?: number; readonly merge?: boolean }
+  | { readonly op: "upsert"; readonly scope: PluginScope; readonly id: string; readonly data: Record<string, unknown> }
+  | { readonly op: "delete"; readonly scope: PluginScope; readonly id: string };
+
+/** What a handle needs from its service. */
+export interface CollectionDeps {
+  readonly open: () => Promise<ISessionUnitOfWork>;
+  readonly tenant: () => string;
+  readonly validator: SchemaValidator;
+  readonly limits: BudgetLimits;
+  readonly rate: WriteRate;
+}
+
+const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict =>
+  new SessionConflict(AiErrorCode.InvalidInput, message, detail);
+
+const paths = (errors: readonly PluginDataFilterError[]): string => errors.map((e) => `${e.path === "" ? "(root)" : e.path}: ${e.message}`).join("; ");
+
+/**
+ * One collection of one plugin (document tier). The plugin and collection come from the handle and the tenant from the host:
+ * the caller never names them, so a plugin cannot reach the data of another. Each call is one unit of work, committed or rolled
+ * back; `transaction` gives a handle bound to one unit for several calls.
+ */
+export class PluginCollection {
+  constructor(
+    readonly plugin: string,
+    readonly manifest: PluginCollectionManifest,
+    private readonly deps: CollectionDeps,
+    private readonly bound: ISessionUnitOfWork | null = null,
+  ) {}
+
+  get name(): string {
+    return this.manifest.name;
+  }
+
+  async get(id: string, scopes: readonly PluginScope[]): Promise<PluginRecord | null> {
+    const keys = this.keys(scopes);
+    return await this.run(async (uow) => {
+      for (const key of [...keys].reverse()) {
+        const row = await uow.pluginData.get(key, id);
+        if (row !== null) {
+          return row;
+        }
+      }
+      return null;
+    });
+  }
+
+  async list(options: PluginListOptions): Promise<PluginListPage> {
+    const keys = this.keys(options.scopes);
+    const filter = options.filter === undefined ? undefined : this.parsed(parsePluginFilter(options.filter, this.manifest));
+    const order = options.order === undefined ? undefined : this.parsed(parsePluginOrder(options.order, this.manifest));
+    const limit = Math.min(Math.max(1, Math.floor(options.limit ?? 50)), PLUGIN_DATA_LIST_MAX);
+    return await this.run(
+      async (uow) =>
+        await uow.pluginData.query(keys, {
+          limit,
+          ...(filter === undefined ? {} : { filter }),
+          ...(order === undefined ? {} : { order }),
+          ...(options.after === undefined ? {} : { after: options.after }),
+        }),
+    );
+  }
+
+  async count(scopes: readonly PluginScope[], filter?: unknown): Promise<number> {
+    const keys = this.keys(scopes);
+    const parsed = filter === undefined ? undefined : this.parsed(parsePluginFilter(filter, this.manifest));
+    return await this.run(async (uow) => await uow.pluginData.count(keys, parsed));
+  }
+
+  async create(data: Record<string, unknown>, options: PluginWriteOptions & { readonly id?: string }): Promise<PluginRecord> {
+    const op: PluginBatchOp = { op: "create", scope: options.scope, data, ...(options.id === undefined ? {} : { id: options.id }) };
+    return (await this.writes([op]))[0] as PluginRecord;
+  }
+
+  async update(id: string, data: Record<string, unknown>, options: PluginUpdateOptions): Promise<PluginRecord> {
+    const op: PluginBatchOp = {
+      op: "update",
+      scope: options.scope,
+      id,
+      data,
+      ...(options.expectedVersion === undefined ? {} : { expectedVersion: options.expectedVersion }),
+      ...(options.merge === undefined ? {} : { merge: options.merge }),
+    };
+    return (await this.writes([op]))[0] as PluginRecord;
+  }
+
+  async upsert(id: string, data: Record<string, unknown>, options: PluginWriteOptions): Promise<PluginRecord> {
+    return (await this.writes([{ op: "upsert", scope: options.scope, id, data }]))[0] as PluginRecord;
+  }
+
+  /** A soft delete; whether a live row was there. */
+  async delete(id: string, options: PluginWriteOptions): Promise<boolean> {
+    return (await this.writes([{ op: "delete", scope: options.scope, id }]))[0] === true;
+  }
+
+  /** Up to 100 writes in one unit of work: all of them or none. One result per op, in order (a record, or a boolean for a delete). */
+  async batch(ops: readonly PluginBatchOp[]): Promise<readonly (PluginRecord | boolean)[]> {
+    if (ops.length === 0 || ops.length > PLUGIN_DATA_BATCH_MAX) {
+      throw invalid(`a batch holds 1 to ${PLUGIN_DATA_BATCH_MAX} operations`, { count: ops.length });
+    }
+    return await this.writes(ops);
+  }
+
+  /** Runs `work` with a handle bound to one unit of work: committed when it returns, rolled back when it throws. */
+  async transaction<T>(work: (handle: PluginCollection) => Promise<T>): Promise<T> {
+    if (this.bound !== null) {
+      return await work(this);
+    }
+    const uow = await this.deps.open();
+    try {
+      const result = await work(new PluginCollection(this.plugin, this.manifest, this.deps, uow));
+      await uow.commit();
+      return result;
+    } catch (error) {
+      await uow.rollback();
+      throw error;
+    } finally {
+      await uow[Symbol.asyncDispose]();
+    }
+  }
+
+  private async run<T>(work: (uow: ISessionUnitOfWork) => Promise<T>): Promise<T> {
+    if (this.bound !== null) {
+      return await work(this.bound);
+    }
+    return await this.transaction(async (handle) => await work(handle.bound as ISessionUnitOfWork));
+  }
+
+  private parsed<T>(result: { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: readonly PluginDataFilterError[] }): T {
+    if (!result.ok) {
+      throw invalid(`invalid query: ${paths(result.errors)}`, { errors: result.errors });
+    }
+    return result.value;
+  }
+
+  private key(scope: PluginScope): PluginDataKey {
+    if (!this.manifest.scopes.includes(scope.kind)) {
+      throw invalid(`the scope ${JSON.stringify(scope.kind)} is not one of ${JSON.stringify(this.manifest.scopes)}`, { scope: scope.kind });
+    }
+    if (typeof scope.id !== "string" || scope.id === "") {
+      throw invalid("a scope needs an id");
+    }
+    return { tenant: this.deps.tenant(), plugin: this.plugin, collection: this.manifest.name, scopeKind: scope.kind, scopeId: scope.id };
+  }
+
+  private keys(scopes: readonly PluginScope[]): readonly PluginDataKey[] {
+    if (scopes.length === 0) {
+      throw invalid("name at least one scope");
+    }
+    return scopes.map((scope) => this.key(scope));
+  }
+
+  private check(data: Record<string, unknown>): void {
+    const result = this.deps.validator.validateRecord(this.plugin, this.manifest, data);
+    if (!result.ok) {
+      throw invalid(`the record does not match the schema: ${paths(result.errors)}`, { errors: result.errors });
+    }
+  }
+
+  private refuse(refusal: BudgetRefusal | null): void {
+    if (refusal !== null) {
+      throw quotaError(this.plugin, this.manifest.name, refusal);
+    }
+  }
+
+  private async writes(ops: readonly PluginBatchOp[]): Promise<readonly (PluginRecord | boolean)[]> {
+    // everything that needs no database is checked before the unit opens
+    let addRows = 0;
+    let addBytes = 0;
+    for (const op of ops) {
+      this.key(op.scope);
+      if (op.op !== "delete") {
+        if (op.op !== "update" || op.merge !== true) {
+          this.check(op.data);
+        }
+        addBytes += recordBytes(op.data);
+      }
+      if (op.op === "create" || op.op === "upsert") {
+        addRows += 1;
+      }
+    }
+    return await this.run(async (uow) => {
+      if (addRows > 0) {
+        const usage = await uow.pluginData.usage({ tenant: this.deps.tenant(), plugin: this.plugin, collection: this.manifest.name });
+        this.refuse(checkSize(this.deps.limits, usage, addRows, addBytes));
+      }
+      this.refuse(this.deps.rate.take(this.plugin, ops.length));
+      const out: (PluginRecord | boolean)[] = [];
+      for (const op of ops) {
+        out.push(await this.apply(uow, op));
+      }
+      return out;
+    });
+  }
+
+  private async apply(uow: ISessionUnitOfWork, op: PluginBatchOp): Promise<PluginRecord | boolean> {
+    const key = this.key(op.scope);
+    switch (op.op) {
+      case "create": {
+        const row = await uow.pluginData.create(key, op.id ?? randomUUID(), op.data);
+        if (row === null) {
+          throw new SessionConflict(AiErrorCode.VersionConflict, `the id ${JSON.stringify(op.id)} already exists`, { id: op.id });
+        }
+        return row;
+      }
+      case "update": {
+        const stored = await uow.pluginData.get(key, op.id);
+        if (stored === null) {
+          throw new SessionConflict(AiErrorCode.VersionConflict, `no live record ${JSON.stringify(op.id)}`, { id: op.id });
+        }
+        const data = op.merge === true ? { ...stored.data, ...op.data } : op.data;
+        if (op.merge === true) {
+          this.check(data);
+        }
+        const expected = op.expectedVersion ?? stored.version;
+        const row = await uow.pluginData.update(key, op.id, data, expected);
+        if (row === null) {
+          throw new SessionConflict(AiErrorCode.VersionConflict, `the record ${JSON.stringify(op.id)} changed: its version is not ${expected}`, {
+            id: op.id,
+            expectedVersion: expected,
+            version: stored.version,
+          });
+        }
+        return row;
+      }
+      case "upsert": {
+        const row = await uow.pluginData.upsert(key, op.id, op.data);
+        if (row === null) {
+          throw new SessionConflict(AiErrorCode.VersionConflict, `another writer won the record ${JSON.stringify(op.id)}`, { id: op.id });
+        }
+        return row;
+      }
+      case "delete":
+        return await uow.pluginData.delete(key, op.id);
+      default: {
+        const never: never = op;
+        return never;
+      }
+    }
+  }
+}

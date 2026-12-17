@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArrowDownWideNarrowIcon, ShieldQuestionIcon } from "lucide-react";
+import { ArrowDownWideNarrowIcon, ShieldQuestionIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -14,12 +14,10 @@ import { AttentionState } from "../attention/Attention";
 import { NeedsYou } from "../attention/NeedsYou";
 import { StateDot } from "../attention/StateDot";
 import { SESSION_DRAG_MIME } from "../layout/Constants";
-import { isArchived } from "../sessions/Edit";
 import { useRootScope } from "../sessions/RootSession";
 import type { SessionMenuRow } from "../sessions/SessionMenu";
 import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
-import { ARCHIVED_SESSIONS_ADDRESS } from "../settings/SessionsView";
 import type { SessionRow } from "./Grouping";
 import type { AttentionItem } from "./Grouping";
 import { SortMode, groupSessions, ownerLabel, rowTierLabel, sessionTitle } from "./Grouping";
@@ -39,7 +37,7 @@ import { ModelText } from "../models/AiIcon";
 
 // The sidebar's middle: the sessions, most recent first, in one flat list. The ones that need a person (a pending approval) come first with their
 // own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (it slides in and pushes the row's content aside on hover and keyboard focus, always there on touch; `RowReveal.ts`) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
-// sessions (the engine's `closed`) are not in the list: the "Archived" button under it opens Settings > Sessions > Archived, where they are restored or
+// sessions (the engine's `closed`) are not in the list and have no row here: Settings > Sessions > Archived has them, where they are restored or
 // deleted. It shares the sessions list query, so what refreshes the chat refreshes it.
 
 /** The sort toggle (by attention or by time). It sits in the search row of the sidebar header (`SidebarFrame.tsx`), on the same row as the search input, in Chats and in Projects. */
@@ -154,7 +152,6 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const tiers = useAttentionTiers(projectId, smart).data;
   const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers }), [sessions.data, needsApproval, query, sort, tiers]);
   const tierOf = (id: string): AttentionItem | undefined => (smart ? tiers?.get(id) : undefined);
-  const archivedCount = (sessions.data ?? []).filter(isArchived).length;
   // Deleting the open session leaves its chat: it is gone.
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent): one read, for that row only.
@@ -207,13 +204,6 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
           {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} />))}
         </ul>
       )}
-      {archivedCount > 0 ? (
-        <button type="button" aria-label={`Archived sessions (${archivedCount}), open in Settings`} onClick={() => navigate(ARCHIVED_SESSIONS_ADDRESS)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50">
-          <ArchiveIcon className="size-4" aria-hidden="true" />
-          <span>Archived</span>
-          <span className="ml-auto tabular-nums">{archivedCount}</span>
-        </button>
-      ) : null}
       {dialogs}
     </div>
   );

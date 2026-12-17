@@ -15,6 +15,9 @@ import { startTerminalStream } from "./TerminalStream";
 import type { TerminalStream } from "./TerminalStream";
 import { detectWindowsPty, getTermFactory } from "./Xterm";
 import type { TermHandle } from "./Xterm";
+import { isResizeHolding } from "../../lib/ResizeHold";
+import { createHoldGate } from "../../lib/ResizeHoldGate";
+import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 
 // A terminal pane (renderer `always`: it stays mounted while hidden, so the screen and the stream are not lost). It saves only `{terminalId, cwd, title}` in
 // its layout ref. A pane restored after a restart attaches again; when the host no longer knows the terminal, or the shell ended, a banner says so, the screen
@@ -46,6 +49,17 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
     const element = mountRef.current;
     let disposed = false;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    // The PTY size is sent once the size settles, and never during a panel drag (lib/ResizeHold.ts): the screen is refitted locally (cheap), the host hears of the final size after the drag.
+    const sendSize = (): void => {
+      clearTimeout(resizeTimer);
+      const next = handleRef.current?.fit();
+      if (next !== undefined) {
+        // a person changed the pane: the pane's size wins over whoever set the size before
+        probeCount(ProbeCounter.PtyResize);
+        streamRef.current?.resize(next.cols, next.rows, "claim");
+      }
+    };
+    const sizeGate = createHoldGate(sendSize);
     let observer: ResizeObserver | undefined;
     setPhase({ name: "connecting" });
     void (async () => {
@@ -77,11 +91,8 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
         observer = new ResizeObserver(() => {
           clearTimeout(resizeTimer);
           resizeTimer = setTimeout(() => {
-            const next = handleRef.current?.fit();
-            if (next !== undefined) {
-              // a person changed the pane: the pane's size wins over whoever set the size before
-              streamRef.current?.resize(next.cols, next.rows, "claim");
-            }
+            if (isResizeHolding()) handleRef.current?.fit();
+            sizeGate.request();
           }, RESIZE_DEBOUNCE_MS);
         });
         observer.observe(element);
@@ -90,6 +101,7 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
     return () => {
       disposed = true;
       clearTimeout(resizeTimer);
+      sizeGate.dispose();
       observer?.disconnect();
       streamRef.current?.stop();
       streamRef.current = null;

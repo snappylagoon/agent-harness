@@ -44,7 +44,7 @@ function ShellFrameContents({ before, navigation, left, main, right, children }:
       <Sidebar>
         <div className="flex h-full min-h-0">
           {isMobile && openMobile ? navigation : null}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{left}</div>
+          <div data-slot="sidebar-body" className="flex min-h-0 min-w-0 flex-1 flex-col">{left}</div>
         </div>
         <SidebarRail />
       </Sidebar>

@@ -3,45 +3,35 @@ import { useSyncExternalStore } from "react";
 import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { SIDEBAR_DEFAULT, clampWidth } from "./Geometry";
 
-// The right column's one state: closed, open or being resized. The reducer is pure (a table test needs no DOM); the store below keeps the state, the active tab
+// The right column's one state: closed or open. A drag of its edge is not a state here: it writes the DOM while it runs and sends one `SetWidth` at release (`lib/useResizeDrag.ts`). The reducer is pure (a table test needs no DOM); the store below keeps the state, the active tab
 // and whether a column exists at all, shares them with every toggle (the column's own header and the main area's) and saves them through the plugin state
 // (`app` / `sidebar-right`, the same seam as every other window preference).
 //
 //   state     event                      next
 //   closed    Toggle, Show               open
 //   open      Toggle, Hide               closed
-//   open      DragStart                  resizing (live = width)
 //   open      SetWidth, ResetWidth       open (new width)
-//   resizing  DragMove                   resizing (live = clamped)
-//   resizing  DragEnd                    open (width = live)
-//   resizing  DragCancel                 open (width kept)
-//   resizing  Toggle, Hide               closed (width kept, the drag is dropped)
 //   any other pair is a stale event and changes nothing.
 
-export const RightSidebarPhase = { Closed: "closed", Open: "open", Resizing: "resizing" } as const;
+export const RightSidebarPhase = { Closed: "closed", Open: "open" } as const;
 export type RightSidebarPhase = (typeof RightSidebarPhase)[keyof typeof RightSidebarPhase];
 
 export type RightSidebarState =
   | { readonly phase: typeof RightSidebarPhase.Closed; readonly width: number }
-  | { readonly phase: typeof RightSidebarPhase.Open; readonly width: number }
-  | { readonly phase: typeof RightSidebarPhase.Resizing; readonly width: number; readonly live: number };
+  | { readonly phase: typeof RightSidebarPhase.Open; readonly width: number };
 
 export const RightSidebarEventKind = {
   Toggle: "toggle",
   Show: "show",
   Hide: "hide",
-  DragStart: "drag_start",
-  DragMove: "drag_move",
-  DragEnd: "drag_end",
-  DragCancel: "drag_cancel",
   SetWidth: "set_width",
   ResetWidth: "reset_width",
 } as const;
 export type RightSidebarEventKind = (typeof RightSidebarEventKind)[keyof typeof RightSidebarEventKind];
 
 export type RightSidebarEvent =
-  | { readonly kind: typeof RightSidebarEventKind.Toggle | typeof RightSidebarEventKind.Show | typeof RightSidebarEventKind.Hide | typeof RightSidebarEventKind.DragStart | typeof RightSidebarEventKind.DragEnd | typeof RightSidebarEventKind.DragCancel | typeof RightSidebarEventKind.ResetWidth }
-  | { readonly kind: typeof RightSidebarEventKind.DragMove | typeof RightSidebarEventKind.SetWidth; readonly width: number };
+  | { readonly kind: typeof RightSidebarEventKind.Toggle | typeof RightSidebarEventKind.Show | typeof RightSidebarEventKind.Hide | typeof RightSidebarEventKind.ResetWidth }
+  | { readonly kind: typeof RightSidebarEventKind.SetWidth; readonly width: number };
 
 const closed = (width: number): RightSidebarState => ({ phase: RightSidebarPhase.Closed, width });
 const open = (width: number): RightSidebarState => ({ phase: RightSidebarPhase.Open, width });
@@ -56,8 +46,6 @@ export function reduceRightSidebar(state: RightSidebarState, event: RightSidebar
         case RightSidebarEventKind.Toggle:
         case RightSidebarEventKind.Hide:
           return closed(state.width);
-        case RightSidebarEventKind.DragStart:
-          return { phase: RightSidebarPhase.Resizing, width: state.width, live: state.width };
         case RightSidebarEventKind.SetWidth:
           return open(clampWidth(event.width, viewport));
         case RightSidebarEventKind.ResetWidth:
@@ -65,32 +53,15 @@ export function reduceRightSidebar(state: RightSidebarState, event: RightSidebar
         default:
           return state;
       }
-    case RightSidebarPhase.Resizing:
-      switch (event.kind) {
-        case RightSidebarEventKind.DragMove:
-          return { ...state, live: clampWidth(event.width, viewport) };
-        case RightSidebarEventKind.DragEnd:
-          return open(state.live);
-        case RightSidebarEventKind.DragCancel:
-          return open(state.width);
-        case RightSidebarEventKind.Toggle:
-        case RightSidebarEventKind.Hide:
-          return closed(state.width);
-        default:
-          return state;
-      }
   }
 }
-
-/** The width to draw: the live one while dragging, else the kept one. */
-export const shownWidth = (state: RightSidebarState): number => (state.phase === RightSidebarPhase.Resizing ? state.live : state.width);
 
 export type RightSidebarSnapshot = { readonly state: RightSidebarState; readonly tab: string | null; readonly available: boolean };
 
 const OWNER = "app";
 const KEY = "sidebar-right";
 
-/** What was saved, read defensively: anything that is not the expected shape falls back to the default for that field. A resize in progress is never saved. */
+/** What was saved, read defensively: anything that is not the expected shape falls back to the default for that field. */
 function load(): RightSidebarSnapshot {
   const raw = readPluginState<unknown>(OWNER, KEY);
   const value = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -111,7 +82,7 @@ const subscribe = (listener: () => void): (() => void) => {
 function publish(next: RightSidebarSnapshot): void {
   const before = getRightSidebar();
   snapshot = next;
-  if (next.state.phase !== RightSidebarPhase.Resizing && (next.state !== before.state || next.tab !== before.tab)) {
+  if (next.state !== before.state || next.tab !== before.tab) {
     writePluginState(OWNER, KEY, { open: next.state.phase !== RightSidebarPhase.Closed, width: next.state.width, tab: next.tab });
   }
   listeners.forEach((listener) => listener());

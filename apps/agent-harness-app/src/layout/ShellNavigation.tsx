@@ -1,7 +1,7 @@
 import { useLocalization } from "@agent-harness/i18n/react";
 import { Layers2Icon, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
 import type { ReactElement } from "react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { RAIL_COLLAPSED_WIDTH, RAIL_EXPANDED_WIDTH, clampRailWidth, railWidthAfterKey, readRailWidth, saveRailWidth } from "@/components/ui/lib/shell-navigation-width";
@@ -18,6 +18,7 @@ import { dragRegionProps } from "../features/shell/WindowFrame";
 import { useWindowFrame } from "../features/shell/WindowFrameState";
 import { keepSheetForNextArrivalAt } from "./SheetKeep";
 import { Link, matchRoute, navigate, useHashPath } from "../router/Router";
+import { useResizeDrag } from "../lib/useResizeDrag";
 
 const controlClass = "flex h-(--chrome-control-height) w-full shrink-0 items-center rounded-lg text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-current:bg-sidebar-accent aria-current:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground";
 const iconClass = "flex size-(--chrome-control-height) shrink-0 items-center justify-center [&>svg]:size-4";
@@ -34,25 +35,45 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const ownSidebar = matchRoute(routes, path)?.route.sidebar !== undefined;
   const shownWidth = isMobile ? RAIL_COLLAPSED_WIDTH : clampRailWidth(width);
   const expanded = shownWidth === RAIL_EXPANDED_WIDTH;
-  const drag = useRef<{ x: number; width: number } | null>(null);
-  // A drag follows the pointer with no easing; any other change of width (double click, keys) eases: slower to open than to close.
-  const [dragging, setDragging] = useState(false);
+  // A drag follows the pointer with no easing (`data-dragging`, set on the node, not as state); any other change of width (double click, keys) eases: slower to open than to close.
+  // The rail has two widths, so the width changes only where the pointer crosses the midpoint: `resize` runs once per frame and commits only a change.
+  const drag = useResizeDrag((event) => {
+    event.preventDefault();
+    event.currentTarget.focus();
+    const nav = event.currentTarget.closest<HTMLElement>("[data-slot=shell-navigation]");
+    const startX = event.clientX;
+    const start = shownWidth;
+    let shown: number = start;
+    const show = (next: number): void => {
+      if (next !== shown) {
+        shown = next;
+        onWidthChange(next);
+      }
+    };
+    nav?.setAttribute("data-dragging", "true");
+    // The attribute stays one frame past the end, so the width the end commits is not eased towards.
+    const release = (): void => void requestAnimationFrame(() => nav?.setAttribute("data-dragging", "false"));
+    return {
+      resize: (x) => show(clampRailWidth(start + x - startX)),
+      finish: (x) => {
+        show(clampRailWidth(start + x - startX));
+        release();
+      },
+      cancel: () => {
+        show(start);
+        release();
+      },
+    };
+  });
   const newSession = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const newSessionLabel = engine.t(newSessionLabelId(newSession.kind));
   const tip = (label: string, control: ReactElement) => expanded ? control : <Tip label={label} side="right">{control}</Tip>;
   const label = (text: string) => expanded ? <span className="min-w-0 truncate pr-2" title={text}>{text}</span> : null;
   const settings = routes.find((route) => route.id === "settings");
-  const finishDrag = (element: HTMLDivElement, pointerId: number, cancel: boolean) => {
-    const start = drag.current;
-    drag.current = null;
-    setDragging(false);
-    if (cancel && start !== null) onWidthChange(start.width);
-    try { element.releasePointerCapture(pointerId); } catch { /* capture may already be released */ }
-  };
 
   return (
     <TooltipGroup>
-      <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} data-dragging={dragging} className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) data-[expanded=false]:duration-(--sidebar-close-duration) data-[expanded=false]:ease-(--sidebar-close-ease) data-[dragging=true]:transition-none motion-reduce:transition-none" style={{ width: shownWidth }}>
+      <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} data-dragging="false" className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) data-[expanded=false]:duration-(--sidebar-close-duration) data-[expanded=false]:ease-(--sidebar-close-ease) data-[dragging=true]:transition-none motion-reduce:transition-none" style={{ width: shownWidth }}>
         <header className={rowClass} {...dragRegionProps(frame)}>
           {tip(engine.t("app.shell.home"), <Link to={home} aria-label={engine.t("app.shell.home")} onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label(engine.t("app.shell.home"))}</Link>)}
         </header>
@@ -75,16 +96,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
         {isMobile ? null : <div role="separator" aria-label={engine.t("app.shell.resize")} aria-orientation="vertical" aria-valuemin={RAIL_COLLAPSED_WIDTH} aria-valuemax={RAIL_EXPANDED_WIDTH} aria-valuenow={shownWidth} aria-valuetext={expanded ? engine.t("app.shell.labelsShown", { pixels: shownWidth }) : engine.t("app.shell.iconsOnly", { pixels: shownWidth })} tabIndex={0} data-slot="shell-navigation-resize" className="absolute inset-y-0 -right-2 z-30 w-4 touch-none cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] after:-translate-x-1/2 after:bg-sidebar-border hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring" onKeyDown={(event) => {
           const next = railWidthAfterKey(width, event.key);
           if (next !== null) { event.preventDefault(); onWidthChange(next); }
-        }} onDoubleClick={() => onWidthChange(RAIL_COLLAPSED_WIDTH)} onPointerDown={(event) => {
-          if (event.button !== 0) return;
-          event.preventDefault();
-          event.currentTarget.focus();
-          drag.current = { x: event.clientX, width: shownWidth };
-          setDragging(true);
-          try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* test DOM */ }
-        }} onPointerMove={(event) => {
-          if (drag.current !== null) onWidthChange(clampRailWidth(drag.current.width + event.clientX - drag.current.x));
-        }} onPointerUp={(event) => finishDrag(event.currentTarget, event.pointerId, false)} onPointerCancel={(event) => finishDrag(event.currentTarget, event.pointerId, true)} onLostPointerCapture={() => { drag.current = null; setDragging(false); }} />}
+        }} onDoubleClick={() => onWidthChange(RAIL_COLLAPSED_WIDTH)} {...drag} />}
       </nav>
     </TooltipGroup>
   );

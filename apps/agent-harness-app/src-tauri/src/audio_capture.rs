@@ -326,9 +326,16 @@ pub fn install_main_webview_permissions(view: &tauri::Webview) {
 
 /// The page origins of the app itself (the same list as the `agh-ui` scheme's allowed origins in `lib.rs`).
 pub fn is_app_origin(uri: &str) -> bool {
-    ["http://tauri.localhost", "tauri://localhost", "http://localhost:1420"]
+    let rest_ok = |rest: &str| rest.starts_with('/') || rest.starts_with('?') || rest.starts_with('#');
+    if ["http://tauri.localhost", "tauri://localhost", "http://localhost:1420"]
         .iter()
-        .any(|origin| uri == *origin || uri.strip_prefix(origin).is_some_and(|rest| rest.starts_with('/') || rest.starts_with('?') || rest.starts_with('#')))
+        .any(|origin| uri == *origin || uri.strip_prefix(origin).is_some_and(rest_ok))
+    {
+        return true;
+    }
+    // a debug build on another dev port (`AGENT_HARNESS_DEV_PORT`): the origin is the uri up to its path
+    let end = uri.find(['/', '?', '#']).unwrap_or(uri.len());
+    crate::main_origin_allowed(&uri[..end])
 }
 
 /// Linux: WebKitGTK ships media streams off; turn them on for the main webview so `getUserMedia` can work.

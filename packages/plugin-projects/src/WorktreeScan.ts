@@ -3,15 +3,17 @@ import { stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { GitError, normalizePath, realKey, runGit } from "./Git";
+import { GitError, GitErrorCode, normalizePath, realKey, runGit } from "./Git";
 import type { GitRunner } from "./Git";
 import { parseWorktreeList } from "./Worktrees";
+import { listWorktreesFromFiles } from "./WorktreeFiles";
 import type { IWorktreeEntry } from "./Worktrees";
 
 /**
  * How the worktrees of one repository are found (docs/PROJECTS.md, "How worktrees are found"). Git is the only source: one call finds the
  * git common dir, one call lists the worktrees. The first record is the main worktree. A folder that is gone is marked prunable even on a
- * git that does not say so. The result is never empty: a scan that lists nothing is a failed scan.
+ * git that does not say so. The result is never empty: a scan that lists nothing is a failed scan. When git cannot be run (not found, too
+ * slow) the same list is read from the files (`listWorktreesFromFiles`) and the scan says so in `source` and `gitProblem`.
  */
 
 /** The time limit of one git call of a scan, in ms. */
@@ -32,7 +34,22 @@ export interface IWorktreeScan {
   /** True when the repository has no working tree of its own (a bare repository). */
   readonly bare: boolean;
   readonly entries: readonly IScannedWorktree[];
+  /** Where the list came from. Absent means git. */
+  readonly source?: "git" | "files";
+  /** Why git was not used when `source` is `files`. */
+  readonly gitProblem?: string;
 }
+
+/** How long a git that was not found or timed out is not tried again by the default runner, in ms (a timeout costs up to 20 s). */
+export const GIT_BACKOFF_MS = { notFound: 15_000, timedOut: 60_000 } as const;
+let gitDown: { readonly until: number; readonly reason: string } | null = null;
+
+/** Forgets the backoff (tests). */
+export function resetGitBackoff(): void {
+  gitDown = null;
+}
+
+const refusal = (error: GitError): boolean => /dubious ownership|safe\.directory/i.test(error.message);
 
 export interface IScanOptions {
   readonly git?: GitRunner;
@@ -126,15 +143,39 @@ function dedupe(entries: readonly IScannedWorktree[]): IScannedWorktree[] {
   return out;
 }
 
-/** Lists the worktrees of the repository `start` is in (its working tree, a linked worktree, a subfolder, or a bare repository). Throws when git fails or lists nothing. */
+/** Lists the worktrees of the repository `start` is in (its working tree, a linked worktree, a subfolder, or a bare repository). Throws when git fails (a refusal) or lists nothing; a git that cannot be run gives the list read from the files. */
 export async function scanWorktrees(start: string, options: IScanOptions = {}): Promise<IWorktreeScan> {
+  const backoff = options.git === undefined;
+  const finish = async (scan: IWorktreeScan): Promise<IWorktreeScan> => {
+    if (scan.entries.length === 0) throw new Error("no worktrees listed");
+    const marked = scan.entries.map((entry, index): IScannedWorktree => ({ ...entry, main: index === 0 }));
+    const entries = dedupe(await markMissing(marked, options.exists ?? folderExists));
+    return { ...scan, bare: entries[0]?.bare === true, entries };
+  };
+  const fromFiles = async (reason: string, original?: unknown): Promise<IWorktreeScan> => {
+    try {
+      return await finish({ ...listWorktreesFromFiles(start), gitProblem: reason });
+    } catch (error) {
+      throw original ?? error;
+    }
+  };
+  if (backoff && gitDown !== null && Date.now() < gitDown.until) return await fromFiles(gitDown.reason);
   const git = options.git ?? runGit;
-  const { commonDir } = resolveRepository(start, git);
-  const parsed = parseWorktreeList(listPorcelain(start, git, options.timeoutMs ?? SCAN_TIMEOUT_MS));
-  if (parsed.length === 0) throw new Error("git listed no worktrees");
-  const marked = parsed.map((entry, index): IScannedWorktree => ({ ...(index === 0 ? repairMain(entry) : entry), main: index === 0 }));
-  const entries = dedupe(await markMissing(marked, options.exists ?? folderExists));
-  return { commonDir, repoKey: realKey(commonDir) ?? normalizePath(commonDir), bare: entries[0]?.bare === true, entries };
+  try {
+    const { commonDir } = resolveRepository(start, git);
+    const parsed = parseWorktreeList(listPorcelain(start, git, options.timeoutMs ?? SCAN_TIMEOUT_MS));
+    if (parsed.length === 0) throw new Error("git listed no worktrees");
+    const marked = parsed.map((entry, index): IScannedWorktree => ({ ...(index === 0 ? repairMain(entry) : entry), main: index === 0 }));
+    const entries = dedupe(await markMissing(marked, options.exists ?? folderExists));
+    if (backoff) gitDown = null;
+    return { commonDir, repoKey: realKey(commonDir) ?? normalizePath(commonDir), bare: entries[0]?.bare === true, entries, source: "git" };
+  } catch (error) {
+    if (!(error instanceof GitError) || refusal(error)) throw error;
+    const notFound = error.code === GitErrorCode.NotFound;
+    const reason = notFound ? "git not found" : error.timedOut ? "git timed out" : (error.message.split(/\r?\n/)[0] ?? "").trim().slice(0, 200);
+    if (backoff && (notFound || error.timedOut)) gitDown = { until: Date.now() + (notFound ? GIT_BACKOFF_MS.notFound : GIT_BACKOFF_MS.timedOut), reason };
+    return await fromFiles(reason, error);
+  }
 }
 
 const textOf = (path: string): string | null => {

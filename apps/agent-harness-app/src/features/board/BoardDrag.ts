@@ -147,3 +147,21 @@ export function applyMove(groups: Readonly<Record<BoardColumn, readonly BoardIss
   }
   return next;
 }
+
+export const EDGE_ZONE_PX = 64;
+export const EDGE_MAX_SPEED_PX = 18;
+
+/** Pixels to scroll per frame for a pointer at `pos` in a strip from `low` to `high`: 0 in the middle, more the nearer the edge (full speed at the edge and beyond), negative toward `low`. */
+export function edgeSpeed(pos: number, low: number, high: number): number {
+  const zone = Math.min(EDGE_ZONE_PX, (high - low) / 2);
+  if (zone <= 0) {
+    return 0;
+  }
+  if (pos < low + zone) {
+    return -EDGE_MAX_SPEED_PX * Math.min(1, (low + zone - pos) / zone);
+  }
+  if (pos > high - zone) {
+    return EDGE_MAX_SPEED_PX * Math.min(1, (pos - (high - zone)) / zone);
+  }
+  return 0;
+}

@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 import { BOARD_COLUMNS, targetsOf } from "./Board";
 import type { BoardColumn, BoardIssue } from "./Board";
-import { DRAG_IDLE, DragEffectKind, DragEventKind, DragPhase, dragStep, slotIndexAt } from "./BoardDrag";
+import { DRAG_IDLE, DragEffectKind, DragEventKind, DragPhase, dragStep, edgeSpeed, slotIndexAt } from "./BoardDrag";
 import type { DragEffect, DragEvent, DragState, Point } from "./BoardDrag";
 
 // The DOM side of the drag (the rules are in BoardDrag.ts): window pointer and key listeners while a card is held, the hit test of the columns, and the
@@ -77,11 +77,49 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
         send({ kind: DragEventKind.Hover, column: hit.column, index: hit.index });
       }
     };
+    let last: Point | null = null;
     const move = (event: PointerEvent) => {
       const point = { x: event.clientX, y: event.clientY };
+      last = point;
       send({ kind: DragEventKind.Move, pointer: point });
       hover(point);
     };
+    // Near an edge the board scrolls: the columns sideways, the column under the pointer up and down. The slot is worked out again after each step, because the cards moved under the pointer.
+    let frame = 0;
+    const scroll = () => {
+      frame = requestAnimationFrame(scroll);
+      const point = last;
+      const columns = root.current;
+      if (point === null || columns === null || dragRef.current.phase !== DragPhase.Dragging) {
+        return;
+      }
+      const strip = columns.getBoundingClientRect();
+      let moved = false;
+      const dx = edgeSpeed(point.x, strip.left, strip.right);
+      if (dx !== 0) {
+        const before = columns.scrollLeft;
+        columns.scrollLeft += dx;
+        moved = columns.scrollLeft !== before;
+      }
+      for (const section of columns.querySelectorAll<HTMLElement>("[data-column]")) {
+        const box = section.getBoundingClientRect();
+        const cards = section.querySelector<HTMLElement>("[data-slot=board-cards]");
+        if (cards !== null && point.x >= box.left && point.x <= box.right) {
+          const area = cards.getBoundingClientRect();
+          const dy = edgeSpeed(point.y, area.top, area.bottom);
+          if (dy !== 0) {
+            const before = cards.scrollTop;
+            cards.scrollTop += dy;
+            moved ||= cards.scrollTop !== before;
+          }
+          break;
+        }
+      }
+      if (moved) {
+        hover(point);
+      }
+    };
+    frame = requestAnimationFrame(scroll);
     const release = (event: PointerEvent) => {
       hover({ x: event.clientX, y: event.clientY });
       send({ kind: DragEventKind.Release });
@@ -102,6 +140,7 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
     const previous = document.body.style.userSelect;
     document.body.style.userSelect = "none";
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", cancel);

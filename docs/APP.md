@@ -264,7 +264,7 @@ The stored turns come from `sessions.transcript` (on the active timeline, or the
 | Resume | opening a session whose last turn has not ended follows it from the start of its feed (a restart, a second window) |
 | Cancel | `turns.cancel` |
 | Retry | a failed, canceled, timed-out or exhausted last turn: `turns.start` with the same text |
-| Copy | `navigator.clipboard.writeText` of what the message shows as markdown source (the user's text; the answer's text parts joined by a blank line); a toast says it worked or failed |
+| Copy | `navigator.clipboard.writeText` of what the message shows as markdown source (the user's text; the answer's final message alone, or every text part joined by a blank line for a turn that ended on a step; a toast says it worked or failed |
 | Rate | `turns.feedback.get` for the caller's rating of the answer message, `turns.feedback.rate` (good is 3, bad is 1) and `turns.feedback.remove` (pressing the current rating again); the pressed button shows it |
 | Regenerate | `sessions.regenerate`; the new timeline becomes the one shown and its turn is followed |
 | Edit and regenerate | `sessions.edit_and_regenerate` with the new message |
@@ -417,6 +417,38 @@ The "experimental toggles" are the options of **this app** (`src/features/settin
 ### Traces
 
 `/traces/:sessionId/:turnId`, from the Trace link of a turn (no sidebar entry): **spans** (`traces.turn.get`: attempt, events, bytes, whether the writer closed it), **what happened and who served it** (`traces.session.build` narrowed to the turn: a tree of session, turn, model request and response, tool call, approval and result, each with its plugin and version, its duration and its cost when the node carries one), and the **trace lines** (`traces.turn.read`, an NDJSON stream read to the end; adjacent `model.delta` rows are folded into one). A host without tracing answers `trace_not_configured`, shown as "Tracing is not set up on this host"; a turn with no stored trace, or a session with no steps yet, says so in its own section. **Setting it up.** The sidecar keeps traces when it is given a trace folder: the app passes `AGENT_HARNESS_TRACE_DIR=<app data>/traces` (`src/native/Tauri.ts`; `--trace <dir>` on the API program), and the plugins file mounts the `trace-archive` row (`options: { dir: ./traces/archive }`, relative to the sidecar's working folder, which is the app data folder) so a step names the plugin that served it. A program with its own rows and no plugins file defaults to `<data>/traces`. Turns that ran before the folder existed have no trace. Model text goes through `Markdown`; tool input and output and the payloads of lines are plain text in a `pre`.
+
+## Working and Worked for
+
+A turn shows its steps under one row of time and folds them when it ends. `feed/TurnWork.ts` derives it from the `TurnView` (`workOf`, a pure function; table tests in `tests/app/TurnWork.test.ts`, component tests in `tests/app/WorkDrawerUi.test.tsx`); `features/chat/WorkDrawer.tsx` draws it.
+
+| Phase | When | What is drawn |
+|---|---|---|
+| Queued | live, state `pending` | nothing above the messages |
+| Working | live: running, or waiting for an approval or an answer | the row **Working for 12s** (it counts every second; one shared timer, `aria-live="off"`), every step listed as it streams (the running one shimmers), the answer text as it streams, then the **Working…** spinner row (`data-slot="turn-spinner"`, label "Working"); the spinner stops while the turn waits for a person |
+| Worked | ended (answered, failed, canceled, timed out, out of budget) and at least one step | ONE row **Worked for 1m 16s** with a chevron (right closed, down open), closed by default |
+| Plain | ended and no step | no row: the answer and the error as they are |
+
+What folds into the drawer and what stays out, by part of the turn, in order:
+
+| Part | Placement |
+|---|---|
+| a reasoning block (also one still open when the turn ended) | drawer |
+| assistant text that is not the last message | drawer |
+| a tool call that is not a delegation and not waiting | drawer |
+| a call that starts a sub-agent (`delegationsOf`: its output is a job handle) | outside, in its place (the group row of the sub-agents), never folded |
+| a call waiting for an approval or an answer | outside: a person must see it, a closed drawer never hides it |
+| a message said while the turn worked (a steer), a sub-agent report | outside, where it came |
+| the last text of the turn, with no step after it | outside: the final message |
+| the error of a failed turn, the state badge, usage and the message actions | outside |
+
+The drawer is put where the first folded step was, so a sub-agent row after it stays below it, as in the order of the turn. A turn that ended on a step (for example canceled in a tool call) has no final message and folds all its steps. A steer message does not split the work: all steps of the turn are one drawer, and the steer row stays outside in its place. Copy takes the final message only.
+
+**Time.** A finished turn is measured by its own times, so it reads the same after a reload: `endedAt - startedAt` (`started_at` and `ended_at` of the stored turn; for a turn that has just ended in the live view, the `at` of its first feed line and of `turn.ended`). A live turn counts from `startedAt` to now (a feed with no `at` counts from when the row first showed); a stored turn with no times says "Worked" with no length. The format is `7s`, `1m 16s`, `59m 59s`, `1h`, `1h 2m` (a zero part is left out; `formatElapsed`). The wall time includes the time a turn waited for a person.
+
+**The drawer state** is one choice per turn id kept in memory while the app is open (`WorkDrawerState.ts`, not saved): none is closed, a press toggles it, and a card that draws again keeps it. So a turn that was working closes its steps the moment it ends. The row of a working turn is not a button, so there is no choice to keep at that moment: the steps of a working turn are always listed, under "Working for". The row of a worked turn is a real button (`aria-expanded`, `aria-controls`, Enter and Space, a focus ring); its content is a region named "Work steps". The `skill.loaded` rows of the live feed stay above the messages, not in the drawer.
+
+**Scrolling.** When the turn ends the steps fold and the end of the chat stays in view (the follow machine keeps the pin). Opening a closed drawer by hand while the chat is pinned releases the pin (`FollowEventType.WorkOpened`, `ScrollFollow.ts`), so the content that grows is above the end and the pressed row stays where the pointer is; scrolling back to the end follows again. The feather rule is unchanged. The real layout was checked in Edge with the demo-only page `apps/agent-harness-app/work-fixture.html` (`bun x vite` in the app, then `/work-fixture.html?theme=dark`, `?only=working|waiting|worked|agent|failed|failedEarly|none`, `?pad=6`; not part of the build).
 
 ## Transcript chips and the skill row
 

@@ -10,7 +10,7 @@ import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
-// A running turn with nothing to show yet: the spinner turns in the answer's body, where the content will appear, and never in the actions row.
+// A running turn: the "Working…" spinner row turns in the answer's body under the steps, never in the actions row, and stops while the turn waits for a person.
 
 releaseDom();
 
@@ -74,8 +74,12 @@ describe("the pending turn", () => {
     ["streamed text", { streaming: "Hel" }],
     ["reasoning", { reasoning: "thinking" }],
     ["a text part", { parts: [{ kind: "text", text: "Hi" }] as TurnView["parts"] }],
-  ] as const)("the spinner is gone once %s shows", (_name, change) => {
-    expect(draw(change).querySelector("[data-slot=turn-spinner]")).toBeNull();
+  ] as const)("the spinner stays under the steps once %s shows", (_name, change) => {
+    expect(draw(change).querySelector("[data-slot=turn-spinner]")).not.toBeNull();
+  });
+
+  test("the spinner is gone while the turn waits for a person", () => {
+    expect(draw({ state: TurnStage.AwaitingApproval }).querySelector("[data-slot=turn-spinner]")).toBeNull();
   });
 
   test("an answered turn has no spinner", () => {

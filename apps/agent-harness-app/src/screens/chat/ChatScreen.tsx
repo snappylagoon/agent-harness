@@ -230,7 +230,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     if (index === -1) {
       return [...stored, liveView];
     }
-    return stored.map((view, at) => (at === index ? { ...liveView, trigger: liveView.trigger ?? view.trigger, jobId: liveView.jobId ?? view.jobId, delegateResults: liveView.delegateResults.length > 0 ? liveView.delegateResults : view.delegateResults, userText: liveView.userText === "" ? view.userText : liveView.userText, separators: liveView.separators.length > 0 ? liveView.separators : view.separators } : view));
+    return stored.map((view, at) => (at === index ? { ...liveView, trigger: liveView.trigger ?? view.trigger, jobId: liveView.jobId ?? view.jobId, delegateResults: liveView.delegateResults.length > 0 ? liveView.delegateResults : view.delegateResults, userText: liveView.userText === "" ? view.userText : liveView.userText, separators: liveView.separators.length > 0 ? liveView.separators : view.separators, startedAt: liveView.startedAt ?? view.startedAt } : view));
   }, [stored, follower.live, follower.turnId]);
 
   const modelName = useCallback((address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address, [offerings.data]);

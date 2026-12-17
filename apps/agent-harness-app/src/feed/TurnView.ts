@@ -47,6 +47,9 @@ export type TurnView = {
   readonly skillLoads: readonly SkillLoad[];
   /** The `skill.tools_checked` rows: live feed only, empty for a stored turn. */
   readonly skillChecks: readonly SkillToolsCheck[];
+  /** When the turn began and ended, in epoch ms: a stored turn from its `startedAt` and `endedAt`, a live one from the feed. Missing for a view built without a clock. */
+  readonly startedAt?: number | null;
+  readonly endedAt?: number | null;
 };
 
 export type TranscriptTurn = MethodResult<"sessions.transcript">["items"][number];
@@ -76,8 +79,12 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     separators: live.separators,
     skillLoads: live.skillLoads,
     skillChecks: live.skillChecks,
+    startedAt: live.startedAt,
+    endedAt: live.endedAt,
   };
 }
+
+const timeOf = (stamp: string | null): number | null => (stamp === null || Number.isNaN(Date.parse(stamp)) ? null : Date.parse(stamp));
 
 const usageOf = (turn: TranscriptTurn["turn"]): Usage | null =>
   turn.inputTokens + turn.outputTokens === 0 && turn.costUsd === null
@@ -203,6 +210,8 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     separators: item.separators,
     skillLoads: [],
     skillChecks: [],
+    startedAt: timeOf(item.turn.startedAt),
+    endedAt: timeOf(item.turn.endedAt),
   };
 }
 

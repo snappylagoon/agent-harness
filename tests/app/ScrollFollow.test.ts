@@ -13,6 +13,7 @@ const key = (name: string, scrollable = true): FollowEvent => ({ type: FollowEve
 const scrolled = (previousTop: number, top: number, distance: number): FollowEvent => ({ type: FollowEventType.Scrolled, previousTop, top, distance });
 const grew: FollowEvent = { type: FollowEventType.ContentGrew };
 const programmatic: FollowEvent = { type: FollowEventType.ProgrammaticScroll };
+const opened: FollowEvent = { type: FollowEventType.WorkOpened };
 const pressed: FollowEvent = { type: FollowEventType.ScrollToEndPressed };
 
 const run = (start: FollowState, events: readonly FollowEvent[]): FollowState => events.reduce(reduceFollow, start);
@@ -40,6 +41,8 @@ describe("follow transitions", () => {
     ["content growing leaves escaped", E, grew, E],
     ["a programmatic scroll leaves following", F, programmatic, F],
     ["a programmatic scroll leaves escaped", E, programmatic, E],
+    ["a Worked for row opened by hand releases the pin", F, opened, E],
+    ["a Worked for row opened while escaped stays escaped", E, opened, E],
     ["the scroll-to-end control returns", E, pressed, F],
     ["the scroll-to-end control while following", F, pressed, F],
   ];

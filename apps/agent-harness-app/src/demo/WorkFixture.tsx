@@ -80,12 +80,14 @@ const finished = (turnId: string): TurnView =>
 const longText = (count: number, what: string): string => Array.from({ length: count }, (_, at) => `${what} line ${at + 1}: a sentence long enough to be a real line of text in a chat bubble, and a little more.`).join("\n");
 
 const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
-  // "Show full message": a 40-line message, a long tool request and result, a long shell output, a long sub-agent report, and a short message that must stay whole
+  // "Show full message": a 40-line message, a long tool request and result, a long shell output, a 500-line result, a result of 20 lines (past the cut, under the max height), a long sub-agent report, and a short message that must stay whole
   long: () => {
     const user = longText(40, "User");
     const rows: ToolView[] = [
       tool("req", { name: "lookup", input: { query: longText(30, "Request") }, output: longText(60, "Result") }),
       command("sh", "ls"),
+      tool("big", { name: "dump", input: { query: longText(20, "Big request") }, output: longText(500, "Big result") }),
+      tool("mid", { name: "peek", input: { query: longText(18, "Mid request") }, output: longText(20, "Mid result") }),
     ];
     rows[1] = tool("sh", { input: { command: "ls -la" }, output: `[exit 0 in 0.1 s]\n${longText(50, "Shell")}` });
     return base("long", {

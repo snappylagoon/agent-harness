@@ -1,6 +1,5 @@
 import * as React from "react"
-import { fadeMask } from "../../lib/ScrollEdges"
-import { useScrollEdges } from "../../lib/useScrollEdges"
+import { useFadeScroll } from "../../lib/useFadeScroll"
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area"
 import { cn } from "cn"
 
@@ -43,27 +42,7 @@ function ScrollArea({
   viewportProps,
   ...props
 }: ScrollAreaProps) {
-  const { ref, edges, update } = useScrollEdges(fade)
-  const [inset, setInset] = React.useState(0)
-  const refresh = React.useCallback((): void => {
-    update()
-    if (ref.current !== null) {
-      setInset(stuckHeaderHeight(ref.current))
-    }
-  }, [ref, update])
-  const mask = fade ? fadeMask(edges, undefined, edges.top ? inset : 0) : undefined
-  const setRef = React.useCallback((node: HTMLDivElement | null): void => {
-    ref.current = node
-    if (viewportRef !== undefined) {
-      viewportRef.current = node
-    }
-  }, [ref, viewportRef])
-  // the stuck header changes with the scroll position and with the content: measure again after each render (a state set to the same value renders nothing)
-  React.useEffect(() => {
-    if (fade) {
-      refresh()
-    }
-  })
+  const scroll = useFadeScroll<HTMLDivElement>({ enabled: fade, inset: stuckHeaderHeight, gutter: "auto", ref: viewportRef, onScroll: onViewportScroll })
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
@@ -73,17 +52,11 @@ function ScrollArea({
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
         {...viewportProps}
-        ref={setRef}
-        data-scrolled={fade && edges.top ? "" : undefined}
-        data-fade-top={fade && edges.top ? "" : undefined}
-        data-fade-bottom={fade && edges.bottom ? "" : undefined}
-        onScroll={(event) => {
-          onViewportScroll?.(event)
-          if (fade) {
-            refresh()
-          }
-        }}
-        style={mask === undefined ? undefined : { maskImage: mask, WebkitMaskImage: mask }}
+        ref={scroll.ref}
+        data-scrolled={scroll.edges.top ? "" : undefined}
+        {...scroll.attributes}
+        onScroll={scroll.onScroll}
+        style={scroll.style}
         className={cn("size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1", viewportClassName)}
       >
         {children}

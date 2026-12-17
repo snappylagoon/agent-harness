@@ -7,6 +7,8 @@ import {
 } from "@shadcn/react/message-scroller"
 import { cn } from "cn"
 
+import { useFadeScroll } from "../../lib/useFadeScroll"
+
 import { Button } from "@/components/ui/button"
 import { ArrowDownIcon } from "lucide-react"
 
@@ -32,15 +34,24 @@ function MessageScroller({
   )
 }
 
+/** The chat history. Its edges feather by the rule of `useFadeScroll`: no top feather at the very top, no bottom feather at the very end (also while it follows streaming text). The primitive keeps its own ref and scroll handling; the hook composes with them. */
 function MessageScrollerViewport({
   className,
+  style,
+  onScroll,
+  ref,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
+  const fade = useFadeScroll<HTMLDivElement>({ ref, style, onScroll })
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
+      {...fade.attributes}
+      ref={fade.ref}
+      onScroll={fade.onScroll}
+      style={fade.style}
       className={cn(
-        "size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
+        "size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
         className
       )}
       {...props}

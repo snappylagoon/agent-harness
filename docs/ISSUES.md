@@ -28,6 +28,20 @@ Any other move, and a move to the same state, is `issue_transition_invalid`. `cl
 
 The log kinds are `created`, `state_changed`, `reopened`, `assigned`, `labeled`, `unlabeled`, `commented`, `updated` and `linked`; each change of an `issues.update` writes its own event with `data` such as `from` and `to`. An assignee is a person (a caller id) or an agent (an agent name or session id), as `{ kind, ref }`.
 
+## Review run
+
+A delegation whose issue is already `in_review` is a REVIEW RUN (`isReviewRun`, `services/DelegateIssues.ts`), not a worker start. The runner records a `reviewer` link (session, turn, job, agent) and leaves a comment; it changes neither the state nor the assignee. The child's first message is `reviewBrief`: the issue as data, the `origin` turn, the latest `worker` session (`unknown` when a link is missing), and the order to read both with `agent_session` and call `issue_review` once. The end of the turn never moves the issue: a completed review only comments, and a failed, stopped or out-of-budget one comments that the task stays in review. The state changes only through `issue_review`.
+
+| State | Event | Result |
+|---|---|---|
+| `in_progress` | worker turn completed | `in_review` (runner) |
+| `in_review` | review run starts | no state or assignee change; `reviewer` link |
+| `in_review` | `issue_review complete` | `closed`, `completed` |
+| `in_review` | `issue_review incomplete` | `in_progress`, findings as a comment |
+| `in_review` | review fails, stops or runs out of budget | `in_review`, comment |
+
+With the setting `delegation.review` = `reviewer`, the result of a finished `builder` delegate carries `review="requested"` while fewer than 2 `reviewer` links exist (`MAX_REVIEW_ROUNDS`); after 2 rounds a person decides. The attribute is derived when the result is built (no column): see `docs/JOBS_AND_SUBAGENT_SESSIONS.md`. The close refusal (`issue_review_required`) is wired in the `issues` plugin to the same setting of the chat (`reviewRequiredFor`).
+
 ## Links
 
 A link ties an issue to a turn: `origin` is the turn that created the issue, `worker` the sub-agent turn (with its `job_id` and `agent_ref`) that picked it up, `reviewer` the turn that reviewed it. The service writes them (`IssueService.link`; delegation writes `origin` and `worker`), never the wire: there is no method to add or remove one. A link is idempotent on `(issue, role, session, turn)`: a duplicate delivery writes nothing and logs nothing. A new link appends a `linked` log event. An issue made before links existed has none: `links` is an empty array.

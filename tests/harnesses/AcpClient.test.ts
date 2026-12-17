@@ -1,0 +1,193 @@
+/** The ACP client and the harness over it, against a scripted fake Grok agent (no process, no login). */
+import { describe, expect, test } from "bun:test";
+import { AiMessageSchema } from "@agent-harness/core/Messages";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import type { AiAgentContext } from "@agent-harness/agent/records/Context";
+import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
+import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
+import { createScriptedAcpPeer, step, type PeerStep } from "../../packages/acp/src/testing";
+import { AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions } from "@agent-harness/harnesses";
+
+const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: false }, authMethods: [{ id: "cached_token", name: "Cached token" }] };
+const handshake = (init: unknown = INIT): PeerStep[] => [
+  step.expect("initialize", { protocolVersion: 1, clientCapabilities: { terminal: false } }, { reply: init }),
+  step.expect("authenticate", { methodId: "cached_token" }, { reply: {} }),
+  step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "sess1" } }),
+];
+const chunk = (text: string) => step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } });
+const END = step.reply({ stopReason: "end_turn" }, "p");
+const PROMPT = step.expect("session/prompt", { sessionId: "sess1" }, { label: "p" });
+
+function harnessOver(script: PeerStep[], extra: { cancelTimeoutMs?: number } = {}) {
+  const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script });
+  const harness = new AcpHarness({
+    dialect: GROK_DIALECT,
+    cwd: "/work",
+    clientFactory: (options: AcpClientOptions) => AcpClient.over(duplex, options),
+    ...extra,
+  });
+  return { peer, harness };
+}
+
+const user = AiMessageSchema.parse({ id: "u1", role: "user", content: [{ kind: "text", text: "hello" }] });
+const context = { settings: { modelId: "grok-test" }, system: null, messages: [user], turn: { messages: [user] } } as unknown as AiAgentContext;
+const stepOf = (approver: ((ask: unknown) => Promise<boolean>) | null): IAiHarnessServices =>
+  ({
+    toolset: { specs: new Map(), enabled: [] },
+    approver,
+    autoApprove: null,
+    caller: { id: "tester" },
+    permissions: null,
+    askTimeout: null,
+    approvalTimeout: null,
+    ids: () => "turn1",
+    clock: { now: () => new Date() },
+    cancellation: { requested: null, wait: () => new Promise<string>(() => undefined) },
+    generator: {},
+    tools: null,
+  }) as unknown as IAiHarnessServices;
+
+async function collect(harness: AcpHarness, services: IAiHarnessServices): Promise<AiHarnessSignal[]> {
+  const out: AiHarnessSignal[] = [];
+  for await (const signal of harness.signals(context, services)) out.push(signal);
+  return out;
+}
+const kinds = (signals: readonly AiHarnessSignal[]) => signals.map((s) => s.signal);
+const endOf = (signals: readonly AiHarnessSignal[]) => signals.at(-1) as Extract<AiHarnessSignal, { signal: "harness_end" }>;
+
+const toolCall = (kind: string) =>
+  step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call", toolCallId: "c1", title: "Write a.ts", kind, status: "pending", rawInput: { path: "a.ts" } } });
+const permission = (expectOption: string) =>
+  step.request(
+    "session/request_permission",
+    {
+      sessionId: "sess1",
+      toolCall: { toolCallId: "c1", title: "Write a.ts", kind: "edit", rawInput: { path: "a.ts" } },
+      options: [
+        { optionId: "ao", name: "Allow", kind: "allow_once" },
+        { optionId: "ro", name: "Reject", kind: "reject_once" },
+      ],
+    },
+    { result: { outcome: { outcome: "selected", optionId: expectOption } } },
+  );
+const toolDone = step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", content: [{ type: "content", content: { type: "text", text: "written" } }] } });
+
+describe("AcpHarness over a scripted Grok", () => {
+  test("text turn: signals in order and a completed end", async () => {
+    const { peer, harness } = harnessOver([...handshake(), PROMPT, chunk("Hel"), chunk("lo"), END]);
+    const out = await collect(harness, stepOf(async () => true));
+    expect(kinds(out)).toEqual(["model_started", "model_delta", "model_delta", "model_finished", "harness_reported", "harness_end"]);
+    expect(endOf(out).status).toBe("completed");
+    expect(harness.sessionId).toBe("sess1");
+    await peer.done();
+  });
+
+  test("tool call allowed: asked, decided yes, started, ended, and allow_once chosen", async () => {
+    const { peer, harness } = harnessOver([...handshake(), PROMPT, toolCall("edit"), permission("ao"), toolDone, END]);
+    const out = await collect(harness, stepOf(async () => true));
+    expect(kinds(out)).toEqual(["model_started", "model_finished", "approval_asked", "approval_decided", "tool_started", "tool_ended", "harness_reported", "harness_end"]);
+    expect(endOf(out).status).toBe("completed");
+    await peer.done();
+  });
+
+  test("tool call denied: reject_once chosen and the turn ends canceled, no tool start", async () => {
+    const { peer, harness } = harnessOver([...handshake(), PROMPT, toolCall("edit"), permission("ro")]);
+    const out = await collect(harness, stepOf(async () => false));
+    expect(kinds(out)).not.toContain("tool_started");
+    expect(kinds(out)).toContain("approval_decided");
+    expect(endOf(out).status).toBe("canceled");
+    await peer.done();
+  });
+
+  test("a process that dies mid turn ends the turn failed", async () => {
+    const { harness } = harnessOver([...handshake(), PROMPT, chunk("par"), step.close()]);
+    const out = await collect(harness, stepOf(async () => true));
+    expect(endOf(out).status).toBe("failed");
+    expect(endOf(out).error?.code).toBe(AiErrorCode.CliNoResult);
+  });
+
+  test("authenticate refused: failed with the sign-in code, no session", async () => {
+    const { harness } = harnessOver([
+      step.expect("initialize", {}, { reply: INIT }),
+      step.expect("authenticate", { methodId: "cached_token" }, { error: { code: -32000, message: "not signed in" } }),
+    ]);
+    const out = await collect(harness, stepOf(async () => true));
+    expect(kinds(out)).toEqual(["harness_end"]);
+    expect(endOf(out).error?.code).toBe(AiErrorCode.AuthRequired);
+  });
+
+  test("the agent offers no cached_token: failed with the sign-in code", async () => {
+    const { harness } = harnessOver([step.expect("initialize", {}, { reply: { ...INIT, authMethods: [{ id: "other", name: "x" }] } })]);
+    const out = await collect(harness, stepOf(async () => true));
+    expect(endOf(out).error?.code).toBe(AiErrorCode.AuthRequired);
+  });
+
+  test("nobody can approve: the agent is not even started", async () => {
+    const { peer, harness } = harnessOver([]);
+    const out = await collect(harness, stepOf(null));
+    expect(endOf(out).error?.code).toBe(AiErrorCode.CliApprovalUnavailable);
+    expect(peer.received).toHaveLength(0);
+  });
+});
+
+describe("AcpClient", () => {
+  const handlers = { onUpdate: () => undefined, onPermission: async () => ({ outcome: { outcome: "cancelled" as const } }), onTurnLost: () => undefined };
+  const clientOver = (script: PeerStep[], extra: Partial<AcpClientOptions> = {}) => {
+    const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script });
+    return { peer, client: AcpClient.over(duplex, { dialect: GROK_DIALECT, cwd: "/work", handlers, ...extra }) };
+  };
+
+  test("cancel is a notification; a cancelled stop reason returns the session to idle", async () => {
+    const { peer, client } = clientOver([...handshake(), PROMPT, step.expect("session/cancel", { sessionId: "sess1" }), step.reply({ stopReason: "cancelled" }, "p")]);
+    await client.open();
+    const turn = client.prompt("t1", "go");
+    await Bun.sleep(20);
+    client.cancel("t1");
+    expect(await turn).toEqual({ kind: "stopped", stopReason: "cancelled" });
+    expect(client.state.phase).toBe(AcpSessionPhase.Idle);
+    await peer.done();
+    await client.close();
+  });
+
+  test("a cancel the agent never confirms closes the session after the timeout", async () => {
+    const { client } = clientOver([...handshake(), PROMPT, step.expect("session/cancel", {})], { cancelTimeoutMs: 40 });
+    await client.open();
+    const turn = client.prompt("t1", "go");
+    await Bun.sleep(20);
+    client.cancel("t1");
+    expect((await turn).kind).toBe("lost");
+    expect(client.state.phase).toBe(AcpSessionPhase.Closed);
+  });
+
+  test.each([
+    ["not advertised: a new session and an honest note", false],
+    ["advertised: session/load is used", true],
+  ])("resume %s", async (_n, loadSession) => {
+    const load = loadSession
+      ? [step.expect("session/load", { sessionId: "old", cwd: "/work", mcpServers: [] }, { reply: {} })]
+      : [step.expect("session/new", {}, { reply: { sessionId: "sess1" } })];
+    const { client } = clientOver([
+      step.expect("initialize", {}, { reply: { ...INIT, agentCapabilities: { loadSession } } }),
+      step.expect("authenticate", {}, { reply: {} }),
+      ...load,
+    ]);
+    const opened = await client.open("old");
+    expect(opened.resumed).toBe(loadSession);
+    expect(opened.resumeNote === null).toBe(loadSession);
+    await client.close();
+  });
+
+  test("fs and terminal requests are answered method not found", async () => {
+    const { peer, client } = clientOver([
+      ...handshake(),
+      PROMPT,
+      { kind: "request", method: "fs/read_text_file", params: { sessionId: "sess1", path: "/x" }, error: { code: -32601 } } as PeerStep,
+      { kind: "request", method: "terminal/create", params: { sessionId: "sess1", command: "ls" }, error: { code: -32601 } } as PeerStep,
+      END,
+    ]);
+    await client.open();
+    expect((await client.prompt("t1", "go")).kind).toBe("stopped");
+    await peer.done();
+    await client.close();
+  });
+});

@@ -80,7 +80,7 @@ function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bo
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={() => sendClamp(messageKey, expanded ? ClampEvent.Collapse : ClampEvent.Expand)}
-          className={cn("mt-1 cursor-pointer rounded-md px-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50", toggleSide === "start" ? "self-start" : "self-end")}
+          className={cn("mt-1 cursor-pointer rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50", toggleSide === "start" ? "w-full text-left" : "w-full text-right")}
         >
           {expanded ? "Show less" : "Show full message"}
         </button>

@@ -1,6 +1,6 @@
 # Code-review plugin: plan
 
-Status: Plan. Slice 1 (steps cr0 to cr4) is built as the package `packages/plugin-code-review`; steps cr5 to cr8 are open. Source of the ideas: [the Open Code Review investigation](2026-12-17-open-code-review-investigation.md).
+Status: Plan. Slice 1 (steps cr0 to cr4) is built as the package `packages/plugin-code-review`, and the merge gate of [the keep list](2026-12-17-pr-review-merge-gate-keep-list.md) (depths, gate, waiver, memory, verification, posting planner; steps s0 to s7) is built on it; steps cr5 to cr8 are open, and no real GitHub posting or network call exists. Source of the ideas: [the Open Code Review investigation](2026-12-17-open-code-review-investigation.md).
 
 ## Goal
 

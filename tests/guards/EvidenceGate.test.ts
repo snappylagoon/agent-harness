@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { REVIEW_TOOL_DESCRIPTION } from "@agent-harness/plugin-code-review";
+import { REVIEW_TOOL_DESCRIPTION, ReviewDepth, reviewerInstructions } from "@agent-harness/plugin-code-review";
 import type { ShellSpec } from "@agent-harness/agent/tools/Shell";
 import { bashDescription } from "@agent-harness/agent/tools/Bash";
 import { environmentNote } from "@agent-harness/host/EnvironmentNote";
@@ -77,6 +77,7 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   note_environment: () => environmentNote({ now: () => new Date("2026-01-02T03:04:05Z"), system }).text,
   note_user: async () => (await userNote(identityContext))?.text ?? null,
   review_description: () => REVIEW_TOOL_DESCRIPTION,
+  pr_reviewer_agent_instructions: () => reviewerInstructions(ReviewDepth.Standard),
   note_names: () => Object.values(NoteName).join("\n"),
 };
 

@@ -16,7 +16,7 @@ import { updateSessionTypeSettings } from "@agent-harness/sessions/services/Sess
 import { DOCX, PPTX, bytesOf, docx, para, pdf, pdfText, pptx } from "../extractors/Fixtures";
 import { requests, toolCalls } from "../support/ToolCallProvider";
 
-// Attached documents found and read through the host only: attach, drain, then `session` (ops `search` and `read`) and `file_read` (the
+// Attached documents found and read through the host only: attach, drain, then `session` (ops `search` and `read`) and `attachment_read` (the
 // host's methods and, for the tools, a model that calls them) cite the page or the slide.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -155,7 +155,7 @@ describe("session op search finds attached documents and cites the unit", () => 
   });
 });
 
-describe("session op read and file_read return the units", () => {
+describe("session op read and attachment_read return the units", () => {
   test("session op read: a range of units with their labels, a cap with a cut marker and a cursor", async () => {
     const { host, sessionId, slides } = await world();
     const both = await host.readHistory({ caller: ann, sessionId, scopes: ["file_units"], fileId: slides.id });
@@ -185,13 +185,13 @@ describe("session op read and file_read return the units", () => {
     expect(wire).toMatchObject({ file: { name: "deck.pptx", ingest_state: "ready", unit_count: 2 }, units: [{ unit_index: 0, label: "slide 1: Intro" }] });
   });
 
-  test("file_list shows the ingestion state and file_read reads units, or the joined text, and says when there are none", async () => {
+  test("attachment_list shows the ingestion state and attachment_read reads units, or the joined text, and says when there are none", async () => {
     const { host, sessionId, doc } = await world();
     const bad = await host.attach({ caller: ann, sessionId, name: "broken.docx", mediaType: DOCX, data: bytesOf("nope") });
     const waiting = await host.attach({ caller: ann, sessionId, name: "later.txt", mediaType: "text/plain", data: bytesOf("later") });
     await host.drain();
     const waitingMore = await host.attach({ caller: ann, sessionId, name: "last.txt", mediaType: "text/plain", data: bytesOf("last") });
-    const listing = await viaTool(host, sessionId, "file_list", {});
+    const listing = await viaTool(host, sessionId, "attachment_list", {});
     const states = Object.fromEntries((listing["files"] as { name: string; ingest_state: string; unit_count?: number }[]).map((file) => [file.name, [file.ingest_state, file.unit_count]]));
     expect(states).toEqual({
       "report.docx": ["ready", 2],
@@ -200,13 +200,13 @@ describe("session op read and file_read return the units", () => {
       "later.txt": ["ready", 1],
       "last.txt": ["pending", undefined],
     });
-    const units = await viaTool(host, sessionId, "file_read", { file_id: doc.id, unit: 1, to_unit: 1 });
+    const units = await viaTool(host, sessionId, "attachment_read", { file_id: doc.id, unit: 1, to_unit: 1 });
     expect(units).toMatchObject({ readable: true, unit_count: 2, units: [{ unit: 1, label: "section Risks" }] });
-    const joined = await viaTool(host, sessionId, "file_read", { file_id: doc.id, from: 0, to: 30 });
+    const joined = await viaTool(host, sessionId, "attachment_read", { file_id: doc.id, from: 0, to: 30 });
     expect(joined).toMatchObject({ readable: true, source: "units", from: 0 });
     expect(String(joined["text"]).startsWith("[section Revenue]\nRevenue")).toBe(true);
-    expect(await viaTool(host, sessionId, "file_read", { file_id: bad.id })).toMatchObject({ readable: false, ingest_error: "corrupt" });
-    expect(String((await viaTool(host, sessionId, "file_read", { file_id: waitingMore.id, unit: 0 }))["message"])).toContain("waiting");
+    expect(await viaTool(host, sessionId, "attachment_read", { file_id: bad.id })).toMatchObject({ readable: false, ingest_error: "corrupt" });
+    expect(String((await viaTool(host, sessionId, "attachment_read", { file_id: waitingMore.id, unit: 0 }))["message"])).toContain("waiting");
     expect(waiting.ingestState).toBe("pending");
   });
 });

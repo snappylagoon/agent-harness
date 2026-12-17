@@ -3,13 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { FILE_LIST, FILE_READ, fileToolSpecs, fileTools, sessionIdOfConversation } from "@agent-harness/sessions/FileTools";
+import { ATTACHMENT_LIST, ATTACHMENT_READ, fileToolSpecs, fileTools, sessionIdOfConversation } from "@agent-harness/sessions/FileTools";
 import { MemoryFileStore } from "@agent-harness/sessions/FileStores";
 import { attachFile } from "@agent-harness/sessions/services";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { fresh, seedSession } from "../db/support";
 
-// file_list and file_read as a model calls them: scoped to the session of the call, through the same services as the host.
+// attachment_list and attachment_read as a model calls them: scoped to the session of the call, through the same services as the host.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -41,10 +41,10 @@ async function world() {
     const text = (outcome as { output: string }).output;
     return JSON.parse(text.slice(text.indexOf("{")));
   };
-  return { one, two, attach, list: (s: { id: string } | null, c = ann) => call(list as never, FILE_LIST, {}, s, c), read: (input: Record<string, unknown>, s: { id: string } | null, c = ann) => call(read as never, FILE_READ, input, s, c), json };
+  return { one, two, attach, list: (s: { id: string } | null, c = ann) => call(list as never, ATTACHMENT_LIST, {}, s, c), read: (input: Record<string, unknown>, s: { id: string } | null, c = ann) => call(read as never, ATTACHMENT_READ, input, s, c), json };
 }
 
-describe("file_list", () => {
+describe("attachment_list", () => {
   test("lists the files of the session the call runs in: id, name, type, size", async () => {
     const w = await world();
     const a = await w.attach(w.one.id, "notes.txt", "text/plain", bytes("hello"));
@@ -61,7 +61,7 @@ describe("file_list", () => {
   });
 });
 
-describe("file_read", () => {
+describe("attachment_read", () => {
   const text = "0123456789".repeat(50);
 
   test.each([
@@ -120,8 +120,8 @@ describe("file_read", () => {
 describe("the specs", () => {
   test("snake_case names and arguments", () => {
     const specs = fileToolSpecs();
-    expect(Object.keys(specs)).toEqual(["file_list", "file_read"]);
-    expect(Object.keys((specs["file_read"]!.tool.inputSchema as { properties: object }).properties)).toEqual(["file_id", "from", "to", "unit", "to_unit", "max_chars"]);
+    expect(Object.keys(specs)).toEqual(["attachment_list", "attachment_read"]);
+    expect(Object.keys((specs["attachment_read"]!.tool.inputSchema as { properties: object }).properties)).toEqual(["file_id", "from", "to", "unit", "to_unit", "max_chars"]);
   });
 
   test("a session id is rebuilt from the conversation id the loop gives", () => {

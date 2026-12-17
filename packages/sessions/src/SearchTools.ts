@@ -153,7 +153,7 @@ function sessionReadShape() {
           "it has none), turn_full (every message; may be refused by the deployment). Or file_units alone: the pages, slides or sheets " +
           "of one attached file (give file_id, and from_unit and to_unit to pick a range).",
       ),
-    file_id: z.string().min(1).nullable().optional().describe("file_units: the file to read, a file_id from a search or file_list."),
+    file_id: z.string().min(1).nullable().optional().describe("file_units: the file to read, a file_id from a search or attachment_list."),
     from_unit: z.number().int().min(0).nullable().optional().describe("file_units: the first unit (page, slide, sheet) to read, from 0."),
     to_unit: z.number().int().min(0).nullable().optional().describe("file_units: the last unit to read (inclusive)."),
     from_position: z.number().int().min(1).nullable().optional().describe("The first turn to read, by position (from 1)."),

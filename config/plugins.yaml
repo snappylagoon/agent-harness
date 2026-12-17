@@ -155,7 +155,7 @@ plugins:
   - id: delegate-talk
     module: ./packages/plugin-tools/src/DelegateTalk.ts
 
-  # The two file tools, registered once: file_list and file_read, over the files attached to the session a tool call runs in
+  # The two file tools, registered once: attachment_list and attachment_read, over the files attached to the session a tool call runs in
   # (docs/FILES.md). They read the storage seam and the `files` seam at each call, and the caller of the call; with no file store
   # mounted a call is refused. Off until a file store is.
   - id: file-tools

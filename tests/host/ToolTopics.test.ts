@@ -13,13 +13,13 @@ import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL } from "@agent-harness/plugin-mod
 import { PROMPT_EDIT_TOOL, PROMPT_GET_TOOL } from "@agent-harness/plugin-prompts/Tools";
 import { SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire/UiPlugin";
-import { FILE_LIST, FILE_READ } from "@agent-harness/sessions/FileTools";
+import { ATTACHMENT_LIST, ATTACHMENT_READ } from "@agent-harness/sessions/FileTools";
 import { SESSION_TOOL } from "@agent-harness/sessions/SearchTools";
 
 // The semantic groups (docs/TOOL_GROUPS.md): every tool the product registers or offers per turn is named by one of them, not by "Other".
 
 const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
-  [ToolTopic.Files, [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.MoveFile, BuiltinTool.Grep, BuiltinTool.Glob, FILE_LIST, FILE_READ]],
+  [ToolTopic.Files, [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.MoveFile, BuiltinTool.Grep, BuiltinTool.Glob, ATTACHMENT_LIST, ATTACHMENT_READ]],
   [ToolTopic.Shell, [BuiltinTool.Bash, BuiltinTool.LogRead, BuiltinTool.ProcessStart, BuiltinTool.ProcessStop, BuiltinTool.ProcessList, BuiltinTool.ProcessStatus, BuiltinTool.TerminalOpen, BuiltinTool.TerminalList, BuiltinTool.TerminalRead, BuiltinTool.TerminalSend, BuiltinTool.TerminalWait, BuiltinTool.TerminalRun]],
   [ToolTopic.Candidates, [BuiltinTool.CandidateStart, BuiltinTool.CandidateStop, BuiltinTool.CandidateStatus, BuiltinTool.CandidateLogs, BuiltinTool.CandidateCall, BuiltinTool.CandidateView]],
   [ToolTopic.Browser, [BuiltinTool.HttpGet, ...Object.keys(browserToolDescriptions)]],

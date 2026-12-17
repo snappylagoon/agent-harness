@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { SearchMode } from "@agent-harness/core/SearchMode";
 import { DOCX, PDF, PPTX, XLSX } from "@agent-harness/plugin-extractors";
-import { FILE_LIST, FILE_READ } from "@agent-harness/sessions/FileTools";
+import { ATTACHMENT_LIST, ATTACHMENT_READ } from "@agent-harness/sessions/FileTools";
 import { FileIngestState } from "@agent-harness/sessions/records/File";
 import { HistorySource } from "@agent-harness/sessions/services/SessionHistorySearch";
 
@@ -15,7 +15,7 @@ import { askAndWait, live, newSession, openLiveHost, toolCalls } from "./Live";
 import type { LiveHost } from "./Live";
 import { docxWith, fixtureBytes, markerOf, pdfWith, pptxWith, xlsxWith } from "./Fixtures";
 
-// G12: PDF, docx, pptx and xlsx are ingested (the extractor's units, stored and searchable), the model reads a unit range with file_read, and
+// G12: PDF, docx, pptx and xlsx are ingested (the extractor's units, stored and searchable), the model reads a unit range with attachment_read, and
 // a corrupt or unsupported file ends in its own state without breaking the turn. `ready` is the host's done state of an ingestion.
 
 const K = AiAgentEventKind;
@@ -48,7 +48,7 @@ describe.skipIf(!live)(goldenLabel("G12"), () => {
     ["docx", "report.docx", DOCX, docxWith],
     ["pptx", "report.pptx", PPTX, pptxWith],
     ["xlsx", "report.xlsx", XLSX, xlsxWith],
-  ])("%s: ingested, found by search, read by the model with file_read", async (_name, fileName, mediaType, make) => {
+  ])("%s: ingested, found by search, read by the model with attachment_read", async (_name, fileName, mediaType, make) => {
     const { host, caller } = live_();
     const marker = markerOf("zq");
     const { sessionId } = await newSession(live_());
@@ -63,10 +63,10 @@ describe.skipIf(!live)(goldenLabel("G12"), () => {
     const found = await host.searchHistory({ caller, mode: SearchMode.Grep, pattern: marker, sources: [HistorySource.FileUnits] });
     expect(JSON.stringify(found.hits)).toContain(marker);
 
-    // the model reads the first unit with file_read
-    const out = await askAndWait(live_(), sessionId, `Use ${FILE_LIST} to find the attached document, then use ${FILE_READ} with unit 0 and to_unit 0 to read it, and tell me the reference code it holds.`);
+    // the model reads the first unit with attachment_read
+    const out = await askAndWait(live_(), sessionId, `Use ${ATTACHMENT_LIST} to find the attached document, then use ${ATTACHMENT_READ} with unit 0 and to_unit 0 to read it, and tell me the reference code it holds.`);
     expect(out.state).toBe("final_answer");
-    const reads = (await toolCalls(live_(), sessionId)).filter((call) => call.name === FILE_READ);
+    const reads = (await toolCalls(live_(), sessionId)).filter((call) => call.name === ATTACHMENT_READ);
     expect(reads.some((call) => call.state === "succeeded" && call.output.includes(marker))).toBe(true);
     expect(out.answer).toContain(marker); // loose
     await assertJournal({ host, caller, sessionIds: [sessionId], manifest });

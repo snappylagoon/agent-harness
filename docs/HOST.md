@@ -60,7 +60,7 @@ The limits of attachments are three session settings on the ladder, narrow-only 
 `files.maxPerSession` (20) and `files.allowedTypes` (media types or prefixes such as `image/*`; default every type). `host.doctor()` prints
 the file store (its kind, or `none`) and these defaults, and warns when an `s3` store names credential variables that are empty.
 
-An attachment reaches a model through the message the run methods take: put `fileRefOf(file)` (from `sessions/services`) in a user message of `host.generate` or `startTurn`; the turn follows the reference when the model is called (docs/FILES.md). The tools `file_list` and `file_read` come from the `tools-files` plugin (`@agent-harness/plugin-tools/Files`, the `file-tools` row of `config/plugins.yaml`, off by default).
+An attachment reaches a model through the message the run methods take: put `fileRefOf(file)` (from `sessions/services`) in a user message of `host.generate` or `startTurn`; the turn follows the reference when the model is called (docs/FILES.md). The tools `attachment_list` and `attachment_read` come from the `tools-files` plugin (`@agent-harness/plugin-tools/Files`, the `file-tools` row of `config/plugins.yaml`, off by default).
 
 The env's other members: `clock` follows the clock seam; `harnesses` is the kernel's `harnesses` registry through the router (a CLI
 harness a plugin mounts passes `requireHarness`); `prompts` is the `prompts` registry; `client` is one registry client whose bindings

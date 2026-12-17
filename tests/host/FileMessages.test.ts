@@ -30,7 +30,7 @@ afterEach(async () => {
   }
 });
 
-test("attach, send the reference, the model sees the bytes, and reads the text back with file_list and file_read", async () => {
+test("attach, send the reference, the model sees the bytes, and reads the text back with attachment_list and attachment_read", async () => {
   seen.length = 0;
   const dir = mkdtempSync(join(tmpdir(), "host-file-messages-"));
   dirs.push(dir);

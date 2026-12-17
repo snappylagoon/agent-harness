@@ -170,8 +170,12 @@ export class AiEmitter {
    * Stamp, then deliver, as one step: concurrent emitters (side calls, nodes run together) are delivered in `seq` order,
    * so a commit sink sees each seq only after the one before it (a sink must not emit).
    */
-  async emit<D extends AiAnyEventDefinition>(definition: D, payload: AiEventPayload<D>): Promise<z.infer<D["schema"]>> {
-    return this.lock.run(async () => (await this.deliver(definition, payload)) as z.infer<D["schema"]>);
+  async emit<D extends AiAnyEventDefinition>(
+    definition: D,
+    payload: AiEventPayload<D>,
+    options: { readonly validated?: boolean } = {},
+  ): Promise<z.infer<D["schema"]>> {
+    return this.lock.run(async () => (await this.deliver(definition, payload, options.validated === true)) as z.infer<D["schema"]>);
   }
 
   /**
@@ -187,7 +191,11 @@ export class AiEmitter {
     return this.lock.run(async () => (open() ? ((await this.deliver(definition, payload)) as z.infer<D["schema"]>) : null));
   }
 
-  private async deliver(definition: AiAnyEventDefinition, payload: object): Promise<AiAgentEvent> {
+  /**
+   * `validated`: the payload's parts were each built from their own schema by the caller (a `model.delta` batch), so the
+   * whole is not parsed again: every field the schema would add or default is stamped here, and the result is frozen like a parsed one.
+   */
+  private async deliver(definition: AiAnyEventDefinition, payload: object, validated = false): Promise<AiAgentEvent> {
     this.last += 1;
     // validated field by field against the definition's schema: the payload's types are the event's to check
     const stamp = {
@@ -200,7 +208,7 @@ export class AiEmitter {
       seq: this.last,
       at: this.clock.now(),
     };
-    let event = definition.schema.parse({ ...stamp, ...payload }) as AiAgentEvent;
+    let event = (validated ? Object.freeze({ ...stamp, kind: definition.kind, messageId: null, ...payload }) : definition.schema.parse({ ...stamp, ...payload })) as AiAgentEvent;
     const about = aiEventMessageRef(event);
     if (event.messageId === null && about !== null) {
       event = Object.freeze({ ...event, messageId: about }) as AiAgentEvent;

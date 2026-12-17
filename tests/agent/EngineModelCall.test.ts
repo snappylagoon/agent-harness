@@ -83,11 +83,12 @@ describe("one model call, as the loop makes it", () => {
     expect(requested).toHaveLength(1);
     expect([requested[0]?.providerId, requested[0]?.wireId, requested[0]?.messageId]).toEqual(["test", "m-wire", "msg-1"]);
     const deltas = eventsOf(events, "model.delta");
-    expect(deltas.map((event) => event.messageId)).toEqual(["msg-1", "msg-1"]);
-    expect(deltas.map((event) => (event.delta.kind === "text" ? event.delta.text : ""))).toEqual(["Hel", "lo."]);
+    expect(deltas.map((event) => event.messageId)).toEqual(["msg-1"]);
+    // pieces that arrive together are one event (DeltaBatcher.ts); the text is the same
+    expect(deltas.map((event) => (event.delta.kind === "text" ? event.delta.text : ""))).toEqual(["Hello."]);
     expect(eventsOf(events, "model.generated")).toHaveLength(1);
     const order = events.map((event) => event.kind).filter((kind) => kind.startsWith("model."));
-    expect(order).toEqual(["model.requested", "model.delta", "model.delta", "model.generated"]);
+    expect(order).toEqual(["model.requested", "model.delta", "model.generated"]);
   });
 
   test("a generator that announces nothing gets model.requested from the loop, before the call", async () => {

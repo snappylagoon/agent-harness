@@ -18,6 +18,7 @@
 
 import type { AiAgent } from "@agent-harness/agent/Agent";
 import type { AiDelegate, AiDelegateRun, IAiDelegateRunner } from "@agent-harness/agent/Delegates";
+import { type AiSlot, delegateSlotsOf, logDelegateDone, logDelegateWait } from "@agent-harness/agent";
 import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -208,6 +209,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     let stop: (() => void) | null = null;
     let childId: string | null = null;
     let ran = false;
+    let slot: AiSlot | null = null;
     try {
       await ensureSubAgentSessionType(unit);
       const made = await createSession(childEnv, {
@@ -287,6 +289,13 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         task: input.task,
         budget: input.budget,
       });
+      // the child's turn is `pending` until the chat has a free place (`limits.maxRunningDelegates`); a stop while it waits ends the wait, and the turn is then stopped below as at any other time
+      const limit = input.delegate.maxRunning;
+      if (limit !== undefined) {
+        const slots = delegateSlotsOf(this.parentSessionId);
+        slot = await slots.acquire(limit, input.signal);
+        logDelegateWait({ chat: this.parentSessionId, delegate: input.delegate.name, waitedMs: slot?.waitedMs ?? 0, running: slots.running, waiting: slots.waiting, limit });
+      }
       const run = this.turns.executeTurn(childEnv, { turnId: started.turn.id, worker: childEnv.worker });
       stop = (): void => {
         void this.cancelChild(childEnv, caller, child, started.turn.id, run.cancel("the lead was stopped"));
@@ -306,6 +315,11 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       await this.settleIssue(unit, issues, caller, issue, input.delegate.name, out.response.status, aiAgentResponseOutputText(out.response), scrub);
       return { response: out.response, childSessionId: child.id };
     } finally {
+      if (slot !== null) {
+        slot.release();
+        const slots = delegateSlotsOf(this.parentSessionId);
+        logDelegateDone({ chat: this.parentSessionId, delegate: input.delegate.name, running: slots.running, waiting: slots.waiting });
+      }
       // whatever happened, from the first statement on: the listener, the asks, and the child's unit (a connection) are let go
       if (stop !== null) {
         input.signal?.removeEventListener("abort", stop);

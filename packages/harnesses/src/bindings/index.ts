@@ -6,5 +6,5 @@
  */
 
 export { ClaudeCodeBinding } from "./ClaudeCode";
-export { CodexBinding } from "./Codex";
+export { CodexBinding } from "../codex/Binding";
 export { PiBinding } from "./Pi";

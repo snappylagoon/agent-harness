@@ -228,7 +228,7 @@ export async function* runProcess(
  * outlive the turn (the group id is the leader's pid, and a group with no member left is no one: ESRCH is ignored).
  * Windows: the tree is killed while the leader runs; once it has exited its children are no longer reachable by it.
  */
-async function stopProcess(child: ChildProcess, hasExited: () => boolean): Promise<void> {
+export async function stopProcess(child: ChildProcess, hasExited: () => boolean): Promise<void> {
   const pid = child.pid;
   if (pid !== undefined && (!hasExited() || process.platform !== "win32")) {
     await killTree(pid);

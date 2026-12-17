@@ -274,6 +274,7 @@
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/event-bus": "workspace:*",
+        "@agent-harness/harnesses": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/notifications": "workspace:*",
         "@agent-harness/openrouter": "workspace:*",

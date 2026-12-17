@@ -1,0 +1,50 @@
+import { z } from "zod";
+
+import { defineMethod, methodsOf } from "../Method";
+import { Scope } from "../Scopes";
+import { HARNESS_PREFIX } from "../wire/Prefixes";
+import { HARNESS_AVAILABILITIES, HARNESS_IDS } from "../wire/Harnesses";
+
+// The harnesses domain (docs/specs/2026-12-17-subscription-harnesses-plan.md, step h1): which vendor coding CLIs (Claude Code, Codex, Grok,
+// Antigravity) this host can start. `harnesses.status` probes the executables on the host (version, then login status) and answers one row
+// per harness with a state; it never copies a key or token into a probe. The Settings page lists the rows.
+
+const str = z.string();
+
+export const HarnessStatus = z.object({
+  harness_id: z.enum(HARNESS_IDS),
+  name: str.meta({ description: "The display name, for example Claude Code" }),
+  state: z.enum(HARNESS_AVAILABILITIES).meta({ description: "missing, outdated, signed_out, ready or unsupported_version" }),
+  version: str.nullable().meta({ description: "The version the probe found; null when none ran (missing)" }),
+  minimum_version: str.meta({ description: "The oldest version the binding works with" }),
+  recorded_version: str.meta({ description: "The newest version known to work (a placeholder for a harness never run against a real login)" }),
+  install_hint: str.meta({ description: "How to install the CLI, for display" }),
+  login_command: str.meta({ description: "The sign-in command as one line, for display (the Sign in button runs it in a terminal)" }),
+  docs_url: str,
+  can_start: z.boolean().meta({ description: "True when `state` is ready" }),
+  can_sign_in: z.boolean().meta({ description: "True when `state` is signed_out" }),
+  can_install: z.boolean().meta({ description: "True when `state` is missing or outdated" }),
+  probe_id: z.number().int().min(0).meta({ description: "The id of the newest probe applied to this harness; it grows on every probe (0 before any)" }),
+  probed_at: str.nullable().meta({ description: "When the newest probe ran (ISO 8601); null before any probe" }),
+});
+
+export const HarnessesStatusResult = z.object({ harnesses: z.array(HarnessStatus) });
+
+export const harnesses = methodsOf([
+  defineMethod({
+    method: "harnesses.status",
+    transport: "rest+ws",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/harnesses`, status: 200 },
+    summary: "The subscription harnesses of this host (claude_code, codex, grok, antigravity), each with its availability state, version, install hint, sign-in command and what the person can do. The first call probes; a later call answers the cached state unless `refresh` is true",
+    params: z.strictObject({
+      refresh: z.boolean().optional().meta({ description: "True: probe again now. Default false: answer the cached state (probing on the first call)" }),
+      harness_id: z.enum(HARNESS_IDS).optional().meta({ description: "Only this harness; default all four" }),
+    }),
+    result: HarnessesStatusResult,
+    errors: [],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+]);

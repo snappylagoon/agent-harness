@@ -1236,6 +1236,7 @@ The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The col
 
 | Method | Transport | REST | Host | Status | Access |
 |---|---|---|---|---|---|
+| `plugin_data.openapi` | rest | `GET /api/v1/harness/plugin-data/openapi.json` | NEW | NEW | view (plugin data) |
 | `plugin_data.collections` | rest+ws | `GET /api/v1/harness/plugin-data`, `GET /api/v1/harness/plugin-data/{plugin}` | NEW | NEW | view (plugin data) |
 | `plugin_data.schema` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/schema` | NEW | NEW | view (plugin data) |
 | `plugin_data.list` | rest+ws | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/records` | NEW | NEW | view (plugin data) |
@@ -1248,6 +1249,7 @@ The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The col
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
+| `plugin_data.openapi` | none | the OpenAPI document (an open JSON object) | none | the fixed routes plus, per served collection, its paths and a record schema whose `data` is the collection's JSON Schema |
 | `plugin_data.collections` | `plugin` | `{ items: PluginDataCollection[], next_cursor }` | none | only collections the API serves |
 | `plugin_data.schema` | `plugin` *req*; `collection` *req* | `PluginDataSchema` | `plugin_data_not_found` | |
 | `plugin_data.list` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `filter` (JSON text); `order` (JSON text); `after`; `limit` (1 to 200, default 50) | `{ items: PluginDataRecord[], next_cursor }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `invalid_cursor` | on one id the later scope wins |

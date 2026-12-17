@@ -70,6 +70,19 @@ const readErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope"]
 const writeErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope", "version_conflict", "plugin_data_quota"] as const;
 
 export const pluginData = methodsOf([
+  // Declared before `plugin_data.collections`: its alternative route `{plugin}` would otherwise match `openapi.json`.
+  defineMethod({
+    method: "plugin_data.openapi",
+    transport: "rest",
+    rest: { verb: "GET", route: `${root}/openapi.json`, status: 200 },
+    summary: "The OpenAPI document of the fixed routes plus one schema and one set of paths per served collection, from the live registry",
+    params: z.strictObject({}),
+    result: z.record(z.string(), z.unknown()),
+    errors: [],
+    scope: Scope.PluginDataRead,
+    ...NEW,
+    idempotent: true,
+  }),
   defineMethod({
     method: "plugin_data.collections",
     transport: "rest+ws",

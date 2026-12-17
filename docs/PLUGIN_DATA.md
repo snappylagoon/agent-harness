@@ -97,7 +97,7 @@ const notes = await dataOf(ctx).collection("my-plugin", { name: "note", scopes: 
 
 ## Public API: plugin_data.* (step p2b)
 
-Plugin collections have a public API: nine fixed methods over REST and WebSocket (`packages/protocol/src/methods/PluginData.ts`, bound in `apps/agent-harness-api/src/Bindings.ts`, host calls in `packages/host/src/methods/PluginData.ts`). The collection is a path segment, so a hot-loaded plugin needs no new route. Every method calls the same `PluginCollection` service as plugin code: the API adds no rule of its own.
+Plugin collections have a public API: ten fixed methods over REST and WebSocket (`packages/protocol/src/methods/PluginData.ts`, bound in `apps/agent-harness-api/src/Bindings.ts`, host calls in `packages/host/src/methods/PluginData.ts`). The collection is a path segment, so a hot-loaded plugin needs no new route. Every method calls the same `PluginCollection` service as plugin code: the API adds no rule of its own.
 
 | Method | REST | Scope |
 |---|---|---|
@@ -110,6 +110,7 @@ Plugin collections have a public API: nine fixed methods over REST and WebSocket
 | `plugin_data.update` | `PATCH .../records/{id}` (`version` = the version read; stale: `version_conflict`, 409) | `plugin_data:write` |
 | `plugin_data.delete` | `DELETE .../records/{id}` | `plugin_data:write` |
 | `plugin_data.batch` | `POST .../records/batch` (1 to 100 ops, one transaction) | `plugin_data:write` |
+| `plugin_data.openapi` | `GET .../plugin-data/openapi.json` (REST only; see "Per-collection OpenAPI") | `plugin_data:read` |
 
 - **Record envelope.** `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `data` is the plugin's own JSON. The case mapping never touches it (an open `z.record` is skipped in both directions), so a plugin may use any key spelling.
 - **Closed by default.** A collection is served only when its manifest says `api: "read"` or `"read_write"` (default `none`) AND the user allowed it: the `data` row option `apiAllow` is a list of `"<plugin>/<collection>"` entries, or `"*"` (plain data; default empty). A write needs `read_write` (a read-only collection answers `forbidden_scope`). A closed or unknown collection, and a missing record, answer `plugin_data_not_found` (404): a closed collection is not revealed. Unmounting a plugin removes its collections from the list at once.
@@ -119,3 +120,11 @@ Plugin collections have a public API: nine fixed methods over REST and WebSocket
 - **Open (later steps or other subtasks).** `ETag` and `If-Match` (the REST layer reads no header yet: send `version`), `Idempotency-Key` on create and batch, per-collection OpenAPI at `.../plugin-data/openapi.json`, the typed SDK helper `collection<T>()`, the CLI verbs, `plugin_data.subscribe`, vector search, files and reactions.
 
 SSE (`plugin_data.subscribe`) and the generic stream adaptor are still proposed.
+
+## Per-collection OpenAPI
+
+`GET /api/v1/harness/plugin-data/openapi.json` (method `plugin_data.openapi`, scope `plugin_data:read`) answers the OpenAPI 3.1 document of the fixed `plugin_data.*` routes plus one entry per served collection. The binding reads the live registry through the host (`pluginDataCollections`, `pluginDataSchema`) and calls the pure function `pluginDataOpenApi(base, collections)` (`packages/protocol/src/generate/PluginData.ts`), so a collection a plugin adds appears at once. For each served collection the document has:
+
+- `components.schemas["<plugin>.<collection>"]`: the record envelope, with `data` set to the collection's JSON Schema.
+- Concrete paths (`/plugin-data/<plugin>/<collection>/records`, ...) with an `x-collection` and an `x-record-schema` extension on each operation.
+- Only the read operations when the collection's served level is `read`. A collection that is not served (`api` is `none`, or the user did not allow it) is left out.

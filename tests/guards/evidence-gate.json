@@ -7,7 +7,7 @@
   { "id": "note_user", "kind": "note", "sha256": "5f698dab3614bbd18a858b8ba033e5674b69e33c37539024374e8189af7ea869", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_names", "kind": "note", "sha256": "b670af1d7b67d041128b730bf84545b41d8ced10a69fdbab23fa5b9cf8b01c05", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "11cbee9811a623b22d6c7154ff2bb6176a3aba4b96c73063ce72ce8ec372d94f", "report": "docs/specs/reports/2026-12-16-session-tool-merge.md" },
-  { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "1451cc88700d10c6420e597089814815d3b1c085793e3a8155d9b6762dc15d19", "report": "docs/specs/reports/2026-12-17-agent-tools-rename.md" },
+  { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "085e4510a32189f57216ee206cc748c34c3f196fb2b914b1f19a06d557efd743", "report": "docs/specs/reports/2026-12-17-skill-tools-split.md" },
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "edit_file_description", "kind": "tool_description", "sha256": "49a7cd0fc04a217507bcba1d3ccd17c424143c9f69429bc955b56c46dc3cca3a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "note_project", "kind": "note", "sha256": "5c66d0fb9663c7b54bd83882438880b03af77687e9421cbad537151b7a43a68a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },

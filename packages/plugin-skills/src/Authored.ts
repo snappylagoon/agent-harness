@@ -29,6 +29,10 @@ export interface ISkillsAuthoredOptions {
 }
 
 export const SKILL_WRITE_TOOL = "skill_write";
+export const SKILL_READ_TOOL = "skill_read";
+/** The ops of `skill_read`: `list` (default) and `get`. */
+export const SkillReadOp = { List: "list", Get: "get" } as const;
+export type SkillReadOp = (typeof SkillReadOp)[keyof typeof SkillReadOp];
 /** The name of a skill the model or `skills.put` writes: lowercase words joined by single hyphens. */
 export const SKILL_NAME_RULE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const LOADING = new Set(["on_demand", "inline"]);
@@ -429,13 +433,84 @@ export default definePlugin<ISkillsAuthoredOptions>({
       });
     };
 
+    const scopesOf = (given: string, root: string | null): SkillWriterScope[] => {
+      if (given === "") {
+        return root === null ? ["user"] : ["user", "project"];
+      }
+      if (!SCOPES.includes(given)) {
+        throw new Error(`scope is "user" or "project", not "${given}"`);
+      }
+      return [given as SkillWriterScope];
+    };
+    /** The skill folders of one scope, read by the loader every skill goes through (the registry `skills.list` and `skills.get` answer from holds the same skills). */
+    const ownOf = (scope: SkillWriterScope, root: string | null): { name: string; scope: SkillWriterScope; folder: string; skill: SkillEntry }[] =>
+      skillFolders(ready(scope, root)).flatMap((folder) => {
+        try {
+          const { skill } = readSkillFolder(folder);
+          return [{ name: skill.name, scope, folder, skill }];
+        } catch {
+          return [];
+        }
+      });
+
+    ctx.tools.register(
+      SKILL_READ_TOOL,
+      {
+        description:
+          "Read the skills of the person's own. `op` `list` (default): name, description, `when_to_use`, loading and scope of each. `get`: one skill by `name`, with its body and files. " +
+          "`scope` `user` or `project`; a list without it shows both, a get without it looks in `user`, then `project`.",
+        access: "read",
+        inputSchema: {
+          type: "object",
+          properties: {
+            op: { type: "string", enum: [SkillReadOp.List, SkillReadOp.Get], description: "`list` (default) or `get`." },
+            name: { type: "string", description: "For `get`: the skill's name." },
+            scope: { type: "string", enum: ["user", "project"], description: "`user` or `project`." },
+          },
+        },
+        handler: async (input: Input, call) => {
+          const op = str(input, "op") || SkillReadOp.List;
+          const root = rootOf(call);
+          if (op === SkillReadOp.List) {
+            const items = scopesOf(str(input, "scope"), root).flatMap((scope) => ownOf(scope, root));
+            return JSON.stringify({ items: items.map(({ name, scope, skill }) => ({ name, description: skill.description, when_to_use: skill.whenToUse ?? "", loading: skill.loading, scope })) });
+          }
+          if (op !== SkillReadOp.Get) {
+            throw new Error(`op is list or get, not "${op}"`);
+          }
+          const name = str(input, "name");
+          const found = scopesOf(str(input, "scope"), root)
+            .flatMap((scope) => ownOf(scope, root))
+            .find((one) => one.name === name);
+          if (found === undefined) {
+            throw new Error(`no skill named ${name} in your own skills`);
+          }
+          const text = readFileSync(join(found.folder, "SKILL.md"), "utf8");
+          const { skill } = found;
+          return JSON.stringify({
+            name,
+            scope: found.scope,
+            description: skill.description,
+            when_to_use: skill.whenToUse ?? "",
+            loading: skill.loading,
+            disable_model_invocation: skill.disableModelInvocation === true,
+            user_invocable: skill.userInvocable !== false,
+            tools: skillToolsOf(text),
+            body: parseSkillMarkdown(text).body.trim(),
+            files: readSkillFiles(found.folder).files,
+          });
+        },
+      },
+      ctx,
+    );
+
     ctx.tools.register(
       SKILL_WRITE_TOOL,
       {
         description:
           "Create, edit or delete a skill of the person's own. `op` `create` (default) makes a new skill; `edit` changes one the person owns (a field you leave out stays; `files` are added or replaced); `delete` removes one (its script tools stay, unlinked). " +
           "`scope` `user` (default) or `project` (the session's workspace, `.agent-harness/skills`). `description` and `when_to_use` are what is read to choose the skill, so keep them specific; `body` is what the skill tells you to do. " +
-          "`files` (path to text, such as `scripts/run.ts`) attach to the skill. On create, `tools` (`{name, manifest, source}` each, as in `tool_write`) writes the skill's own script tools too, all or nothing. Create refuses a taken name. A person approves every call.",
+          "`files` (path to text, such as `scripts/run.ts`) attach to the skill. On create, `tools` (`{name, manifest, source}` each, as in `tool_write`) writes the skill's own script tools too, all or nothing. Create refuses a taken name.",
         access: "write",
         inputSchema: {
           type: "object",

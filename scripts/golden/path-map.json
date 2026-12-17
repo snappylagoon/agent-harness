@@ -20,6 +20,7 @@
     { "pattern": "packages/storage/**", "ids": ["G00-unit", "G00-bdd", "G01"] },
     { "pattern": "packages/storage-mikro-*/**", "ids": ["G00-unit", "G00-bdd", "G01"] },
     { "pattern": "packages/plugin-storage/**", "ids": ["G00-unit", "G00-bdd"] },
+    { "pattern": "packages/plugin-data/**", "ids": ["G00-unit", "G00-bdd"] },
     { "pattern": "packages/sessions/**", "ids": ["G01", "G22", "G41", "G64"] },
     { "pattern": "packages/host/**", "ids": ["G01", "G26", "G40", "G41", "G64"] },
     { "pattern": "packages/protocol/**", "ids": ["G41", "G00-typecheck"] },

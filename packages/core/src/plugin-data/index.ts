@@ -28,3 +28,24 @@ export { compileSchema, createSchemaValidator } from "./Validate";
 export type { PluginDataRecordError, PluginDataValidation, SchemaValidator } from "./Validate";
 export { PLUGIN_DATA_TRANSITIONS, servingVersion, transitionCollection } from "./Lifecycle";
 export type { PluginDataLifecycle, PluginDataLifecycleEvent, PluginDataTransition } from "./Lifecycle";
+export {
+  PLUGIN_DATA_BUILTIN_FIELDS,
+  PLUGIN_DATA_FILTER_LIMITS,
+  PluginDataFilterCombinator,
+  PluginDataFilterOp,
+  PluginDataOrderDirection,
+  decodePluginCursor,
+  encodePluginCursor,
+  parsePluginFilter,
+  parsePluginOrder,
+  pluginFieldType,
+} from "./Filter";
+export type {
+  PluginDataCursor,
+  PluginDataFilter,
+  PluginDataFilterError,
+  PluginDataFilterLeaf,
+  PluginDataFilterParse,
+  PluginDataOrder,
+  PluginDataScalar,
+} from "./Filter";

@@ -1,6 +1,20 @@
+import type { PluginDataFilter, PluginDataOrder } from "@agent-harness/core";
 import type { PluginCollectionRecord, PluginMigrationRecord, PluginRecord } from "../records";
 
-/** Where a document lives. Every record query takes it whole: no query reads across scopes, plugins or tenants. */
+/** A collection without a scope: the budgets of `usage` count all its scopes. */
+export type PluginDataCollectionKey = Pick<PluginDataKey, "tenant" | "plugin" | "collection">;
+
+/** A read over several scopes. `after` is the opaque cursor a previous page returned (`encodePluginCursor`). */
+export type PluginDataQuery = {
+  readonly filter?: PluginDataFilter;
+  readonly order?: readonly PluginDataOrder[];
+  readonly limit: number;
+  readonly after?: string;
+};
+
+export type PluginDataPage = { readonly rows: readonly PluginRecord[]; readonly nextCursor: string | null };
+
+/** Where a document lives. Get, list and the writes take it whole; only `query` and `count` read across the scopes of one collection. */
 export type PluginDataKey = {
   readonly tenant: string;
   readonly plugin: string;
@@ -36,4 +50,24 @@ export interface IPluginDataRepository {
 
   /** Soft delete (the version goes up by 1); whether a live row was there. */
   delete(key: PluginDataKey, id: string): Promise<boolean>;
+
+  /**
+   * Live rows of all the given scopes that match the filter, ordered by the order fields and then the id. The keys share one
+   * tenant, plugin and collection; a read may span scopes (callers pass `[user, project]`): when an id is live in several
+   * scopes the LATER key wins and the earlier rows of that id are hidden. `nextCursor` is null on the last page.
+   * An unreadable `after` raises `AiErrorCode.InvalidInput`.
+   */
+  query(keys: readonly PluginDataKey[], options: PluginDataQuery): Promise<PluginDataPage>;
+
+  /** How many rows `query` would return in all (the same scopes, shadowing and filter). */
+  count(keys: readonly PluginDataKey[], filter?: PluginDataFilter): Promise<number>;
+
+  /** The live rows of every scope of the collection, and the sum of the length of their JSON text: what the budgets check. */
+  usage(key: PluginDataCollectionKey): Promise<{ readonly rows: number; readonly bytes: number }>;
+
+  /** Create the row, or replace the data of the live or soft-deleted one (version plus 1); null when another writer won the race. */
+  upsert(key: PluginDataKey, id: string, data: Record<string, unknown>): Promise<PluginRecord | null>;
+
+  /** Hard-delete every row of the collection in all its scopes (the purge of a removed collection); how many rows went. */
+  purge(key: PluginDataCollectionKey): Promise<number>;
 }

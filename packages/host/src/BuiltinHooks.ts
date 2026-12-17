@@ -18,7 +18,7 @@ import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
  * | Id | Event | Matcher | What it does |
  * |---|---|---|---|
  * | `builtin:secret_path_guard` | `pre_tool_use` | the shell tools (`HIGH_RISK_TOOLS.shell`) | a command that names a place of secrets (`.env`, a key, `.ssh`) is asked about: a person decides, whatever the mode, a folder given with full access or a standing approval; no model judges it |
- * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation with no `issue` that is open in the chat's project is blocked, the reason says to create it with `issue_write` (op `create`); a lookup that fails blocks |
+ * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation may leave `issue` out; one that gives a number is blocked unless that issue is open in the chat's project, the reason says to create it with `issue_write` (op `create`); a lookup that fails blocks |
  * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_write` op `install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
  * | `builtin:script_tool_gate` | `pre_tool_use` | `tool_write` op `create` or `update`, and `tool_run` or `script___*` of a tool whose trust is `needs_approval` | writing a script tool, or running one that is new to this workspace or changed, is always asked about: a person decides, whatever the mode, Auto decide (`auto`) or a standing approval; the script runs with the rights of the user |
  * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_write` op `scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_write` op `install` |
@@ -44,7 +44,7 @@ const ISSUE_FIRST = `create the issue with ${ISSUE_WRITE} (op create), then dele
 const blockIssue = (reason: string): { readonly decision: typeof HookDecisionKind.Block; readonly reason: string } => ({ decision: HookDecisionKind.Block, reason });
 
 /**
- * The block of the issue-first guard, or null to allow: a delegation of a project chat needs `issue`, the number of an issue that
+ * The block of the issue-first guard, or null to allow: a delegation of a project chat may leave `issue` out; one that gives it needs the number of an issue that
  * exists in the chat's project and is not closed. A chat with no project, and a run with no session, delegate freely. Any error of
  * the lookup blocks (fail closed).
  */
@@ -57,6 +57,9 @@ export async function issueBeforeDelegationDecision(input: {
     return null;
   }
   const given = (input.toolInput as { issue?: unknown } | null | undefined)?.issue;
+  if (given === undefined || given === null) {
+    return null;
+  }
   try {
     // the lookup comes first with the number, or 0 when none was given, only to learn whether the chat has a project
     const number = typeof given === "number" && Number.isInteger(given) && given >= 1 ? given : 0;

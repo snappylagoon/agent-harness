@@ -1,4 +1,4 @@
-import { spawn as nodeSpawn, spawnSync } from "node:child_process";
+import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -208,7 +208,10 @@ export async function startPreview(options: IPreviewOptions, deps: IPreviewDeps)
 
 const killTree = (one: IProcess): void => {
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/T", "/F", "/PID", String(one.pid)], { windowsHide: true, stdio: "ignore" });
+    // async and not waited for: a sync taskkill froze the host event loop for as long as the tree took to die
+    const killer = nodeSpawn("taskkill", ["/T", "/F", "/PID", String(one.pid)], { windowsHide: true, stdio: "ignore" });
+    killer.on("error", () => undefined);
+    killer.unref();
   } else {
     try {
       process.kill(-one.pid, "SIGKILL");

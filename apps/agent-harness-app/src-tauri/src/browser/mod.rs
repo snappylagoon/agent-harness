@@ -117,10 +117,7 @@ pub enum Action {
 fn trusted(window: &WebviewWindow) -> Result<(), String> {
     let origin = window.url().map_err(|e| e.to_string())?;
     if window.label() != "main"
-        || !matches!(
-            origin.origin().ascii_serialization().as_str(),
-            "http://tauri.localhost" | "tauri://localhost" | "http://localhost:1420"
-        )
+        || !crate::main_origin_allowed(origin.origin().ascii_serialization().as_str())
     {
         return Err("Browser commands require the trusted main shell".into());
     }

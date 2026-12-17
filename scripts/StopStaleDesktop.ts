@@ -53,7 +53,7 @@ export function staleOf(running: readonly Running[], root: string, self: number 
   });
 }
 
-function listRunning(): Running[] {
+export function listRunning(): Running[] {
   const script = "Get-CimInstance Win32_Process | Select-Object @{n='id';e={[int]$_.ProcessId}},@{n='name';e={$_.Name}},@{n='path';e={$_.ExecutablePath}},@{n='command';e={$_.CommandLine}} | ConvertTo-Json -Compress";
   const out = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 5000 });
   if (out.status !== 0 || out.stdout.trim() === "") {

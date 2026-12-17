@@ -58,6 +58,8 @@
     "preapp:desktop": "bun run app:prepare:desktop",
     "app:desktop": "bun run app:sidecar && bun scripts/StopStaleDesktop.ts --registration && bun run --cwd apps/agent-harness-app tauri dev --no-watch",
     "app:desktop:aws": "bun scripts/DesktopAws.ts",
+    "app:desktop:parallel": "bun scripts/DesktopParallel.ts",
+    "app:perf:probe": "bun scripts/PerfProbe.ts",
     "app:desktop:aws:build": "bun scripts/DesktopAws.ts --build",
     "app:desktop:local:prepare": "bun --no-install --no-env-file apps/agent-harness-app/scripts/PrepareManagedDesktop.ts",
     "app:desktop:local:build": "bun --no-install --no-env-file apps/agent-harness-app/scripts/BuildManagedDesktop.ts",

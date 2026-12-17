@@ -30,7 +30,10 @@ export function desktopRows(dataDirectory: string, resourceDirectory: string): r
 }
 
 /** Origins the app's webview calls the engine from: the packaged Windows app and `tauri dev` (the Vite server). A browser blocks the SDK's authenticated reads from any other origin. */
-const PAGE_ORIGINS = ["http://tauri.localhost", "http://localhost:1420"] as const;
+const FIXED_PAGE_ORIGINS = ["http://tauri.localhost", "http://localhost:1420"] as const;
+declare const __DEV_PORT__: string | undefined;
+/** A parallel dev run (scripts/DesktopParallel.ts) builds the engine with AGENT_HARNESS_DEV_PORT: its Vite origin is one more page origin. Empty (the default) adds nothing. */
+const PAGE_ORIGINS: readonly string[] = typeof __DEV_PORT__ === "string" && __DEV_PORT__ !== "" ? [...FIXED_PAGE_ORIGINS, `http://localhost:${__DEV_PORT__}`] : FIXED_PAGE_ORIGINS;
 
 /** Native installation supplies one data path; every other argument belongs to this fixed entry. */
 export function desktopArguments(argv: readonly string[], resources: string): { data: string; args: string[] } {

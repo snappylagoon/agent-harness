@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { devAwsEnv, modelSource } from "@agent-harness/app-scripts/ModelSource";
+import { devAwsEnv, devPortEnv, modelSource } from "@agent-harness/app-scripts/ModelSource";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const PROFILE = join(ROOT, "config", "profiles", "pc-aws-sso");
@@ -31,5 +31,17 @@ describe("the dev AWS environment of the engine bundle step", () => {
     [{ AGENT_HARNESS_DEV_AWS_PROFILE: "apex-dev", USERPROFILE: "C:/home" }, { AGENT_HARNESS_DEV_AWS_PROFILE: "apex-dev", USERPROFILE: "C:/home" }],
   ])("%j gives %j", (env, expected) => {
     expect(devAwsEnv(env)).toEqual(expected);
+  });
+});
+
+describe("the dev port of the engine bundle step", () => {
+  test.each([
+    [{}, {}],
+    [{ AGENT_HARNESS_DEV_PORT: "" }, {}],
+    [{ AGENT_HARNESS_DEV_PORT: "abc" }, {}],
+    [{ AGENT_HARNESS_DEV_PORT: "70000" }, {}],
+    [{ AGENT_HARNESS_DEV_PORT: "14250" }, { AGENT_HARNESS_DEV_PORT: "14250" }],
+  ])("%j gives %j", (env, expected) => {
+    expect(devPortEnv(env)).toEqual(expected);
   });
 });

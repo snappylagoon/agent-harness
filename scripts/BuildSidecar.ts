@@ -69,7 +69,8 @@ const bundle = (entrypoints: string[], entryName: string): Promise<Bun.BuildOutp
   minify: flag("--minify"),
   sourcemap: flag("--sourcemap") ? "inline" : "none",
   // Opt-in, dev builds only: AGENT_HARNESS_DEV_AWS_PROFILE bakes an AWS profile name and the builder's home folder into the bundle (docs/MODELS.md, "Profiles").
-  define: { __BUILD_ID__: JSON.stringify(buildId), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : "") },
+  // Opt-in, dev builds only: AGENT_HARNESS_DEV_PORT bakes the Vite port of a parallel desktop run into the script bundle as one more page origin (scripts/DesktopParallel.ts).
+  define: { __BUILD_ID__: JSON.stringify(buildId), __DEV_PORT__: JSON.stringify(scripted && /^\d{1,5}$/.test(process.env["AGENT_HARNESS_DEV_PORT"] ?? "") ? process.env["AGENT_HARNESS_DEV_PORT"] : ""), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : "") },
   // `candidate_view` loads playwright-core with a dynamic import only when a browser is asked for; it is a development tool and is not embedded
   external: ["playwright-core"],
   plugins: [

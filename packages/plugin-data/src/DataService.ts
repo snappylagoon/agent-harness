@@ -4,6 +4,7 @@ import {
   AiErrorCode,
   PluginDataEventKind as E,
   PluginDataState as S,
+  PluginDataApi,
   PluginDataTier,
   createSchemaValidator,
   parsePluginCollection,
@@ -28,6 +29,24 @@ export interface IDataOptions {
   readonly maxBytes?: number;
   /** Writes per plugin in any minute. */
   readonly ratePerMinute?: number;
+  /**
+   * The collections the public API may serve (the user's switch, default none): `<plugin>/<collection>` entries, or `*` for every
+   * collection that asks for it. A collection is on the API only when its manifest `api` is `read` or `read_write` AND it is allowed here.
+   */
+  readonly apiAllow?: readonly string[];
+}
+
+/** What a live collection is, as the registry and the public API list it. */
+export interface PluginCollectionSummary {
+  readonly plugin: string;
+  readonly name: string;
+  readonly tier: string;
+  readonly scopes: readonly string[];
+  readonly schemaVersion: number;
+  /** What the manifest asks of the public API. */
+  readonly api: PluginDataApi;
+  /** What the public API serves after the user's switch: `none` when the collection is not allowed. */
+  readonly apiLevel: PluginDataApi;
 }
 
 const DEFAULT_TENANT = "default";
@@ -75,12 +94,16 @@ export class DataService extends Service implements IDataService {
   private readonly validator = createSchemaValidator();
   private readonly rate: WriteRate;
   private readonly defaults: BudgetLimits;
+  /** The live collections by `<plugin>/<collection>`: a declaration adds one, an unmount or a purge removes it. */
+  private readonly live = new Map<string, PluginCollection>();
+  private readonly apiAllow: ReadonlySet<string>;
 
   constructor(
     ctx: Context,
     options: IDataOptions,
   ) {
     super(ctx, "data");
+    this.apiAllow = new Set(options.apiAllow ?? []);
     const clock = liveClock(ctx);
     this.rate = new WriteRate(() => clock.now(), options.ratePerMinute);
     this.defaults = {
@@ -120,7 +143,42 @@ export class DataService extends Service implements IDataService {
       limits: effectiveLimits(manifest.limits, this.defaults),
       rate: this.rate,
     };
-    return new PluginCollection(plugin, manifest, deps);
+    const handle = new PluginCollection(plugin, manifest, deps);
+    this.live.set(`${plugin}/${manifest.name}`, handle);
+    return handle;
+  }
+
+  /** The live collections (read-only), by plugin then name, of one plugin or of all. */
+  collections(plugin?: string): readonly PluginCollectionSummary[] {
+    return [...this.live.values()]
+      .filter((handle) => plugin === undefined || handle.plugin === plugin)
+      .map((handle) => this.summary(handle))
+      .sort((a, b) => `${a.plugin}/${a.name}`.localeCompare(`${b.plugin}/${b.name}`));
+  }
+
+  /** The handle of a live collection, or `undefined` (never declared, or unmounted). */
+  find(plugin: string, collection: string): PluginCollection | undefined {
+    return this.live.get(`${plugin}/${collection}`);
+  }
+
+  /** What the public API serves of a collection: its manifest `api` when the user allowed it, else `none`. */
+  apiLevel(plugin: string, collection: string): PluginDataApi {
+    const handle = this.live.get(`${plugin}/${collection}`);
+    const allowed = this.apiAllow.has("*") || this.apiAllow.has(`${plugin}/${collection}`);
+    return handle === undefined || !allowed ? PluginDataApi.None : handle.manifest.api;
+  }
+
+  private summary(handle: PluginCollection): PluginCollectionSummary {
+    const { manifest } = handle;
+    return {
+      plugin: handle.plugin,
+      name: manifest.name,
+      tier: manifest.tier,
+      scopes: manifest.scopes,
+      schemaVersion: manifest.schema_version,
+      api: manifest.api,
+      apiLevel: this.apiLevel(handle.plugin, manifest.name),
+    };
   }
 
   private async declare(plugin: string, manifest: PluginCollectionManifest): Promise<void> {
@@ -168,12 +226,14 @@ export class DataService extends Service implements IDataService {
 
   /** The plugin is unmounted or disabled: the state says so, the rows stay. A collection never declared is left alone. */
   async disable(plugin: string, collection: string): Promise<void> {
+    this.live.delete(`${plugin}/${collection}`);
     await this.moveState(plugin, collection, (state) => step(state, { kind: E.Disable }));
   }
 
   /** The one way to remove data: state removing, every row hard-deleted, state removed. Returns how many rows went. */
   async purge(plugin: string, collection: string): Promise<number> {
     let removed = 0;
+    this.live.delete(`${plugin}/${collection}`);
     const tenant = this.tenant;
     const uow = await this.open();
     try {

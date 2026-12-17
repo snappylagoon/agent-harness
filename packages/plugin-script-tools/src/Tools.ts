@@ -27,6 +27,10 @@ import type { IToolCall } from "@agent-harness/kernel";
  */
 
 declare module "@deepseek-ai/cordis" {
+  interface Context {
+    /** The script tools service (this plugin mounts it): what the host and the skills plugin read. Absent when the plugin is not mounted. */
+    "script-tools": IScriptToolsService;
+  }
   interface Events {
     /** A script tool was created, updated, disabled, enabled or deleted (the plugin's own fact, not a bus event). */
     "script-tools/changed"(change: IScriptToolsChange): void;

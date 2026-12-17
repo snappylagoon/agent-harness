@@ -105,7 +105,7 @@ describe("the methods", () => {
 
   test("put creates a group, list shows it after the derived ones, and a second put with its id replaces it", async () => {
     const { host } = world();
-    const made = await putToolGroup(host, { caller, name: "Web", members: ["browser_*"] });
+    const made = await putToolGroup(host, { caller, name: "Web", members: ["browser_open", "browser_read"] });
     expect(made.group).toMatchObject({ id: "web", kind: "custom", memberCount: 2 });
     await putToolGroup(host, { caller, groupId: "web", name: "Web 2", members: ["bash"] });
     const { items } = await listToolGroups(host, { caller });

@@ -5,14 +5,14 @@ use super::windows_owner::{
 use std::{
     collections::BTreeMap,
     ffi::{c_void, OsStr},
-    fs::File,
+    fs::{File, OpenOptions},
     io::{self, Read, Write},
     os::windows::{
         ffi::OsStrExt,
         fs::MetadataExt,
         io::{AsRawHandle, FromRawHandle},
     },
-    path::Path,
+    path::{Path, PathBuf},
     ptr,
     sync::{mpsc::{self, Receiver, SyncSender},Arc,Mutex},
     thread,
@@ -341,6 +341,53 @@ pub fn observe_recorded_job(name: &str) -> JobObservation {
         Err(_) => JobObservation::Unknown,
     }
 }
+/// The engine's standard error, kept in `<data>/logs/sidecar-stderr.log` (the data folder is the value of the engine's `--data` argument).
+/// The file is capped: at `STDERR_LOG_MAX` bytes it moves to `sidecar-stderr.log.1` once (one older file is kept). A failed write is ignored.
+const STDERR_LOG_MAX: u64 = 5 * 1024 * 1024;
+struct StderrLog {
+    path: Option<PathBuf>,
+    file: Option<File>,
+    size: u64,
+}
+impl StderrLog {
+    fn for_args(args: &[String]) -> Self {
+        let path = args
+            .iter()
+            .position(|value| value == "--data")
+            .and_then(|index| args.get(index + 1))
+            .map(|data| Path::new(data).join("logs").join("sidecar-stderr.log"));
+        Self { path, file: None, size: 0 }
+    }
+    fn open(&mut self) -> Option<()> {
+        let path = self.path.as_ref()?;
+        std::fs::create_dir_all(path.parent()?).ok()?;
+        let file = OpenOptions::new().create(true).append(true).open(path).ok()?;
+        self.size = file.metadata().map(|meta| meta.len()).unwrap_or(0);
+        self.file = Some(file);
+        Some(())
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        if self.file.is_none() && self.open().is_none() {
+            return;
+        }
+        if self.size > 0 && self.size + bytes.len() as u64 > STDERR_LOG_MAX {
+            if let Some(path) = self.path.clone() {
+                self.file = None;
+                let older = PathBuf::from(format!("{}.1", path.display()));
+                let _ = std::fs::remove_file(&older);
+                let _ = std::fs::rename(&path, &older);
+                if self.open().is_none() {
+                    return;
+                }
+            }
+        }
+        if let Some(file) = self.file.as_mut() {
+            if file.write_all(bytes).is_ok() {
+                self.size += bytes.len() as u64;
+            }
+        }
+    }
+}
 enum Input {
     Frame(Vec<u8>, SyncSender<io::Result<()>>),
 }
@@ -642,12 +689,18 @@ impl ManagedEngine {
         thread::spawn(move || {
             let mut chunk = [0; 1024];
             let mut pending = Vec::new();
+            // a line over the cap is dropped up to its newline; the reader keeps draining so the engine never blocks on a full pipe
+            let mut skipping = false;
             while let Ok(count) = stdout.read(&mut chunk) {
                 if count == 0 {
                     break;
                 }
                 for &byte in &chunk[..count] {
                     if byte == b'\n' {
+                        if std::mem::take(&mut skipping) {
+                            pending.clear();
+                            continue;
+                        }
                         if let Ok(line) = String::from_utf8(std::mem::take(&mut pending)) {
                             if line.contains("\"event\":\"listening\"")
                                 || line.contains("\"event\":\"deployment_control\"")
@@ -657,10 +710,11 @@ impl ManagedEngine {
                                 let _ = sender.try_send(line);
                             }
                         }
-                    } else {
+                    } else if !skipping {
                         pending.push(byte);
                         if pending.len() > 16384 {
-                            return;
+                            pending.clear();
+                            skipping = true;
                         }
                     }
                 }
@@ -668,6 +722,7 @@ impl ManagedEngine {
         });
         let startup_failure=Arc::new(Mutex::new(None));let startup_capture=startup_failure.clone();
         let mut stderr = file(stderr_read);
+        let mut stderr_log = StderrLog::for_args(spec.args);
         thread::spawn(move || {
             let mut discard = [0u8; 4096];
             let mut pending=String::new();
@@ -675,6 +730,7 @@ impl ManagedEngine {
                 if count == 0 {
                     break;
                 }
+                stderr_log.write(&discard[..count]);
                 pending.push_str(&String::from_utf8_lossy(&discard[..count]));
                 if let Some(code)=startup_failure_code(&pending){if let Ok(mut slot)=startup_capture.lock(){*slot=Some(code);}}
                 if pending.len()>8192{pending.clear();}
@@ -811,5 +867,23 @@ impl ManagedEngine {
             io::ErrorKind::TimedOut,
             "managed_tree_exit_unconfirmed",
         ))
+    }
+}
+#[cfg(test)]mod stderr_log_tests{
+    use super::{StderrLog, STDERR_LOG_MAX};
+    #[test]fn stderr_goes_to_the_data_logs_folder_and_rotates_once(){
+        let root=std::env::temp_dir().join(format!("stderr-log-{}",std::process::id()));
+        let _=std::fs::remove_dir_all(&root);
+        let args=vec!["--data".to_string(),root.to_string_lossy().into_owned()];
+        let mut log=StderrLog::for_args(&args);
+        log.write(b"first\n");
+        let live=root.join("logs").join("sidecar-stderr.log");
+        assert_eq!(std::fs::read_to_string(&live).unwrap(),"first\n");
+        log.write(&vec![b'x';STDERR_LOG_MAX as usize]);
+        log.write(b"after\n");
+        assert_eq!(std::fs::read_to_string(&live).unwrap(),"after\n");
+        assert!(root.join("logs").join("sidecar-stderr.log.1").exists());
+        assert!(StderrLog::for_args(&[]).path.is_none());
+        let _=std::fs::remove_dir_all(&root);
     }
 }

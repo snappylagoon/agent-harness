@@ -5,6 +5,7 @@ import { installLayoutFlush } from "./features/layout/LayoutStore";
 import { installAttribution } from "./modules/Attribution";
 import { installHostObject } from "./modules/HostObject";
 import { ErrorBoundary } from "./lib/ErrorBoundary";
+import { installClientReporting } from "./lib/ClientReport";
 import { hydratePluginState } from "./lib/PluginState";
 // `index.css` is Tailwind and the theme tokens: the whole stylesheet (screens use utilities and the components in src/components/ui).
 import "./index.css";
@@ -16,6 +17,8 @@ if (root === null) {
 // A UI module reads the host object when it loads and its stray errors are attributed to its plugin: both before the first render.
 installHostObject();
 installAttribution();
+// Long tasks, window errors and unhandled rejections go to the host log (batched, at most 20 a minute, no content): docs/LOGGING.md.
+installClientReporting(window);
 // The dock's layout is written about 500 ms after a change: a close or a reload inside that wait must not lose it.
 installLayoutFlush(window, document);
 // The saved window state (the flag, the layout, the chat the app was left on) is read from its durable copy first. No StrictMode: its double mount would start the sidecar twice in development.

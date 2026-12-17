@@ -1,4 +1,5 @@
 import { newId, withTimeout } from "@agent-harness/core";
+import { HostLogKind, HostLogLevel, HostLogThresholdMs, hostLog } from "@agent-harness/core/HostLog";
 import type { AiCaller } from "@agent-harness/core";
 import { META_PATH, SHUTDOWN_PATH, Scope, WS_PATH, WireErrorCode } from "@agent-harness/protocol";
 import type { IHost } from "@agent-harness/host";
@@ -15,6 +16,7 @@ import { isWebBundlePath, serveWebBundle } from "./WebBundle";
 import type { V1Options } from "./v1/Router";
 import type { RequestLog, RestOptions } from "./Rest";
 import { handleSse, isSsePath } from "./SseStream";
+import { RequestTracker } from "./Requests";
 import { createStreamTickets } from "./StreamTickets";
 import { DEFAULT_WS_OPTIONS, createWebSocketHandlers, wsUpgradeHeaders } from "./Ws";
 import type { WsData, WsOptions } from "./Ws";
@@ -44,6 +46,8 @@ export type ApiServerOptions = {
   /** Seconds a stop waits for the requests in flight before it ends them (default 10). */
   readonly drainSeconds?: number;
   readonly log?: (entry: RequestLog) => void;
+  /** The requests in flight (operation name and start time): the vitals monitor reads it; default, a tracker of the server's own. */
+  readonly requests?: RequestTracker;
   /** Called once when a stop has finished (the program exits from here). */
   readonly onStopped?: () => void;
   /** Private launch seam: probation refuses user calls and defers host background loops. */
@@ -86,11 +90,17 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     jsonBytes: options.limits?.jsonBytes ?? DEFAULT_JSON_BYTES,
     uploadBytes: options.limits?.uploadBytes ?? DEFAULT_UPLOAD_BYTES,
     corsOrigins: options.corsOrigins ?? [],
-    ...(options.log === undefined ? {} : { log: options.log }),
+    // a REST request ends here with its logical method: a slow one is logged by that name, never with a body
+    log: (entry) => {
+      if (entry.ms >= HostLogThresholdMs.SlowRequest) {
+        hostLog(HostLogLevel.Warn, HostLogKind.SlowRequest, { op: entry.method ?? "unmatched", status: entry.status, ms: entry.ms, requestId: entry.requestId });
+      }
+      options.log?.(entry);
+    },
   };
   const tickets = createStreamTickets();
-  const sockets = createWebSocketHandlers({ host, dispatch, options: { ...DEFAULT_WS_OPTIONS, ...options.ws }, closing });
-  let inFlight = 0;
+  const requests = options.requests ?? new RequestTracker();
+  const sockets = createWebSocketHandlers({ host, dispatch, options: { ...DEFAULT_WS_OPTIONS, ...options.ws }, closing, requests });
   let stopping: Promise<void> | null = null;
   let finished!: () => void;
   const closed = new Promise<void>((resolve) => (finished = resolve));
@@ -171,11 +181,14 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       maxRequestBodySize: Math.max(rest.uploadBytes, rest.jsonBytes) + 1024 * 1024,
       idleTimeout: 60,
       async fetch(request) {
-        inFlight += 1;
+        const path = new URL(request.url).pathname;
+        // REST requests log their own slow calls under the logical method; a stream or socket is long by design
+        const logSlow = path !== WS_PATH && !isCataloguePath(path) && !isSsePath(path);
+        const end = requests.begin(`${request.method} ${path}`, logSlow);
         try {
           return await handle(request);
         } finally {
-          inFlight -= 1;
+          end();
         }
       },
       websocket: sockets.websocket,
@@ -196,7 +209,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       await options.browserController?.closeInputs();
       sockets.goodbye();
       const drain = Date.now() + (options.drainSeconds ?? 10) * 1000;
-      while (inFlight > 0 && Date.now() < drain) {
+      while (requests.count > 0 && Date.now() < drain) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
       // Retiring cleanup stays reachable until Host confirms its owned resources settled.
@@ -222,7 +235,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       options.selfEditDiscovery?.revoke();
       await options.browserController?.closeInputs(cleanupOperationId);
       const deadline = Date.now() + timeoutMs;
-      while (inFlight > 0) {
+      while (requests.count > 0) {
         if (Date.now() >= deadline) throw new Error("STALE: deployment_request_barrier");
         await new Promise((resolve) => setTimeout(resolve, 10));
       }

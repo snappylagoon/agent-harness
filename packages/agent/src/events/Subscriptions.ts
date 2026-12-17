@@ -118,6 +118,11 @@ export abstract class AiSubscriptions<R> {
     return this.on(AiAgentEventKind.ContextBuilt, handler);
   }
 
+  /** `skill.tools_checked`: the tools a skill's `allowed-tools` named: those loaded for the turn, and those that could not be. */
+  onSkillToolsChecked(handler: AiEventSink): R {
+    return this.on(AiAgentEventKind.SkillToolsChecked, handler);
+  }
+
   /** `model.requested`: the call went out, with its address, provider and the full context. */
   onModelRequested(handler: AiEventSink): R {
     return this.on(AiAgentEventKind.ModelRequested, handler);

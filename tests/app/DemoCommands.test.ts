@@ -38,7 +38,7 @@ describe("the demo lists", () => {
   });
 
   test.each([
-    ["skills", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.skills.list({})).items.map((item) => item.name), ["pdf-report", "release-notes", "house-style"]],
+    ["skills", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.skills.list({})).items.map((item) => item.name), ["pdf-report", "release-notes", "house-style", "code-review", "commit-message", "test-plan"]],
     ["tools", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.tools.list({})).items.slice(0, 2).map((item) => item.name), ["bash", "current_time"]],
     ["plugins", async (client: Awaited<ReturnType<typeof setup>>["client"]) => (await client.plugins.list({})).items.filter((item) => item.status === "failed").map((item) => item.id), ["ollama"]],
   ])("%s", async (_what, read, expected) => {
@@ -157,8 +157,9 @@ describe("the demo's /compact, /export, /rename and $skill mentions", () => {
     const { client, sessionId } = await setup();
     const started = await client.turns.start({ sessionId, message, expandCommands: true });
     const turn = await client.turns.get({ sessionId, turnId: started.turn!.id });
-    const user = JSON.stringify(turn.messages.find((stored) => (stored.message.role as unknown as string) === "user")?.message.content ?? turn.messages[0]);
-    expect([...user.matchAll(/\[Skill: ([a-z-]+)\]/g)].map((found) => found[1])).toEqual(appended);
+    const user = turn.messages.find((stored) => (stored.message.role as unknown as string) === "user")!.message.content as unknown as { text: string; source?: { kind: string; name: string } }[];
+    expect(user[0]!.text).toBe(message);
+    expect(user.slice(1).map((part) => part.source)).toEqual(appended.map((name) => ({ kind: "skill", name })));
   });
 
   test("without expand_commands a mention is only text", async () => {

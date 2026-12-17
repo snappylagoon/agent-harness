@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { repr } from "./Base";
+import { ContextReferenceKind } from "./ContextReferenceKind";
 import { AiCallerSchema, type AiCaller } from "./Caller";
 import {
   DOCUMENT_NAME,
@@ -126,11 +127,16 @@ export type AiContentKind = (typeof AiContentKind)[keyof typeof AiContentKind];
 
 // ── content parts ───────────────────────────────────────────────────────────────
 
-/** The words. */
+/** Where a text part that is not the person's words came from: a skill, by name. Omitted for typed text. */
+export const AiTextSourceSchema = z.strictObject({ kind: z.literal(ContextReferenceKind.Skill), name: z.string().min(1) }).readonly();
+export type AiTextSource = z.infer<typeof AiTextSourceSchema>;
+
+/** The words. A `source` marks text the host added (a skill body): it is sent to the model, but a person does not read it as typed. */
 export const AiTextSchema = z
   .strictObject({
     kind: z.literal("text").default("text"),
     text: z.string(),
+    source: AiTextSourceSchema.optional(),
   })
   .readonly();
 export type AiText = z.infer<typeof AiTextSchema>;
@@ -631,12 +637,22 @@ export function aiIsNotePart(message: AiMessage, index: number): boolean {
   return message.content.slice(0, index + 1).every((part) => part.kind === "text" && part.text.startsWith('<note name="') && part.text.endsWith("</note>"));
 }
 
-/** Every text part, joined, without a turn note: what a person reads of this message. */
+/** The text parts a skill added (their `source` is set), in order. */
+export function aiMessageSkills(message: AiMessage): readonly AiText[] {
+  return message.content.filter((part): part is AiText => part.kind === "text" && part.source !== undefined);
+}
+
+/** Every text part, joined, without a turn note or a sourced part (a skill body): what a person reads of this message, as typed. */
 export function aiMessageText(message: AiMessage): string {
   return message.content
-    .filter((part, index): part is AiText => part.kind === "text" && !aiIsNotePart(message, index))
+    .filter((part, index): part is AiText => part.kind === "text" && part.source === undefined && !aiIsNotePart(message, index))
     .map((part) => part.text)
     .join("\n");
+}
+
+/** What the model reads of the text: what was typed, then each skill body as the host added it (the text a skill used to be appended to). */
+export function aiMessageSentText(message: AiMessage): string {
+  return aiMessageText(message) + aiMessageSkills(message).map((part) => part.text).join("");
 }
 
 export function aiMessageToolUses(message: AiMessage): readonly AiToolUse[] {

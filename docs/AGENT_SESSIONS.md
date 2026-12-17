@@ -451,7 +451,7 @@ flowchart TD
 
 The node kinds are in `TraceKind`; the parent rules for the first nine kinds are in the table in
 [SELF_EDITING_AND_TRACES.md](specs/SELF_EDITING_AND_TRACES.md) section 6. The `summary`, `memory_recalled` and `memory_extracted`
-kinds are also in `TraceKind`, and so is `separator` (under its turn: a model or reasoning change, a day gap, a branch; see Separators below); [COMPACTION.md](COMPACTION.md) says the summary step sits "under its turn", and I drew the two
+kinds are also in `TraceKind`, and so is `separator` (under its turn: a model or reasoning change, a day gap, a branch; see Separators below) and `skill` (the session event `skill.loaded`: the skills the message loaded with their size, the typed ones nothing resolved, the tools they added; docs/COMMANDS.md, "Skill mentions"); [COMPACTION.md](COMPACTION.md) says the summary step sits "under its turn", and I drew the two
 memory steps there as well without checking `Builder.ts` for their parent. A
 child session's tree is nested by the `session` node hanging from the call that started it. `traceProblems` flags a missing
 parent, a tool call with no result, more than one root, and counts higher than the events held (lost events). Ids that repeat

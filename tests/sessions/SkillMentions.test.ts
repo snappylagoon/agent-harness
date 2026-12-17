@@ -46,6 +46,8 @@ describe("what the appended blocks come to", () => {
       return;
     }
     expect(out.appendix).toBe(expected.appendix ?? "");
+    expect(out.blocks.map((one) => one.text).join("")).toBe(out.appendix);
+    expect(out.blocks.map((one) => one.name)).toEqual(expected.names ?? []);
     expect(out.skills.map((skill) => skill.name)).toEqual(expected.names ?? []);
     expect(out.skills.map((skill) => skill.size)).toEqual((expected.names ?? []).map((name) => block(name).length));
   });
@@ -58,6 +60,16 @@ describe("what the appended blocks come to", () => {
     }
     expect(out.skills.map((skill) => skill.name)).toEqual(["alpha", "beta", "gamma", "delta", "eps"]);
     expect(out.appendix).toContain("[Skill mentions were limited (left out: zeta)]");
+  });
+
+  test.each<[name: string, text: string, typed: string[], names: string[], unresolved: string[]]>([
+    ["typed skills come first, a mention of one is not repeated", "$beta $alpha", ["alpha"], ["alpha", "beta"], []],
+    ["an unknown typed skill is unresolved, an unknown mention is not", "$ghost", ["nope"], [], ["nope"]],
+    ["the limit holds for the merged list", "$zeta", ["alpha", "beta", "gamma", "delta", "eps"], ["alpha", "beta", "gamma", "delta", "eps"], []],
+  ])("typed names: %s", (_name, text, typed, names, unresolved) => {
+    const out = expandSkillMentions(text, bodyOf, typed);
+    expect(out.unresolved).toEqual(unresolved);
+    expect(out.kind === SkillExpansionKind.Unchanged ? [] : out.skills.map((skill) => skill.name)).toEqual(names);
   });
 
   test("a body that does not fit the room is cut and marked; one that finds no room is left out; the total stays within the limit", () => {

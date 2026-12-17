@@ -38,4 +38,4 @@ An `incompatible` plugin is refused. Only a person may override it, with `accept
 - Never ask the person to refresh. Always say how to turn the plugin off.
 - `bash` is not a sandbox. Run only what the person asked for. A manifest cannot run code. A module shares the page's realm: write only what was asked, and say so.
 - Verify before you claim: `references/verification.md`.
-- If a call to an unknown API fails twice, stop. Call `ui_plugin_read` op `docs` or ask the parent. Never probe names.
+- When a call to an API, tool or method you do not know fails twice, stop guessing: call the docs tool (ui_plugin_read op docs for UI plugins) or ask the parent. Never probe names.

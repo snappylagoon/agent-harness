@@ -5,10 +5,11 @@ import { join } from "node:path";
 
 import { AiAgent, HookEvent } from "@agent-harness/agent";
 import type { HookPayload } from "@agent-harness/agent";
-import { AiCallerSchema, SKILL_MENTION_LIMITS } from "@agent-harness/core";
+import { AiCallerSchema, ContextReferenceKind, SKILL_MENTION_LIMITS } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
+import { SessionEventKind } from "@agent-harness/sessions";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { quietChat } from "./QuietChat";
 
@@ -45,6 +46,7 @@ async function open(seen: HookPayload[] = []): Promise<IHost> {
     agents: new StaticAgentSource((_session, _config, commit) => new AiAgent("agent", { model: "test:m", client: new ScriptedGenerator(answer("done")), commit })),
     polling: { cancelSeconds: 0.05, heartbeatSeconds: 0.05 },
     loops: { recovery: false },
+    trace: { directory: join(dir, "trace"), flushSeconds: 0 },
     hooks: [{ id: "see", event: HookEvent.UserPromptExpansion, handler: (payload: HookPayload) => void seen.push(payload) }],
   } as never);
   hosts.push(host);
@@ -79,10 +81,33 @@ async function sentText(host: IHost, sessionId: string, turnId: string): Promise
   }
 }
 
+/** The user message as stored: its text parts, with their source. */
+async function storedParts(host: IHost, sessionId: string, turnId: string): Promise<{ text: string; source?: { kind: string; name: string } }[]> {
+  await sentText(host, sessionId, turnId);
+  const message = (await host.getTurn({ caller: ann, sessionId, turnId })).messages.find((stored) => stored.message.role.value === "user")?.message;
+  return (message?.content ?? []).flatMap((part) => (part.kind === "text" ? [{ text: part.text, ...(part.source === undefined ? {} : { source: part.source }) }] : []));
+}
+
 const send = async (host: IHost, message: string, expandCommands: boolean | "unset" = true): Promise<string> => {
   const sessionId = (await host.createSession({ caller: ann })).session.id;
   const started = await host.startTurn({ caller: ann, sessionId, message, ...(expandCommands === "unset" ? {} : { expandCommands }) });
   return await sentText(host, sessionId, started.turn!.id);
+};
+
+type Reference = { kind: string; id: string };
+
+/** A message sent with typed references: what the model is sent, what the host did not take, and the `skill.loaded` event of the turn. */
+const sendWith = async (host: IHost, message: string, references: Reference[], expandCommands?: boolean) => {
+  const sessionId = (await host.createSession({ caller: ann })).session.id;
+  const started = await host.startTurn({ caller: ann, sessionId, message, references: references as never, ...(expandCommands === undefined ? {} : { expandCommands }) });
+  const text = await sentText(host, sessionId, started.turn!.id);
+  const loaded: Record<string, unknown>[] = [];
+  for await (const line of host.streamTurnTrace({ caller: ann, sessionId, turnId: started.turn!.id, includeDeltas: false })) {
+    if (line.e["kind"] === SessionEventKind.SkillLoaded) {
+      loaded.push(line.e);
+    }
+  }
+  return { text, ignored: started.ignoredReferences, loaded };
 };
 
 const block = (name: string, body: string): string => `\n\n[Skill: ${name}]\n${body}\n[/Skill]`;
@@ -96,6 +121,18 @@ describe("a message sent with expandCommands", () => {
   ])("%s", async (_name, message, expected) => {
     const host = await open();
     expect(await send(host, message)).toBe(expected);
+  });
+
+  test("the stored message stays as typed: each skill body is its own part with a typed source", async () => {
+    const host = await open();
+    const sessionId = (await host.createSession({ caller: ann })).session.id;
+    const started = await host.startTurn({ caller: ann, sessionId, message: "$beta then $alpha", expandCommands: true });
+    const parts = (await storedParts(host, sessionId, started.turn!.id)).filter((part) => !part.text.startsWith("<note "));
+    expect(parts).toEqual([
+      { text: "$beta then $alpha" },
+      { text: block("beta", "Do beta second."), source: { kind: "skill", name: "beta" } },
+      { text: block("alpha", "Do alpha first."), source: { kind: "skill", name: "alpha" } },
+    ]);
   });
 
   test("a command line with a mention expands both: the command's text, then the skill's block", async () => {
@@ -124,6 +161,37 @@ describe("a message sent with expandCommands", () => {
       { name: "beta", kind: "skill", source: "skills", size: block("beta", "Do beta second.").length, argument_keys: [] },
     ]);
     expect(seen.filter((payload) => (payload as { kind?: string }).kind === "command")).toEqual([]);
+  });
+});
+
+const skillRef = (id: string): Reference => ({ kind: ContextReferenceKind.Skill, id });
+const alphaBlock = block("alpha", "Do alpha first.");
+const betaBlock = block("beta", "Do beta second.");
+
+describe("references merge with the text scan", () => {
+  test.each<[name: string, message: string, references: Reference[], expand: boolean | undefined, text: string, loaded: string[], unresolved: string[]]>([
+    ["typed only, no mention in the text, expandCommands off", "please go", [skillRef("alpha")], undefined, `please go${alphaBlock}`, ["alpha"], []],
+    ["text only", "use $alpha", [], true, `use $alpha${alphaBlock}`, ["alpha"], []],
+    ["typed and mentioned: once, then the next mention", "$alpha $beta", [skillRef("alpha")], true, `$alpha $beta${alphaBlock}${betaBlock}`, ["alpha", "beta"], []],
+    ["an unknown typed skill: no block, listed as unresolved", "hi", [skillRef("nope"), skillRef("beta")], undefined, `hi${betaBlock}`, ["beta"], ["nope"]],
+    ["a typed skill the person may not call is hidden from the model only", "hi", [skillRef("hidden")], undefined, `hi${block("hidden", "Only a person may call this.")}`, ["hidden"], []],
+    ["a file reference is only recorded", "read it", [{ kind: ContextReferenceKind.File, id: "a b.txt" }], undefined, "read it", [], []],
+  ])("%s", async (_name, message, references, expand, text, loaded, unresolved) => {
+    const host = await open();
+    const out = await sendWith(host, message, references, expand);
+    expect(out.text).toBe(text);
+    expect(out.ignored).toEqual([]);
+    const event = out.loaded[0];
+    expect(event?.["skills"] ?? []).toEqual(loaded.map((name) => ({ name, size: expect.any(Number) })));
+    expect(event?.["unresolved"] ?? []).toEqual(unresolved);
+    expect(out.loaded.length).toBe(loaded.length + unresolved.length > 0 ? 1 : 0);
+  });
+
+  test("a kind the host does not know is reported and the turn runs", async () => {
+    const host = await open();
+    const out = await sendWith(host, "hi", [{ kind: "mystery", id: "x" }, skillRef("alpha")]);
+    expect(out.ignored).toEqual([{ kind: "mystery", id: "x" }]);
+    expect(out.text).toBe(`hi${alphaBlock}`);
   });
 });
 

@@ -11,6 +11,7 @@ import { languageLoader } from "../viewer/ViewerLanguages";
 import type { ComposerBoxHandle } from "./Controller";
 import { autosizeTheme, colours, keys, placeholderText, readOnlyState, showLineNumbers, undoHistory, wrapping } from "./Extensions";
 import type { EditorCommands } from "./Extensions";
+import { drawnPills, removeDrawnPill } from "./Pills";
 import type { EditorProfile } from "./Profiles";
 
 /** A change that came from the `value` prop: it is not the person's, so it is not reported back and not put in the undo history. */
@@ -119,6 +120,8 @@ export function EditorCore({ value, onChange, onCaret, profile, commands, extras
           getSelection: () => ({ from: view.state.selection.main.from, to: view.state.selection.main.to }),
           replaceRange: (from, to, insert, caret) =>
             view.dispatch({ changes: { from, to, insert }, selection: EditorSelection.cursor(caret ?? from + insert.length), userEvent: "input", scrollIntoView: true }),
+          pills: (kind) => drawnPills(view, kind),
+          removePill: (range) => removeDrawnPill(view, range),
         },
       };
     }

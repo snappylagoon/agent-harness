@@ -18304,6 +18304,36 @@
                   "traceparent": {
                     "type": "string"
                   },
+                  "references": {
+                    "description": "The pills of the message, typed {kind, id, label?} next to the text",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "skill",
+                            "file",
+                            "folder",
+                            "image"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "expand_commands": {
                     "default": false,
                     "description": "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)",
@@ -18360,6 +18390,27 @@
                         },
                         "created": {
                           "type": "boolean"
+                        },
+                        "ignored_references": {
+                          "default": [],
+                          "description": "The references the host did not take (a kind it does not know); the message was sent without them",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -18367,7 +18418,8 @@
                         "turn",
                         "queued",
                         "waiting_on",
-                        "created"
+                        "created",
+                        "ignored_references"
                       ],
                       "additionalProperties": false
                     }
@@ -18741,6 +18793,36 @@
                   "traceparent": {
                     "type": "string"
                   },
+                  "references": {
+                    "description": "The pills of the message, typed {kind, id, label?} next to the text",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "skill",
+                            "file",
+                            "folder",
+                            "image"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "expand_commands": {
                     "default": false,
                     "description": "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)",
@@ -18817,6 +18899,27 @@
                         },
                         "created": {
                           "type": "boolean"
+                        },
+                        "ignored_references": {
+                          "default": [],
+                          "description": "The references the host did not take (a kind it does not know); the message was sent without them",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "id"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -18824,7 +18927,8 @@
                         "turn",
                         "queued",
                         "waiting_on",
-                        "created"
+                        "created",
+                        "ignored_references"
                       ],
                       "additionalProperties": false
                     }
@@ -36595,7 +36699,7 @@
                               },
                               "origin": {
                                 "type": "string",
-                                "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`"
+                                "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own), `shipped`, or the harness folder it was read from, read-only: `claude`, `dsh`, `agents`, `codex` or `antigravity`"
                               },
                               "editable": {
                                 "type": "boolean",
@@ -36841,7 +36945,7 @@
                             },
                             "origin": {
                               "type": "string",
-                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`"
+                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own), `shipped`, or the harness folder it was read from, read-only: `claude`, `dsh`, `agents`, `codex` or `antigravity`"
                             },
                             "editable": {
                               "type": "boolean",
@@ -37231,7 +37335,7 @@
                             },
                             "origin": {
                               "type": "string",
-                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`"
+                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own), `shipped`, or the harness folder it was read from, read-only: `claude`, `dsh`, `agents`, `codex` or `antigravity`"
                             },
                             "editable": {
                               "type": "boolean",
@@ -68852,6 +68956,68 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "const": "skill.tools_checked"
+                      },
+                      "id": {
+                        "description": "`<turnId>:<seq>`",
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "agentId": {
+                        "type": "string"
+                      },
+                      "conversationId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "caller": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Caller"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "messageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "skill": {},
+                      "loaded": {},
+                      "unavailable": {}
+                    },
+                    "required": [
+                      "kind",
+                      "seq"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "const": "tool.redacted"
                       },
                       "id": {
@@ -70529,6 +70695,73 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "const": "skill.loaded"
+                      },
+                      "id": {
+                        "description": "`<turnId>:<seq>`",
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "agentId": {
+                        "type": "string"
+                      },
+                      "conversationId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "caller": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Caller"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "messageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "skills": {},
+                      "unresolved": {},
+                      "tools": {}
+                    },
+                    "required": [
+                      "kind",
+                      "seq",
+                      "sessionId"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "const": "turn.persisted"
                       },
                       "id": {
@@ -70736,7 +70969,8 @@
               "memory_extracted",
               "operation",
               "operation_attempt",
-              "separator"
+              "separator",
+              "skill"
             ]
           },
           "parent_id": {

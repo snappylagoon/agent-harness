@@ -1,5 +1,6 @@
 import type { AgentClient, AiClient } from "@agent-harness/client-sdk";
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
+import { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { TURN_TRIGGERS, WireErrorCode } from "@agent-harness/client-sdk";
 import { Failure, createFakeLocal, fail } from "@agent-harness/client-sdk/testing";
@@ -17,7 +18,7 @@ import { createAgents } from "./Agents";
 import { createSessionAgents } from "./SessionAgents";
 import { demoCache } from "./Composition";
 import { createMarketplace } from "./Marketplace";
-import { SKILLS, createCommands, withSkillMentions } from "./Commands";
+import { SKILLS, createCommands, userContent, withSkillMentions } from "./Commands";
 import type { DemoContext } from "./Context";
 import { createFiles, createHistorySearch } from "./Files";
 import { createFileTree } from "./FileTree";
@@ -284,7 +285,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const transcriptTurn = (turn: DemoTurn) => {
     const messages: { id: string; turnId: string; sequence: number; message: Record<string, unknown>; createdAt: string }[] = [
-      { id: turn.userMessageId, turnId: turn.id, sequence: 1, message: { role: "user", content: [{ kind: "text", text: turn.userText }] }, createdAt: turn.createdAt },
+      { id: turn.userMessageId, turnId: turn.id, sequence: 1, message: { role: "user", content: userContent(turn.userText) }, createdAt: turn.createdAt },
     ];
     if (turn.delegations.length > 0) {
       messages.push({
@@ -491,7 +492,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     }
     emit(turn, "commit", FeedKind.turnStarted, { step: 1 });
     emit(turn, "commit", FeedKind.modelRequested, { step: 1, purpose: "agent", address: turn.model, messageId: `${turn.id}-live` });
-    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "user", content: [{ kind: "text", text: turn.userText }] }, index: 0 });
+    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "user", content: userContent(turn.userText) }, index: 0 });
     await sleep();
     await announceDelegations(turn);
     if (turn.scripted !== undefined) {
@@ -718,6 +719,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     queued: false,
     waitingOn: null,
     created: true,
+    ignoredReferences: [],
   });
 
   const messageText = (message: unknown): string => {
@@ -1082,19 +1084,24 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       context.assertTaskFolder?.(session.id);
       const typed = messageText(params.message);
       // a message the app sends with `expandCommands` has its `$skill` mentions appended, as the engine's gate does
-      const text = params.expandCommands === true ? withSkillMentions(typed) : typed;
+      const expanded = params.expandCommands === true ? withSkillMentions(typed) : typed;
+      // a typed `skill` reference whose `$name` is not in the text is mentioned the same way; an unknown kind is ignored
+      const mentioned = new Set([...typed.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2]));
+      const extra = (params.references ?? []).filter((reference) => reference.kind === ContextReferenceKind.Skill && !mentioned.has(reference.id)).map((reference) => `$${reference.id}`).join(" ");
+      const text = extra === "" ? expanded : expanded + withSkillMentions(extra).slice(extra.length);
+      const ignoredReferences = (params.references ?? []).filter((reference) => !(CONTEXT_REFERENCE_KINDS as readonly string[]).includes(reference.kind)).map((reference) => ({ kind: reference.kind as string, id: reference.id }));
       const running = [...turns.values()].find((candidate) => candidate.sessionId === session.id && !candidate.ended);
       if (running !== undefined) {
         const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings);
         touch(session); // the queue changed: `session.updated` tells the other views (the app reads the queue again on it)
-        return { ...startResult(running, text), request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
+        return { ...startResult(running, text), ignoredReferences, request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
       }
       const turn = start(session, params.timelineId ?? session.activeTimelineId, text, params.settings);
       memory.extract(session, turn);
       if (/delegate/i.test(text)) {
         delegate(session, turn, text);
       }
-      return startResult(turn, text);
+      return { ...startResult(turn, text), ignoredReferences };
     },
     "turns.list": (params) => {
       const session = sessionOf(params.sessionId);

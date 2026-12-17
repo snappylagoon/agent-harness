@@ -1,6 +1,6 @@
 # Composer pills and automatic skill loading
 
-Status: Plan, written against `dev` at `a820fd6e` (2026-12-16). Not built. Section 11 adds the evidence from five other harnesses and the revised recommendations. Based on four read-only reviews of the composer, the host skill path, the tool and wire contract, and the T3 Code and Orca composers.
+Status: Built, except the real desktop proof (2026-12-17; the report is [reports/2026-12-17-composer-pills.md](reports/2026-12-17-composer-pills.md)). Built: pl0 (wire `references`, `ContextReferenceKind`), pl1 (host merge of typed references, `ignored_references`, `skill.loaded`), pl1b (skill body as its own sourced text part), pl2 (deferred tools a skill names are loaded with `AiToolsLoaded` by `skill`, `skill.tools_checked`, never a grant), pl3 (reference pills in the editor), pl4 (picker Enter rules), pl5 (send carries `references`), pl6 (transcript chips and the `skill.loaded` row), pl8 (compaction re-attaches skill bodies), pl9 (skill roots from dsh, agents, codex and antigravity). pl10: the spec file `tests/e2e/ComposerPills.webview2.ts` is written. pl7: the docs are done. Pending: the live run of the desktop spec, which needs a person to sign in to AWS SSO. Section 11 holds the evidence from five other harnesses and the revised recommendations. Based on four read-only reviews of the composer, the host skill path, the tool and wire contract, and the T3 Code and Orca composers.
 
 ## 1. What the user asked for
 
@@ -171,7 +171,7 @@ Ten read-only reviews (two per harness): pi (`references/pi-mono`), DeepSeek Har
 
 ### 11.4 Changes to the plan from the evidence
 
-- **Separate record for the skill body.** DeepSeek Harness, Codex and DeepSeek TUI keep the user's message plain and store the injected body as its own record with a typed source `{kind: skill, name}`. Today our host appends the body into the stored user message. Move it to a separate record (same `[Skill: …]` wrapper text, so the evidence gate is not touched). The transcript reads the typed source and shows a chip; no regex on text. New step **pl1b**.
+- **Separate record for the skill body.** DeepSeek Harness, Codex and DeepSeek TUI keep the user's message plain and store the injected body as its own record with a typed source `{kind: skill, name}`. Today our host appends the body into the stored user message. Move it to a separate record (same `[Skill: …]` wrapper text, so the evidence gate is not touched). The transcript reads the typed source and shows a chip; no regex on text. New step **pl1b**. Built (host): the body is a text part with `source: {kind: skill, name}` after the typed text; see docs/COMMANDS.md, "Skill mentions".
 - **Compaction keeps the skill body.** Only Claude Code does this (5k tokens per skill, 25k total, newest first). Codex, DeepSeek Harness and pi lose it. New step **pl8**, after pl6.
 - **Enter rule (DeepSeek Harness and Codex):** a highlighted row is picked and nothing is sent; while the list is loading, Enter is a no-op; when the list is ready and has no row (empty or failed), Enter sends the text as typed. This refines section 4.1 (which consumed Enter for loading, failed and empty alike).
 - **Triggers (Codex):** `$` rejects shell-like tokens (`$HOME`, `$1`); an `@` token under the caret wins over `/`; `/` mid-text only after a space and only for known names (Claude Code).
@@ -227,4 +227,4 @@ This is not a swarm step. It runs after the swarm, from the main session, becaus
 | Id | Step | Needs | Gate |
 |---|---|---|---|
 | pl9 | Skill roots, section 12.1 | none (host only) | `tests/seams/SkillRoots.test.ts` scoped |
-| pl10 | The spec file `ComposerPills.webview2.ts` and its golden registration | pl3, pl4, pl5, pl1, pl9 | G00-typecheck; the live run is outside the swarm |
+| pl10 | The spec file `ComposerPills.webview2.ts` and its golden registration | pl3, pl4, pl5, pl1, pl9 | G00-typecheck; the spec file is written (`tests/e2e/ComposerPills.webview2.ts`, documented in docs/WEBVIEW2_TESTS.md as a pending gate, not in the golden live tier); the live run is pending, outside the swarm |

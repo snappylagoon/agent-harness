@@ -13,6 +13,11 @@ describe("agent picker rows", () => {
     ["shipped", "shipped"],
     ["user", "user"],
     ["bundle:acme", "bundle acme"],
+    ["claude", "Claude Code"],
+    ["dsh", "DeepSeek Harness"],
+    ["agents", "Agents"],
+    ["codex", "Codex"],
+    ["antigravity", "Antigravity"],
   ])("origin %s is shown as %s", (origin, shown) => {
     expect(originLabel(origin)).toBe(shown);
   });

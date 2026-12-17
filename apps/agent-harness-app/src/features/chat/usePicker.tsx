@@ -6,6 +6,7 @@ import type { ComposerBoxHandle } from "../editor/Controller";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { assertNever } from "@agent-harness/client-sdk";
+import { keys } from "../../client/Query";
 import { useClient } from "../../client/ClientProvider";
 import { findFiles, useCommandList, useSkillList } from "./Menus";
 import { LoadState, loadState } from "../../client/LoadState";
@@ -14,7 +15,7 @@ import type { SearchEvent, SearchState } from "./MentionSearchState";
 import { MentionScope } from "./MentionSyntax";
 import { RowKind, commandRow, fileRow, filterRows, mergedRows, rowsForScope, skillRow } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
-import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, commandInDraft, insertToken, isSkillShortcut, pickerKeyOf, reducePicker, settleIndex, withoutToken } from "./PickerState";
+import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, commandInDraft, insertToken, isSkillShortcut, pickerKeyOf, pickerRowsOf, reducePicker, settleIndex, withoutToken } from "./PickerState";
 import type { KeyFacts } from "./PickerState";
 
 // The composer's `/` and `$` pickers wired to the box: the state machine (PickerState), the lists (loaded when a picker opens), the keys the box
@@ -58,6 +59,8 @@ export type UsePickerOptions = {
 };
 
 export type UsePicker = {
+  /** The paths picked in this box (`@file` and `@folder` rows), with whether each is a folder: what the pills validate a path token against. */
+  readonly picked: ReadonlyMap<string, boolean>;
   /** Props for the message box: the combobox attributes while a picker is open. */
   readonly boxProps: Record<string, string | boolean | undefined>;
   readonly onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
@@ -77,6 +80,7 @@ export type UsePicker = {
 
 export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UsePickerOptions): UsePicker {
   const [state, dispatch] = useReducer(reducePicker, CLOSED);
+  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [active, setActive] = useState<{ readonly item: string; readonly list: string } | null>(null);
   const popupId = useId();
   const client = useClient();
@@ -171,6 +175,11 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       dispatch({ type: PickerEventType.Chosen });
       switch (choice.kind) {
         case ChoiceKind.Insert: {
+          if (row.path !== "" && (row.kind === RowKind.File || row.kind === RowKind.Folder)) {
+            const path = row.path;
+            const folder = row.kind === RowKind.Folder;
+            setPicked((before) => (before.get(path) === folder ? before : new Map(before).set(path, folder)));
+          }
           const next = insertToken(draft, open.anchor, caret, choice.token);
           after.current = next.caret;
           setDraft(next.text);
@@ -207,7 +216,8 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       return false;
     }
     const row = index >= 0 ? rows[index] : undefined;
-    const key = pickerKeyOf(factsOf(event), row !== undefined);
+    const source = open.trigger === PickerTrigger.Mention ? ({ from: "search", view: view.kind } as const) : ({ from: "list", status } as const);
+    const key = pickerKeyOf(factsOf(event), pickerRowsOf(row !== undefined, source));
     switch (key) {
       case PickerKey.Next:
       case PickerKey.Previous:
@@ -220,6 +230,9 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
         if (row !== undefined) {
           choose(row, key);
         }
+        return true;
+      case PickerKey.Hold:
+        event.preventDefault();
         return true;
       case PickerKey.Close:
         event.preventDefault();
@@ -245,11 +258,17 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
     return open !== null && open.source === PickerSource.Typed ? keyOf(event) : false;
   };
 
+  /** The names of the commands and skills, when both lists are already cached (no request is made for them); undefined until then. */
+  const knownNames = (): readonly string[] | undefined => {
+    const commandItems = queries.getQueryData<readonly { readonly name: string }[]>(keys.commands.list(sessionId));
+    const skillItems = queries.getQueryData<readonly { readonly name: string }[]>(keys.commands.skills);
+    return commandItems === undefined || skillItems === undefined ? undefined : [...commandItems, ...skillItems].map((item) => item.name);
+  };
   const onText = (text: string, caret: number): void => {
     setDraft(text);
-    dispatch({ type: PickerEventType.TextChanged, draft: text, caret });
+    dispatch({ type: PickerEventType.TextChanged, draft: text, caret, known: knownNames() });
   };
-  const onCaret = (text: string, caret: number): void => dispatch({ type: PickerEventType.CaretMoved, draft: text, caret });
+  const onCaret = (text: string, caret: number): void => dispatch({ type: PickerEventType.CaretMoved, draft: text, caret, known: knownNames() });
   const onChange = (event: ChangeEvent<HTMLTextAreaElement>): void => onText(event.target.value, event.target.selectionStart);
 
   const boxProps: Record<string, string | boolean | undefined> =
@@ -284,5 +303,5 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       </Suspense>
     );
 
-  return { boxProps, onChange, onText, onCaret, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
+  return { picked, boxProps, onChange, onText, onCaret, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
 }

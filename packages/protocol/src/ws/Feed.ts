@@ -48,6 +48,7 @@ export const LOOP_EVENTS: readonly EventSpec[] = [
   { kind: "model.retrying", cls: "observe", fields: ["step", "purpose", "node", "attempt", "delayS", "error", "reason", "maxOutputTokens", "reasoning", "shrunk"] },
   { kind: "model.failed", cls: "observe", fields: ["step", "purpose", "node", "error"] },
   { kind: "model.cache_miss_suspected", cls: "observe", fields: ["step", "node", "model", "inputTokens", "cacheWriteTokens"] },
+  { kind: "skill.tools_checked", cls: "observe", fields: ["skill", "loaded", "unavailable"] },
   { kind: "message.appended", cls: "commit", fields: ["message", "index", "producedBy"] },
   { kind: "tool.calls_requested", cls: "commit", fields: ["step", "calls"] },
   { kind: "tool.approval_requested", cls: "commit", fields: ["call", "access", "askId", "accessReason"] },
@@ -95,6 +96,7 @@ export const SESSION_EVENTS: readonly EventSpec[] = [
   { kind: "turn.claimed", cls: "session", fields: ["worker", "queuedMs", "attempt"] },
   { kind: "turn.prepared", cls: "session", fields: ["sessionType", "graph", "harness", "typeSettingsVersion", "agentRevision", "model", "historyTurns", "memories", "settings"] },
   { kind: "turn.separator", cls: "session", fields: ["separator"] },
+  { kind: "skill.loaded", cls: "session", fields: ["skills", "unresolved", "tools"] },
   { kind: "turn.persisted", cls: "session", fields: ["state", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "steps", "toolCalls", "durationMs", "waitedMs", "costUsd", "errorCode", "errorMessage", "cause"] },
 ];
 

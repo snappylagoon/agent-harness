@@ -9,6 +9,7 @@ import type { IHost } from "@agent-harness/host";
 import type { Context } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 import { trustedWakeOf, withTrustedWake } from "../../packages/sessions/src/services/TrustedWake";
+import { SessionAgentSource } from "../../packages/sessions/src/Runtime";
 import { verify } from "@agent-harness/webhooks";
 
 // The reaction host methods over the dispatcher: a webhook reaction posts one signed change event per record write; a wake binding maps to autonomous permissions.
@@ -83,4 +84,22 @@ test("a wake binding becomes autonomous permissions with exactly its tools and a
     expect(config.agent).toMatchObject({ permissions: { mode: "autonomous", allow: [...tools], ask: ["x"] }, tools: { enabled: [...tools] }, approvals: { autoApprove: access } });
   }
   expect(withTrustedWake({} as never, {})).toEqual({});
+});
+
+test("agentFor gives a default agent the wake access as its approvals default, and none without a wake", async () => {
+  const cases = [
+    { wake: undefined, expected: null },
+    { wake: { tools: [], access: PluginReactionAccess.Read }, expected: "read" },
+    { wake: { tools: ["note_add"], access: PluginReactionAccess.Write }, expected: "write" },
+  ] as const;
+  for (const { wake, expected } of cases) {
+    let settings: { approvals?: { autoApprove?: string | null } } | undefined;
+    const source = new SessionAgentSource(
+      (async () => ({ identity: "a", client: {}, agent: {}, harness: null, harnessOptions: {}, revision: null, definition: {} })) as never,
+      null,
+      { make: ((_identity: unknown, options: { settings?: typeof settings }) => ((settings = options.settings), {})) as never },
+    );
+    await source.agentFor({} as never, {} as never, { commit: (async () => undefined) as never, ...(wake === undefined ? {} : { wake }) });
+    expect(settings?.approvals?.autoApprove ?? null).toBe(expected);
+  }
 });

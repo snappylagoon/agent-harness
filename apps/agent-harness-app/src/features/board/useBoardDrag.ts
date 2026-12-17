@@ -48,6 +48,20 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
   const [settle, setSettle] = useState<Settle | null>(null);
   const dragRef = useRef<DragState>(DRAG_IDLE);
   const size = useRef({ width: 0, height: 0 });
+  // The pointer while a card is lifted lives here, not in state: a move paints the lifted card with one transform and costs no render.
+  const pointer = useRef<Point>({ x: 0, y: 0 });
+  const overlay = useRef<HTMLElement | null>(null);
+  const paint = useCallback(() => {
+    const held = dragRef.current;
+    if (overlay.current !== null && held.phase === DragPhase.Dragging) {
+      overlay.current.style.transform = `translate3d(${pointer.current.x - held.offset.x}px, ${pointer.current.y - held.offset.y}px, 0) rotate(2.5deg) scale(1.03)`;
+    }
+  }, []);
+  /** `ref` of the lifted card: it is painted at once, then on each move. */
+  const overlayRef = useCallback((element: HTMLElement | null) => {
+    overlay.current = element;
+    paint();
+  }, [paint]);
   const dropRef = useRef(onDrop);
   dropRef.current = onDrop;
 
@@ -58,7 +72,7 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
     setDrag(step.state);
     const effect: DragEffect = step.effect;
     if (effect.kind !== DragEffectKind.None && before.phase === DragPhase.Dragging) {
-      setSettle({ cardId: before.cardId, x: before.pointer.x - before.offset.x, y: before.pointer.y - before.offset.y, width: size.current.width, height: size.current.height, flying: false });
+      setSettle({ cardId: before.cardId, x: pointer.current.x - before.offset.x, y: pointer.current.y - before.offset.y, width: size.current.width, height: size.current.height, flying: false });
     }
     if (effect.kind === DragEffectKind.Move) {
       dropRef.current(effect.cardId, effect.to, effect.index);
@@ -77,29 +91,35 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
         send({ kind: DragEventKind.Hover, column: hit.column, index: hit.index });
       }
     };
-    let last: Point | null = null;
+    let dirty = false;
     const move = (event: PointerEvent) => {
       const point = { x: event.clientX, y: event.clientY };
-      last = point;
+      pointer.current = point;
+      if (dragRef.current.phase === DragPhase.Dragging) {
+        paint();
+        dirty = true;
+        return;
+      }
       send({ kind: DragEventKind.Move, pointer: point });
       hover(point);
     };
-    // Near an edge the board scrolls: the columns sideways, the column under the pointer up and down. The slot is worked out again after each step, because the cards moved under the pointer.
+    // One frame loop: the slot is worked out once per frame (not once per pointer event), and near an edge the board scrolls: the columns sideways, the column under the pointer up and down. The slot is worked out again after a scroll, because the cards moved under the pointer.
     let frame = 0;
-    const scroll = () => {
-      frame = requestAnimationFrame(scroll);
-      const point = last;
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      const point = pointer.current;
       const columns = root.current;
-      if (point === null || columns === null || dragRef.current.phase !== DragPhase.Dragging) {
+      if (columns === null || dragRef.current.phase !== DragPhase.Dragging) {
         return;
       }
       const strip = columns.getBoundingClientRect();
-      let moved = false;
+      let moved = dirty;
+      dirty = false;
       const dx = edgeSpeed(point.x, strip.left, strip.right);
       if (dx !== 0) {
         const before = columns.scrollLeft;
         columns.scrollLeft += dx;
-        moved = columns.scrollLeft !== before;
+        moved ||= columns.scrollLeft !== before;
       }
       for (const section of columns.querySelectorAll<HTMLElement>("[data-column]")) {
         const box = section.getBoundingClientRect();
@@ -119,9 +139,10 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
         hover(point);
       }
     };
-    frame = requestAnimationFrame(scroll);
+    frame = requestAnimationFrame(tick);
     const release = (event: PointerEvent) => {
-      hover({ x: event.clientX, y: event.clientY });
+      pointer.current = { x: event.clientX, y: event.clientY };
+      hover(pointer.current);
       send({ kind: DragEventKind.Release });
     };
     const key = (event: KeyboardEvent) => {
@@ -148,7 +169,7 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
       window.removeEventListener("blur", blur);
       document.body.style.userSelect = previous;
     };
-  }, [active, root, send]);
+  }, [active, root, send, paint]);
 
   // The flight: the overlay is drawn where it was released, then moves to the card that now sits in its place.
   useLayoutEffect(() => {
@@ -182,6 +203,7 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
       const box = event.currentTarget.getBoundingClientRect();
       size.current = { width: box.width, height: box.height };
       setSettle(null);
+      pointer.current = { x: event.clientX, y: event.clientY };
       send({
         kind: DragEventKind.Press,
         cardId: issue.id,
@@ -195,5 +217,5 @@ export function useBoardDrag({ root, enabled, onDrop }: { root: RefObject<HTMLEl
     [enabled, send],
   );
 
-  return { drag, settle, press, cardSize: size.current };
+  return { drag, settle, press, overlayRef, cardSize: size.current };
 }

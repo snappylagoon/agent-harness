@@ -132,7 +132,7 @@ export const CARD_SURFACE = "flex flex-col gap-1.5 rounded-lg border bg-card/90 
 /** The dashed box of a column with no card (or the slot a dragged card will take); `height` is the dragged card's height. */
 export function DropPlaceholder({ children, height }: { children?: ReactNode; height?: number | undefined }) {
   return (
-    <div data-slot="board-slot" style={height === undefined ? undefined : { height }} className="board-slot-in flex min-h-12 items-center justify-center rounded-lg border border-dashed border-(--board-slot) bg-(--board-slot-fill) text-xs text-muted-foreground">
+    <div data-slot="board-slot" style={height === undefined ? undefined : { height }} className="board-ghost-in flex min-h-12 items-center justify-center rounded-lg border border-dashed border-(--board-slot) bg-(--board-slot-fill) text-xs text-muted-foreground">
       {children}
     </div>
   );

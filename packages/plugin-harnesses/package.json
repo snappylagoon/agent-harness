@@ -9,6 +9,7 @@
     "./AgentHarness": "./src/AgentHarness.ts",
     "./ClaudeCode": "./src/ClaudeCode.ts",
     "./Codex": "./src/Codex.ts",
+    "./Grok": "./src/Grok.ts",
     "./Pi": "./src/Pi.ts",
     "./Router": "./src/Router.ts",
     "./Errors": "./src/Errors.ts",
@@ -21,6 +22,7 @@
   },
   "dependencies": {
     "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
     "@agent-harness/harnesses": "workspace:*",
     "@agent-harness/kernel": "workspace:*"
   },

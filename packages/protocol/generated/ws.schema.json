@@ -306,6 +306,12 @@
       "result": "speech.follow.result",
       "event": "speech.follow.event"
     },
+    "harnesses.status": {
+      "transport": "rest+ws",
+      "scope": "*",
+      "params": "harnesses.status.params",
+      "result": "harnesses.status.result"
+    },
     "presence.watch": {
       "transport": "ws",
       "scope": "sessions:read",
@@ -3883,7 +3889,8 @@
                   "error",
                   "unhandled_rejection",
                   "slow_fetch",
-                  "failed_fetch"
+                  "failed_fetch",
+                  "resize_probe"
                 ]
               },
               "name": {
@@ -7833,6 +7840,134 @@
           "additionalProperties": false
         }
       ]
+    },
+    "harnesses.status.params": {
+      "type": "object",
+      "properties": {
+        "refresh": {
+          "description": "True: probe again now. Default false: answer the cached state (probing on the first call)",
+          "type": "boolean"
+        },
+        "harness_id": {
+          "description": "Only this harness; default all four",
+          "type": "string",
+          "enum": [
+            "claude_code",
+            "codex",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "harnesses.status.result": {
+      "type": "object",
+      "properties": {
+        "harnesses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "harness_id": {
+                "type": "string",
+                "enum": [
+                  "claude_code",
+                  "codex",
+                  "grok",
+                  "antigravity"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "The display name, for example Claude Code"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "missing",
+                  "outdated",
+                  "signed_out",
+                  "ready",
+                  "unsupported_version"
+                ],
+                "description": "missing, outdated, signed_out, ready or unsupported_version"
+              },
+              "version": {
+                "description": "The version the probe found; null when none ran (missing)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "minimum_version": {
+                "type": "string",
+                "description": "The oldest version the binding works with"
+              },
+              "recorded_version": {
+                "type": "string",
+                "description": "The newest version known to work (a placeholder for a harness never run against a real login)"
+              },
+              "install_hint": {
+                "type": "string",
+                "description": "How to install the CLI, for display"
+              },
+              "login_command": {
+                "type": "string",
+                "description": "The sign-in command as one line, for display (the Sign in button runs it in a terminal)"
+              },
+              "docs_url": {
+                "type": "string"
+              },
+              "can_start": {
+                "type": "boolean",
+                "description": "True when `state` is ready"
+              },
+              "can_sign_in": {
+                "type": "boolean",
+                "description": "True when `state` is signed_out"
+              },
+              "can_install": {
+                "type": "boolean",
+                "description": "True when `state` is missing or outdated"
+              },
+              "probe_id": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The id of the newest probe applied to this harness; it grows on every probe (0 before any)"
+              },
+              "probed_at": {
+                "description": "When the newest probe ran (ISO 8601); null before any probe",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "harness_id",
+              "name",
+              "state",
+              "version",
+              "minimum_version",
+              "recorded_version",
+              "install_hint",
+              "login_command",
+              "docs_url",
+              "can_start",
+              "can_sign_in",
+              "can_install",
+              "probe_id",
+              "probed_at"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "harnesses"
+      ],
+      "additionalProperties": false
     },
     "presence.watch.params": {
       "type": "object",

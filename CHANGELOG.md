@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the protocol method `harnesses.status` (`GET /api/v1/harness/harnesses`, any caller, catalogue 4.31): the four subscription harnesses (`claude_code`, `codex`, `grok`, `antigravity`) with their availability state, version, install hint and sign-in command; the host option `harnesses.probe`, the wire lists `HARNESS_IDS` and `HARNESS_AVAILABILITIES`. The catalogue now lists `client.log`; the method count is 311.
+
 - Removed the Input and Output titles of a tool row (the Error title of a failed call stays).
 
 - Changed the Archived banner of a session: one row (icon, Archived, "Read-only. Restore to continue.", Restore on the right); the sentence is cut with an ellipsis when the chat is narrow.

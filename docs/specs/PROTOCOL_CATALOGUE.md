@@ -1359,6 +1359,7 @@ The inbox of the host, its preferences and the presence a client reports ([EVENT
 | `notifications.settings.set` | rest+ws | `PUT /api/v1/harness/notifications/settings` | NEW over `setNotificationSettings` | NEW | notifications:write |
 | `presence.set` | rest+ws | `PUT /api/v1/harness/presence` | NEW over `setPresence` | NEW | notifications:write |
 | `presence.watch` | ws | none | NEW | NEW | view (`sessions:read`) |
+| `client.log` | rest+ws | `POST /api/v1/harness/client-log` | NEW | NEW | notifications:write |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
@@ -1369,6 +1370,7 @@ The inbox of the host, its preferences and the presence a client reports ([EVENT
 | `notifications.settings.get` | none | `{ preferences }`: kind to channel (`inbox`, `os`, `webhook`) to boolean | none | everything on by default |
 | `notifications.settings.set` | `preferences`: the same shape, partial | `{ preferences }` (the whole set) | none | what is not named keeps its value |
 | `presence.set` | `client_id`; `visible`; `focused_session_id` or null; `typing` (default false; lapses after 5 s) | `{ ok: true }` | `presence_client_bound` | a heartbeat every 15 s; forgotten after 45 s or when its socket closes; in memory only |
+| `client.log` | `events` *req* (a list of 1 to 20 of `{ kind, name?, message?, ms?, status? }`) | `{ logged }` | none | the app reports slow and failed things it saw to the host log, never content ([LOGGING.md](../LOGGING.md)) |
 ### 4.16 Webhooks
 
 Outbound webhooks ([EVENT_BUS.md](../EVENT_BUS.md)): a subscription is a URL and the topic patterns it wants; each matching event is POSTed signed with the subscription's secret, retried, and the subscription is switched off after repeated failures (`disabled_reason`). The signing secret is in the `webhooks.create` answer once and never again.
@@ -1431,6 +1433,20 @@ Dictation into the composer ([2026-12-16-dictation-transcription-client-plan.md]
 **Views.** `SpeechModelEntry`: `{ id, name, description, quality (poor, fair, good), recommended, languages (base codes, or `["*"]` for any), size_bytes, sha256, revision, licence, source_url }`. `SpeechModelStatus`: `{ state (not_downloaded, downloading, ready, failed), percent, error, reason (network, checksum, disk_full, unknown; only when failed) }`. `SpeechStatus`: `{ availability: { available, reason, platform, arch }, engine, model (the entry of the asked local address, else the pinned default), model_state (its status), models: [SpeechModelEntry + status: SpeechModelStatus] (the whole catalogue, in table order), backend: { use_gpu, active (cpu, gpu, null), gpu_fallback }, destination: { state (local, remote_needs_consent, remote), model } }`. `availability` is the local engine (it does not depend on a model); `reason` says why not when `available` is false (for example Windows arm64 has no engine). Downloads of different models run side by side.
 
 **Gaps.** None: the host methods are NEW (the transcription client call, the session and the consent store).
+
+### 4.31 Subscription harnesses
+
+Which vendor coding CLIs (Claude Code, Codex, Grok, Antigravity) this host can start ([2026-12-17-subscription-harnesses-plan.md](2026-12-17-subscription-harnesses-plan.md), step h1; [HARNESSES.md](../HARNESSES.md), "Availability and probe"). `harnesses.status` probes the executables on the host (the version, then the login status; fixed read-only commands, a minimal environment with no API key) and answers one row per harness with an availability state. The first call probes; a later call answers the cached state unless `refresh` is true. The method is a safe read open to any caller: the probe runs only commands fixed in the descriptor table, so it has no scope of its own.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `harnesses.status` | rest+ws | `GET /api/v1/harness/harnesses` | NEW | NEW | any caller |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `harnesses.status` | `refresh` = false; `harness_id` (`claude_code`, `codex`, `grok`, `antigravity`; default all) | `{ harnesses: HarnessStatus[] }` | none | `HarnessStatus`: `{ harness_id, name, state (missing, outdated, signed_out, ready, unsupported_version), version or null, minimum_version, recorded_version, install_hint, login_command, docs_url, can_start, can_sign_in, can_install, probe_id, probed_at or null }`; the three `can_*` flags are derived from `state`; `probe_id` grows on every probe of that harness |
+
+**Gaps.** None: the host method is NEW (`harnessesStatus`, over one `HarnessProbe` the host holds).
 
 ### 4.28 Local self-edit jobs
 

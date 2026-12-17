@@ -14,7 +14,7 @@ type Uow = ReturnType<typeof fresh>["uow"];
 const busOf = (uow: Uow) => (uow as unknown as { eventLog: { read(after: number, limit: number): Promise<{ type: string; data: Record<string, unknown> }[]> } }).eventLog;
 
 describe("the change event of a write", () => {
-  const cases: readonly [string, PluginChangeOp, (uow: Uow) => Promise<unknown>, object][] = [
+  const cases: [string, PluginChangeOp, (uow: Uow) => Promise<unknown>, object][] = [
     ["create", PluginChangeOp.Create, (uow) => uow.pluginData.create(KEY, "a", { n: 1 }), { before: null, after: { n: 1 }, changed: ["n"], version: 1 }],
     ["update", PluginChangeOp.Update, (uow) => uow.pluginData.update(KEY, "a", { n: 2, m: 1 }, 1), { before: { n: 1 }, after: { n: 2, m: 1 }, changed: ["m", "n"], version: 2 }],
     ["delete", PluginChangeOp.Delete, (uow) => uow.pluginData.delete(KEY, "a"), { before: { n: 1 }, after: null, changed: ["n"], version: 2 }],

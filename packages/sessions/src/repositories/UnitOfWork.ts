@@ -19,6 +19,7 @@ import type { IBrowserProfileRepository } from "./BrowserProfiles";
 import type { ILineageRepository } from "./Lineage";
 import type { IToolGroupRepository } from "./ToolGroups";
 import type { IPluginDataRepository } from "./PluginData";
+import type { IPluginReactionRepository } from "./PluginReactions";
 import type { IDocumentVersionRepository } from "./DocumentVersions";
 import type { ISessionAgentRepository } from "./SessionAgents";
 import type { ISessionViewRepository } from "./SessionViews";
@@ -80,6 +81,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   /** The custom tool groups (`tool_groups`), host-wide. */
   readonly toolGroups: IToolGroupRepository;
   readonly pluginData: IPluginDataRepository;
+  readonly pluginReactions: IPluginReactionRepository;
   /** The lineage of task folders (`task_lineage`). */
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;

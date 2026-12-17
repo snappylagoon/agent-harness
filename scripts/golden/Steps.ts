@@ -238,7 +238,7 @@ export function buildSteps(options: StepsOptions): Step[] {
       return runCommandStep(ctx, { argv, env, cwd: root, live, registry });
     };
   };
-  const bunTest = (files: readonly string[]): string[] => ["bun", "test", ...files];
+  const bunTest = (files: readonly string[]): string[] => ["bun", "test", "--timeout=60000", ...files];
   const steps: Step[] = [];
 
   for (const { id, argv } of STATIC_COMMANDS) {

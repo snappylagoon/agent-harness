@@ -2,6 +2,6 @@
 # `spikes/` holds experiments with their own dependencies: neither is ours to run. Only `tests/` is.
 [test]
 root = "tests"
-# The per-test ceiling (bun's default is 5 s). A hung test is still caught; a test that takes 2 s on a free machine and 12 s on a busy one is not
-# a failure. Scenarios set their own, larger ceiling (tests/bdd/Gherkin.ts).
-timeout = 60000
+# The per-test ceiling is NOT set here: bun 1.4 ignores `timeout` in bunfig.toml (a test still stops at its 5 s default). The scripts pass
+# `--timeout=60000` (package.json `test`, `test:unit`; scripts/golden/Steps.ts), so a test that takes 2 s on a free machine and 12 s on a busy one
+# is not a failure. Scenarios set their own, larger ceiling (tests/bdd/Gherkin.ts).

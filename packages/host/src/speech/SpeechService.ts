@@ -1,4 +1,4 @@
-import { AiErrorCode, SPEECH_MAX_QUEUED_FRAMES, SpeechEventKind, SpeechVad, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
+import { AiErrorCode, SPEECH_MAX_QUEUED_FRAMES, SpeechEarly, SpeechEventKind, SpeechVad, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
 
 import { DEFAULT_DICTATION_MODEL, SPEECH_FRAME_BYTES } from "./Destination";
 import { SpeechError } from "./Engine";
@@ -91,6 +91,8 @@ class Session {
     private readonly backlog: number,
     readonly startedAt: number,
     noiseEscape = false,
+    /** The session option `early` (absent means `auto`); early transcription reads it. */
+    readonly early: SpeechEarly = SpeechEarly.Auto,
   ) {
     this.cutter = new VadCutter(vad, noiseEscape ? { noiseEscape: DEFAULT_NOISE_ESCAPE } : {});
   }
@@ -189,6 +191,7 @@ export class SpeechService {
     readonly removeFillers?: boolean | undefined;
     readonly vocabulary?: readonly VocabularyEntry[] | undefined;
     readonly vad?: SpeechVad | undefined;
+    readonly early?: SpeechEarly | undefined;
   }): { readonly sessionId: string; readonly run: number } {
     if (isBusy(this.state)) {
       throw new SpeechError(AiErrorCode.SpeechSessionBusy, "a dictation session is already open");
@@ -198,7 +201,7 @@ export class SpeechService {
     const vocabulary = input.vocabulary ?? [];
     const adaptive = input.vad === SpeechVad.Adaptive;
     const cleanup = { removeFillers: input.removeFillers === true, vocabulary };
-    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), this.options.vad?.() ?? (adaptive ? new AdaptiveEnergyVad() : new EnergyVad()), this.options.backlog ?? 100, this.now(), adaptive);
+    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), this.options.vad?.() ?? (adaptive ? new AdaptiveEnergyVad() : new EnergyVad()), this.options.backlog ?? 100, this.now(), adaptive, input.early ?? SpeechEarly.Auto);
     return { sessionId, run: input.run };
   }
 

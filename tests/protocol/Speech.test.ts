@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SPEECH_ANY_LANGUAGE, SPEECH_BACKENDS, SPEECH_DESTINATIONS, SPEECH_DOWNLOAD_FAILURES, SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SPEECH_QUALITIES, SPEECH_VADS, SpeechBackend, SpeechDestination, SpeechDownloadFailure, SpeechEventKind, SpeechModelState, SpeechQuality, SpeechVad } from "@agent-harness/core/Speech";
+import { SPEECH_ANY_LANGUAGE, SPEECH_BACKENDS, SPEECH_DESTINATIONS, SPEECH_DOWNLOAD_FAILURES, SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SPEECH_QUALITIES, SPEECH_VADS, SPEECH_EARLIES, SpeechEarly, SpeechBackend, SpeechDestination, SpeechDownloadFailure, SpeechEventKind, SpeechModelState, SpeechQuality, SpeechVad } from "@agent-harness/core/Speech";
 import { METHOD_LIST } from "@agent-harness/protocol/methods/index";
 import { SpeechStreamEvent } from "@agent-harness/protocol/methods/Speech";
 import type { HttpVerb } from "@agent-harness/protocol/Method";
@@ -23,6 +23,7 @@ test.each([
   ["download failures", wire.SPEECH_DOWNLOAD_FAILURES, SpeechDownloadFailure, SPEECH_DOWNLOAD_FAILURES],
   ["backends", wire.SPEECH_BACKENDS, SpeechBackend, SPEECH_BACKENDS],
   ["detectors", wire.SPEECH_VADS, SpeechVad, SPEECH_VADS],
+  ["early modes", wire.SPEECH_EARLIES, SpeechEarly, SPEECH_EARLIES],
 ])("the wire's %s are the core's", (_name, onWire, table, list) => {
   expect([...onWire].sort()).toEqual(Object.values(table).sort());
   expect([...list].sort()).toEqual(Object.values(table).sort());

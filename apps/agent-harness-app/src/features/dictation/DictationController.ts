@@ -21,7 +21,7 @@ import { toSourceError } from "./SourceFailure";
 
 /** The part of the client's `speech.*` the session uses. */
 export interface SpeechApi {
-  start(input: { model?: string; language?: string; run: number }): Promise<{ sessionId: string; run: number }>;
+  start(input: { model?: string; language?: string; vad?: string; early?: string; run: number }): Promise<{ sessionId: string; run: number }>;
   audio(input: { sessionId: string; run: number; seq: number; pcmB64: string }): Promise<unknown>;
   stop(input: { sessionId: string; run: number; cancel?: boolean }): Promise<unknown>;
   follow(input: { sessionId: string }): AsyncIterable<unknown> & { close?(): unknown };
@@ -40,7 +40,7 @@ export interface DictationControllerDeps {
   language?: string;
   deviceId?: string;
   /** Read at the start of each session (Settings > Voice): wins over `language` and `deviceId`, so a change applies to the next dictation. */
-  voice?: () => { language: string | undefined; deviceId: string | null; /** Insert each phrase while speaking (dictation.live_text). Read per session; absent means off. */ liveText?: boolean };
+  voice?: () => { language: string | undefined; deviceId: string | null; /** Insert each phrase while speaking (dictation.live_text). Read per session; absent means off. */ liveText?: boolean; /** Setting `dictation.vad`. */ vad?: string; /** Setting `dictation.early`. */ early?: string };
   /** The text of a finished recording that is not in the draft yet: the whole text (Buffer) or the rest after the phrases inserted live. Also a live phrase `onInsert` could not place. */
   onCommit(text: string): void;
   /**
@@ -328,9 +328,11 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     const voice = deps.voice?.();
     const language = voice === undefined ? deps.language : voice.language;
     const liveText = voice?.liveText === true;
+    const vad = voice?.vad;
+    const early = voice?.early;
     const deviceId = voice === undefined ? deps.deviceId : (voice.deviceId ?? undefined);
     try {
-      const started = await deps.speech.start({ ...(deps.model === undefined ? {} : { model: deps.model }), ...(language === undefined ? {} : { language }), run });
+      const started = await deps.speech.start({ ...(deps.model === undefined ? {} : { model: deps.model }), ...(language === undefined ? {} : { language }), ...(vad === undefined ? {} : { vad }), ...(early === undefined ? {} : { early }), run });
       if (stale()) {
         void deps.speech.stop({ sessionId: started.sessionId, run, cancel: true }).catch(() => undefined);
         return;

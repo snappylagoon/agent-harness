@@ -18,6 +18,11 @@ export const SpeechVad = { Energy: "energy", Adaptive: "adaptive" } as const;
 export type SpeechVad = (typeof SpeechVad)[keyof typeof SpeechVad];
 export const SPEECH_VADS = Object.values(SpeechVad) as [SpeechVad, ...SpeechVad[]];
 
+/** The session option `early`: whether a quiet phrase end may start a speculative transcription (local models only); absent means `auto`. */
+export const SpeechEarly = { Auto: "auto", Off: "off" } as const;
+export type SpeechEarly = (typeof SpeechEarly)[keyof typeof SpeechEarly];
+export const SPEECH_EARLIES = Object.values(SpeechEarly) as [SpeechEarly, ...SpeechEarly[]];
+
 /** The audio of dictation: 16 kHz mono PCM16 (little-endian Int16) on the wire, sent in frames of 100 ms. The host decodes it and sends each phrase as a WAV (`Wav.ts`). */
 export const SPEECH_SAMPLE_RATE = 16000;
 export const SPEECH_FRAME_MS = 100;

@@ -1,6 +1,6 @@
 # ACP (Agent Client Protocol)
 
-Status: draft. Written in plan step a1 and finished in plan step a5 (`docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base, the Grok and Antigravity clients, the adapter core and the host of `agha acp` are built. Facts below were checked against agentclientprotocol.com on 2026-12-17.
+Status: built (plan steps a1 to a5, `docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base, the Grok and Antigravity clients, the adapter core, the host and the command of `agha acp`, the editor guide and the loop test exist. A run in a real editor (Zed, JetBrains) is a pending gate. Facts below were checked against agentclientprotocol.com on 2026-12-17 and again in step a5.
 
 ## What ACP is
 
@@ -9,7 +9,7 @@ ACP is a JSON-RPC 2.0 protocol between a client (an editor such as Zed or JetBra
 agha uses ACP in two directions:
 
 - **agha as client.** The harnesses `grok` and `antigravity` speak ACP. Both are built (plan steps h4 and h5, below).
-- **agha as agent.** `agha acp` (plan steps a2 to a5) lets an editor drive agha. The core, the host and the command are built.
+- **agha as agent.** `agha acp` (plan steps a2 to a5) lets an editor drive agha. The core, the host, the command and the loop test are built.
 
 Both directions share `packages/acp`. That package is built.
 
@@ -29,6 +29,8 @@ ACP fields are camelCase on the wire (`sessionId`, `stopReason`, `toolCallId`). 
 ## Method table
 
 All strings are in `packages/acp/src/Methods.ts`. Import them. Do not write the literal.
+
+**Spec check (a5).** Checked again on 2026-12-17 against the overview page (agentclientprotocol.com/protocol/overview): the agent methods, the client methods and both notification lists above match. `session/cancel` is an agent notification with no response. `session/load` needs `loadSession`. `authenticate` is a baseline agent method. Nothing in the table changed. The overview does not list the `session/update` kinds: that list stays as written in a1, and the newer kinds stay unmodelled.
 
 ### Agent methods (the client sends a request)
 
@@ -96,6 +98,44 @@ There is no method for slash commands. They arrive as `available_commands_update
 - Client: `fs.readTextFile`, `fs.writeTextFile`, `terminal`, `auth.terminal`, `elicitation`, `plan`, `session`, `subagents`. All default to false.
 - Agent: `loadSession`, `promptCapabilities` (`image`, `audio`, `embeddedContext`), `mcpCapabilities` (`http`, `sse`), `sessionCapabilities`, `auth` (`logout`, `status`).
 - Auth methods: type `agent` (call `authenticate`) or `terminal` (the client runs the agent program interactively; never pass it to `authenticate`).
+
+## How `agha acp` works
+
+This is the one-page summary. The sections after it give the detail.
+
+- **Transport.** Standard input and output of the process. One JSON-RPC frame per line, and only frames on standard output. Notes go to standard error. Closing standard input cancels every open turn and ends the process with exit 0.
+- **Server.** `--local` runs the engine in the process (it needs `--plugins <file>`). `--url` talks to a running server (token from `AGENT_HARNESS_TOKEN`, a profile or `--token-file`).
+- **Capabilities.** Protocol version 1. `loadSession` is true. Prompts take text, text resources and links: no image, audio or embedded context. MCP over stdio and http, not sse. One agent auth method, `agha_profile`, which needs no call to agha.
+- **Sessions.** One ACP session is one agha chat session. The ACP session id is the agha session id. `session/new` adds the `cwd` as a project and creates the session.
+- **Turns and stop reasons.** `session/prompt` starts a turn and follows its feed. The turn end becomes a stop reason (table "Turn end to stop reason"). Only one prompt can be open in a session.
+- **Permission round trip.** An ask in the feed becomes `session/request_permission` with four options. The outcome becomes `turns.answer` (or `approvals.answer` for a sub-agent). A cancel answers the open ask as refused.
+- **Modes.** The four agha permission modes. `session/set_mode` changes the mode from the next turn.
+- **Commands.** `available_commands_update` lists `cmd:<name>` and `skill:<name>`. A prompt that starts with a slash is plain text for agha.
+- **MCP servers.** The editor's servers are attached to the session and removed at close.
+- **Depth guard.** `AGENT_HARNESS_ACP_DEPTH` above 2 means exit 1 at start.
+- **No `fs/*` or `terminal/*` in v1.** agha uses its own tools on the `cwd`.
+
+### Mapping: ACP message to agha call or feed event
+
+| ACP message | Direction | agha call or feed event |
+|---|---|---|
+| `initialize`, `authenticate` | editor to agha | `meta.info`; no call |
+| `session/new`, `session/load` | editor to agha | `projects.add`, `sessions.create`; `sessions.get`, `sessions.transcript`, `sessions.settings.get` |
+| `session/prompt` | editor to agha | `turns.start`, `turns.follow`, `turns.get` |
+| `session/cancel`, `$/cancel_request` | editor to agha | `turns.cancel` |
+| `session/set_mode` | editor to agha | `sessions.settings.update` |
+| `session/update` `agent_message_chunk` | agha to editor | `model.delta` text |
+| `session/update` `agent_thought_chunk` | agha to editor | `model.delta` reasoning |
+| `session/update` `tool_call` (`pending`) | agha to editor | `tool.calls_requested`, `tool.approval_requested` |
+| `session/update` `tool_call` (`in_progress`) or `tool_call_update` | agha to editor | `tool.started` |
+| `session/update` `tool_call_update` (`completed`, `failed`) | agha to editor | `tool.result` |
+| `session/update` `user_message_chunk` | agha to editor | replay of `session/load` only |
+| `session/update` `available_commands_update` | agha to editor | `commands.list`, `skills.list` |
+| `session/update` `current_mode_update` | agha to editor | after `sessions.settings.update` |
+| `session/request_permission` | agha to editor | `tool.approval_requested`, `approvals.watch` |
+| `session/prompt` result `end_turn`, `max_tokens`, `max_turn_requests`, `refusal`, `cancelled` | agha to editor | `turn.ended` (`AiTurnEnd`, `StopReason.ts`) |
+
+The update kinds `plan`, `config_option_update`, `session_info_update` and `usage_update` are never sent: agha has no matching event yet.
 
 ## What `packages/acp` implements
 
@@ -271,28 +311,76 @@ Tests: `tests/acp-agent/Replay.test.ts` (tables for the transcript, commands and
 
 `agha acp` ([CLI.md](CLI.md)) is the command an editor starts as a child process. It reads frames on standard input and writes frames, and nothing else, on standard output. Notes go to standard error. Closing standard input ends it with exit 0.
 
-- In process: `agha --local --plugins config/plugins.yaml acp`.
-- Against a server: `agha --url http://127.0.0.1:8787 acp`. Give the token through the environment (`AGENT_HARNESS_TOKEN`) or a profile (`--profile`, `--token-file`). Never put it in the argument list: other processes can read it.
+- In process: `agha --local --plugins config/plugins.yaml acp`. `--local` needs the plugins file.
+- Against a server: `agha --url http://127.0.0.1:8787 acp`. The server must run first.
 
-A Zed settings snippet (`agent_servers`):
+**The token.** Give it through the environment (`AGENT_HARNESS_TOKEN`, in the `env` of the editor entry) or a profile (`--profile`, `--token-file`). Never put it in the argument list: other processes can read it.
+
+### Zed
+
+Checked on 2026-12-17 at zed.dev/docs/ai/external-agents. Add an entry under `agent_servers` in the Zed settings file (`agent: open settings`, External Agents, Add Custom Agent). The fields are `type`, `command`, `args` and `env`.
 
 ```json
 {
   "agent_servers": {
-    "agha": { "command": "agha", "args": ["--local", "--plugins", "config/plugins.yaml", "acp"], "env": {} }
+    "agha": {
+      "type": "custom",
+      "command": "agha",
+      "args": ["--local", "--plugins", "config/plugins.yaml", "acp"],
+      "env": {}
+    }
   }
 }
 ```
 
-Tests: `tests/cli/Acp.test.ts` (the command over a fake client, a scripted editor on the streams) and `tests/bdd/features/fake/acp_agent.feature`.
+The older form with no `type` field may still work. UNCONFIRMED. To see the frames between Zed and agha, run `dev: open acp logs` from the Command Palette.
+
+### JetBrains
+
+Checked on 2026-12-17 at jetbrains.com/help/ai-assistant/acp.html. In AI Chat, open the more menu and choose Add Custom Agent. The IDE opens `~/.jetbrains/acp.json`. Add the agent under `agent_servers`: the key is the name shown in AI Chat; `command` is the executable (use the full path); `args` are its arguments; `env` is optional.
+
+```json
+{
+  "agent_servers": {
+    "agha": {
+      "command": "agha",
+      "args": ["--url", "http://127.0.0.1:8787", "acp"],
+      "env": { "AGENT_HARNESS_TOKEN": "<token>" }
+    }
+  }
+}
+```
+
+Restart the IDE when the agent does not show. For the log, choose Get ACP Logs in the AI Chat more menu. The log may hold chat text: read it before you share it. The page also has `default_mcp_settings` for MCP servers of the IDE. How agha acts when they are on is UNCONFIRMED.
+
+### Where the notes go
+
+agha writes notes (a failed MCP attach, a mode that could not be read, the depth refusal) to standard error. Zed shows the frames in the ACP logs. JetBrains shows its log with Get ACP Logs. Whether each editor shows standard error text itself is UNCONFIRMED. Run the command in a terminal to see the notes for sure.
+
+### Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| The editor says the agent did not start | `command` is not on the editor's PATH. Use the full path. |
+| The editor shows a parse error | Something other than a frame went to standard output. agha writes only frames there: check for a wrapper script that prints text. |
+| The process ends at once with exit 1 | `AGENT_HARNESS_ACP_DEPTH` is above 2: an agha that runs a harness that runs `agha acp` in a loop. Remove the loop. |
+| `--local` fails to start | The plugins file is missing. Pass `--plugins <file>` with a path that is right from the editor's working folder. |
+| A connection error to the server | The server does not run, or `--url` is wrong. Start it, then try the command in a terminal. |
+| An authentication error | The token is missing or wrong. Set `AGENT_HARNESS_TOKEN` in the `env` of the entry. |
+| A question of the model never shows | ACP v1 cannot show a question (`ask.requested`). Cancel the turn. |
+
+### Loop test and bundle check
+
+Built in step a5: `tests/acp-loop/Loop.test.ts` runs agha's own ACP client (`AcpClient`) against `agha acp` over pipes, with a scripted model. It proves the two sides of this page fit each other without an editor. `tests/cli/AcpBundle.test.ts` is the bundle check: `acp` is in the CLI command list, imports only `@agent-harness/acp` and `@agent-harness/acp-agent`, and uses no `import.meta.dir` or `new Worker`. The desktop app does not expose `agha acp`: a search of `apps/agent-harness-app` for "acp" finds only an unrelated icon README, so the sidecar has nothing to add. The CLI is not in the sidecar.
+
+Other tests: `tests/cli/Acp.test.ts` (the command over a fake client, a scripted editor on the streams) and `tests/bdd/features/fake/acp_agent.feature`. The fast golden tier covers the paths of this feature (`scripts/golden/path-map.json`).
 
 ## Not built yet
 
-- The ACP client for `antigravity` (plan step h5).
-- The harness side (a5). The adapter core, the host, load, modes, commands, client MCP servers and the depth guard exist (above).
+- A manual run in a real editor (Zed, JetBrains). It is a pending gate: the snippets above come from the vendors' pages, not from a run.
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.
-- Live checks against real vendor CLIs and a real editor.
+- Live checks against real vendor CLIs.
 
 ## See also
 

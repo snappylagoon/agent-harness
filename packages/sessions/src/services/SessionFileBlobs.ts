@@ -61,6 +61,8 @@ async function dropBlobs(env: SessionEnv, handles: readonly SessionFileBlob[]): 
       unused.push(blob);
     }
   }
+  // the reads above end their transaction before the blob deletes (slow file IO) hold the lease on the one connection
+  await env.uow.commit();
   const gone: SessionFileBlob[] = [];
   const failed: FileBlobFailure[] = [];
   for (const blob of unused) {

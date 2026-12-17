@@ -40,8 +40,9 @@ export interface IEventLog {
   floor(): Promise<number>;
   /** Each trim returns how many rows it removed. */
   trimBefore(seq: number): Promise<number>;
-  trimByAge(cutoff: Date): Promise<number>;
-  trimToCount(max: number): Promise<number>;
+  /** `batch` caps the rows one call removes (the oldest first), so a caller can trim in short transactions; none: all of them. */
+  trimByAge(cutoff: Date, batch?: number): Promise<number>;
+  trimToCount(max: number, batch?: number): Promise<number>;
 
   loadConsumer(name: string): Promise<EventConsumerRecord | null>;
   /** Creates the row when missing (a concurrent creation is fine) and returns what is stored. */

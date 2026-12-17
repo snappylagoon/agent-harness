@@ -61,26 +61,39 @@ export class MikroEventLog implements IEventLog {
     return await this.unit.delete(EventLogEntity, { seq: { $lt: seq } });
   }
 
-  async trimByAge(cutoff: Date): Promise<number> {
+  async trimByAge(cutoff: Date, batch?: number): Promise<number> {
     // `time` is ISO 8601 UTC, so text order is time order
-    return await this.unit.delete(EventLogEntity, { time: { $lt: cutoff.toISOString() } });
+    return await this.deleteOldest({ time: { $lt: cutoff.toISOString() } }, batch);
   }
 
-  async trimToCount(max: number): Promise<number> {
+  async trimToCount(max: number, batch?: number): Promise<number> {
     const kept = Math.max(0, max);
     const total = await this.unit.count(EventLogEntity, {});
     if (total <= kept) {
       return 0;
     }
     if (kept === 0) {
-      return await this.unit.delete(EventLogEntity, {});
+      return await this.deleteOldest({}, batch);
     }
     // the oldest row of the newest `kept`
     const oldest = await this.unit.use(
       async (em) => await em.find(EventLogEntity, {} as never, { orderBy: { seq: "desc" }, offset: kept - 1, limit: 1, disableIdentityMap: true } as never),
     );
     const from = Number((oldest[0] as { seq: number } | undefined)?.seq ?? 0);
-    return await this.unit.delete(EventLogEntity, { seq: { $lt: from } });
+    return await this.deleteOldest({ seq: { $lt: from } }, batch);
+  }
+
+  /** Delete the rows of `where`, or only the oldest `batch` of them (a short write transaction). */
+  private async deleteOldest(where: Record<string, unknown>, batch?: number): Promise<number> {
+    if (batch === undefined) {
+      return await this.unit.delete(EventLogEntity, where);
+    }
+    const last = await this.unit.rows<{ seq: number }>(EventLogEntity, where, { orderBy: { seq: "asc" }, offset: Math.max(1, batch) - 1, limit: 1 });
+    if (last[0] === undefined) {
+      // fewer rows than one batch: all of them
+      return await this.unit.delete(EventLogEntity, where);
+    }
+    return await this.unit.delete(EventLogEntity, { $and: [where, { seq: { $lte: Number(last[0].seq) } }] });
   }
 
   async loadConsumer(name: string): Promise<EventConsumerRecord | null> {

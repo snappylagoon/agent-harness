@@ -56,6 +56,8 @@ export async function attachFile(env: SessionEnv, input: AttachFileInput): Promi
   if ((await env.uow.sessionFiles.countBySession(session.id)) >= policy.maxPerSession) {
     throw new SessionRefused(AiErrorCode.FileLimitReached, `this session already has ${policy.maxPerSession} files`, { maxPerSession: policy.maxPerSession });
   }
+  // the checks above only read: end that transaction, so the blob write holds no lease on the one connection
+  await env.uow.commit();
   const blob = await store.put({ tenant: session.tenant, data: input.data, maxBytes: Math.min(policy.maxBytes, DEFAULT_FILE_MAX_BYTES) }).catch((error: unknown) => {
     throw error instanceof FileStoreError && error.code === "too_large" ? tooLarge(policy.maxBytes) : error;
   });

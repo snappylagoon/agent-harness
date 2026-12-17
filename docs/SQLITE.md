@@ -59,6 +59,26 @@ is without contention. Two OS processes, 150 read-wait-write transactions each (
 5. **Statements outside a transaction** (the `createSchema` writes) do not wait: `busy_timeout` is 0. Two processes creating the tables at once are fine
    (the loser finds them there).
 
+## WAL settings
+
+A file store sets these on every new connection, after `journal_mode = WAL` (`WAL_PRAGMAS` in `storage/orm/mikro/Begin.ts`; both drivers):
+
+| Pragma | Value | Why |
+|---|---|---|
+| `synchronous` | `NORMAL` | In WAL mode this is safe: a power loss can lose the last commits but never corrupts the file. It removes the fsync of each commit (the default, `FULL`, is slow on Windows). A crash of the process alone loses nothing. |
+| `journal_size_limit` | 64 MB | After a checkpoint, the `-wal` file is cut back to this size, so a burst does not leave a large file. |
+| `wal_autocheckpoint` | 1000 pages | Written out so the value does not depend on the build. |
+
+## The connection lease: waits, holds and logs
+
+Units of one store lease one connection (rule 2). The lease is in `ConnectionTransactions` (`storage/orm/mikro/Unit.ts`) and it is watched:
+
+- **Labels.** `storage.unitOfWork("host.withEnv")` names the unit. The label shows in every log line below. Set it where a unit is opened (the host sets `host.kept`, `host.withEnv`, `host.stream`; the bus sets `bus`). An unlabelled unit is `unlabelled`.
+- **Wait timeout.** A unit that waits for the lease more than 15 s (`DEFAULT_LEASE_TIMEOUT_MS`) fails with `LeaseTimeoutError`. The message names the unit that holds the lease and for how long. A waiter that failed never takes the lease later. The wait of a committed event-log read for a writer to settle (`withSettledEventLog`) has the same limit.
+- **Watchdog.** A lease held longer than `HostLogThresholdMs.LeaseHeld` (5 s) is logged while it is held (`lease_held`, `phase: still_held`) and again when it ends (`phase: released`). The watchdog only logs. It does not roll back: the holder may be in the middle of a statement, so a rollback from outside is not safe.
+- **Host log lines** (`packages/core/src/HostLog.ts`): `lease_wait` (a wait above `LeaseWait`, or a timeout), `lease_held`, `slow_transaction` (a transaction above `SlowTransaction`, with its statement count) and `sql_busy` (a `begin` that retried, with the retry count and the time waited; a statement that got `SQLITE_BUSY`).
+- **Event-log retention** (`StoredBus.trim`) deletes in batches of 500 rows, each batch a short unit of its own with the event loop free in between.
+
 ## Where the default file lives
 
 `openStorage()` with no URL opens `libsql:./data/agent.db`, relative to the working directory (`DEFAULT_URL`; the folder is made, `/data/` is

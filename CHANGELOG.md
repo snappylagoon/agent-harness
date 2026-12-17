@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the Links section to the task dialog and the worker name on the board card (step s5 of the orchestrator review plan): rows "Created in turn", "Worked by" and "Reviewed by" from the issue `links`, plain text when the viewer cannot open the session; the origin opens the chat at that turn; the demo backend gains the test hook `linkIssue`.
+
 - Changed the delegation `issue` to optional in a project chat: the catalog delegate tools take `issue` as an optional argument (`required` is only `["task"]`), a delegation with none starts and leaves no task, and `builtin:issue_before_delegation` still blocks a given number that is unknown or closed. `AiDelegate.issue` is `"required" | "optional"`; `catalogDelegates` takes `issue: "optional" | null` instead of `issueRequired`.
 
 - Added issue links (step s1 of the orchestrator review plan): the table `issue_links` (`origin`, `worker`, `reviewer`), the log kind `linked` (bus `issue.updated`, `change: "linked"`, no session id), and `links` on the wire `Issue` (`IssueLink`: `role`, `session_id`, `turn_id`, `job_id`, `agent_ref`, `created_at`) with the SDK, `agha issues get` and the demo backend.

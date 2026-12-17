@@ -272,6 +272,15 @@ export interface ITraceStoreService {
 }
 
 /** The `tenant` seam: the tenant of a deployment, for what names none (the search tools). A session keeps its own. */
+/**
+ * `ctx.data`: the plugin data service (`packages/plugin-data`, docs/PLUGIN_DATA.md). The kernel fixes only the key; the plugin
+ * narrows the types (`dataOf(ctx)`). Not a booted seam key: the `data` row provides it. Absent: plugins have no durable collections.
+ */
+export interface IDataService {
+  /** Declares a collection of the plugin `plugin` from its raw manifest and returns its handle. */
+  collection(plugin: string, manifest: unknown): Promise<unknown>;
+}
+
 export interface ITenantService {
   readonly tenant: string;
 }

@@ -31,6 +31,7 @@ export type {
   IAgentEntry,
   IAgentRequires,
   IClockService,
+  IDataService,
   ICommandArgument,
   ICommandContext,
   ICommandEntry,

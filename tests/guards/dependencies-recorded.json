@@ -216,6 +216,10 @@
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   },
+  "packages/plugin-data": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
   "packages/plugin-storage": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"

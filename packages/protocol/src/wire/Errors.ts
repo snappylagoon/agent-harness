@@ -159,7 +159,7 @@ export const AI_ERROR_CODES = [
   "unresolvable_settings", "unsent_message", "unsupported_content", "unsupported_kind", "unsupported_model", "unsupported_setting",
   "unsupported_source", "unsupported_value",
   "version_conflict", "version_content_too_large", "version_kind_unsupported", "version_not_found", "version_record_failed", "versions_not_configured",
-  "plugin_data_quota", "plugin_data_not_found", "checksum_mismatch",
+  "plugin_data_quota", "plugin_data_not_found", "checksum_mismatch", "cursor_expired", "reaction_not_found", "reaction_invalid", "reaction_depth_exceeded", "vector_dimension_mismatch",
   "project_clone_failed", "project_conflict", "project_forbidden", "project_not_found", "project_owner_required", "project_path_invalid", "project_repo_dirty", "project_repo_duplicate", "project_repo_not_found", "project_slug_taken", "project_url_invalid",
   "base_missing", "path_too_long", "task_folder_missing", "task_folder_required", "task_folder_writer_busy", "workspace_name_invalid", "worktree_dirty", "worktree_hook_refused", "worktree_in_use", "worktree_not_found", "worktree_unmerged", "worktree_at_risk", "protected_path",
   "daily_spend_reached", "generation_not_found", "kind_not_implemented", "model_not_allowed", "output_limit_exceeded", "rate_limited",

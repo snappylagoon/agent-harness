@@ -6,7 +6,7 @@ export const PluginChangeOp = {
   Update: "update",
   Delete: "delete",
 } as const;
-export type PluginChangeOp = (typeof PluginChangeOp)[keyof PluginChangeOp];
+export type PluginChangeOp = (typeof PluginChangeOp)[keyof typeof PluginChangeOp];
 
 /** The value of a field marked `secret` in `before`, `after`: the name stays in `changed`, the value never leaves the write. */
 export const PLUGIN_EVENT_REDACTED = "[redacted]";

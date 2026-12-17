@@ -5,7 +5,7 @@ import { WriteRate, checkSize, effectiveLimits } from "@agent-harness/plugin-dat
 // The pure budget rules: row and byte ceilings, the manifest over the defaults, and the per-plugin write window.
 
 test("size checks refuse past a ceiling and the manifest wins over the default", () => {
-  const cases: readonly [Parameters<typeof effectiveLimits>, { rows: number; bytes: number }, number, number, string | null][] = [
+  const cases: readonly [Parameters<typeof effectiveLimits>, { rows: number; bytes: number }, number, number, "rows" | "bytes" | null][] = [
     [[{ max_rows: 2 }, { maxRows: 10 }], { rows: 1, bytes: 0 }, 1, 5, null],
     [[{ max_rows: 2 }, { maxRows: 10 }], { rows: 2, bytes: 0 }, 1, 5, "rows"],
     [[undefined, { maxRows: 2 }], { rows: 2, bytes: 0 }, 1, 5, "rows"],

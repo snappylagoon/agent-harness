@@ -51,6 +51,7 @@ const REPOSITORIES = {
   secrets: { add: true, getForUse: true, find: true, list: true, listByTenant: true, replace: true, delete: true, touch: true },
   secretKeys: { ensure: true, get: true, current: true, list: true, listAll: true, rewrap: true, retire: true },
   apiTokens: { create: true, getForAuth: true, list: true, touch: true, revoke: true },
+  pluginReactions: { putReaction: true, getReaction: true, listReactions: true, deleteReaction: true, advanceCursor: true, enqueueDelivery: true, dueDeliveries: true, saveDelivery: true, listDeliveries: true },
 } satisfies { readonly [Repository in keyof ServiceRepositories]: { readonly [Method in keyof ServiceRepositories[Repository]]: true } };
 
 /** Borrow only repository contract methods and lostConnection; never proxy the storage objects themselves. */

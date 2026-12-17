@@ -28,7 +28,7 @@ import type { HookEventName } from "./hooks/Names";
 import { AiAgentCommandName } from "./events/Kinds";
 import type { AiAgentEvent } from "./events/Kinds";
 import { AiSubscriptions } from "./events/Subscriptions";
-import { AsyncQueue } from "./harness/Queue";
+import { AsyncQueue, AsyncQueueOverflow } from "./harness/Queue";
 import type { AiAgentResponse } from "./Response";
 
 export type AiRunDriver = (sinks: readonly AiEventSink[], hooks: readonly HookInput[]) => Promise<AiAgentResponse>;
@@ -55,7 +55,7 @@ export class AiAgentRun
 
   private readonly hookInputs: HookInput[] = [];
 
-  private readonly queue = new AsyncQueue<AiAgentEvent | typeof DONE>();
+  private readonly queue = new AsyncQueue<AiAgentEvent | typeof DONE>({ name: "run_events", overflow: AsyncQueueOverflow.DropOldest });
 
   private task: Promise<AiAgentResponse> | null = null;
 

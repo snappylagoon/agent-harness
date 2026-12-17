@@ -186,7 +186,7 @@ export class AiHost {
 
   protected readonly asks: Set<string>;
 
-  readonly inbox = new AsyncQueue<unknown>();
+  readonly inbox = new AsyncQueue<unknown>({ name: "harness_inbox" });
 
   private holds = 0;
 

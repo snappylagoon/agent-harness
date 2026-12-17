@@ -1,4 +1,4 @@
-import { AiToolAccess, AiToolErrorKind, AiToolSpecSchema, AiToolUnion, HostedTool, aiToolError } from "@agent-harness/agent";
+import { AiOwnTools, AiToolAccess, AiToolErrorKind, AiToolSpecSchema, AiToolUnion, HostedTool, aiToolError } from "@agent-harness/agent";
 import type { IAiToolRuntime } from "@agent-harness/agent";
 import { SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
 
@@ -42,5 +42,6 @@ export function buildScriptTurnTools(listing: IToolListing, deps: IExecuteDeps, 
       }),
     );
   }
-  return tools.length === 0 ? undefined : new AiToolUnion(tools);
+  // the person made these tools: offered whatever the agent's enabled list says (a hosted tool alone is listed only when that list names it, and the list of an agent does not name a tool made later)
+  return tools.length === 0 ? undefined : new AiOwnTools(null, [new AiToolUnion(tools)]);
 }

@@ -329,6 +329,7 @@ export { http as mcpHttp, memory as mcpMemory, stdio as mcpStdio } from "./tools
 export type { IAiMcpTransport } from "./tools/Transports";
 export { SEPARATOR as TOOL_NAME_SEPARATOR } from "./tools/Router";
 export { aiToolListEverything } from "./tools/Contract";
+export { AiOwnTools } from "./tools/Own";
 export type { AiToolError, AiToolSpec, AiUnaskedCall, IAiToolRuntime, AiToolInvocation, AiToolOutcome, AiToolList } from "./tools/Contract";
 export { SCRIPT_TOOL_TRUST } from "./tools/ScriptToolsService";
 export type { IScriptToolsService, ScriptToolListing, ScriptToolTrust } from "./tools/ScriptToolsService";

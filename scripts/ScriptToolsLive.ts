@@ -90,6 +90,7 @@ function hostEnv(token: string, appOrigin: string): Record<string, string> {
     AGENT_HARNESS_LAUNCH_TOKEN: token,
     AGENT_HARNESS_PLUGINS: join(ROOT, "config", "plugins.desktop.yaml"),
     AGENT_HARNESS_CORS_ORIGINS: appOrigin,
+    AGENT_HARNESS_DEBUG_SCRIPT_TOOLS: "1",
   };
   for (const name of ["SystemRoot", "TEMP", "TMP", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "ProgramFiles", "ProgramFiles(x86)"]) {
     if (process.env[name] !== undefined) env[name] = process.env[name]!;

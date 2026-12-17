@@ -121,6 +121,12 @@ describe("collisions", () => {
 });
 
 describe("exposure from the next turn", () => {
+  test("an agent whose enabled list names only the three tools still is offered the script___ tools", async () => {
+    await boot();
+    await create("say-hi");
+    const runtime = (await service().turnTools({ id: "s" }))!;
+    expect((await runtime.tools({ every: false, names: new Set(["tool_read", "tool_write", "tool_run"]) } as never)).map((spec) => spec.tool.name)).toEqual(["script___say-hi"]);
+  });
   test("an active tool is offered as script___<name> with its schema and access; disable, enable and delete show at the next call", async () => {
     await boot();
     expect(await offered()).toEqual([]);
@@ -141,6 +147,7 @@ describe("exposure from the next turn", () => {
     await create();
     const runtime = (await service().turnTools({ id: "s" }))!;
     const enabled = aiToolListEverything();
+    await runtime.tools(enabled);
     const bad = await runtime.invoke({ callId: "1", tool: "script___say-hi", input: { who: 1 }, enabled, deadline: null, caller: null } as never);
     expect(bad.kind).toBe("failed");
     expect(runs).toHaveLength(0);

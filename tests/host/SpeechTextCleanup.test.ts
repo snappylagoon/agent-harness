@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { applyVocabulary, cleanTranscript, removeFillers, vocabularyHints } from "@agent-harness/host/speech/TextCleanup";
+import { applyVocabulary, cleanTranscript, removeFillers, stripNoiseTags, vocabularyHints } from "@agent-harness/host/speech/TextCleanup";
 
 describe("removeFillers", () => {
   test.each([
@@ -58,4 +58,23 @@ test("cleanTranscript: the vocabulary first (a heard_as may hold a filler word),
   expect(cleanTranscript("um we run cube er nets", { removeFillers: true, vocabulary })).toBe("We run Kubernetes");
   expect(cleanTranscript("um we run cube er nets", { removeFillers: false, vocabulary })).toBe("um we run Kubernetes");
   expect(cleanTranscript("er, um", { removeFillers: true, vocabulary })).toBe("");
+});
+
+describe("stripNoiseTags", () => {
+  test.each([
+    { name: "a bracket tag only", text: "[BLANK_AUDIO]", out: "" },
+    { name: "a parenthesis tag only", text: "(coughs)", out: "" },
+    { name: "a star tag only", text: "*laughs*", out: "" },
+    { name: "music notes only", text: "♪ ♪", out: "" },
+    { name: "several tags only", text: "[MUSIC] (applause) ♪", out: "" },
+    { name: "a tag inside a sentence", text: "We ship [noise] on Friday (coughs), I think.", out: "We ship on Friday, I think." },
+    { name: "non-Latin text is untouched", text: "今日は晴れです。Привет, мир", out: "今日は晴れです。Привет, мир" },
+    { name: "plain text is untouched", text: "Hello there.", out: "Hello there." },
+  ])("$name", ({ text, out }) => {
+    expect(stripNoiseTags(text)).toBe(out);
+  });
+
+  test("cleanTranscript strips the tags always, so a tags-only phrase is empty", () => {
+    expect(cleanTranscript("[BLANK_AUDIO]", { removeFillers: false, vocabulary: [] })).toBe("");
+  });
 });

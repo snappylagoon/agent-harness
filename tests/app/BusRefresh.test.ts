@@ -130,6 +130,7 @@ describe("what an event invalidates", () => {
     [EventType.ToolGroupsChanged, [keys.commands.toolsAll, keys.commands.toolGroups]],
     [EventType.ScriptToolsChanged, [keys.commands.toolsAll, keys.commands.toolGroups, keys.commands.skills]],
     [EventType.BrowserProfilesChanged, [keys.commands.browserProfiles]],
+    [EventType.HarnessAvailabilityChanged, [keys.harnesses.status]],
   ] as const)("%s refreshes its owned snapshots", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();

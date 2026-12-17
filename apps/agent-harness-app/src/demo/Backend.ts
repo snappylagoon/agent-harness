@@ -947,7 +947,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...(options.terminals === false ? {} : terminals.script),
     ...speech.script,
     ...createWebhooks(context),
-    ...createHarnesses(),
+    ...createHarnesses({ openTerminal: () => (terminals.script["terminals.create"] as (p: unknown) => { id: string })({ cols: 80, rows: 24, title: "sign in" }), publish }),
     ...createPrompts(versions),
     ...createTraces(context),
     // a change of the queue (promote, withdraw, an edit lease) touches the session, as the engine's does: `session.updated` is what tells the other views

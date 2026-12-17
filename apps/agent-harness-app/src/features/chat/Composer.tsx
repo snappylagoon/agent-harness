@@ -4,6 +4,7 @@ import { useDisplayFormat } from "../localization/DisplayFormat";
 import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSkillList } from "./Menus";
+import { FileKindIcon } from "../kinds/FileKindIcon";
 import type { ClipboardEvent, KeyboardEvent, RefObject } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
@@ -541,7 +542,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
               ) : (
                 <Attachment key={chip.id} size="sm" data-file={chip.file.name}>
                   <AttachmentMedia>
-                    <FileIcon />
+                    <FileKindIcon path={chip.file.name} />
                   </AttachmentMedia>
                   <AttachmentContent>
                     <AttachmentTitle>{chip.file.name}</AttachmentTitle>

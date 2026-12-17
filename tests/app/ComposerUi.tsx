@@ -344,6 +344,13 @@ export function composerTests(): void {
       expect(items[1]!.querySelector("[data-slot=dropdown-menu-shortcut]")!.className).not.toContain("ml-auto");
     });
 
+    test("the Skills entry has the graduation-cap icon and the Commands entry the square-terminal icon", async () => {
+      const ui = await chat(false);
+      const items = within((await openMenu(ui)).menu).getAllByRole("menuitem");
+      expect(items[1]!.querySelector("svg.lucide-graduation-cap")).not.toBeNull();
+      expect(items[2]!.querySelector("svg.lucide-square-terminal")).not.toBeNull();
+    });
+
     test("Attach files opens the picker and the files become chips", async () => {
       const ui = await chat(false);
       const picked = new File(["x"], "picked.txt");

@@ -78,7 +78,7 @@ A skill is a token `$name`; a file or a folder is `@path`, or `@"a path with spa
 
 Grammar (`ReferenceTokens.ts`, `scanReferences`, table tests in `tests/app/ReferenceTokens.test.ts`): a token starts at a word start (the start of the text or after whitespace) and ends at whitespace or the end of the text. So `$20k`, `a$b`, `x@y.com` and `$review,` stay text. `$` takes only the shape of a skill name (a letter first, then letters, digits and `- _ . :`) and rejects shell-like words: `$1` and any digit-first word, `$`, `${x}`, `$(x)` and the all-caps names (`$HOME`, `$PATH`, `$MY_VAR`). A lower-case or mixed-case word is a skill candidate.
 
-A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `file`, `folder`; the wire values equal the context reference kinds): sigil, accessible prefix, colour token, icon and label (a skill shows its name; a file or folder shows the base name, a folder with a trailing slash).
+A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `file`, `folder`; the wire values equal the context reference kinds): sigil, accessible prefix, colour token, icon (a function of the id: a skill is the graduation cap; a file the icon of its extension and a folder the folder, both from `fileIconName`) and label (a skill shows its name; a file or folder shows the base name, a folder with a trailing slash).
 
 Whether a token is a pill depends on the catalogue, the facet `referenceCatalogue` (the last value wins; the default is `loading`). The catalogue is a union by status: `loading`, `failed`, or `ready` with `skills`, `paths` (files and folders) and `folders` (which of the paths are folders). The composer box takes it as the optional prop `references`; the composer feeds it with the skills list and the paths the person picked.
 
@@ -177,7 +177,7 @@ A skill is a token `$name`; a file or a folder is `@path`, or `@"a path with spa
 
 Grammar (`ReferenceTokens.ts`, `scanReferences`, table tests in `tests/app/ReferenceTokens.test.ts`): a token starts at a word start (the start of the text or after whitespace) and ends at whitespace or the end of the text. So `$20k`, `a$b`, `x@y.com` and `$review,` stay text. `$` takes only the shape of a skill name (a letter first, then letters, digits and `- _ . :`) and rejects shell-like words: `$1` and any digit-first word, `$`, `${x}`, `$(x)` and the all-caps names (`$HOME`, `$PATH`, `$MY_VAR`). A lower-case or mixed-case word is a skill candidate.
 
-A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `file`, `folder`; the wire values equal the context reference kinds): sigil, accessible prefix, colour token, icon and label (a skill shows its name; a file or folder shows the base name, a folder with a trailing slash).
+A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `file`, `folder`; the wire values equal the context reference kinds): sigil, accessible prefix, colour token, icon (a function of the id: a skill is the graduation cap; a file the icon of its extension and a folder the folder, both from `fileIconName`) and label (a skill shows its name; a file or folder shows the base name, a folder with a trailing slash).
 
 Whether a token is a pill depends on the catalogue, the facet `referenceCatalogue` (the last value wins; the default is `loading`). The catalogue is a union by status: `loading`, `failed`, or `ready` with `skills`, `paths` (files and folders) and `folders` (which of the paths are folders). The composer box takes it as the optional prop `references`; the composer feeds it with the skills list and the paths the person picked.
 
@@ -200,7 +200,7 @@ Whether a token is a pill depends on the catalogue, the facet `referenceCatalogu
 
 ## Chips in the sent transcript
 
-A sent message draws the same tokens as chips: `features/chat/MessageChips.ts` (`splitMessageText`) cuts the text with `scanReferences` and `resolveKind` (same word-start and trailing-space rules, UTF-16 offsets) and `ReferenceChip.tsx` draws each known token (`data-slot="reference-chip"`, `data-kind`, the full id as tooltip, the label `Skill: review`). The chip shares the icon table (`PillIcons.ts`) and the look of the editor pill (20px, rounded, `bg-muted`, 12px text). The stored text is unchanged.
+A sent message draws the same tokens as chips: `features/chat/MessageChips.ts` (`splitMessageText`) cuts the text with `scanReferences` and `resolveKind` (same word-start and trailing-space rules, UTF-16 offsets) and `ReferenceChip.tsx` draws each known token (`data-slot="reference-chip"`, `data-kind`, the full id as tooltip, the label `Skill: review`). The chip shares the icon shapes (`PillIcons.ts`, from `features/kinds/KindShapes.ts`) and the look of the editor pill (20px, rounded, `bg-muted`, 12px text). The stored text is unchanged.
 
 ## What it does not change
 

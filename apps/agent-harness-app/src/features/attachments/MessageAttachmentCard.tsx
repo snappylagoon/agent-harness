@@ -2,12 +2,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { isAgentError } from "@agent-harness/client-sdk";
-import { ImageIcon, PaperclipIcon } from "lucide-react";
 
 import { Attachment, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentTitle, AttachmentTrigger } from "@/components/ui/attachment";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatBytes } from "../../lib/Format";
+import { FileKindIcon } from "../kinds/FileKindIcon";
 import { AttachmentViewer, viewKindOf } from "./AttachmentViewer";
 import type { MessageAttachment } from "./MessageAttachments";
 
@@ -105,7 +105,7 @@ export function MessageAttachmentCard({ attachment, presentation = "card" }: { r
       <div data-slot="message-attachment" data-file-id={fileId} data-presentation="file" className="flex min-w-0 max-w-full flex-col gap-1 text-xs">
         <Attachment size="xs" state={unavailable ? "error" : "done"}>
           {missing || unavailable ? null : <AttachmentTrigger aria-label={viewLabel} onClick={() => setViewing(true)} />}
-          <AttachmentMedia>{image ? <ImageIcon /> : <PaperclipIcon />}</AttachmentMedia>
+          <AttachmentMedia><FileKindIcon path={image ? "image.png" : name} /></AttachmentMedia>
           <AttachmentContent>
             <AttachmentTitle title={name}>{name}</AttachmentTitle>
             <AttachmentDescription title={unavailable || file.data !== undefined ? undefined : attachment.mediaType}>

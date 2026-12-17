@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileTextIcon, TrashIcon, UploadIcon } from "lucide-react";
+import { TrashIcon, UploadIcon } from "lucide-react";
+import { FileKindIcon } from "../kinds/FileKindIcon";
 import { useState } from "react";
 
 import { LoadNotice } from "@/components/LoadNotice";
@@ -122,7 +123,7 @@ export function AttachmentsPanel({ sessionId, queue, embedded = false, onOpenFil
             {uploads.map((item) => (
               <Item key={item.id} role="listitem" size="xs" variant="outline" data-status={item.status}>
                 <ItemMedia variant="icon">
-                  <FileTextIcon />
+                  <FileKindIcon path={item.name} />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{item.name}</ItemTitle>

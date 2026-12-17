@@ -103,6 +103,15 @@ The vocabulary is applied first, then the fillers (so a `heard_as` may hold a fi
 
 The AI cleanup of a transcript (a language model rewriting it) is not built: it needs a benchmark report first (the evidence gate in AGENTS.md).
 
+## Voice activity detection, silence guard and noise tags
+
+The cutter (`VadCutter`, `speech/Vad.ts`) turns 100 ms frames into phrases with a detector behind the `Vad` interface. The session option `vad` (setting `dictation.vad`) picks it: `energy` (default, fixed RMS threshold 0.01) or `adaptive`. The default stays `energy`: the replay in [reports/2026-12-17-dictation-vad-adaptive.md](specs/reports/2026-12-17-dictation-vad-adaptive.md) does not justify a change yet (d7 decides with the real engine). An injected detector factory (tests) wins over the option.
+
+- **Adaptive detector** (`AdaptiveEnergyVad`). The level of a frame is `20 log10(rms)` in dBFS (floor -100). A frame is speech when its level is above `max(minDb, floor + marginDb)`; defaults `marginDb` 12, `minDb` -45, start floor -55. The noise floor is updated only by frames that are not speech and only while no phrase is open (the cutter passes `phraseOpen`): `floor = 0.95 floor + 0.05 level`. Speech never raises it; slow rising noise is followed while idle.
+- **Steady-noise escape** (`NoiseEscape`, a cutter option; on for `adaptive` sessions with 10 frames and 4 dB, off for `energy`). When 10 consecutive speech frames of an open phrase stay within 4 dB of each other (a fan or hum; speech varies by syllable), the phrase is closed without that run, and the detector takes the run's level as its floor, so the hum does not keep a phrase open until the 30 s maximum.
+- **Silence guard** (`hasAudibleWindow`). A closed phrase with no 30 ms window above -55 dBFS is dropped before the engine: never transcribed, no timing report.
+- **Noise tags** (`stripNoiseTags`, in `cleanTranscript`, always on). `[..]`, `(..)`, `*..*` and music notes are removed from the text and the spacing tidied; a phrase of only tags becomes empty and is dropped. Text in other scripts is untouched.
+
 ## Destination and consent
 
 The setting `dictation.model` holds the address (`<provider>:<model>`); the default is `local:parakeet-tdt-v3` (`DEFAULT_DICTATION_MODEL` in core, built from `DEFAULT_LOCAL_SPEECH_MODEL_ID`, the catalogue's `recommended` model; it was `local:whisper-tiny` before, and a test keeps the default equal to the recommended model). The app stores the model only when the person picks one that is not the default, so a change of the default reaches everyone who never chose; a model stored as `local:whisper-tiny` by the earlier app (no `version` in the stored preferences) was never a choice, because that page offered no other model, so it is read as the default once and the next write drops it. The destination is derived from the address and the stored consent (`Destination.ts`, `Consent.ts`):

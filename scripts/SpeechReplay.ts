@@ -9,11 +9,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE } from "@agent-harness/core/Speech";
+import { SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE, SpeechVad } from "@agent-harness/core/Speech";
 import { bytesToBase64, decodeWav } from "@agent-harness/core/Wav";
 import { SpeechService } from "@agent-harness/host/speech/SpeechService";
 import type { PhraseTiming } from "@agent-harness/host/speech/SpeechService";
-import { DEFAULT_VAD_CUTTER, EnergyVad } from "@agent-harness/host/speech/Vad";
+import { DEFAULT_ADAPTIVE_VAD, DEFAULT_NOISE_ESCAPE, DEFAULT_VAD_CUTTER, EnergyVad } from "@agent-harness/host/speech/Vad";
 import type { Vad } from "@agent-harness/host/speech/Vad";
 
 export const FRAME_SAMPLES = (SPEECH_SAMPLE_RATE * SPEECH_FRAME_MS) / 1000;
@@ -245,6 +245,8 @@ export const DEFAULT_EVENT_MS = 0;
 export type ReplayOptions = {
   /** Makes the detector (default `EnergyVad`; d1 plugs its adaptive one in here). */
   readonly vad?: () => Vad;
+  /** The session option `vad` (d1): `adaptive` runs the adaptive detector with the steady-noise escape, as a session does. Default: the service default (energy). */
+  readonly sessionVad?: SpeechVad;
   readonly latency?: LatencyModel;
   readonly eventMs?: number;
 };
@@ -313,7 +315,7 @@ export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promis
       return inside.join(" ");
     },
   });
-  const started = service.start({ run: 1 });
+  const started = service.start({ run: 1, ...(options.sessionVad === undefined ? {} : { vad: options.sessionVad }) });
   const frames = clipFrames(clip);
   for (const [seq, frame] of frames.entries()) {
     clock.now = (seq + 1) * SPEECH_FRAME_MS;
@@ -481,8 +483,81 @@ export async function writeBaseline(root: string): Promise<void> {
   console.log(`speech replay: ${data.scenarios.length} scenarios x ${data.seeds.length} seeds in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${BASELINE_JSON}, ${BASELINE_REPORT}`);
 }
 
+export const ADAPTIVE_JSON = "docs/specs/reports/data/2026-12-17-dictation-vad-adaptive.json";
+export const ADAPTIVE_REPORT = "docs/specs/reports/2026-12-17-dictation-vad-adaptive.md";
+
+export type AdaptiveComparison = { readonly energy: Baseline; readonly adaptive: Baseline };
+
+/** The same clips and seeds through both detectors (`--vad adaptive`). */
+export async function buildAdaptiveComparison(seeds: readonly number[] = SEEDS): Promise<AdaptiveComparison> {
+  const energy = await buildBaseline({ seeds });
+  const adaptive = await buildBaseline({
+    seeds,
+    sessionVad: SpeechVad.Adaptive,
+    detector: "AdaptiveEnergyVad + noise escape",
+    detectorParams: { ...DEFAULT_ADAPTIVE_VAD, escapeFrames: DEFAULT_NOISE_ESCAPE.frames, escapeSpreadDb: DEFAULT_NOISE_ESCAPE.maxLevelSpreadDb, hangoverMs: DEFAULT_VAD_CUTTER.hangoverFrames * SPEECH_FRAME_MS },
+  });
+  return { energy, adaptive };
+}
+
+/** The comparison report, rendered from the data only. */
+export function renderAdaptiveReport(data: AdaptiveComparison): string {
+  const lines: string[] = [
+    "Status: Measured (synthetic clips, stand-in latency): `EnergyVad` against `AdaptiveEnergyVad` with the steady-noise escape, same clips and seeds as the [baseline](2026-12-17-dictation-speed-baseline.md), step d1 of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md). The default detector stays `energy`.",
+    "",
+    "# Dictation detector: adaptive against energy",
+    "",
+    "Rendered by `bun scripts/SpeechReplay.ts --vad adaptive` from [the raw data](data/2026-12-17-dictation-vad-adaptive.json). Do not edit by hand. Method, clocks and limits are those of the baseline report; the adaptive run starts its sessions with the session option `vad` set to `adaptive`.",
+    "",
+    `- Energy: ${data.energy.detector}. Adaptive: ${data.adaptive.detector} (${Object.entries(data.adaptive.detectorParams).map(([key, value]) => `${key} ${value}`).join(", ")}). Seeds: ${data.energy.seeds.length}.`,
+    "",
+    "## Results",
+    "",
+    "| Scenario | Detector | False cuts | Missing cuts | Seeds with a cut error | WER mean | close_ms p50 | close_ms p95 | perceived_ms p50 | perceived_ms p95 |",
+    "|---|---|---|---|---|---|---|---|---|---|",
+  ];
+  data.energy.scenarios.forEach((scenario, index) => {
+    const adaptive = data.adaptive.scenarios[index]!;
+    for (const [label, row] of [["energy", scenario], ["adaptive", adaptive]] as const) {
+      const s = row.summary;
+      lines.push(`| ${scenario.name} | ${label} | ${s.falseCuts} | ${s.missingCuts} | ${s.seedsWithCutErrors} of ${row.rows.length} | ${s.werMean} | ${cell(s.clocks.closeMs.p50)} | ${cell(s.clocks.closeMs.p95)} | ${cell(s.clocks.perceivedMs.p50)} | ${cell(s.clocks.perceivedMs.p95)} |`);
+    }
+  });
+  lines.push("", "## Findings", "");
+  data.energy.scenarios.forEach((scenario, index) => {
+    const a = data.adaptive.scenarios[index]!.summary;
+    const e = scenario.summary;
+    const better = a.falseCuts + a.missingCuts < e.falseCuts + e.missingCuts;
+    const same = a.falseCuts + a.missingCuts === e.falseCuts + e.missingCuts;
+    lines.push(`- ${scenario.name}: cut errors ${e.falseCuts + e.missingCuts} (energy) against ${a.falseCuts + a.missingCuts} (adaptive): ${better ? "adaptive is better" : same ? "no difference" : "adaptive is worse"}; WER mean ${e.werMean} against ${a.werMean}.`);
+  });
+  lines.push(
+    "",
+    "## Decision",
+    "",
+    "The default stays `energy` (setting `dictation.vad`, session option `vad`). The numbers above are synthetic; d7 repeats the comparison with the real engine before any change of the default.",
+    "",
+  );
+  return lines.join("\n");
+}
+
+export async function writeAdaptiveComparison(root: string): Promise<void> {
+  const started = Date.now();
+  const data = await buildAdaptiveComparison();
+  mkdirSync(dirname(join(root, ADAPTIVE_JSON)), { recursive: true });
+  writeFileSync(join(root, ADAPTIVE_JSON), `${JSON.stringify(data, null, 2)}\n`);
+  writeFileSync(join(root, ADAPTIVE_REPORT), renderAdaptiveReport(data));
+  console.log(`speech replay (adaptive): ${data.energy.scenarios.length} scenarios x ${data.energy.seeds.length} seeds in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${ADAPTIVE_JSON}, ${ADAPTIVE_REPORT}`);
+}
+
 if (import.meta.main) {
-  await writeBaseline(join(import.meta.dir, ".."));
+  const root = join(import.meta.dir, "..");
+  const at = process.argv.indexOf("--vad");
+  if (at >= 0 && process.argv[at + 1] === SpeechVad.Adaptive) {
+    await writeAdaptiveComparison(root);
+  } else {
+    await writeBaseline(root);
+  }
 }
 
 export { EnergyVad };

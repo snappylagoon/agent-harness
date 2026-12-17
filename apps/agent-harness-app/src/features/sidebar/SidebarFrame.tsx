@@ -5,6 +5,8 @@ import { useState } from "react";
 import { SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
 import type { RouteDef } from "../../router/Router";
 import { matchRoute, useHashPath } from "../../router/Router";
+import { dragRegionProps } from "../shell/WindowFrame";
+import { useWindowFrame } from "../shell/WindowFrameState";
 import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "./CurrentProject";
 import { NavBar } from "./NavBar";
@@ -16,6 +18,7 @@ import { SessionList, SortButton } from "./SessionList";
 
 export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   const { engine } = useLocalization();
+  const frame = useWindowFrame();
   const path = useHashPath();
   const [query, setQuery] = useState("");
   const projectId = useSidebarProject();
@@ -33,8 +36,8 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
 
   return (
     <>
-      <SidebarHeader>
-        <div className="flex w-full min-w-0 items-center gap-1">
+      <SidebarHeader {...dragRegionProps(frame)}>
+        <div className="flex w-full min-w-0 items-center gap-1" {...dragRegionProps(frame)}>
           <label className="relative flex min-w-0 flex-1 items-center">
             <SearchIcon className="pointer-events-none absolute left-2 size-4 text-muted-foreground" aria-hidden="true" />
             <input

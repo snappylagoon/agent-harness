@@ -9,6 +9,7 @@ import { NavigationPhase, displayedNavigation } from "../features/navigation/Sta
 import { WorkspaceRouteKind, parseWorkspaceRoute } from "../features/navigation/Routes";
 import { useWorkspaceNavigation } from "../features/navigation/WorkspaceNavigation";
 import { NotificationSync } from "../features/notifications/Inbox";
+import { WindowControls } from "../features/shell/WindowControls";
 import { SidebarFrame } from "../features/sidebar/SidebarFrame";
 import { FloatingLayer } from "../features/surfaces/FloatingLayer";
 import { RightSidebar } from "../features/surfaces/RightSidebar";
@@ -89,6 +90,7 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
       <InspectHost />
       <FloatingLayer />
       <Toaster />
+      <WindowControls />
     </ShellFrame>
   );
 }

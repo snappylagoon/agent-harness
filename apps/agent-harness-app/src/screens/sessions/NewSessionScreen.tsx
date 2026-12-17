@@ -21,7 +21,8 @@ import { APP_VERSION } from "../../lib/Version";
 import { Link, navigate, pathFor, pathOfHash, useHashPath } from "../../router/Router";
 import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
 import { recentSessions } from "./Recent";
-import { runSend } from "./SendSteps";
+import { runSend, startRequest } from "./SendSteps";
+import type { ContextReference } from "../../slots/Slots";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
 import { dispatchTaskFolderPick, useTaskFolderPick } from "../../features/chat/TaskFolderChip";
 import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState";
@@ -54,7 +55,7 @@ export function NewSessionScreen() {
 
   // The submit is three calls; a retry after a failure resumes at the step that failed, on the session already made (SendSteps.ts).
   const submit = boxSendStore(boxKey(undefined));
-  const send = async (text: string, files: readonly File[]): Promise<void> => {
+  const send = async (text: string, files: readonly File[], references?: readonly ContextReference[]): Promise<void> => {
     const originRoute = pathOfHash(window.location.hash);
     try {
       const sessionId = await runSend<File>(
@@ -66,7 +67,7 @@ export function NewSessionScreen() {
           },
           start: async (id, message, idempotencyKey, signal) => {
             const settings = turnSettings(labelsForModel(choice.model, choice.reasoning));
-            await client.turns.start({ sessionId: id, message, expandCommands: true, ...(settings === undefined ? {} : { settings }) }, { idempotencyKey, signal });
+            await client.turns.start(startRequest({ sessionId: id, message, references, settings }), { idempotencyKey, signal });
           },
         },
         files,

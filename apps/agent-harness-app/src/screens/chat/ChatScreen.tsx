@@ -24,7 +24,7 @@ import { useAnswer } from "../../features/approvals/Approvals";
 import { contextWindowOf } from "../../features/chat/Adapter";
 import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
-import { runSend } from "../../features/chat/SendSteps";
+import { runSend, startRequest } from "../../features/chat/SendSteps";
 import type { AskAnswer } from "../../features/chat/ComposerContextMenu";
 import { AskKind, openAskOf } from "../../features/chat/ComposerContextMenuAsk";
 import type { OpenAsk } from "../../features/chat/ComposerContextMenuAsk";
@@ -49,13 +49,14 @@ import { navigate, pathFor } from "../../router/Router";
 import { Tip, TooltipGroup } from "../../features/sidebar/Tip";
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
+import type { ContextReference } from "../../slots/Slots";
 import { SESSION_ROUTE } from "../sessions/paths";
 import { TRACE_ROUTE } from "../traces/paths";
 
 // The chat of one session (a tab of the chat workspace, `ChatWorkspace.tsx`): the stored turns of a timeline, the live turn on top of them (in a Message Scroller that keeps the place while
 // a reply streams), a Prompt Input, and the actions on turns. Transient failures are toasts.
 
-type Outgoing = { readonly text: string; readonly files: readonly File[] };
+type Outgoing = { readonly text: string; readonly files: readonly File[]; readonly references?: readonly ContextReference[] | undefined };
 
 /** `embedded`: shown in a tab of another chat's workspace, so the workspace owns its title band. */
 /** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
@@ -147,13 +148,13 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
   };
 
   const send = useMutation({
-    mutationFn: async ({ text, files }: Outgoing) => {
+    mutationFn: async ({ text, files, references }: Outgoing) => {
       const result: { value: Awaited<ReturnType<typeof client.turns.start>> | null } = { value: null };
       await runSend(boxSendStore(boxKey(sessionId)), {
         create: async () => sessionId,
         attach: (id, file, signal) => client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal }),
         start: async (id, message, idempotencyKey, signal) => {
-          result.value = await client.turns.start({ sessionId: id, message, expandCommands: true, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }), ...(settings === undefined ? {} : { settings }) }, { idempotencyKey, signal });
+          result.value = await client.turns.start(startRequest({ sessionId: id, message, references, timelineId: activeTimeline, settings }), { idempotencyKey, signal });
         },
       }, files, text);
       if (result.value === null) throw new Error("This session already has a send in flight.");
@@ -352,7 +353,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <ComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files) => send.mutateAsync({ text, files }).then(() => undefined)} onStop={() => open !== undefined && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+          <ComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
         </ComposerDock>
         )}
         </div>

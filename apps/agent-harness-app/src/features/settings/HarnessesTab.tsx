@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RefreshCwIcon } from "lucide-react";
 
 import { LoadNotice } from "@/components/LoadNotice";
@@ -13,6 +13,7 @@ import { AiIcon } from "../models/AiIcon";
 import { SettingsCategory, SettingsGroup } from "./Group";
 import { HarnessTone, actionText, harnessRows, versionText } from "./HarnessesModel";
 import type { HarnessRow } from "./HarnessesModel";
+import { useHarnessStatus } from "./UseHarnessStatus";
 
 // Settings > Harnesses (docs/HARNESSES.md): the coding CLIs agha can run, each with its state. The rows are the host's `harnesses.status` answer; the first call probes,
 // and Refresh asks it to probe again. Install hints and login commands are read-only text (the Sign in button comes with the sign-in step). A row is a chrome-height line.
@@ -41,7 +42,7 @@ function Row({ row }: { row: HarnessRow }) {
 export function HarnessesTab() {
   const client = useClient();
   const queries = useQueryClient();
-  const list = useQuery({ queryKey: keys.harnesses.status, queryFn: () => client.harnesses.status({}), staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
+  const list = useHarnessStatus();
   const refresh = useMutation({
     mutationFn: () => client.harnesses.status({ refresh: true }),
     onSuccess: (answer) => queries.setQueryData(keys.harnesses.status, answer),

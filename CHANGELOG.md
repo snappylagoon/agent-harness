@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the composer of the app: the Folders chip, the workspace chip (branch icon) and the sub-agents chip leave the card's footer and sit in one status row under the card (`ComposerStatusRow`): folders and workspace at the left, sub-agents at the right; the permission selector stays in the card. The row is `--chrome-control-height` tall, never wraps, and cuts labels with an ellipsis (the Folders chip first, then the workspace chip; the sub-agents chip keeps its width). The new-session screen has the same row. Removed the width tiers `LabelTier.Tertiary` and `LabelTier.Secondary`, `WORD_SR_ONLY`, `CHIP_HIDDEN` and `TASK_FOLDER_LABEL_TIER` (the chips no longer collapse by column width).
+
 - Fixed a skill body showing in the user's message bubble: the wire text part (`AiMessagePart` in `@agent-harness/protocol`) had no `source`, so `sessions.transcript`, `turns.get` and `turns.queue.list` dropped the tag the app reads to hide the body and show the `$name` badge. The wire text part now has an optional `source` `{ kind, name }` (`kind` is a `ContextReferenceKind`). The queued message of the app also hides skill parts and turn notes (`textOfEntry`), so editing it gives only the typed text. docs/COMMANDS.md, "Skill mentions".
 
 - Changed the model picker of the app: the filter chips are one row that never wraps and scrolls sideways with a feather and no scrollbar (`ChipRow`, `ChipFit`), with a count button at its right end that lists every chip once some are cut off; the empty model choice and a sub-agent's model with no icon show the sparkle, not a robot or a blank.

@@ -7,7 +7,6 @@ import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
-import { LABEL_HIDDEN, LabelTier } from "@agent-harness/app/features/chat/ComposerCompact";
 import { dispatchTaskFolderPick } from "@agent-harness/app/features/chat/TaskFolderChip";
 import { TaskFolderPickEventKind } from "@agent-harness/app/features/chat/TaskFolderChipState";
 
@@ -100,10 +99,12 @@ describe("the task folder chip", () => {
     expect(create.mock.calls[0]![0]).toMatchObject({ project: projectId, workspace: "fix-1" });
   }, 20000);
 
-  test("the label carries the Tertiary compact class and the full text is in the accessible name", async () => {
+  test("the label is always shown (truncated, never hidden) and the full text is in the accessible name", async () => {
     const { view } = await open((id) => `#/projects/${id}/new`);
     const chip = await waitChip(view.container);
-    expect(chip.querySelector("span")!.className).toContain(LABEL_HIDDEN[LabelTier.Tertiary]);
+    expect(chip.querySelector("span")!.className).toContain("truncate");
+    expect(chip.querySelector("span")!.className).not.toContain("hidden");
+    expect(chip.closest("[data-slot=composer-status-row]")).not.toBeNull();
     expect(chip.getAttribute("aria-label")).toContain("Shop project root");
   });
 

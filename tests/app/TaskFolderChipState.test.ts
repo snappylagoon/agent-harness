@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { COMPACT_BELOW, LABEL_HIDDEN, LabelTier } from "@agent-harness/app/features/chat/ComposerCompact";
+import { COMPACT_BELOW, LabelTier } from "@agent-harness/app/features/chat/ComposerCompact";
 import {
   INITIAL_TASK_FOLDER_PICK,
   MISSING_LABEL,
   PROJECT_ROOT_LABEL,
   READ_ONLY_LABEL,
   TASK_FOLDER_CHIP_SIZE,
-  TASK_FOLDER_LABEL_TIER,
   TaskFolderChipAction,
   TaskFolderChipKind,
   TaskFolderPickEventKind,
@@ -93,14 +92,9 @@ describe("the task folder pick reducer", () => {
 });
 
 describe("the compact label rule", () => {
-  test("the chip uses the tertiary tier and its hidden class", () => {
-    expect(TASK_FOLDER_LABEL_TIER).toBe(LabelTier.Tertiary);
-    expect(LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]).toBe("@max-[52rem]/chat:hidden");
-  });
-
   test("the chip is never hidden or narrowed past its icon, so a warning stays in view", () => {
     expect(TASK_FOLDER_CHIP_SIZE).not.toContain("hidden");
-    expect(TASK_FOLDER_CHIP_SIZE).not.toContain("20rem");
+    expect(TASK_FOLDER_CHIP_SIZE).toContain("shrink");
   });
 
   test.each([
@@ -113,8 +107,6 @@ describe("the compact label rule", () => {
   });
 
   test("the thresholds are unchanged", () => {
-    expect(COMPACT_BELOW[LabelTier.Tertiary]).toBe("52rem");
-    expect(COMPACT_BELOW[LabelTier.Secondary]).toBe("44rem");
     expect(COMPACT_BELOW[LabelTier.Primary]).toBe("32rem");
   });
 });

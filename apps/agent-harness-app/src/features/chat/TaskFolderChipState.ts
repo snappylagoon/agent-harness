@@ -1,24 +1,20 @@
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
-import { LabelTier } from "./ComposerCompact";
+import { STATUS_WORKSPACE_CHIP } from "./ComposerCompact";
 import type { WorkspaceListItem } from "../workspaces/WorkspaceRows";
 
-// The task folder chip of the composer footer. Pure state and view model, no React.
+// The workspace chip of the composer status row (under the card). Pure state and view model, no React.
 //
 // States (one per view):
 //   session not started : Draft (no pick = project root) <-Pick(name)-> DraftPicked; Pick(null) / stale pick / project change -> Draft
 //   session started     : ProjectRoot (no folder), Folder (bound, ready), ReadOnly (bound, another session writes), Missing (bound folder gone)
 // The host has no method to rebind a started session, so Pick is only offered before the first turn; a started session can only Unbind (or Recreate a missing folder).
 
-/** The label tier of the chip text: it goes first when the chat column narrows (with the sub-agents word, before the folders chip). */
-export const TASK_FOLDER_LABEL_TIER = LabelTier.Tertiary;
-
 /**
- * The size classes of the chip (written out in full so Tailwind finds them). The footer is one row at every width (`FOOTER_ROW`), so a long folder name is cut at a cap
- * that grows with the chat column, and under the label threshold the chip is an icon-only 24px button. It is never hidden, at any width: it carries the read-only and
- * missing warnings (its `data-state`, aria-label and tooltip). Proven in a real browser at the column widths 280 to 1000 by `scripts/TaskFolderGeometry.ts`.
+ * The size classes of the chip: the workspace chip of the status row under the composer card (`STATUS_ROW`). The label is always shown and cut with an ellipsis when the row is
+ * short; the folders chip gives up width before it. It is never hidden: it carries the read-only and missing warnings (its `data-state`, aria-label and tooltip).
  */
-export const TASK_FOLDER_CHIP_SIZE = "max-w-32 @min-[56rem]/chat:max-w-56 @max-[52rem]/chat:w-6 @max-[52rem]/chat:px-0";
+export const TASK_FOLDER_CHIP_SIZE = STATUS_WORKSPACE_CHIP;
 export const TASK_FOLDER_LABEL_CLASS = "min-w-0 truncate";
 
 export const PROJECT_ROOT_LABEL = "Project root";

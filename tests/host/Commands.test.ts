@@ -379,6 +379,7 @@ describe("skills.list, tools.list and plugins.list", () => {
     expect(browser.map((tool) => [tool.name, tool.access])).toEqual(expect.arrayContaining([["browser_open", "write"], ["browser_snapshot", "read"], ["browser_capture_get", "read"], ["browser_click", "write"]]));
     expect(new Set(browser.map((tool) => tool.name)).size).toBe(browser.length);
     expect(browser.every((tool) => tool.description !== "" && tool.enabled)).toBe(true);
+    expect(browser.every((tool) => tool.groups.includes("topic:browser"))).toBe(true); // the Settings group lists them: without a group row it matched nothing
   });
 
   test("tools the session's own list leaves out are not enabled", async () => {

@@ -750,7 +750,10 @@ async function toolGroupIds(host: IHost, scripts: readonly ScriptToolListing[] =
   const tools = host.kernel.root.tools.list().map(({ id, entry, owner }) => ({ name: id, access: entry.access ?? "write", plugin: owner ?? null, server: toolServerOf(id) }));
   // a script tool has no MCP server: its `___` is the prefix of the script tools, not a server separator
   const turn = scripts.map((one) => ({ name: `${SCRIPT_TOOL_PREFIX}${one.name}`, access: one.access, plugin: SCRIPT_TOOLS_PLUGIN, server: null }));
-  return groupIdsByTool([...tools, ...turn], custom);
+  // the visible-browser tools are turn tools too (built per turn with the native controller): not in the registry, so without a row here their group (`topic:browser`) matched nothing
+  const registered = new Set(tools.map(({ name }) => name));
+  const browser = browserToolCatalogue().filter(({ name }) => !registered.has(name)).map(({ name, access }) => ({ name, access, plugin: null, server: null }));
+  return groupIdsByTool([...tools, ...turn, ...browser], custom);
 }
 
 const SCRIPT_TOOLS_PLUGIN = "script-tools";

@@ -58785,6 +58785,207 @@
         }
       }
     },
+    "/api/v1/harness/harnesses/models": {
+      "get": {
+        "operationId": "harnesses_models",
+        "summary": "The models each subscription harness offers (the names its CLI takes), so a composer can group them under the harness. Only a ready harness lists models; another state answers an empty list with its state. The list is cached per probe",
+        "tags": [
+          "harnesses"
+        ],
+        "x-method": "harnesses.models",
+        "x-transport": "rest+ws",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "True: probe again now. Default false: answer the cached state (probing on the first call)",
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "harness_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only this harness; default all four",
+              "type": "string",
+              "enum": [
+                "claude_code",
+                "codex",
+                "grok",
+                "antigravity"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "harnesses": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "harness_id": {
+                                "type": "string",
+                                "enum": [
+                                  "claude_code",
+                                  "codex",
+                                  "grok",
+                                  "antigravity"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "outdated",
+                                  "signed_out",
+                                  "ready",
+                                  "unsupported_version"
+                                ],
+                                "description": "The availability the list was answered for; only a ready harness lists models"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "descriptor",
+                                  "acp"
+                                ],
+                                "description": "descriptor (the fixed list) or acp (discovered from the agent)"
+                              },
+                              "probe_id": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "The probe the list belongs to; a new probe drops the cached list"
+                              },
+                              "models": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "description": "The name the CLI takes, for example sonnet"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The display name"
+                                    },
+                                    "is_default": {
+                                      "type": "boolean",
+                                      "description": "True for the model the CLI picks when none is named"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "is_default"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "harness_id",
+                              "state",
+                              "source",
+                              "probe_id",
+                              "models"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "harnesses"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/projects/{project_id}/orchestrator": {
       "post": {
         "operationId": "projects_orchestrator_ensure",

@@ -1441,12 +1441,14 @@ Which vendor coding CLIs (Claude Code, Codex, Grok, Antigravity) this host can s
 | Method | Transport | REST | Host | Status | Access |
 |---|---|---|---|---|---|
 | `harnesses.status` | rest+ws | `GET /api/v1/harness/harnesses` | NEW | NEW | any caller |
+| `harnesses.models` | rest+ws | `GET /api/v1/harness/harnesses/models` | NEW | NEW | any caller |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
 | `harnesses.status` | `refresh` = false; `harness_id` (`claude_code`, `codex`, `grok`, `antigravity`; default all) | `{ harnesses: HarnessStatus[] }` | none | `HarnessStatus`: `{ harness_id, name, state (missing, outdated, signed_out, ready, unsupported_version), version or null, minimum_version, recorded_version, install_hint, login_command, docs_url, can_start, can_sign_in, can_install, probe_id, probed_at or null }`; the three `can_*` flags are derived from `state`; `probe_id` grows on every probe of that harness |
+| `harnesses.models` | `refresh` = false; `harness_id` (default all) | `{ harnesses: HarnessModels[] }` | none | `HarnessModels`: `{ harness_id, state (as in `harnesses.status`), source (descriptor, acp), probe_id, models: { id, name, is_default }[] }`; only a `ready` harness lists models, any other state answers `[]` with its state; the list is cached per `probe_id` (a new probe drops it); `id` is the name the CLI takes (`--model`), not a gateway `provider:model` row |
 
-**Gaps.** None: the host method is NEW (`harnessesStatus`, over one `HarnessProbe` the host holds).
+**Gaps.** None: the host methods are NEW (`harnessesStatus` and `harnessesModels`, over one `HarnessProbe` and one `HarnessModelCache` the host holds). ACP model discovery for grok and antigravity (steps h4 and h5) fills the `discover` seam; until then their lists are empty.
 
 ### 4.28 Local self-edit jobs
 

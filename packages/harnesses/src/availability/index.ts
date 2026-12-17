@@ -1,4 +1,4 @@
-export { HARNESS_DESCRIPTORS, NewerVersionPolicy, descriptorOf, type HarnessDescriptor } from "./Descriptors";
+export { HARNESS_DESCRIPTORS, HarnessModelSource, NewerVersionPolicy, descriptorOf, type HarnessDescriptor, type HarnessModelDiscovery, type HarnessModelRow } from "./Descriptors";
 export {
   AvailabilityEventKind,
   INITIAL_AVAILABILITY,
@@ -12,3 +12,4 @@ export {
 } from "./Availability";
 export { DEFAULT_PROBE_TIMEOUT_MS, HarnessProbe, classifyVersion, minimalEnv, resolveExecutable, type HarnessProbeOptions, type ProbeResolve, type ProbeSpawn, type SpawnResult } from "./Probe";
 export { compareVersions, parseVersion } from "./Versions";
+export { HarnessModelCache, harnessModels, type HarnessModelDiscover, type HarnessModelList, type HarnessModelView } from "./Models";

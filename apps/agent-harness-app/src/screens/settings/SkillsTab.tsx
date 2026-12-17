@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { inspect } from "../../features/inspect/Inspect";
+import { SkillIcon } from "@/features/kinds/KindIcons";
 import { InspectLink } from "../../features/inspect/InspectLink";
 import { ImportDialog } from "../../features/settings/AgentsTab";
 import { matchesSearch } from "../../features/settings/Collection";
@@ -165,7 +166,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
           <TableBody>
             {visible.map((skill) => (
               <TableRow key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
-                <TableCell className="align-top"><span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
+                <TableCell className="align-top"><span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Badge variant="outline">{skill.group}</Badge><Badge variant="secondary">{originLabel(skill.origin)}</Badge></span></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}<ScriptLink skill={skill} /></TableCell>
                 <TableCell className="align-top text-right"><SkillTokens skill={skill} /></TableCell>
@@ -178,7 +179,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
         <CollectionGrid minRem={16} aria-label="Skills grid">
           {visible.map((skill) => (
             <CollectionCard key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
-              <span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span>
+              <span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span>
               <span className="flex items-center gap-1"><Badge variant="outline" className="w-fit">{skill.group}</Badge><Badge variant="secondary" className="w-fit">{originLabel(skill.origin)}</Badge></span>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
               <SkillTokens skill={skill} />

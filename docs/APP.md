@@ -877,6 +877,28 @@ Needs, to build: Rust 1.94 or later (the shell plugin), the Tauri v2 prerequisit
 
 The DOM files import `tests/app/Dom.ts`, which installs happy-dom for that file only and removes it after (`Ui.test.tsx` imports it first and registers the others: React DOM and Base UI read `document` when they load): happy-dom replaces `fetch`, `WebSocket` and the timers, which the other suites must not see. The testing library is imported after, because it reads `document` when it loads. Playwright is not used.
 
+## Resize probe
+
+A frame-time probe for drag-resizing (the left sidebar, the right sidebar and the dock dividers). It is diagnostic: it changes no resize behaviour. `lib/ResizeProbe.ts`; the tests are `tests/app/ResizeProbe.test.ts` and `tests/scripts/ResizeProbeRun.test.ts`.
+
+- **Counters.** Hot paths call `probeCount(ProbeCounter.X)`, a no-op until the probe is armed: `dock_layout` (`SyncResize.ts`, each `api.layout`), `layout_changed` (`DockviewView.tsx`, each dock layout event), `native_measure` (`NativeBrowserPane.tsx`, `useBrowserOverlayBox.ts`), `native_geometry_ipc` (`Surface.ts`, each geometry command to the shell), `sidebar_render` (the left rail), `right_sidebar_render`, `pty_resize` (the terminal size sent to the host after the debounce).
+- **Frames.** While armed, a `requestAnimationFrame` loop records the frame deltas and a `PerformanceObserver` counts long tasks.
+- **Report.** `{durationMs, frames, p50, p95, p99, maxFrameMs, droppedFramesOver20ms, longTasks, counters}` (milliseconds; nearest-rank percentiles of the frame deltas).
+- **Handles.** `data-resize-handle="left"` (the sidebar rail) and `"right"` (the right sidebar edge); `dock` is the first dock library divider (`.dv-sash`). The script presses, moves and releases them with real pointer events along an out-and-back path.
+
+Use it in the window (devtools console of the app, or a browser page of the app):
+
+```js
+await window.__resizeProbe.run({ target: "left", distancePx: 200, steps: 60, stepDelayMs: 16 }) // "left" | "right" | "dock"
+window.__resizeProbe.arm(); /* drag by hand */ window.__resizeProbe.disarm() // the same report for a real drag
+```
+
+`run` also logs one line `RESIZE_PROBE {json}` with `console.info` and sends one `resize_probe` client event (`ClientEventKind.ResizeProbe`: the target, the p95 as `ms`, a one-line summary) to the host log at level info ([LOGGING.md](LOGGING.md)).
+
+To run it in a second instance next to your own: `bun run app:desktop:parallel -- --name <slug>` (see "Parallel instances"), open devtools in that window and call `run`. Headless: start the instance with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` in the environment, then `bun scripts/ResizeProbeRun.ts --port <port> --target left --runs 3`. The script only attaches (it starts and stops nothing) and prints each report as a JSON line. That launcher path has not been run yet: the same debugging-port variable is what the desktop check (G51) uses.
+
+Compare a branch with its base by taking several runs of each target in the same window size, and look at p95, `droppedFramesOver20ms` and the counters.
+
 ## Render counts and bundle size
 
 **Renders.** `lib/RenderProbe.ts` is a seam that costs one property read when no test sets it; `Pane` in `PaneHost.tsx` calls `probeRender("pane:<id>")`. `tests/app/DockRenders.test.tsx` (about 15 s, run alone) opens two panes that both stream a turn and counts the runs of the pane function: typing in one composer and dragging the sidebar rail redraw no pane (0 and 0, measured; no over-render was found), and a control (a press on the other pane moves focus) does redraw them, so the zero is a count and not a blind probe. A change of the layout (focus, a title, a split) redraws every pane, by design: each pane reads the whole doc.

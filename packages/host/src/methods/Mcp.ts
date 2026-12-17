@@ -1,4 +1,5 @@
 import { AiErrorCode, McpErrorCode } from "@agent-harness/core";
+import type { AiCaller } from "@agent-harness/core";
 import type { McpLoading } from "@agent-harness/core";
 import type { IVersionApplier } from "@agent-harness/kernel";
 import { McpOrigin, McpServerError, McpVersionSource, scrubMcpSnapshot } from "@agent-harness/plugin-mcp";
@@ -132,4 +133,31 @@ export function mcpApplier(host: IHost): IVersionApplier {
       });
     },
   };
+}
+
+export type SessionMcpServerInput = {
+  readonly name: string;
+  readonly url?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly command?: string;
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+  readonly cwd?: string;
+};
+
+/**
+ * `mcp.session_servers.attach`: the servers a client gives for one session (docs/MCP.md "Session servers"), declared and connected for that session only. The caller needs
+ * `admin` on the session (`session_not_found` otherwise, as for any session call). A server that does not connect is returned `failed`; the attach does not fail.
+ */
+export async function attachSessionMcpServers(host: IHost, input: { readonly caller: AiCaller; readonly sessionId: string; readonly servers: readonly SessionMcpServerInput[] }): Promise<{ readonly items: readonly McpServerListed[] }> {
+  const service = serviceOf(host);
+  await host.getSession({ caller: input.caller, sessionId: input.sessionId });
+  return { items: await translated(() => service.attachSession(input.sessionId, input.servers)) };
+}
+
+/** `mcp.session_servers.detach`: disconnect and forget every server of the session. */
+export async function detachSessionMcpServers(host: IHost, input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<{ readonly removed: readonly string[] }> {
+  const service = serviceOf(host);
+  await host.getSession({ caller: input.caller, sessionId: input.sessionId });
+  return { removed: await translated(() => service.detachSession(input.sessionId)) };
 }

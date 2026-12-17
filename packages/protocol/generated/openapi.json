@@ -46787,7 +46787,7 @@
                               },
                               "origin": {
                                 "type": "string",
-                                "description": "`config` (the plugins file), `user` (connected by a person) or `bundle:<name>`"
+                                "description": "`config` (the plugins file), `user` (connected by a person), `bundle:<name>` or `session:<id>` (given by a client for one session)"
                               },
                               "status": {
                                 "type": "string",
@@ -47040,7 +47040,7 @@
                         },
                         "origin": {
                           "type": "string",
-                          "description": "`config` (the plugins file), `user` (connected by a person) or `bundle:<name>`"
+                          "description": "`config` (the plugins file), `user` (connected by a person), `bundle:<name>` or `session:<id>` (given by a client for one session)"
                         },
                         "status": {
                           "type": "string",
@@ -47291,7 +47291,7 @@
                         },
                         "origin": {
                           "type": "string",
-                          "description": "`config` (the plugins file), `user` (connected by a person) or `bundle:<name>`"
+                          "description": "`config` (the plugins file), `user` (connected by a person), `bundle:<name>` or `session:<id>` (given by a client for one session)"
                         },
                         "status": {
                           "type": "string",
@@ -47538,7 +47538,7 @@
                         },
                         "origin": {
                           "type": "string",
-                          "description": "`config` (the plugins file), `user` (connected by a person) or `bundle:<name>`"
+                          "description": "`config` (the plugins file), `user` (connected by a person), `bundle:<name>` or `session:<id>` (given by a client for one session)"
                         },
                         "status": {
                           "type": "string",
@@ -47872,6 +47872,486 @@
             },
             "x-error-codes": [
               "version_record_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/mcp-servers": {
+      "post": {
+        "operationId": "mcp_session_servers_attach",
+        "summary": "Attach MCP servers to one session (a client's own, an editor over ACP): declared and connected for that session only, never kept, removed on detach or when the session is deleted",
+        "tags": [
+          "mcp"
+        ],
+        "x-method": "mcp.session_servers.attach",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "servers": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The client's name for it; the id becomes `acp-<short session id>-<name>`"
+                        },
+                        "url": {
+                          "description": "An http server",
+                          "type": "string"
+                        },
+                        "headers": {
+                          "description": "Header name to value, held for this session only",
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "command": {
+                          "description": "A stdio server: the executable",
+                          "type": "string"
+                        },
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "env": {
+                          "description": "Environment name to value, held for this session only",
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "cwd": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Each server has exactly one transport: `url` (http) or `command` (stdio)"
+                  }
+                },
+                "required": [
+                  "servers"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "transport": {
+                                "type": "string",
+                                "enum": [
+                                  "http",
+                                  "stdio"
+                                ]
+                              },
+                              "target": {
+                                "type": "string",
+                                "description": "The URL without credentials or query, or the command"
+                              },
+                              "origin": {
+                                "type": "string",
+                                "description": "`config` (the plugins file), `user` (connected by a person), `bundle:<name>` or `session:<id>` (given by a client for one session)"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "disabled",
+                                  "idle",
+                                  "connecting",
+                                  "connected",
+                                  "failed"
+                                ]
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "loading": {
+                                "type": "string",
+                                "enum": [
+                                  "always",
+                                  "on_demand"
+                                ],
+                                "description": "How its tools reach the model: `always` in every request, `on_demand` (the default) only once the model loaded them with `load_tools`"
+                              },
+                              "error": {
+                                "description": "Why a `failed` server did not connect",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "tools": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The name in the `tools` registry: `<server>___<tool>`"
+                                    },
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "access": {
+                                      "type": "string",
+                                      "description": "`read`, `write` or `unknown`: a tool is `read` only when its server says so and is trusted"
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "description",
+                                    "access"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "connected_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "transport",
+                              "target",
+                              "origin",
+                              "status",
+                              "enabled",
+                              "loading",
+                              "error",
+                              "tools",
+                              "connected_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: mcp_server_exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "mcp_server_exists"
+            ]
+          },
+          "422": {
+            "description": "Error: mcp_server_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "mcp_server_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: mcp_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "mcp_not_configured"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "mcp_session_servers_detach",
+        "summary": "Disconnect and forget every MCP server attached to one session",
+        "tags": [
+          "mcp"
+        ],
+        "x-method": "mcp.session_servers.detach",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The ids of the servers removed; none when the session had none"
+                        }
+                      },
+                      "required": [
+                        "removed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: mcp_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "mcp_not_configured"
             ]
           }
         }

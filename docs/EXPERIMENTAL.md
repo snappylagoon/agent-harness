@@ -38,7 +38,7 @@ approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consoli
    ```
 
 2. The CLI must be installed and its version recorded (docs/HARNESSES.md). A row is `allowAmbientLogin: false` unless you set it: the
-   agent names the model the CLI runs on.
+   agent names the model the CLI runs on. (`claude_code` is the exception: naming it with no model is the own-login route, docs/HARNESSES.md.)
 3. `host.doctor()` now warns `plugin pi is experimental ...`. That is expected.
 
 `tests/host/Experimental.test.ts` keeps this honest: the default files mount none of them, and the opt-in file boots beside the consumer

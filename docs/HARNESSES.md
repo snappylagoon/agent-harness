@@ -216,6 +216,26 @@ ask first, and the ask becomes an approval signal. A tool of ours that needs a y
 does, so the gate does not depend on a vendor default. On an **ambient** route (no `model`/`profile`) the CLI reads the person's own
 settings, so a tool pre-allowed there runs without asking; only a route keeps the CLI to our approvals (`CliHarness` constructor doc).
 
+## Claude Code on your own login (ambient route)
+
+Naming `claude_code` for a session or an agent, with no model, runs the unmodified `claude` binary on the person's own login. This is a
+route on purpose, so the plugin row needs no `allowAmbientLogin` (a row mounted for model routes that is asked for no model by another
+harness still refuses; `pi` and `codex` keep the old rule). The router stays pick by id: an id that is not mounted is a
+`HarnessRouteError`, never a fallback. Code: `plugin-harnesses/src/ClaudeCode.ts`, `Cli.ts`.
+
+- **The rule.** The person signs in with `claude auth login` (or Settings > Harnesses > Sign in). agha handles and stores no token. It does
+  not resell usage. The product name does not use "Claude Code" or "Anthropic".
+- **No key is copied.** The child starts from `AMBIENT_LOGIN` (`cli/Environment.ts`): the runtime names (`PATH`, `HOME`, `USERPROFILE`, proxy and
+  CA names ...) plus `CLAUDE_CONFIG_DIR`, where the CLI finds its own login. Never `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`,
+  `ANTHROPIC_MODEL`, `CLAUDE_CODE_USE_BEDROCK` or `_VERTEX`, `AWS_*`, or `OPENAI_API_KEY`, so a key in the host cannot replace the login the person
+  chose. A caller's own `env`, or a route's launch (an API-key or cloud route), still wins.
+- **Signed out.** The probe of "Availability and probe" runs `claude auth status` (cached 30 s). When it says `signed_out`, the turn ends
+  `failed` with `cli_signed_out` and a message that names the Sign in button of Settings > Harnesses. A probe that cannot tell is not a refusal.
+  A row with a `command` (a stub) is not probed.
+- **Truthful capabilities.** `CLAUDE_CODE_CAPABILITIES` (`harnesses/src/index.ts`): approvals are held for our tools, and it needs `cli` and
+  `filesystem`. The person's own `~/.claude` settings apply, so a built-in they pre-allowed runs without asking; the capability shape cannot
+  say that, so do not read `approvals: "hold"` as a promise about it. Only a model route keeps the CLI to our approvals.
+
 ## Availability and probe
 
 Which subscription harnesses can run on this machine: `claude_code`, `codex`, `grok`, `antigravity` (`HarnessId` in `core/src/Harnesses.ts`).
@@ -290,7 +310,7 @@ All from code or `docs/MODEL_GATEWAY.md`.
 - **Results are text**: an image or blob a CLI returns becomes a string; a failed turn keeps the error message, not stderr.
 - **Context**: the CLI compacts its own history; the next turn replays only what was said, bounded at 60,000 rough tokens.
 - **Safe use**: give CLI harnesses only agents with someone to approve; a CLI that could write is not started without one.
-- **Capabilities are shared.** All three CLI harnesses report `approvals: "hold"` via `CLI_CAPABILITIES`, yet the Codex binding
+- **Capabilities are shared** (except `claude_code`, which has `CLAUDE_CODE_CAPABILITIES`). The other CLI harnesses report `approvals: "hold"` via `CLI_CAPABILITIES`, yet the Codex binding
   has no approvals channel and withholds tools that need approval. Treat Codex as `none` in practice.
 - **Codex**: no session resume; only `codex-cli 0.161.` is recorded; the turn's usage is attached to its last message; our tools
   over MCP (`enabled_tools`) were accepted by `--strict-config` but never called by a real Codex; on the Windows machine used

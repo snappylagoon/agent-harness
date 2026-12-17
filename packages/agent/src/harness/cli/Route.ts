@@ -4,7 +4,7 @@
  * A `CliHarness` given a `provider:model` address (or a profile that names one) asks the client what the address means *now*,
  * and the binding renders that into a launch: the environment, the arguments, and the scratch directory the CLI keeps its
  * own state in. Nothing is copied from the catalogue ahead of time, and on a route the CLI never reads the person's own login
- * or config. (The *ambient* route, with no address, is the exception: the CLI runs as the person has it, so their own settings
+ * or config. (The *ambient* route, with no address, is the exception: the CLI runs as the person has it, signed in with its own login, started with `AMBIENT_LOGIN` names only so no API key of the host leaks in, so their own settings
  * still apply, including any tool they pre-allowed there; a run that must ask before every write needs a route.) A provider
  * or model the CLI cannot speak is a refusal, never a run on something else.
  */

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed archiving a session: its chat tabs close in every layout (the Tasks tab of the chat with them); restoring it does not reopen them (`closeSessionPanes` in `LayoutStore.ts`, called by `useSessionActions`).
+
 - Removed the Archived row under the session list of the sidebar; the archived sessions are in Settings > Sessions > Archived.
 
 - Added the package `@agent-harness/plugin-code-review` (module `@agent-harness/plugin-code-review/CodeReview`, row `code-review` in `config/plugins.desktop.yaml`, in `BUNDLED_MODULES`): the collections `code-review/reviews`, `code-review/items` and `code-review/findings` (table tier, scopes `session` and `project`, open to `plugin_data.*` through `apiAllow`), the state machines `reviewStep`, `itemStep` and `findingStep`, the file gates `selectFile`, line anchoring `resolveLines`, dedupe `sameFinding`, and the tool `review` (ops `start`, `file`, `done`, `read`, `triage`, `finish`, `cancel`). New tables `plg_code_review__reviews`, `plg_code_review__items` and `plg_code_review__findings`. docs/CODE_REVIEW.md.

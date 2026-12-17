@@ -175,8 +175,15 @@ test("secret text is scrubbed in what is written and what is returned", async ()
 describe("the shipped agents", () => {
   const tools = (name: string): readonly string[] =>
     (parseAgentYaml(readFileSync(join(import.meta.dir, "..", "..", "config", "agents", `${name}.agent.yaml`), "utf8")) as { ok: true; definition: { tools?: { enabled?: string[] } } }).definition.tools?.enabled ?? [];
-  test.each(["orchestrator", "builder", "reviewer"])("%s lists the issue tools", (name) => {
-    expect(tools(name)).toEqual(expect.arrayContaining([ISSUE_READ, ISSUE_WRITE]));
+  test.each([
+    ["orchestrator", [ISSUE_READ, ISSUE_WRITE]],
+    ["builder", [ISSUE_READ, ISSUE_WRITE]],
+    ["reviewer", [ISSUE_READ, ISSUE_REVIEW]],
+  ])("%s lists its issue tools", (name, expected) => {
+    expect(tools(name)).toEqual(expect.arrayContaining(expected));
+  });
+  test("the reviewer cannot write issues", () => {
+    expect(tools("reviewer")).not.toContain(ISSUE_WRITE);
   });
   test("the explorer does not", () => {
     expect(tools("explorer").filter((tool) => (ISSUE_TOOL_NAMES as readonly string[]).includes(tool))).toEqual([]);

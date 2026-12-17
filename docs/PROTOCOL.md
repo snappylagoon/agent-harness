@@ -86,7 +86,7 @@ The table is `SCOPE_TABLE` in `src/Scopes.ts`; a test checks that every method n
 
 ## Message references
 
-`turns.start` and `turns.steer` take an optional `references` list next to the message text: `[{ kind, id, label? }]`. `kind` is `skill`, `file`, `folder` or `image` (`ContextReferenceKind` in `@agent-harness/core`); `id` is what the text token names (a skill name, a path). The text stays the source of truth; the list says which tokens the person picked as pills. The params object is strict: a client that sends `references` to a host without the field is refused, and an unknown `kind` is refused as invalid input. No offsets are carried (a later offset would count UTF-16 code units).
+`turns.start` and `turns.steer` take an optional `references` list next to the message text: `[{ kind, id, label? }]`. `kind` is `skill`, `file`, `folder` or `image` (`ContextReferenceKind` in `@agent-harness/core`); `id` is what the text token names (a skill name, a path). The text stays the source of truth; the list says which tokens the person picked as pills. The params object is strict: a client that sends `references` to a host without the field is refused, and an unknown `kind` is refused as invalid input. The result carries `ignored_references` (`[{ kind, id }]`, `[]` when the host took all). A `skill` reference is loaded with the `$name` scan of the text (docs/COMMANDS.md, "Skill mentions"); a skill the host cannot resolve never fails the send: the turn runs and its `skill.loaded` event lists it as `unresolved`. No offsets are carried (a later offset would count UTF-16 code units).
 
 ## Terminals
 

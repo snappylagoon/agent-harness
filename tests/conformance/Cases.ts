@@ -187,6 +187,8 @@ export const CASES: readonly Case[] = [
   { method: "mcp.servers.disconnect", params: () => ({ serverId: "docs" }), error: "mcp_not_configured" },
   { method: "mcp.servers.set_loading", params: () => ({ serverId: "docs", loading: "always" }), error: "mcp_not_configured" },
   { method: "mcp.servers.remove", params: () => ({ serverId: "docs" }), error: "mcp_not_configured" },
+  { method: "mcp.session_servers.attach", params: () => ({ sessionId: "s1", servers: [{ name: "docs", url: "https://mcp.example.com/mcp" }] }), error: "mcp_not_configured" },
+  { method: "mcp.session_servers.detach", params: () => ({ sessionId: "s1" }), error: "mcp_not_configured" },
   // the fake host keeps no list of folders: each is proven by its refusal
   { method: "workspace.folders.list", params: () => ({}), error: "workspace_folders_not_configured" },
   { method: "workspace.folders.add", params: () => ({ path: "/tmp/x", access: "ask" }), error: "workspace_folders_not_configured" },

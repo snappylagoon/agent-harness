@@ -2,7 +2,8 @@
 //
 //   startDesktop(options: { scenario: string; plugins: string; dataDir?: string; env?: Record<string,string>; startTimeoutMs?: number }): Promise<Desktop>
 //     Desktop = { page, browserContext, runDir, dataDir, workspacesDir, stop(): Promise<void> }; throws BUILD_HINT when the app is not built
-//   desktopExe(): string | null              BUILD_HINT: string
+//   desktopExe(): string | null              BUILD_HINT: string      (the CDP attach is refused by the shell in every normal build: docs/WEBVIEW2_TESTS.md)
+//   managedDesktopExe(): string | null       MANAGED_BUILD_HINT: string      (target/debug exe of `bun run app:desktop:local:build`, for UI Automation specs)
 //   DESKTOP_PLUGINS: string      the config/plugins.desktop.yaml a run copies and edits
 //   sendMessage(page, text): Promise<void>
 //   approveAsk(page, timeoutMs?): Promise<{ tool: string; text: string }>
@@ -15,7 +16,7 @@
 //   freePort(): Promise<number>      startProcess(name, command, args, { runDir, env?, cwd? })      killTree(pid)      registerPid(pid)      cleanupAll()
 export { approveAsk, axeSnapshot, reload, sendMessage, waitForAssistantText } from "./Chat";
 export type { AskSeen, AxeDigest } from "./Chat";
-export { BUILD_HINT, desktopExe, startDesktop } from "./Desktop";
+export { BUILD_HINT, MANAGED_BUILD_HINT, desktopExe, managedDesktopExe, startDesktop } from "./Desktop";
 export type { Desktop, DesktopOptions } from "./Desktop";
 export { DESKTOP_PLUGINS } from "./PluginsFile";
 export { freePort } from "./Ports";

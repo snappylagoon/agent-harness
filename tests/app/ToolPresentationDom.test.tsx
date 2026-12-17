@@ -40,13 +40,12 @@ test.each([[1, "true"], [2, "false"]] as const)("an explicit disclosure choice (
   expect(view.getByRole("button").getAttribute("aria-expanded")).toBe(expanded);
 });
 
-test("long shell output retains its independent expansion control", () => {
+test("long shell output is in the page in full: it is clamped by the layout, not cut in the data", () => {
   const tool = presentationTool({ output: `[exit 3 in 0.1 s]\n${Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n")}` });
   const view = render(<ToolTrace tool={tool} />);
   fireEvent.click(view.getByRole("button"));
-  fireEvent.click(view.getByRole("button", { name: "Show 8 more lines" }));
   expect(view.getByText(/line 19/)).toBeDefined();
-  expect(view.getByRole("button", { name: "Show less" })).toBeDefined();
+  expect(view.queryByRole("button", { name: /more lines/ })).toBeNull();
 });
 
 test("shell summary preserves literal dollar substitutions in a command", () => {

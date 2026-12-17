@@ -77,7 +77,30 @@ const finished = (turnId: string): TurnView =>
     tools: { a: command("a", "git push origin dev"), b: command("b", "git log --oneline -3"), c: command("c", 'sed -n 186,200p docs/COMMANDS.md | cut -c1-420; grep -rn "withText\\|expandCommand" apps') },
   });
 
+const longText = (count: number, what: string): string => Array.from({ length: count }, (_, at) => `${what} line ${at + 1}: a sentence long enough to be a real line of text in a chat bubble, and a little more.`).join("\n");
+
 const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
+  // "Show full message": a 40-line message, a long tool request and result, a long shell output, a long sub-agent report, and a short message that must stay whole
+  long: () => {
+    const user = longText(40, "User");
+    const rows: ToolView[] = [
+      tool("req", { name: "lookup", input: { query: longText(30, "Request") }, output: longText(60, "Result") }),
+      command("sh", "ls"),
+    ];
+    rows[1] = tool("sh", { input: { command: "ls -la" }, output: `[exit 0 in 0.1 s]\n${longText(50, "Shell")}` });
+    return base("long", {
+      userText: user,
+      userMessages: [{ messageId: "u1", text: user, attachments: [] }],
+      answerMessageId: "m1",
+      state: TurnStage.Running,
+      live: true,
+      startedAt: NOW - 30_000,
+      endedAt: null,
+      parts: [...rows.map((row) => ({ kind: "tool" as const, callId: row.callId })), { kind: "report" as const, results: [{ job_id: "j9", session_id: "s9", status: "done", text: longText(40, "Report") } as never] }],
+      tools: Object.fromEntries(rows.map((row) => [row.callId, row])),
+    });
+  },
+  short: () => base("short", { userText: "A short question.", userMessages: [{ messageId: "u2", text: "A short question.", attachments: [] }], answerMessageId: "m1", parts: [{ kind: "text", text: "A short answer." }] }),
   working: () =>
     base("working", {
       state: TurnStage.Running,

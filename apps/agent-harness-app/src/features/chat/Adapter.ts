@@ -197,9 +197,6 @@ export function contextMeter(measure: ContextMeasure, window: number | null, opt
 /** The name of the built-in shell tool: the one place the app spells it. */
 export const BASH_TOOL = "bash";
 
-/** How many lines of a command's output show before the person expands it. */
-export const BASH_OUTPUT_LINES = 12;
-
 /** A `bash` call as the chat shows it: the command, where it ran, how it ended, and its output without the status line. */
 export type BashView = {
   readonly command: string;
@@ -210,9 +207,6 @@ export type BashView = {
   readonly aborted: boolean;
   readonly noExit: boolean;
   readonly output: string;
-  /** The first lines of the output, and how many more there are. */
-  readonly shown: string;
-  readonly hiddenLines: number;
 };
 
 const STATUS_LINE = /^\[(exit (-?\d+|none) in [\d.]+ s|timed out after [^\]\r\n]*|aborted after [^\]\r\n]*)\](?:\r?\n|$)/;
@@ -227,7 +221,6 @@ export function bashView(tool: ToolView): BashView | null {
   const text = tool.output ?? "";
   const status = STATUS_LINE.exec(text);
   const output = status === null ? text : text.slice(status[0].length);
-  const lines = output.split("\n");
   const code = status?.[2];
   return {
     command,
@@ -237,8 +230,6 @@ export function bashView(tool: ToolView): BashView | null {
     aborted: status?.[1]?.startsWith("aborted") ?? false,
     noExit: code === "none",
     output,
-    shown: lines.slice(0, BASH_OUTPUT_LINES).join("\n"),
-    hiddenLines: Math.max(0, lines.length - BASH_OUTPUT_LINES),
   };
 }
 

@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
+import { ClampedContent } from "@/components/ui/clamped-content";
+import { CodeBlock, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { CatalogueStatus } from "../editor/ReferenceTokens";
 import { SegmentType, splitMessageText } from "./MessageChips";
@@ -47,9 +48,13 @@ import type { MessageAttachment } from "../attachments/MessageAttachments";
 // Trace line, the model's text through `Markdown` (the sanitising rule of docs/APP.md). Tool input and output stay plain text in a Code
 // Block: they are untrusted and are never rendered as markdown or HTML.
 
-/** A shell call: the command with its folder and how it ended, then its output cut to a few lines with a button for the rest. Text only, never markup. */
-function BashBlocks({ view, failed }: { readonly view: BashView; readonly failed: boolean }): ReactNode {
-  const [expanded, setExpanded] = useState(false);
+/** The text of a tool call (its request or its result) in a Code Block: cut after 15 lines with "Show full message", never a scrollbar (docs/APP.md, "Long messages"). */
+function ToolText({ messageKey, text }: { readonly messageKey: string; readonly text: string }): ReactNode {
+  return <ClampedContent as="pre" messageKey={messageKey} text={text} className="px-2.5 pt-1.5 pb-2.5" bodyClassName="font-mono leading-relaxed whitespace-pre-wrap break-words" />;
+}
+
+/** A shell call: the command with its folder and how it ended, then its output. Text only, never markup. */
+function BashBlocks({ view, failed, callKey }: { readonly view: BashView; readonly failed: boolean; readonly callKey: string }): ReactNode {
   const ending = view.timedOut ? "timed out" : view.aborted ? "aborted" : view.exit === null ? "no exit code" : `exit ${view.exit}`;
   return (
     <>
@@ -57,24 +62,15 @@ function BashBlocks({ view, failed }: { readonly view: BashView; readonly failed
         <CodeBlockHeader>
           <CodeBlockTitle>{view.workdir === null ? "Command" : `Command in ${view.workdir}`}</CodeBlockTitle>
         </CodeBlockHeader>
-        <CodeBlockContent wrap className="max-h-64 font-mono">
-          {`$ ${view.command}`}
-        </CodeBlockContent>
+        <ToolText messageKey={`${callKey}:input`} text={`$ ${view.command}`} />
       </CodeBlock>
       {view.output === "" && view.exit === null && !view.timedOut && !view.aborted ? null : (
         <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
           <CodeBlockHeader>
             <CodeBlockTitle>{`Output (${ending})`}</CodeBlockTitle>
           </CodeBlockHeader>
-          <CodeBlockContent wrap className="max-h-64 font-mono">
-            {expanded ? view.output : view.shown}
-          </CodeBlockContent>
+          <ToolText messageKey={`${callKey}:output`} text={view.output} />
         </CodeBlock>
-      )}
-      {view.hiddenLines === 0 ? null : (
-        <button type="button" className="self-start text-xs text-muted-foreground underline" onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Show less" : `Show ${view.hiddenLines} more lines`}
-        </button>
       )}
     </>
   );
@@ -137,23 +133,19 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
         <TraceCollapsibleContent className="flex flex-col gap-2">
           {isQuestion ? <TurnPartToolQuestion tool={tool} /> : <TurnPartToolApproval tool={tool} />}
           {renderers[0] === undefined ? (
-            isQuestion ? null : shell !== null ? <BashBlocks view={shell} failed={failed} /> : <>
+            isQuestion ? null : shell !== null ? <BashBlocks view={shell} failed={failed} callKey={`${turnId}:${tool.callId}`} /> : <>
           <CodeBlock size="sm">
             <CodeBlockHeader>
               <CodeBlockTitle>Input</CodeBlockTitle>
             </CodeBlockHeader>
-            <CodeBlockContent wrap className="max-h-64">
-              {show(tool.input)}
-            </CodeBlockContent>
+            <ToolText messageKey={`${turnId}:${tool.callId}:input`} text={show(tool.input)} />
           </CodeBlock>
           {tool.output === null ? null : (
             <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
               <CodeBlockHeader>
                 <CodeBlockTitle>{failed ? "Error" : "Output"}</CodeBlockTitle>
               </CodeBlockHeader>
-              <CodeBlockContent wrap className="max-h-64">
-                {tool.output}
-              </CodeBlockContent>
+              <ToolText messageKey={`${turnId}:${tool.callId}:output`} text={tool.output} />
             </CodeBlock>
           )}
             </>
@@ -177,25 +169,25 @@ const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.
 const NAMED_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from", [AgentBlockKind.Result]: "Result from" };
 
 /** A block of an unknown sender (no session, or no chat to look it up in) or whose delegate is not listed: the generic robot and the plain label. */
-function PlainBlockBubble({ block }: { readonly block: AgentBlock }): ReactNode {
-  return <BlockBubble icon={agentIconOf(null)} label={PLAIN_LABEL[block.kind]} text={block.text} meta={blockMeta(block)} />;
+function PlainBlockBubble({ block, clampKey }: { readonly block: AgentBlock; readonly clampKey: string }): ReactNode {
+  return <BlockBubble icon={agentIconOf(null)} label={PLAIN_LABEL[block.kind]} text={block.text} meta={blockMeta(block)} clampKey={clampKey} />;
 }
 
 /** The block of a sub-agent: its avatar (type and state) and its name in the label, read from the delegates of the chat tree by the block's session. */
-function NamedBlockBubble({ block, sessionId, session }: { readonly block: AgentBlock; readonly sessionId: string; readonly session: string }): ReactNode {
+function NamedBlockBubble({ block, sessionId, session, clampKey }: { readonly block: AgentBlock; readonly sessionId: string; readonly session: string; readonly clampKey: string }): ReactNode {
   const delegates = useDelegatesOfRoot(sessionId).query.data ?? [];
   const item = delegates.find((one) => one.id === session);
   if (item === undefined) {
-    return <PlainBlockBubble block={block} />;
+    return <PlainBlockBubble block={block} clampKey={clampKey} />;
   }
   const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
   const task = item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
   const label = [`${NAMED_LABEL[block.kind]} ${agentLabel(item.agentRef)}`, task].filter((part) => part !== "").join(" · ");
-  return <BlockBubble icon={agentIconOf(item.agentRef)} lead={<AgentAvatar agentRef={item.agentRef} mark={mark} failed={rowStateOf(mark) === RowState.Failed} />} label={label} text={block.text} meta={blockMeta(block)} />;
+  return <BlockBubble icon={agentIconOf(item.agentRef)} lead={<AgentAvatar agentRef={item.agentRef} mark={mark} failed={rowStateOf(mark) === RowState.Failed} />} label={label} text={block.text} meta={blockMeta(block)} clampKey={clampKey} />;
 }
 
-function AgentBlockBubble({ block, sessionId }: { readonly block: AgentBlock; readonly sessionId: string | undefined }): ReactNode {
-  return sessionId === undefined || sessionId === "" || block.session === null ? <PlainBlockBubble block={block} /> : <NamedBlockBubble block={block} sessionId={sessionId} session={block.session} />;
+function AgentBlockBubble({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }): ReactNode {
+  return sessionId === undefined || sessionId === "" || block.session === null ? <PlainBlockBubble block={block} clampKey={clampKey} /> : <NamedBlockBubble block={block} sessionId={sessionId} session={block.session} clampKey={clampKey} />;
 }
 
 export type TurnMessagesProps = {
@@ -231,7 +223,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
         {agent.block === null ? null : (
           <MessageRow align="start">
             <MessageContent>
-              <AgentBlockBubble block={agent.block} sessionId={sessionId} />
+              <AgentBlockBubble block={agent.block} sessionId={sessionId} clampKey={`${view.turnId}:${message.messageId ?? index}:block`} />
             </MessageContent>
           </MessageRow>
         )}
@@ -247,7 +239,9 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
               )}
               {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
                 <MessageBubble side={BubbleSide.Right}>
-                  <UserText text={text} />
+                  <ClampedContent messageKey={`${view.turnId}:${message.messageId ?? index}:user`}>
+                    <UserText text={text} />
+                  </ClampedContent>
                 </MessageBubble>
               ))}
               <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />

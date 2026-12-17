@@ -188,3 +188,43 @@ Ten read-only reviews (two per harness): pi (`references/pi-mono`), DeepSeek Har
 | pl2 | As in 11.3 item 1 (a) and (b); (c) stays out of scope until asked for. |
 | pl4 | Enter rule as in 11.4. |
 | pl8 (new) | Compaction re-attaches the newest skill bodies within a budget. Depends on pl1b. Optional. |
+
+## 12. Added steps: more skill roots, and a real desktop proof
+
+### 12.1 pl9: list skills from more harness folders
+
+Today `claudeSkillRoots` (`packages/plugin-skills/src/Directory.ts`) reads only `~/.claude/skills`, `<project>/.claude/skills` and, with `nested`, the ones below the project. `shadowSkills` keeps the first skill of a name and names the loser in `shadowed`. The step extends the same mechanism. It adds no new service.
+
+| Source | Project roots | Person roots |
+|---|---|---|
+| Claude Code | `.claude/skills` (as today) | `~/.claude/skills` (as today) |
+| DeepSeek Harness (`dsh`) | `.dsh/skills` | `~/.dsh/skills` |
+| Shared standard | `.agents/skills` (also Codex, in each folder from the project up to the repository root) | `~/.agents/skills` |
+| Codex | `.codex/skills` | `$CODEX_HOME/skills` (default `~/.codex/skills`) |
+| Antigravity | `.agents/skills`, and the older `.agent/skills` | `~/.gemini/config/skills`, and the older `~/.gemini/antigravity/skills` |
+
+Rules:
+- One option, for example `external: { home, project, codexHome, nested, sources }`, replaces nothing. `claude` keeps working.
+- Order of precedence (first wins): the explicit `directory` and `directories`, then project roots (`.dsh`, `.agents`, `.agent`, `.claude`, `.codex`), then person roots in the same order. A name collision names the loser in `shadowed`, with the folder that won.
+- Every root is read-only: `skills.put` never writes there, and `origin` says where the skill came from (new values `dsh`, `agents`, `codex`, `antigravity`, besides `claude`). Spell them once in `packages/core`, as the other wire strings are.
+- A root that is missing is skipped. A symlink loop and a very large folder are bounded by the existing depth and size caps.
+- The desktop app turns the sources on. The Skills tab and the `$` and `/` pickers show an origin label for each.
+- Tests: one table-driven test in `tests/seams/SkillRoots.test.ts` (rows: each root alone, order of precedence, a collision, a missing root). Docs: `config/skills/README.md`, `docs/COMMANDS.md`, CHANGELOG.
+
+### 12.2 pl10: a real desktop proof with the AWS SSO profile
+
+This is not a swarm step. It runs after the swarm, from the main session, because it needs the person's SSO login and a paid model call (`AWS_PROFILE=root-dev`, `LIVE=1`; `docs/GOLDEN.md`). The swarm writes the spec file only.
+
+- File: `tests/e2e/ComposerPills.webview2.ts`, in the style of `tests/e2e/Composer.webview2.ts` (`runLiveSpec`, `launch`, `openProjectChat`). It also needs a skill fixture in the project folder, for example `.agents/skills/e2e-pill/SKILL.md` (this proves pl9 too).
+- Checks, one behaviour each:
+  1. Type `$e2e` in the composer, press Enter: a skill pill shows, and no message is sent.
+  2. Send: the transcript shows a skill chip, and the host recorded the typed reference (read it with `app.client.sessions.transcript`).
+  3. The turn ran with the skill body loaded: the model answers with a word that only the skill body holds.
+- The step is registered as a golden step in the live tier. Before a run: `aws sts get-caller-identity --profile root-dev` must work. The login is `aws sso login --profile root-dev`, which a person runs.
+
+### 12.3 Steps added
+
+| Id | Step | Needs | Gate |
+|---|---|---|---|
+| pl9 | Skill roots, section 12.1 | none (host only) | `tests/seams/SkillRoots.test.ts` scoped |
+| pl10 | The spec file `ComposerPills.webview2.ts` and its golden registration | pl3, pl4, pl5, pl1, pl9 | G00-typecheck; the live run is outside the swarm |

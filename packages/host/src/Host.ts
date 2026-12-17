@@ -1320,7 +1320,7 @@ export function registryAgentSource(
       const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools, restriction);
       // the script tools of the `script-tools` service (docs/SCRIPT_TOOLS.md): a per-turn source, unioned after the registry runtime, so the script___ tools show
       // whatever tools.enabled of the agent says; it is built again at each turn start, so a tool created, updated, disabled or deleted shows at the next turn. No service: no source.
-      const scripts = await (root.get("script-tools" as never) as IScriptToolsService | undefined)?.turnTools(session);
+      const scripts = await (root.get("script-tools") as IScriptToolsService | undefined)?.turnTools(session);
       if (process.env["AGENT_HARNESS_DEBUG_SCRIPT_TOOLS"] === "1") {
         // debug: which script tools this turn offers (empty: the service gave none)
         const offered = scripts === undefined ? [] : (await scripts.tools(aiToolListEverything())).map((spec) => spec.tool.name);
@@ -1550,7 +1550,7 @@ class Host implements IHost {
     setHostEnv((uow) => liveSessionEnv(this.kernel.root, uow, this.fixed()));
     this.client = registryClient(kernel.root);
     this.modelApi = new ModelApi({ client: this.client, offerings: async () => await listModels(this) });
-    const scriptTools = (): IScriptToolsService | undefined => kernel.root.get("script-tools" as never) as IScriptToolsService | undefined;
+    const scriptTools = (): IScriptToolsService | undefined => kernel.root.get("script-tools") as IScriptToolsService | undefined;
     this.hooks = dispatcherOf(options.hooks, [
       scriptToolGateHook({
         trustOf: (name, projectRoot) => scriptTools()?.trustOf(name, projectRoot) ?? SCRIPT_TOOL_TRUST.unknown,

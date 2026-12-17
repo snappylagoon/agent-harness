@@ -80,8 +80,8 @@ export { OWNER_ONLY, createVisibility } from "./Access";
 export type { IAccessPolicy } from "./Access";
 export type { TraceLine } from "./Trace";
 export type { EditMessageFeedbackInput, EditTurnFeedbackInput, RateMessageInput, RateTurnInput, RemoveMessageFeedbackInput, RemoveTurnFeedbackInput, Tally } from "./services/SessionFeedback";
-export { answerApproval, listPendingApprovals } from "./services/SessionApprovals";
-export type { AnswerApprovalInput, AnswerApprovalOutput, ListPendingApprovalsInput, PendingApproval } from "./services/SessionApprovals";
+export { answerApproval, askOf, listPendingApprovals } from "./services/SessionApprovals";
+export type { AnswerApprovalInput, AnswerApprovalOutput, AskView, ListPendingApprovalsInput, PendingApproval } from "./services/SessionApprovals";
 export { listWaiting } from "./services/SessionWaiting";
 export type { ListWaitingInput, ListWaitingOutput, WaitingItem } from "./services/SessionWaiting";
 // the operation runs of a session (list, get, run by hand: `/compact`, `/rename`) and exporting it on demand (`/export`)

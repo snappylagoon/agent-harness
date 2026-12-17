@@ -287,6 +287,14 @@ function pendingOf(record: SessionApprovalAsk): PendingApproval {
   };
 }
 
+/** An ask in any state, as a person sees it: the pending view plus how it ended (the wire `Ask`). */
+export type AskView = PendingApproval & Readonly<Pick<SessionApprovalAsk, "state" | "answer" | "answeredBy" | "answeredAt">>;
+
+/** The stored record as the wire view: the record's `toolInput` is the view's `input`. */
+export function askOf(record: SessionApprovalAsk): AskView {
+  return { ...pendingOf(record), state: record.state, answer: record.answer, answeredBy: record.answeredBy, answeredAt: record.answeredAt };
+}
+
 export type ListPendingApprovalsInput = { readonly caller: AiCaller; readonly sessionId: string };
 
 /**
@@ -319,7 +327,7 @@ export type AnswerApprovalInput = {
 };
 
 export type AnswerApprovalOutput = {
-  readonly ask: SessionApprovalAsk;
+  readonly ask: AskView;
   readonly answer: AiAnswer;
 };
 
@@ -404,7 +412,7 @@ export async function answerApproval(env: SessionEnv, input: AnswerApprovalInput
   const closed = (await uow.approvalAsks.get(ask.id)) ?? ask;
   await uow.commit();
   WAITING.get(ask.id)?.(answer);
-  return { ask: closed, answer };
+  return { ask: askOf(closed), answer };
 }
 
 /**

@@ -37,6 +37,22 @@ export class EmbeddingService extends Service implements IEmbeddingService {
   get model(): string | null {
     return this.embedding?.model ?? null;
   }
+
+  /**
+   * The setting for one collection's model (`vector.model` of a plugin collection manifest). Absent, `none` or equal to the global
+   * model: the global setting (its batch and attempts too). Another model: the same batch and attempts with that model and
+   * `dimensions`. Plain data in, plain data out.
+   */
+  embeddingFor(model?: string, dimensions?: number): MemoryEmbedding | null {
+    if (model === undefined || model === "none" || model === this.embedding?.model) {
+      return this.embedding;
+    }
+    return MemoryEmbeddingSchema.parse({
+      model,
+      ...(dimensions === undefined ? {} : { dimensions }),
+      ...(this.embedding === null ? {} : { batch: this.embedding.batch, maxAttempts: this.embedding.maxAttempts }),
+    });
+  }
 }
 
 /** The embedding as it is at each call: the seam's, or null (none) while no `embedding` plugin is mounted. */

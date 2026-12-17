@@ -18,6 +18,7 @@
     "@agent-harness/core": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
     "@agent-harness/sessions": "workspace:*",
+    "@agent-harness/plugin-providers": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*"
   },
   "devDependencies": {

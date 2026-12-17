@@ -1,6 +1,6 @@
 # Plugin data: durable state, change events, vectors and files for plugins
 
-Status: Proposed, 2026-12-17 (written against `dev` at `7d368e35`). Nothing is built yet. Research: `research/2026-12-17-plugin-db-models.md`, `research/2026-12-17-plugin-db-events.md`, `research/2026-12-17-plugin-db-vectors-and-blobs.md`.
+Status: Proposed, 2026-12-17 (written against `dev` at `7d368e35`). Step p0 is built (manifest types, name rules, lifecycle reducer and JSON Schema validation in `packages/core/src/plugin-data/`; page `docs/PLUGIN_DATA.md`); the rest is still proposed. Research: `research/2026-12-17-plugin-db-models.md`, `research/2026-12-17-plugin-db-events.md`, `research/2026-12-17-plugin-db-vectors-and-blobs.md`.
 
 ## Goal
 

@@ -35,9 +35,19 @@ export function effectiveConfig(typeSettings: SessionTypeSettings | null | undef
   return typeSettings?.config ?? EMPTY_CONFIG;
 }
 
-/** How a session runs: its type's runtime, and the type's alone, because a session cannot change it. */
-export function effectiveRuntime(typeSettings: SessionTypeSettings | null | undefined): SessionRuntime | null {
-  return typeSettings?.runtime ?? null;
+/**
+ * How a session runs: its type's runtime, with the session's own harness (`SessionConfig.harness`) laid over the type's
+ * `runtime.harness`. The session graph is the type's alone. A type with no runtime has no graph to carry the harness: the
+ * turn reads `config.harness` then (`SessionAgentSource.agentFor`). Harness precedence: session > type runtime > agent
+ * definition > `internal`.
+ */
+export function effectiveRuntime(
+  typeSettings: SessionTypeSettings | null | undefined,
+  sessionLayer?: { readonly config: SessionConfig } | null,
+): SessionRuntime | null {
+  const runtime = typeSettings?.runtime ?? null;
+  const harness = sessionLayer?.config.harness;
+  return runtime !== null && harness !== undefined ? { ...runtime, harness } : runtime;
 }
 
 /**

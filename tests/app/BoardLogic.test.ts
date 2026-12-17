@@ -2,10 +2,11 @@ import { describe, expect, test } from "bun:test";
 
 import { ISSUE_CLOSE_REASONS, ISSUE_STATES, ISSUE_TRANSITIONS as CORE_TRANSITIONS } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core";
+import { IssueLinkRole } from "@agent-harness/core/Issues";
 import { ISSUE_LABEL_KEY as CORE_ISSUE_LABEL_KEY } from "@agent-harness/sessions/services/DelegateIssues";
 import type { BoardIssue, BoardColumn } from "@agent-harness/app/features/board/Board";
 import {
-  BOARD_COLUMNS, ISSUE_CLOSE_REASON, ISSUE_ERROR, ISSUE_LABEL_KEY, ISSUE_STATE, ISSUE_TRANSITIONS, TASKS_VIEW_KEY, assigneeLabel, assigneeRef, assigneesOf, canMove, columnOf, filterIssues, groupIssues, issueNumberOf, moveTarget, tasksScopeOf, DELEGATE_TASKS, parseAssignee, readTasksView, stateLabel, subtreeOf, targetsOf, writeTasksView,
+  BOARD_COLUMNS, ISSUE_CLOSE_REASON, ISSUE_ERROR, ISSUE_LABEL_KEY, ISSUE_STATE, ISSUE_TRANSITIONS, TASKS_VIEW_KEY, assigneeLabel, assigneeRef, assigneesOf, LinkTarget, canMove, columnOf, linkRowsOf, workerOf, filterIssues, groupIssues, issueNumberOf, moveTarget, tasksScopeOf, DELEGATE_TASKS, parseAssignee, readTasksView, stateLabel, subtreeOf, targetsOf, writeTasksView,
 } from "@agent-harness/app/features/board/Board";
 
 const issue = (number: number, over: Partial<BoardIssue> = {}): BoardIssue =>
@@ -131,5 +132,35 @@ describe("board logic", () => {
     expect(filterIssues(list, { state: "in_progress" })).toEqual([person]);
     expect(filterIssues(list, { state: null, assignee: null })).toEqual(list);
     expect(assigneesOf(list)).toEqual([{ ref: "person:ana", label: "ana" }, { ref: "agent:builder", label: "builder" }]);
+  });
+});
+
+describe("issue links on the board", () => {
+  type Link = BoardIssue["links"][number];
+  const link = (role: IssueLinkRole, sessionId: string, agentRef: string | null = null, turnId = "t1"): Link => ({ role, sessionId, turnId, jobId: null, agentRef, createdAt: "t" });
+  const all = () => true;
+  const rows = (links: Link[], openable: (id: string) => boolean = all) => linkRowsOf({ links }, openable).map((row) => [row.label, row.target, row.sessionId]);
+  const { Origin, Worker, Reviewer } = IssueLinkRole;
+
+  test.each([
+    ["no links", [], all, []],
+    ["an origin", [link(Origin, "s0")], all, [["Created in turn", LinkTarget.Turn, "s0"]]],
+    ["an origin and a worker", [link(Origin, "s0"), link(Worker, "s1", "builder")], all, [["Created in turn", LinkTarget.Turn, "s0"], ["Worked by builder", LinkTarget.Session, "s1"]]],
+    ["a worker retried twice, newest first", [link(Origin, "s0"), link(Worker, "s1", "old"), link(Worker, "s2", "new")], all, [["Created in turn", LinkTarget.Turn, "s0"], ["Worked by new", LinkTarget.Session, "s2"], ["Worked by old", LinkTarget.Session, "s1"]]],
+    ["workers come before reviewers whatever the order", [link(Reviewer, "s3", "checker"), link(Worker, "s1", "builder"), link(Origin, "s0")], all, [["Created in turn", LinkTarget.Turn, "s0"], ["Worked by builder", LinkTarget.Session, "s1"], ["Reviewed by checker", LinkTarget.Session, "s3"]]],
+    ["a link with no session id", [link(Worker, "", "builder")], all, [["Worked by builder", LinkTarget.Text, null]]],
+    ["a session the viewer cannot open", [link(Origin, "s0"), link(Worker, "s1", "builder")], (id: string) => id === "s0", [["Created in turn", LinkTarget.Turn, "s0"], ["Worked by builder", LinkTarget.Text, null]]],
+    ["an agent name that is null", [link(Worker, "s1"), link(Reviewer, "s2")], all, [["Worked by agent", LinkTarget.Session, "s1"], ["Reviewed by agent", LinkTarget.Session, "s2"]]],
+  ] as const)("%s", (_name, links, openable, expected) => {
+    expect(rows([...links], openable)).toEqual(expected as never);
+  });
+
+  test.each([
+    ["no links", [], null],
+    ["only an origin", [link(Origin, "s0")], null],
+    ["the newest worker", [link(Worker, "s1", "old"), link(Worker, "s2", "new")], "new"],
+    ["a worker with no name", [link(Worker, "s1")], "agent"],
+  ] as const)("the worker of a card with %s", (_name, links, expected) => {
+    expect(workerOf({ links: [...links] })).toBe(expected);
   });
 });

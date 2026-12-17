@@ -1,3 +1,4 @@
+import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -6,8 +7,12 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
+import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
-import { BOARD_COLUMNS, assigneeLabel, targetsOf } from "./Board";
+import { openSession } from "../sessions/BackButton";
+import { BOARD_COLUMNS, LinkTarget, assigneeLabel, linkRowsOf, targetsOf } from "./Board";
+import { openSessionAtTurn } from "./OpenAtTurn";
 import type { BoardColumn, BoardIssue } from "./Board";
 import { useComment, useIssueEvents, useUpdateIssue } from "./useBoard";
 
@@ -26,12 +31,23 @@ function eventText(event: { kind: string; actorRef: string; data: Record<string,
 export function IssueDialog({ issue, onClose, onMove, readOnly = false }: { issue: BoardIssue | null; onClose: () => void; onMove: (issue: BoardIssue, to: BoardColumn) => void; readOnly?: boolean }) {
   return (
     <Dialog open={issue !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">{issue === null ? null : <IssueForm key={`${issue.id}:${issue.updatedAt}`} issue={issue} onMove={onMove} readOnly={readOnly} />}</DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">{issue === null ? null : <IssueForm key={`${issue.id}:${issue.updatedAt}`} issue={issue} onMove={onMove} readOnly={readOnly} onClose={onClose} />}</DialogContent>
     </Dialog>
   );
 }
 
-function IssueForm({ issue, onMove, readOnly }: { issue: BoardIssue; onMove: (issue: BoardIssue, to: BoardColumn) => void; readOnly: boolean }) {
+/** The rows of the Links section; a session the viewer can read (`sessions.get` answers) is openable, any other stays plain text. */
+function useLinkRows(issue: BoardIssue) {
+  const client = useClient();
+  const ids = [...new Set(issue.links.map((link) => link.sessionId).filter((id) => id !== ""))];
+  const readable = useQueries({
+    queries: ids.map((sessionId) => ({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), retry: false })),
+    combine: (results) => new Set(ids.filter((_id, at) => results[at]?.isSuccess === true)),
+  });
+  return linkRowsOf(issue, (sessionId) => readable.has(sessionId));
+}
+
+function IssueForm({ issue, onMove, readOnly, onClose }: { issue: BoardIssue; onMove: (issue: BoardIssue, to: BoardColumn) => void; readOnly: boolean; onClose: () => void }) {
   const [title, setTitle] = useState(issue.title);
   const [body, setBody] = useState(issue.body);
   const [text, setText] = useState("");
@@ -42,6 +58,7 @@ function IssueForm({ issue, onMove, readOnly }: { issue: BoardIssue; onMove: (is
   const changed = title !== issue.title || body !== issue.body;
   const column = BOARD_COLUMNS.find((one) => one.id === issue.state)?.label ?? issue.state;
   const owner = assigneeLabel(issue);
+  const links = useLinkRows(issue);
   return (
     <>
       <DialogHeader>
@@ -83,6 +100,36 @@ function IssueForm({ issue, onMove, readOnly }: { issue: BoardIssue; onMove: (is
           </p>
         ) : null}
       </div>
+      {links.length === 0 ? null : (
+        <section aria-label="Links" className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Links</h3>
+          <ul className="flex flex-col gap-1 text-sm">
+            {links.map((row) => (
+              <li key={row.key} data-role={row.role} style={PLAIN}>
+                {row.target === LinkTarget.Text || row.sessionId === null ? (
+                  row.label
+                ) : (
+                  <button
+                    type="button"
+                    className="rounded-sm text-left underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    onClick={() => {
+                      const sessionId = row.sessionId as string;
+                      onClose();
+                      if (row.target === LinkTarget.Turn && row.turnId !== null) {
+                        openSessionAtTurn(sessionId, row.turnId);
+                      } else {
+                        openSession(sessionId);
+                      }
+                    }}
+                  >
+                    {row.label}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section aria-label="Activity" className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">Activity</h3>
         {events.isPending ? <p className="text-sm text-muted-foreground">Loading…</p> : null}

@@ -46,6 +46,7 @@ import { PresenceBar } from "../../features/notifications/PresenceBar";
 import { BackButton } from "../../features/sessions/BackButton";
 import { SessionPicker } from "../../features/sessions/SessionPicker";
 import { useFlag } from "../../features/settings/Flags";
+import { clearTurnAsk, useTurnAsk } from "../../features/board/OpenAtTurn";
 import { messageOf } from "../../lib/Errors";
 import { notifyError } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
@@ -247,6 +248,28 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     const at = views.findIndex((view) => view.turnId === turnId);
     if (at >= 0 && at < hidden) setWidened({ sessionId, size: views.length - at });
   };
+
+  // A task's origin link opens this chat at a turn (`features/board/OpenAtTurn.ts`): draw the turn if the window left it out, scroll to it, then forget the ask.
+  const turnAsk = useTurnAsk();
+  useEffect(() => {
+    if (turnAsk === null || turnAsk.sessionId !== sessionId || !transcript.isSuccess) return;
+    const at = views.findIndex((view) => view.turnId === turnAsk.turnId);
+    if (at < 0) {
+      clearTurnAsk(turnAsk.nonce);
+      return;
+    }
+    if (at < hidden) {
+      revealTurn(turnAsk.turnId);
+      return;
+    }
+    const article = Array.from(document.querySelectorAll<HTMLElement>("[data-turn]")).find((one) => one.dataset.turn === turnAsk.turnId);
+    if (article !== undefined) {
+      article.scrollIntoView?.({ block: "start" });
+      clearTurnAsk(turnAsk.nonce);
+    }
+    // revealTurn only reads the views and the window; the ask, the views and the hidden count are what changes the answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turnAsk, sessionId, transcript.isSuccess, views, hidden]);
 
   const open = views[views.length - 1];
   const running = open !== undefined && !isTerminal(open.state);

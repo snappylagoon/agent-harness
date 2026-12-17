@@ -123,3 +123,18 @@ describe("the link", () => {
     expect(service().trustOf("say-hi", null)).toBe("trusted");
   });
 });
+
+describe("the list of the service", () => {
+  test("lists both scopes (the user scope alone without a project), and each tool names its skill and state", async () => {
+    await pair("user", SKILL, "say-hi");
+    await call("tool_write", { op: "create", name: "shared", scope: "project", manifest: { ...manifest, description: "Project one" }, source: "echo project\n" });
+    await call("tool_write", { op: "disable", name: "say-hi", scope: "user" });
+    const rows = await service().list!(project);
+    expect(rows.map((row) => [row.name, row.scope, row.skill, row.state])).toEqual([
+      ["say-hi", "user", "greeter", "disabled"],
+      ["shared", "project", null, "active"],
+    ]);
+    expect(rows[1]).toMatchObject({ description: "Project one", access: "read" });
+    expect((await service().list!(null)).map((row) => [row.name, row.scope])).toEqual([["say-hi", "user"]]);
+  });
+});

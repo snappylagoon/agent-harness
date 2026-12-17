@@ -97,6 +97,8 @@ const SkillView = z.object({
   editable: z.boolean().meta({ description: "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit" }),
   reference_count: Count.meta({ description: "How many tools and MCP servers the skill refers to (declared in `allowed-tools`, detected in its body, or its own)" }),
   broken_count: Count.meta({ description: "How many of them are not `found`: disabled, missing or ambiguous" }),
+  scope: z.enum(["user", "project"]).nullable().meta({ description: "The scope of the script tools the skill is linked to (a skill written with its tools has one); null when it has no linked tool" }),
+  linked_tools: z.array(str).meta({ description: "The names of the script tools whose manifest names this skill (the `skill` link); empty for a skill with none" }),
 });
 
 const SkillDetail = SkillView.extend({
@@ -116,6 +118,8 @@ const ToolView = z.object({
   server: str.nullable().meta({ description: "For a tool of an MCP server: the server's id; null for any other tool" }),
   tokens: Count.meta({ description: "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request" }),
   groups: z.array(str).meta({ description: "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones" }),
+  scope: z.enum(["user", "project"]).nullable().meta({ description: "For a script tool (`script___<name>`): where it lives, in the person's workspace (project) or for the person (user); null for any other tool" }),
+  linked_skill: str.nullable().meta({ description: "For a script tool: the skill it is linked to; null for a tool with none and for any other tool" }),
 });
 
 const ToolDetail = ToolView.extend({

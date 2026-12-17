@@ -14,7 +14,7 @@ running in a session.
 | Memory and session search, end to end (real sessions, the journal, the embedder's drain over a hashing fake, the four tools; run on libSQL, SQLite and PostgreSQL) | `tests/bdd/plugins/SearchE2E/*.feature` (with `Memory`, `SearchJournal`, `SearchEmbed`, `SearchQuery`, `SearchTools`, `SearchToolsMcp`); `@known_bug` scenarios are open bugs, skipped | `bun test` (default) |
 | WebView2 proofs of the UI plugins on the real desktop app (needs the built app; PENDING without it; [WEBVIEW2_TESTS.md](WEBVIEW2_TESTS.md)) | `tests/e2e/*.webview2.ts` | `bun run test:webview2` (not part of `bun test`) |
 | Consumption: the examples run as subprocesses (`examples/minimal-cli.ts`, `consumer-init.ts`) | `tests/bdd/features/consumers/*.feature`, `Consumers.bdd.test.ts` | `bun test` (default) |
-| The crucial unit tests | `tests/core`, `tests/agent`, `tests/sessions` | `bun test` (default), or `bun run test:unit` |
+| The crucial unit tests | `tests/core`, `tests/agent`, `tests/sessions` | `bun test` (default), or `bun run test:unit` (parallel processes: the slow self-edit binding tests, and the rest in 3 shards) |
 
 The `@gate` Examples blocks of `sub_agents.feature` and `jobs.feature` hold only the `own` + `bedrock` row of each outline. The golden gate runs just those with `LIVE=1 bun test tests/bdd/LiveGate.bdd.test.ts`; `bdd:live` still runs every row.
 

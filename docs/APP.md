@@ -467,7 +467,7 @@ Every tool row in the chat (`ToolTrace`) starts with an icon that says what the 
 | ask | message circle | `ask_user_question`, any row waiting for an approval |
 | todo | list todo | `issue_*` |
 | other | wrench | every other tool: MCP tools (`mcp__*`), script tools, unknown names |
-| mixed | hammer | the "Worked for" row; `toolGroupIconKind` gives it to a group of rows of more than one kind |
+| mixed | hammer | no row draws it (the "Worked for" row has no icon); `toolGroupIconKind` gives it to a group of rows of more than one kind |
 
 The tool's kind comes from the exact name table in `features/chat/ToolIcons.ts`, then from the tool's topic (`toolTopicOf`, `packages/core/src/ToolGroups.ts`). The thought row keeps its lightbulb. `src/demo/WorkFixture.tsx` (`?only=icons`) shows one row of each kind.
 

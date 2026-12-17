@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { AiErrorCode, SPEECH_MAX_KEEP_LOADED_S, SpeechModelState, SPEECH_MAX_VOCABULARY, SPEECH_MAX_VOCABULARY_TERM, isAiCallError } from "@agent-harness/core";
-import type { AiCaller, LocalTranscriber, SpeechBackend, SpeechQuality } from "@agent-harness/core";
+import type { AiCaller, LocalTranscriber, SpeechBackend, SpeechQuality, SpeechVad } from "@agent-harness/core";
 
 import { ConsentStore } from "../speech/Consent";
 import type { ModelEntry } from "../speech/Catalogue";
@@ -238,6 +238,7 @@ export async function hostSpeechModelRemove(state: SpeechState, input: CallerInp
 export type SpeechSessionOptions = {
   readonly removeFillers?: boolean | undefined;
   readonly vocabulary?: readonly VocabularyEntry[] | undefined;
+  readonly vad?: SpeechVad | undefined;
   readonly useGpu?: boolean | undefined;
   readonly keepLoadedS?: number | undefined;
 };
@@ -265,7 +266,7 @@ export function hostSpeechStart(
   if (destination === SpeechDestination.Local) {
     state.requireLocalReady(localModelId(model));
   }
-  const started = state.service.start({ language: input.language, run: input.run ?? 0, model, removeFillers: input.removeFillers, vocabulary: input.vocabulary });
+  const started = state.service.start({ language: input.language, run: input.run ?? 0, model, removeFillers: input.removeFillers, vocabulary: input.vocabulary, vad: input.vad });
   if (destination === SpeechDestination.Local) {
     // the engine settings are the host's, the last session's value wins; a session without `use_gpu` is a CPU session, one without `keep_loaded_s` leaves the timer as it was
     state.configureEngine({ useGpu: input.useGpu === true, keepLoadedS: input.keepLoadedS });

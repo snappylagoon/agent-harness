@@ -38,10 +38,22 @@ export function NestedChildren({ rootId, currentId, title }: { rootId: string; c
     navigate(pathFor(SESSION_ROUTE, { id: childId }));
   };
   const strip = stripOf(children);
+  const toggle = (): void => setExpanded((value) => !value);
   return (
     <div className="pb-1">
-      <div data-slot="sub-agent-strip" data-expanded={expanded} className={expanded ? "ml-2 inline-flex" : "ml-2 flex h-(--chrome-control-height) max-w-[calc(100%-1rem)] items-center gap-0.5 overflow-hidden rounded-md border border-sidebar-border px-1"}>
-        {expanded ? null : (
+      {/* One full-width row, the same height open and closed: the state on the left (the branch icon and the count, or the agent icons), the chevron at the far right. A press on any blank part of the row toggles it; the agent buttons keep their own press. The chevron is the keyboard and screen reader control. */}
+      <div
+        data-slot="sub-agent-strip"
+        data-expanded={expanded}
+        onClick={toggle}
+        className="mx-2 flex h-(--chrome-control-height) cursor-pointer items-center gap-0.5 overflow-hidden rounded-md border border-sidebar-border px-1 hover:bg-sidebar-accent/50"
+      >
+        {expanded ? (
+          <span data-slot="strip-count" className="flex min-w-0 items-center gap-1 px-1 text-xs text-muted-foreground">
+            <GitBranchIcon className="size-3" aria-hidden="true" />
+            <span className="tabular-nums">{children.length}</span>
+          </span>
+        ) : (
           <ul aria-label="Sub-agent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
             {strip.shown.map((child) => {
               const Icon = agentIconOf(child.name);
@@ -76,12 +88,11 @@ export function NestedChildren({ rootId, currentId, title }: { rootId: string; c
           aria-controls={listId}
           onClick={(event) => {
             event.stopPropagation();
-            setExpanded((value) => !value);
+            toggle();
           }}
-          className={expanded ? "inline-flex items-center gap-1 rounded-md border border-sidebar-border px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50" : "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"}
+          className="ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
         >
-          {expanded ? <><GitBranchIcon className="size-3" aria-hidden="true" /><span className="tabular-nums">{children.length}</span></> : null}
-          <ChevronDownIcon className={expanded ? "size-3" : "size-3.5"} aria-hidden="true" />
+          <ChevronDownIcon className={expanded ? "size-3.5 rotate-180" : "size-3.5"} aria-hidden="true" />
         </button>
       </div>
       {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null}

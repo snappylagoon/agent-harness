@@ -52,6 +52,34 @@ export function nestedChildrenTests(): void {
       await demo.client.close();
     });
 
+    test("the strip is one full-width row of the same height open and closed; a press on its blank space toggles it, an agent button does not", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const { session } = await demo.client.sessions.create({ title: "Lead" });
+      await demo.client.turns.start({ sessionId: session.id, message: "delegate it" });
+      await waitFor(async () => expect((await demo.client.sessions.delegates({ sessionId: session.id })).items[0]?.agentState).toBe(DelegateState.Done));
+      const queries = createQueryClient();
+      window.location.hash = `#/sessions/${session.id}`;
+      const view = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Demo" }}>
+        <QueryClientProvider client={queries}><NestedChildren rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
+      </ClientProvider>);
+      const chevron = await view.findByRole("button", { name: "Collapse 1 sub-agent of Lead" });
+      const strip = view.container.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
+      const heightOf = (): string => strip.className.split(" ").filter((name) => name.startsWith("h-") || name.startsWith("mx-")).join(" ");
+      const open = heightOf();
+      expect(strip.contains(chevron)).toBe(true);
+      expect(chevron.className).toContain("ml-auto");
+      fireEvent.click(strip);
+      expect(chevron.getAttribute("aria-expanded")).toBe("false");
+      expect(heightOf()).toBe(open);
+      fireEvent.click(view.getByRole("button", { name: "researcher: Done (unseen)" }));
+      expect(chevron.getAttribute("aria-expanded")).toBe("false");
+      window.location.hash = `#/sessions/${session.id}`;
+      fireEvent.click(strip);
+      expect(chevron.getAttribute("aria-expanded")).toBe("true");
+      queries.clear();
+      await demo.client.close();
+    });
+
     test.each(["empty", "loading", "error", "refresh-error"] as const)("%s has no misleading disclosure or count", async (state) => {
       const demo = createDemoBackend({ validate: true });
       const queries = createQueryClient();

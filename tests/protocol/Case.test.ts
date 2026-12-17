@@ -60,7 +60,7 @@ describe("what is never converted", () => {
     labels: { team_name: "a" },
     input: { file_path: "x", nested_key: { deep_key: 1 } },
     details: { max_bytes: 1 },
-    settings: { agent: { budget: { maxSteps: 3 } }, toolNames: { read_file: true } },
+    settings: { agent: { budget: { maxSteps: 3 } }, toolNames: { file_read: true } },
     items: [{ turn_id: "t" }],
   };
   const sdk = fromWire(schema, wire) as Record<string, unknown>;

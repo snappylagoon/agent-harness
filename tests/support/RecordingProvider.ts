@@ -13,7 +13,7 @@ import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";
 
 /**
  * A provider `rec` with one model `rec:m` that takes images, for a test that wants to see what a model receives and to have it use the file tools:
- * it records every request, asks `file_list`, then `file_read` of the first text file it was told of, then answers. Every request is in `seen`.
+ * it records every request, asks `attachment_list`, then `attachment_read` of the first text file it was told of, then answers. Every request is in `seen`.
  */
 // on globalThis: the kernel loads a plugin module on its own, so a module-level array would be another one than the test's
 export const seen: ChatRequest[] = ((globalThis as { __recordedRequests?: ChatRequest[] }).__recordedRequests ??= []);
@@ -42,10 +42,10 @@ class Reading implements IAiBinding {
     const results = this.toolReplies(request);
     const use = (name: string, input: Record<string, unknown>): ScriptedChatAnswer => ({ tools: [{ id: `c${results.length}`, name, input }] });
     if (results.length === 0) {
-      return use("file_list", {});
+      return use("attachment_list", {});
     }
     if (results.length === 1) {
-      return use("file_read", { file_id: this.textFile(results[0] ?? "") });
+      return use("attachment_read", { file_id: this.textFile(results[0] ?? "") });
     }
     return { text: "read it", usage: { input: 1, output: 1 } };
   }

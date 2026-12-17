@@ -124,7 +124,7 @@ describe("a tool that echoes a secret, through a scripted turn of the host only"
     const host = await open(
       { secrets: { env: { K: KEY } }, trace: { directory: traces, flushSeconds: 0 }, feed, polling: { heartbeatSeconds: 0 } },
       [],
-      [{ tools: [{ name: "read_file", input: { path: "notes.txt" } }] }, "done"],
+      [{ tools: [{ name: "file_read", input: { op: "read", path: "notes.txt" } }] }, "done"],
       root,
     );
     // a value is scrubbed once the store has resolved it: a plugin that reads a credential does that before a turn

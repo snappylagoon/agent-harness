@@ -70,9 +70,9 @@ const result = (over: Partial<RunResult>): RunResult => ({
 });
 
 test("aggregate sums per arm and model", () => {
-  const rows = aggregate([result({}), result({ success: false, timedOut: true, dialectErrors: 1, calls: { bash: 1, read_file: 1 } }), result({ arm: "A1" })]);
+  const rows = aggregate([result({}), result({ success: false, timedOut: true, dialectErrors: 1, calls: { bash: 1, file_read: 1 } }), result({ arm: "A1" })]);
   expect(rows).toHaveLength(2);
-  expect(rows[0]).toMatchObject({ arm: "A0", runs: 2, successes: 1, timeouts: 1, dialectErrors: 1, inputTokens: 20, calls: { bash: 3, read_file: 1 } });
+  expect(rows[0]).toMatchObject({ arm: "A0", runs: 2, successes: 1, timeouts: 1, dialectErrors: 1, inputTokens: 20, calls: { bash: 3, file_read: 1 } });
 });
 
 test("progress line", () => expect(progressLine(123, 7, 80, result({ arm: "A1", trial: 2 }))).toBe("[t+123s] 7/80 A1 t04 trial 2 PASS 14.2s $0.500"));

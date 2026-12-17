@@ -100,7 +100,7 @@ describe(goldenLabel("G64") + " offline: edit, commit, candidate, call, log", ()
   test("the candidate shows the edited string, its log has the listening line, and nothing is left running", async () => {
     const livePort = process.env["AGENT_HARNESS_PORT"];
     rt = builtinTools(sessionWorkspaces({ folder: () => repo, fallback: "unused" }), {
-      tools: [BuiltinTool.Bash, BuiltinTool.EditFile, BuiltinTool.LogRead, ...CANDIDATE_TOOLS],
+      tools: [BuiltinTool.Bash, BuiltinTool.FileWrite, BuiltinTool.LogRead, ...CANDIDATE_TOOLS],
       candidates: { launcher: ({ dataDir }) => `bun "${slashed(join(base, "fake.ts"))}" ${sha} "${slashed(dataDir)}" "${slashed(join(repo, STRING_FILE))}"`, tmpBase, liveRoot, healthTimeoutMs: 15_000, listenTimeoutMs: 15_000 },
     });
     const steps: string[] = [];
@@ -111,7 +111,7 @@ describe(goldenLabel("G64") + " offline: edit, commit, candidate, call, log", ()
       return done;
     };
 
-    await step(BuiltinTool.EditFile, { path: STRING_FILE, old_text: OLD, new_text: NEW });
+    await step(BuiltinTool.FileWrite, { op: "edit", path: STRING_FILE, old_text: OLD, new_text: NEW });
     // the candidate answers from the worktree files: the old string is gone before any commit
     expect(readFileSync(join(repo, STRING_FILE), "utf8")).toContain(NEW);
     const committed = await step(BuiltinTool.Bash, { command: "git -c user.name=t -c user.email=t@t commit -qam change && git log --oneline" });
@@ -129,7 +129,7 @@ describe(goldenLabel("G64") + " offline: edit, commit, candidate, call, log", ()
     expect((await step(BuiltinTool.LogRead, { path: started.logFile, tail: 5 })).text).toContain('"event":"listening"');
 
     expect(JSON.parse((await step(BuiltinTool.CandidateStop, { id: started.id })).text)).toMatchObject({ stopped: true, exited: true });
-    expect(steps).toEqual([BuiltinTool.EditFile, BuiltinTool.Bash, BuiltinTool.CandidateStart, BuiltinTool.CandidateCall, BuiltinTool.CandidateLogs, BuiltinTool.LogRead, BuiltinTool.CandidateStop]);
+    expect(steps).toEqual([BuiltinTool.FileWrite, BuiltinTool.Bash, BuiltinTool.CandidateStart, BuiltinTool.CandidateCall, BuiltinTool.CandidateLogs, BuiltinTool.LogRead, BuiltinTool.CandidateStop]);
 
     expect(rt.processes.list(SESSION).every((one) => one.state === "exited")).toBe(true);
     expect(existsSync(started.dataDir)).toBe(false);
@@ -175,7 +175,7 @@ describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
       clearTimeout(stuck);
       console.log(`G64 install exit ${installCode}`);
       expect(installCode).toBe(0);
-      world = await openLiveHost({ projects: tempFolder(root, "projects"), tools: [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.EditFile, BuiltinTool.WriteFile, BuiltinTool.LogRead, ...CANDIDATE_TOOLS] });
+      world = await openLiveHost({ projects: tempFolder(root, "projects"), tools: [BuiltinTool.Bash, BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.LogRead, ...CANDIDATE_TOOLS] });
       const { host, caller } = world;
       registerCoreBuilder(world);
       const made = await host.createProject({ caller, name: `g64 ${crypto.randomUUID().slice(0, 8)}`, repos: [worktree] });
@@ -203,7 +203,7 @@ describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
       }
 
       const names = (await toolCalls(world, sessionId)).map((call) => call.name);
-      const order = [BuiltinTool.EditFile, BuiltinTool.CandidateStart, BuiltinTool.CandidateCall, BuiltinTool.CandidateLogs, BuiltinTool.CandidateStop];
+      const order = [BuiltinTool.FileWrite, BuiltinTool.CandidateStart, BuiltinTool.CandidateCall, BuiltinTool.CandidateLogs, BuiltinTool.CandidateStop];
       let at = -1;
       for (const name of order) {
         const next = names.indexOf(name, at + 1);

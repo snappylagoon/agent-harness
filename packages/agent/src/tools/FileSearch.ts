@@ -39,7 +39,7 @@ export const GREP_BUDGET_MS = 5_000;
 /** The most files a walk visits. */
 export const WALK_MAX_FILES = 20_000;
 
-/** Not entered below the start path: what `list_files` skips, and the build output folders. */
+/** Not entered below the start path: what `file_read` op `list` skips, and the build output folders. */
 export const SEARCH_SKIPPED: ReadonlySet<string> = new Set([...SKIPPED, "bin", "obj", "dist"]);
 
 /** A pattern that puts an unbounded repeat inside a group that is itself repeated, `(a+)+`: the shape that backtracks without end. */

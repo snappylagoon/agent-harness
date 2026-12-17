@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AiAgent, AiPermissionMode, BuiltinTool, HookDispatcher, WorkspaceAccess, builtinTools } from "@agent-harness/agent";
+import { AiAgent, AiPermissionMode, BuiltinTool, FileWriteOp, HookDispatcher, WorkspaceAccess, builtinTools } from "@agent-harness/agent";
 import type { AiPermissionSettings } from "@agent-harness/agent";
 import { ProjectKind, ProjectRepoKind } from "@agent-harness/core";
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
@@ -19,7 +19,9 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 const full = { mode: AiPermissionMode.Bypass };
 
 async function bareWrite(options: {
-  tool?: typeof BuiltinTool.WriteFile | typeof BuiltinTool.EditFile | typeof BuiltinTool.Bash;
+  tool?: typeof BuiltinTool.FileWrite | typeof BuiltinTool.Bash;
+  /** The op of `file_write` (default `write`). */
+  op?: FileWriteOp;
   parent?: AiPermissionSettings; child?: AiPermissionSettings; request?: AiPermissionSettings;
   linked?: boolean; protected?: boolean; outside?: boolean; viaHarness?: boolean;
 }) {
@@ -30,13 +32,14 @@ async function bareWrite(options: {
   const relative = options.protected ? "packages/host/src/BuiltinHooks.ts" : "out.txt";
   const target = join(options.outside ? dir : options.linked ? linked : root, relative);
   mkdirSync(join(target, ".."), { recursive: true });
-  const tool = options.tool ?? BuiltinTool.WriteFile;
-  if (tool === BuiltinTool.EditFile) writeFileSync(target, "before");
+  const tool = options.tool ?? BuiltinTool.FileWrite;
+  const op = options.op ?? FileWriteOp.Write;
+  if (tool === BuiltinTool.FileWrite && op === FileWriteOp.Edit) writeFileSync(target, "before");
   const folders = [{ path: linked, access: WorkspaceAccess.Ask }];
-  const runtime = builtinTools(root, { tools: [BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash], folders: () => folders });
+  const runtime = builtinTools(root, { tools: [BuiltinTool.FileWrite, BuiltinTool.Bash], folders: () => folders });
   const input = tool === BuiltinTool.Bash
     ? { command: `echo after > "${relative}"`, timeout_seconds: 5, ...(options.outside ? { workdir: dir } : options.linked ? { workdir: linked } : {}) }
-    : tool === BuiltinTool.EditFile ? { path: target, old_text: "before", new_text: "after" } : { path: target, content: "after" };
+    : op === FileWriteOp.Edit ? { op, path: target, old_text: "before", new_text: "after" } : { op, path: target, content: "after" };
   const model = new ScriptedGenerator(toolCall(tool, { input }), answer("done"));
   const child = new AiAgent("child", {
     model: "test:m", client: model, tools: runtime, settings: { permissions: options.child ?? {} },
@@ -69,7 +72,7 @@ async function bareWrite(options: {
 }
 
 describe("generated permission guidance", () => {
-  test.each(["bash_description", "write_file_description", "edit_file_description", "note_project", "note_folders"])("%s defers to active permission decisions", async (id) => {
+  test.each(["bash_description", "file_write_description", "note_project", "note_folders"])("%s defers to active permission decisions", async (id) => {
     const text = (await permissionWordingTexts())[id]!;
     expect(text).toContain("Active permissions");
     expect(text).not.toMatch(/writes ask first|approves every call|asks the person first|commands that change things ask first/);
@@ -93,9 +96,9 @@ describe("bare delegates inherit the effective parent grant", () => {
   });
 
   test.each([
-    { name: "edit", tool: BuiltinTool.EditFile },
+    { name: "edit", op: FileWriteOp.Edit },
     { name: "shell", tool: BuiltinTool.Bash },
-    { name: "linked edit", tool: BuiltinTool.EditFile, linked: true },
+    { name: "linked edit", op: FileWriteOp.Edit, linked: true },
     { name: "linked shell", tool: BuiltinTool.Bash, linked: true },
     { name: "protected source", protected: true },
   ])("Full access permits $name without an ask and mutates the file", async (row) => {
@@ -108,15 +111,15 @@ describe("bare delegates inherit the effective parent grant", () => {
     { name: "parent cap", parent: { mode: AiPermissionMode.Manual }, child: full },
     { name: "explicit child Manual", child: { mode: AiPermissionMode.Manual } },
     { name: "turn-only narrowing", request: { mode: AiPermissionMode.Manual } },
-    { name: "parent ask", parent: { ...full, ask: [BuiltinTool.WriteFile] } },
+    { name: "parent ask", parent: { ...full, ask: [BuiltinTool.FileWrite] } },
   ])("$name still asks and refusal does not write", async (row) => {
     const result = await bareWrite(row);
     expect([result.asks, result.exists]).toEqual([1, false]);
   });
 
   test.each([
-    { name: "parent deny", parent: { ...full, deny: [BuiltinTool.WriteFile] }, child: full },
-    { name: "turn-only deny", request: { deny: [BuiltinTool.WriteFile] }, child: full },
+    { name: "parent deny", parent: { ...full, deny: [BuiltinTool.FileWrite] }, child: full },
+    { name: "turn-only deny", request: { deny: [BuiltinTool.FileWrite] }, child: full },
     { name: "outside file root", outside: true },
     { name: "outside shell workdir", outside: true, tool: BuiltinTool.Bash },
     { name: "denied command", tool: BuiltinTool.Bash, parent: { ...full, denyCommands: ["echo*"] } },

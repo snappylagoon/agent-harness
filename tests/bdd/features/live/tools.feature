@@ -17,7 +17,7 @@ Feature: Tools, on every harness and provider
     Given an agent on the "<harness>" harness using the "<provider>" provider
     When I ask "Read the file notes.txt with your tool and tell me the value of owner."
     Then the turn completes
-    And the "read_file" tool was called
+    And the "file_read" tool was called
     And the answer mentions "platform-team"
 
     Examples:

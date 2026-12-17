@@ -142,7 +142,7 @@ describe("a session inherits its type's settings and overrides some", () => {
 });
 
 describe("a session may not widen what its type allows, unless the caller is an operator", () => {
-  const type = { agent: { approvals: { autoApprove: "read" }, permissions: { mode: "manual" }, tools: { enabled: ["current_time", "read_file"] } }, limits: { maxTurns: 10 } };
+  const type = { agent: { approvals: { autoApprove: "read" }, permissions: { mode: "manual" }, tools: { enabled: ["current_time", "file_read"] } }, limits: { maxTurns: 10 } };
 
   // [what the session asks for, refused for a plain caller]
   const asked: [string, object, boolean][] = [

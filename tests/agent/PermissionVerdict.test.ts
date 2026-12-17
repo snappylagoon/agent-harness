@@ -27,8 +27,8 @@ describe("a child's effective permission grant", () => {
   });
 
   test("a child cannot add an allow rule or drop parent restrictions", () => {
-    const parent = AiPermissionSettingsSchema.parse({ mode: "manual", allow: ["edit_file"], ask: ["bash"], deny: ["move_file"], denyCommands: ["git push*"], shellProfile: "read_only" });
-    const child = AiPermissionSettingsSchema.parse({ mode: "bypass_permissions", allow: ["edit_file", "write_file"], ask: [], deny: [], denyCommands: [], shellProfile: "default" });
+    const parent = AiPermissionSettingsSchema.parse({ mode: "manual", allow: ["file_write"], ask: ["bash"], deny: ["move_file"], denyCommands: ["git push*"], shellProfile: "read_only" });
+    const child = AiPermissionSettingsSchema.parse({ mode: "bypass_permissions", allow: ["file_write", "file_read"], ask: [], deny: [], denyCommands: [], shellProfile: "default" });
     expect(aiPermissionSettingsInherited(parent, child)).toEqual(parent);
   });
 });

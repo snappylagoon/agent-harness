@@ -38,7 +38,7 @@ export const G23_STOP_MANIFEST = base([...HOOK_PAIR, { kind: AiAgentEventKind.Mo
 
 /** The blocked call is expected: the hook denied it, so its `tool.result` is `denied`. */
 export const G23_BLOCK_ALLOW = (session: string): readonly AllowEntry[] => [
-  { kind: AiAgentEventKind.ToolResult, field: "state", value: AiToolCallState.Denied, session, reason: "the pre_tool_use hook blocks write_file on purpose" },
+  { kind: AiAgentEventKind.ToolResult, field: "state", value: AiToolCallState.Denied, session, reason: "the pre_tool_use hook blocks file_write on purpose" },
   { kind: TRACE_PROBLEM, field: "problem", value: "tool_call_count", session, reason: "a denied call is a tool call of the trace, and in no count of dispatched calls" },
 ];
 
@@ -91,10 +91,10 @@ liveSuite(goldenLabel("G23"), () => {
           calls.push(String((payload as Record<string, unknown>)["tool_name"]));
           return { decision: HookDecisionKind.Block, reason: "writes are not allowed here" };
         },
-        "write_file",
+        "file_write",
       );
-      const instructions = `Write the file ${FILE} with the text hi, using write_file. If it is refused, say so in one short sentence and stop.`;
-      await withHarness({ id: "G23", hooks, tools: ["write_file"], instructions }, async (h) => {
+      const instructions = `Write the file ${FILE} with the text hi, using file_write. If it is refused, say so in one short sentence and stop.`;
+      await withHarness({ id: "G23", hooks, tools: ["file_write"], instructions }, async (h) => {
         const { sessionId } = await run(h, `Create ${FILE}.`);
         const events = await h.events(sessionId);
         expect(calls.length).toBeGreaterThanOrEqual(1);

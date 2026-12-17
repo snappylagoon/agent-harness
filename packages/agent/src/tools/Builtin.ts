@@ -8,14 +8,13 @@ import { z } from "zod";
 import { systemClock, type IClock } from "@agent-harness/core/Clock";
 import { shown } from "@agent-harness/core/Truncate";
 import { AiToolAccess, AiToolApproval, AiToolErrorKind } from "./Contract";
-import { registerEditFile } from "./EditFile";
+import { registerFileRead, registerFileWrite } from "./FileTools";
 import { BuiltinTool, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./BuiltinNames";
 import { registerMoveFile } from "./MoveFile";
 import { registerFileSearch } from "./FileSearch";
 import { SKIPPED, Workspace, holdsSecrets, posix } from "./FilePaths";
 import { fnmatchCase } from "./Fnmatch";
 import { AiToolFailure, AiToolFiles, LocalRuntime } from "./Local";
-import { MAX_VIEW_IMAGE_BYTES, sniffImage } from "./ViewImage";
 import type { AiToolContext, AiToolOptions } from "./Local";
 import { registerBash } from "./Bash";
 import { CandidateRegistry, registerCandidateTools } from "./Candidates";
@@ -44,11 +43,9 @@ export { holdsSecrets };
  * |---|---|---|
  * | `bash(command, workdir, timeout_seconds)` | **delete** (a command can change anything) | **call**; a read-only command runs unasked (`Bash.ts`, `ShellRisk.ts`) |
  * | `current_time(timezone)` | read | none |
- * | `list_files(path, pattern, recursive)` | read | none |
- * | `read_file(path, offset, max_characters)` | read | none |
- * | `write_file(path, content, overwrite)` | **delete** (it may overwrite) | **call**: a person approves each call |
- * | `edit_file(path, old_text, new_text, replace_all)` | **delete** (it changes a file) | **call**, as `write_file` (`EditFile.ts`) |
- * | `move_file(from, to)` | **delete** (it removes the source) | **call**, as `write_file` (`MoveFile.ts`) |
+ * | `file_read(op, path, ...)`: `list`, `read`, `image` | read | none (`FileTools.ts`) |
+ * | `file_write(op, path, ...)`: `write`, `edit` | **delete** (it may overwrite or change a file) | **call**: a person approves each call (`FileTools.ts`, `EditFile.ts`) |
+ * | `move_file(from, to)` | **delete** (it removes the source) | **call**, as `file_write` (`MoveFile.ts`) |
  * | `glob(pattern, path)`, `grep(pattern, path, ...)` | read | none (`FileSearch.ts`) |
  * | `http_get(url)` | read | **call**: what it fetches is the model's choice |
  * | `terminal_open(cwd, shell, title)` | **delete** (it starts a shell) | **call** (`Terminals.ts`); served only with the `terminals` option |
@@ -202,156 +199,11 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
     },
   });
 
-  serve({
-    name: BuiltinTool.ListFiles,
-    description:
-      "The files and folders under a folder of your working folder; folders end with `/`. `pattern` is a glob on the name, " +
-      "such as `*.md`; `recursive` walks every folder below.",
-    input: z.object({
-      path: z.string().default("."),
-      pattern: z.string().default("*"),
-      recursive: z.boolean().default(false),
-      limit: z.number().int().default(200),
-    }),
-    access: AiToolAccess.Read,
-    run: ({ path, pattern, recursive, limit }, context) => {
-      const workspace = workspaceOf(context);
-      const folder = workspace.inside(path);
-      if (!isDirectory(folder)) {
-        throw new AiToolFailure(AiToolErrorKind.Input, "not_a_folder", `'${path}' is not a folder`);
-      }
-      const entries: string[] = [];
-      const walk = (directory: string): void => {
-        for (const entry of readdirSync(directory, { withFileTypes: true })) {
-          const full = join(directory, entry.name);
-          if (SKIPPED.has(entry.name)) {
-            continue;
-          }
-          entries.push(full);
-          if (recursive && entry.isDirectory()) {
-            walk(full);
-          }
-        }
-      };
-      walk(folder);
-      // by relative path, ignoring case, so the listing is the same on every platform
-      entries.sort((a, b) => {
-        const left = posix(relative(folder, a)).toLowerCase();
-        const right = posix(relative(folder, b)).toLowerCase();
-        return left < right ? -1 : left > right ? 1 : 0;
-      });
-      const found: string[] = [];
-      for (const entry of entries) {
-        if (!fnmatchCase(basename(entry), pattern)) {
-          continue;
-        }
-        found.push(workspace.relativePath(entry) + (isDirectory(entry) ? "/" : ""));
-        if (found.length >= limit) {
-          found.push(`... (stopped at ${limit})`);
-          break;
-        }
-      }
-      return found.join("\n") || "(nothing matches)";
-    },
-  });
-
-  serve({
-    name: BuiltinTool.ReadFile,
-    description: "A text file (never a folder: `list_files` shows what a folder holds) of your working folder, from character `offset`, at most `max_characters` of it.",
-    input: z.object({
-      path: z.string(),
-      offset: z.number().int().default(0),
-      max_characters: z.number().int().default(maxChars),
-    }),
-    access: AiToolAccess.Read,
-    run: ({ path, offset, max_characters: maxCharacters }, context) => {
-      const workspace = workspaceOf(context);
-      const file = workspace.inside(path);
-      let isFile = false;
-      try {
-        isFile = statSync(file).isFile();
-      } catch {
-        isFile = false;
-      }
-      if (!isFile) {
-        const hint = isDirectory(file) ? "; it is a folder, use list_files to see what it holds" : "";
-        throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `'${path}' is not a file${hint}`);
-      }
-      if (holdsSecrets(workspace.insideRoot(file))) {
-        // a read is never asked about, so what it may read must not hold secrets (tokens in a remote, a `.env`)
-        throw new AiToolFailure(AiToolErrorKind.Denied, "secret_path", `'${path}' is not readable`);
-      }
-      const wanted = Math.min(maxCharacters, maxChars);
-      const start = Math.max(0, offset);
-      let text: string;
-      try {
-        // only as far as asked: a read never loads a whole large file (a character is at most four bytes)
-        const head = readHead(file, (start + wanted + 1) * 4);
-        text = new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: true }).slice(0, start + wanted + 1);
-      } catch {
-        throw new AiToolFailure(AiToolErrorKind.Input, "not_text", `'${path}' is not UTF-8 text`);
-      }
-      const chunk = text.slice(start, start + wanted);
-      const more = text.length > start + wanted;
-      return chunk + (more ? `\n... (more; read on from offset ${start + chunk.length})` : "");
-    },
-  });
-
-  serve({
-    name: BuiltinTool.ViewImage,
-    description: "Look at an image file (PNG, JPEG, GIF or WebP, at most 5 MB) of your working folder: the model is shown the picture itself, for example a screenshot you made.",
-    input: z.object({ path: z.string() }),
-    access: AiToolAccess.Read,
-    run: ({ path }, context) => {
-      const workspace = workspaceOf(context);
-      const file = workspace.inside(path);
-      let size = -1;
-      try {
-        const found = statSync(file);
-        size = found.isFile() ? found.size : -1;
-      } catch {
-        size = -1;
-      }
-      if (size < 0) {
-        throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `[object Object] is not a file`);
-      }
-      if (holdsSecrets(workspace.insideRoot(file))) {
-        throw new AiToolFailure(AiToolErrorKind.Denied, "secret_path", `[object Object] is not readable`);
-      }
-      if (size > MAX_VIEW_IMAGE_BYTES) {
-        throw new AiToolFailure(AiToolErrorKind.Input, "image_too_large", `[object Object] is ${size} bytes; the largest image is ${MAX_VIEW_IMAGE_BYTES} bytes`);
-      }
-      const data = new Uint8Array(readFileSync(file));
-      const mediaType = sniffImage(data);
-      if (mediaType === null) {
-        throw new AiToolFailure(AiToolErrorKind.Input, "not_an_image", `[object Object] is not a PNG, JPEG, GIF or WebP image`);
-      }
-      return new AiToolFiles(`${workspace.relativePath(file)}: ${mediaType}, ${size} bytes (the image follows)`, [AiFileSchema.parse({ mediaType, source: { kind: "bytes", data } })]);
-    },
-  });
-
-  serve({
-    name: BuiltinTool.WriteFile,
-    description:
-      "Write a UTF-8 text file in your working folder, creating its folders. Refuses to replace an existing file unless " +
-      "`overwrite` is true. Active permissions, explicit rules and safety guards decide approval.",
-    input: z.object({ path: z.string(), content: z.string(), overwrite: z.boolean().default(false) }),
-    access: AiToolAccess.Delete,
-    run: ({ path, content, overwrite }, context) => {
-      gate(context);
-      const workspace = workspaceOf(context);
-      const file = workspace.inside(path);
-      if (existsSync(file) && !overwrite) {
-        throw new AiToolFailure(AiToolErrorKind.Input, "exists", `'${path}' exists; pass overwrite=true to replace it`);
-      }
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, content, "utf-8");
-      return `wrote ${content.length} characters to ${workspace.relativePath(file)}`;
-    },
-  });
-
-  if (serving.has(BuiltinTool.EditFile)) {
-    registerEditFile(runtime, workspaceOf, gate);
+  if (serving.has(BuiltinTool.FileRead)) {
+    registerFileRead(runtime, workspaceOf, maxChars);
+  }
+  if (serving.has(BuiltinTool.FileWrite)) {
+    registerFileWrite(runtime, workspaceOf, gate);
   }
   if (serving.has(BuiltinTool.MoveFile)) {
     registerMoveFile(runtime, workspaceOf, gate);

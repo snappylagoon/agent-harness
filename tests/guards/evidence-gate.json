@@ -10,6 +10,7 @@
   { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "d5e7da57b0a52d7251a48dc08b29ed72ff7a193e6aead2927260f5ff5b0a8dd8", "report": "docs/specs/reports/2026-12-17-agent-session.md" },
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "edit_file_description", "kind": "tool_description", "sha256": "49a7cd0fc04a217507bcba1d3ccd17c424143c9f69429bc955b56c46dc3cca3a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
+  { "id": "file_write_description", "kind": "tool_description", "sha256": "88a00a7edf236404221d159f7b0786d263d10410419c68fbadfe77bde6f64899", "report": "docs/specs/reports/2026-12-17-file-tools-merge.md" },
   { "id": "note_project", "kind": "note", "sha256": "5c66d0fb9663c7b54bd83882438880b03af77687e9421cbad537151b7a43a68a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "note_folders", "kind": "note", "sha256": "127f910b42e0565e515fa7bf7c5e2621be66f51d2dd2483b62d547eb7844392d", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   {"id": "automation_script_create_description", "kind": "tool_description", "sha256": "10452f484dc1ae547c79d620e1af9042cc2e09958f3df1aa3ba8e22d42d9e144", "report": "docs/specs/reports/2026-12-14-automation-catalogue-tools-benchmark.md"},

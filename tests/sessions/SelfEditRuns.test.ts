@@ -27,7 +27,7 @@ import { world, CANARY, runGit, full, cleanupSelfEditRunFixtures } from "./SelfE
 afterEach(cleanupSelfEditRunFixtures);
 
 const builderScript = (w: Pick<Awaited<ReturnType<typeof world>>, "command" | "add" | "commit">) => new ScriptedGenerator(
-  toolCall(BuiltinTool.WriteFile, { input: { path: "result.txt", content: "job-owned write" } }),
+  toolCall(BuiltinTool.FileWrite, { input: { op: "write", path: "result.txt", content: "job-owned write" } }),
   toolCall(BuiltinTool.Bash, { id: "test", input: { command: w.command.join(" ") } }),
   toolCall(BuiltinTool.Bash, { id: "add", input: { command: w.add.join(" ") } }),
   toolCall(BuiltinTool.Bash, { id: "commit", input: { command: w.commit.join(" ") } }), answer("builder finished"),
@@ -49,7 +49,7 @@ test("first child write and authorized test/commit run in the job worktree, then
   const verifying = await w.service.get(ann, w.job.jobId); expect(verifying.phase).toBe(SelfEditPhase.Verifying);
   await w.service.apply({ ...verifying, eventId: newId(), expectedRevision: verifying.revision, occurredAt: w.env.clock.now().toISOString(), kind: SelfEditEventKind.GatesPassed, payload: {} }); await w.uow.commit();
   const reviewing = await w.service.get(ann, w.job.jobId);
-  const reviewed = await w.runs.run(w.makeInput(reviewing, receipt, new ScriptedGenerator(toolCall(BuiltinTool.WriteFile, { input: { path: "result.txt", content: "reviewer must not write" } }), toolCall(BuiltinTool.ReadFile, { id: "read", input: { path: "result.txt" } }), answer("reviewed exact candidate")), SelfEditRunRole.Reviewer));
+  const reviewed = await w.runs.run(w.makeInput(reviewing, receipt, new ScriptedGenerator(toolCall(BuiltinTool.FileWrite, { input: { op: "write", path: "result.txt", content: "reviewer must not write" } }), toolCall(BuiltinTool.FileRead, { id: "read", input: { op: "read", path: "result.txt" } }), answer("reviewed exact candidate")), SelfEditRunRole.Reviewer));
   expect(reviewed.candidateSha).toBe(built.candidateSha); expect(reviewed.childSessionId).not.toBe(built.childSessionId);
   expect((await w.service.get(ann, w.job.jobId)).phase).toBe(SelfEditPhase.Reviewing);
   expect(readFileSync(join(receipt.rootPath, "result.txt"), "utf8")).toBe("job-owned write");
@@ -72,7 +72,7 @@ test("final reviewer binds a fresh credential-free child to the exact detached m
   const trialWorkspace = { workspaceId, rootPath: trial, branch: null, receiptId: "synthetic-trial-receipt" } as const;
   await w.service.apply({ jobId: integrating.jobId, attempt: integrating.attempt, expectedRevision: integrating.revision, leaseGeneration: integrating.leaseGeneration, eventId: newId(), occurredAt: w.env.clock.now().toISOString(), kind: SelfEditEventKind.IntegrationCommitted,
     payload: { integrationBaseSha: w.capture.capturedBaseSha, mergeSha: built.candidateSha, treeSha: runGit(["rev-parse", `${built.candidateSha}^{tree}`], w.base), trialWorkspace } }); await w.uow.commit();
-  const review = w.makeInput(await w.service.get(ann, w.job.jobId), receipt, new ScriptedGenerator(toolCall(BuiltinTool.ReadFile, { input: { path: "result.txt" } }), answer("final merge review fixture")), SelfEditRunRole.Reviewer);
+  const review = w.makeInput(await w.service.get(ann, w.job.jobId), receipt, new ScriptedGenerator(toolCall(BuiltinTool.FileRead, { input: { op: "read", path: "result.txt" } }), answer("final merge review fixture")), SelfEditRunRole.Reviewer);
   if (review.role !== SelfEditRunRole.Reviewer) throw new Error("fixture role mismatch");
   const result = await w.runs.run({ ...review, workspace: trialWorkspace });
   expect(result.childSessionId).not.toBe(candidateReview.childSessionId); expect(result.candidateSha).toBe(built.candidateSha);
@@ -107,8 +107,8 @@ test("unavailable enforced-loopback mode refuses before request validation and w
 }, 20000);
 
 test.each([
-  { name: "manual", parent: { mode: AiPermissionMode.Manual }, tool: BuiltinTool.WriteFile },
-  { name: "explicit file deny", parent: { ...full, deny: [BuiltinTool.WriteFile] }, tool: BuiltinTool.WriteFile },
+  { name: "manual", parent: { mode: AiPermissionMode.Manual }, tool: BuiltinTool.FileWrite },
+  { name: "explicit file deny", parent: { ...full, deny: [BuiltinTool.FileWrite] }, tool: BuiltinTool.FileWrite },
   { name: "explicit command deny", parent: { ...full, denyCommands: ["bun*"] }, tool: BuiltinTool.Bash },
 ])("canonical execution authorization does not widen parent $name", async ({ parent, tool }) => {
   const w = await world({ parent }); const receipt = await w.runs.prepare(w.job, w.capture); const job = await w.service.get(ann, w.job.jobId);
@@ -133,7 +133,7 @@ test.each([true, false])("cancellation verifies only after consumer stop proof: 
     await w.service.cancel(ann, { jobId: bound.jobId, commandId: "cancel-fixture", expectedRevision: bound.revision }); await w.uow.commit(); w.notify();
   } });
   const receipt = await w.runs.prepare(w.job, w.capture); const job = await w.service.get(ann, w.job.jobId);
-  await expect(w.runs.run(w.makeInput(job, receipt, new ScriptedGenerator(toolCall(BuiltinTool.WriteFile, { input: { path: "late.txt", content: "must not write" } }), answer("done"))))).rejects.toThrow();
+  await expect(w.runs.run(w.makeInput(job, receipt, new ScriptedGenerator(toolCall(BuiltinTool.FileWrite, { input: { op: "write", path: "late.txt", content: "must not write" } }), answer("done"))))).rejects.toThrow();
   expect((await w.service.get(ann, w.job.jobId)).phase).toBe(stopped ? SelfEditPhase.Cancelled : SelfEditPhase.Cancelling);
   expect(existsSync(join(receipt.rootPath, "late.txt"))).toBe(false); expect(w.stopChecks()).toBeGreaterThan(0);
 }, 60000);

@@ -47,7 +47,7 @@ afterEach(async () => {
 async function open(): Promise<{ host: IHost; dir: string }> {
   const dir = mkdtempSync(join(tmpdir(), "host-permissions-"));
   dirs.push(dir);
-  const replies = [{ tools: [{ name: "write_file", input: { path: "out.txt", content: "written" } }] }, "done"];
+  const replies = [{ tools: [{ name: "file_write", input: { op: "write", path: "out.txt", content: "written" } }] }, "done"];
   const host = await createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
@@ -101,7 +101,7 @@ describe("a session's permissions", () => {
   });
 
   test.each([
-    ["manual with edit-tool allow rules", { agent: { permissions: { mode: "manual", allow: ["write_file", "edit_file", "move_file"] } } }],
+    ["manual with edit-tool allow rules", { agent: { permissions: { mode: "manual", allow: ["file_write", "move_file"] } } }],
     ["Full access", { agent: { permissions: { mode: "bypass_permissions", allow: [] } } }],
   ])("%s lets the write run without asking", async (_name, config) => {
     const { host, dir } = await open();

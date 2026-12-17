@@ -54,7 +54,7 @@ export const fakeRunner: Runner = async (spec) => {
     outputTokens: 100 + n,
     costUsd: 0.002 + n / 10_000,
     turns: 2 + (spec.arm === "A1" ? 1 : 0),
-    calls: spec.arm === "A1" ? { bash: 3 } : ({ bash: 1, read_file: 1, write_file: 1 } as Record<string, number>),
+    calls: spec.arm === "A1" ? { bash: 3 } : ({ bash: 1, file_read: 1, file_write: 1 } as Record<string, number>),
     dialectErrors: spec.arm === "A1" && !success ? 1 : 0,
     timedOut: false,
     approvalsAsked: 1,

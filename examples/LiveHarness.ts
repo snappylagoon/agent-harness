@@ -24,7 +24,7 @@ const harness = registry.build(name, { cwd: work, model, ...(mode === "builtin" 
 const agent = new AiAgent("worker", {
   model,
   harness,
-    ...(harness === null || mode === "ours" ? { tools: builtinTools(work, { tools: [BuiltinTool.Bash, BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.ListFiles] }) } : {}),
+    ...(harness === null || mode === "ours" ? { tools: builtinTools(work, { tools: [BuiltinTool.Bash, BuiltinTool.FileRead, BuiltinTool.FileWrite] }) } : {}),
   approver: async (ask) => {
     console.log(`  approval asked: ${JSON.stringify(ask).slice(0, 140)}`);
     return true;

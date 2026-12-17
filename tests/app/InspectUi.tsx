@@ -40,7 +40,7 @@ export function inspectTests(): void {
       expect(one.getByLabelText("The instructions").textContent).toContain("PDF");
       // the input it takes and the tool it names
       expect(one.getByText("title")).toBeTruthy();
-      expect(one.getAllByText("write_file").length).toBeGreaterThan(0);
+      expect(one.getAllByText("file_write").length).toBeGreaterThan(0);
     });
 
     test("a tool from the Tools page shows the table of its input and says it returns text", async () => {

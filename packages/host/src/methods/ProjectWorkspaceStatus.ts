@@ -2,8 +2,8 @@ import { AiErrorCode, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
-import { runGit } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { runGitAsync } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { StatusFreshness, TaskFolderPhase } from "@agent-harness/protocol";
 import { SessionNotFound, workspaceFolderName } from "@agent-harness/sessions/services";
 import type { WorkspaceCreated, WorkspaceState } from "@agent-harness/sessions/services";
@@ -26,7 +26,7 @@ export interface IStatusHost {
 
 export interface IStatusServiceOptions {
   readonly watcher?: TaskFolderStatusWatcher;
-  readonly git?: GitRunner;
+  readonly git?: GitRunnerLike;
 }
 
 export interface IStatusQuery {
@@ -68,14 +68,20 @@ const keyOf = (projectId: string, name: string): string => `${projectId}\0${name
  */
 export class TaskFolderStatusService {
   private readonly watcher: TaskFolderStatusWatcher;
-  private readonly git: GitRunner;
+  private readonly git: GitRunnerLike;
   private readonly tracked = new Map<string, Tracked>();
+  /** The git dirs of a repo path, asked once (an in-flight ask is shared; a failed ask is forgotten). */
+  private readonly gitDirs = new Map<string, Promise<{ gitDir: string; commonDir: string }>>();
+  /** A track in progress, so a second caller for the same folder waits for it. */
+  private readonly tracking = new Map<string, Promise<void>>();
+  /** The first read of a folder in progress, shared by every caller that asks meanwhile. */
+  private readonly priming_ = new Map<string, Promise<TaskFolderStatus | null>>();
   private readonly priming = new Set<string>();
   private readonly stop = new AbortController();
   private listening: Promise<void> | null = null;
 
   constructor(private readonly host: IStatusHost, options: IStatusServiceOptions = {}) {
-    this.git = options.git ?? runGit;
+    this.git = options.git ?? runGitAsync;
     this.watcher = options.watcher ?? new TaskFolderStatusWatcher({ git: this.git });
     this.watcher.onChange((change) => void this.announce(change.status));
   }
@@ -89,40 +95,48 @@ export class TaskFolderStatusService {
     if (query.name !== undefined && chosen.length === 0) {
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${query.name}' in this project`);
     }
-    const answers: WorkspaceStatusView[] = [];
-    for (const state of chosen) {
-      this.track(query.projectId, state);
+    // the folders are read together (the git limiter bounds the processes); the answer keeps the list order
+    const views = await Promise.all(chosen.map(async (state) => {
+      await this.track(query.projectId, state);
       const key = keyOf(query.projectId, state.name);
       let snapshot = this.watcher.snapshot(query.projectId, state.name);
       if (snapshot === null) {
-        this.priming.add(key);
-        try {
-          snapshot = await this.watcher.refresh(query.projectId, state.name, RefreshReason.Manual);
-        } finally {
-          this.priming.delete(key);
-        }
+        snapshot = await this.prime(query.projectId, state.name, key);
       } else if (query.refresh === true) {
         snapshot = await this.watcher.refresh(query.projectId, state.name, RefreshReason.Focus);
       } else {
         snapshot = { ...snapshot, freshness: StatusFreshness.Cached };
       }
-      if (snapshot !== null) answers.push(this.viewOf(snapshot));
-    }
-    return answers;
+      return snapshot === null ? null : this.viewOf(snapshot);
+    }));
+    return views.filter((view): view is WorkspaceStatusView => view !== null);
+  }
+
+  /** The first read of a folder: one read is shared by all callers that ask while it runs. It announces nothing (baseline). */
+  private prime(projectId: string, name: string, key: string): Promise<TaskFolderStatus | null> {
+    const running = this.priming_.get(key);
+    if (running !== undefined) return running;
+    this.priming.add(key);
+    const read = this.watcher.refresh(projectId, name, RefreshReason.Manual).finally(() => {
+      this.priming.delete(key);
+      this.priming_.delete(key);
+    });
+    this.priming_.set(key, read);
+    return read;
   }
 
   /** A task folder was made by the host: watch it, and read it once the write has settled. */
   created(projectId: string, made: WorkspaceCreated): void {
     this.listen();
     const repos = made.repos.filter((repo) => repo.mode === "worktree").map((repo) => ({ name: repo.name, path: repo.path }));
-    this.trackRepos(projectId, made.name, TaskFolderPhase.Ready, repos, []);
-    this.watcher.suppress(projectId, made.name);
+    void this.trackRepos(projectId, made.name, TaskFolderPhase.Ready, repos, []).then(() => this.watcher.suppress(projectId, made.name));
   }
 
   /** A task folder was removed by the host: stop watching it. */
   removed(projectId: string, name: string): void {
     this.watcher.untrack(projectId, name);
     this.tracked.delete(keyOf(projectId, name));
+    this.tracking.delete(keyOf(projectId, name));
   }
 
   dispose(): void {
@@ -131,29 +145,47 @@ export class TaskFolderStatusService {
     this.tracked.clear();
   }
 
-  private track(projectId: string, state: WorkspaceState): void {
+  private async track(projectId: string, state: WorkspaceState): Promise<void> {
     const repos = state.repos.filter((repo) => repo.kind === ProjectRepoKind.Git && repo.present && repo.branch !== null).map((repo) => ({ name: repo.name, path: repo.path }));
-    this.trackRepos(projectId, state.name, state.phase, repos, state.sessions);
+    await this.trackRepos(projectId, state.name, state.phase, repos, state.sessions);
   }
 
-  private trackRepos(projectId: string, name: string, phase: TaskFolderStatus["phase"], repos: readonly { readonly name: string; readonly path: string }[], sessions: readonly string[]): void {
+  private dirsOf(path: string): Promise<{ gitDir: string; commonDir: string }> {
+    let known = this.gitDirs.get(path);
+    if (known === undefined) {
+      known = resolveGitDirs(path, this.git);
+      this.gitDirs.set(path, known);
+      known.catch(() => this.gitDirs.delete(path));
+    }
+    return known;
+  }
+
+  private async trackRepos(projectId: string, name: string, phase: TaskFolderStatus["phase"], repos: readonly { readonly name: string; readonly path: string }[], sessions: readonly string[]): Promise<void> {
     const key = keyOf(projectId, name);
+    await this.tracking.get(key);
     const signature = `${phase}\0${repos.map((repo) => repo.path).join("\0")}`;
     const known = this.tracked.get(key);
     if (known?.signature === signature) {
       this.tracked.set(key, { ...known, sessions });
       return;
     }
-    const watched: IWatchedRepo[] = [];
-    for (const repo of repos) {
-      try {
-        watched.push({ name: repo.name, path: repo.path, ...resolveGitDirs(repo.path, this.git) });
-      } catch {
-        // a repo git cannot read is left out
-      }
+    const work = (async (): Promise<void> => {
+      const found = await Promise.all(repos.map(async (repo): Promise<IWatchedRepo | null> => {
+        try {
+          return { name: repo.name, path: repo.path, ...(await this.dirsOf(repo.path)) };
+        } catch {
+          return null; // a repo git cannot read is left out
+        }
+      }));
+      this.watcher.track(projectId, name, found.filter((repo): repo is IWatchedRepo => repo !== null), phase);
+      this.tracked.set(key, { signature, sessions, names: new Map(repos.map((repo) => [repo.path, repo.name])) });
+    })();
+    this.tracking.set(key, work);
+    try {
+      await work;
+    } finally {
+      if (this.tracking.get(key) === work) this.tracking.delete(key);
     }
-    this.watcher.track(projectId, name, watched, phase);
-    this.tracked.set(key, { signature, sessions, names: new Map(repos.map((repo) => [repo.path, repo.name])) });
   }
 
   private viewOf(status: TaskFolderStatus): WorkspaceStatusView {

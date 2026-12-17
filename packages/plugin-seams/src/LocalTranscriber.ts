@@ -5,6 +5,8 @@ import type { Context } from "@agent-harness/kernel";
 export interface LocalTranscriberPort {
   availability(model?: string): { available: true } | { available: false; reason: string };
   transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal, options?: { readonly model?: string | undefined; readonly prompt?: string | undefined }): Promise<string>;
+  /** Load the model and run the warm-up; never rejects. Absent on an engine that cannot warm. */
+  warm?(model?: string): Promise<void>;
 }
 
 export type LocalTranscriberOptions = {
@@ -18,7 +20,7 @@ export type LocalTranscriberOptions = {
 
 /**
  * The `localTranscriber` seam: the host's local speech-to-text engine. The service is the port itself, because the `local`
- * provider reads `ctx.get("localTranscriber")` as a `LocalTranscriber`; both calls forward to the engine given.
+ * provider reads `ctx.get("localTranscriber")` as a `LocalTranscriber`; the calls forward to the engine given.
  */
 export class LocalTranscriberService extends Service implements LocalTranscriberPort {
   constructor(
@@ -34,6 +36,10 @@ export class LocalTranscriberService extends Service implements LocalTranscriber
 
   transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal, options?: Parameters<LocalTranscriberPort["transcribe"]>[3]): Promise<string> {
     return this.transcriber.transcribe(pcm, language, signal, options);
+  }
+
+  async warm(model?: string): Promise<void> {
+    await this.transcriber.warm?.(model);
   }
 }
 

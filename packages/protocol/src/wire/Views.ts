@@ -62,6 +62,13 @@ export const IssueEventKind = z.enum(ISSUE_EVENT_KINDS);
 export const FeedbackTrust = z.enum(["verified", "claimed"]);
 export const Rating = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export const SearchMode = z.enum(["hybrid", "semantic", "keyword", "grep", "glob"]);
+export const ContextReferenceKind = z.enum(["skill", "file", "folder", "image"]);
+/** A pill of the message: its kind, the id its text token names (a skill name, a path) and the label the person saw. */
+export const ContextReference = z.strictObject({
+  kind: ContextReferenceKind,
+  id: z.string().min(1),
+  label: z.string().optional(),
+});
 export const HistorySource = z.enum(["turn_edges", "turn_summaries", "file_units"]);
 export const ReadScope = z.enum(["turn_edges", "turn_summaries", "turn_full", "file_units"]);
 export const TimelineScope = z.enum(["active", "all"]);

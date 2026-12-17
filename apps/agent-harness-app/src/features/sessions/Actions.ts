@@ -6,6 +6,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { notifyError, notifySuccess } from "../../lib/Toast";
+import { closeSessionPanes } from "../layout/LayoutStore";
 import { ARCHIVED_STATE, LIVE_STATE } from "./Edit";
 
 // What a person does to one session from a menu, as mutations over the client. Each refreshes the `sessions` queries (the sidebar, the
@@ -18,7 +19,9 @@ export function useSessionActions() {
 
   const setState = (state: typeof ARCHIVED_STATE | typeof LIVE_STATE, done: string) => ({
     mutationFn: (sessionId: string) => client.sessions.update({ sessionId, state }),
-    onSuccess: async () => {
+    onSuccess: async (_result: unknown, sessionId: string) => {
+      // An archived session has no tab: its chat tabs close (and the Tasks tab of the chat with them); restoring it does not reopen them.
+      if (state === ARCHIVED_STATE) closeSessionPanes(sessionId);
       await refresh();
       notifySuccess(done);
     },

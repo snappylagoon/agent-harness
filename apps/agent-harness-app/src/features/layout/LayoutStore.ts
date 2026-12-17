@@ -131,6 +131,19 @@ export async function relocateSessionPanes(sessionId: string, destination: Layou
   }
 }
 
+/** Close every chat tab of a session in every layout (the global one and each project's), as the host does when a session is archived: it is no longer a place to work in. */
+export function closeSessionPanes(sessionId: string): void {
+  const candidates = new Set([...docs.keys(), ...pluginStateKeys(LAYOUT_OWNER, "dock.")]);
+  for (const key of candidates) {
+    if (key !== "dock.global" && !key.startsWith("dock.project.")) continue;
+    const scope: LayoutScope = key === "dock.global" ? { kind: LayoutScopeKind.Global, id: "" } : { kind: LayoutScopeKind.Project, id: key.slice("dock.project.".length) };
+    const doc = getLayout(scope);
+    const matches = Object.entries(doc.panes).filter(([, ref]) => ref.kind === PaneKind.Chat && ref.sessionId === sessionId);
+    if (matches.length === 0) continue;
+    updateLayout(scope, (current) => matches.reduce((next, [paneId]) => closePane(next, paneId), current));
+  }
+}
+
 /** The layout of `scope` and what changes it. */
 export function useLayout(scope: LayoutScope) {
   const kind = scope.kind;

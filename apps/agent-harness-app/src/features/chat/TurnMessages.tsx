@@ -48,9 +48,9 @@ import type { MessageAttachment } from "../attachments/MessageAttachments";
 // Trace line, the model's text through `Markdown` (the sanitising rule of docs/APP.md). Tool input and output stay plain text in a Code
 // Block: they are untrusted and are never rendered as markdown or HTML.
 
-/** The text of a tool call (its request or its result) in a Code Block: cut after 15 lines with "Show full message", never a scrollbar (docs/APP.md, "Long messages"). */
+/** The text of a tool call (its request or its result) in a Code Block: cut after 15 lines with "Show full message", and scrolled in a box of `EXPANDED_MAX_HEIGHT` when expanded (docs/APP.md, "Long messages"). */
 function ToolText({ messageKey, text }: { readonly messageKey: string; readonly text: string }): ReactNode {
-  return <ClampedContent as="pre" messageKey={messageKey} text={text} toggleSide="start" className="px-2.5 pt-1.5 pb-2.5" bodyClassName="font-mono leading-relaxed whitespace-pre-wrap break-words" />;
+  return <ClampedContent as="pre" messageKey={messageKey} text={text} toggleSide="start" expandedScroll bleed="0.625rem" className="px-2.5 pt-1.5 pb-2.5" bodyClassName="font-mono leading-relaxed whitespace-pre-wrap break-words" />;
 }
 
 /** A shell call: the command with its folder and how it ended, then its output. Text only, never markup. */

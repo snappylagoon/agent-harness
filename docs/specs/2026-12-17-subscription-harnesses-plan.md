@@ -1,6 +1,6 @@
 # Subscription harnesses (claude-code, codex, grok, antigravity) and agha as an ACP agent
 
-Status: Plan, 2026-12-17; step a1 is built (`packages/acp`: framing, types, fake peer; the ACP method names of part 2 were checked against the spec, see `docs/ACP.md`), nothing else is built; part 1 is steps h0 to h8 (agha drives the vendor CLIs), part 2 is steps a0 to a5 (agha is an ACP agent), written against `dev` at `3f0206d9`. Based on four read-only investigations: t3code, orca, agent harness (this repo) and the vendor integration surfaces. Open facts are marked UNCONFIRMED and have a spike (step h0).
+Status: Plan, 2026-12-17; step a1 is built (`packages/acp`: framing, types, fake peer; the ACP method names of part 2 were checked against the spec, see `docs/ACP.md`), step h3 is partly built (the session `harness` field and its effective runtime, `tests/sessions/SessionHarness.test.ts`; the ambient env filter and the app selector are other subtasks of h3), nothing else is built; part 1 is steps h0 to h8 (agha drives the vendor CLIs), part 2 is steps a0 to a5 (agha is an ACP agent), written against `dev` at `3f0206d9`. Based on four read-only investigations: t3code, orca, agent harness (this repo) and the vendor integration surfaces. Open facts are marked UNCONFIRMED and have a spike (step h0).
 
 ## Goal
 

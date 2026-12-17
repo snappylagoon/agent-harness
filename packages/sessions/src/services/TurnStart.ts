@@ -31,7 +31,7 @@ export async function loadRunSettings(env: SessionEnv, session: Session): Promis
     // code default < type < agent (the active binding) < session
     config: effectiveSessionConfig(typeLayer, sessionLayer, agentLayerOf(binding)),
     binding,
-    runtime: effectiveRuntime(typeLayer),
+    runtime: effectiveRuntime(typeLayer, sessionLayer),
     typeSettingsVersion: typeLayer !== null ? typeLayer.version : null,
     sessionSettingsVersion: sessionLayer !== null ? sessionLayer.version : null,
   };

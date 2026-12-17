@@ -11,6 +11,7 @@
 
 import type { SessionEnv } from "@agent-harness/sessions/services";
 import {
+  TRUSTED_WAKE_METADATA,
   SessionRefused,
   answerTurn,
   beginQueueEdit,
@@ -110,6 +111,15 @@ export async function guarded<T>(work: () => Promise<T>): Promise<T> {
 export type HostStartTurnInput = Omit<SendMessageInput, "agent">;
 
 export async function startTurn(host: TurnMethodsHost, input: HostStartTurnInput): Promise<SendMessageOutput> {
+  // only the host sets the metadata of an unattended wake (docs/PLUGIN_DATA.md, "Reactions"): a client may not make a run autonomous
+  if (input.metadata !== undefined && TRUSTED_WAKE_METADATA in input.metadata) {
+    throw new SessionRefused("invalid_input", `the metadata key '${TRUSTED_WAKE_METADATA}' is the host's own`);
+  }
+  return await startTurnTrusted(host, input);
+}
+
+/** The start of a turn by the host itself (a reaction wake): it may carry `TRUSTED_WAKE_METADATA`. Never reachable from a client. */
+export async function startTurnTrusted(host: TurnMethodsHost, input: HostStartTurnInput): Promise<SendMessageOutput> {
   const out = await guarded(() => host.withEnv((env) => sendMessage(env, input)));
   runIfPending(host, out);
   return out;
@@ -119,6 +129,9 @@ export async function startTurn(host: TurnMethodsHost, input: HostStartTurnInput
 export type HostSteerInput = Omit<SteerInput, "agent">;
 
 export async function steer(host: TurnMethodsHost, input: HostSteerInput): Promise<SendMessageOutput> {
+  if (input.metadata !== undefined && TRUSTED_WAKE_METADATA in input.metadata) {
+    throw new SessionRefused("invalid_input", `the metadata key '${TRUSTED_WAKE_METADATA}' is the host's own`);
+  }
   const out = await guarded(() => host.withEnv((env) => steerMessage(env, input)));
   runIfPending(host, out);
   return out;

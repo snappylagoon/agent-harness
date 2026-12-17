@@ -91,3 +91,4 @@ export { ExportFormat, renderSessionExport, type RenderSessionExportInput, type 
 export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInput } from "./services/SelfEditJobs";
 export { ProjectService } from "./services/Projects";
 export { ProjectWorkspaceService } from "./services/ProjectWorkspaces";
+export { TRUSTED_WAKE_METADATA } from "./services/TrustedWake";

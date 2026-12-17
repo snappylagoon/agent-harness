@@ -81,12 +81,14 @@ function isId(v: unknown): v is JsonRpcId {
 }
 
 /** Check one decoded JSON value against the JSON-RPC 2.0 shapes. */
-export function classifyMessage(value: unknown, line: string): FrameEvent {
+export function classifyMessage(value: unknown, line: string, options: { headerOptional?: boolean } = {}): FrameEvent {
   const bad = (kind: FrameErrorKind, detail: string): FrameEvent => ({ ok: false, error: { kind, line, detail } });
   if (Array.isArray(value)) return bad(FrameErrorKind.Batch, "batches are not supported");
   if (value === null || typeof value !== "object") return bad(FrameErrorKind.NotObject, "frame is not a JSON object");
   const o = value as Record<string, unknown>;
-  if (o.jsonrpc !== "2.0") return bad(FrameErrorKind.InvalidMessage, 'missing "jsonrpc": "2.0"');
+  // a peer that omits the header (Codex's app-server does) is read when `headerOptional`; a wrong version never is
+  const headerOk = o.jsonrpc === "2.0" || (options.headerOptional === true && !("jsonrpc" in o));
+  if (!headerOk) return bad(FrameErrorKind.InvalidMessage, 'missing "jsonrpc": "2.0"');
   if ("method" in o) {
     if (typeof o.method !== "string" || o.method === "") return bad(FrameErrorKind.InvalidMessage, "method is not a string");
     if ("id" in o && !isId(o.id)) return bad(FrameErrorKind.InvalidMessage, "id is not a number or string");

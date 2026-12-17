@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@agent-harness/core": "workspace:*",
-    "@agent-harness/agent": "workspace:*"
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/acp": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

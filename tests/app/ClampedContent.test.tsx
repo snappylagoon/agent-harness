@@ -64,13 +64,14 @@ test("a tool text past the cap draws the first part and says so when expanded", 
 });
 
 test.each([
-  ["the person's message is the default: the button is on the right", undefined, "end", "self-end"],
-  ["an agent message or tool text puts it on the left", "start", "start", "self-start"],
+  ["the person's message is the default: the text is on the right", undefined, "end", "text-right"],
+  ["an agent message or tool text puts the text on the left", "start", "start", "text-left"],
 ] as const)("%s", (_name, side, dataSide, className) => {
   const view = render(<ClampedContent messageKey="side" toggleSide={side} measure={lines(40)}>{text(40)}</ClampedContent>);
   const button = view.getByRole("button", { name: "Show full message" });
   expect(button.getAttribute("data-side")).toBe(dataSide);
   expect(button.className).toContain(className);
+  expect(button.className).toContain("w-full");
   fireEvent.click(button);
   expect(view.getByRole("button", { name: "Show less" }).className).toContain(className);
 });

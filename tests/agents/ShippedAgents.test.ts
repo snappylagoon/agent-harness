@@ -81,7 +81,7 @@ describe("the shipped agents", () => {
 
   test.each(files)("%s names only tools a default install mounts (bash, the five file tools, the issue tools, the delegate-talk tools, the ui_plugin_read and ui_plugin_write tools, the script tools (tool_read, tool_write, tool_run: the builder lists them) and skill_write (the desktop app mounts it) and the process, log and candidate tools a self-editing agent selects by name), so the Agents tab shows nothing missing", (file) => {
     const parsed = parseAgentYaml(readFileSync(join(FOLDER, file), "utf8"));
-    const mounted: readonly string[] = [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.ViewImage, BuiltinTool.WriteFile, BuiltinTool.EditFile, SKILL_WRITE_TOOL, ...ISSUE_TOOL_NAMES, ...Object.values(UI_PLUGIN_TOOLS), ...Object.values(SCRIPT_TOOL_NAMES), ...PROCESS_TOOLS, ...CANDIDATE_TOOLS, "send_message", "delegate_output", "ask_parent", ASK_USER_QUESTION];
+    const mounted: readonly string[] = [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.ViewImage, BuiltinTool.WriteFile, BuiltinTool.EditFile, SKILL_WRITE_TOOL, ...ISSUE_TOOL_NAMES, ...Object.values(UI_PLUGIN_TOOLS), ...Object.values(SCRIPT_TOOL_NAMES), ...PROCESS_TOOLS, ...CANDIDATE_TOOLS, "agent_message", "agent_output", "agent_ask_parent", ASK_USER_QUESTION];
     expect((parsed.ok ? (parsed.definition.tools?.enabled ?? []) : []).filter((tool) => !mounted.includes(tool))).toEqual([]);
   });
 });

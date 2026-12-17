@@ -10,8 +10,8 @@ import { delegateTalkTools } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
 /**
- * What a plugins file says to mount the three delegate talk tools: `send_message` (a lead writes to one of its own delegates),
- * `delegate_output` (a lead reads a delegate's latest result, optionally waiting) and `ask_parent` (a delegate asks its lead).
+ * What a plugins file says to mount the three delegate talk tools: `agent_message` (a lead writes to one of its own delegates),
+ * `agent_output` (a lead reads a delegate's latest result, optionally waiting) and `agent_ask_parent` (a delegate asks its lead).
  * The calling session is the one the call runs in and the person is the caller of the call; no call names either. An agent lists
  * the tools in `tools.enabled` to use them. Text that crosses passes the secret scrubber.
  *
@@ -19,9 +19,9 @@ import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
  *       module: ./packages/plugin-tools/src/DelegateTalk.ts
  */
 export const DelegateTalkOptionsSchema = z.strictObject({
-  /** How long a tool waits for its answer, in seconds (10 by default; `delegate_output` adds its own wait). */
+  /** How long a tool waits for its answer, in seconds (10 by default; `agent_output` adds its own wait). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Put before each tool's registry id (`send_message` ...). */
+  /** Put before each tool's registry id (`agent_message` ...). */
   prefix: z.string().optional(),
 });
 export type DelegateTalkOptions = z.input<typeof DelegateTalkOptionsSchema>;

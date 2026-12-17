@@ -131,7 +131,7 @@ Every write of a record leaves one change event. The event is a row of `plugin_e
 
 **UI invalidation.** The app subscribes to the `plugin.**` topic in `useBusInvalidation`. A family row matches every `plugin.<plugin>.<collection>.<op>` type, so a view that lists a collection refreshes on a change.
 
-Not part of step p3: reactions that wake an agent (p3b) and the SSE stream (p3c).
+Not part of step p3: reactions that wake an agent (p3b). The change stream for clients is `plugin_data.subscribe` (step p3c, "Public API").
 
 ## Files (step p5)
 
@@ -169,6 +169,7 @@ Plugin collections have a public API: ten fixed methods over REST and WebSocket 
 | `plugin_data.update` | `PATCH .../records/{id}` (`version` = the version read; stale: `version_conflict`, 409) | `plugin_data:write` |
 | `plugin_data.delete` | `DELETE .../records/{id}` | `plugin_data:write` |
 | `plugin_data.batch` | `POST .../records/batch` (1 to 100 ops, one transaction) | `plugin_data:write` |
+| `plugin_data.subscribe` | WebSocket, and SSE: `GET .../{plugin}/{collection}/events` (`/api/v1/harness/plugin-data/{plugin}/{collection}/events`) | `plugin_data:read` |
 | `plugin_data.openapi` | `GET .../plugin-data/openapi.json` (REST only; see "Per-collection OpenAPI") | `plugin_data:read` |
 
 - **Record envelope.** `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `data` is the plugin's own JSON. The case mapping never touches it (an open `z.record` is skipped in both directions), so a plugin may use any key spelling.
@@ -178,6 +179,7 @@ Plugin collections have a public API: ten fixed methods over REST and WebSocket 
 - **Tokens.** `plugin_data:read`, `plugin_data:write` and `plugin_data:admin` (reserved, no method yet). Narrowing a token to one collection (`plugin_data:read:<plugin>/<collection>`) is open: the dispatcher checks only whole scopes today.
 - **Version checks and retries.** `version` is the read version in the params; the REST layer reads no `If-Match` header and sends no `ETag` yet (the envelope's `version` is the same number). `Idempotency-Key` is read only where a method has an `idempotency_key` param; create and batch have none yet, so a retry of a create with a fixed `id` answers `version_conflict`.
 - **Runtime OpenAPI.** The generated OpenAPI document lists the nine generic methods. A per-collection document at `.../plugin-data/openapi.json` (the JSON Schema of each opened collection) is not built.
+- **Change stream (step p3c).** `plugin_data.subscribe` params: `plugin`, `collection`, `scope_kind`, `scope_id`, `ops` (a list of `create`, `update`, `delete`; default all), `include` (`ids`, the default, or `full`), `filter` (the grammar of `plugin_data.list`) and `after`. The event is a `PluginChangeEvent`; with `include: "ids"` its `before` and `after` are null and the client reads the record by id. The cursor is the `seq` as a string. With `after` the stream replays the matching events from that `seq` (`PluginCollection.events`), then goes live through the bus wake. An `after` older than the log keeps (`cursor_expired`) becomes one gap event `{ kind: "gap", floor, head }`; the client reads the list again and continues after `head`. Without `after` the stream is live only. Each subscriber is checked per event with `mayReceive`. A closed collection, an `apiAllow` refusal and a scope refusal are errors of the request, before the first event. The SSE form (docs/API_SERVER.md, "Server-Sent Events") needs a stream ticket in a browser.
 - **Full trust.** Plugins are not sandboxed, and the API is not a second wall: it serves only what the manifest opened and the user allowed.
 
 ### SDK: collection<T>()
@@ -202,9 +204,8 @@ The group `plugin-data` (`apps/agent-harness-cli/src/commands/PluginData.ts`, do
 
 ### Not built yet
 
-`plugin_data.subscribe` and SSE (step p3c), `plugin_data.vector_search` (p4), files (p5), reactions (p3b), `ETag` and `If-Match`, `Idempotency-Key` on create and batch, and a token narrowed to one collection.
+`plugin_data.vector_search` (p4), files (p5), reactions (p3b), `ETag` and `If-Match`, `Idempotency-Key` on create and batch, and a token narrowed to one collection.
 
-SSE (`plugin_data.subscribe`) and the generic stream adaptor are still proposed.
 
 ## Per-collection OpenAPI
 

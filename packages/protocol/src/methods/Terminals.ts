@@ -153,6 +153,7 @@ export const terminals = methodsOf([
     errors: ["terminals_not_configured", "terminal_not_found"],
     scope: Scope.TerminalsRun,
     stream: {
+      sse: { route: `${HARNESS_PREFIX}/terminals/{id}/output` },
       event: TerminalStreamEvent,
       cursor: "the byte offset after the event, as a string",
       replay: "from `after`, out of the ring (about 1 MB); an `after` older than the ring sends a gap marker, then the tail when `restore` is `tail`. A socket that falls behind is closed with `closed.reason: lagged`: subscribe again from the last cursor",
@@ -180,6 +181,7 @@ export const terminals = methodsOf([
     errors: ["terminals_not_configured"],
     scope: Scope.TerminalsRead,
     stream: {
+      sse: { route: `${HARNESS_PREFIX}/streams/terminals` },
       event: TerminalChangeEvent,
       cursor: "the event's seq (a positive integer as a string)",
       replay: "from `after`. Without `after` the current terminals first (result.replayed: true), then live",

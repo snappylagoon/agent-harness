@@ -19,9 +19,16 @@ const BUILTIN_COLUMN: Readonly<Record<string, string>> = { id: "r.id", version: 
 const isBuiltin = (field: string): boolean => Object.hasOwn(PLUGIN_DATA_BUILTIN_FIELDS, field);
 
 /** The value of a field as a typed SQL expression, with the parameters it needs (the JSON path). */
-export function fieldSql(dialect: Dialect, field: string, type: PluginDataFieldType): Sql {
+/** Where a field lives when it is a real column (the table tier): the column expression, or undefined to read it from the JSON `data`. */
+export type ColumnResolver = (field: string) => string | undefined;
+
+export function fieldSql(dialect: Dialect, field: string, type: PluginDataFieldType, column?: ColumnResolver): Sql {
   if (isBuiltin(field)) {
     return { text: BUILTIN_COLUMN[field]!, params: [] };
+  }
+  const own = column?.(field);
+  if (own !== undefined) {
+    return { text: own, params: [] };
   }
   if (dialect !== "postgres") {
     return { text: "json_extract(r.data, ?)", params: [`$."${field.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`] };
@@ -52,8 +59,8 @@ const COMPARE: Readonly<Record<string, string>> = {
   [PluginDataFilterOp.Gte]: ">=",
 };
 
-function leaf(dialect: Dialect, node: PluginDataFilterLeaf): Sql {
-  const field = fieldSql(dialect, node.field, node.type);
+function leaf(dialect: Dialect, node: PluginDataFilterLeaf, column?: ColumnResolver): Sql {
+  const field = fieldSql(dialect, node.field, node.type, column);
   const value = node.value;
   switch (node.op) {
     case PluginDataFilterOp.Exists:
@@ -75,25 +82,25 @@ function leaf(dialect: Dialect, node: PluginDataFilterLeaf): Sql {
 }
 
 /** The `where` fragment of a parsed filter (over the table alias `r`). */
-export function compileFilter(dialect: Dialect, filter: PluginDataFilter): Sql {
+export function compileFilter(dialect: Dialect, filter: PluginDataFilter, column?: ColumnResolver): Sql {
   if ("not" in filter) {
-    const inner = compileFilter(dialect, filter.not);
+    const inner = compileFilter(dialect, filter.not, column);
     return { text: `not (${inner.text})`, params: inner.params };
   }
   for (const key of ["and", "or"] as const) {
     if (key in filter) {
-      const parts = (filter as { readonly and?: readonly PluginDataFilter[]; readonly or?: readonly PluginDataFilter[] })[key]!.map((p) => compileFilter(dialect, p));
+      const parts = (filter as { readonly and?: readonly PluginDataFilter[]; readonly or?: readonly PluginDataFilter[] })[key]!.map((p) => compileFilter(dialect, p, column));
       return { text: parts.map((p) => `(${p.text})`).join(` ${key} `), params: parts.flatMap((p) => [...p.params]) };
     }
   }
-  return leaf(dialect, filter as PluginDataFilterLeaf);
+  return leaf(dialect, filter as PluginDataFilterLeaf, column);
 }
 
 /** The order by: the order fields (a row without the field last), then the id. */
-export function compileOrder(dialect: Dialect, order: readonly PluginDataOrder[]): Sql {
+export function compileOrder(dialect: Dialect, order: readonly PluginDataOrder[], column?: ColumnResolver): Sql {
   const parts: Sql[] = [];
   for (const entry of order) {
-    const field = fieldSql(dialect, entry.field, entry.type);
+    const field = fieldSql(dialect, entry.field, entry.type, column);
     parts.push({ text: `(${field.text} is null), ${field.text} ${entry.dir === PluginDataOrderDirection.Desc ? "desc" : "asc"}`, params: [...field.params, ...field.params] });
   }
   parts.push({ text: "r.id asc", params: [] });
@@ -101,8 +108,8 @@ export function compileOrder(dialect: Dialect, order: readonly PluginDataOrder[]
 }
 
 /** The rows after a cursor in the order above: the keyset condition on the order fields' values, then the id. */
-export function compileAfter(dialect: Dialect, order: readonly PluginDataOrder[], values: readonly (PluginDataScalar | null)[], id: string): Sql {
-  const columns = order.map((entry, i) => ({ entry, field: fieldSql(dialect, entry.field, entry.type), value: values[i] ?? null }));
+export function compileAfter(dialect: Dialect, order: readonly PluginDataOrder[], values: readonly (PluginDataScalar | null)[], id: string, resolve?: ColumnResolver): Sql {
+  const columns = order.map((entry, i) => ({ entry, field: fieldSql(dialect, entry.field, entry.type, resolve), value: values[i] ?? null }));
   const alternatives: Sql[] = [];
   const equal = (c: (typeof columns)[number]): Sql =>
     c.value === null ? { text: `${c.field.text} is null`, params: c.field.params } : { text: `${c.field.text} = ?`, params: [...c.field.params, bound(dialect, c.value)] };

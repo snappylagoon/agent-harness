@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { PluginMigrationStepSchema } from "./Ddl";
 import { PLUGIN_DATA_DEFAULT_SCOPE, PluginDataApi, PluginDataFieldType, PluginDataTier, PluginDataVectorMetric } from "./Names";
 
 const values = <T extends Record<string, string>>(o: T) => Object.values(o) as [T[keyof T], ...T[keyof T][]];
@@ -45,6 +46,8 @@ export const PluginCollectionManifestSchema = z.object({
   vector: PluginDataVectorSchema.optional(),
   file: PluginDataFileSchema.optional(),
   limits: PluginDataLimitsSchema.optional(),
+  /** Table tier: the ordered schema changes that are not add-only (drop or rename a field). */
+  migrations: z.array(PluginMigrationStepSchema).optional(),
   api: z.enum(values(PluginDataApi)).default(PluginDataApi.None),
 });
 export type PluginCollectionManifest = z.infer<typeof PluginCollectionManifestSchema>;

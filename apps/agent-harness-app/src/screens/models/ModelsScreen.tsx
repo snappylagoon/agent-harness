@@ -17,6 +17,9 @@ import { GROUPS, GROUP_LABEL, capabilityBadges, chartRows, costText, estimate, p
 import type { Group, Offering } from "../../features/cost/Cost";
 import { DetailDialog } from "../../features/inspect/DetailDialog";
 import { useDetail } from "../../features/inspect/useDetail";
+import { MODEL_LABEL } from "../../features/chat/Settings";
+import { AiLabelled, ModelText } from "../../features/models/AiIcon";
+import { AiIconScope, iconOf } from "../../features/models/AiIcons";
 import { useAllOfferings } from "../../features/models/Offerings";
 import { ScrollPages } from "../../features/settings/ScrollPages";
 import { SessionSelect, useChosenSession } from "../../features/sessions/SessionSelect";
@@ -80,7 +83,7 @@ function ModelsTable() {
                       <TableRow key={offering.address} data-model={offering.address} onActivate={() => detail.show(offering)}>
                         <TableCell>
                           <button type="button" className="text-left hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => detail.show(offering)}>
-                            {offering.name ?? offering.modelId}
+                            <AiLabelled name={offering.name ?? offering.modelId} {...iconOf(offering, offering.address)} scope={AiIconScope.Lab} wrap>{offering.name ?? offering.modelId}</AiLabelled>
                           </button>
                         </TableCell>
                         <TableCell><code className="font-mono text-xs">{offering.address}</code></TableCell>
@@ -173,7 +176,7 @@ function SessionCostTable() {
 function UsageReport() {
   const client = useClient();
   const [groupBy, setGroupBy] = useState<Group>("none");
-  const [labelKey, setLabelKey] = useState("model");
+  const [labelKey, setLabelKey] = useState<string>(MODEL_LABEL);
   const report = useQuery({
     queryKey: keys.usage.report(groupBy, labelKey),
     queryFn: () => client.usage.report({ groupBy, ...(groupBy === "label" ? { labelKey } : {}) }),
@@ -214,7 +217,7 @@ function UsageReport() {
         <TableBody>
           {visible.map((row) => (
             <TableRow key={row.key ?? "all"}>
-              <TableCell>{row.key ?? "all sessions"}</TableCell>
+              <TableCell>{groupBy === "label" && labelKey === MODEL_LABEL ? <ModelText address={row.key} empty="all sessions" /> : (row.key ?? "all sessions")}</TableCell>
               <TableCell>{row.sessions}</TableCell>
               <TableCell>{row.turns}</TableCell>
               <TableCell>{row.inputTokens}</TableCell>

@@ -11,6 +11,8 @@ import { viewOfTranscript } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { taskLine } from "../sidebar/Agents";
 import type { DelegateItem } from "../sidebar/Agents";
+import { AiIcon } from "../models/AiIcon";
+import { AiIconScope } from "../models/AiIcons";
 import { useOfferings } from "../models/Offerings";
 import { MAX_GRID_CELLS, skippedMessage } from "../layout/SplitGrid";
 import { openSessionsBeside } from "../layout/useDockKeys";
@@ -132,7 +134,9 @@ type BodyState = { readonly body: BodyOpen; readonly toggleBody: (part: BodyPart
 
 function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean } & BodyState): ReactNode {
   const turns = useChildTurns(entry.sessionId, open, state === RowState.Working);
-  const model = useModelName(turns.at(-1)?.model ?? null);
+  const address = turns.at(-1)?.model ?? null;
+  const model = useModelName(address);
+  const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" />;
   const working = state === RowState.Working;
   const detail = detailLine({ agent: item?.agentRef ?? entry.agentRef, model, tokens: item?.totalTokens ?? 0 });
   const prompt = entry.task !== "" ? entry.task : (turns[0]?.userText ?? "");
@@ -144,7 +148,7 @@ function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly en
     return (
       <Card>
         <span data-slot="subagent-current-tool" className="font-medium text-foreground">{currentTool(turns) ?? "Starting"}</span>
-        <span data-slot="subagent-detail" className="text-xs text-muted-foreground">{detail}</span>
+        <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">{mark}{detail}</span>
       </Card>
     );
   }
@@ -152,8 +156,8 @@ function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly en
     <div className="flex flex-col gap-2">
       <BlockBubble icon={ROLE_ICON[AgentRole.Orchestrator]} label="Input" text={prompt} meta={[]} open={body.input} onToggle={() => toggleBody(BodyPart.Input)} />
       <BlockBubble icon={agentIconOf(item?.agentRef ?? entry.agentRef)} label={state === RowState.Failed ? "Error" : "Output"} variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} open={body.output} onToggle={() => toggleBody(BodyPart.Output)} />
-      <span data-slot="subagent-detail" className="text-xs text-muted-foreground">
-        {[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
+      <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {mark}{[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
       </span>
     </div>
   );

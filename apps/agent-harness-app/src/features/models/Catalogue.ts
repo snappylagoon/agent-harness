@@ -32,6 +32,9 @@ export const modelOfLink = (catalogue: ModelCatalogue, link: CatalogueRow): Cata
   return id === "" ? undefined : catalogue.models.find((one) => one.id === id);
 };
 
+/** What names the maker of a link's model: the card id (`<lab>/<id>`) when it has one, else its wire id (`eu.anthropic.claude-x`). */
+export const linkModelId = (catalogue: ModelCatalogue, link: CatalogueRow): string => modelOfLink(catalogue, link)?.id ?? wireIdOf(link.id);
+
 export const linksOfProvider = (catalogue: ModelCatalogue, providerId: string): CatalogueRow[] => catalogue.links.filter((one) => providerOfLink(one.id) === providerId);
 
 /** How many providers serve a card: its links, one per provider. */

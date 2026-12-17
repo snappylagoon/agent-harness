@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { useClient } from "../../client/ClientProvider";
 import { loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
+import { ModelText } from "../../features/models/AiIcon";
 import { MODEL_LABEL } from "../../features/chat/Settings";
 import { useSessionActions } from "../../features/sessions/Actions";
 import { isArchived } from "../../features/sessions/Edit";
@@ -106,7 +107,7 @@ export function SessionsScreen() {
               </ItemTitle>
               <ItemDescription>
                 {row.agentRef}
-                {row.labels[MODEL_LABEL] === undefined ? "" : ` / ${row.labels[MODEL_LABEL]}`} /{" "}
+                {row.labels[MODEL_LABEL] === undefined ? null : <> / <ModelText address={row.labels[MODEL_LABEL]} className="align-middle" /></>} /{" "}
                 <time dateTime={row.updatedAt} title={new Date(row.updatedAt).toLocaleString()}>
                   {formatRelative(row.updatedAt)}
                 </time>

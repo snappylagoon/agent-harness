@@ -8,6 +8,10 @@ import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { skillToolsOf } from "@agent-harness/plugin-skills";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
+const STATE_FOLDER = `.${HARNESS_NAME}`;
+
 // `skills-authored` and `script-tools` in sync: the skill half (docs/TOOL_GROUPS.md, "Skills and tools in sync").
 
 let kernel: IKernel;
@@ -52,7 +56,7 @@ const write = async (input: Record<string, unknown>): Promise<string> => String(
 const GOOD = { name: "greeter", description: "Greets.", body: "Say hi." };
 const TOOL = { name: "say-hi", manifest: { description: "Says hi" }, source: "echo hi\n" };
 const userFolder = (name: string): string => join(work, "skills", name);
-const projectFolder = (name: string): string => join(project, ".agent-harness", "skills", name);
+const projectFolder = (name: string): string => join(project, STATE_FOLDER, "skills", name);
 const writer = (): ISkillWriterService => kernel.root.get("skill-writer" as never) as unknown as ISkillWriterService;
 
 describe("create with tools", () => {

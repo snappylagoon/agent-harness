@@ -7,6 +7,10 @@ import { ToolScope, listTools, toolsDirOf } from "@agent-harness/plugin-script-t
 import { createTool } from "@agent-harness/plugin-script-tools/Store";
 import type { IToolInput } from "@agent-harness/plugin-script-tools/Store";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
+const STATE_FOLDER = `.${HARNESS_NAME}`;
+
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
@@ -24,9 +28,9 @@ const input = (name: string, text = "echo hi\n"): IToolInput => ({
 });
 
 describe("tool scopes", () => {
-  test("the project folder is under .agent-harness/tools", () => {
+  test("the project folder is under the state folder tools", () => {
     const r = roots(true);
-    expect(toolsDirOf(ToolScope.project, r)).toBe(join(r.projectRoot as string, ".agent-harness", "tools"));
+    expect(toolsDirOf(ToolScope.project, r)).toBe(join(r.projectRoot as string, STATE_FOLDER, "tools"));
   });
 
   test("the project scope without a root is refused", () => {

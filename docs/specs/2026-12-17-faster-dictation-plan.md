@@ -1,4 +1,4 @@
-Status: Plan (nothing built). Faster dictation: text streams into the chat composer while the person speaks. Ideas from freefall's audio code (adaptive voice activity detection, noise escape, silence and noise-tag guard, early transcription) plus two gaps found in agha's own code (no live insertion, no engine warm-up). Steps d0 to d7; seven decisions to confirm in section 10.
+Status: Plan (step d0 built: replay harness and baseline in reports/2026-12-17-dictation-speed-baseline.md; d1 to d7 not built). Faster dictation: text streams into the chat composer while the person speaks. Ideas from freefall's audio code (adaptive voice activity detection, noise escape, silence and noise-tag guard, early transcription) plus two gaps found in agha's own code (no live insertion, no engine warm-up). Steps d0 to d7; seven decisions to confirm in section 10.
 
 # Faster dictation, streamed into the composer: plan — 2026-12-17
 

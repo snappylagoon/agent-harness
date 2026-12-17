@@ -1,0 +1,488 @@
+// Offline replay of dictation (docs/specs/2026-12-17-faster-dictation-plan.md, step d0). Pure and deterministic: no engine, no microphone, no network, no binary fixtures.
+//
+//   bun scripts/SpeechReplay.ts      writes docs/specs/reports/data/2026-12-17-dictation-speed-baseline.json and the report next to it (.md)
+//
+// Clips are generated in code from a seed: words are soft speech-like bursts (a 120 to 300 Hz tone with harmonics and a syllable-rate amplitude modulation), between them
+// a noise floor (and, in one scenario, a steady hum). The frames (100 ms of PCM16, 16 kHz) go through the real `SpeechService` with a fake clock and a stand-in
+// `transcribe`. The stand-in finds the phrase it was given inside the clip by comparing samples at frame offsets, returns the words of the script whose centre lies in
+// that phrase, and advances the fake clock by its latency. The clocks come from the `onPhraseTiming` hook of the service (plan, section 4.1).
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE } from "@agent-harness/core/Speech";
+import { bytesToBase64, decodeWav } from "@agent-harness/core/Wav";
+import { SpeechService } from "@agent-harness/host/speech/SpeechService";
+import type { PhraseTiming } from "@agent-harness/host/speech/SpeechService";
+import { DEFAULT_VAD_CUTTER, EnergyVad } from "@agent-harness/host/speech/Vad";
+import type { Vad } from "@agent-harness/host/speech/Vad";
+
+export const FRAME_SAMPLES = (SPEECH_SAMPLE_RATE * SPEECH_FRAME_MS) / 1000;
+const SAMPLES_PER_MS = SPEECH_SAMPLE_RATE / 1000;
+
+/** Seeded PRNG (mulberry32): the same seed gives the same numbers. */
+export function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// Scenarios and clips
+
+export type ClipWord = { readonly text: string; readonly startMs: number; readonly endMs: number };
+/** The gap after word `afterWord` (for the last word: the silence at the end of the clip). `mustCut`: the script says the phrase must close here. */
+export type ClipPause = { readonly afterWord: number; readonly ms: number; readonly mustCut: boolean };
+export type Clip = {
+  readonly scenario: string;
+  readonly seed: number;
+  /** PCM16 mono 16 kHz, a whole number of frames. */
+  readonly samples: Int16Array;
+  readonly words: readonly ClipWord[];
+  readonly pauses: readonly ClipPause[];
+  readonly expectedText: string;
+  /** Phrases the script expects (the must-cut gaps, the last one included). */
+  readonly expectedPhrases: number;
+};
+
+type Range = readonly [number, number];
+type Sentence = { readonly words: readonly string[]; /** Gap between two words of this sentence, in ms. */ readonly innerPauseMs: Range };
+type Hum = { readonly hz: number; readonly db: number };
+export type Scenario = {
+  readonly name: string;
+  readonly what: string;
+  readonly sentences: readonly Sentence[];
+  /** Silence between two sentences (must cut). */
+  readonly betweenMs: Range;
+  readonly leadMs: number;
+  readonly trailMs: number;
+  /** Level of a word, RMS in dBFS. */
+  readonly speechDb: number;
+  /** Noise floor, RMS in dBFS, and its slow level wobble in dB (a fan, traffic). */
+  readonly noiseDb: number;
+  readonly noiseWobbleDb: number;
+  /** A steady hum that starts when the last word ends and goes on to the end of the clip. */
+  readonly humAfterSpeech?: Hum;
+};
+
+const SENTENCE_A = ["the", "quick", "brown", "fox", "jumps"] as const;
+const SENTENCE_B = ["over", "the", "lazy", "dog", "today"] as const;
+const NATURAL_GAP: Range = [60, 120];
+
+export const SCENARIOS: readonly Scenario[] = [
+  { name: "quiet-room", what: "Normal voice, very low noise floor, two sentences one second apart.", sentences: [{ words: SENTENCE_A, innerPauseMs: NATURAL_GAP }, { words: SENTENCE_B, innerPauseMs: NATURAL_GAP }], betweenMs: [900, 1200], leadMs: 300, trailMs: 1000, speechDb: -24, noiseDb: -66, noiseWobbleDb: 0 },
+  { name: "noisy-room", what: "Normal voice over a fan or street noise whose level wobbles near the energy threshold.", sentences: [{ words: SENTENCE_A, innerPauseMs: NATURAL_GAP }, { words: SENTENCE_B, innerPauseMs: NATURAL_GAP }], betweenMs: [900, 1200], leadMs: 300, trailMs: 1000, speechDb: -22, noiseDb: -41, noiseWobbleDb: 4 },
+  { name: "soft-speaker", what: "A quiet voice (near the energy threshold) in a quiet room.", sentences: [{ words: SENTENCE_A, innerPauseMs: NATURAL_GAP }, { words: SENTENCE_B, innerPauseMs: NATURAL_GAP }], betweenMs: [900, 1200], leadMs: 300, trailMs: 1000, speechDb: -39, noiseDb: -66, noiseWobbleDb: 0 },
+  { name: "hum-after-speech", what: "A 100 Hz hum switches on when the person stops speaking and stays on.", sentences: [{ words: SENTENCE_A, innerPauseMs: NATURAL_GAP }, { words: SENTENCE_B, innerPauseMs: NATURAL_GAP }], betweenMs: [900, 1200], leadMs: 300, trailMs: 1500, speechDb: -24, noiseDb: -66, noiseWobbleDb: 0, humAfterSpeech: { hz: 100, db: -37 } },
+  { name: "short-pauses-in-sentence", what: "Pauses of 200 to 400 ms inside a sentence (must not cut) and one pause over the hangover (must cut).", sentences: [{ words: SENTENCE_A, innerPauseMs: [200, 400] }, { words: SENTENCE_B, innerPauseMs: [200, 400] }], betweenMs: [900, 1200], leadMs: 300, trailMs: 1000, speechDb: -24, noiseDb: -66, noiseWobbleDb: 0 },
+];
+
+const db = (level: number): number => 10 ** (level / 20);
+const between = (rng: () => number, [low, high]: Range): number => low + Math.floor(rng() * (high - low + 1));
+
+/** A soft speech-like burst: harmonics of `f0` with vibrato, a 4 to 5 Hz syllable modulation, short fades, scaled to the RMS `targetDb`. */
+function wordSignal(rng: () => number, ms: number, targetDb: number): Float64Array {
+  const count = Math.round(ms * SAMPLES_PER_MS);
+  const f0 = 120 + rng() * 180;
+  const syllableHz = 4 + rng();
+  const phase = rng() * Math.PI * 2;
+  const out = new Float64Array(count);
+  let angle = 0;
+  let sum = 0;
+  const fade = Math.round(15 * SAMPLES_PER_MS);
+  for (let i = 0; i < count; i++) {
+    const t = i / SPEECH_SAMPLE_RATE;
+    angle += (2 * Math.PI * f0 * (1 + 0.01 * Math.sin(2 * Math.PI * 5.5 * t))) / SPEECH_SAMPLE_RATE;
+    let tone = 0;
+    for (let k = 1; k <= 4; k++) tone += Math.sin(k * angle) / k;
+    const envelope = 0.6 + 0.4 * Math.sin(2 * Math.PI * syllableHz * t + phase);
+    const edge = Math.min(1, i / fade, (count - 1 - i) / fade);
+    out[i] = tone * envelope * edge;
+    sum += out[i]! * out[i]!;
+  }
+  const rms = Math.sqrt(sum / Math.max(1, count)) || 1;
+  const gain = db(targetDb) / rms;
+  for (let i = 0; i < count; i++) out[i]! *= gain;
+  return out;
+}
+
+/** Low-passed white noise at RMS `noiseDb`, its level wobbling by `wobbleDb` at 0.7 Hz. */
+function noiseSignal(rng: () => number, count: number, noiseDb: number, wobbleDb: number): Float64Array {
+  const out = new Float64Array(count);
+  let previous = 0;
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    previous = 0.6 * previous + 0.4 * (rng() * 2 - 1);
+    out[i] = previous;
+    sum += previous * previous;
+  }
+  const gain = db(noiseDb) / (Math.sqrt(sum / Math.max(1, count)) || 1);
+  const phase = rng() * Math.PI * 2;
+  for (let i = 0; i < count; i++) out[i]! *= gain * db(wobbleDb * Math.sin((2 * Math.PI * 0.7 * i) / SPEECH_SAMPLE_RATE + phase));
+  return out;
+}
+
+/** The clip of a scenario for a seed. Deterministic: the same seed gives the same samples. */
+export function generateClip(scenario: Scenario, seed: number): Clip {
+  const rng = mulberry32(seed * 7919 + scenario.name.length);
+  type Piece = { readonly signal: Float64Array | null; readonly samples: number };
+  const pieces: Piece[] = [];
+  const words: ClipWord[] = [];
+  const pauses: ClipPause[] = [];
+  let at = 0;
+  const push = (piece: Piece): void => {
+    pieces.push(piece);
+    at += piece.samples;
+  };
+  push({ signal: null, samples: scenario.leadMs * SAMPLES_PER_MS });
+  scenario.sentences.forEach((sentence, s) => {
+    sentence.words.forEach((text, w) => {
+      const ms = between(rng, [220, 420]);
+      const signal = wordSignal(rng, ms, scenario.speechDb);
+      words.push({ text, startMs: at / SAMPLES_PER_MS, endMs: (at + signal.length) / SAMPLES_PER_MS });
+      push({ signal, samples: signal.length });
+      const last = w === sentence.words.length - 1;
+      const lastOfClip = last && s === scenario.sentences.length - 1;
+      const ms2 = lastOfClip ? scenario.trailMs : last ? between(rng, scenario.betweenMs) : between(rng, sentence.innerPauseMs);
+      pauses.push({ afterWord: words.length - 1, ms: ms2, mustCut: last });
+      push({ signal: null, samples: ms2 * SAMPLES_PER_MS });
+    });
+  });
+  const frames = Math.ceil(at / FRAME_SAMPLES);
+  const total = frames * FRAME_SAMPLES;
+  const mix = noiseSignal(rng, total, scenario.noiseDb, scenario.noiseWobbleDb);
+  let cursor = 0;
+  for (const piece of pieces) {
+    if (piece.signal !== null) {
+      for (let i = 0; i < piece.signal.length; i++) mix[cursor + i]! += piece.signal[i]!;
+    }
+    cursor += piece.samples;
+  }
+  const hum = scenario.humAfterSpeech;
+  if (hum !== undefined) {
+    const from = Math.round(words[words.length - 1]!.endMs * SAMPLES_PER_MS);
+    const amplitude = db(hum.db) * Math.SQRT2;
+    for (let i = from; i < total; i++) mix[i]! += amplitude * Math.sin((2 * Math.PI * hum.hz * i) / SPEECH_SAMPLE_RATE);
+  }
+  const samples = new Int16Array(total);
+  for (let i = 0; i < total; i++) samples[i] = Math.max(-32768, Math.min(32767, Math.round(mix[i]! * 32768)));
+  const expectedText = words.map((word) => word.text).join(" ");
+  return { scenario: scenario.name, seed, samples, words, pauses, expectedText, expectedPhrases: pauses.filter((pause) => pause.mustCut).length };
+}
+
+export function clipFrames(clip: Clip): Int16Array[] {
+  const frames: Int16Array[] = [];
+  for (let at = 0; at < clip.samples.length; at += FRAME_SAMPLES) frames.push(clip.samples.subarray(at, at + FRAME_SAMPLES));
+  return frames;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// Metrics
+
+/** Nearest rank: the smallest value with at least p percent of the values at or below it. `null` for no values. */
+export function percentile(values: readonly number[], p: number): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)]!;
+}
+
+const wordsOf = (text: string): string[] => text.toLowerCase().split(/\s+/).filter((word) => word !== "");
+
+/** Word error rate: word-level edit distance over the number of reference words (0 for an empty reference with an empty hypothesis, else the hypothesis length). */
+export function wordErrorRate(reference: string, hypothesis: string): number {
+  const ref = wordsOf(reference);
+  const hyp = wordsOf(hypothesis);
+  if (ref.length === 0) return hyp.length;
+  let row = Array.from({ length: hyp.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= ref.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= hyp.length; j++) {
+      next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (ref[i - 1] === hyp[j - 1] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[hyp.length]! / ref.length;
+}
+
+/**
+ * False and missing cuts. `wordPhrase[i]` is the phrase (`phraseSeq`) that holds word i, or undefined when no phrase holds it.
+ * A gap that must not cut is a false cut when both words are in phrases and the phrases differ. A gap that must cut is a missing cut when the two words are in the same
+ * phrase; for the last gap (the silence at the end) it is missing when the last word's phrase was closed only by the flush at stop.
+ */
+export function countCuts(pauses: readonly ClipPause[], wordPhrase: readonly (number | undefined)[], flushedPhrases: ReadonlySet<number>): { readonly falseCuts: number; readonly missingCuts: number } {
+  let falseCuts = 0;
+  let missingCuts = 0;
+  for (const pause of pauses) {
+    const before = wordPhrase[pause.afterWord];
+    const last = pause.afterWord === wordPhrase.length - 1;
+    if (last) {
+      if (pause.mustCut && before !== undefined && flushedPhrases.has(before)) missingCuts += 1;
+      continue;
+    }
+    const after = wordPhrase[pause.afterWord + 1];
+    if (pause.mustCut) {
+      if (before !== undefined && before === after) missingCuts += 1;
+    } else if (before !== undefined && after !== undefined && before !== after) {
+      falseCuts += 1;
+    }
+  }
+  return { falseCuts, missingCuts };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// Runner
+
+/** The stand-in latency of one decode: `baseMs + perAudioSecondMs * seconds of the phrase`. Defaults: a small local model on a laptop CPU (an assumption, not a measurement). */
+export type LatencyModel = { readonly baseMs: number; readonly perAudioSecondMs: number };
+export const DEFAULT_LATENCY: LatencyModel = { baseMs: 300, perAudioSecondMs: 150 };
+/** The app's insert is not in the loop: `event_ms` is this fixed stand-in. */
+export const DEFAULT_EVENT_MS = 0;
+
+export type ReplayOptions = {
+  /** Makes the detector (default `EnergyVad`; d1 plugs its adaptive one in here). */
+  readonly vad?: () => Vad;
+  readonly latency?: LatencyModel;
+  readonly eventMs?: number;
+};
+
+export type PhraseRow = {
+  readonly phraseSeq: number;
+  readonly flushed: boolean;
+  /** Words of the script inside the phrase (a phrase of noise has 0). */
+  readonly words: number;
+  readonly closeMs: number;
+  readonly queueMs: number;
+  readonly decodeMs: number;
+  readonly eventMs: number;
+  readonly perceivedMs: number;
+};
+
+export type ReplayResult = {
+  readonly frames: number;
+  readonly phrases: readonly PhraseRow[];
+  readonly transcript: string;
+  readonly wer: number;
+  readonly falseCuts: number;
+  readonly missingCuts: number;
+};
+
+/** The offset (in samples, a multiple of the frame size) where `phrase` starts inside the clip, or -1. Samples match within 2 (the PCM16 and float round trip). */
+function findOffset(clip: Int16Array, phrase: Float32Array): number {
+  for (let at = 0; at + FRAME_SAMPLES <= clip.length; at += FRAME_SAMPLES) {
+    let same = true;
+    for (let i = 0; i < FRAME_SAMPLES && same; i++) same = Math.abs(clip[at + i]! - phrase[i]! * 32768) <= 2;
+    if (same) return at;
+  }
+  return -1;
+}
+
+const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/** One clip through a real `SpeechService` with a fake clock (frame i is processed at (i+1) * 100 ms) and the stand-in transcribe. A decode does not delay later frames, so `queue_ms` is 0 here. */
+export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promise<ReplayResult> {
+  const latency = options.latency ?? DEFAULT_LATENCY;
+  const eventMs = options.eventMs ?? DEFAULT_EVENT_MS;
+  const clock = { now: 0 };
+  const timings: PhraseTiming[] = [];
+  const wordPhrase: (number | undefined)[] = clip.words.map(() => undefined);
+  const wordsIn: number[] = [];
+  const service = new SpeechService({
+    now: () => clock.now,
+    log: () => {},
+    ...(options.vad === undefined ? {} : { vad: options.vad }),
+    onPhraseTiming: (timing) => timings.push(timing),
+    transcribe: async (wav) => {
+      const phrase = decodeWav(wav);
+      const offset = findOffset(clip.samples, phrase);
+      if (offset < 0) throw new Error("the phrase is not in the clip");
+      const phraseSeq = wordsIn.length + 1;
+      const inside: string[] = [];
+      clip.words.forEach((word, index) => {
+        const centre = ((word.startMs + word.endMs) / 2) * SAMPLES_PER_MS;
+        if (centre >= offset && centre < offset + phrase.length) {
+          wordPhrase[index] = phraseSeq;
+          inside.push(word.text);
+        }
+      });
+      wordsIn.push(inside.length);
+      clock.now += latency.baseMs + (latency.perAudioSecondMs * phrase.length) / SPEECH_SAMPLE_RATE;
+      return inside.join(" ");
+    },
+  });
+  const started = service.start({ run: 1 });
+  const frames = clipFrames(clip);
+  for (const [seq, frame] of frames.entries()) {
+    clock.now = (seq + 1) * SPEECH_FRAME_MS;
+    service.audio({ sessionId: started.sessionId, run: 1, seq, pcmB64: bytesToBase64(new Uint8Array(frame.buffer, frame.byteOffset, frame.byteLength)) });
+    do await tick(); while (service.queued > 0);
+  }
+  clock.now = frames.length * SPEECH_FRAME_MS;
+  await service.stop({ sessionId: started.sessionId, run: 1 });
+  let transcript = "";
+  for await (const item of service.follow({ sessionId: started.sessionId })) {
+    if (item.event.kind === "final") transcript = item.event.text;
+  }
+  const phrases = timings.map((timing): PhraseRow => {
+    const decodeMs = timing.decodeEndMs - timing.decodeStartMs;
+    return {
+      phraseSeq: timing.phraseSeq,
+      flushed: timing.flushed,
+      words: wordsIn[timing.phraseSeq - 1] ?? 0,
+      closeMs: timing.closedMs - timing.speechEndMs,
+      queueMs: timing.decodeStartMs - timing.closedMs,
+      decodeMs,
+      eventMs,
+      perceivedMs: timing.decodeEndMs - timing.speechEndMs + eventMs,
+    };
+  });
+  const flushed = new Set(phrases.filter((row) => row.flushed).map((row) => row.phraseSeq));
+  const cuts = countCuts(clip.pauses, wordPhrase, flushed);
+  return { frames: frames.length, phrases, transcript, wer: wordErrorRate(clip.expectedText, transcript), ...cuts };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// Baseline: all scenarios over seeds, JSON and report
+
+export const CLOCKS = ["closeMs", "queueMs", "decodeMs", "eventMs", "perceivedMs"] as const;
+export type Clock = (typeof CLOCKS)[number];
+export const SEEDS: readonly number[] = Array.from({ length: 20 }, (_, i) => i + 1);
+
+export type ScenarioSummary = {
+  readonly phrases: number;
+  readonly expectedPhrases: number;
+  readonly clocks: Record<Clock, { readonly p50: number | null; readonly p95: number | null }>;
+  readonly falseCuts: number;
+  readonly missingCuts: number;
+  readonly seedsWithCutErrors: number;
+  readonly werMean: number;
+  readonly werMax: number;
+};
+export type SeedRow = { readonly seed: number; readonly frames: number; readonly phrases: readonly PhraseRow[]; readonly transcript: string; readonly wer: number; readonly falseCuts: number; readonly missingCuts: number };
+export type Baseline = {
+  readonly detector: string;
+  readonly detectorParams: Record<string, number>;
+  readonly seeds: readonly number[];
+  readonly latencyModel: LatencyModel & { readonly eventMs: number };
+  readonly scenarios: readonly { readonly name: string; readonly what: string; readonly rows: readonly SeedRow[]; readonly summary: ScenarioSummary }[];
+};
+
+const round = (value: number, digits = 4): number => Math.round(value * 10 ** digits) / 10 ** digits;
+
+export function summarize(rows: readonly SeedRow[], expectedPhrases: number): ScenarioSummary {
+  const spoken = rows.flatMap((row) => row.phrases.filter((phrase) => phrase.words > 0));
+  const clocks = Object.fromEntries(CLOCKS.map((clock) => {
+    const values = spoken.map((phrase) => phrase[clock]);
+    return [clock, { p50: percentile(values, 50), p95: percentile(values, 95) }];
+  })) as ScenarioSummary["clocks"];
+  const wers = rows.map((row) => row.wer);
+  return {
+    phrases: rows.reduce((total, row) => total + row.phrases.length, 0),
+    expectedPhrases: expectedPhrases * rows.length,
+    clocks,
+    falseCuts: rows.reduce((total, row) => total + row.falseCuts, 0),
+    missingCuts: rows.reduce((total, row) => total + row.missingCuts, 0),
+    seedsWithCutErrors: rows.filter((row) => row.falseCuts + row.missingCuts > 0).length,
+    werMean: round(wers.reduce((total, value) => total + value, 0) / Math.max(1, wers.length)),
+    werMax: round(Math.max(0, ...wers)),
+  };
+}
+
+export async function buildBaseline(options: ReplayOptions & { readonly detector?: string; readonly detectorParams?: Record<string, number>; readonly seeds?: readonly number[] } = {}): Promise<Baseline> {
+  const seeds = options.seeds ?? SEEDS;
+  const latency = options.latency ?? DEFAULT_LATENCY;
+  const scenarios: Baseline["scenarios"][number][] = [];
+  for (const scenario of SCENARIOS) {
+    const rows: SeedRow[] = [];
+    let expectedPhrases = 0;
+    for (const seed of seeds) {
+      const clip = generateClip(scenario, seed);
+      expectedPhrases = clip.expectedPhrases;
+      const result = await runReplay(clip, options);
+      rows.push({ seed, frames: result.frames, phrases: result.phrases, transcript: result.transcript, wer: round(result.wer), falseCuts: result.falseCuts, missingCuts: result.missingCuts });
+    }
+    scenarios.push({ name: scenario.name, what: scenario.what, rows, summary: summarize(rows, expectedPhrases) });
+  }
+  return {
+    detector: options.detector ?? "EnergyVad",
+    detectorParams: options.detectorParams ?? { threshold: 0.01, hangoverMs: DEFAULT_VAD_CUTTER.hangoverFrames * SPEECH_FRAME_MS, minSpeechFrames: DEFAULT_VAD_CUTTER.minSpeechFrames, preRollFrames: DEFAULT_VAD_CUTTER.preRollFrames },
+    seeds,
+    latencyModel: { ...latency, eventMs: options.eventMs ?? DEFAULT_EVENT_MS },
+    scenarios,
+  };
+}
+
+const cell = (value: number | null): string => (value === null ? "n/a" : String(round(value, 0)));
+
+/** The report, rendered from the data only. */
+export function renderReport(data: Baseline): string {
+  const lines: string[] = [];
+  const params = Object.entries(data.detectorParams).map(([key, value]) => `${key} ${value}`).join(", ");
+  lines.push(
+    "Status: Measured (synthetic clips, stand-in latency): baseline of dictation speed and cut quality with `EnergyVad`, before steps d1 to d7 of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md). No real-engine run and no `event_ms` from the app yet.",
+    "",
+    "# Dictation speed baseline: EnergyVad",
+    "",
+    "Rendered by `bun scripts/SpeechReplay.ts` from [the raw data](data/2026-12-17-dictation-speed-baseline.json). Do not edit by hand.",
+    "",
+    "## Method",
+    "",
+    `- Clips are generated in code from a seed (no recorded audio): each word is a soft speech-like burst (120 to 300 Hz tone with four harmonics, vibrato, a 4 to 5 Hz syllable modulation), over a noise floor. Scenario \`hum-after-speech\` adds a 100 Hz hum from the end of the last word. Every clip has a script: words with start and end, the gaps and whether each gap must cut.`,
+    `- The frames (100 ms of PCM16, 16 kHz) go through the real \`SpeechService\` (start, audio, stop, follow) with a fake clock: frame i is processed at (i+1) x 100 ms. The stand-in \`transcribe\` finds the phrase in the clip by comparing samples at frame offsets, returns the script words whose centre lies inside it, and advances the clock by its latency: ${data.latencyModel.baseMs} ms + ${data.latencyModel.perAudioSecondMs} ms per second of phrase audio (an assumption for a small local model, not a measurement). A decode does not delay later frames, so \`queue_ms\` is 0 by construction.`,
+    `- Clocks come from the host's \`onPhraseTiming\` hook (plan, section 4.1): \`close_ms\` = speech end to phrase closed; \`queue_ms\` = closed to decode start; \`decode_ms\` = decode start to text; \`event_ms\` = fixed stand-in ${data.latencyModel.eventMs} ms (the app is not in the loop); \`perceived_ms\` = speech end to text, plus \`event_ms\`. Clocks are taken over phrases that hold at least one word of the script, all seeds pooled, nearest-rank percentiles.`,
+    `- Detector: ${data.detector} (${params}). Seeds: ${data.seeds[0]} to ${data.seeds[data.seeds.length - 1]} (${data.seeds.length}).`,
+    "- A false cut: a gap inside a sentence that the script says must not cut, but the two words are in different phrases. A missing cut: a gap the script says must cut (between sentences, and the silence at the end of the clip) where the phrase did not close there (for the end: it closed only by the flush at stop). WER: word-level edit distance of the joined text against the script, mean and maximum over seeds.",
+    "",
+    "## Results (milliseconds)",
+    "",
+  );
+  for (const scenario of data.scenarios) {
+    const s = scenario.summary;
+    lines.push(`### ${scenario.name}`, "", scenario.what, "", "| Clock | p50 | p95 |", "|---|---|---|");
+    for (const clock of CLOCKS) {
+      lines.push(`| ${clock.replace("Ms", "_ms").replace(/([A-Z])/g, (letter) => `_${letter.toLowerCase()}`).replace("__", "_")} | ${cell(s.clocks[clock].p50)} | ${cell(s.clocks[clock].p95)} |`);
+    }
+    lines.push("", `Phrases: ${s.phrases} (expected ${s.expectedPhrases}). False cuts: ${s.falseCuts}. Missing cuts: ${s.missingCuts}. Seeds with a cut error: ${s.seedsWithCutErrors} of ${scenario.rows.length}. WER: mean ${s.werMean}, max ${s.werMax}.`, "");
+  }
+  lines.push("## Findings", "");
+  for (const scenario of data.scenarios) {
+    const s = scenario.summary;
+    if (s.falseCuts + s.missingCuts === 0 && s.werMax === 0) {
+      lines.push(`- ${scenario.name}: no cut error and WER 0 in all ${scenario.rows.length} seeds.`);
+    } else {
+      lines.push(`- ${scenario.name}: ${s.falseCuts} false cuts and ${s.missingCuts} missing cuts (${s.seedsWithCutErrors} of ${scenario.rows.length} seeds), WER mean ${s.werMean} and max ${s.werMax}, ${s.phrases} phrases for ${s.expectedPhrases} expected.`);
+    }
+  }
+  lines.push(
+    "",
+    "## Limits",
+    "",
+    "- The clips are synthetic. They test the cutter and the clocks, not speech: a real voice, room and microphone differ, and the word accuracy here only tells whether the cuts kept the words, not how a real engine hears them.",
+    "- The latency is a stand-in model, equal for all scenarios, with no first-load time and no queue. The numbers show how cut timing and the stand-in add up; they are not engine speed.",
+    "- `event_ms` is a constant: the app (the composer insert) is not in this loop. `perceived_ms` is therefore the host part only.",
+    "- No real-engine run is part of this baseline. Steps d1 to d7 compare against these numbers, and d7 adds the real-engine run.",
+    "",
+  );
+  return lines.join("\n");
+}
+
+export const BASELINE_JSON = "docs/specs/reports/data/2026-12-17-dictation-speed-baseline.json";
+export const BASELINE_REPORT = "docs/specs/reports/2026-12-17-dictation-speed-baseline.md";
+
+export async function writeBaseline(root: string): Promise<void> {
+  const started = Date.now();
+  const data = await buildBaseline();
+  mkdirSync(dirname(join(root, BASELINE_JSON)), { recursive: true });
+  writeFileSync(join(root, BASELINE_JSON), `${JSON.stringify(data, null, 2)}\n`);
+  writeFileSync(join(root, BASELINE_REPORT), renderReport(data));
+  console.log(`speech replay: ${data.scenarios.length} scenarios x ${data.seeds.length} seeds in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${BASELINE_JSON}, ${BASELINE_REPORT}`);
+}
+
+if (import.meta.main) {
+  await writeBaseline(join(import.meta.dir, ".."));
+}
+
+export { EnergyVad };

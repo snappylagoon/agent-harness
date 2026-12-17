@@ -17,7 +17,25 @@ export type SpeechEvent =
 
 export type SpeechStreamItem = { readonly seq: number; readonly event: SpeechEvent };
 
+/** Clock facts of one decoded phrase, all from the injected clock (an internal measure hook, not a wire type). */
+export type PhraseTiming = {
+  /** The phrase of the session, counted from 1. */
+  readonly phraseSeq: number;
+  /** When the last speech frame of the phrase was processed. */
+  readonly speechEndMs: number;
+  /** When the cutter returned the phrase (hangover, maximum length or the flush at stop). */
+  readonly closedMs: number;
+  readonly decodeStartMs: number;
+  readonly decodeEndMs: number;
+  /** Samples of the phrase. */
+  readonly samples: number;
+  /** Whether the phrase came from the flush at stop. */
+  readonly flushed: boolean;
+};
+
 export type SpeechServiceOptions = {
+  /** Called once per decoded phrase (also when its text is empty), never when the decode throws. An error in it is ignored. Default: none. */
+  readonly onPhraseTiming?: (timing: PhraseTiming) => void;
   /** One phrase as a WAV (16 kHz mono PCM16) to the transcription model at the address; the text. `hints`: the spelling hints of the session (comma separated terms), or null. Rejects with a `SpeechError` to name a code. */
   readonly transcribe: (wav: Uint8Array, language: string | null, model: string, signal?: AbortSignal, hints?: string | null) => Promise<string>;
   /** Makes the voice activity detector of a session (default: `EnergyVad`). */
@@ -53,6 +71,8 @@ class Session {
   /** What the chain is doing now, and since when (for the log of a failure). */
   working: { readonly phase: SpeechFailurePhase; readonly since: number; readonly first: boolean } | null = null;
   transcriptions = 0;
+  /** Clock of the last speech frame processed. */
+  lastSpeechMs = 0;
   discarded = false;
   /** `null` while the session is open: one value, so "failed" and "ended" cannot contradict each other. */
   end: SessionEnd | null = null;
@@ -211,8 +231,12 @@ export class SpeechService {
     session.accepted += 1;
     this.enqueue(session, async () => {
       const phrase = session.cutter.push(frame);
+      const at = this.now();
+      if (session.cutter.lastFrameWasSpeech) {
+        session.lastSpeechMs = at;
+      }
       if (phrase !== null) {
-        await this.transcribe(session, phrase, SpeechFailurePhase.Transcribe);
+        await this.transcribe(session, phrase, SpeechFailurePhase.Transcribe, at);
       }
     }, () => {
       session.queued -= 1;
@@ -239,7 +263,7 @@ export class SpeechService {
     this.enqueue(session, async () => {
       const rest = session.cutter.flush();
       if (rest !== null) {
-        await this.transcribe(session, rest, SpeechFailurePhase.Flush);
+        await this.transcribe(session, rest, SpeechFailurePhase.Flush, this.now());
       }
       const text = cleanTranscript(session.texts.join(" "), session.cleanup);
       session.emit(text === "" ? { kind: SpeechEventKind.Empty, run: session.run } : { kind: SpeechEventKind.Final, run: session.run, text });
@@ -290,17 +314,28 @@ export class SpeechService {
     });
   }
 
-  private async transcribe(session: Session, phrase: Float32Array, phase: SpeechFailurePhase): Promise<void> {
-    session.working = { phase, since: this.now(), first: session.transcriptions === 0 };
+  private async transcribe(session: Session, phrase: Float32Array, phase: SpeechFailurePhase, closedMs: number): Promise<void> {
+    const decodeStartMs = this.now();
+    session.working = { phase, since: decodeStartMs, first: session.transcriptions === 0 };
     session.transcriptions += 1;
+    const phraseSeq = session.transcriptions;
     const heard = await this.options.transcribe(encodePcm16Wav(phrase), session.language, session.model, undefined, session.hints);
     session.working = null;
+    this.reportTiming({ phraseSeq, speechEndMs: session.lastSpeechMs, closedMs, decodeStartMs, decodeEndMs: this.now(), samples: phrase.length, flushed: phase === SpeechFailurePhase.Flush });
     const text = cleanTranscript(heard.trim(), session.cleanup);
     if (session.discarded || text === "") {
       return;
     }
     session.texts.push(text);
     session.emit({ kind: SpeechEventKind.Phrase, run: session.run, text });
+  }
+
+  private reportTiming(timing: PhraseTiming): void {
+    try {
+      this.options.onPhraseTiming?.(timing);
+    } catch {
+      // a measure hook never fails the session
+    }
   }
 
   /** The transcription failed: an `error` event, then `ended`; the session is over and the host goes on. */

@@ -18,7 +18,9 @@
  * earlier one. The text is the same, only cut in other places. A failure of a send surfaces at the next call.
  */
 
-import type { AiDelta } from "@agent-harness/core/generation/Streaming";
+import type { AiStreamEvent } from "@agent-harness/core";
+
+type Joinable = Extract<AiStreamEvent, { kind: "text" | "reasoning" }>;
 
 export const DELTA_FLUSH_MS = 75;
 export const DELTA_MAX_CHARS = 2048;
@@ -28,7 +30,7 @@ type Piece = { readonly kind: "text" | "reasoning"; readonly index: number; text
 export class DeltaBatcher {
   private buffer: Piece | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private tail: Promise<void> = Promise.resolve();
+  private sent: Promise<void> = Promise.resolve();
   private failure: { readonly error: unknown } | null = null;
 
   constructor(
@@ -61,19 +63,20 @@ export class DeltaBatcher {
   /** Send what is buffered, and wait until everything sent so far was delivered. Call before any other event of the stream. */
   async settle(): Promise<void> {
     this.flush();
-    await this.tail;
+    await this.sent;
     this.check();
   }
 
   /** The stream is over: send the rest and stop the timer. Never throws, so it can run in `finally`. */
   async close(): Promise<void> {
     this.flush();
-    await this.tail;
+    await this.sent;
   }
 
   /** Whether the delta is one the batcher joins: plain text, or reasoning with no signature or redacted data. */
-  static joins(event: AiDelta): event is Extract<AiDelta, { kind: "text" | "reasoning" }> {
-    return event.kind === "text" || (event.kind === "reasoning" && event.signature === null && event.redactedData === null);
+  static joins(event: AiStreamEvent): event is Joinable {
+    const reasoning = event as { readonly kind?: string; readonly signature?: string | null; readonly redactedData?: string | null };
+    return reasoning.kind === "text" || (reasoning.kind === "reasoning" && (reasoning.signature ?? null) === null && (reasoning.redactedData ?? null) === null);
   }
 
   private check(): void {
@@ -92,7 +95,7 @@ export class DeltaBatcher {
     if (piece === null) {
       return;
     }
-    this.tail = this.tail.then(async () => {
+    this.sent = this.sent.then(async () => {
       if (this.failure !== null) {
         return;
       }

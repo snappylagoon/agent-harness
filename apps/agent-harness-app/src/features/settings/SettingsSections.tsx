@@ -19,7 +19,7 @@ import { EntityPicker } from "@/components/ui/entity-picker";
 import { useBrowserProfileList } from "../pickers/Hooks";
 import { missingProfileName } from "./BrowserProfileRefs";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
-import { AUTO_RENAME_PATH, MEMORY_ENABLED_PATH, MEMORY_LABELS_PATH, MEMORY_LABEL_MODES, memoryLabelsModeOf, parseSettings } from "./Settings";
+import { AUTO_RENAME_PATH, DELEGATION_REVIEW, DELEGATION_REVIEW_PATH, MEMORY_ENABLED_PATH, MEMORY_LABELS_PATH, MEMORY_LABEL_MODES, delegationReviewOn, memoryLabelsModeOf, parseSettings } from "./Settings";
 import type { MemoryLabelsMode } from "./Settings";
 import {
   AUTO_APPROVE_CHOICES,
@@ -69,7 +69,7 @@ export type Origin = {
 const OriginContext = createContext<Origin | null>(null);
 export const OriginProvider = OriginContext.Provider;
 
-export type SectionName = "model" | "approvals" | "automations" | "memory" | "limits" | "tools" | "browser" | "advanced";
+export type SectionName = "model" | "approvals" | "tasks" | "automations" | "memory" | "limits" | "tools" | "browser" | "advanced";
 
 const DEFAULT_CHOICE = "default";
 
@@ -325,6 +325,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const levels = chosen?.efforts ?? [];
   const reasoningChoices = [{ value: DEFAULT_CHOICE, label: "Model default" }, ...(reasoning !== "" && !levels.some((level) => level === reasoning) ? [{ value: reasoning, label: effortLabel(reasoning) }] : []), ...levels.map((level) => ({ value: level, label: effortLabel(level) }))];
   const autoRename = getIn(view, AUTO_RENAME_PATH) === true;
+  const reviewOn = delegationReviewOn(view);
   const labelsMode = memoryLabelsModeOf(view);
   const memoryOn = getIn(view, MEMORY_ENABLED_PATH) === true;
   const profile = String(getIn(view, BROWSER_PROFILE_PATH) ?? "");
@@ -358,6 +359,16 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
               source={source(AUTO_APPROVE_PATH)}
             />
             <Choose label="When you say no" help="What happens to the turn when you deny a call." value={String(getIn(view, ON_DENY_PATH) ?? "")} choices={ON_DENY_CHOICES} onChange={(value) => edit(setIn(draft, ON_DENY_PATH, value === "" ? undefined : value))} source={source(ON_DENY_PATH)} />
+          </>
+        </Section>
+      ) : null}
+
+      {shown("tasks") ? (
+        <Section title="Tasks" help={`How the tasks that sub-agents of ${subject} finish are checked.`}>
+          <>
+            <SettingsRow label="Review finished tasks with a reviewer" description="When a sub-agent finishes a task, a reviewer agent checks it before the task closes. Off: the task waits for you." source={source(DELEGATION_REVIEW_PATH)}>
+              <Switch aria-label="Review finished tasks with a reviewer" checked={reviewOn} onCheckedChange={(checked) => edit(setIn(draft, DELEGATION_REVIEW_PATH, checked ? DELEGATION_REVIEW.reviewer : DELEGATION_REVIEW.off))} />
+            </SettingsRow>
           </>
         </Section>
       ) : null}

@@ -119,6 +119,24 @@ export function typeSettingsTests(): void {
       expect(ui.save().disabled).toBe(true);
     });
 
+    test.each([
+      [true, "reviewer"],
+      [false, "off"],
+    ])("the review switch set to %p saves delegation.review %p with the type", async (on, value) => {
+      const connection = connect();
+      if (!on) {
+        await connection.client.sessionTypes.settings.update({ code: "chat", config: { delegation: { review: "reviewer" } } });
+      }
+      const ui = await openTypes(connection);
+      const review = await waitFor(() => ui.view.getByRole("switch", { name: "Review finished tasks with a reviewer" }));
+      await waitFor(() => expect(review.getAttribute("aria-checked")).toBe(on ? "false" : "true"));
+      connection.updates.length = 0;
+      fireEvent.click(review);
+      fireEvent.click(ui.save());
+      await waitFor(() => expect(connection.updates).toHaveLength(1));
+      expect(connection.updates[0]).toMatchObject({ code: "chat", config: { delegation: { review: value } } });
+    });
+
     test("a stale version is refused and shown as an alert, not lost", async () => {
       const connection = connect();
       const ui = await openTypes(connection);

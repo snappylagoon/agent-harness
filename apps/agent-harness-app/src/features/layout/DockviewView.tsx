@@ -10,6 +10,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { occludeBrowsers } from "../browser/Surface";
 import { MainSurface } from "../../layout/MainSurface";
+import { WindowControlsSpace } from "../shell/WindowControls";
 import { RightSidebarPhase, useRightSidebar } from "../surfaces/RightSidebarState";
 import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import "./dock-theme.css";
@@ -82,7 +83,12 @@ function RightHeaderSpace({ containerApi, api, group }: IDockviewHeaderActionsPr
     return () => subscription.dispose();
   }, [containerApi]);
   const responsible = useSyncExternalStore(subscribe, () => containerApi.hasMaximizedGroup() ? api.isMaximized() : group.id === (doc === null ? undefined : topRightGroup(doc.dock)?.id), () => false);
-  return responsible && available && state.phase === RightSidebarPhase.Closed ? <div data-workspace-right-space aria-hidden="true" className="h-(--chrome-height) w-(--chrome-height) shrink-0" /> : null;
+  const closed = state.phase === RightSidebarPhase.Closed;
+  if (!responsible) return null;
+  return <>
+    {available && closed ? <div data-workspace-right-space aria-hidden="true" className="h-(--chrome-height) w-(--chrome-height) shrink-0" /> : null}
+    {available && !closed ? null : <WindowControlsSpace />}
+  </>;
 }
 
 /**

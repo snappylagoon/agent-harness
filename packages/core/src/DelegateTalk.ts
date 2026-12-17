@@ -28,7 +28,3 @@ export const AGENT_SESSION_MESSAGE_CHARS = 1200;
 export const AGENT_SESSION_TOOL_IO_CHARS = 400;
 export const AGENT_SESSION_TOTAL_CHARS = 16000;
 
-/** @deprecated removed in step a3 (use `AGENT_SESSION`). */
-export const DELEGATE_OUTPUT = AGENT_SESSION;
-/** @deprecated removed in step a3 (use `AGENT_SESSION_MAX_WAIT_SECONDS`). */
-export const DELEGATE_OUTPUT_MAX_WAIT_SECONDS = AGENT_SESSION_MAX_WAIT_SECONDS;

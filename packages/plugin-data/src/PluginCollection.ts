@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 
 import { AiErrorCode, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
-import type { PluginCollectionManifest, PluginDataFilterError, SchemaValidator } from "@agent-harness/core";
-import type { PluginRecord } from "@agent-harness/sessions";
+import type { PluginChangeEvent, PluginCollectionManifest, PluginDataFilterError, SchemaValidator } from "@agent-harness/core";
+import type { PluginEventRecord, PluginRecord } from "@agent-harness/sessions";
 import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginDataKey } from "@agent-harness/sessions/repositories/PluginData";
+import type { PluginDataKey, PluginWriteMeta } from "@agent-harness/sessions/repositories/PluginData";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 
 import { checkSize, quotaError, recordBytes } from "./Budget";
@@ -26,7 +26,42 @@ export type PluginListOptions = {
 };
 export type PluginListPage = { readonly rows: readonly PluginRecord[]; readonly nextCursor: string | null };
 
-export type PluginWriteOptions = { readonly scope: PluginScope };
+/** Why a write happened, for its change event: who caused it, the chain it belongs to, and how many reactions deep it is. Left out: caused by the plugin itself, depth 0. */
+export type PluginCause = {
+  readonly causedBy?: Record<string, unknown>;
+  readonly correlationId?: string;
+  readonly depth?: number;
+};
+
+export type PluginWriteOptions = { readonly scope: PluginScope; readonly cause?: PluginCause };
+
+export const PLUGIN_EVENTS_PAGE_MAX = 500;
+export type PluginEventsOptions = { readonly scope?: PluginScope; readonly afterSeq: number; readonly limit?: number };
+/** A page of change events, oldest first, and the highest seq of the collection (where a new reader starts). */
+export type PluginEventsPage = { readonly events: readonly PluginChangeEvent[]; readonly head: number };
+
+/** The wire shape (snake_case) of a stored change event. */
+export function toChangeEvent(row: PluginEventRecord): PluginChangeEvent {
+  return {
+    id: row.id,
+    seq: row.seq,
+    plugin: row.plugin,
+    collection: row.collection,
+    record_id: row.recordId,
+    op: row.op,
+    before: row.before,
+    after: row.after,
+    changed: row.changed,
+    version: row.version,
+    schema_version: row.schemaVersion,
+    scope_kind: row.scopeKind,
+    scope_id: row.scopeId,
+    occurred_at: row.occurredAt.toISOString(),
+    caused_by: row.causedBy,
+    correlation_id: row.correlationId,
+    depth: row.depth,
+  };
+}
 export type PluginUpdateOptions = PluginWriteOptions & {
   /** The version the caller read. Left out: the version read now (last writer wins). A stale one raises `version_conflict`. */
   readonly expectedVersion?: number;
@@ -108,7 +143,7 @@ export class PluginCollection {
 
   async create(data: Record<string, unknown>, options: PluginWriteOptions & { readonly id?: string }): Promise<PluginRecord> {
     const op: PluginBatchOp = { op: "create", scope: options.scope, data, ...(options.id === undefined ? {} : { id: options.id }) };
-    return (await this.writes([op]))[0] as PluginRecord;
+    return (await this.writes([op], options.cause))[0] as PluginRecord;
   }
 
   async update(id: string, data: Record<string, unknown>, options: PluginUpdateOptions): Promise<PluginRecord> {
@@ -120,24 +155,43 @@ export class PluginCollection {
       ...(options.expectedVersion === undefined ? {} : { expectedVersion: options.expectedVersion }),
       ...(options.merge === undefined ? {} : { merge: options.merge }),
     };
-    return (await this.writes([op]))[0] as PluginRecord;
+    return (await this.writes([op], options.cause))[0] as PluginRecord;
   }
 
   async upsert(id: string, data: Record<string, unknown>, options: PluginWriteOptions): Promise<PluginRecord> {
-    return (await this.writes([{ op: "upsert", scope: options.scope, id, data }]))[0] as PluginRecord;
+    return (await this.writes([{ op: "upsert", scope: options.scope, id, data }], options.cause))[0] as PluginRecord;
   }
 
   /** A soft delete; whether a live row was there. */
   async delete(id: string, options: PluginWriteOptions): Promise<boolean> {
-    return (await this.writes([{ op: "delete", scope: options.scope, id }]))[0] === true;
+    return (await this.writes([{ op: "delete", scope: options.scope, id }], options.cause))[0] === true;
   }
 
   /** Up to 100 writes in one unit of work: all of them or none. One result per op, in order (a record, or a boolean for a delete). */
-  async batch(ops: readonly PluginBatchOp[]): Promise<readonly (PluginRecord | boolean)[]> {
+  async batch(ops: readonly PluginBatchOp[], cause?: PluginCause): Promise<readonly (PluginRecord | boolean)[]> {
     if (ops.length === 0 || ops.length > PLUGIN_DATA_BATCH_MAX) {
       throw invalid(`a batch holds 1 to ${PLUGIN_DATA_BATCH_MAX} operations`, { count: ops.length });
     }
-    return await this.writes(ops);
+    return await this.writes(ops, cause);
+  }
+
+  /**
+   * Pull replay: the change events of the collection after `afterSeq` (one scope, or all of them), oldest first, and the head seq.
+   * `cursor_expired` propagates when `afterSeq` is older than the retained events. The scope filter applies after the read, so a
+   * page can hold fewer than `limit` events: continue from the last `seq` you saw.
+   */
+  async events(options: PluginEventsOptions): Promise<PluginEventsPage> {
+    if (options.scope !== undefined) {
+      this.key(options.scope);
+    }
+    const limit = Math.min(Math.max(1, Math.floor(options.limit ?? 100)), PLUGIN_EVENTS_PAGE_MAX);
+    const key = { tenant: this.deps.tenant(), plugin: this.plugin, collection: this.manifest.name };
+    return await this.run(async (uow) => {
+      const rows = await uow.pluginData.events(key, Math.max(0, Math.floor(options.afterSeq)), limit);
+      const scope = options.scope;
+      const kept = scope === undefined ? rows : rows.filter((row) => row.scopeKind === scope.kind && row.scopeId === scope.id);
+      return { events: kept.map(toChangeEvent), head: await uow.pluginData.eventHead(key) };
+    });
   }
 
   /** Runs `work` with a handle bound to one unit of work: committed when it returns, rolled back when it throws. */
@@ -202,7 +256,21 @@ export class PluginCollection {
     }
   }
 
-  private async writes(ops: readonly PluginBatchOp[]): Promise<readonly (PluginRecord | boolean)[]> {
+  /** The meta every write carries: the secret fields and schema version of the manifest, and the cause. */
+  private metaOf(cause: PluginCause | undefined): PluginWriteMeta {
+    const secretFields = Object.entries(this.manifest.fields ?? {})
+      .filter(([, field]) => (field as { secret?: boolean }).secret === true)
+      .map(([name]) => name);
+    return {
+      causedBy: cause?.causedBy ?? { kind: "plugin", id: this.plugin },
+      correlationId: cause?.correlationId ?? null,
+      depth: cause?.depth ?? 0,
+      schemaVersion: this.manifest.schema_version,
+      secretFields,
+    };
+  }
+
+  private async writes(ops: readonly PluginBatchOp[], cause?: PluginCause): Promise<readonly (PluginRecord | boolean)[]> {
     // everything that needs no database is checked before the unit opens
     let addRows = 0;
     let addBytes = 0;
@@ -224,19 +292,20 @@ export class PluginCollection {
         this.refuse(checkSize(this.deps.limits, usage, addRows, addBytes));
       }
       this.refuse(this.deps.rate.take(this.plugin, ops.length));
+      const meta = this.metaOf(cause);
       const out: (PluginRecord | boolean)[] = [];
       for (const op of ops) {
-        out.push(await this.apply(uow, op));
+        out.push(await this.apply(uow, op, meta));
       }
       return out;
     });
   }
 
-  private async apply(uow: ISessionUnitOfWork, op: PluginBatchOp): Promise<PluginRecord | boolean> {
+  private async apply(uow: ISessionUnitOfWork, op: PluginBatchOp, meta: PluginWriteMeta): Promise<PluginRecord | boolean> {
     const key = this.key(op.scope);
     switch (op.op) {
       case "create": {
-        const row = await uow.pluginData.create(key, op.id ?? randomUUID(), op.data);
+        const row = await uow.pluginData.create(key, op.id ?? randomUUID(), op.data, meta);
         if (row === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `the id ${JSON.stringify(op.id)} already exists`, { id: op.id });
         }
@@ -252,7 +321,7 @@ export class PluginCollection {
           this.check(data);
         }
         const expected = op.expectedVersion ?? stored.version;
-        const row = await uow.pluginData.update(key, op.id, data, expected);
+        const row = await uow.pluginData.update(key, op.id, data, expected, meta);
         if (row === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `the record ${JSON.stringify(op.id)} changed: its version is not ${expected}`, {
             id: op.id,
@@ -263,14 +332,14 @@ export class PluginCollection {
         return row;
       }
       case "upsert": {
-        const row = await uow.pluginData.upsert(key, op.id, op.data);
+        const row = await uow.pluginData.upsert(key, op.id, op.data, meta);
         if (row === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `another writer won the record ${JSON.stringify(op.id)}`, { id: op.id });
         }
         return row;
       }
       case "delete":
-        return await uow.pluginData.delete(key, op.id);
+        return await uow.pluginData.delete(key, op.id, meta);
       default: {
         const never: never = op;
         return never;

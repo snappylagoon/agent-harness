@@ -135,16 +135,15 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
           {renderers[0] === undefined ? (
             isQuestion ? null : shell !== null ? <BashBlocks view={shell} failed={failed} callKey={`${turnId}:${tool.callId}`} /> : <>
           <CodeBlock size="sm">
-            <CodeBlockHeader>
-              <CodeBlockTitle>Input</CodeBlockTitle>
-            </CodeBlockHeader>
             <ToolText messageKey={`${turnId}:${tool.callId}:input`} text={show(tool.input)} />
           </CodeBlock>
           {tool.output === null ? null : (
             <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
-              <CodeBlockHeader>
-                <CodeBlockTitle>{failed ? "Error" : "Output"}</CodeBlockTitle>
-              </CodeBlockHeader>
+              {failed ? (
+                <CodeBlockHeader>
+                  <CodeBlockTitle>Error</CodeBlockTitle>
+                </CodeBlockHeader>
+              ) : null}
               <ToolText messageKey={`${turnId}:${tool.callId}:output`} text={tool.output} />
             </CodeBlock>
           )}

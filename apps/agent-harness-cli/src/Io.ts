@@ -14,6 +14,8 @@ export type Io = {
   readLine(prompt?: string): Promise<string | null>;
   /** All of standard input (`run -`), `null` when it is a terminal. */
   readAll(): Promise<string | null>;
+  /** Standard input as a byte stream, for the one command that owns it (`acp`). Absent: the command refuses to run. */
+  readonly stdin?: AsyncIterable<Uint8Array>;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly platform: string;
   /** Standard input is a terminal: a person is there to answer. */
@@ -81,6 +83,7 @@ export function processIo(interrupt?: { readonly signal: AbortSignal; rearm(): v
       }
       return lines.join("\n");
     },
+    stdin: process.stdin as unknown as AsyncIterable<Uint8Array>,
     env: process.env,
     platform: process.platform,
     interactive: process.stdin.isTTY === true,

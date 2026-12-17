@@ -9,7 +9,7 @@ ACP is a JSON-RPC 2.0 protocol between a client (an editor such as Zed or JetBra
 agha uses ACP in two directions:
 
 - **agha as client.** The harnesses `grok` and `antigravity` speak ACP. The harness client (plan steps h4 and h5) will start the vendor CLI and drive it. Not built yet.
-- **agha as agent.** `agha acp` (plan steps a2 to a5) lets an editor drive agha. The core and the host are built; the command comes in step a3.
+- **agha as agent.** `agha acp` (plan steps a2 to a5) lets an editor drive agha. The core, the host and the command are built.
 
 Both directions share `packages/acp`. That package is built.
 
@@ -221,10 +221,29 @@ The client gets the four options of `PERMISSION_OPTIONS`. The outcome maps with 
 
 Tests: `tests/acp-agent/Host.test.ts` (a plain `AcpConnection` plays the editor, `createFakeLocal` plays the server).
 
+## Starting it from an editor
+
+`agha acp` ([CLI.md](CLI.md)) is the command an editor starts as a child process. It reads frames on standard input and writes frames, and nothing else, on standard output. Notes go to standard error. Closing standard input ends it with exit 0.
+
+- In process: `agha --local --plugins config/plugins.yaml acp`.
+- Against a server: `agha --url http://127.0.0.1:8787 acp`. Give the token through the environment (`AGENT_HARNESS_TOKEN`) or a profile (`--profile`, `--token-file`). Never put it in the argument list: other processes can read it.
+
+A Zed settings snippet (`agent_servers`):
+
+```json
+{
+  "agent_servers": {
+    "agha": { "command": "agha", "args": ["--local", "--plugins", "config/plugins.yaml", "acp"], "env": {} }
+  }
+}
+```
+
+Tests: `tests/cli/Acp.test.ts` (the command over a fake client, a scripted editor on the streams) and `tests/bdd/features/fake/acp_agent.feature`.
+
 ## Not built yet
 
 - The ACP client for `grok` and `antigravity` (plan steps h4, h5).
-- The `agha acp` CLI command (plan step a3, other subtask), `session/load`, modes, commands, client MCP servers (plan steps a4 and a5). The adapter core and the host exist (above).
+- `session/load`, modes, commands, client MCP servers (plan steps a4 and a5). The adapter core and the host exist (above).
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.
 - Live checks against real vendor CLIs and a real editor.

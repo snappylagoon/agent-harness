@@ -3,7 +3,7 @@
  * planner, and applies the plan through the ports below. Rules: each comment carries a hidden id marker; a comment is ours only
  * when the host says the plugin wrote it AND it carries our exact marker; nothing is ever deleted; the summary is edited in place.
  */
-import { assertNever } from "@agent-harness/core";
+import { assertNever, cutWithin } from "@agent-harness/core";
 import { HunkLineType, parseHunks } from "./Anchor";
 import { renderReport, type ReportFinding, type ReportItem } from "./Report";
 import { BlockingReason, CommitStatusState, FindingState, GateState, SEVERITY_ORDER } from "./Names";
@@ -262,10 +262,7 @@ export interface CommitStatusPayload {
   readonly target_url?: string;
 }
 
-function truncate(text: string, max: number): string {
-  const chars = Array.from(text.replace(/\s+/g, " ").trim());
-  return chars.length <= max ? chars.join("") : chars.slice(0, max - 1).join("") + "\u2026";
-}
+const clip = (text: string, max: number): string => cutWithin(text.replace(/\s+/g, " ").trim(), max, "\u2026");
 
 /** The commit status of a gate. Fails closed: an error gate is an error status, never success. */
 export function commitStatusPayload(gate: GateView, context: string, targetUrl?: string): CommitStatusPayload {
@@ -297,7 +294,7 @@ export function commitStatusPayload(gate: GateView, context: string, targetUrl?:
     default:
       return assertNever(gate.state, "gate state");
   }
-  return { state, description: truncate(description, STATUS_DESCRIPTION_MAX), context, ...(targetUrl !== undefined && targetUrl !== "" ? { target_url: targetUrl } : {}) };
+  return { state, description: clip(description, STATUS_DESCRIPTION_MAX), context, ...(targetUrl !== undefined && targetUrl !== "" ? { target_url: targetUrl } : {}) };
 }
 
 /** Port: the review comments of one pull request, as the host adapter reads and writes them. No delete exists. */

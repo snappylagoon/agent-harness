@@ -35,6 +35,8 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
+import { HarnessesState, hostHarnessesStatus } from "./methods/Harnesses";
+import type { HarnessStatusView, HarnessesOptions } from "./methods/Harnesses";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
 import { SpeechError } from "./speech/Engine";
@@ -95,6 +97,7 @@ import type { PluginCollectionSummary } from "@agent-harness/plugin-data";
 import type { PluginRecord } from "@agent-harness/sessions";
 import { hostCreateSelfEditJob, hostGetSelfEditJob, hostCancelSelfEditJob, hostRetrySelfEditJob } from "./methods/SelfEdit";
 import type { SelfEditCallerInput } from "./methods/SelfEdit";
+import type { HarnessId } from "@agent-harness/core";
 import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
@@ -510,6 +513,8 @@ export type HostOptions = {
    * through `AiClient.transcribe` to the model address of the session. Always present; `speech.status` says why dictation is not available.
    */
   readonly speech?: SpeechOptions;
+  /** The subscription harness probe (`harnesses.status`, docs/HARNESSES.md): tests pass one with stub executables. Default: one on the process PATH, made at first use. */
+  readonly harnesses?: HarnessesOptions;
   /** Hooks that react to, and at the guardrail points decide on, what every turn does (`docs/HOOKS.md`): a dispatcher you built and share, or the hooks to register on one. Default: none. */
   readonly hooks?: HookDispatcher | readonly HookInput[];
   /** A folder for the traces of turns; mounts the `traceStore` seam. Default: no trace. */
@@ -1210,6 +1215,8 @@ export interface IHost {
   deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }>;
   /** Dictation (docs/DICTATION.md): the local engine, the pinned model and its download, and where the audio of the asked model address goes (`destination`). */
   speechStatus(input: { readonly caller: AiCaller; readonly model?: string | undefined }): SpeechStatusView;
+  /** `harnesses.status`: the subscription harnesses with their availability. The first call probes; `refresh: true` probes again. */
+  harnessesStatus(input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessStatusView[] }>;
   /** Download a local speech model of the catalogue (default: the pinned default). Without `consent: true`: `speech_consent_required`, nothing is fetched. An unknown id: `invalid_input`. */
   speechDownload(input: { readonly caller: AiCaller; readonly consent: boolean; readonly modelId?: string | undefined }): ModelStatus;
   speechDownloadCancel(input: { readonly caller: AiCaller; readonly modelId?: string | undefined }): ModelStatus;
@@ -3534,6 +3541,13 @@ class Host implements IHost {
 
   deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }> {
     return deleteToolGroup(this, groupId);
+  }
+
+  private harnessesState: HarnessesState | null = null;
+
+  harnessesStatus(input: Parameters<IHost["harnessesStatus"]>[0]): ReturnType<IHost["harnessesStatus"]> {
+    this.harnessesState ??= new HarnessesState(this.options.harnesses ?? {});
+    return hostHarnessesStatus(this.harnessesState, input);
   }
 
   private speechState: SpeechState | null = null;

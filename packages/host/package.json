@@ -32,6 +32,7 @@
     "@agent-harness/plugin-secrets": "workspace:*",
     "@agent-harness/plugin-skills": "workspace:*",
     "@agent-harness/event-bus": "workspace:*",
+    "@agent-harness/harnesses": "workspace:*",
     "@agent-harness/notifications": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",

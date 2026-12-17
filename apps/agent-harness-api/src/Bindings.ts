@@ -680,6 +680,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "terminals.shells": async (c) => ({ items: (await c.host.terminalShells({ caller: who(c) })).map(shellView) }),
   // speech (dictation: the host cuts the audio into phrases and sends each to a transcription model; `speech.audio` is a WebSocket request only)
   "speech.status": (c, p) => c.host.speechStatus({ caller: who(c), model: p.model }),
+  "harnesses.status": (c, p) => c.host.harnessesStatus({ caller: who(c), refresh: p.refresh, harnessId: p.harnessId }),
   "speech.download": (c, p) => c.host.speechDownload({ caller: who(c), consent: p.consent, modelId: p.modelId }),
   "speech.download_cancel": (c, p) => c.host.speechDownloadCancel({ caller: who(c), modelId: p.modelId }),
   "speech.model_remove": (c, p) => c.host.speechModelRemove({ caller: who(c), modelId: p.modelId }),

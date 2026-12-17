@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Orchestrator delegation and task review: plan](2026-12-17-orchestrator-delegation-review-plan.md) | Plan, in progress on `feature/orchestrator-review`: a delegation needs no task; a finished task is reviewed by a reviewer sub-agent the orchestrator launches (setting `delegation.review`, default off); a task links to its turn and sub-agent. The prompt text waits for a benchmark. |
 | [Open Code Review: investigation](2026-12-17-open-code-review-investigation.md) | Investigation (read only): how alibaba/open-code-review works (run pipeline, tool loop, coverage manifest, anchoring, review filter, scan, sessions, prompts, host surfaces, CI posting) with its state machines, and what to copy or skip |
 | [PR review and merge gate: ideas to keep](2026-12-17-pr-review-merge-gate-keep-list.md) | Proposal (nothing built): 40 ideas picked from the options comparison, grouped by area and by depth setting (`quick`, `standard`, `deep`); the merge gate as a pure function with its state machine; what not to keep; what it would change in the plan; five decisions to confirm |
 | [Code review options: comparison](2026-12-17-code-review-options-comparison.md) | Investigation (read only): ocr, pr-agent, kodus-ai, pr-af, Orca-Code-Review, reviewd and the built-in Claude Code `/code-review` side by side; what each does that the others do not, weak points, and candidate additions for `plugin-code-review` (not decided) |

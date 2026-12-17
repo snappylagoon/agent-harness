@@ -159,7 +159,7 @@ async function live(model: string): Promise<boolean> {
     await sleep(6_000);
     const before = snapshot(data);
     const sent = before.requests.filter((one) => JSON.stringify(one).includes(SKILL)).length;
-    check("1 pill shows, nothing sent", pill.startsWith("found") && sent === 0 && before.mentions === 0 && before.turns.length === 0,
+    check("1 pill shows, nothing sent", pill.startsWith("done") && sent === 0 && before.mentions === 0 && before.turns.length === 0,
       `UIA: picker row "${row}", pill "${pill}"; database: requests naming ${SKILL} ${sent} (of ${before.requests.length}), messages naming it ${before.mentions}, turns ${before.turns.length}`);
 
     log("== check 2 and 3: send, the typed reference, the chip, the answer");
@@ -178,7 +178,7 @@ async function live(model: string): Promise<boolean> {
     const shot2 = join(evidence, "2-after-answer.png");
     await me("Shot", { Text: shot2 });
     log(`screenshot after the answer: ${shot2}`);
-    check("2 typed reference recorded, chip in the transcript", typed && userBody && chip.startsWith("found"),
+    check("2 typed reference recorded, chip in the transcript", typed && userBody && chip.startsWith("done"),
       `database: request options.references ${JSON.stringify(references)}, skills_loaded ${loadedNames}, user message holds a text part with source skill ${SKILL}: ${userBody}; UIA chip: ${chip}`);
     const answer = finalAnswer(seen.messages);
     writeFileSync(join(evidence, "records.json"), JSON.stringify({ labels: seen.labels, requests: seen.requests, messages: seen.messages, turns: seen.turns, cost }, null, 2));

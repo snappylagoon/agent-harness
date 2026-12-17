@@ -4,14 +4,20 @@ import {
   PluginReactionDeliveryState,
   canReact,
   evaluateReactionFilter,
+  newId as defaultNewId,
   nextDepth,
   reduceDelivery,
 } from "@agent-harness/core";
 import type { PluginReactionAction, PluginReactionDelivery } from "@agent-harness/core";
-import { newPluginReactionDelivery } from "@agent-harness/sessions";
-import type { PluginEventRecord, PluginReactionDeliveryRecord, PluginReactionRecord } from "@agent-harness/sessions";
-import type { IPluginDataRepository, PluginWriteMeta } from "@agent-harness/sessions/repositories/PluginData";
-import type { IPluginReactionRepository } from "@agent-harness/sessions/repositories/PluginReactions";
+import {
+  newPluginReactionDelivery,
+  type PluginEventRecord,
+  type PluginReactionDeliveryRecord,
+  type PluginReactionRecord,
+  type IPluginDataRepository,
+  type PluginWriteMeta,
+  type IPluginReactionRepository,
+} from "@agent-harness/sessions";
 import { toChangeEvent } from "./PluginCollection";
 
 /** What an action receives besides the reaction and the event. */
@@ -53,7 +59,7 @@ const DEFAULT_PASS_TIMEOUT_MS = 20_000;
 const DEFAULT_PAGE_SIZE = 100;
 
 /** The meta of a write made by a reaction: depth plus 1 and the chain's correlation id (the loop guard). */
-export function reactionWriteMeta(event: Pick<PluginEventRecord, "depth" | "correlationId" | "id">, reactionId: string, newId: () => string = () => crypto.randomUUID()): PluginWriteMeta & { readonly depth: number; readonly correlationId: string } {
+export function reactionWriteMeta(event: Pick<PluginEventRecord, "depth" | "correlationId" | "id">, reactionId: string, newId: () => string = defaultNewId): PluginWriteMeta & { readonly depth: number; readonly correlationId: string } {
   return { causedBy: { kind: "reaction", id: reactionId }, correlationId: event.correlationId ?? event.id ?? newId(), depth: nextDepth(event) };
 }
 

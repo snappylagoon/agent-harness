@@ -35,6 +35,11 @@ import type {
   IToolGroupRepository,
   ISessionQueueLeaseRepository,
   ISessionSettingsRepository,
+  IPluginDataRepository,
+  IPluginTableRepository,
+  PluginTableSpec,
+  IPluginVectorRepository,
+  IPluginReactionRepository,
 } from "@agent-harness/sessions";
 import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
 import type { ISessionMemoryRepository } from "@agent-harness/sessions/repositories/Memories";
@@ -84,14 +89,11 @@ import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 import { MikroBrowserProfileRepository } from "./repositories/BrowserProfiles";
 import { MikroLineageRepository } from "./repositories/Lineage";
 import { MikroToolGroupRepository } from "./repositories/ToolGroups";
-import type { IPluginDataRepository, IPluginTableRepository, PluginTableSpec } from "@agent-harness/sessions/repositories/PluginData";
 import { MikroPluginTableRepository } from "./repositories/PluginTableData";
 import { MikroPluginDataRepository } from "./repositories/PluginData";
-import type { IPluginVectorRepository } from "@agent-harness/sessions/repositories/PluginVectors";
 import { MikroPluginVectorRepository } from "./repositories/PluginVectors";
 import { MikroPluginVectorsPgvector } from "./repositories/PluginVectorsPgvector";
 import { MikroPluginReactionRepository } from "./repositories/PluginReactions";
-import type { IPluginReactionRepository } from "@agent-harness/sessions/repositories/PluginReactions";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
 import { MikroSessionTypeRepository } from "./repositories/SessionTypes";

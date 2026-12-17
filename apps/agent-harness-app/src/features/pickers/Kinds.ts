@@ -1,4 +1,6 @@
+import type { LucideIcon } from "lucide-react";
 import { isRefusal } from "../../lib/Errors";
+import { SkillIcon } from "../kinds/KindIcons";
 import { disabledReason, originLabel } from "../chat/AgentPicker";
 import { useSkillList, useToolList } from "../chat/Menus";
 import { sessionSearchText } from "../palette/Palette";
@@ -40,6 +42,8 @@ export type PickerItems = { readonly items: readonly PickerItem[]; readonly stat
 
 export type KindDescriptor = {
   readonly noun: string;
+  /** The mark of a row and of a chosen chip, for a kind that has one (`features/kinds/KindIcons.ts`). */
+  readonly icon?: LucideIcon;
   readonly useItems: () => PickerItems;
 };
 
@@ -74,6 +78,7 @@ export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
   },
   skills: {
     noun: "skill",
+    icon: SkillIcon,
     useItems: () => itemsOf(useSkillList(true), (one) => ({ id: one.name, label: one.name, description: one.description, badge: scopeBadge(one.scope)?.label ?? originLabel(one.origin), searchText: joined(one.name, one.description) })),
   },
   mcp: {

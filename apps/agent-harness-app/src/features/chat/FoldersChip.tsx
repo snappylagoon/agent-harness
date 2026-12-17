@@ -1,6 +1,6 @@
-import { FolderIcon } from "lucide-react";
 
 import { InputGroupButton } from "@/components/ui/input-group";
+import { PathKind, fileIconFor } from "../kinds/KindIcons";
 
 import { CHIP_HIDDEN, LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
 import { useSidebarProject } from "../sidebar/CurrentProject";
@@ -17,6 +17,8 @@ import { folderTip, givenChipFolders, repoChipFolders, useProjectRepos, useWorks
 export function chipFolders<T>(projectId: string | null, workspace: readonly T[], repos: readonly T[]): readonly T[] {
   return projectId === null ? workspace : repos;
 }
+
+const FolderIcon = fileIconFor("", PathKind.Folder);
 
 export function FoldersChip({ onOpen }: { onOpen: () => void }) {
   const projectId = useSidebarProject();

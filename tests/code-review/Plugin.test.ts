@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import { parsePluginCollection } from "@agent-harness/core";
 import { findingsManifest, itemsManifest, reviewsManifest, CODE_REVIEW_PLUGIN, REVIEW_TOOL } from "@agent-harness/plugin-code-review";
+import { gatesManifest } from "../../packages/plugin-code-review/src/Manifest";
 import type { Context } from "@agent-harness/kernel";
 
 // The plugin `code-review` in a real host (libSQL file): the manifests parse, and the tool `review` runs a review from start to its final state.
@@ -43,8 +44,8 @@ afterAll(async () => {
   }
 });
 
-test("the three manifests parse", () => {
-  for (const manifest of [reviewsManifest(), itemsManifest(), findingsManifest()]) {
+test("the manifests parse", () => {
+  for (const manifest of [reviewsManifest(), itemsManifest(), findingsManifest(), gatesManifest()]) {
     expect(parsePluginCollection(manifest, CODE_REVIEW_PLUGIN)).toMatchObject({ ok: true });
   }
 });

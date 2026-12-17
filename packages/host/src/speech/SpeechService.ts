@@ -1,4 +1,4 @@
-import { AiErrorCode, SPEECH_MAX_QUEUED_FRAMES, SpeechEventKind, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
+import { AiErrorCode, SPEECH_MAX_QUEUED_FRAMES, SpeechEventKind, SpeechVad, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
 
 import { DEFAULT_DICTATION_MODEL, SPEECH_FRAME_BYTES } from "./Destination";
 import { SpeechError } from "./Engine";
@@ -6,7 +6,7 @@ import { SessionEventKind, SessionPhase, idleSession, isBusy, reduceSession } fr
 import type { SessionEvent, SessionState } from "./SessionState";
 import { cleanTranscript, vocabularyHints } from "./TextCleanup";
 import type { CleanupOptions, VocabularyEntry } from "./TextCleanup";
-import { EnergyVad, VadCutter } from "./Vad";
+import { AdaptiveEnergyVad, DEFAULT_NOISE_ESCAPE, EnergyVad, VadCutter, hasAudibleWindow } from "./Vad";
 import type { Vad } from "./Vad";
 
 /** What `speech.follow` sends, each carrying the client's `run`. */
@@ -38,7 +38,7 @@ export type SpeechServiceOptions = {
   readonly onPhraseTiming?: (timing: PhraseTiming) => void;
   /** One phrase as a WAV (16 kHz mono PCM16) to the transcription model at the address; the text. `hints`: the spelling hints of the session (comma separated terms), or null. Rejects with a `SpeechError` to name a code. */
   readonly transcribe: (wav: Uint8Array, language: string | null, model: string, signal?: AbortSignal, hints?: string | null) => Promise<string>;
-  /** Makes the voice activity detector of a session (default: `EnergyVad`). */
+  /** Makes the voice activity detector of a session (default: by the session option `vad`: `EnergyVad`, or `AdaptiveEnergyVad` for `adaptive`). Wins over the option. */
   readonly vad?: () => Vad;
   /** Events kept per session for a late `speech.follow` (default 100). */
   readonly backlog?: number;
@@ -90,8 +90,9 @@ class Session {
     vad: Vad,
     private readonly backlog: number,
     readonly startedAt: number,
+    noiseEscape = false,
   ) {
-    this.cutter = new VadCutter(vad);
+    this.cutter = new VadCutter(vad, noiseEscape ? { noiseEscape: DEFAULT_NOISE_ESCAPE } : {});
   }
 
   get ended(): boolean {
@@ -187,6 +188,7 @@ export class SpeechService {
     readonly model?: string | undefined;
     readonly removeFillers?: boolean | undefined;
     readonly vocabulary?: readonly VocabularyEntry[] | undefined;
+    readonly vad?: SpeechVad | undefined;
   }): { readonly sessionId: string; readonly run: number } {
     if (isBusy(this.state)) {
       throw new SpeechError(AiErrorCode.SpeechSessionBusy, "a dictation session is already open");
@@ -194,8 +196,9 @@ export class SpeechService {
     const sessionId = newId();
     this.step({ kind: SessionEventKind.Start, sessionId, run: input.run });
     const vocabulary = input.vocabulary ?? [];
+    const adaptive = input.vad === SpeechVad.Adaptive;
     const cleanup = { removeFillers: input.removeFillers === true, vocabulary };
-    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), (this.options.vad ?? (() => new EnergyVad()))(), this.options.backlog ?? 100, this.now());
+    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), this.options.vad?.() ?? (adaptive ? new AdaptiveEnergyVad() : new EnergyVad()), this.options.backlog ?? 100, this.now(), adaptive);
     return { sessionId, run: input.run };
   }
 
@@ -315,6 +318,9 @@ export class SpeechService {
   }
 
   private async transcribe(session: Session, phrase: Float32Array, phase: SpeechFailurePhase, closedMs: number): Promise<void> {
+    if (!hasAudibleWindow(phrase)) {
+      return;
+    }
     const decodeStartMs = this.now();
     session.working = { phase, since: decodeStartMs, first: session.transcriptions === 0 };
     session.transcriptions += 1;

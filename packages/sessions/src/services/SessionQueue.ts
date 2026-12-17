@@ -25,6 +25,7 @@
 import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
 import { type AiRedirect } from "@agent-harness/agent/records/Suspension";
 import type { AiCaller } from "@agent-harness/core/Caller";
+import { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { newId } from "@agent-harness/core/Ids";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { type AiMessage, AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
@@ -106,7 +107,16 @@ export type SendMessageInput = {
   readonly mentionText?: string;
   /** The message already is the expansion of this command (`commands.run` made it): the expansion is recorded like a gate's. */
   readonly expansion?: CommandExpansionNote;
+  /**
+   * The pills of the message, typed next to its text (`turns.start` `references`). A `skill` is loaded like a `$name` mention (and
+   * even when `expandCommands` is off: a reference is an explicit request); `file`, `folder` and `image` are recorded and the text
+   * stays as typed. A kind the host does not know is not an error: it comes back in `ignoredReferences`.
+   */
+  readonly references?: readonly { readonly kind: string; readonly id: string; readonly label?: string }[];
 };
+
+/** A reference the host did not take. */
+export type IgnoredReference = { readonly kind: string; readonly id: string };
 
 export type SendMessageOutput = {
   readonly request: SessionRequest;
@@ -117,6 +127,8 @@ export type SendMessageOutput = {
   readonly waitingOn: QueueWaitingOn | null;
   /** False when the idempotency key had made this request already. */
   readonly created: boolean;
+  /** The references of the message the host did not take (an unknown kind); `[]` when it took all. */
+  readonly ignoredReferences: readonly IgnoredReference[];
 };
 
 async function waitingOn(env: SessionEnv, sessionId: string): Promise<QueueWaitingOn> {
@@ -140,6 +152,7 @@ async function outputOf(env: SessionEnv, given: SessionRequest, created: boolean
     queued,
     waitingOn: queued ? await waitingOn(env, request.sessionId) : null,
     created,
+    ignoredReferences: (request.options["ignored_references"] as IgnoredReference[] | undefined) ?? [],
   };
 }
 
@@ -174,6 +187,11 @@ async function requestFor(
   content = content.id !== null ? content : aiMessageWithId(content, newId());
   let expansion: CommandExpansionNote | null = input.expansion ?? null;
   let mentioned: readonly SkillExpansionNote[] = [];
+  let unresolved: readonly string[] = [];
+  const references = input.references ?? [];
+  const known: ReadonlySet<string> = new Set(CONTEXT_REFERENCE_KINDS);
+  const ignored: IgnoredReference[] = references.filter((one) => !known.has(one.kind)).map((one) => ({ kind: one.kind, id: one.id }));
+  const typedSkills = references.filter((one) => one.kind === ContextReferenceKind.Skill).map((one) => one.id);
   // what the person typed, before a command's expansion replaces it: the text read for `$skill` mentions
   const typed = aiMessageText(content);
   if (input.expandCommands === true) {
@@ -181,10 +199,13 @@ async function requestFor(
     content = expanded.message;
     expansion = expanded.note ?? expansion;
   }
-  if (input.expandCommands === true || input.mentionText !== undefined) {
-    const skills = expandSkillMessage(env, content, input.mentionText ?? typed, session.id);
+  if (input.expandCommands === true || input.mentionText !== undefined || typedSkills.length > 0) {
+    // the text is read for `$name` mentions only when the client asked (`expandCommands`, `mentionText`); typed skills always load
+    const reads = input.expandCommands === true || input.mentionText !== undefined;
+    const skills = expandSkillMessage(env, content, reads ? (input.mentionText ?? typed) : "", session.id, typedSkills);
     content = skills.message;
     mentioned = skills.notes;
+    unresolved = skills.unresolved;
   }
   // the deployment's `user_prompt_submit` gate: before anything is stored
   content = await gateUserPrompt(env, session, content);
@@ -210,6 +231,11 @@ async function requestFor(
     ["client_data", Object.keys(input.clientData ?? {}).length > 0 ? { ...input.clientData } : null],
     ["external_ref", input.externalRef ?? null],
     ["traceparent", input.traceparent ?? null],
+    // what the message named and what came of it: a retry knows them, and the turn tells them (`skill.loaded`)
+    ["references", references.length > 0 ? references.map((one) => ({ ...one })) : null],
+    ["ignored_references", ignored.length > 0 ? ignored : null],
+    ["skills_loaded", mentioned.length > 0 ? mentioned.map((one) => ({ ...one })) : null],
+    ["unresolved", unresolved.length > 0 ? [...unresolved] : null],
     // the drain's: `QueueDrain.ts`
     ["when_idle", whenIdle !== "next_turn" ? whenIdle : null],
   ];

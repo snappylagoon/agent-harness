@@ -89,6 +89,8 @@ import { MikroPluginDataRepository } from "./repositories/PluginData";
 import type { IPluginVectorRepository } from "@agent-harness/sessions/repositories/PluginVectors";
 import { MikroPluginVectorRepository } from "./repositories/PluginVectors";
 import { MikroPluginVectorsPgvector } from "./repositories/PluginVectorsPgvector";
+import { MikroPluginReactionRepository } from "./repositories/PluginReactions";
+import type { IPluginReactionRepository } from "@agent-harness/sessions/repositories/PluginReactions";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
 import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
@@ -118,6 +120,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly toolGroups: IToolGroupRepository;
   readonly pluginData: IPluginDataRepository;
   readonly pluginVectors: IPluginVectorRepository;
+  readonly pluginReactions: IPluginReactionRepository;
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;
   readonly sessionAgents: ISessionAgentRepository;
@@ -202,6 +205,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.toolGroups = new MikroToolGroupRepository(unit);
     this.pluginData = new MikroPluginDataRepository(unit);
     this.pluginVectors = indexes.pgvector === undefined ? new MikroPluginVectorRepository(unit) : new MikroPluginVectorsPgvector(unit, indexes.pgvector.approximate);
+    this.pluginReactions = new MikroPluginReactionRepository(unit);
     this.lineage = new MikroLineageRepository(unit);
     this.browserProfiles = new MikroBrowserProfileRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);

@@ -189,7 +189,8 @@
                             "error",
                             "unhandled_rejection",
                             "slow_fetch",
-                            "failed_fetch"
+                            "failed_fetch",
+                            "resize_probe"
                           ]
                         },
                         "name": {
@@ -76838,6 +76839,13 @@
             },
             "description": "Sorted"
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueLink"
+            },
+            "description": "Oldest first; an old issue has none"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -76877,9 +76885,56 @@
           "external_ref",
           "position",
           "labels",
+          "links",
           "created_at",
           "updated_at",
           "closed_at"
+        ],
+        "additionalProperties": false
+      },
+      "IssueLink": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "origin",
+              "worker",
+              "reviewer"
+            ]
+          },
+          "session_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "turn_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "role",
+          "session_id",
+          "turn_id",
+          "job_id",
+          "agent_ref",
+          "created_at"
         ],
         "additionalProperties": false
       },
@@ -76907,7 +76962,8 @@
               "labeled",
               "unlabeled",
               "commented",
-              "updated"
+              "updated",
+              "linked"
             ]
           },
           "actor_kind": {

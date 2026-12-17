@@ -20,6 +20,7 @@ import {
   ISSUE_STATES,
   ISSUE_WRITE,
   IssueActorKind,
+  IssueLinkRole,
   IssueReadOp,
   IssueWriteOp,
   sessionIdOfConversation,
@@ -222,6 +223,11 @@ export function issueTools(init: IssueToolsInit): IAiToolRuntime[] {
         ...(board.delegate ? { assignee: actor } : {}),
         actor,
       });
+      // the origin link: the turn the calling session is in now (none: no link)
+      const turn = await unit.uow.turns.current(sessionIdOfConversation(at.conversationId as string));
+      if (turn !== null) {
+        await service.link(who, made.issue.id, { role: IssueLinkRole.Origin, sessionId: turn.sessionId, turnId: turn.id, agentRef: board.agent }, actor);
+      }
       return { issue: await wireOf(unit, made) };
     });
 

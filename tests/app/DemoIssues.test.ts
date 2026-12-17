@@ -29,6 +29,7 @@ describe("demo issues", () => {
     const second = await client.issues.create({ title: "B", projectId: project.id });
     const elsewhere = await client.issues.create({ title: "C", projectId: other.id });
     expect([first.number, second.number, elsewhere.number, first.state, first.labels]).toEqual([1, 2, 1, "open", ["bug"]]);
+    expect(first.links).toEqual([]);
     await client.issues.update({ issueId: first.id, state: "in_progress" });
     const closed = await client.issues.update({ issueId: first.id, state: "closed", closeReason: "completed" });
     expect([closed.state, closed.closeReason, closed.closedAt === null]).toEqual(["closed", "completed", false]);

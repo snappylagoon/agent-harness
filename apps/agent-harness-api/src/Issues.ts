@@ -1,12 +1,15 @@
 import { IssueActorKind } from "@agent-harness/core";
-import type { Issue } from "@agent-harness/sessions";
+import type { Issue, IssueLink } from "@agent-harness/sessions";
 import { WireErrorCode } from "@agent-harness/protocol";
 
 import { ApiError } from "./Errors";
 
-/** The wire's issue view holds its labels; the host returns them beside the record. */
-export function issueView(view: { readonly issue: Issue; readonly labels: readonly string[] }): Issue & { readonly labels: readonly string[] } {
-  return { ...view.issue, labels: view.labels };
+/** A link on the wire: the record without its own id and its issue. */
+export type IssueLinkView = Pick<IssueLink, "role" | "sessionId" | "turnId" | "jobId" | "agentRef" | "createdAt">;
+
+/** The wire's issue view holds its labels and links; the host returns them beside the record. */
+export function issueView(view: { readonly issue: Issue; readonly labels: readonly string[]; readonly links: readonly IssueLink[] }): Issue & { readonly labels: readonly string[]; readonly links: readonly IssueLinkView[] } {
+  return { ...view.issue, labels: view.labels, links: view.links.map(({ role, sessionId, turnId, jobId, agentRef, createdAt }) => ({ role, sessionId, turnId, jobId, agentRef, createdAt })) };
 }
 
 /** `issues.list`'s cursor is the offset the next page starts at (the service pages by `limit` and `offset`). */

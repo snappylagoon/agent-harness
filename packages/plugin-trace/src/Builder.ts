@@ -29,6 +29,7 @@ export const TraceKind = {
   MemoryExtracted: "memory_extracted",
   /** What changed since the timeline's previous turn (model, reasoning, a day gap, a branch): a label between turns, never context. */
   Separator: "separator",
+  Skill: "skill",
 } as const;
 export type TraceKind = (typeof TraceKind)[keyof typeof TraceKind];
 
@@ -293,6 +294,19 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
         at,
         title: describeSeparator(separator),
         data: { ...separator },
+        provenance: [],
+      });
+    } else if (kind === SessionEventKind.SkillLoaded) {
+      const skills = e["skills"] as { name: string; size: number }[];
+      const unresolved = e["unresolved"] as string[];
+      steps.push({
+        ...base,
+        id: `skill:${ref}`,
+        kind: TraceKind.Skill,
+        parentId: turnNode,
+        at,
+        title: [...(skills.length > 0 ? [`loaded ${skills.map((one) => one.name).join(", ")}`] : []), ...(unresolved.length > 0 ? [`not found: ${unresolved.join(", ")}`] : [])].join("; "),
+        data: { skills, unresolved, tools: e["tools"] },
         provenance: [],
       });
     } else if (kind === AiAgentEventKind.ToolApprovalRequested) {

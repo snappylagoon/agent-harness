@@ -122,7 +122,7 @@ export async function createTurn(
   session: Session,
   timeline: SessionTimeline,
   given: TurnRequest,
-  options: { readonly claimFor?: string | null; readonly activate?: boolean; readonly externalRef?: string | null } = {},
+  options: { readonly claimFor?: string | null; readonly activate?: boolean; readonly externalRef?: string | null; readonly skillLoad?: SkillLoad } = {},
 ): Promise<SessionTurn> {
   const claimFor = options.claimFor ?? null;
   const uow = env.uow;
@@ -157,6 +157,10 @@ export async function createTurn(
     tenant: session.tenant,
     externalRef: options.externalRef ?? null,
   });
+  if (options.skillLoad !== undefined && (options.skillLoad.skills.length > 0 || options.skillLoad.unresolved.length > 0)) {
+    // what the message loaded: `TurnExecute` tells it once (`skill.loaded`) and keeps it
+    turn.snapshot = { skill_loaded: options.skillLoad };
+  }
   await uow.turns.add(turn);
   await uow.timelines.append({ timelineId: timeline.id, turnId: turn.id, depth: turn.depth });
   if (options.activate === true) {
@@ -166,6 +170,9 @@ export async function createTurn(
   await uow.sessions.save(session);
   return turn;
 }
+
+/** The skills the message of a turn loaded (name, size) and the typed ones nothing resolved. */
+export type SkillLoad = { readonly skills: readonly { readonly name: string; readonly size: number }[]; readonly unresolved: readonly string[] };
 
 /** The spec the latest turn on a timeline that names one was asked with. */
 function latestOnTurns(turns: readonly SessionTurn[]): AgentSpec | null {

@@ -20,7 +20,7 @@ import { SessionHookEvents } from "../Hooks";
 import { switchingModel, turnSwitchReason } from "../ModelSwitch";
 import { SessionJournal, journalPolicyOf } from "../Journal";
 import { turnServices } from "../TurnServices";
-import { TurnSeparatorEventSchema } from "../Events";
+import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
 import { newSessionTurnTrace, sessionTurnResuming } from "../records";
@@ -40,7 +40,7 @@ import { closeOnceMore, endFeed, finishTrace, suspend } from "./TurnClose";
 
 import { newTurnRequest, turnMemoryTags, turnRequestOf } from "./TurnRequest";
 import { extractionLabelsOf } from "./SessionMemoryLabels";
-import { createTurn, loadRunSettings, turnSettings, withFactLabels } from "./TurnStart";
+import { type SkillLoad, createTurn, loadRunSettings, turnSettings, withFactLabels } from "./TurnStart";
 import { INLINE, type TurnResult } from "./TurnTypes";
 
 /**
@@ -281,8 +281,11 @@ export async function* executeClaimed(
           resumed || attempt > 1 ? null : branchedFromOf(session, turns),
           clockTimeZone(env.clock),
         );
+    // what the message loaded, put on the row by `createTurn`: kept, and told with the separators
+    const skillLoaded = turn.snapshot["skill_loaded"] as SkillLoad | undefined;
     turn.snapshot = {
       separators,
+      ...(skillLoaded !== undefined ? { skill_loaded: skillLoaded } : {}),
       session_type: session.sessionType,
       graph: runtime !== null ? runtime.graph : null,
       type_settings_version: ran.typeSettingsVersion,
@@ -297,6 +300,9 @@ export async function* executeClaimed(
     if (!Array.isArray(decided)) {
       for (const separator of separators) {
         await events.emit(TurnSeparatorEventSchema, { separator });
+      }
+      if (skillLoaded !== undefined) {
+        await events.emit(SkillLoadedEventSchema, { skills: [...skillLoaded.skills], unresolved: [...skillLoaded.unresolved], tools: [] });
       }
     }
     await prepared(events, {

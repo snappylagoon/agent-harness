@@ -1,4 +1,10 @@
 export { Context, Service } from "@deepseek-ai/cordis";
+export { CAPABILITY_SCOPES, PluginCapability, formatCapability, parseCapability } from "./Capabilities";
+export type { CapabilityParse, ParsedCapability, PluginCapabilityName } from "./Capabilities";
+export { CAPABILITY_POLICY, GrantExpiry, PluginTrust, TierRule, defaultExpiry, isRefusedNow, tierRule, trustFromSource } from "./Trust";
+export type { PluginSource } from "./Trust";
+export { GrantEventKind, GrantStatus, effectiveCapabilities, grantStep, isGranted } from "./Grants";
+export type { GrantEvent, GrantState } from "./Grants";
 export { definePlugin } from "./Plugin";
 export type { IPlugin, IPluginDefinition, ServiceKey } from "./Plugin";
 export { detectProjectType } from "./Detect";

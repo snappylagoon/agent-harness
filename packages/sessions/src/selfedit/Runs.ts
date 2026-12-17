@@ -158,7 +158,7 @@ export class SelfEditRuns {
       const env: SessionEnv = { ...this.env, scrubText: text => this.env.redactor!.scrub(this.env.scrubText?.(text) ?? text) };
       const runner = new SessionDelegateRunner(env, this.ports.turns, parent.id, input.parentTurnId, input.delegate.approver, input.parentPermissions, {
         projectId: parentBinding.projectId, workspaceId: workspace.workspaceId, issueId: issue.id,
-        runtime, permissions: builder ? {} : { deny: [BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash] }, autoApprove: input.parentAutoApprove ?? null, validate, validateInUnit,
+        runtime, permissions: builder ? {} : { deny: [BuiltinTool.FileWrite, BuiltinTool.Bash] }, autoApprove: input.parentAutoApprove ?? null, validate, validateInUnit,
         afterCommit: releaseSlot,
         beforeExecute: async ({ env: childEnv, child, childTurnId }) => {
           await this.load(job, childEnv);

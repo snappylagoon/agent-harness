@@ -22,7 +22,7 @@ import type { AiToolContext, LocalRuntime } from "./Local";
  * - a folder is not moved into itself (`into_itself`), and a root (the working folder, a given folder) is not moved (`is_root`);
  * - across two drives the item is copied and then removed, because a rename cannot cross them.
  *
- * It is a write tool: the same access, so the same approval, as `write_file` (a person approves each call, unless both paths are in a folder given with full access).
+ * It is a write tool: the same access, so the same approval, as `file_write` (a person approves each call, unless both paths are in a folder given with full access).
  */
 
 const LOCKED: ReadonlySet<string> = new Set(["EPERM", "EBUSY", "EACCES"]);

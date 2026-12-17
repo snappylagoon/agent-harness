@@ -40,7 +40,7 @@ async function scenario(title: string, prompt: string, approve: boolean | null):
   const agent = new AiAgent("tester", {
     model,
     instructions: "Use the tools to answer. Be brief. If a tool fails or is denied, say so plainly.",
-    tools: { local: [weather, flaky, saveNote], files: builtinTools(new URL("./fixtures", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), { tools: [BuiltinTool.ReadFile] }) },
+    tools: { local: [weather, flaky, saveNote], files: builtinTools(new URL("./fixtures", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), { tools: [BuiltinTool.FileRead] }) },
     approver: approve === null ? null : async (ask) => {
       approvals.push(JSON.stringify(ask).slice(0, 120));
       return approve;
@@ -60,7 +60,7 @@ async function scenario(title: string, prompt: string, approve: boolean | null):
 
 await scenario("parallel tools", "What is the weather in Lisbon and in Oslo? Use the tool for both.", true);
 await scenario("tool error", "Use get_stock to get the price of ZZZZ and tell me what happened.", true);
-await scenario("builtin read_file", "Read notes.txt and tell me the owner.", true);
+await scenario("builtin file_read", "Read notes.txt and tell me the owner.", true);
 await scenario("write approved", "Save a note saying 'ship it'.", true);
 await scenario("write denied", "Save a note saying 'drop table'.", false);
 console.log("\nnotes actually written:", writes, "\napproval asks seen:", approvals.length);

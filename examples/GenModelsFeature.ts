@@ -45,7 +45,7 @@ ${scenario(
   `    And the working folder's file tools are available
     When I ask "Read the file notes.txt with your tool and tell me the value of owner."
     Then the turn completes
-    And the "read_file" tool was called
+    And the "file_read" tool was called
     And the answer mentions "platform-team"`,
 )}
 ${scenario(

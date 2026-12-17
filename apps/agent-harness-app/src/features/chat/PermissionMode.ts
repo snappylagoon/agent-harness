@@ -7,7 +7,7 @@
 // The choice is the session's own `agent.permissions` (`mode` and `allow`), so the engine, the CLI and every client see it. The last choice is also kept
 // by the app, so a new session starts with it and the folder form offers the access that goes with it.
 //
-// The engine's wire values are unchanged: `manual`, `auto`, `bypass_permissions`, and its `allow` rules (`write_file`, `bash:inside_folder`, ...) still work
+// The engine's wire values are unchanged: `manual`, `auto`, `bypass_permissions`, and its `allow` rules (`file_write`, `bash:inside_folder`, ...) still work
 // for a session that holds them (an older client, the CLI, a settings file). The app no longer offers or writes the retired "Accept edits" mode.
 
 import { HandIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";

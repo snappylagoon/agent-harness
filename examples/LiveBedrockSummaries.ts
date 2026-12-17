@@ -49,7 +49,7 @@ const cutCase: AiMessage[] = [
   call("b2", "tu1", "run_tests", { path: "tests/" }),
   result("b3", "tu1", longLog),
   assistant("b4", "The refresh test throws at src/auth/Session.ts line 88. I have only seen the start of the output, so I will read the function next."),
-  call("b5", "tu2", "read_file", { path: "src/auth/Session.ts", from: 70, to: 100 }),
+  call("b5", "tu2", "file_read", { op: "read", path: "src/auth/Session.ts", offset: 70, max_characters: 30 }),
   result("b6", "tu2", "70: export async function refreshToken(id: string) {\n71:   const store = openStore();\n72:   const session = store.get(id);\n88:   if (session.expiresAt < Date.now()) {"),
   user("b7", "Thanks. What is the state of the whole test run, did everything else pass?"),
 ];

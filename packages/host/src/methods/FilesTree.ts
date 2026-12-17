@@ -2,7 +2,7 @@
  * `files.tree` (docs/specs/UI_PLUGINS_PLAN.md, the file-explorer proof): one level of the folders granted to a session or a project, for a plugin's file tree.
  * Read-only and never file content. The roots are what the model's file tools may reach: for a session its working folder and the folders given to the file
  * tools, for a project its repos first (the folders its work is in), then its own container folder only when a file is in it; none granted is an empty list, never the disk. A path is served only when its real location (links resolved) is inside a real
- * root, so `..` and a link that points out are refused `path_not_granted`. A link is listed as `link` and never followed. Ignored folders are the ones `list_files` skips.
+ * root, so `..` and a link that points out are refused `path_not_granted`. A link is listed as `link` and never followed. Ignored folders are the ones `file_read` op `list` skips.
  */
 
 import { lstatSync, readdirSync, realpathSync } from "node:fs";

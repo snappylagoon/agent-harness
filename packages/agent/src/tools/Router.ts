@@ -21,7 +21,7 @@ import { AiLifetimes } from "./Lifetime";
  * A tool can live in a function in this process (`LocalRuntime`) or on any MCP server (`McpRuntime`). The router mounts each under a name and merges them into one namespace:
  *
  *     new AiToolRouter([
- *       { name: "builtin", runtime: builtinTools(root) },                          // builtin___read_file
+ *       { name: "builtin", runtime: builtinTools(root) },                          // builtin___file_read
  *       { name: "github", runtime: new McpRuntime("github", http(url)) },          // github___get_file_contents
  *     ]);
  *

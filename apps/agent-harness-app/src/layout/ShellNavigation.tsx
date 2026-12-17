@@ -9,10 +9,13 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { CHATS_PATH, GLOBAL_WORKSPACE, PROJECTS_PATH } from "../features/navigation/Routes";
 import { newSessionLabelId, newSessionPlan } from "../features/navigation/NewSession";
 import { useResolvedWorkspace, useWorkspaceNavigation } from "../features/navigation/WorkspaceNavigation";
+import { AppMenu } from "../features/shell/AppMenu";
 import { InboxButton } from "../features/notifications/Inbox";
 import { focusComposer } from "../features/sidebar/FocusComposer";
 import { Tip, TooltipGroup } from "../features/sidebar/Tip";
 import type { RouteDef } from "../router/Router";
+import { dragRegionProps } from "../features/shell/WindowFrame";
+import { useWindowFrame } from "../features/shell/WindowFrameState";
 import { keepSheetForNextArrivalAt } from "./SheetKeep";
 import { Link, matchRoute, navigate, useHashPath } from "../router/Router";
 
@@ -24,6 +27,7 @@ const rowClass = "flex h-(--chrome-height) shrink-0 items-center px-1";
 export function ShellNavigation({ routes, home, width, onWidthChange }: { routes: readonly RouteDef[]; home: string; width: number; onWidthChange: (width: number) => void }) {
   const { engine } = useLocalization();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
+  const frame = useWindowFrame();
   const workspace = useResolvedWorkspace();
   const navigation = useWorkspaceNavigation();
   const path = useHashPath();
@@ -49,7 +53,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   return (
     <TooltipGroup>
       <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} data-dragging={dragging} className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) data-[expanded=false]:duration-(--sidebar-close-duration) data-[expanded=false]:ease-(--sidebar-close-ease) data-[dragging=true]:transition-none motion-reduce:transition-none" style={{ width: shownWidth }}>
-        <header className={rowClass}>
+        <header className={rowClass} {...dragRegionProps(frame)}>
           {tip(engine.t("app.shell.home"), <Link to={home} aria-label={engine.t("app.shell.home")} onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label(engine.t("app.shell.home"))}</Link>)}
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-1">
@@ -64,6 +68,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
           })}
         </div>
         <footer className="flex shrink-0 flex-col">
+          <div className={rowClass}><AppMenu className="size-(--chrome-control-height) text-muted-foreground" /></div>
           <div className={rowClass}><InboxButton expanded={expanded} /></div>
           {settings === undefined ? null : <div className={rowClass}>{tip(engine.t("app.shell.settings"), <Link to={settings.path} aria-label={engine.t("app.shell.settings")} aria-current={matchRoute(routes, path)?.route.id === settings.id ? "page" : undefined} onClick={() => setOpenMobile(false)} className={controlClass}><span className={iconClass}><SettingsIcon aria-hidden="true" /></span>{label(engine.t("app.shell.settings"))}</Link>)}</div>}
         </footer>

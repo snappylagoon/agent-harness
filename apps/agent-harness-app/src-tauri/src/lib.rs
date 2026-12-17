@@ -298,7 +298,9 @@ pub fn run() {
     let normal_main=if !fixture{
         let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
         if main.len()!=1{eprintln!("Managed desktop main window refused");std::process::exit(2)}
-        let main=main.into_iter().next().unwrap();main.create=false;Some(main.clone())
+        let main=main.into_iter().next().unwrap();main.create=false;
+        // The top row of the page is the title bar: no native frame and no native menu bar. The window keeps its resize edges, its shadow and its snap; the page draws the buttons and the drag areas (docs/APP.md, Window frame). The fixture window below keeps its native frame and menu for the acceptance runs.
+        main.decorations=false;Some(main.clone())
     }else{None};
     let fixture_main=if let Some(window)=&selection.window{
         let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
@@ -351,13 +353,7 @@ pub fn run() {
             let show_item = MenuItem::with_id(app, "show", "Show Agent Harness", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
-            #[cfg(windows)]
-            if !fixture{
-                let local_quit=MenuItem::with_id(app,"local-quit","Quit",true,None::<&str>)?;
-                let file=tauri::menu::Submenu::with_items(app,"File",true,&[&local_quit])?;
-                app.set_menu(Menu::with_items(app,&[&file])?)?;
-                app.on_menu_event(|app,event|{if event.id().as_ref()=="local-quit"{let _=app.emit(QUIT_EVENT,());}});
-            }
+            // The main window has no native menu bar: the old File > Quit is the "..." menu of the page, which sends the same QUIT_EVENT.
             #[cfg(all(windows,debug_assertions))]
             if fixture{
                 let stop=MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?;

@@ -244,8 +244,8 @@ export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInp
   if (input.message.trim() === "") {
     throw new SessionRefused("empty_user_message", "a message cannot be empty");
   }
-  // the text is replaced; what else the message carries (its files) stays
-  const kept = request.content.content.filter((block) => block.kind !== "text");
+  // the text is replaced; what else the message carries stays: its files and the skill bodies it was sent with (the edit does not read the new text for skills again)
+  const kept = request.content.content.filter((block) => block.kind !== "text" || block.source !== undefined);
   let content = AiMessageSchema.parse({ ...request.content, content: [{ kind: "text", text: input.message }, ...kept] });
   content = await gateUserPrompt(env, session, content);
   // the lease that committed is kept on the request, so a retried commit finds its work done; a text that did not change sets no `edited_at`

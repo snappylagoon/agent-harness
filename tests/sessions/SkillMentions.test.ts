@@ -46,6 +46,8 @@ describe("what the appended blocks come to", () => {
       return;
     }
     expect(out.appendix).toBe(expected.appendix ?? "");
+    expect(out.blocks.map((one) => one.text).join("")).toBe(out.appendix);
+    expect(out.blocks.map((one) => one.name)).toEqual(expected.names ?? []);
     expect(out.skills.map((skill) => skill.name)).toEqual(expected.names ?? []);
     expect(out.skills.map((skill) => skill.size)).toEqual((expected.names ?? []).map((name) => block(name).length));
   });

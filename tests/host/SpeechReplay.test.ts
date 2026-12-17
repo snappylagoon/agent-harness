@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { EnergyVad } from "@agent-harness/host/speech/Vad";
 
-import { BASELINE_JSON, BASELINE_REPORT, FRAME_SAMPLES, SCENARIOS, buildBaseline, clipFrames, countCuts, generateClip, percentile, renderReport, runReplay, wordErrorRate } from "../../scripts/SpeechReplay";
+import { ADAPTIVE_JSON, ADAPTIVE_REPORT, BASELINE_JSON, BASELINE_REPORT, FRAME_SAMPLES, SCENARIOS, buildAdaptiveComparison, buildBaseline, renderAdaptiveReport, clipFrames, countCuts, generateClip, percentile, renderReport, runReplay, wordErrorRate } from "../../scripts/SpeechReplay";
 import type { ClipPause } from "../../scripts/SpeechReplay";
 
 // The offline replay of dictation (scripts/SpeechReplay.ts): generated clips, metrics and the six clocks with the real SpeechService and a fake clock.
@@ -93,4 +93,13 @@ describe("SpeechReplay baseline", () => {
     expect(JSON.parse(readFileSync(join(root, BASELINE_JSON), "utf8"))).toEqual(JSON.parse(JSON.stringify(fresh)));
     expect(readFileSync(join(root, BASELINE_REPORT), "utf8")).toBe(renderReport(fresh));
   });
+});
+
+describe("SpeechReplay adaptive comparison", () => {
+  test("a fresh run reproduces the committed adaptive JSON and report", async () => {
+    const root = join(import.meta.dir, "..", "..");
+    const fresh = await buildAdaptiveComparison();
+    expect(JSON.parse(readFileSync(join(root, ADAPTIVE_JSON), "utf8"))).toEqual(JSON.parse(JSON.stringify(fresh)));
+    expect(readFileSync(join(root, ADAPTIVE_REPORT), "utf8")).toBe(renderAdaptiveReport(fresh));
+  }, 60_000);
 });

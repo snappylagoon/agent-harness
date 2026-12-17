@@ -13,6 +13,11 @@ export const SpeechEventKind = { Phrase: "phrase", Final: "final", Empty: "empty
 export type SpeechEventKind = (typeof SpeechEventKind)[keyof typeof SpeechEventKind];
 export const SPEECH_EVENT_KINDS = Object.values(SpeechEventKind) as [SpeechEventKind, ...SpeechEventKind[]];
 
+/** The voice activity detector of a dictation session: the fixed RMS threshold (default) or the adaptive one that follows the noise floor. */
+export const SpeechVad = { Energy: "energy", Adaptive: "adaptive" } as const;
+export type SpeechVad = (typeof SpeechVad)[keyof typeof SpeechVad];
+export const SPEECH_VADS = Object.values(SpeechVad) as [SpeechVad, ...SpeechVad[]];
+
 /** The audio of dictation: 16 kHz mono PCM16 (little-endian Int16) on the wire, sent in frames of 100 ms. The host decodes it and sends each phrase as a WAV (`Wav.ts`). */
 export const SPEECH_SAMPLE_RATE = 16000;
 export const SPEECH_FRAME_MS = 100;

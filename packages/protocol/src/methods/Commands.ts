@@ -93,7 +93,7 @@ const SkillView = z.object({
   loading: str,
   plugin: str.nullable(),
   inputs: z.array(z.object({ name: str, description: str })),
-  origin: str.meta({ description: "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`" }),
+  origin: str.meta({ description: "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own), `shipped`, or the harness folder it was read from, read-only: `claude`, `dsh`, `agents`, `codex` or `antigravity`" }),
   editable: z.boolean().meta({ description: "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit" }),
   reference_count: Count.meta({ description: "How many tools and MCP servers the skill refers to (declared in `allowed-tools`, detected in its body, or its own)" }),
   broken_count: Count.meta({ description: "How many of them are not `found`: disabled, missing or ambiguous" }),

@@ -9,6 +9,7 @@
     "./Async": "./src/Async.ts",
     "./ModelSelection": "./src/ModelSelection.ts",
     "./BrowserInput": "./src/BrowserInput.ts",
+    "./SkillOrigin": "./src/SkillOrigin.ts",
     "./ErrorCodes": "./src/ErrorCodes.ts",
     "./Speech": "./src/Speech.ts",
     "./Workers": "./src/Workers.ts",

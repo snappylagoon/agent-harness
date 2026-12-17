@@ -36652,7 +36652,7 @@
                               },
                               "origin": {
                                 "type": "string",
-                                "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`"
+                                "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own), `shipped`, or the harness folder it was read from, read-only: `claude`, `dsh`, `agents`, `codex` or `antigravity`"
                               },
                               "editable": {
                                 "type": "boolean",
@@ -36864,7 +36864,7 @@
                             },
                             "origin": {
                               "type": "string",
-                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`"
+                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own), `shipped`, or the harness folder it was read from, read-only: `claude`, `dsh`, `agents`, `codex` or `antigravity`"
                             },
                             "editable": {
                               "type": "boolean",
@@ -37220,7 +37220,7 @@
                             },
                             "origin": {
                               "type": "string",
-                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`"
+                              "description": "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own), `shipped`, or the harness folder it was read from, read-only: `claude`, `dsh`, `agents`, `codex` or `antigravity`"
                             },
                             "editable": {
                               "type": "boolean",

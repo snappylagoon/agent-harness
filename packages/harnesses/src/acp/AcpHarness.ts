@@ -28,6 +28,7 @@ import {
   type AcpRequestPermissionResult,
   type AcpSessionUpdate,
 } from "@agent-harness/acp";
+import { acpChildEnv } from "./AcpProcess";
 import { AcpClient, AcpStartError, type AcpClientHandlers, type AcpClientOptions, type AcpPromptOutcome } from "./AcpClient";
 import {
   ACP_TOOL_NAMES,
@@ -138,12 +139,13 @@ export class AcpHarness extends AiSignalHarness {
       handlers,
       cancelTimeoutMs: this.config.cancelTimeoutMs,
     };
+    const parentEnv = this.config.processEnv ?? process.env;
     const client =
       this.config.clientFactory?.(clientOptions) ??
       AcpClient.start({
         ...clientOptions,
         command: this.config.command ?? null,
-        env: this.config.env ?? dialect.env(this.config.processEnv ?? process.env, this.config.apiKey ?? null),
+        env: acpChildEnv(this.config.env ?? dialect.env(parentEnv, this.config.apiKey ?? null), parentEnv),
       });
     this.client = client;
     try {

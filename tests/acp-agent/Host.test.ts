@@ -31,6 +31,8 @@ const SCRIPT: Script = {
   "sessions.transcript": { timeline: {}, items: [], nextCursor: null },
   "sessions.settings.get": { settings: { effective: {} } },
   "sessions.settings.update": { settings: {}, changed: true },
+  "mcp.session_servers.attach": { items: [], nextCursor: null },
+  "mcp.session_servers.detach": { removed: [] },
   "commands.list": { items: [], nextCursor: null },
   "skills.list": { items: [], nextCursor: null },
 };
@@ -130,6 +132,7 @@ describe("runAcpAgent: initialize and authenticate", () => {
     expect(result.protocolVersion).toBe(ACP_PROTOCOL_VERSION);
     expect(result.agentInfo).toMatchObject({ name: "agha", version: "1.0.0" });
     expect(result.agentCapabilities.loadSession).toBe(true);
+    expect(result.agentCapabilities.mcpCapabilities).toEqual({ http: true, sse: false });
     expect(result.agentCapabilities.promptCapabilities).toEqual({ image: false, audio: false, embeddedContext: false });
     expect(result.authMethods).toMatchObject([{ id: ACP_AUTH_METHOD_ID, type: "agent" }]);
     h.editor.close();
@@ -183,6 +186,58 @@ describe("runAcpAgent: session/new", () => {
 
 const mode = (value: string) => ({ settings: { effective: { agent: { permissions: { mode: value } } } } });
 const MODE_IDS = ["manual", "auto", "bypass_permissions", "autonomous"];
+
+describe("runAcpAgent: client MCP servers", () => {
+  const SERVERS = [
+    { name: "fs", command: "srv", args: ["--x"], env: [{ name: "TOKEN", value: "secret-value" }] },
+    { type: "sse", name: "live", url: "https://x.test/sse", headers: [] },
+  ];
+  const open = async (h: ReturnType<typeof boot>, mcpServers: unknown[] = SERVERS) => {
+    await h.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+    return ((await h.editor.request(AcpAgentMethod.SessionNew, { cwd: "/work/app", mcpServers })) as { sessionId: string }).sessionId;
+  };
+
+  it("session/new attaches the supported servers once, and closing standard input detaches them", async () => {
+    const h = boot();
+    const id = await open(h);
+    const attach = h.callsOf("mcp.session_servers.attach");
+    expect(attach).toHaveLength(1);
+    expect(attach[0]!.params).toEqual({ session_id: id, servers: [{ name: "fs", command: "srv", args: ["--x"], env: { TOKEN: "secret-value" } }] });
+    expect(h.notes.some((note) => note.includes("live: sse is not supported"))).toBe(true);
+    expect(h.callsOf("mcp.session_servers.detach")).toEqual([]);
+    h.editor.close();
+    await h.exit;
+    expect(h.callsOf("mcp.session_servers.detach").map((c) => c.params)).toEqual([{ session_id: id }]);
+    expect(h.notes.join("\n")).not.toContain("secret-value");
+  });
+
+  it("no servers: no call at all, at the start or at the end", async () => {
+    const h = boot();
+    await open(h, []);
+    h.editor.close();
+    await h.exit;
+    expect(h.callsOf("mcp.session_servers.attach")).toEqual([]);
+    expect(h.callsOf("mcp.session_servers.detach")).toEqual([]);
+  });
+
+  it("a failed attach is a note and the session is still made", async () => {
+    const h = boot({ script: { "mcp.session_servers.attach": fail("mcp_server_invalid", "bad command") } });
+    expect(await open(h)).toBe("ses_1");
+    expect(h.notes.some((note) => note.includes("attaching the servers") && note.includes("bad command"))).toBe(true);
+    h.editor.close();
+    await h.exit;
+  });
+
+  it("session/load detaches what the session had, then attaches the new list", async () => {
+    const h = boot();
+    const id = await open(h);
+    await h.editor.request(AcpAgentMethod.SessionLoad, { sessionId: id, cwd: "/work/app", mcpServers: [SERVERS[0]] });
+    expect(h.fake.calls.map((c) => c.method).filter((m) => m.startsWith("mcp."))).toEqual(["mcp.session_servers.attach", "mcp.session_servers.detach", "mcp.session_servers.attach"]);
+    h.editor.close();
+    await h.exit;
+    expect(h.callsOf("mcp.session_servers.detach")).toHaveLength(2);
+  });
+});
 
 describe("runAcpAgent: session/load", () => {
   const load = (h: ReturnType<typeof boot>, sessionId = "ses_1") => h.editor.request<{ modes: { currentModeId: string; availableModes: { id: string }[] } }>(AcpAgentMethod.SessionLoad, { sessionId, cwd: "/work/app", mcpServers: [] });

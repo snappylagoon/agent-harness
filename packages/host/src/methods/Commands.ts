@@ -762,6 +762,14 @@ export type PluginListed = {
   readonly enabled: boolean;
   /** False for a row that provides a seam: turning it off would stop the host. */
   readonly canDisable: boolean;
+  /** The data the plugin declared through `ctx.data`; left out when it declared none. */
+  readonly data?: PluginListedData;
+};
+
+export type PluginListedData = {
+  readonly collections: readonly { readonly name: string; readonly tier: string; readonly scopes: readonly string[]; readonly api: string }[];
+  readonly files: boolean;
+  readonly vectors: boolean;
 };
 
 /** The four words of the wire for the kernel's eight statuses: a swap or a wait reads as loading, a lost plugin as failed. */
@@ -785,6 +793,13 @@ function listStatus(status: PluginStatus): PluginListStatus {
 }
 
 /** `plugins.list`: the plugins rows and what they are. Never their options: those may hold secrets. */
+/** The `data` field of a plugin row, from the data service when it is mounted and the plugin declared a collection. */
+function dataOfPlugin(host: IHost, id: string): { readonly data?: PluginListedData } {
+  const service = host.kernel.root.get("data") as { declaredData?(plugin: string): PluginListedData } | undefined;
+  const declared = service?.declaredData?.(id);
+  return declared === undefined || declared.collections.length === 0 ? {} : { data: declared };
+}
+
 export function listPlugins(host: IHost): { readonly items: readonly PluginListed[] } {
   const snapshot = host.kernel.snapshot();
   const overrides = host.pluginOverrides.current();
@@ -803,6 +818,7 @@ export function listPlugins(host: IHost): { readonly items: readonly PluginListe
         origin: originOfRow(shipped, overrides[plugin.id]?.enabled),
         enabled: plugin.enabled,
         canDisable: !providesSeam(plugin.provides),
+        ...dataOfPlugin(host, plugin.id),
       };
     }),
   };

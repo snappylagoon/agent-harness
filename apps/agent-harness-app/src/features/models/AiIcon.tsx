@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { SparkleIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { AiIconScope, aiIconFor } from "./AiIcons";
@@ -45,15 +46,14 @@ const MARK: Readonly<Record<AiMarkSize, { readonly tile: string; readonly icon: 
 };
 
 /**
- * An icon in a tile of fixed size, or the first letter of `name` when no icon is known: the tile never changes size, so a list of rows stays aligned. Decorative (`aria-hidden`): the
+ * An icon in a tile of fixed size, or a lucide sparkle when no icon is known: the tile never changes size, so a list of rows stays aligned. Decorative (`aria-hidden`): the
  * name is always written next to it. Use `scope` to say whether it stands for the provider or for the lab (docs/AI_ICONS.md).
  */
-export function AiMark({ name, size = AiMarkSize.Md, className, ...query }: AiIconQuery & { readonly name: string; readonly size?: AiMarkSize; readonly className?: string }) {
+export function AiMark({ name: _name, size = AiMarkSize.Md, className, ...query }: AiIconQuery & { readonly name: string; readonly size?: AiMarkSize; readonly className?: string }) {
   const look = MARK[size];
   return (
-    // the letter of the fallback is drawn by CSS (`data-letter`), so it is not text of the page: a row's text stays the name alone
-    <span aria-hidden data-ai-mark data-letter={name.trim().charAt(0)} className={cn("flex shrink-0 items-center justify-center bg-muted font-semibold text-foreground uppercase before:content-[attr(data-letter)] has-[img]:before:content-none", look.tile, className)}>
-      <AiIcon {...query} className={look.icon} />
+        <span aria-hidden data-ai-mark className={cn("flex shrink-0 items-center justify-center bg-muted text-muted-foreground", look.tile, className)}>
+      <AiIcon {...query} className={look.icon} fallback={<SparkleIcon aria-hidden data-ai-default className={look.icon} />} />
     </span>
   );
 }

@@ -17,7 +17,7 @@ const RULES: readonly (readonly [helper: string, pattern: RegExp, homes: readonl
   ["newId", new RegExp(`${defines("newId|newUuid")}|\\brandomUUID\\(`, "gm"), ["core/src/Ids.ts"]],
   ["normalStatement", new RegExp(defines("normalStatement|normalised|normalized"), "gm"), ["core/src/MemoryText.ts"]],
   ["truncation", new RegExp(defines("truncate|truncated|cutWithin|shown|wellFormedPrefix|jobTextCapped|capped|cut"), "gm"), ["core/src/Truncate.ts"]],
-  ["tokenEstimate", new RegExp(defines("roughTokens|roughTextTokens|estimateTokens|denseTextTokens"), "gm"), ["core/src/Tokens.ts", "core/src/ChunkTokens.ts"]],
+  ["tokenEstimate", new RegExp(defines("roughTokens|roughTextTokens|estimateTokens|denseTextTokens"), "gm"), ["core/src/Tokens.ts", "core/src/TextTokens.ts", "core/src/ChunkTokens.ts"]],
 ];
 
 describe("a helper has one definition", () => {

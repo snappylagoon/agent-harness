@@ -10,8 +10,7 @@
  */
 
 import type { PluginDataVectorMetric } from "@agent-harness/core";
-import type { PluginVectorRecord } from "@agent-harness/sessions";
-import type { PluginVectorCapabilities, PluginVectorNearest, PluginVectorQuery } from "@agent-harness/sessions/repositories/PluginVectors";
+import type { PluginVectorRecord, PluginVectorCapabilities, PluginVectorNearest, PluginVectorQuery } from "@agent-harness/sessions";
 import type { MikroUnit } from "../Unit";
 import { literal } from "./PgvectorIndex";
 import { MikroPluginVectorRepository, generationCandidates } from "./PluginVectors";

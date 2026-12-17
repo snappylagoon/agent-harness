@@ -7,7 +7,7 @@
 
 import { type SessionJob, type SessionJobDelivery, deliveryLeaseCutoff } from "@agent-harness/sessions";
 import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
-import { AiJobState } from "@agent-harness/agent/tools/Jobs";
+import { AiJobState } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
 import { SessionJobEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";

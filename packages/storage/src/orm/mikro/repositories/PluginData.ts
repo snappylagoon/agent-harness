@@ -2,11 +2,22 @@
 
 import { AiErrorCode, PLUGIN_EVENT_REDACTED, PLUGIN_EVENT_RETENTION, PluginChangeOp, decodePluginCursor, encodePluginCursor, newId } from "@agent-harness/core";
 import type { PluginDataFilter, PluginDataScalar } from "@agent-harness/core";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginCollectionRecord, PluginEventRecord, PluginFileRecord, PluginMigrationRecord, PluginRecord } from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/services";
+import type {
+  PluginCollectionRecord,
+  PluginEventRecord,
+  PluginFileRecord,
+  PluginMigrationRecord,
+  PluginRecord,
+  IPluginDataRepository,
+  PluginDataKey,
+  PluginDataCollectionKey,
+  PluginDataPage,
+  PluginDataQuery,
+  PluginWriteMeta,
+} from "@agent-harness/sessions";
 import { pluginDataEventType } from "@agent-harness/event-bus";
 import type { EventTypeName } from "@agent-harness/event-bus";
-import type { IPluginDataRepository, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery, PluginWriteMeta } from "@agent-harness/sessions/repositories/PluginData";
 import { PluginCollectionEntity, PluginEventEntity, PluginFileEntity, PluginMigrationEntity, PluginRecordEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { decodeJson } from "../../../Json";

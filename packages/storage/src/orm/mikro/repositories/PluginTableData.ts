@@ -17,17 +17,17 @@ import {
   quoteIdentifier,
 } from "@agent-harness/core";
 import type { PluginDataFilter, PluginDataScalar, PluginMigrationStep } from "@agent-harness/core";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginRecord } from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/services";
 import type {
+  PluginRecord,
   IPluginTableRepository,
-  PluginDataCollectionKey,
   PluginDataKey,
+  PluginTableSpec,
+  PluginDataCollectionKey,
   PluginDataPage,
   PluginDataQuery,
-  PluginTableSpec,
   PluginWriteMeta,
-} from "@agent-harness/sessions/repositories/PluginData";
+} from "@agent-harness/sessions";
 import { decodeJson } from "../../../Json";
 import type { MikroUnit } from "../Unit";
 import type { MikroPluginDataRepository } from "./PluginData";

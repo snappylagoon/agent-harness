@@ -7,11 +7,17 @@ import {
   vectorSpecChanged,
 } from "@agent-harness/core";
 import type { PluginDataVectorEvent, PluginDataVectorLifecycle, PluginDataVectorMetric, PluginDataVectorSpec } from "@agent-harness/core";
-import { newPluginVector, newPluginVectorState } from "@agent-harness/sessions";
-import type { PluginRecord, PluginVectorCapabilities, PluginVectorStateRecord } from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginDataCollectionKey, PluginDataKey } from "@agent-harness/sessions/repositories/PluginData";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import {
+  newPluginVector,
+  newPluginVectorState,
+  type PluginRecord,
+  type PluginVectorCapabilities,
+  type PluginVectorStateRecord,
+  type PluginDataKey,
+  type ISessionUnitOfWork,
+  type PluginDataCollectionKey,
+} from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/services";
 
 import { rrf, textScore, wordsOf } from "./Hybrid";
 import type { PluginScope } from "./PluginCollection";
@@ -50,10 +56,14 @@ export type VectorResult = {
   readonly state: S;
 };
 
-export type VectorStatus = {
-  readonly state: S;
+/** The generations a collection serves and builds; null while there is none. */
+export type VectorGenerations = {
   readonly activeGeneration: number | null;
   readonly buildingGeneration: number | null;
+};
+
+export type VectorStatus = VectorGenerations & {
+  readonly state: S;
   readonly model: string;
   readonly dimension: number;
   readonly metric: PluginDataVectorMetric;

@@ -3,8 +3,10 @@ export { CAPABILITY_SCOPES, PluginCapability, formatCapability, parseCapability 
 export type { CapabilityParse, ParsedCapability, PluginCapabilityName } from "./Capabilities";
 export { CAPABILITY_POLICY, GrantExpiry, PluginTrust, TierRule, defaultExpiry, isRefusedNow, tierRule, trustFromSource } from "./Trust";
 export type { PluginSource } from "./Trust";
-export { GrantEventKind, GrantStatus, effectiveCapabilities, grantStep, isGranted } from "./Grants";
+export { BUNDLED_GRANTOR, GrantEventKind, GrantStatus, effectiveCapabilities, grantStep, isGranted } from "./Grants";
 export type { GrantEvent, GrantState } from "./Grants";
+export { CapabilityDeniedError, ENFORCED_CAPABILITIES, REGISTRY_CAPABILITY, capabilityDenied, declaredCapabilities, declaredWires, effectiveSetOf, guardCtx, requireCapability, trustOfModule } from "./CapabilityCtx";
+export type { IDeclaring, IEffectiveInput, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 export { definePlugin } from "./Plugin";
 export type { IPlugin, IPluginDefinition, ServiceKey } from "./Plugin";
 export { detectProjectType } from "./Detect";

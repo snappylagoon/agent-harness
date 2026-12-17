@@ -3,6 +3,7 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
+import { ContextReferenceKind } from "../../../../packages/core/src/ContextReferenceKind";
 import { SkillOrigin } from "../../../../packages/core/src/SkillOrigin";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
 import { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "../../../../packages/core/src/ToolGroups";
@@ -165,6 +166,16 @@ export function withSkillMentions(text: string): string {
   const names = [...text.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2]!.replace(/[-_]+$/, ""));
   const known = [...new Set(names)].filter((name) => SKILL_BODIES[name] !== undefined).slice(0, 5);
   return known.reduce((all, name) => `${all}\n\n[Skill: ${name}]\n${SKILL_BODIES[name]}\n[/Skill]`, text);
+}
+
+/** The content parts of a demo user message: the typed text, then one part per appended skill block, each with its `source` (as the host stores it). */
+export function userContent(text: string): { kind: "text"; text: string; source?: { kind: string; name: string } }[] {
+  const blocks = [...text.matchAll(/\n\n\[Skill: ([^\]]+)\]\n[\s\S]*?\n\[\/Skill\]/g)];
+  const first = blocks[0]?.index;
+  if (first === undefined) {
+    return [{ kind: "text", text }];
+  }
+  return [{ kind: "text", text: text.slice(0, first) }, ...blocks.map((block) => ({ kind: "text" as const, text: block[0], source: { kind: ContextReferenceKind.Skill as string, name: block[1]! } }))];
 }
 
 export type CommandsHooks = {

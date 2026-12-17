@@ -81,6 +81,13 @@ async function sentText(host: IHost, sessionId: string, turnId: string): Promise
   }
 }
 
+/** The user message as stored: its text parts, with their source. */
+async function storedParts(host: IHost, sessionId: string, turnId: string): Promise<{ text: string; source?: { kind: string; name: string } }[]> {
+  await sentText(host, sessionId, turnId);
+  const message = (await host.getTurn({ caller: ann, sessionId, turnId })).messages.find((stored) => stored.message.role.value === "user")?.message;
+  return (message?.content ?? []).flatMap((part) => (part.kind === "text" ? [{ text: part.text, ...(part.source === undefined ? {} : { source: part.source }) }] : []));
+}
+
 const send = async (host: IHost, message: string, expandCommands: boolean | "unset" = true): Promise<string> => {
   const sessionId = (await host.createSession({ caller: ann })).session.id;
   const started = await host.startTurn({ caller: ann, sessionId, message, ...(expandCommands === "unset" ? {} : { expandCommands }) });
@@ -114,6 +121,18 @@ describe("a message sent with expandCommands", () => {
   ])("%s", async (_name, message, expected) => {
     const host = await open();
     expect(await send(host, message)).toBe(expected);
+  });
+
+  test("the stored message stays as typed: each skill body is its own part with a typed source", async () => {
+    const host = await open();
+    const sessionId = (await host.createSession({ caller: ann })).session.id;
+    const started = await host.startTurn({ caller: ann, sessionId, message: "$beta then $alpha", expandCommands: true });
+    const parts = (await storedParts(host, sessionId, started.turn!.id)).filter((part) => !part.text.startsWith("<note "));
+    expect(parts).toEqual([
+      { text: "$beta then $alpha" },
+      { text: block("beta", "Do beta second."), source: { kind: "skill", name: "beta" } },
+      { text: block("alpha", "Do alpha first."), source: { kind: "skill", name: "alpha" } },
+    ]);
   });
 
   test("a command line with a mention expands both: the command's text, then the skill's block", async () => {

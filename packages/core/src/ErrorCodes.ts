@@ -184,7 +184,7 @@ export const AiErrorCode = {
   InboundHookInvalid: "inbound_hook_invalid",
   /** A webhook URL the guard refuses (not https, a private address, user info, or not a URL). */
   WebhookUrlInvalid: "webhook_url_invalid",
-  /** `agent_message` or `agent_output` named a session or job that is not one of the caller's own delegates. */
+  /** `agent_message` named a session or job that is not one of the caller's own delegates. */
   DelegateNotYours: "delegate_not_yours",
   /** No delegate (job or child session) with this id. */
   DelegateNotFound: "delegate_not_found",

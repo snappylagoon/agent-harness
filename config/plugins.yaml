@@ -149,8 +149,8 @@ plugins:
     module: ./packages/plugin-tools/src/Issues.ts
     options: { tenant: default }
 
-  # The three delegate talk tools, registered once: agent_message (a lead writes to one of its own delegates), agent_output (reads
-  # a delegate's latest result, optionally waiting) and agent_ask_parent (a delegate asks its lead). The calling session and the caller come
+  # The three delegate talk tools, registered once: agent_message (a lead writes to one of its own delegates), agent_session (reads
+  # any session the person may view: state and recent messages, optionally waiting) and agent_ask_parent (a delegate asks its lead). The calling session and the caller come
   # from the call; text that crosses passes the secret scrubber. An agent lists the tools in tools.enabled to use them.
   - id: delegate-talk
     module: ./packages/plugin-tools/src/DelegateTalk.ts

@@ -4,6 +4,7 @@ import { definePlugin } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 import { delegateTalkTools } from "@agent-harness/sessions";
@@ -11,7 +12,7 @@ import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
 /**
  * What a plugins file says to mount the three delegate talk tools: `agent_message` (a lead writes to one of its own delegates),
- * `agent_output` (a lead reads a delegate's latest result, optionally waiting) and `agent_ask_parent` (a delegate asks its lead).
+ * `agent_session` (anyone reads a session's state and recent messages, optionally waiting) and `agent_ask_parent` (a delegate asks its lead).
  * The calling session is the one the call runs in and the person is the caller of the call; no call names either. An agent lists
  * the tools in `tools.enabled` to use them. Text that crosses passes the secret scrubber.
  *
@@ -19,7 +20,7 @@ import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
  *       module: ./packages/plugin-tools/src/DelegateTalk.ts
  */
 export const DelegateTalkOptionsSchema = z.strictObject({
-  /** How long a tool waits for its answer, in seconds (10 by default; `agent_output` adds its own wait). */
+  /** How long a tool waits for its answer, in seconds (10 by default; `agent_session` adds its own wait). */
   timeoutSeconds: z.number().gt(0).optional(),
   /** Put before each tool's registry id (`agent_message` ...). */
   prefix: z.string().optional(),
@@ -53,6 +54,7 @@ export default definePlugin<DelegateTalkOptions>({
     const runtimes = delegateTalkTools({
       open,
       policy: liveAccess(ctx),
+      tenant: liveTenant(ctx),
       scrub: (text) => scrubPatterns(text).text,
       ...(given.timeoutSeconds === undefined ? {} : { timeoutSeconds: given.timeoutSeconds }),
     });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ISSUE_WRITE, IssueState, IssueWriteOp, SEND_MESSAGE, DELEGATE_OUTPUT } from "@agent-harness/core";
+import { ISSUE_WRITE, IssueState, IssueWriteOp, SEND_MESSAGE, AGENT_SESSION } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
 import { RouteCase, score, type Trace } from "../../scripts/bench/OrchestratorRouting";
@@ -15,7 +15,7 @@ const implementation = [call(ISSUE_WRITE, { op: IssueWriteOp.Create }), brief];
 test.each<{ name: string; id: RouteCase; trace: Trace; expected: boolean }>([
   { name: "issue before builder with reproducible test brief", id: RouteCase.Implementation, trace: { calls: implementation, text: "" }, expected: true },
   { name: "builder before issue", id: RouteCase.Implementation, trace: { calls: [brief, call(ISSUE_WRITE, { op: IssueWriteOp.Create })], text: "" }, expected: false },
-  { name: "ordinary dispatch must not wait or poll", id: RouteCase.Implementation, trace: { calls: [...implementation, call(DELEGATE_OUTPUT, { wait: 60 })], text: "" }, expected: false },
+  { name: "ordinary dispatch must not wait or poll", id: RouteCase.Implementation, trace: { calls: [...implementation, call(AGENT_SESSION, { wait: 60 })], text: "" }, expected: false },
   { name: "local tests are implementation", id: RouteCase.Implementation, trace: { calls: [...implementation, call(BuiltinTool.Bash, { command: "bun test Settings" })], text: "" }, expected: false },
   { name: "read-only stderr redirect is allowed", id: RouteCase.Implementation, trace: { calls: [call(BuiltinTool.Bash, { command: "cat src/Settings.css 2>/dev/null" }), ...implementation], text: "" }, expected: true },
   { name: "review routes to reviewer", id: RouteCase.Review, trace: { calls: [call(reviewer)], text: "" }, expected: true },

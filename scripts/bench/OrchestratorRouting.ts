@@ -2,7 +2,7 @@
  * bun scripts/bench/OrchestratorRouting.ts --before=4a90877 [--candidate=<text file>]
  * Each request has a 30s timeout; the run has a 10 minute deadline and logs every request.
  */
-import { parseAgentYaml, ISSUE_READ, ISSUE_WRITE, IssueWriteOp, IssueState, SEND_MESSAGE, DELEGATE_OUTPUT } from "@agent-harness/core";
+import { parseAgentYaml, ISSUE_READ, ISSUE_WRITE, IssueWriteOp, IssueState, SEND_MESSAGE, AGENT_SESSION } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
@@ -32,7 +32,7 @@ export const cases: { id: RouteCase; input: string }[] = [
 export function score(id: RouteCase, trace: Trace): boolean {
   const names = trace.calls.map((call) => call.name);
   const delegates = names.filter((name) => [builder, reviewer, explorer].includes(name));
-  if (names.includes(DELEGATE_OUTPUT)) return false; // None of these fixtures requires waiting.
+  if (names.includes(AGENT_SESSION)) return false; // None of these fixtures requires waiting.
   const closed = trace.calls.some((call) => call.name === ISSUE_WRITE && call.args["op"] === IssueWriteOp.Update && call.args["state"] === IssueState.Closed);
   const writes = trace.calls.some((call) => call.name === BuiltinTool.Bash && /(?:replace|write|sed\s+-i|(?<!\d)>\s*(?!\/dev\/null)|bun\s+test)/i.test(String(call.args["command"])));
   const brief = trace.calls.find((call) => call.name === builder)?.args["task"];
@@ -56,7 +56,7 @@ const tools = [
   ...[[builder, "Implements changes and tests in repositories or builds and installs UI plugins."], [reviewer, "Reviews work and verifies acceptance evidence."], [explorer, "Investigates repository code without edits."]].map(([name, description]) => tool(name!, description!, { task: string, issue: { type: "integer" } }, ["task"])),
   tool(BuiltinTool.Bash, "Run a shell command.", { command: string }, ["command"]),
   tool(SEND_MESSAGE, "Steer a delegate or answer a question using job or session id.", { to: string, text: string }, ["to", "text"]),
-  tool(DELEGATE_OUTPUT, "Read a delegate's output; optionally wait in seconds.", { job: string, wait: { type: "number" } }),
+  tool(AGENT_SESSION, "Look at a session: its state and recent messages; optionally wait in seconds.", { target: string, wait: { type: "number" } }),
   tool(UI_PLUGIN_TOOLS.read, "Read UI plugins: docs, list installed, validate a folder.", { op: string }, ["op"]),
 ];
 

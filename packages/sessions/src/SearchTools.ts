@@ -228,7 +228,7 @@ export function searchToolSpecs(modes: readonly string[], seconds: number = 15):
 export function validated<S extends z.ZodType>(
   toolSpec: AiToolSpec,
   schema: S,
-  answer: (input: z.output<S>, caller: AiCaller | null, where: { readonly conversationId: string | null }) => Promise<string | AiToolError>,
+  answer: (input: z.output<S>, caller: AiCaller | null, where: { readonly conversationId: string | null; readonly signal?: AbortSignal }) => Promise<string | AiToolError>,
 ): HostedTool {
   return new HostedTool(toolSpec, async (input, caller, where) => {
     const asked = schema.safeParse(input);

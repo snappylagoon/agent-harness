@@ -262,7 +262,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       .filter(([, one]) => one.projectId === projectId && one.workspace === workspace)
       .map(([id]) => context.sessions.get(id))
       .filter((one) => one !== undefined && one.state !== "closed")
-      .sort((a, b) => (a!.createdAt < b!.createdAt ? -1 : a!.createdAt > b!.createdAt ? 1 : a!.id.localeCompare(b!.id, "en", { numeric: true })));
+      .sort((a, b) => a!.id.localeCompare(b!.id, "en", { numeric: true })); // ids come from one rising counter: creation order, whatever the clock reads
     return open[0]?.id ?? null;
   };
   const script: Script = {

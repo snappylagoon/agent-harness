@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the live desktop spec `tests/e2e/ComposerPills.webview2.ts` (composer pills, typed skill reference, skill body loaded; written, live run pending). docs/WEBVIEW2_TESTS.md, docs/GOLDEN.md.
 - Added the pills of the composer as typed references on send: `ComposerSlotContext.send` is `(text, files, references?)` and the chat and new-session screens pass them to `turns.start` with `startRequest`. A skill pill whose skill is gone is shown Unavailable and the send still goes (the host skips it). docs/EDITOR.md, docs/APP.md.
 - Changed the composer picker keys: Enter picks the highlighted row and never sends, Enter while the list loads is held (`PickerKey.Hold`), Enter with no row sends the text as typed; a `/` in the middle of the text opens only for an empty query or a known command or skill name, and `$` plus an all-upper-case word (`$HOME`) opens nothing. `pickerKeyOf` takes `PickerRows` instead of a boolean; `detectTrigger` takes an optional `known` list.
 

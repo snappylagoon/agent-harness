@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCwIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
+import { useEffect, useReducer } from "react";
+
+import { HarnessAvailability } from "@agent-harness/core/Harnesses";
 
 import { LoadNotice } from "@/components/LoadNotice";
 import { Badge } from "@/components/ui/badge";
@@ -8,14 +11,16 @@ import { Button } from "@/components/ui/button";
 import { LoadState, loadState } from "../../client/LoadState";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { notifyError } from "../../lib/Toast";
+import { notifyError, notifyInfo } from "../../lib/Toast";
+import { useCopied } from "../../lib/UseCopied";
+import { showTerminal } from "../terminal/OpenTerminal";
 import { AiIcon } from "../models/AiIcon";
 import { SettingsCategory, SettingsGroup } from "./Group";
-import { HarnessTone, actionText, harnessRows, versionText } from "./HarnessesModel";
+import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPhase, actionText, harnessRows, signInButton, signInReducer, versionText } from "./HarnessesModel";
 import type { HarnessRow } from "./HarnessesModel";
 
 // Settings > Harnesses (docs/HARNESSES.md): the coding CLIs agha can run, each with its state. The rows are the host's `harnesses.status` answer; the first call probes,
-// and Refresh asks it to probe again. Install hints and login commands are read-only text (the Sign in button comes with the sign-in step). A row is a chrome-height line.
+// and Refresh asks it to probe again. A signed-out row has a Sign in button (it opens the login terminal; the host's `harness.availability_changed` event refreshes the list); a missing or outdated row shows the install hint and a guide link. A row is a chrome-height line.
 
 const BADGE_CLASS: Readonly<Record<HarnessTone, string>> = {
   [HarnessTone.Good]: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
@@ -24,8 +29,54 @@ const BADGE_CLASS: Readonly<Record<HarnessTone, string>> = {
   [HarnessTone.Neutral]: "bg-muted text-muted-foreground",
 };
 
+function CopyHint({ text }: { text: string }) {
+  const { copied, copy } = useCopied();
+  return (
+    <Button variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="Copy install command" onClick={() => void copy(text)}>
+      {copied ? <CheckIcon /> : <CopyIcon />}
+    </Button>
+  );
+}
+
+/** The Sign in button of a row (or its failure text): the phase of the row comes from the reducer, never from flags. */
+function SignIn({ row, command }: { row: HarnessRow; command: string }) {
+  const client = useClient();
+  const [state, dispatch] = useReducer(signInReducer, SIGN_IN_IDLE);
+  // The refetch after the host's availability event changed the row out of signed_out: the sign in is over.
+  useEffect(() => {
+    if (row.state !== HarnessAvailability.SignedOut) dispatch({ kind: SignInEventKind.AvailabilityChanged });
+  }, [row.state]);
+  const button = signInButton(state);
+  const start = async () => {
+    if (state.phase !== SignInPhase.Idle && state.phase !== SignInPhase.Failed) return;
+    dispatch({ kind: SignInEventKind.Click });
+    try {
+      const answer = await client.harnesses.signIn({ harnessId: row.harnessId as never });
+      dispatch({ kind: SignInEventKind.Opened, terminalId: answer.terminalId });
+      const shown = await showTerminal(client, answer.terminalId);
+      if (shown.kind === "closed") dispatch({ kind: SignInEventKind.Dismissed });
+      else if (shown.kind === "no_dock") notifyInfo("Sign in runs in a terminal. Open the terminal dock to see it.");
+      else if (shown.kind === "failed") notifyError(new Error(shown.message));
+    } catch (error) {
+      dispatch({ kind: SignInEventKind.Failed, message: error instanceof Error ? error.message : "Sign in failed" });
+      notifyError(error);
+    }
+  };
+  return (
+    <>
+      <Button variant="outline" className="h-(--chrome-control-height) shrink-0" disabled={button.disabled} onClick={() => void start()} title={command}>
+        {button.label}
+      </Button>
+      {state.phase === SignInPhase.Waiting ? (
+        <Button variant="ghost" className="h-(--chrome-control-height) shrink-0" onClick={() => dispatch({ kind: SignInEventKind.Dismissed })}>Stop waiting</Button>
+      ) : null}
+    </>
+  );
+}
+
 function Row({ row }: { row: HarnessRow }) {
   const text = actionText(row.action);
+  const action = row.action;
   return (
     <div className="flex min-h-(--chrome-height) items-center gap-3 px-3 py-1" data-harness={row.harnessId} data-state={row.state} data-action={row.action.kind}>
       <AiIcon provider={row.harnessId} scope="provider" label={row.name} className="size-5 shrink-0" />
@@ -33,6 +84,13 @@ function Row({ row }: { row: HarnessRow }) {
       <Badge variant="secondary" className={`shrink-0 ${BADGE_CLASS[row.tone]}`} data-slot="harness-state">{row.label}</Badge>
       <span className="w-40 shrink-0 truncate text-xs text-muted-foreground" data-slot="harness-version">{versionText(row)}</span>
       <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={text ?? undefined} data-slot="harness-action">{text ?? ""}</code>
+      {action.kind === HarnessActionKind.SignIn && action.canRun ? <SignIn row={row} command={action.command} /> : null}
+      {action.kind === HarnessActionKind.Install ? (
+        <>
+          <CopyHint text={action.hint} />
+          <a className="shrink-0 text-xs text-primary underline-offset-4 hover:underline" href={action.docsUrl} target="_blank" rel="noreferrer" data-slot="harness-install-guide">Install guide</a>
+        </>
+      ) : null}
       <a className="shrink-0 text-xs text-primary underline-offset-4 hover:underline" href={row.docsUrl} target="_blank" rel="noreferrer">Docs</a>
     </div>
   );

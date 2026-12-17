@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { HarnessAvailability } from "@agent-harness/core/Harnesses";
-import { HarnessActionKind, HarnessTone, UNKNOWN_HARNESS_STATE, actionText, harnessRow, versionText } from "@agent-harness/app/features/settings/HarnessesModel";
-import type { HarnessWire } from "@agent-harness/app/features/settings/HarnessesModel";
+import { HarnessActionKind, HarnessTone, SIGNS_IN_ON_FIRST_RUN, SIGN_IN_IDLE, SignInEventKind, SignInPhase, UNKNOWN_HARNESS_STATE, actionText, harnessRow, signInButton, signInReducer, versionText } from "@agent-harness/app/features/settings/HarnessesModel";
+import type { HarnessWire, SignInEvent, SignInState } from "@agent-harness/app/features/settings/HarnessesModel";
 
 // The wire row of `harnesses.status` as a view row: the badge and the one action follow the state and the host's can_* answers.
 
@@ -40,5 +40,61 @@ describe("harnessRow", () => {
     { version: null, text: "needs 0.100.0 or newer" },
   ])("the version text of $version", ({ version, text }) => {
     expect(versionText(harnessRow(wire({ version })))).toBe(text);
+  });
+});
+
+describe("sign-in action", () => {
+  test("a login command makes a runnable Sign in action; an empty one shows the first-run text", () => {
+    const run = harnessRow(wire({ state: "signed_out", canSignIn: true }));
+    expect(run.action).toEqual({ kind: HarnessActionKind.SignIn, command: "codex login", canRun: true });
+    const none = harnessRow(wire({ state: "signed_out", canSignIn: true, loginCommand: "" }));
+    expect(none.action).toMatchObject({ kind: HarnessActionKind.SignIn, canRun: false });
+    expect(actionText(none.action)).toBe(SIGNS_IN_ON_FIRST_RUN);
+  });
+
+  test("an install action carries the docs url", () => {
+    expect(harnessRow(wire({ state: "missing", canInstall: true })).action).toMatchObject({ kind: HarnessActionKind.Install, docsUrl: "https://example.test" });
+  });
+});
+
+describe("signInReducer", () => {
+  const opening: SignInState = { phase: SignInPhase.Opening };
+  const waiting: SignInState = { phase: SignInPhase.Waiting, terminalId: "t1" };
+  const failed: SignInState = { phase: SignInPhase.Failed, message: "no terminal" };
+  const click: SignInEvent = { kind: SignInEventKind.Click };
+  const opened: SignInEvent = { kind: SignInEventKind.Opened, terminalId: "t1" };
+  const fail: SignInEvent = { kind: SignInEventKind.Failed, message: "no terminal" };
+  const changed: SignInEvent = { kind: SignInEventKind.AvailabilityChanged };
+  const dismissed: SignInEvent = { kind: SignInEventKind.Dismissed };
+
+  test.each([
+    { from: SIGN_IN_IDLE, event: click, to: opening },
+    { from: failed, event: click, to: opening },
+    { from: opening, event: opened, to: waiting },
+    { from: opening, event: fail, to: failed },
+    { from: opening, event: changed, to: SIGN_IN_IDLE },
+    { from: waiting, event: changed, to: SIGN_IN_IDLE },
+    { from: waiting, event: dismissed, to: SIGN_IN_IDLE },
+    { from: failed, event: dismissed, to: SIGN_IN_IDLE },
+    // ignored: a second click while busy, stale answers, an event with nothing to end
+    { from: opening, event: click, to: opening },
+    { from: waiting, event: click, to: waiting },
+    { from: SIGN_IN_IDLE, event: opened, to: SIGN_IN_IDLE },
+    { from: waiting, event: opened, to: waiting },
+    { from: waiting, event: fail, to: waiting },
+    { from: SIGN_IN_IDLE, event: changed, to: SIGN_IN_IDLE },
+    { from: failed, event: changed, to: failed },
+    { from: SIGN_IN_IDLE, event: dismissed, to: SIGN_IN_IDLE },
+  ])("$from.phase + $event.kind gives $to.phase", ({ from, event, to }) => {
+    expect(signInReducer(from, event)).toEqual(to);
+  });
+
+  test.each([
+    { state: SIGN_IN_IDLE, label: "Sign in", disabled: false },
+    { state: opening, label: "Opening...", disabled: true },
+    { state: waiting, label: "Waiting for sign in...", disabled: true },
+    { state: failed, label: "Try again", disabled: false },
+  ])("the button of $state.phase", ({ state, label, disabled }) => {
+    expect(signInButton(state)).toEqual({ label, disabled });
   });
 });

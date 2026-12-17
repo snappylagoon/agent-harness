@@ -1,4 +1,4 @@
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { StatusFreshness } from "@agent-harness/protocol";
 import type { TaskFolderPhase } from "@agent-harness/protocol";
 
@@ -62,21 +62,23 @@ export function parseLeftRight(output: string): { ahead: number; behind: number 
   return { behind: left, ahead: right };
 }
 
-/** One read of a repo. A busy index throws (the caller retries); any other git failure is `null` for that field. */
-function readOnce(repoPath: string, git: GitRunner): TaskFolderRepoStatus {
-  const field = (args: readonly string[]): string | null => {
+/** One read of a repo. A busy index throws (the caller retries); any other git failure is `null` for that field. The independent calls run together (the git limiter bounds them). */
+async function readOnce(repoPath: string, git: GitRunnerLike): Promise<TaskFolderRepoStatus> {
+  const field = async (args: readonly string[]): Promise<string | null> => {
     try {
-      return git(args, repoPath) || null;
+      return (await git(args, repoPath)) || null;
     } catch (error) {
       if (isIndexLock(error)) throw error;
       return null;
     }
   };
-  const headId = field(["rev-parse", "HEAD"]);
-  const branch = field(["symbolic-ref", "--short", "-q", "HEAD"]);
-  const porcelain = git(["--no-optional-locks", "status", "--porcelain=v1", "-z"], repoPath);
-  const base = branch === null ? null : field(["config", "--get", `branch.${branch}.base`]);
-  const counts = base === null ? null : field(["rev-list", "--left-right", "--count", `${base}...HEAD`]);
+  const [headId, branch, porcelain] = await Promise.all([
+    field(["rev-parse", "HEAD"]),
+    field(["symbolic-ref", "--short", "-q", "HEAD"]),
+    Promise.resolve(git(["--no-optional-locks", "status", "--porcelain=v1", "-z"], repoPath)),
+  ]);
+  const base = branch === null ? null : await field(["config", "--get", `branch.${branch}.base`]);
+  const counts = base === null ? null : await field(["rev-list", "--left-right", "--count", `${base}...HEAD`]);
   const parsed = counts === null ? null : parseLeftRight(counts);
   return {
     repo: repoPath,
@@ -93,10 +95,10 @@ function readOnce(repoPath: string, git: GitRunner): TaskFolderRepoStatus {
  * Reads the status of one repo with the injected git. When git reports an index.lock error it retries after 50, 100 and 200 ms.
  * Then it returns `options.cached` with freshness cached, or throws when there is no cached value.
  */
-export async function readRepoStatus(repoPath: string, git: GitRunner, options: IReadRepoStatusOptions): Promise<IRepoRead> {
+export async function readRepoStatus(repoPath: string, git: GitRunnerLike, options: IReadRepoStatusOptions): Promise<IRepoRead> {
   for (let retry = 0; ; retry++) {
     try {
-      return { status: readOnce(repoPath, git), freshness: StatusFreshness.Live };
+      return { status: await readOnce(repoPath, git), freshness: StatusFreshness.Live };
     } catch (error) {
       if (!isIndexLock(error)) throw error;
       const wait = INDEX_LOCK_BACKOFF_MS[retry];
@@ -110,9 +112,11 @@ export async function readRepoStatus(repoPath: string, git: GitRunner, options: 
 }
 
 /** The git directory of a repo or linked worktree, and the common directory that holds the branch refs. */
-export function resolveGitDirs(repoPath: string, git: GitRunner): { gitDir: string; commonDir: string } {
-  const gitDir = git(["rev-parse", "--absolute-git-dir"], repoPath);
-  const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"], repoPath);
+export async function resolveGitDirs(repoPath: string, git: GitRunnerLike): Promise<{ gitDir: string; commonDir: string }> {
+  const [gitDir, common] = await Promise.all([
+    Promise.resolve(git(["rev-parse", "--absolute-git-dir"], repoPath)),
+    Promise.resolve(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], repoPath)),
+  ]);
   return { gitDir, commonDir: common || gitDir };
 }
 

@@ -61,6 +61,8 @@ export type StoredBusOptions = {
   wake?: (onWake: () => void, onState?: (listening: boolean) => void) => Promise<() => void>;
   /** How often the retention runs (ms). Default one hour. */
   trimEveryMs?: number;
+  /** The most rows one retention transaction deletes (default 500). */
+  trimBatch?: number;
   /** Injectable timer for the retention: returns the function that cancels it. */
   schedule?: (fn: () => void, ms: number) => () => void;
   now?: () => number;
@@ -82,6 +84,8 @@ const DEFAULT_POLL_MS = 1000;
 /** The head poll while a wake-up listener is healthy. */
 const LISTENING_POLL_MS = 15_000;
 const DEFAULT_TRIM_EVERY_MS = 3_600_000;
+/** The most rows one retention transaction deletes. */
+const TRIM_BATCH = 500;
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RENEW_MS = 10_000;
 const PAGE = 200;
@@ -271,16 +275,29 @@ export class StoredBus implements Bus {
     this.trimmedBelow = Math.max(this.trimmedBelow, floor);
   }
 
-  /** Applies the retention (age, then count). */
+  /**
+   * Applies the retention (age, then count) in short transactions of at most `TRIM_BATCH` rows, each its own unit with the
+   * event loop and the connection given back in between: a large backlog never holds the lease for one long delete.
+   */
   async trim(): Promise<void> {
     const maxAgeMs = this.options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
     const maxEvents = this.options.maxEvents ?? DEFAULT_MAX_EVENTS;
-    await this.run(async (log) => {
-      const removed = (await log.trimByAge(new Date(this.now() - maxAgeMs))) + (await log.trimToCount(maxEvents));
-      if (removed > 0) {
-        this.trimmedBelow = Math.max(this.trimmedBelow, await log.floor());
+    const batch = this.options.trimBatch ?? TRIM_BATCH;
+    const byAge = async (log: IEventLog): Promise<number> => await log.trimByAge(new Date(this.now() - maxAgeMs), batch);
+    const byCount = async (log: IEventLog): Promise<number> => await log.trimToCount(maxEvents, batch);
+    for (const step of [byAge, byCount]) {
+      while (!this.closed) {
+        const removed = await this.run(async (log) => {
+          const count = await step(log);
+          if (count > 0) {
+            this.trimmedBelow = Math.max(this.trimmedBelow, await log.floor());
+          }
+          return count;
+        }, true);
+        if (removed < batch) break;
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
-    }, true);
+    }
   }
 
   /** Stops the poller, the retention timer and the consumers (their leases are released); open iterators end. */
@@ -479,5 +496,5 @@ class StoredConsumerStore implements ConsumerStore {
 /** A `StoredBus` over a storage's event log (each operation takes the storage's unit of work). */
 export async function createStoredBus(storage: IStorage, options: StoredBusOptions = {}): Promise<StoredBus> {
   const wake = options.wake ?? (storage.eventWake === undefined ? undefined : storage.eventWake.bind(storage));
-  return await StoredBus.open(async () => (await storage.unitOfWork()) as unknown as MikroSessionUnitOfWork, wake === undefined ? options : { ...options, wake });
+  return await StoredBus.open(async () => (await storage.unitOfWork("bus")) as unknown as MikroSessionUnitOfWork, wake === undefined ? options : { ...options, wake });
 }

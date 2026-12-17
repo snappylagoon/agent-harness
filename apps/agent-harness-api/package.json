@@ -11,6 +11,8 @@
     ".": "./src/index.ts",
     "./Serve": "./src/Serve.ts",
     "./Modules": "./src/Modules.ts",
+    "./Requests": "./src/Requests.ts",
+    "./Vitals": "./src/Vitals.ts",
     "./ConsumerPlugins": "./src/ConsumerPlugins.ts",
     "./DesktopProfile": "./src/DesktopProfile.ts"
   },

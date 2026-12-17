@@ -369,3 +369,17 @@ export type {
 } from "./operations";
 export { AiOperationCompletedEvent, AiOperationFailedEvent, AiOperationSkippedEvent } from "./events/Kinds";
 export { skillSummary } from "./SkillsTool";
+export {
+  AiSlotState,
+  AiSlots,
+  DEFAULT_MAX_MODEL_STREAMS,
+  DEFAULT_MAX_RUNNING_DELEGATES,
+  MAX_PENDING_DELEGATES,
+  delegateSlotsOf,
+  logDelegateDone,
+  logDelegateWait,
+  maxModelStreams,
+  modelStreamSlots,
+  setMaxModelStreams,
+} from "./Slots";
+export type { AiSlot } from "./Slots";

@@ -3,8 +3,9 @@ import { stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { GitError, GitErrorCode, normalizePath, realKey, runGit } from "./Git";
-import type { GitRunner } from "./Git";
+import { GitError, GitErrorCode, normalizePath, realKey } from "./Git";
+import { runGitAsync } from "./GitAsync";
+import type { GitRunnerLike } from "./GitAsync";
 import { parseWorktreeList } from "./Worktrees";
 import { listWorktreesFromFiles } from "./WorktreeFiles";
 import type { IWorktreeEntry } from "./Worktrees";
@@ -52,7 +53,7 @@ export function resetGitBackoff(): void {
 const refusal = (error: GitError): boolean => /dubious ownership|safe\.directory/i.test(error.message);
 
 export interface IScanOptions {
-  readonly git?: GitRunner;
+  readonly git?: GitRunnerLike;
   readonly timeoutMs?: number;
   /** Replaces the folder check (tests). Resolves true when the folder exists. */
   readonly exists?: (path: string) => Promise<boolean>;
@@ -65,33 +66,33 @@ const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => l
  * for both. A bare repository has no top level, so git fails that call and the common dir is asked alone; a git older than 2.31 has no
  * `--path-format`, so the answer is resolved against `start`.
  */
-export function resolveRepository(start: string, git: GitRunner = runGit): { readonly commonDir: string; readonly topLevel: string | null } {
-  const ask = (args: readonly string[]): string[] | null => {
+export async function resolveRepository(start: string, git: GitRunnerLike = runGitAsync): Promise<{ readonly commonDir: string; readonly topLevel: string | null }> {
+  const ask = async (args: readonly string[]): Promise<string[] | null> => {
     try {
-      return lines(git(["rev-parse", ...args], start, { timeoutMs: SCAN_TIMEOUT_MS, raw: true }));
+      return lines(await git(["rev-parse", ...args], start, { timeoutMs: SCAN_TIMEOUT_MS, raw: true }));
     } catch {
       return null;
     }
   };
-  const both = ask(["--path-format=absolute", "--git-common-dir", "--show-toplevel"]);
+  const both = await ask(["--path-format=absolute", "--git-common-dir", "--show-toplevel"]);
   if (both?.length === 2) return { commonDir: both[0]!, topLevel: both[1]! };
-  const common = ask(["--path-format=absolute", "--git-common-dir"]);
+  const common = await ask(["--path-format=absolute", "--git-common-dir"]);
   if (common?.length === 1) return { commonDir: common[0]!, topLevel: null };
-  const old = ask(["--git-common-dir"]);
+  const old = await ask(["--git-common-dir"]);
   if (old?.length === 1) return { commonDir: resolve(start, old[0]!), topLevel: null };
   // none worked: ask once more so the error is git's own
-  git(["rev-parse", "--git-common-dir"], start, { timeoutMs: SCAN_TIMEOUT_MS });
+  await git(["rev-parse", "--git-common-dir"], start, { timeoutMs: SCAN_TIMEOUT_MS });
   throw new GitError("git rev-parse gave no common dir", ["rev-parse"]);
 }
 
 /** The porcelain list: `-z` first, the line form on a git that does not know `-z` (older than 2.36). */
-function listPorcelain(start: string, git: GitRunner, timeoutMs: number): string {
+async function listPorcelain(start: string, git: GitRunnerLike, timeoutMs: number): Promise<string> {
   const options = { timeoutMs, raw: true } as const;
   try {
-    return git(["worktree", "list", "--porcelain", "-z"], start, options);
+    return await git(["worktree", "list", "--porcelain", "-z"], start, options);
   } catch (error) {
     if (error instanceof GitError && !error.timedOut && /unknown (switch|option)|usage:/i.test(error.message)) {
-      return git(["worktree", "list", "--porcelain"], start, options);
+      return await git(["worktree", "list", "--porcelain"], start, options);
     }
     throw error;
   }
@@ -160,10 +161,10 @@ export async function scanWorktrees(start: string, options: IScanOptions = {}): 
     }
   };
   if (backoff && gitDown !== null && Date.now() < gitDown.until) return await fromFiles(gitDown.reason);
-  const git = options.git ?? runGit;
+  const git = options.git ?? runGitAsync;
   try {
-    const { commonDir } = resolveRepository(start, git);
-    const parsed = parseWorktreeList(listPorcelain(start, git, options.timeoutMs ?? SCAN_TIMEOUT_MS));
+    const { commonDir } = await resolveRepository(start, git);
+    const parsed = parseWorktreeList(await listPorcelain(start, git, options.timeoutMs ?? SCAN_TIMEOUT_MS));
     if (parsed.length === 0) throw new Error("git listed no worktrees");
     const marked = parsed.map((entry, index): IScannedWorktree => ({ ...(index === 0 ? repairMain(entry) : entry), main: index === 0 }));
     const entries = dedupe(await markMissing(marked, options.exists ?? folderExists));

@@ -142,16 +142,16 @@ export class MikroStorage implements IStorage {
     return parseSchemaPlan(stored, safe, full);
   }
 
-  async unitOfWork(): Promise<ISessionUnitOfWork> {
+  async unitOfWork(label?: string): Promise<ISessionUnitOfWork> {
     const fork = (): SqlEntityManager => this.mikro.em.fork() as SqlEntityManager;
-    const make = (): MikroSessionUnitOfWork =>
-      new MikroSessionUnitOfWork(
-        new MikroUnit(fork(), this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null, this.dialect === "postgres" ? fork : null,
-          this.capabilities.concurrentUnits ? null : this.connectionTransactions),
-        this.options.clock,
-        this.options.vectorIndex === "pgvector" ? { pgvector: { approximate: (this.options.pgvectorDimensions ?? []).length > 0 } } : {},
-      );
-    return make();
+    const unit = new MikroUnit(fork(), this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null, this.dialect === "postgres" ? fork : null,
+      this.capabilities.concurrentUnits ? null : this.connectionTransactions);
+    if (label !== undefined) unit.label = label;
+    return new MikroSessionUnitOfWork(
+      unit,
+      this.options.clock,
+      this.options.vectorIndex === "pgvector" ? { pgvector: { approximate: (this.options.pgvectorDimensions ?? []).length > 0 } } : {},
+    );
   }
 
   /** The event log on a unit of its own; its appends are committed by that unit's `commit()`. */

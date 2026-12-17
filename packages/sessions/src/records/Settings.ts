@@ -86,7 +86,7 @@ export const SessionLimitsSettingsSchema = sparseObject({
   maxCostUsd: z.number().gt(0).optional(),
   /** One model call's; the model card's is harder. */
   maxOutputTokens: z.number().int().min(1).max(128_000).optional(),
-  /** Background delegates running at once in the chat; unset: no cap. */
+  /** Background delegates running at once in the chat; the rest wait. Unset: `DEFAULT_MAX_RUNNING_DELEGATES` (3) at the host. */
   maxRunningDelegates: z.number().int().min(1).optional(),
 }).readonly();
 

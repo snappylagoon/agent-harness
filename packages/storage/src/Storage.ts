@@ -96,8 +96,9 @@ export interface IStorage extends AsyncDisposable {
   /**
    * A unit of work: the repositories, and the one transaction they share (begun at the first statement, ended by `commit` or
    * `rollback`). Each call returns a distinct owner. Where `concurrentUnits` is false units lease one shared connection until settlement.
+   * `label` names the unit in the host log (lease waits and holds, slow transactions, lease timeouts): the caller, such as `"host.feed"`.
    */
-  unitOfWork(): Promise<ISessionUnitOfWork>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
   /**
    * Optional: tell `onWake` when another connection appended events (PostgreSQL LISTEN/NOTIFY). Resolves once listening, rejects
    * when the database cannot listen (the caller polls instead); `onState(false)` says the listener is down and being replaced,

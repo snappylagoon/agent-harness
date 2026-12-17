@@ -1,5 +1,7 @@
 export { GIT_FAILED, GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, locateGit, resolveGit, setGitResolver, INHERITED_GIT_VARIABLES, normalizePath, prepareTrustedWorktreeGit, realKey, runGit, samePath, trustedWorktreeGit } from "./Git";
 export type { GitRunner, IGitLocateOptions, IGitOptions, PreparedGitInvocation } from "./Git";
+export { GIT_ASYNC_TIMEOUT_MS, GIT_CONCURRENCY, runGitAsync, setGitConcurrency } from "./GitAsync";
+export type { AsyncGitRunner, GitRunnerLike, IGitAsyncOptions } from "./GitAsync";
 export { IndeterminateWhy, markerAbove, probeGit } from "./Probe";
 export { GIT_COULD_NOT_RUN, GIT_NOT_FOUND_TEXT, GIT_TIMED_OUT_TEXT, probeOrMarker, readMarker } from "./Marker";
 export type { IMarkerRepo, MarkerProbe } from "./Marker";
@@ -36,7 +38,7 @@ export type { IScanOutcome, IWorktreeScannerOptions } from "./WorktreeScanner";
 export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
 export { AT_RISK_LIMIT, ProtectedPathReason, atRiskFiles, preserveDetachedHead, protectedPathReason } from "./WorktreeSafety";
 export type { AtRiskOptions, AtRiskResult, ProtectedPathContext } from "./WorktreeSafety";
-export { BaseMissingError, recordedBase, resolveBase, resolveRef } from "./WorktreeBase";
+export { BaseMissingError, recordedBase, resolveBase, resolveRef, resolveRefAsync } from "./WorktreeBase";
 export { branchTip, deleteBranchIfMerged } from "./BranchDelete";
 export type { BranchDeleteOutcome, IBranchDeleteOptions } from "./BranchDelete";
 export type { IWorktreeBase, WorktreeBaseSource } from "./WorktreeBase";

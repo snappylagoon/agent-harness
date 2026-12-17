@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmod, readFile, rename, rm, stat as statOf, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
@@ -86,15 +86,15 @@ const WAITS_MS = [15, 30, 60, 120, 240] as const;
 
 /** What `replaceFile` needs of the file system: injectable, so the retry rule is tested without a real lock. */
 export type ReplaceOps = {
-  readonly rename: (from: string, to: string) => void;
-  readonly write: (path: string, text: string) => void;
-  readonly sleep: (ms: number) => void;
+  readonly rename: (from: string, to: string) => void | Promise<void>;
+  readonly write: (path: string, text: string) => void | Promise<void>;
+  readonly sleep: (ms: number) => void | Promise<void>;
 };
 
 const REAL_OPS: ReplaceOps = {
-  rename: renameSync,
-  write: (path, text) => writeFileSync(path, text, "utf-8"),
-  sleep: (ms) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+  rename,
+  write: (path, text) => writeFile(path, text, "utf-8"),
+  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 };
 
 /**
@@ -102,10 +102,10 @@ const REAL_OPS: ReplaceOps = {
  * while something else briefly holds the target: it is tried again after short waits, and when the lock stays, the text is written
  * into the file itself (no longer atomic, but the edit is not lost). Any other error is raised as it is.
  */
-export function replaceFile(temporary: string, target: string, text: string, ops: ReplaceOps = REAL_OPS): void {
+export async function replaceFile(temporary: string, target: string, text: string, ops: ReplaceOps = REAL_OPS): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      ops.rename(temporary, target);
+      await ops.rename(temporary, target);
       return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
@@ -114,10 +114,10 @@ export function replaceFile(temporary: string, target: string, text: string, ops
       }
       const wait = WAITS_MS[attempt];
       if (wait === undefined) {
-        ops.write(target, text);
+        await ops.write(target, text);
         return;
       }
-      ops.sleep(wait);
+      await ops.sleep(wait);
     }
   }
 }
@@ -131,11 +131,11 @@ export const EditSchema = z.strictObject({
 });
 
 /** Run op `edit` in `workspace` (the caller has passed the write gate). */
-export function runEdit(workspace: Workspace, { path, old_text: oldRaw, new_text: newRaw, replace_all: replaceAll }: z.output<typeof EditSchema>): string {
+export async function runEdit(workspace: Workspace, { path, old_text: oldRaw, new_text: newRaw, replace_all: replaceAll }: z.output<typeof EditSchema>): Promise<string> {
   const file = workspace.inside(path);
-  let stat;
+  let stat: Awaited<ReturnType<typeof statOf>> | null;
   try {
-    stat = statSync(file);
+    stat = await statOf(file);
   } catch {
     stat = null;
   }
@@ -151,7 +151,7 @@ export function runEdit(workspace: Workspace, { path, old_text: oldRaw, new_text
   if (oldRaw === newRaw) {
     throw new AiToolFailure(AiToolErrorKind.Input, "no_change", "old_text and new_text are the same; nothing to change");
   }
-  const bytes = readFileSync(file);
+  const bytes = await readFile(file);
   let original: string;
   try {
     if (bytes.includes(0)) {
@@ -185,11 +185,11 @@ export function runEdit(workspace: Workspace, { path, old_text: oldRaw, new_text
   const out = crlf ? edited.replaceAll("\n", "\r\n") : edited;
   const temporary = join(dirname(file), `.${basename(file)}.${newId().slice(0, 8)}.tmp`);
   try {
-    writeFileSync(temporary, out, "utf-8");
-    chmodSync(temporary, stat.mode & 0o777);
-    replaceFile(temporary, file, out);
+    await writeFile(temporary, out, "utf-8");
+    await chmod(temporary, stat.mode & 0o777);
+    await replaceFile(temporary, file, out);
   } finally {
-    rmSync(temporary, { force: true });
+    await rm(temporary, { force: true });
   }
   const count = replaceAll ? at.length : 1;
   return `edited ${workspace.relativePath(file)}: ${count} replacement${count === 1 ? "" : "s"}\n${preview(text, at, oldText, newText)}`;

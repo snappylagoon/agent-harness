@@ -13,6 +13,7 @@ import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
 import { HookDispatcher } from "@agent-harness/agent";
+import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
@@ -396,6 +397,8 @@ import type { HostDoor, HostEvent as HostPhaseEvent, HostPhase } from "./HostPha
 import { changesView, publishHostEvent } from "./methods/Changes";
 import type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes";
 import { eventsView, readEventsOf } from "./methods/Events";
+import { logClientEvents } from "./methods/ClientLog";
+import type { ClientLogInput } from "./methods/ClientLog";
 import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService, watchPresenceFor } from "./methods/Notifications";
 import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput, PresenceWatchItem, WatchPresenceInput } from "./methods/Notifications";
 import { Presence } from "@agent-harness/notifications";
@@ -1061,7 +1064,7 @@ export interface IHost {
   /** The output of a terminal as items (cursor = byte offset after the event); see `TerminalRegistry.attach`. */
   attachTerminal(input: { readonly caller: AiCaller; readonly id: string; readonly after?: number; readonly restore?: "tail" | "none"; readonly signal?: AbortSignal }): AsyncGenerator<TerminalStreamItem, void, undefined>;
   watchTerminals(input: { readonly caller: AiCaller; readonly sessionId?: string; readonly after?: number; readonly signal?: AbortSignal }): AsyncGenerator<TerminalChangeItem, void, undefined>;
-  terminalShells(input: { readonly caller: AiCaller }): readonly DetectedShell[];
+  terminalShells(input: { readonly caller: AiCaller }): Promise<readonly DetectedShell[]>;
   /** Kill the tree of every terminal and close every pty, telling the attached clients first (host stop, `host.drain`). Returns how many were closed. */
   closeAllTerminals(notice?: string): Promise<number>;
   /** The host's event bus (docs/EVENT_BUS.md), over its storage: opened at first use, closed on dispose, reopened when the storage plugin is replaced. `host_disposed` once closed. */
@@ -1090,6 +1093,8 @@ export interface IHost {
   setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
   /** A client reports what it shows (in memory, forgotten after 45 s). */
   setPresence(report: PresenceInput): void;
+  /** The app reports slow and failed events; they go to the host log (docs/LOGGING.md). The number written. */
+  logClientEvents(input: ClientLogInput): number;
   /** Who looks at or types in a session the caller may view: a snapshot, then the list after each change (in memory, one process). `session_not_found` when hidden. */
   watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined>;
   /** Forgets a client (its socket closed). */
@@ -1364,7 +1369,7 @@ export function registryAgentSource(
       if ((offerCatalog || project !== null || catalogLeadOf(bound).delegates.length > 0) && session.parentSessionId === null && root.agents.list().length > 0) {
         // a placeholder runs a catalog delegate only where no session host does; the child session runs it as the agent
         const placeholder = await registryAgent(root, { ...agent, name: "agent", tools: [], delegates: [], commit: options.commit, provenance: false });
-        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), catalogLeadOf(bound), config.limits?.maxRunningDelegates, project !== null)];
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), catalogLeadOf(bound), config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, project !== null)];
       }
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
       const notes = await composeNotes(
@@ -1761,7 +1766,7 @@ class Host implements IHost {
     const service = this.storage;
     if (this.kept === undefined || this.kept.service !== service) {
       // the storage plugin was replaced: a unit of the closed store is not used again
-      this.kept = { service, unit: await service.unitOfWork() };
+      this.kept = { service, unit: await service.unitOfWork("host.kept") };
     }
     return this.kept.unit;
   }
@@ -1799,7 +1804,7 @@ class Host implements IHost {
   async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}): Promise<T> {
     this.assertOpen("work");
     const service = this.storage;
-    const unit = await service.unitOfWork();
+    const unit = await service.unitOfWork("host.withEnv");
     let result: T;
     try {
       // under project roles the policy is synchronous: it reads the roles this unit has just read (kept for ROLE_INDEX_TTL_MS)
@@ -2951,6 +2956,10 @@ class Host implements IHost {
     return await service.setPreferences(mergePreferences(await service.getPreferences(caller.id), change), caller.id);
   }
 
+  logClientEvents(input: ClientLogInput): number {
+    return logClientEvents(input);
+  }
+
   setPresence({ caller, ...report }: PresenceInput): void {
     this.presence.set(caller.id, report);
   }
@@ -3291,7 +3300,7 @@ class Host implements IHost {
     return hostWatchTerminals(this, this.terminals(), input);
   }
 
-  terminalShells(input: { readonly caller: AiCaller }): readonly DetectedShell[] {
+  terminalShells(input: { readonly caller: AiCaller }): Promise<readonly DetectedShell[]> {
     return hostTerminalShells(this, this.terminals(), input);
   }
 
@@ -3361,7 +3370,7 @@ class Host implements IHost {
   /** An env for a stream, with its own logical unit; `release` settles and disposes it. */
   private async streamEnv(): Promise<{ readonly env: SessionEnv; release(): Promise<void> }> {
     const service = this.storage;
-    const unit = await service.unitOfWork();
+    const unit = await service.unitOfWork("host.stream");
     return {
       env: liveSessionEnv(this.kernel.root, unit, this.fixed(), {}),
       release: async () => {

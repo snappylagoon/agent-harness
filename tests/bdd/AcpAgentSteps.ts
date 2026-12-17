@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
 
-import { ACP_PROTOCOL_VERSION, AcpAgentMethod, AcpAgentNotification, AcpClientMethod, AcpClientNotification, AcpConnection, createAcpPipePair } from "@agent-harness/acp";
-import { PROMPT_OPEN_MESSAGE } from "@agent-harness/acp-agent";
+import { ACP_PROTOCOL_VERSION, AcpAgentMethod, AcpAgentNotification, AcpClientMethod, AcpClientNotification, AcpConnection, createAcpPipePair } from "../../packages/acp/src";
+import { PROMPT_OPEN_MESSAGE } from "../../packages/acp-agent/src";
 import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import { SERVER, cli, feed } from "../cli/Support";
@@ -69,6 +69,25 @@ steps.step("an editor connected to agha acp over a fake server whose turn:", (wo
     "turns.start": { request: {}, turn: { id: "trn_1", state: "pending" }, queued: false, waitingOn: null, created: true },
     "turns.answer": () => (answered.open(), { held: true, requestId: null }),
     "turns.cancel": () => (canceled.open(), {}),
+    "sessions.get": { session: { id: "ses_1" } },
+    "sessions.transcript": {
+      timeline: {},
+      nextCursor: null,
+      items: [
+        {
+          turn: { id: "trn_0" },
+          toolCalls: [],
+          messages: [
+            { sequence: 1, message: { role: "user", content: [{ kind: "text", text: "earlier question" }] } },
+            { sequence: 2, message: { role: "assistant", content: [{ kind: "text", text: "earlier answer" }] } },
+          ],
+        },
+      ],
+    },
+    "sessions.settings.get": { settings: { effective: {} } },
+    "sessions.settings.update": { settings: {}, changed: true },
+    "commands.list": { items: [{ name: "review", description: "Review a change", enabled: true, allowed: true, arguments: [], argumentHint: "<pr>" }], nextCursor: null },
+    "skills.list": { items: [], nextCursor: null },
   };
   const follow: NonNullable<StreamScript["turns.follow"]> = (_params, request) =>
     (async function* () {
@@ -109,6 +128,44 @@ steps.step("the editor starts a session and sends the prompt {string}", async (w
   stage.sessionId = created.sessionId;
   stage.prompt = stage.editor.request<{ stopReason: string }>(AcpAgentMethod.SessionPrompt, { sessionId: created.sessionId, prompt: [{ type: "text", text }] });
   stage.prompt.catch(() => undefined);
+});
+
+steps.step("the editor opens a session", async (world: World) => {
+  const stage = stageOf(world);
+  await stage.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+  stage.sessionId = ((await stage.editor.request(AcpAgentMethod.SessionNew, { cwd: process.cwd(), mcpServers: [] })) as { sessionId: string }).sessionId;
+});
+
+steps.step("the editor loads a stored session", async (world: World) => {
+  const stage = stageOf(world);
+  await stage.editor.request(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION });
+  await stage.editor.request(AcpAgentMethod.SessionLoad, { sessionId: "ses_1", cwd: process.cwd(), mcpServers: [] });
+});
+
+steps.step("the editor has seen the stored transcript replayed", (world: World) => {
+  const kinds = stageOf(world).updates.map((u) => (u as { update: { sessionUpdate: string; content?: { text: string } } }).update).filter((u) => u.content !== undefined);
+  expect(kinds.map((u) => [u.sessionUpdate, u.content!.text])).toEqual([
+    ["user_message_chunk", "earlier question"],
+    ["agent_message_chunk", "earlier answer"],
+  ]);
+});
+
+steps.step("the editor sets the mode {string}", async (world: World, modeId: string) => {
+  const stage = stageOf(world);
+  expect(await stage.editor.request(AcpAgentMethod.SessionSetMode, { sessionId: stage.sessionId, modeId })).toEqual({});
+});
+
+steps.step("the server stored the permission mode {string}", async (world: World, modeId: string) => {
+  const stage = stageOf(world);
+  stage.editor.close();
+  const ran = await stage.exit;
+  const write = ran.fake.calls.find((call) => call.method === "sessions.settings.update");
+  expect(write?.params).toMatchObject({ config: { agent: { permissions: { mode: modeId } } } });
+});
+
+steps.step("the editor has seen the commands {string}", async (world: World, name: string) => {
+  const stage = stageOf(world);
+  await until(() => JSON.stringify(stage.updates).includes("available_commands_update") && JSON.stringify(stage.updates).includes(name), `the command ${name}`);
 });
 
 steps.step("the prompt ends with the stop reason {string}", async (world: World, reason: string) => {

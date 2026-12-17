@@ -75,3 +75,11 @@ export type EventTypeName = (typeof EventType)[keyof typeof EventType];
 export function externalEventType(name: string): string {
   return `external.${name}.received`;
 }
+
+/** The prefix of a plugin collection change wake: `plugin.<plugin>.<collection>.<op>` has four segments (`plugin.enabled` has two). */
+export const PLUGIN_DATA_EVENT_PREFIX = "plugin.";
+
+/** The type of a plugin collection change wake (docs/PLUGIN_DATA.md): `plugin.<plugin>.<collection>.<op>`, op one of `create|update|delete`. */
+export function pluginDataEventType(plugin: string, collection: string, op: string): string {
+  return `${PLUGIN_DATA_EVENT_PREFIX}${plugin}.${collection}.${op}`;
+}

@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the agent `pr-reviewer`, registered by the plugin `code-review` (instructions built from the review depth, read-only). New exports of `@agent-harness/plugin-code-review`: `REVIEWER_AGENT_ID`, `reviewerInstructions`, `reviewerAgentEntry`.
 - Added to the plugin `code-review`: review depths (`quick`, `standard` default, `deep`; `start` takes `depth`), the merge gate (collection `code-review/gates`, fails closed, a commit status payload with the context `agent-harness/code-review`), the waiver of a block (any project member, a reason, one head SHA), memory across pushes, and a posting planner with no network. New ops of the tool `review`: `gate`, `waive`, `verify`, `post_plan`; `file` takes `pre_existing`, `failure_scenario`, `verdict`, `blocking` and `blocking_reason`. The `apiAllow` of `config/plugins.desktop.yaml` lists `code-review/gates`.
 
 - Removed the Input and Output titles of a tool row (the Error title of a failed call stays).

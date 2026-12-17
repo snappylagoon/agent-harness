@@ -1,6 +1,6 @@
 # Plugin data
 
-Status: Partly built. Steps p0 to p2 exist: the pure module in `packages/core/src/plugin-data/` (manifest, name rules, lifecycle, JSON Schema check, filter), the ledger and document tier storage, and the in-process API `ctx.data` (`packages/plugin-data`). Events, vectors, files, the table tier and the public API (p2b) are planned: see `specs/2026-12-17-plugin-data-plan.md`.
+Status: Partly built. Steps p0 to p2 exist: the pure module in `packages/core/src/plugin-data/` (manifest, name rules, lifecycle, JSON Schema check, filter), the ledger and document tier storage, and the in-process API `ctx.data` (`packages/plugin-data`). Step p5 adds the file scope (see "Files"). Events, vectors, the table tier and the public API (p2b) are planned: see `specs/2026-12-17-plugin-data-plan.md`.
 
 A plugin can keep durable state in collections. This page says what a collection manifest holds and which rules the host checks. Plugins are full trust. The collection API is not a sandbox.
 
@@ -17,7 +17,7 @@ A manifest is plain data. Its keys use snake_case.
 | `schema` | JSON Schema object for a record | required |
 | `fields` | Map of field to `{ type, index?, unique?, secret? }`; required for the `table` tier | none |
 | `vector` | `{ field, from, model, dimension, metric }`; `field` must be a declared field of type `vector` | none |
-| `file` | `{ max_size, mime_types, multiple, private }`; needs a declared field of type `file` | none |
+| `file` | `{ max_size, mime_types, multiple, private }`; needs a declared field of type `file`; see "Files" | none |
 | `limits` | `{ max_rows, max_bytes }` | none |
 | `api` | `none`, `read` or `read_write` | `none` |
 
@@ -96,3 +96,25 @@ const notes = await dataOf(ctx).collection("my-plugin", { name: "note", scopes: 
 - **Not a sandbox.** Plugins are full trust. The budgets stop a mistake, not an attack. libSQL is the only driver in the packaged app. The code also runs on SQLite and PostgreSQL through the same layer.
 
 The public REST, SSE and WebSocket API (step p2b) is still proposed.
+
+## Files (step p5)
+
+Context: a record can carry files. The bytes go to the `files` seam. The metadata goes to the table `plugin_files` (docs/STORAGE.md).
+
+A file field is a field of type `file`. The collection key `file` sets its rules. `PluginCollection.files` has the calls:
+
+- `put(recordId, field, scope, { data, name, mediaType, sha256? })` stores the bytes, then writes one metadata row. `data` is bytes or a stream. The record must be live in that scope.
+- `get(recordId, field, scope, sha256?)` returns `{ meta, stream }` or null. Without `sha256` it takes the newest file of the field.
+- `list(recordId, field, scope)`, `delete(recordId, field, scope, sha256?)` and `presign(recordId, field, scope, { expiresSeconds, sha256? })`.
+
+Rules:
+
+- **Field rules.** `max_size` is the most bytes of one file. `mime_types` lists exact types or `type/*`. A file outside the rules raises `invalid_input`. A field without `multiple: true` keeps one file: a new file replaces the old metadata row.
+- **Seam.** The service reads `ctx.files.store` at each use. With no `files` row, a file call raises `invalid_input` ("no files seam mounted"). The desktop plugins file has a row `files` of kind `local` in `./files`, under the app data folder.
+- **Store tenant.** A blob lives under the store tenant `<tenant>~<plugin>~<collection>`. A key names the plugin and the collection, so one plugin cannot read the key of another. The store hashes the bytes into a temporary file and then renames it, and it keeps identical bytes once (the second put says `existed`).
+- **Quota.** The data row option `maxFileBytes` (a plain number) limits the distinct blobs of one collection (all scopes). The service reserves the file size (or the largest size allowed) in memory, stores the blob, writes the row in one unit of work, then releases the reservation. A refusal raises `plugin_data_quota` with `what: "bytes"` and writes nothing. `limits.max_bytes` of the manifest counts the JSON text of records, not files.
+- **Delete and GC.** `delete`, a replace, a record delete and `purge` remove metadata rows only. The sweep is the only code that deletes a blob. `DataService.sweepFiles({ graceSeconds })` takes each dropped hash older than the grace period. It reads the referenced hashes in its own short unit of work (never inside a transaction), and it deletes the blob only if no row names the hash. A hash that is named again is kept. A timer runs the sweep: options `gcIntervalSeconds` (default 3600, 0 turns it off) and `graceSeconds` (default 86400).
+- **Candidates are in memory.** The list of dropped hashes lives in memory. A blob dropped before a restart is not found again: a rescan of the store is not built (the port has no listing). The blob stays on disk until then. A put of the same bytes during the sweep, between its check and its delete, can lose the blob: the grace period makes this very unlikely.
+- **Presign.** `presign` returns `{ url, token, expiresAt }`. `url` is the store's own URL when it has one (S3). For the local and memory stores it is null. `token` is a signed value (HMAC-SHA256 over tenant, plugin, collection, record, field, hash, scope and expiry; a random secret for each process). `DataService.verifyPresign(token)` returns the target, or null when the token is forged or expired. A token does not survive a restart. A non-private field returns the same shape.
+- **No REST route yet.** The routes that serve a token wait for step p2b.
+- **Capability notes.** The adapters are local, memory and S3. The S3 adapter has no tagging and no ACLs. The packaged app bundles only the libSQL driver, and the code also works on SQLite and PostgreSQL. There is no new agent tool.

@@ -1,11 +1,14 @@
-import { randomUUID } from "node:crypto";
-
-import { AiErrorCode, PluginDataTier, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
+import { AiErrorCode, PluginDataTier, newId, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
 import type { PluginChangeEvent, PluginCollectionManifest, PluginDataFilterError, SchemaValidator } from "@agent-harness/core";
-import type { PluginEventRecord, PluginRecord } from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { IPluginDataRepository, PluginDataKey, PluginWriteMeta } from "@agent-harness/sessions/repositories/PluginData";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import type {
+  PluginEventRecord,
+  PluginRecord,
+  IPluginDataRepository,
+  PluginDataKey,
+  ISessionUnitOfWork,
+  PluginWriteMeta,
+} from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/services";
 
 import { checkSize, quotaError, recordBytes } from "./Budget";
 import type { BudgetLimits, BudgetRefusal, WriteRate } from "./Budget";
@@ -370,7 +373,7 @@ export class PluginCollection {
     const key = this.key(op.scope);
     switch (op.op) {
       case "create": {
-        const row = await this.repo(uow).create(key, op.id ?? randomUUID(), op.data, meta);
+        const row = await this.repo(uow).create(key, op.id ?? newId(), op.data, meta);
         if (row === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `the id ${JSON.stringify(op.id)} already exists`, { id: op.id });
         }

@@ -73,6 +73,7 @@ export type {
   PluginReactionAction,
   PluginReactionBinding,
   PluginReactionDelivery,
+  PluginReactionRetry,
   PluginReactionDeliveryEvent,
   PluginReactionError,
   PluginReactionFilter,

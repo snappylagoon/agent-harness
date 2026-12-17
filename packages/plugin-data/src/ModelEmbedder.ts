@@ -1,11 +1,9 @@
-import { registryClient } from "@agent-harness/plugin-providers/Resolve";
+import { registryClient } from "@agent-harness/plugin-providers";
 import type { IClock } from "@agent-harness/core";
 import type { Context } from "@agent-harness/kernel";
-import type { MemoryEmbedding } from "@agent-harness/sessions/MemoryQuery";
-import type { SessionEnv } from "@agent-harness/sessions/services/Support";
-import { profileOf, vectorsOf } from "@agent-harness/sessions/services/SessionEmbeddingModel";
-import type { Counts, Profile } from "@agent-harness/sessions/services/SessionEmbeddingModel";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import { profileOf, vectorsOf } from "@agent-harness/sessions";
+import type { EmbeddingCounts as Counts, EmbeddingProfile as Profile, MemoryEmbedding, SessionEnv } from "@agent-harness/sessions";
+import type { ISessionUnitOfWork } from "@agent-harness/sessions";
 
 import type { TextEmbedder } from "./VectorPort";
 

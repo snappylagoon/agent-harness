@@ -256,12 +256,16 @@ export function canReact(event: Pick<PluginChangeEvent, "depth">): boolean {
   return event.depth < MAX_REACTION_DEPTH;
 }
 
-/** One delivery of one event to one reaction. `next_attempt_at` is epoch milliseconds, set while the delivery is pending. */
-export type PluginReactionDelivery = {
-  readonly state: PluginReactionDeliveryState;
-  readonly attempts: number;
+/** The retry bookkeeping of a delivery: `next_attempt_at` is epoch milliseconds, set while the delivery is pending; `last_error` is why the last attempt failed. */
+export type PluginReactionRetry = {
   readonly next_attempt_at: number | null;
   readonly last_error: string | null;
+};
+
+/** One delivery of one event to one reaction. */
+export type PluginReactionDelivery = PluginReactionRetry & {
+  readonly state: PluginReactionDeliveryState;
+  readonly attempts: number;
 };
 
 export const PluginReactionDeliveryEventKind = { AttemptSucceeded: "attempt_succeeded", AttemptFailed: "attempt_failed", RetryRequested: "retry_requested" } as const;

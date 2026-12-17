@@ -77,10 +77,10 @@
     "plugin-trace->agent": 1,
     "sessions->agent": 96,
     "sessions->core": 139,
-    "storage->agent": 4,
-    "storage->sessions": 51,
+    "storage->agent": 2,
+    "storage->sessions": 50,
     "storage-mikro-libsql->storage": 5,
-    "storage-mikro-postgres->storage": 4,
+    "storage-mikro-postgres->storage": 3,
     "storage-mikro-sqlite->storage": 4
   },
   "sm:lifecycleFlags": {

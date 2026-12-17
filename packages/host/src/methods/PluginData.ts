@@ -3,9 +3,8 @@ import type { AiCaller, PluginChangeEvent } from "@agent-harness/core";
 import { pluginDataEventType } from "@agent-harness/event-bus";
 import type { DataService, PluginBatchOp, PluginCollection, PluginCollectionSummary, PluginEventsPage, PluginScope } from "@agent-harness/plugin-data";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { ProjectAction, projectAllowed, withProjectPeople } from "@agent-harness/sessions/Access";
-import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginRecord } from "@agent-harness/sessions";
+import { ProjectAction, projectAllowed, withProjectPeople, type PluginRecord } from "@agent-harness/sessions";
+import { SessionConflict } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { eventMatchesFilter } from "./PluginDataMatch";

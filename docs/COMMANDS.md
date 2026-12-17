@@ -144,7 +144,7 @@ The composer ([APP.md](APP.md), "The pickers, the command runner and the "+" men
 | `commands.import` `{ text, save? }` (`config:admin`) | check a file text: `{ valid, errors, preview, exists, saved }` |
 | `commands.export` `{ command_id }` | `{ text, file_name }` |
 | `commands.run` `{ session_id, command, arguments?, confirmed? }` | resolve and run; `arguments` is the text after the name, or an object by argument name. The result is `{ kind: "prompt", command, text, request, turn, queued, waiting_on, created }`, `{ kind: "action", command, ok, message, effects }` or `{ kind: "client", command, client_action, arguments }` |
-| `skills.list` | `{ name, description, loading, plugin, inputs }` |
+| `skills.list` | `{ name, description, loading, plugin, inputs, origin, editable, reference_count, broken_count }`. `origin` is `user` (the only editable one), `bundle:<name>`, `internal`, `shipped`, or the harness folder the skill was read from, read-only: `claude`, `dsh`, `agents`, `codex`, `antigravity` (the `external` roots of `skills-directory`, `config/skills/README.md`, "Skill roots") |
 | `tools.list` `{ session_id? }` | `{ name, description, access, enabled, workspace, plugin, server, tokens }`; `server` is the MCP server of a `server___tool` name (null otherwise) and `tokens` a rough count of the tokens the tool's definition adds to every request; `enabled` is the session's `agent.tools.enabled` (unset: every tool); `workspace` only for the session's owner |
 | `plugins.list` | `{ id, module, registries, version, status }`; never the row's options, which may hold secrets |
 

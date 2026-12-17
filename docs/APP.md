@@ -452,6 +452,25 @@ The drawer is put where the first folded step was, so a sub-agent row after it s
 
 **Scrolling.** When the turn ends the steps fold and the end of the chat stays in view (the follow machine keeps the pin). Opening a closed drawer by hand while the chat is pinned releases the pin (`FollowEventType.WorkOpened`, `ScrollFollow.ts`), so the content that grows is above the end and the pressed row stays where the pointer is; scrolling back to the end follows again. The feather rule is unchanged. The real layout was checked in Edge with the demo-only page `apps/agent-harness-app/work-fixture.html` (`bun x vite` in the app, then `/work-fixture.html?theme=dark`, `?only=working|waiting|worked|agent|failed|failedEarly|none`, `?pad=6`; not part of the build).
 
+## Tool row icons
+
+Every tool row in the chat (`ToolTrace`) starts with an icon that says what the tool does (`features/chat/ToolIcons.ts`, pure; the glyphs are `TOOL_ICONS` in `features/kinds/KindIcons.ts`). The icon is in the row's `data-tool-icon` attribute. The rules run in this order: a failed or denied row is **alert** (red circle-alert); a shell call that the turn's cancellation killed is **warning** (the same glyph, orange: the `warning` status of `TraceLine`); a row that waits for an approval is **ask**; then the kind of the tool; else **other**.
+
+| Kind | Icon | Tools |
+|---|---|---|
+| shell | square terminal | `bash`, `terminal_*`, `process_*` |
+| read | eye | `file_read`, `log_read`, `terminal_read`, `attachment_*`, `skills`, `skill_*` |
+| edit | square pen | `file_write`, `move_file` |
+| search | search | `grep`, `glob`, `memory`, `session` |
+| web | globe | `http_get`, `browser_*` |
+| agent | bot | `agent_message`, `agent_session`, `agent_ask_parent` (a delegation is a sub-agent row with its avatar, not a tool row) |
+| ask | message circle | `ask_user_question`, any row waiting for an approval |
+| todo | list todo | `issue_*` |
+| other | wrench | every other tool: MCP tools (`mcp__*`), script tools, unknown names |
+| mixed | hammer | the "Worked for" row; `toolGroupIconKind` gives it to a group of rows of more than one kind |
+
+The tool's kind comes from the exact name table in `features/chat/ToolIcons.ts`, then from the tool's topic (`toolTopicOf`, `packages/core/src/ToolGroups.ts`). The thought row keeps its lightbulb. `src/demo/WorkFixture.tsx` (`?only=icons`) shows one row of each kind.
+
 ## Transcript chips and the skill row
 
 In a sent message of the person, `$skill`, `@file` and `@folder` tokens are drawn as chips (`features/chat/MessageChips.ts`, `ReferenceChip.tsx`; see docs/EDITOR.md). The chip is a view over the text and is gated by the catalogue: `useKnownReferences` reads `skills.list`; while it loads or if it failed, the text stays plain and nothing blocks. A skill that the list does not know stays text. Agent blocks, the edit form and attachments are unchanged. Follow-up: the app has no path catalogue in the transcript yet, and the check that a file exists (a host call) is not done, so `@file` and `@folder` stay text until it is added. The `skill.loaded` row and the warning row for an unresolved skill come from the live feed only, and so do the rows of the agent event `skill.tools_checked` (`SkillToolsRows`: `Skill a: tools loaded: x, y`, and one warning per tool that could not be loaded, `Skill a: tool x is disabled and was not loaded`; words in `features/chat/SkillLoadedText.ts`); the stored transcript does not carry `skill.loaded` yet.

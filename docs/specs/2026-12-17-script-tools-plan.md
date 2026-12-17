@@ -1,6 +1,6 @@
 # Script tools: the agent creates tools and skills as runnable scripts
 
-Status: Proposed, 2026-12-17 (written against `dev` at `ec1f6681`). Step s0 (the shared script runner) is built in `packages/script-runner` (docs/SCRIPT_RUNNER.md); automation is not yet switched over. The other steps are not built.
+Status: Proposed, 2026-12-17 (written against `dev` at `ec1f6681`). Step s0 (the shared script runner) is built in `packages/script-runner` (docs/SCRIPT_RUNNER.md); automation has a port adapter to it (step w4), and its execution stays refused. The other steps are not built.
 
 ## Goal
 

@@ -7,3 +7,5 @@ export { WriteRate, checkSize, effectiveLimits, quotaError, recordBytes } from "
 export type { BudgetLimits, BudgetRefusal, BudgetUsage } from "./Budget";
 export { PluginFiles, scopedTenant, sweepFiles } from "./PluginFiles";
 export type { PluginFileInput, PluginFileMeta, PluginFilePresign, PluginFileTarget } from "./PluginFiles";
+export { REACTION_SWEEP_INTERVAL_MS, ReactionDispatcher, reactionWriteMeta } from "./Reactions";
+export type { ReactionActionFn, ReactionActionResult, ReactionActions, ReactionContext, ReactionDispatcherOptions, ReactionWake } from "./Reactions";

@@ -131,7 +131,33 @@ Every write of a record leaves one change event. The event is a row of `plugin_e
 
 **UI invalidation.** The app subscribes to the `plugin.**` topic in `useBusInvalidation`. A family row matches every `plugin.<plugin>.<collection>.<op>` type, so a view that lists a collection refreshes on a change.
 
-Not part of step p3: reactions that wake an agent (p3b) and the SSE stream (p3c).
+## Reactions (step p3b)
+
+Context: a user binds a change of a collection to an action. The dispatcher turns each matching change event into one delivery and runs it. The binding types, the filter evaluator and the delivery state machine are in `packages/core/src/plugin-data/Reactions.ts`. The dispatcher is `ReactionDispatcher` in `packages/plugin-data/src/Reactions.ts`.
+
+**Ports.** The dispatcher gets plain functions: the reaction repository, the event reads (`events`, `eventHead`), a clock, an optional `subscribe` for the wake, and one function per action kind (`automation`, `webhook`, `agent_wake`). The host supplies the real actions. The dispatcher never calls a plugin or an agent itself. It uses no global event emitter.
+
+**Wake and sweep.** The host binds a bus consumer on the `plugin.**` topic to `subscribe`. A wake starts one pass. A timer also starts a pass every 30 seconds (`REACTION_SWEEP_INTERVAL_MS`). The timer is unref'd. A pass has a time limit: when it takes too long, the dispatcher logs `STALE: reaction sweep` and goes on. Two passes never run at the same time. A wake during a pass asks for one more pass.
+
+**A pass.** For each enabled reaction, the dispatcher reads the events after `cursor_seq` in pages of 100. It skips an event that does not match the ops, the scope or the filter. It skips an event whose depth fails `canReact`, and logs it. It enqueues one delivery for each matching event. A delivery is unique on reaction and event. Then it moves the cursor. If `events` raises `cursor_expired`, the cursor moves to the head and the dispatcher logs one line. It does not crash. Then the dispatcher runs the due deliveries.
+
+**Filter.** The filter uses the same leaf ops as the collection filter. The dispatcher evaluates it over `before`, `after` and `changed` of the event (`evaluateReactionFilter`). It does not use SQL.
+
+**Delivery states** (one owner: `reduceDelivery`):
+
+| State | attempt succeeded | attempt failed | retry requested |
+|---|---|---|---|
+| pending | delivered | pending with a backoff, or dead at `max_attempts` | no change |
+| delivered | no change | no change | no change |
+| dead | no change | no change | pending, attempts 0 |
+
+An action may return `retryAfterMs`. The next attempt then waits at least that long. `retry(reactionId, eventId)` moves a dead delivery back to pending. `listFailures(reactionId)` lists the dead deliveries.
+
+**At-least-once.** A crash between an action and the save of the delivery repeats the action. The dedupe key `reaction:event` is the same for every repeat. An action uses it to drop a repeat (an idempotency key, or the `idempotencyKey` of a turn).
+
+**Loop guard.** Each action gets `depth` (the event depth plus 1) and a `correlationId` (the event's chain id, or the event id). `reactionWriteMeta(event, reactionId)` returns the `PluginWriteMeta` for a write made by a reaction: `depth`, `correlationId` and `causedBy { kind: "reaction", id }`. An event at `MAX_REACTION_DEPTH` wakes nothing.
+
+Not part of step p3b in this page: the SSE stream (p3c). The host methods and the real actions are in the host (see the plan).
 
 The public REST, SSE and WebSocket API (step p2b) is still proposed.
 

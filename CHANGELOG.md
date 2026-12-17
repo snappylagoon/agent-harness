@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the harness `antigravity` (plugin `@agent-harness/plugin-harnesses/Antigravity`, export `antigravity`): `agy acp` over ACP on the person's own Google sign-in (row option `allowAmbientLogin: true`, no API-key route), optional row option `geminiDir` (adds `--gemini-dir <path>`, off by default), a version gate on `agentInfo.version`. Experimental; its desktop row in `config/plugins.desktop.yaml` is off.
+
 - Added the protocol method `harnesses.sign_in` (`POST /api/v1/harness/harnesses/{harness_id}/sign_in`, `terminals:run`, catalogue 4.31): opens a terminal that runs the login command of a `signed_out` harness and probes again when it ends; the error codes `harness_not_signed_out` and `harness_no_login_command`; the event type `harness.availability_changed` (`harness_id`, `state`, `previous_state`, `probe_id`; scope `events:read`). Registry: 312 methods.
 
 - Added the protocol method `harnesses.status` (`GET /api/v1/harness/harnesses`, any caller, catalogue 4.31): the four subscription harnesses (`claude_code`, `codex`, `grok`, `antigravity`) with their availability state, version, install hint and sign-in command; the host option `harnesses.probe`, the wire lists `HARNESS_IDS` and `HARNESS_AVAILABILITIES`. The catalogue now lists `client.log`; the method count is 311.

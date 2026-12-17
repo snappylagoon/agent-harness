@@ -182,7 +182,8 @@ export class DataService extends Service implements IDataService {
   /**
    * Declares the collection `raw.name` of the plugin `plugin` (the caller's own name, never read from the manifest). Raises
    * `invalid_input` with the paths of a bad manifest, `checksum_mismatch` when the schema changed under the same version (the
-   * ledger then says `failed` and the previous version stays served), and refuses the table tier until step p6.
+   * ledger then says `failed` and the previous version stays served). The table tier runs its DDL in the declaration; a failed one
+   * rolls back and the previous version stays served.
    */
   async collection(plugin: string, raw: unknown): Promise<PluginCollection> {
     const parsed = parsePluginCollection(raw, plugin);
@@ -191,8 +192,9 @@ export class DataService extends Service implements IDataService {
       throw new SessionConflict(AiErrorCode.InvalidInput, `invalid collection manifest: ${text}`, { errors: parsed.errors });
     }
     const manifest = parsed.manifest;
-    if (manifest.tier === PluginDataTier.Table) {
-      throw new SessionConflict(AiErrorCode.InvalidInput, "the table tier is not served yet (plan step p6): declare the document tier", { tier: manifest.tier });
+    if (manifest.tier === PluginDataTier.Table && manifest.vector !== undefined) {
+      // the vector port and drain read the document rows: a table with vectors is a later step
+      throw new SessionConflict(AiErrorCode.InvalidInput, "a vector field is not served on the table tier yet: declare the document tier", { tier: manifest.tier });
     }
     await this.declare(plugin, manifest);
     const vectors = manifest.vector === undefined ? undefined : await this.vectorsOf(plugin, manifest);
@@ -291,14 +293,27 @@ export class DataService extends Service implements IDataService {
       state = step(state, { kind: E.MigrationStarted, to_version: manifest.schema_version });
       const serving = stored?.schemaVersion ?? 0;
       try {
+        if (stored?.tier === PluginDataTier.Table && manifest.tier !== PluginDataTier.Table) {
+          throw new SessionConflict(AiErrorCode.InvalidInput, "a table collection cannot move back to the document tier", { tier: manifest.tier });
+        }
         await uow.pluginData.recordMigration(newPluginMigration({ tenant, plugin, collection: manifest.name, version: manifest.schema_version, checksum }));
+        if (manifest.tier === PluginDataTier.Table) {
+          await this.migrateTable(uow, plugin, manifest, stored, serving);
+        }
       } catch (error) {
+        // the DDL and the ledger row of this attempt are undone as one: only the failed state is written, in a fresh unit
+        await uow.rollback();
         const reason = error instanceof Error ? error.message : String(error);
         const failed = step(state, { kind: E.MigrationFailed, version: manifest.schema_version, reason });
-        await uow.pluginData.putCollection(
-          newPluginCollection({ ...base, schemaVersion: serving, state: stateName(failed), checksum: stored?.checksum ?? checksum }),
-        );
-        await uow.commit();
+        const again = await this.open();
+        try {
+          await again.pluginData.putCollection(
+            newPluginCollection({ ...base, schemaVersion: serving, state: stateName(failed), checksum: stored?.checksum ?? checksum }),
+          );
+          await again.commit();
+        } finally {
+          await again[Symbol.asyncDispose]();
+        }
         throw error;
       }
       state = step(state, { kind: E.MigrationSucceeded, version: manifest.schema_version });
@@ -309,6 +324,23 @@ export class DataService extends Service implements IDataService {
       throw error;
     } finally {
       await uow[Symbol.asyncDispose]();
+    }
+  }
+
+  /**
+   * The table tier of a declaration: the DDL runs when the ledger does not hold this version yet (the guard on SQLite), or when the
+   * collection was removed (its table is gone). A collection that comes from the document tier moves its rows in the same unit.
+   */
+  private async migrateTable(uow: ISessionUnitOfWork, plugin: string, manifest: PluginCollectionManifest, stored: PluginCollectionRecord | null, serving: number): Promise<void> {
+    const fresh = stored === null || stored.tier !== PluginDataTier.Table || stored.state === S.Removed;
+    if (!fresh && serving >= manifest.schema_version) {
+      return;
+    }
+    const table = uow.pluginTable({ plugin, manifest });
+    const steps = (manifest.migrations ?? []).filter((m) => m.version > serving && m.version <= manifest.schema_version);
+    await table.migrate(steps);
+    if (stored !== null && stored.tier === PluginDataTier.Document && stored.state !== S.Removed) {
+      await table.adopt(await uow.pluginData.takeRecords({ tenant: this.tenant, plugin, collection: manifest.name }));
     }
   }
 
@@ -335,6 +367,12 @@ export class DataService extends Service implements IDataService {
         this.files.drop({ tenant, plugin, collection }, sha256);
       }
       removed = await uow.pluginData.purge({ tenant, plugin, collection });
+      if (stored.tier === PluginDataTier.Table) {
+        // the one explicit op that drops a table; the manifest is not needed to name it
+        const table = uow.pluginTable({ plugin, manifest: { name: collection } as PluginCollectionManifest });
+        removed = await table.purge({ tenant, plugin, collection });
+        await table.dropTable();
+      }
       await new PluginVectorPort({ plugin, collection, from: "", open: () => this.open(), tenant: () => tenant, embedder: () => null }).purge(uow);
       const done = step(removing, { kind: E.RemoveCompleted });
       await uow.pluginData.putCollection({ ...stored, state: stateName(done) });

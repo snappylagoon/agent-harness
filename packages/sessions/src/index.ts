@@ -56,7 +56,7 @@ export type { IAutomationRunRepository, IAutomationGrantRepository, IAutomationA
 export type { ISessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 export type { IBrowserProfileRepository } from "./repositories/BrowserProfiles";
 export type { IToolGroupRepository } from "./repositories/ToolGroups";
-export type { IPluginDataRepository, PluginDataKey } from "./repositories/PluginData";
+export type { IPluginDataRepository, IPluginTableRepository, PluginDataKey, PluginTableSpec } from "./repositories/PluginData";
 export type { IPluginVectorRepository, PluginUnembedded, PluginVectorCapabilities, PluginVectorHit, PluginVectorNearest, PluginVectorQuery, PluginVectorScope } from "./repositories/PluginVectors";
 export type { ILineageRepository } from "./repositories/Lineage";
 export type { ISessionQueueLeaseRepository } from "./repositories/QueueLeases";

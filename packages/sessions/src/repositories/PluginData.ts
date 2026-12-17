@@ -1,4 +1,4 @@
-import type { PluginDataFilter, PluginDataOrder } from "@agent-harness/core";
+import type { PluginCollectionManifest, PluginDataFilter, PluginDataOrder, PluginMigrationStep } from "@agent-harness/core";
 import type { PluginCollectionRecord, PluginEventRecord, PluginFileRecord, PluginMigrationRecord, PluginRecord } from "../records";
 
 /** A collection without a scope: the budgets of `usage` count all its scopes. */
@@ -114,4 +114,34 @@ export interface IPluginDataRepository {
 
   /** Hard-delete every row, change event and file metadata row of the collection in all its scopes (the purge of a removed collection); how many rows went. */
   purge(key: PluginDataCollectionKey): Promise<number>;
+
+  /** Moves the live document rows of the collection (all scopes) out: returns them and hard-deletes the document rows. The change events stay. For the move to the table tier. */
+  takeRecords(key: PluginDataCollectionKey): Promise<readonly PluginRecord[]>;
+}
+
+/** The table tier of one collection: what its table looks like (`planTable` makes the statements) and how its rows are read and written. */
+export type PluginTableSpec = {
+  readonly plugin: string;
+  /** The manifest of the collection: its `fields` map to columns. */
+  readonly manifest: PluginCollectionManifest;
+};
+
+/**
+ * The table tier: the same row operations as the document tier (`IPluginDataRepository`), over the real table
+ * `plg_<plugin>__<collection>`. A record and its change event are written by the ONE writer of `IPluginDataRepository`
+ * (`writeRecord`): the table repository only changes its own row inside it. A data key that is no declared field raises `invalid_input`.
+ */
+export interface IPluginTableRepository extends Pick<IPluginDataRepository, "create" | "get" | "list" | "update" | "delete" | "query" | "count" | "usage" | "upsert"> {
+  /**
+   * Creates the table or makes it match the manifest, in the unit's transaction (PostgreSQL: an advisory lock on the table name
+   * first). Add-only; a removed field needs a `drop_field` op in `migrations`, else `invalid_input`. The caller skips it when the
+   * ledger already holds the version (the guard on SQLite).
+   */
+  migrate(migrations: readonly PluginMigrationStep[]): Promise<void>;
+  /** Inserts the records as they are (ids, versions and times kept), no change event: the move of a collection from the document tier. */
+  adopt(records: readonly PluginRecord[]): Promise<number>;
+  /** Hard-deletes every row; how many went. */
+  purge(key: PluginDataCollectionKey): Promise<number>;
+  /** Drops the table. Only the explicit purge of a collection calls it. */
+  dropTable(): Promise<void>;
 }

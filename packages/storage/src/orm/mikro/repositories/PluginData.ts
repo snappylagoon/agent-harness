@@ -123,6 +123,12 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     return await this.unit.delete(PluginRecordEntity, { ...key });
   }
 
+  async takeRecords(key: PluginDataCollectionKey): Promise<readonly PluginRecord[]> {
+    const found = await select<RawRow>(this.unit, `select * from ${TABLE} where tenant = ? and plugin = ? and collection = ? and deleted_at is null order by scope_kind, scope_id, id`, [key.tenant, key.plugin, key.collection]);
+    await this.unit.delete(PluginRecordEntity, { ...key });
+    return found.map(recordOf);
+  }
+
   async get(key: PluginDataKey, id: string): Promise<PluginRecord | null> {
     return await this.unit.one<PluginRecord>(PluginRecordEntity, { ...key, id, deletedAt: null });
   }
@@ -261,7 +267,7 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
    * and the wake goes out after the commit (the transactional bus path). A loser writes nothing. On PostgreSQL the advisory lock
    * makes seq order equal commit order; on SQLite and libSQL the single writer transaction does.
    */
-  private async writeRecord(op: PluginChangeOp, before: PluginRecord | null, after: PluginRecord, meta: PluginWriteMeta, write: () => Promise<boolean>): Promise<boolean> {
+  async writeRecord(op: PluginChangeOp, before: PluginRecord | null, after: PluginRecord, meta: PluginWriteMeta, write: () => Promise<boolean>): Promise<boolean> {
     if (!(await write())) {
       return false;
     }

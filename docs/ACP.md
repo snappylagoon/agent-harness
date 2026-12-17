@@ -1,6 +1,6 @@
 # ACP (Agent Client Protocol)
 
-Status: draft. Written in plan step a1 and finished in plan step a5 (`docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base is built. The users of the base are not built yet. Facts below were checked against agentclientprotocol.com on 2026-12-17.
+Status: draft. Written in plan step a1 and finished in plan step a5 (`docs/specs/2026-12-17-subscription-harnesses-plan.md`). The shared base, the adapter core and the host of `agha acp` are built. Facts below were checked against agentclientprotocol.com on 2026-12-17.
 
 ## What ACP is
 
@@ -9,7 +9,7 @@ ACP is a JSON-RPC 2.0 protocol between a client (an editor such as Zed or JetBra
 agha uses ACP in two directions:
 
 - **agha as client.** The harnesses `grok` and `antigravity` speak ACP. The harness client (plan steps h4 and h5) will start the vendor CLI and drive it. Not built yet.
-- **agha as agent.** `agha acp` (plan steps a2 to a5) will let an editor drive agha. Not built yet.
+- **agha as agent.** `agha acp` (plan steps a2 to a5) lets an editor drive agha. The core and the host are built; the command comes in step a3.
 
 Both directions share `packages/acp`. That package is built.
 
@@ -130,7 +130,7 @@ Client role, to test an agent: use `role: AcpPeerRole.Client` and `step.request(
 
 ## Adapter core: packages/acp-agent
 
-`packages/acp-agent` (plan step a2) is the pure core of `agha acp`: no host, no CLI, no I/O. The command (step a3) wires it to stdin, `turns.follow` and `approvals.watch`. Tests: `tests/acp-agent/`.
+`packages/acp-agent` (plan step a2) is the pure core of `agha acp`: no I/O. The host (step a3, next section) wires it to the connection, `turns.follow` and `approvals.watch`. Tests: `tests/acp-agent/`.
 
 - `Constants.ts`: the agha-side mapping strings (mode ids = the agha permission modes `manual`, `auto`, `bypass_permissions`, `autonomous`; the four permission options and what each means for `approvals.answer` `approved` and `duration`; the agha tool name to ACP tool kind table). ACP wire strings come from `packages/acp`.
 - `StopReason.ts`: `stopReasonOf(AiTurnEnd)`.
@@ -180,10 +180,51 @@ States: `idle`, `prompting`, `waiting_permission`, `canceling`, `closed` (a disc
 
 Stale events are dropped (no effect, same state): events of another turn than the current one, an answer to an ask that is not the pending one or was already answered, `session/cancel` in idle (it is a notification, so no error), feed, approval and answer events while canceling, and every event after `closed`. A turn that completes just as the cancel arrives is answered `cancelled`. A `suspended` end never closes the prompt.
 
+
+## Agent side: the host (plan step a3)
+
+`packages/acp-agent/src/Host.ts` is the runtime of `agha acp`: `runAcpAgent(options)` returns the exit code and never rejects. It owns one `AcpConnection` and, for each ACP session, one `reduceSession` state. The host only turns inputs into `SessionEvent`s and runs the `SessionEffect`s. It decides no transition. The CLI command (`apps/agent-harness-cli`, same step) builds the options: the `AgentClient` (`--local` or `--url`), a duplex over stdin and stdout, the process `cwd` and `env`, an abort signal and a `note` that writes to standard error. Standard output carries frames only. The package has no node import: the stdio duplex is the command's job.
+
+### Method mapping in use
+
+| ACP | agha call |
+|---|---|
+| `initialize` | `meta.info` for the version (the option `version` when it fails). Answers protocol version 1 |
+| `authenticate` | no agha call: the connection is already resolved. Only the listed method id `agha_profile` (type `agent`) is accepted; any other id is an invalid params error |
+| `session/new` | `projects.add({ path: cwd })`, then `sessions.create({ sessionType: "chat", project })`. The ACP session id is the agha session id |
+| `session/prompt` | `turns.start`, then `turns.follow`. A feed that ends with no `turn.ended` is settled with `turns.get`; a turn that still waits is followed again from the last cursor |
+| `session/update` (sent) | `translateFeedEvent` of each feed event, in feed order |
+| `session/cancel` | `turns.cancel` (kept if it arrives before `turns.start` answered) |
+| `session/request_permission` (sent) | see below |
+| stream closed, abort signal | the `StdinClosed` event for every session: `turns.cancel` of each open turn, then exit code 0 |
+
+### Which call answers a permission
+
+There are two kinds of ask (docs/specs/PROTOCOL_CATALOGUE.md, section on approvals).
+
+- A turn's own ask is the feed event `tool.approval_requested` (`askId`). The answer is `turns.answer({ sessionId, turnId, askId, approved, duration })`. `approvals.answer` does not serve it: the ask is not a stored row.
+- A sub-agent's ask is a stored row at the root session. The host opens `approvals.watch({ sessionId })` for the open turn and takes the `raised` items that carry an `approval`. The answer is `approvals.answer({ sessionId, askId, raisedSessionId, approved, duration })`. The `turn` form of a watch item is skipped (the feed already has it).
+
+The client gets the four options of `PERMISSION_OPTIONS`. The outcome maps with `permissionAnswerOf`: `allow_once` is approved once, `allow_always` approved for the session, `reject_once` and `reject_always` are refusals; a cancelled outcome is a refusal, once. One ask waits at a time: a second one is held until the first is answered. A question (`ask.requested`) cannot be shown through ACP in v1: the turn waits until the client cancels it.
+
+### Capabilities and decisions
+
+- `initialize` advertises no `loadSession` (step a4), no image, audio or embedded context in prompts (text, text resources and links are read), no MCP over http or sse. The prompt text is the text blocks, the text of embedded resources and the URIs of links, one per line.
+- v1 does not call the client's `fs/*` or `terminal/*` methods. agha uses its own tools on the `cwd`.
+- Client MCP servers in `session/new` are recorded in a log line and ignored in v1. Mounting them through `plugin-mcp` is step a4.
+- The project of a session is the one `projects.add` makes for the request `cwd` (the same folder gives the same project). No workspace is derived in v1: the session works in the project root. When `projects.add` fails, the session is made with no project and the host logs why.
+- A second `session/prompt` while one is open is answered with an invalid request error (`a prompt is already open in this session`); the first goes on.
+- A `turns.start` that fails, or that queues the message behind a turn in flight, answers the prompt with a JSON-RPC error. It goes through the reducer as a synthetic turn (`START_FAILED_TURN`) that starts and fails at once.
+- An error of the client SDK is a JSON-RPC internal error with the `AgentError` message (and `data.code`). A handler never crashes the host.
+- Depth guard: the environment variable `AGHA_ACP_DEPTH` (`ACP_DEPTH_ENV`) counts the `agha acp` processes above this one. Above 2 (`ACP_MAX_DEPTH`) the host refuses to start: it logs a note and returns exit code 1. The host sets nothing in the environment: the process that starts a child `agha acp` adds 1.
+- `$/cancel_request` on an open `session/prompt` acts like `session/cancel`.
+
+Tests: `tests/acp-agent/Host.test.ts` (a plain `AcpConnection` plays the editor, `createFakeLocal` plays the server).
+
 ## Not built yet
 
 - The ACP client for `grok` and `antigravity` (plan steps h4, h5).
-- `agha acp` itself: the CLI command, `session/load`, modes, commands (plan steps a3 to a5). The adapter core exists (above).
+- The `agha acp` CLI command (plan step a3, other subtask), `session/load`, modes, commands, client MCP servers (plan steps a4 and a5). The adapter core and the host exist (above).
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.
 - Live checks against real vendor CLIs and a real editor.

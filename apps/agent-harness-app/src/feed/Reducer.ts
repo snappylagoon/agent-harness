@@ -66,6 +66,16 @@ export type SkillLoad = {
   readonly tools: readonly string[];
 };
 
+/** Why a tool a skill names was not loaded (`SkillToolWhy` in the agent package, as it comes on the wire). */
+export type SkillToolWhyName = "denied" | "disabled" | "missing" | "deferred_refused";
+
+/** One `skill.tools_checked` event: the tools a skill's `allowed-tools` got loaded, and those that could not be. */
+export type SkillToolsCheck = {
+  readonly skill: string;
+  readonly loaded: readonly string[];
+  readonly unavailable: readonly { readonly name: string; readonly why: SkillToolWhyName }[];
+};
+
 export type LiveTurn = {
   readonly turnId: string | null;
   /** The first user message without its result blocks: what the person said ("" for a turn a result started). */
@@ -98,6 +108,8 @@ export type LiveTurn = {
   readonly separators: readonly TurnSeparator[];
   /** The `skill.loaded` rows of the turn, in order. Live only: the stored transcript carries none. */
   readonly skillLoads: readonly SkillLoad[];
+  /** The `skill.tools_checked` rows of the turn, in order. Live only. */
+  readonly skillChecks: readonly SkillToolsCheck[];
   readonly lastSeq: number;
 };
 
@@ -124,6 +136,7 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   gap: false,
   separators: [],
   skillLoads: [],
+  skillChecks: [],
   lastSeq: 0,
 });
 
@@ -324,6 +337,17 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       });
       const load: SkillLoad = { skills, unresolved: names(event["unresolved"]), tools: names(event["tools"]) };
       return skills.length + load.unresolved.length + load.tools.length === 0 ? state : { ...state, skillLoads: [...state.skillLoads, load] };
+    }
+    case FeedKind.skillToolsChecked: {
+      const skill = asString(event["skill"]);
+      const loaded = asArray(event["loaded"]).filter((name): name is string => typeof name === "string" && name !== "");
+      const unavailable = asArray(event["unavailable"]).flatMap((entry) => {
+        const row = asDict(entry);
+        const name = asString(row["name"]);
+        const why = asString(row["why"]);
+        return name === "" || why === "" ? [] : [{ name, why: why as SkillToolWhyName }];
+      });
+      return skill === "" || loaded.length + unavailable.length === 0 ? state : { ...state, skillChecks: [...state.skillChecks, { skill, loaded, unavailable }] };
     }
     case FeedKind.turnPersisted:
       return {

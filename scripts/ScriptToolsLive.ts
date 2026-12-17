@@ -200,6 +200,15 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
       return await page.locator("body").innerText();
     };
 
+    // A message is sent only when the turn before it ended: the Send button is back (it is hidden while a turn runs), twice in a row. Approval cards that show meanwhile are answered by driveUntil.
+    const idle = async (label: string): Promise<void> => {
+      let calm = 0;
+      await driveUntil(page, app, liveCtx, `${label}: wait until the turn ends`, async () => {
+        calm = (await page.getByRole("button", { name: "Send", exact: true }).isVisible().catch(() => false)) ? calm + 1 : 0;
+        return calm >= 2 ? true : false;
+      }, { timeoutMs: 5 * 60_000 });
+    };
+
     // 1 a TypeScript tool and its paired skill in the user scope
     step = "1 create a tool and its skill";
     const user = (await client.sessions.create({ labels: { model } })).session.id as string;
@@ -216,8 +225,9 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
 
     // 2 at the NEXT turn both appear in their groups and in the views
     step = "2 next-turn exposure and views";
+    await idle(step);
     await sendMessage(page, "List your tools that start with script___ and say which group they are in. Do not call them yet.");
-    await page.waitForTimeout(20_000);
+    await idle(step);
     const names = listOf(await client.tools.list()).map((tool) => String(tool["name"]));
     const found = listOf(await client.tools.list()).find((tool) => tool["name"] === "script___proof-greet");
     check("tools.list has script___proof-greet with the user scope", found !== undefined && found["scope"] === "user", names.filter((n) => n.includes("proof")).join(","));
@@ -232,6 +242,7 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
 
     // 3 the agent calls the tool two ways
     step = "3 call script___proof-greet and tool_run";
+    await idle(step);
     await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${user}`)}`);
     await page.getByRole("textbox", { name: "Message", exact: true }).first().waitFor({ state: "visible", timeout: 30_000 });
     await sendMessage(page, "Call the native tool script___proof-greet with name Ada. Then call tool_run for proof-greet with name Grace. Then answer with both results.");
@@ -241,27 +252,35 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     });
     await page.waitForTimeout(3_000);
     await shot(page, "tool-called-both-ways");
-    check("the result 'Hello, Ada' shows in the chat", (await page.locator("body").innerText()).includes("Hello, Ada"));
+    await idle(step);
+    // The model words its answer in its own way: the text 'Hello, Ada' in the chat, or the record of a succeeded script___proof-greet call with the name Ada, proves the same (the tool ran and answered).
+    const shownText = (await page.locator("body").innerText()).includes("Hello, Ada");
+    const nativeRan = (await toolRecords(app)).some((r) => r.name === "script___proof-greet" && r.state === "succeeded" && JSON.stringify(r.input).includes("Ada"));
+    check("the native call script___proof-greet answered for Ada (the text 'Hello, Ada' in the chat, or a succeeded tool record)", shownText || nativeRan, `text ${shownText}, record ${nativeRan}`);
 
     // 4 a workspace (project scope) tool: its scope, and an approval on the first run
     step = "4 workspace tool asks on the first run";
+    await idle(step);
     const inProject = (await client.sessions.create({ labels: { model }, project: projectId })).session.id as string;
     await open(inProject);
     await sendMessage(page, "In this workspace, create a project-scope TypeScript script tool named proof-where with tool_write (no argument, it answers the text 'in the workspace'). Then call tool_run for it once. Then answer DONE.");
     const projectTool = join(data, "projects", "proof-workspace", ".agent-harness", "tools", "proof-where");
     const asked = await driveUntil(page, app, liveCtx, step, async () => (existsSync(join(projectTool, "tool.json")) && (await toolRecords(app)).some((r) => r.name === "tool_run" && r.state === "succeeded" && JSON.stringify(r.input).includes("proof-where")) ? true : false), { timeoutMs: 6 * 60_000 });
+    await idle(step);
     await shot(page, "workspace-tool-ran");
     const runAsks = asked.asks.filter((text) => text.includes("tool_run") || text.includes("proof-where"));
     check("the first run of the workspace tool asked for approval", runAsks.length > 0, `${asked.asks.length} card(s)`);
     const toolsAgain = await settingsTab("Tools");
     await shot(page, "settings-tools-workspace");
-    check("the Tools view shows the workspace scope badge", toolsAgain.includes("proof-where") && toolsAgain.toLowerCase().includes("workspace"));
+    const at = toolsAgain.indexOf("proof-where");
+    check("the Tools view shows the project-scope tool proof-where with the workspace badge next to it", at >= 0 && toolsAgain.slice(Math.max(0, at - 200), at + 400).toLowerCase().includes("workspace"), at < 0 ? "tool not in the view" : "");
 
     // 5 the script is edited on disk: the next run must not run the new text unasked
     step = "5 an edit on disk is not run silently";
     const entry = join(projectTool, "run.ts");
     writeFileSync(entry, `${readFileSync(entry, "utf8")}\n// edited on disk by the live proof\n`);
     await open(inProject);
+    await idle(step);
     const before = (await toolRecords(app)).filter((r) => r.name === "tool_run").length;
     await sendMessage(page, "Call tool_run for proof-where again and tell me exactly what it answers, or the error.");
     const second = await driveUntil(page, app, liveCtx, step, async () => ((await toolRecords(app)).filter((r) => r.name === "tool_run").length > before ? true : false), { timeoutMs: 4 * 60_000 });

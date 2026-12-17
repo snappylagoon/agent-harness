@@ -280,7 +280,7 @@ export default definePlugin<ISkillsAuthoredOptions>({
       return dir;
     };
     const refresh = (): void => ctx.get("skillsFiles")?.refresh();
-    const scriptTools = (): IScriptToolsService | undefined => ctx.get("script-tools" as never) as IScriptToolsService | undefined;
+    const scriptTools = (): IScriptToolsService | undefined => ctx.get("script-tools") as IScriptToolsService | undefined;
     const record = async (scope: SkillWriterScope, name: string, content: Record<string, unknown> | null, author: string | null): Promise<void> => {
       const versions = ctx.get("versions");
       if (versions === undefined || scope !== "user") {

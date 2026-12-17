@@ -201,7 +201,7 @@ The scope of the skill is the scope of the tool. A project pair is written under
 
 ## In the lists of the app (step w4)
 
-Context: the script tools are turn tools, not registry tools, so the app needs its own read path. The service `script-tools` has one more optional method, `list(projectRoot)`. It returns `ScriptToolListing` rows (`name`, `description`, `access`, `scope`, `skill`, `state`) for the tools that load. A project tool shadows a user tool of the same name. The host reads it with the project root of the session (`projectRootOf`), or the user scope alone when no session is given. No service, or a failing read, gives no rows.
+Context: the script tools are turn tools, not registry tools, so the app needs its own read path. The service `script-tools` has one more optional method, `list(projectRoot)`. It returns `ScriptToolListing` rows (`name`, `description`, `access`, `scope`, `skill`, `state`) for the tools that load. A project tool shadows a user tool of the same name. The host reads it with the project root of the session (`projectRootOf`), or, when no session is given (the settings screens have none), the user scope plus the project scope of every project the caller can list (`listProjects`: each project's folder is a root). A project tool shadows a user tool; for a name two projects share, the first project listed keeps it. So the Tools tab shows project tools with the `workspace` badge. There is no wire change. No service, or a failing read, gives no rows.
 
 | Method | New fields |
 |---|---|

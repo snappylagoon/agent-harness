@@ -478,7 +478,7 @@ function linksOf(scripts: readonly ScriptToolListing[]): Map<string, SkillLinks>
 export async function listSkills(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
   const rows = host.kernel.root.skills.list();
   const references = referencesOf(host, rows, await referenceScopeOf(host, input));
-  const links = linksOf(await scriptToolsOf(host, input.sessionId));
+  const links = linksOf(await scriptToolsOf(host, input.sessionId, input.caller));
   return {
     items: rows.map(({ id, entry, owner }) => {
       const origin = originOf(host, id, entry, owner);
@@ -511,7 +511,7 @@ export type SkillDetailed = SkillListed & {
 export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
   const scoped = await referenceScopeOf(host, input);
   const detailed = skillDetailed(host, name, scoped);
-  return { ...detailed, ...(linksOf(await scriptToolsOf(host, input.sessionId)).get(name) ?? NO_LINKS) };
+  return { ...detailed, ...(linksOf(await scriptToolsOf(host, input.sessionId, input.caller)).get(name) ?? NO_LINKS) };
 }
 
 function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): SkillDetailed {
@@ -756,25 +756,42 @@ async function toolGroupIds(host: IHost, scripts: readonly ScriptToolListing[] =
 const SCRIPT_TOOLS_PLUGIN = "script-tools";
 
 /**
- * The script tools of the `script-tools` service for a session (its project root; none: the user scope only). Not in the tool registry: they are turn tools.
- * No service, no `list` or a failing read: none (a list never fails because of them).
+ * The script tools of the `script-tools` service. With a session: its project root (the user scope alone when it has none).
+ * With no session (the settings screens have none): the user scope plus the project scope of every project the caller can list;
+ * a project tool shadows a user tool of the same name, and the first project that has a name keeps it.
+ * Not in the tool registry: they are turn tools. No service, no `list` or a failing read: none (a list never fails because of them).
  */
-async function scriptToolsOf(host: IHost, sessionId: string | null | undefined): Promise<readonly ScriptToolListing[]> {
-  const service = host.kernel.root.get("script-tools" as never) as IScriptToolsService | undefined;
+export async function scriptToolsOf(host: IHost, sessionId: string | null | undefined, caller?: AiCaller): Promise<readonly ScriptToolListing[]> {
+  const service = host.kernel.root.get("script-tools") as IScriptToolsService | undefined;
   if (service?.list === undefined) {
     return [];
   }
   try {
-    const root = sessionId === undefined || sessionId === null ? null : ((await service.projectRootOf?.(sessionId)) ?? null);
-    return await service.list(root);
+    if (sessionId !== undefined && sessionId !== null) {
+      return await service.list((await service.projectRootOf?.(sessionId)) ?? null);
+    }
+    const roots = caller === undefined ? [] : (await host.listProjects({ caller })).map((project) => project.rootPath);
+    return mergeScriptTools(await Promise.all([null, ...roots].map((root) => service.list!(root))));
   } catch {
     return [];
   }
 }
 
+/** The lists of several roots as one: per name a project row beats a user row, and the earlier list beats a later one of the same scope. Sorted by name. */
+export function mergeScriptTools(lists: readonly (readonly ScriptToolListing[])[]): readonly ScriptToolListing[] {
+  const byName = new Map<string, ScriptToolListing>();
+  for (const row of lists.flat()) {
+    const known = byName.get(row.name);
+    if (known === undefined || (known.scope === "user" && row.scope === "project")) {
+      byName.set(row.name, row);
+    }
+  }
+  return [...byName.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
 /** `tools.list`: the tools mounted, and for a session whether each is enabled in it. */
 export async function listTools(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
-  const scripts = await scriptToolsOf(host, input.sessionId);
+  const scripts = await scriptToolsOf(host, input.sessionId, input.caller);
   const groups = await toolGroupIds(host, scripts);
   return await host.withEnv(async (env) => {
     const session = input.sessionId === undefined || input.sessionId === null ? null : await loadSession(env, input.sessionId, input.caller);

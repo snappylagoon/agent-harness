@@ -330,6 +330,8 @@ export type { IAiMcpTransport } from "./tools/Transports";
 export { SEPARATOR as TOOL_NAME_SEPARATOR } from "./tools/Router";
 export { aiToolListEverything } from "./tools/Contract";
 export type { AiToolError, AiToolSpec, AiUnaskedCall, IAiToolRuntime, AiToolInvocation, AiToolOutcome, AiToolList } from "./tools/Contract";
+export { SCRIPT_TOOL_TRUST } from "./tools/ScriptToolsService";
+export type { IScriptToolsService, ScriptToolTrust } from "./tools/ScriptToolsService";
 // A screen over every tool result before the model reads it (`ScreenedRuntime`), and what a host gives it (`IAiRedactor`): the PII scrubber, the secrets redactor.
 export { ScreenedRuntime } from "./tools/Screen";
 export type { AiRedaction, IAiRedactor } from "./tools/Screen";

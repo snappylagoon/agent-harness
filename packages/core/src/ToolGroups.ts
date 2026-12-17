@@ -12,6 +12,11 @@ export type ToolGroupKind = (typeof ToolGroupKind)[keyof typeof ToolGroupKind];
 export const ToolGroupPrefix = { Topic: "topic:", Mcp: "mcp:" } as const;
 export type ToolGroupPrefix = (typeof ToolGroupPrefix)[keyof typeof ToolGroupPrefix];
 
+/** The three fixed script tools (docs/SCRIPT_TOOLS.md): list and read, create and change, run. */
+export const SCRIPT_TOOL_NAMES = { read: "tool_read", write: "tool_write", run: "tool_run" } as const;
+/** A native script tool is named `script___<name>`; the prefix has one home. */
+export const SCRIPT_TOOL_PREFIX = "script___";
+
 /** What a tool is for: the semantic derived groups, in the order they are listed. `Other` holds a tool no row of `TOOL_TOPICS` names (a plugin of the deployment's own). */
 export const ToolTopic = {
   Files: "files",
@@ -26,6 +31,7 @@ export const ToolTopic = {
   Models: "models",
   Prompts: "prompts",
   UiPlugins: "ui-plugins",
+  Scripts: "scripts",
   McpSetup: "mcp-setup",
   Automation: "automation",
   Questions: "questions",
@@ -58,6 +64,7 @@ export const TOOL_TOPICS: readonly ToolTopicRow[] = [
   { topic: ToolTopic.Models, name: "Models", description: "Read, edit and test the model catalogue", tools: [], prefixes: ["model_"] },
   { topic: ToolTopic.Prompts, name: "Prompts", description: "Read and edit operation prompts", tools: [], prefixes: ["prompt_"] },
   { topic: ToolTopic.UiPlugins, name: "UI plugins", description: "Author, preview and install interface plugins", tools: [], prefixes: ["ui_plugin_"] },
+  { topic: ToolTopic.Scripts, name: "Script tools", description: "Write, run and use the scripts of a person or a project as tools", tools: [SCRIPT_TOOL_NAMES.read, SCRIPT_TOOL_NAMES.write, SCRIPT_TOOL_NAMES.run], prefixes: [SCRIPT_TOOL_PREFIX] },
   { topic: ToolTopic.McpSetup, name: "MCP setup", description: "Connect MCP servers", tools: ["mcp_install"], prefixes: [] },
   { topic: ToolTopic.Automation, name: "Automation", description: "Save and read automation scripts", tools: [], prefixes: ["automation_script_"] },
   { topic: ToolTopic.Questions, name: "Questions", description: "Ask the person a question", tools: ["ask_user_question"], prefixes: [] },

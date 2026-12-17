@@ -43,6 +43,7 @@ import {
   AiModelRetryingEvent,
 } from "../events/Kinds";
 import type { AiModelPurpose } from "../events/Kinds";
+import { type AiSlot, logStreamWait, maxModelStreams, modelStreamSlots } from "../Slots";
 import type { ModelInput } from "../records/ModelInput";
 import { emitEvent } from "./Step";
 import type { AiGraphStep } from "./Step";
@@ -192,11 +193,20 @@ async function makeCall(
   announce: (pending: unknown) => Promise<void>,
   announced: Announced,
 ): Promise<AiTurn | AiCallError> {
+  let slot: AiSlot | null = null;
   try {
     const request = await chatRequestOf(step, input);
     if (isAiCallError(request)) {
       return request;
     }
+    // the host holds only so many model streams open at once; a cancel while this call waits ends the wait
+    const waiting = new AbortController();
+    void step.cancellation.wait().then(() => waiting.abort());
+    slot = await modelStreamSlots.acquire(maxModelStreams(), waiting.signal);
+    if (slot === null) {
+      return aiCallError({ kind: AiCallErrorKind.Canceled, code: AiErrorCode.Canceled, message: step.cancellation.requested ?? "canceled", retryable: false });
+    }
+    logStreamWait(slot.waitedMs, modelStreamSlots.running, modelStreamSlots.waiting);
     const options = { caller: aiMessagesAnswering(input.messages) };
     if (step.stream) {
       const streamed = step.generator.stream(request, options);
@@ -207,6 +217,7 @@ async function makeCall(
     await announce(awaited);
     return await awaited;
   } finally {
+    slot?.release();
     step.cancellation.released();
   }
 }

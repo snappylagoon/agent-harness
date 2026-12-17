@@ -3,20 +3,23 @@
 // the text). The collapse is pure CSS (container queries), so the DOM, the focus order and the popovers are the same at every width. The folder, workspace and sub-agent chips are
 // not in that row: they sit in the status row under the card (STATUS_ROW below), which has its own rule.
 
-/** The tier of a label: only `Primary` is left (the model name). */
+/** The tier of a label: `Primary` is the model name, `Harness` the harness name (it goes first: its threshold is the wider one). */
 export const LabelTier = {
   Primary: "primary",
+  Harness: "harness",
 } as const;
 export type LabelTier = (typeof LabelTier)[keyof typeof LabelTier];
 
 /** The width of the chat column under which a tier shows its icon only. */
 export const COMPACT_BELOW: Readonly<Record<LabelTier, string>> = {
   [LabelTier.Primary]: "32rem",
+  [LabelTier.Harness]: "40rem",
 };
 
 /** The class that hides a label of the tier once the column is narrower than its threshold (written out in full so Tailwind finds it). */
 export const LABEL_HIDDEN: Readonly<Record<LabelTier, string>> = {
   [LabelTier.Primary]: "@max-[32rem]/chat:hidden",
+  [LabelTier.Harness]: "@max-[40rem]/chat:hidden",
 };
 
 /** The footer row: never wraps and anything past the edge is clipped rather than dropped to a second row. It holds two groups, `FOOTER_START` and `FOOTER_END`. */

@@ -17,6 +17,17 @@ const SEEDS: Readonly<Record<HarnessId, Seed>> = {
   [HarnessId.Antigravity]: { name: "Antigravity", state: HarnessAvailability.Outdated, version: "0.9.0", minimumVersion: "1.0.0", installHint: "Download Antigravity from its website", loginCommand: "", docsUrl: "https://antigravity.google" },
 };
 
+type ModelsRow = MethodResult<"harnesses.models">["harnesses"][number];
+
+/** The models the demo lists for a ready harness (what `harnesses.models` answers from the descriptors on a host); any other state lists none. */
+const DEMO_MODELS: Readonly<Partial<Record<HarnessId, ModelsRow["models"]>>> = {
+  [HarnessId.ClaudeCode]: [
+    { id: "sonnet", name: "Sonnet", isDefault: true },
+    { id: "opus", name: "Opus", isDefault: false },
+    { id: "haiku", name: "Haiku", isDefault: false },
+  ],
+};
+
 /** What the demo harnesses need from the world: a terminal to show, and the bus. */
 export type HarnessesDeps = {
   readonly openTerminal: () => { readonly id: string };
@@ -28,6 +39,17 @@ export function createHarnesses(deps: HarnessesDeps): Script {
   const states = new Map<HarnessId, string>();
   const stateOf = (id: HarnessId): string => states.get(id) ?? SEEDS[id].state;
   return {
+    "harnesses.models": (params) => {
+      const p = (params ?? {}) as { refresh?: boolean; harnessId?: string };
+      if (p.refresh === true) probeId += 1;
+      const ids = HARNESS_IDS.filter((id) => p.harnessId === undefined || p.harnessId === id);
+      return {
+        harnesses: ids.map((id): ModelsRow => {
+          const state = stateOf(id) as ModelsRow["state"];
+          return { harnessId: id, state, source: "descriptor", probeId, models: state === HarnessAvailability.Ready ? [...(DEMO_MODELS[id] ?? [])] : [] };
+        }),
+      };
+    },
     "harnesses.status": (params) => {
       const p = (params ?? {}) as { refresh?: boolean; harnessId?: string };
       if (p.refresh === true) probeId += 1;

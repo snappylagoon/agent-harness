@@ -351,6 +351,7 @@ export const CASES: readonly Case[] = [
   { method: "harnesses.status", params: () => ({}) },
   // sign in opens a terminal: the conformance host runs none, so it answers the gate; the real thing is tests/api/HarnessSignIn.test.ts
   { method: "harnesses.sign_in", params: () => ({ harnessId: "codex" }), error: "terminals_not_configured" },
+  { method: "harnesses.models", params: () => ({}) },
   { method: "speech.status", params: () => ({}) },
   { method: "speech.download", params: () => ({ consent: true }) },
   { method: "speech.download_cancel", params: () => ({}) },

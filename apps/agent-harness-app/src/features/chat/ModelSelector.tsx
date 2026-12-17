@@ -11,9 +11,13 @@ import { Tip } from "../sidebar/Tip";
 import { Mark, ModelList } from "../models/ModelPicker";
 import { iconOf } from "../models/AiIcons";
 import { useOfferings } from "../models/Offerings";
-import type { DraftModel } from "../models/Offerings";
+import type { DraftHarness, DraftModel } from "../models/Offerings";
+import { useHarnessModels } from "../models/UseHarnessModels";
+import { INHERIT_HARNESS } from "../sessions/HarnessChoices";
+import { useHarnessStatus } from "../settings/UseHarnessStatus";
+import { effectiveHarness, harnessModelRows } from "./HarnessSelectorModel";
 import { MODEL_PATH, getIn } from "../settings/TypeSettings";
-import { carryEffort, chipGroups, effortLabel, entryOf, resolvedModel, shortName } from "./Models";
+import { carryEffort, chipGroups, effortLabel, entryOf, harnessEntries, resolvedModel, shortName } from "./Models";
 import { LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
 import { SETTLED, finished, picked, shownChoice } from "./ModelPick";
 import type { Pick, PickStep } from "./ModelPick";
@@ -24,7 +28,7 @@ import type { ModelChoice } from "./Settings";
 // under the list, the reasoning level of the chosen model. The picker answers an address; this wrapper composes the choice `{model, reasoning}`, kept as the session labels
 // `model` and `reasoning` (so any client sees it), and the chat sends both as the setting of every turn it starts (`turnSettings`).
 
-export function ModelSelector({ sessionId, labels, draft }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftModel }) {
+export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftModel; draftHarness?: DraftHarness }) {
   const client = useClient();
   const queries = useQueryClient();
   const offerings = useOfferings();
@@ -33,7 +37,17 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
   const [pick, setPick] = useState<Pick>(SETTLED);
   const pickRef = useRef<Pick>(SETTLED);
   const current = draft === undefined ? shownChoice(pick, choiceOf(labels)) : draft.value;
-  const entries = useMemo(() => (offerings.data ?? []).map(entryOf), [offerings.data]);
+  // the session's own settings (the cache entry the permission selector and the settings dialog share) say which model a message without a choice runs on, and which harness runs
+  const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
+  // a session on a subscription harness lists that harness's models as one group; the default loop lists the gateway offerings, as before
+  const harness = draftHarness !== undefined ? draftHarness.value : effectiveHarness(settings.data?.settings.effective);
+  const onHarness = harness !== INHERIT_HARNESS;
+  const harnessStatus = useHarnessStatus();
+  const harnessModels = useHarnessModels(onHarness);
+  const entries = useMemo(
+    () => (onHarness ? harnessEntries(harnessModelRows((harnessModels.data?.harnesses ?? []).filter((row) => row.harnessId === harness), harnessStatus.data?.harnesses ?? [])) : (offerings.data ?? []).map(entryOf)),
+    [onHarness, harness, harnessModels.data, harnessStatus.data, offerings.data],
+  );
   const groups = useMemo(() => chipGroups(entries), [entries]);
   const send = (choice: ModelChoice): void => {
     // the labels the save builds on are the session's (the newest the screen has); a pick waiting behind this one is sent when this one ends
@@ -61,9 +75,7 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
     }
   };
 
-  // the session's own settings (the cache entry the permission selector and the settings dialog share) say which model a message without a choice runs on
-  const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
-  const inherited = settings.data === undefined ? null : String(getIn(settings.data.settings.effective as never, MODEL_PATH) ?? "");
+  const inherited = onHarness || settings.data === undefined ? null : String(getIn(settings.data.settings.effective as never, MODEL_PATH) ?? "");
   const modelAddress = resolvedModel(current.model, inherited, entries);
   const entry = entries.find((one) => one.address === modelAddress);
   const effort = carryEffort(entry, current.reasoning);

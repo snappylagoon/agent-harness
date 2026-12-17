@@ -35,7 +35,8 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
-import { HarnessesState, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
+import { HarnessesState, hostHarnessesModels, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
+import type { HarnessModelList } from "@agent-harness/harnesses";
 import type { HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
@@ -1219,6 +1220,8 @@ export interface IHost {
   harnessesStatus(input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessStatusView[] }>;
   /** `harnesses.sign_in`: open a terminal that runs the login command of a signed out harness; when it ends the harness is probed again and `harness.availability_changed` is published if its state changed. Needs terminals on and an operator. */
   harnessesSignIn(input: { readonly caller: AiCaller; readonly harnessId: HarnessId; readonly cols?: number | undefined; readonly rows?: number | undefined }): Promise<SignInResult>;
+  /** `harnesses.models`: the models each ready harness offers, cached per probe id. */
+  harnessesModels(input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessModelList[] }>;
   /** Download a local speech model of the catalogue (default: the pinned default). Without `consent: true`: `speech_consent_required`, nothing is fetched. An unknown id: `invalid_input`. */
   speechDownload(input: { readonly caller: AiCaller; readonly consent: boolean; readonly modelId?: string | undefined }): ModelStatus;
   speechDownloadCancel(input: { readonly caller: AiCaller; readonly modelId?: string | undefined }): ModelStatus;
@@ -3559,6 +3562,10 @@ class Host implements IHost {
 
   harnessesSignIn(input: Parameters<IHost["harnessesSignIn"]>[0]): ReturnType<IHost["harnessesSignIn"]> {
     return hostHarnessesSignIn(this, this.harnesses(), this.terminals(), input);
+  }
+
+  harnessesModels(input: Parameters<IHost["harnessesModels"]>[0]): ReturnType<IHost["harnessesModels"]> {
+    return hostHarnessesModels(this.harnesses(), input);
   }
 
   private speechState: SpeechState | null = null;

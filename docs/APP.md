@@ -350,6 +350,20 @@ The composer's footer opens `ModelSelector` and the shared `ModelPicker` list: s
 
 The draft/session stores local `model` and `reasoning` labels. `turnSettings` sends them as `generation.text` for new turns, regenerate and edits. Saving is serialized: a newer pick waits behind an in-flight save and remains visible. Legacy `minimal` and `max` labels remain valid engine settings and display as Low and xHigh; newly saved composer selections use the five local labels. The shared engine enum retains all legacy values. See [model adaptation](MODELS.md#composer-reasoning-adaptation) for exact native mappings and request/replay behavior.
 
+### The composer's Harness selector and models per harness
+
+The composer footer holds a **Harness selector** (`features/chat/HarnessSelector.tsx`, pure part `HarnessSelectorModel.ts`) just left of the Model Selector. It chooses which program runs the session's loop: the default agent-harness loop ("Session type default") or a subscription harness (docs/HARNESSES.md).
+
+- **Same rows as Session settings.** The menu reuses `harnessChoices` and `useHarnessStatus` (one cache entry for both). A harness that is not `ready` is disabled and shows its hint ("Sign in under Settings > Harnesses", or the install hint); the stored harness stays selectable.
+- **Same key.** The choice is the session settings layer key `harness` (not a label). A pick reads the layer again, then writes it with `sessions.settings.update` (`replace` plus `expectedVersion`); the default removes the key. The effective harness is read from `sessions.settings.get` (`keys.sessions.settings`, the entry the Model Selector and the permission selector share).
+- **One state for the save.** `HarnessPick` is a union (`idle`, `saving` with the shown, in-flight and queued value, `failed`) with one reducer, like `ModelPick`: a pick made while a save is in flight waits and goes after it; a result for a value that is not in flight is dropped. A failure is shown as a toast and the button shows the session's value again.
+- **Landing.** With no session yet, the value is the caller's `DraftHarness` (like `DraftModel`); `useCreateSession` writes it into the new session's layer.
+- **Models.** When the effective harness is not the default loop, the Model Selector lists the models of that harness (`harnesses.models`, hook `useHarnessModels`, same staleTime as the status) as ONE group `harness:<id>` named after the harness, with no gateway provider groups. The choice is still the labels `model` (the harness model id) and `reasoning`; the reasoning of these rows is unknown, so there is no effort control. `harnessEntries` (`chat/Models.ts`) builds the rows. The default loop behaves as before. ACP discovery of models is a host seam that is not filled yet (docs/HARNESSES.md, Models per harness): the list is the descriptor list until it is.
+- **Switching.** The model label is kept only when the new list has it (`carryModel`), else it is cleared and the harness default runs; the reasoning label is cleared for a harness.
+- **Label tier.** The name of the harness is the `Harness` tier of `ComposerCompact` (`@max-[40rem]/chat:hidden`); it collapses to its icon before the model name (32rem). The aria-label and a tooltip carry the text.
+
+**Geometry: not verified.** Row height, control size (`--chrome-control-height`) and truncation of the Harness selector are asserted only by class names in DOM tests. They were not measured; they need a check in a live window (at 40rem and 32rem chat width, with a long harness name).
+
 ### Pickers
 
 Two shared pickers choose a thing from a list instead of typing its name. Both draw their list **inline in the flow of a form** when used as a form field (`variant="field"`, the default): inside a Dialog a floating popover cannot be tested on happy-dom and fights the dialog's focus trap, so the list opens under the trigger, closes on Esc without closing the Dialog, and returns focus to the trigger. `variant="popover"` is for a page (and the composer).

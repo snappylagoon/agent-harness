@@ -17,10 +17,11 @@ import {
   insertToken,
   isSkillShortcut,
   pickerKeyOf,
+  pickerRowsOf,
   reducePicker,
   settleIndex,
 } from "@agent-harness/app/features/chat/PickerState";
-import type { Choice, Pickable, PickerEvent, PickerKey, PickerState } from "@agent-harness/app/features/chat/PickerState";
+import type { Choice, Pickable, PickerEvent, PickerKey, PickerRows, PickerRowsSource, PickerState } from "@agent-harness/app/features/chat/PickerState";
 
 // The picker's state machine and what feeds it (docs/specs/CHAT_COMPOSER_PLAN.md, 4.3): trigger detection, the transition table, the key a picker
 // takes, what a choice does, the rows and their search.
@@ -83,6 +84,20 @@ describe("trigger detection", () => {
     ["the caret inside an at word", "x @abc", 4, { trigger: "mention", anchor: 2, scope: "all", query: "a" }],
   ])("%s: %j at %p", (_what, draft, caret, expected) => {
     expect(detectTrigger(draft, caret)).toEqual(expected === null ? null : { ...expected, end: caret });
+  });
+
+  test.each<[string, string, readonly string[] | undefined, boolean]>([
+    ["a slash in the middle with the names not loaded", "a /zz", undefined, true],
+    ["a slash in the middle with an empty query", "a /", ["stop"], true],
+    ["a slash in the middle that starts a known name", "a /st", ["stop"], true],
+    ["a slash in the middle that is no known name", "a /tmp", ["stop"], false],
+    ["a slash at the start is always open", "/tmp", ["stop"], true],
+    ["a shell variable", "a $HOME", undefined, false],
+    ["a positional shell variable", "a $1", undefined, false],
+    ["a skill name", "a $deploy", undefined, true],
+    ["a skill name with a capital", "a $Deploy-x", undefined, true],
+  ])("%s: %s", (_what, draft, known, opens) => {
+    expect(detectTrigger(draft, draft.length, known) !== null).toBe(opens);
   });
 
   test.each<[string, boolean]>([
@@ -185,21 +200,36 @@ describe("the picker's transitions", () => {
 
 describe("keys", () => {
   const facts = (key: string, change: Partial<Parameters<typeof pickerKeyOf>[0]> = {}) => ({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, composing: false, ...change });
-  test.each<[string, Parameters<typeof pickerKeyOf>[0], boolean, PickerKey]>([
-    ["ArrowDown", facts("ArrowDown"), true, "next"],
-    ["ArrowUp", facts("ArrowUp"), true, "previous"],
-    ["Enter with a row", facts("Enter"), true, "choose"],
-    ["Enter with no row sends", facts("Enter"), false, "pass"],
-    ["Shift+Enter is a new line", facts("Enter", { shiftKey: true }), true, "pass"],
-    ["Tab with a row", facts("Tab"), true, "insert"],
-    ["Tab with no row", facts("Tab"), false, "pass"],
-    ["Escape", facts("Escape"), false, "close"],
-    ["a letter", facts("a"), true, "pass"],
-    ["Enter while composing (IME)", facts("Enter", { composing: true }), true, "pass"],
-    ["Escape while composing", facts("Escape", { composing: true }), true, "pass"],
-    ["Ctrl+Enter", facts("Enter", { ctrlKey: true }), true, "pass"],
-  ])("%s is %s", (_what, key, hasChoice, expected) => {
-    expect(pickerKeyOf(key, hasChoice)).toBe(expected);
+  test.each<[string, Parameters<typeof pickerKeyOf>[0], PickerRows, PickerKey]>([
+    ["ArrowDown", facts("ArrowDown"), "none", "next"],
+    ["ArrowUp", facts("ArrowUp"), "none", "previous"],
+    ["Enter with a row picks", facts("Enter"), "row", "choose"],
+    ["Enter while loading is held", facts("Enter"), "loading", "hold"],
+    ["Enter with no row sends", facts("Enter"), "none", "pass"],
+    ["Shift+Enter is a new line", facts("Enter", { shiftKey: true }), "row", "pass"],
+    ["Tab with a row", facts("Tab"), "row", "insert"],
+    ["Tab while loading", facts("Tab"), "loading", "pass"],
+    ["Tab with no row", facts("Tab"), "none", "pass"],
+    ["Escape", facts("Escape"), "none", "close"],
+    ["a letter", facts("a"), "row", "pass"],
+    ["Enter while composing (IME)", facts("Enter", { composing: true }), "row", "pass"],
+    ["Escape while composing", facts("Escape", { composing: true }), "row", "pass"],
+    ["Ctrl+Enter", facts("Enter", { ctrlKey: true }), "row", "pass"],
+  ])("%s is %s", (_what, key, rows, expected) => {
+    expect(pickerKeyOf(key, rows)).toBe(expected);
+  });
+
+  test.each<[string, boolean, PickerRowsSource, PickerRows]>([
+    ["a row wins over loading", true, { from: "list", status: "loading" }, "row"],
+    ["a loading list", false, { from: "list", status: "loading" }, "loading"],
+    ["a refreshing list without a row", false, { from: "list", status: "refreshing" }, "loading"],
+    ["an empty list", false, { from: "list", status: "empty" }, "none"],
+    ["a failed list", false, { from: "list", status: "failed" }, "none"],
+    ["a ready list without a match", false, { from: "list", status: "ready" }, "none"],
+    ["a search that waits or runs", false, { from: "search", view: "loading" }, "loading"],
+    ["a search with no hit", false, { from: "search", view: "empty" }, "none"],
+  ])("%s gives %s", (_what, hasRow, source, expected) => {
+    expect(pickerRowsOf(hasRow, source)).toBe(expected);
   });
 });
 

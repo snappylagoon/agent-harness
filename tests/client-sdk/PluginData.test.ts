@@ -33,4 +33,18 @@ describe("sdk.pluginData.collection", () => {
     expect(result).toEqual(["r1", "r2"]);
     expect(seen.map((s) => s.params.after)).toEqual([undefined, "c1"]);
   });
+
+  // The file and search routes: the raw body and the Content-Type go beside the params, a Range makes a 206.
+  test.each([
+    { name: "putFile", act: (c: any) => c.putFile("r1", "photo", new Uint8Array([1, 2]), { name: "a.png", mediaType: "image/png" }), method: "plugin_data.files.put", params: { plugin: "notes", collection: "note", id: "r1", field: "photo", name: "a.png" }, answer: { name: "a.png" } },
+    { name: "getFile with a range", act: async (c: any) => { const d = await c.getFile("r1", "photo", { range: "bytes=0-0" }); return [d.status, [...(await d.bytes())]]; }, method: "plugin_data.files.get", params: { plugin: "notes", collection: "note", id: "r1", field: "photo" }, answer: { body: new Uint8Array([1]), status: 206 }, result: [206, [1]] },
+    { name: "deleteFile", act: (c: any) => c.deleteFile("r1", "photo"), method: "plugin_data.files.delete", params: { plugin: "notes", collection: "note", id: "r1", field: "photo" }, answer: { deleted: true } },
+    { name: "search", act: (c: any) => c.search({ mode: "text", text: "fox", limit: 3 }), method: "plugin_data.vector_search", params: { plugin: "notes", collection: "note", mode: "text", text: "fox", limit: 3 }, answer: { items: [] } },
+  ])("$name", async ({ act, method, params, answer, result }) => {
+    const out = await run(() => answer, act);
+    expect(out.seen).toEqual([{ method, params }]);
+    if (result !== undefined) {
+      expect(out.result).toEqual(result);
+    }
+  });
 });

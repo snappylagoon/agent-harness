@@ -186,6 +186,10 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `plugin-data update <plugin> <collection> <id>` | Replace the data of a record (--merge: its top-level keys); --version is the version you read, a stale one is version_conflict |
 | `plugin-data delete <plugin> <collection> <id>` | Delete a record (soft: the id is free again) |
 | `plugin-data batch <plugin> <collection> <file\|->` | Up to 100 writes in one transaction from a JSON file (an array of operations, or {"ops":[...]}); - is standard input |
+| `plugin-data file put <plugin> <collection> <id> <field> <path>` | Store a local file in the file field of a record (a single-file field replaces its file); the bytes go raw |
+| `plugin-data file get <plugin> <collection> <id> <field>` | Print the newest file of a field (or save it with --out) |
+| `plugin-data file rm <plugin> <collection> <id> <field>` | Remove the files of a field of a record |
+| `plugin-data search <plugin> <collection>` | Search the vector field of a collection by words, by a vector or both (the closest first) |
 | `prompts ls` | The operation prompts you may replace, and whether a file replaces each (or is refused) |
 | `prompts show <name>` | One prompt: what runs now and the file text; with --text or --out only the file text, to edit and send back with `prompts set` |
 | `prompts set <name>` | Replace a prompt with a file (the whole text, front matter and body); a refused text writes nothing and says why |

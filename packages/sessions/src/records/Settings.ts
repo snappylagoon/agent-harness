@@ -32,7 +32,7 @@ import type { Init } from "./Init";
 
 /**
  * How a type's sessions run an agent: the session graph they are (a registered kind) and who runs the loop. A harness
- * left out is the agent definition's own, and `internal` when it has none. A session cannot change either.
+ * left out is the agent definition's own, and `internal` when it has none. A session may lay its own harness over the type's (`SessionConfig.harness`); the session graph stays the type's alone.
  *
  * The harness is a name, and the harness registry is what says which names a deployment has: each harness reports its
  * own name, so this is not a second list of them.
@@ -181,6 +181,12 @@ export function referencePathsOf(config: SessionConfig): readonly string[] {
 }
 
 export const SessionConfigSchema = sparseObject({
+  /**
+   * Who runs the session's loop: a name in the harness registry (checked when the layer is written: `unknown_harness`),
+   * laid over the type's `runtime.harness` and the agent definition's own. Precedence: session > type runtime > agent
+   * definition > `internal`. The session graph stays the type's alone. A type's own layer does not set it (it has `runtime.harness`).
+   */
+  harness: z.string().min(1).optional(),
   /** The loop's own, unchanged. */
   agent: AiAgentConfigSchema.optional(),
   /** What the type's session graph reads besides the operations. */

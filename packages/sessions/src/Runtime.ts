@@ -140,7 +140,8 @@ export class SessionAgentSource implements IAgentSource {
     if (taken.length > 0) {
       throw new Error(`an agent definition does not give ${taken.join(", ")}: the session type decides them`);
     }
-    const name = options.runtime?.harness ?? parts.harness ?? INTERNAL;
+    // session > type runtime > agent definition > internal (config.harness is the session's: all there is when the type has no runtime)
+    const name = config.harness ?? options.runtime?.harness ?? parts.harness ?? INTERNAL;
     if (!this.harnesses.has(name)) {
       throw new Error(`no harness '${name}': this deployment has ${this.harnesses.names().join(", ")}`);
     }

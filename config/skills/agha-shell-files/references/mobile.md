@@ -1,10 +1,10 @@
 # Files on a phone or tablet (not supported yet)
 
-The app does not run on iOS or Android, so the `bash` tool never reports a mobile system today. This page is the place the mobile rules go when it does, and it says what is expected so the rest of the skill does not guess.
+Context: the app does not run on iOS or Android. The `bash` tool never reports a mobile system today. This page holds the rules for when it does.
 
-- The shell there is a sandbox (an app container), not a login shell: expect a small set of commands (a busybox-like set on Android, none on stock iOS), no `node` and no `bun`.
-- With no `node` or `bun`, use no exact-once replace script: rewrite the whole file with the heredoc, keep files small, and print the file before and after.
-- Paths are inside the app's own container; a path outside it is refused, not a missing file.
-- Until this page has real commands, stop and tell the person that file work needs a file tool on this device. Do not copy commands from `linux.md`.
+- The shell is a sandbox (an app container), not a login shell. Expect few commands: a busybox-like set on Android, none on stock iOS. There is no `node` and no `bun`.
+- Do not use the exact-once replace script. Rewrite the whole file with the heredoc. Keep files small. Print the file before and after.
+- Paths are inside the app's own container. A path outside it is refused. It is not a missing file.
+- Until this page has real commands, stop. Tell the person that file work needs a file tool on this device. Do not copy commands from `linux.md`.
 
-To fill in: the shell and the command set of the first mobile build, the container folders, a small-file strategy, and a test on a device.
+To fill in: the shell and command set of the first mobile build, the container folders, a small-file strategy, and a test on a device.

@@ -1,5 +1,7 @@
 # Files on macOS (zsh or bash; BSD tools)
 
+Context: you have only the shell, on macOS. Use these commands for the five file operations.
+
 macOS ships BSD `sed`, `find`, `grep` and `stat`, not the GNU ones. Three differences matter: `sed -i` needs an empty suffix argument, there is no `grep -P` or `readlink -f`, and `sed` has no `\n` in the replacement.
 
 | To do | Command |

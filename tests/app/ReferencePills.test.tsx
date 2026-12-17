@@ -45,7 +45,7 @@ test("a ready catalogue without the skill makes the drawn pill unavailable; a fa
 
 test("pills() gives the drawn tokens and removePill removes one whole, with one space", () => {
   render(<Host text={"hi 😀 $review go"} catalogue={ready(["review"])} />);
-  expect(editor().pills()).toEqual([{ kind: "skill", id: "review", label: "review", from: 6, to: 13 }]);
+  expect(editor().pills()).toEqual([{ kind: "skill", id: "review", label: "review", state: "pill", from: 6, to: 13 }]);
   expect(editor().pills("file")).toEqual([]);
   act(() => editor().removePill({ from: 7, to: 13 }));
   expect(editor().getValue()).toBe("hi 😀 $review go");

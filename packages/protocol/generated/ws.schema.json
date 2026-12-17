@@ -42,6 +42,7 @@
       "model.retrying",
       "model.failed",
       "model.cache_miss_suspected",
+      "skill.tools_checked",
       "tool.redacted",
       "tool.mock_applied",
       "graph.entered",

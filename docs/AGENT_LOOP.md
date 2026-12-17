@@ -191,6 +191,7 @@ The catalogue is closed (`AiAgentEventKind`, [events/Kinds.ts](../packages/agent
 | `model.generated` | C | `callModel` on success (also `drive`) |
 | `model.retrying` | O | `callModel` via `AiCall.onRetry` (binding retry); `Recovery.announce` with `reason` and what changed |
 | `model.failed` | O | `callModel` (unless the caller will retry); `Recovery.failed`; `drive` |
+| `skill.tools_checked` | O | the first pass of `generate` (`default/nodes/Generate.ts`): the tools the turn's loaded skills name in `allowed-tools`; `loaded` lists those taken from the lazy catalog, `unavailable` lists `{ name, why }` (`denied`, `disabled`, `missing`, `deferred_refused`). Not emitted when both are empty |
 | `model.cache_miss_suspected` | O | `announceCacheMiss` (engine/CacheMiss.ts) in `generate`: a cache point was sent, an earlier call exists, `cacheReadTokens` is 0 |
 | `message.appended` | C | `appendMessages` (engine/Transcript.ts) for every node message; `start` for the user message |
 | `tool.calls_requested` | C | `appendMessages`, the moment an assistant message asks for tools |

@@ -11,6 +11,7 @@
     "./BrowserInput": "./src/BrowserInput.ts",
     "./SkillOrigin": "./src/SkillOrigin.ts",
     "./ErrorCodes": "./src/ErrorCodes.ts",
+    "./ContextReferenceKind": "./src/ContextReferenceKind.ts",
     "./Speech": "./src/Speech.ts",
     "./Workers": "./src/Workers.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",

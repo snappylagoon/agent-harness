@@ -5,6 +5,10 @@ import type { ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
+import { CatalogueStatus } from "../editor/ReferenceTokens";
+import { SegmentType, splitMessageText } from "./MessageChips";
+import { ReferenceChip } from "./ReferenceChip";
+import { useKnownReferences } from "./useKnownReferences";
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import type { AgentBlock } from "./AgentBlocks";
@@ -71,6 +75,17 @@ function BashBlocks({ view, failed }: { readonly view: BashView; readonly failed
 }
 
 /** A message's files in their own row above its bubble (outside it): right-aligned for the person, left-aligned for the agent. */
+/** The person's text with its known `$skill` and `@path` tokens drawn as chips; the text itself is unchanged. A list that is not ready leaves plain text. */
+function UserText({ text }: { readonly text: string }): ReactNode {
+  const catalogue = useKnownReferences();
+  if (catalogue.status !== CatalogueStatus.Ready) return <span>{text}</span>;
+  return (
+    <span>
+      {splitMessageText(text, catalogue).map((segment, index) => (segment.type === SegmentType.Text ? <Fragment key={index}>{segment.text}</Fragment> : <ReferenceChip key={index} kind={segment.kind} id={segment.id} label={segment.label} />))}
+    </span>
+  );
+}
+
 function MessageAttachments({ attachments, align }: { readonly attachments: readonly MessageAttachment[]; readonly align: "start" | "end" }): ReactNode {
   if (attachments.length === 0) return null;
   return (
@@ -218,7 +233,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
               <MessageAttachments attachments={message.attachments} align="end" />
               {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
                 <MessageBubble side={BubbleSide.Right}>
-                  <span>{text}</span>
+                  <UserText text={text} />
                 </MessageBubble>
               ))}
               <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />

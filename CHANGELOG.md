@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added transcript chips: a known `$skill` in a sent message is drawn as a chip with the look of the composer pill (`@file` and `@folder` chips wait for a path check). The `skill.loaded` row and a warning row for a skill that was not found show in the live transcript. docs/APP.md, docs/EDITOR.md.
+
 - Changed the composer picker keys: Enter picks the highlighted row and never sends, Enter while the list loads is held (`PickerKey.Hold`), Enter with no row sends the text as typed; a `/` in the middle of the text opens only for an empty query or a known command or skill name, and `$` plus an all-upper-case word (`$HOME`) opens nothing. `pickerKeyOf` takes `PickerRows` instead of a boolean; `detectTrigger` takes an optional `known` list.
 
 - Added skill roots from other harnesses: the `skills-directory` option `external: { home, project, codexHome, nested, sources }` reads `.dsh/skills`, `.agents/skills`, `.agent/skills`, `.claude/skills`, `.codex/skills` (project, up to the repository root) and the person's `~/.dsh`, `~/.agents`, `~/.gemini`, `~/.claude`, `$CODEX_HOME` folders, read-only. `skills.list` `origin` gains `claude`, `dsh`, `agents`, `codex` and `antigravity`; the values are `SkillOrigin` in `@agent-harness/core/SkillOrigin`. The desktop config mounts a `skills-directory` row for the person roots.

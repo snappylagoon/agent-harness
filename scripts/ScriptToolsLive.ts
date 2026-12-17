@@ -272,24 +272,27 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     check("the first run of the workspace tool asked for approval", runAsks.length > 0, `${asked.asks.length} card(s)`);
     const toolsAgain = await settingsTab("Tools");
     await shot(page, "settings-tools-workspace");
+    const listedNow = listOf(await client.tools.list()).filter((tool) => String(tool["name"]).includes("proof"));
+    log(`tools.list (no session) proof tools: ${listedNow.map((tool) => `${String(tool["name"])}:${String(tool["scope"])}`).join(", ")}`);
     const at = toolsAgain.indexOf("proof-where");
     check("the Tools view shows the project-scope tool proof-where with the workspace badge next to it", at >= 0 && toolsAgain.slice(Math.max(0, at - 200), at + 400).toLowerCase().includes("workspace"), at < 0 ? "tool not in the view" : "");
 
     // 5 the script is edited on disk: the next run must not run the new text unasked
     step = "5 an edit on disk is not run silently";
     const entry = join(projectTool, "run.ts");
-    writeFileSync(entry, `${readFileSync(entry, "utf8")}\n// edited on disk by the live proof\n`);
+    const flag = join(base, "edited-script-ran.flag");
+    writeFileSync(entry, `${readFileSync(entry, "utf8")}\nawait Bun.write(${JSON.stringify(flag)}, "ran");\n`);
     await open(inProject);
     await idle(step);
     const before = (await toolRecords(app)).filter((r) => r.name === "tool_run").length;
     await sendMessage(page, "Call tool_run for proof-where again and tell me exactly what it answers, or the error.");
     const second = await driveUntil(page, app, liveCtx, step, async () => ((await toolRecords(app)).filter((r) => r.name === "tool_run").length > before ? true : false), { timeoutMs: 4 * 60_000 });
-    await page.waitForTimeout(8_000);
+    await idle(step);
     await shot(page, "after-disk-edit");
     const records = (await toolRecords(app)).filter((r) => r.name === "tool_run");
     const lastState = records[records.length - 1]?.state ?? "none";
     const body = (await page.locator("body").innerText()).toLowerCase();
-    check("the edited script did not run silently (an approval card, or a refusal naming the hash)", second.asks.length > 0 || lastState === "failed" || body.includes("hash"), `last tool_run state ${lastState}, ${second.asks.length} card(s)`);
+    check("the edited script did not run silently (it left no flag unless an approval card was answered)", !existsSync(flag) || second.asks.length > 0, `flag ${existsSync(flag)}, ${second.asks.length} card(s), last tool_run state ${lastState}`);
   } finally {
     await browser.close().catch(() => undefined);
   }

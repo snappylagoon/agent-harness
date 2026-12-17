@@ -2,8 +2,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "cn"
 
-import { fadeMask, fadeMaskStyle } from "../../lib/ScrollEdges"
-import { useScrollEdges } from "../../lib/useScrollEdges"
+import { useFadeScroll } from "../../lib/useFadeScroll"
 
 import {
   Dialog,
@@ -105,48 +104,23 @@ function stuckHeadingHeight(list: HTMLElement): number {
   return 0
 }
 
-/** The list scrolls under the sticky group headings. Its edges feather like the chat history does (`fadeMask`): the bottom edge while more rows are below, and the rows right under a stuck heading (the heading itself stays clear). */
+/** The list scrolls under the sticky group headings. Its edges feather by the rule of `useFadeScroll` (the rows under a stuck heading feather below it; the heading stays clear). */
 function CommandList({
   className,
   style,
   onScroll,
-  ref: forwardedRef,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List>) {
-  const { ref, edges, update } = useScrollEdges(true)
-  // the caller may hold the list too (the picker scrolls the highlighted row into view): both get the node
-  const setRef = React.useCallback((node: HTMLDivElement | null): void => {
-    ref.current = node
-    if (typeof forwardedRef === "function") {
-      forwardedRef(node)
-    } else if (forwardedRef) {
-      forwardedRef.current = node
-    }
-  }, [ref, forwardedRef])
-  const [inset, setInset] = React.useState(0)
-  // the width of the scrollbar: the feather leaves that strip clear (a state set to the same value renders nothing)
-  const [gutter, setGutter] = React.useState(0)
-  const refresh = React.useCallback((): void => {
-    update()
-    if (ref.current !== null) {
-      setInset(stuckHeadingHeight(ref.current))
-      setGutter(ref.current.offsetWidth - ref.current.clientWidth)
-    }
-  }, [ref, update])
-  // the stuck heading changes with the scroll position and with the rows that match: measure again after each render (a state set to the same value renders nothing)
-  React.useEffect(refresh)
-  const mask = fadeMaskStyle(fadeMask(edges, undefined, edges.top ? inset : 0), gutter)
+  // the caller may hold the list too (the picker scrolls the highlighted row into view): the hook gives the node to both
+  const fade = useFadeScroll<HTMLDivElement>({ inset: stuckHeadingHeight, ref, style, onScroll })
   return (
     <CommandPrimitive.List
       data-slot="command-list"
-      ref={setRef}
-      data-fade-top={edges.top ? "" : undefined}
-      data-fade-bottom={edges.bottom ? "" : undefined}
-      onScroll={(event) => {
-        onScroll?.(event)
-        refresh()
-      }}
-      style={mask === undefined ? style : { ...style, ...mask }}
+      {...fade.attributes}
+      ref={fade.ref}
+      onScroll={fade.onScroll}
+      style={fade.style}
       className={cn(
         "no-scrollbar max-h-72 scroll-py-1 scroll-pt-(--command-heading-height) scroll-pb-6 [--command-heading-height:calc(var(--spacing)*7)] overflow-x-hidden overflow-y-auto outline-none",
         className

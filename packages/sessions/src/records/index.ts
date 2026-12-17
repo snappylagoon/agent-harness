@@ -48,6 +48,7 @@ export * from "./SessionAgent";
 export * from "./Issue";
 export * from "./IssueEvent";
 export * from "./IssueLabel";
+export * from "./IssueLink";
 export * from "./Project";
 export * from "./ProjectPerson";
 export * from "./SessionProject";

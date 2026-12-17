@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { parseAgentYaml } from "@agent-harness/core";
-import { AiErrorCode, ISSUE_LIMITS, ISSUE_READ, ISSUE_TOOL_NAMES, ISSUE_WRITE, IssueState, IssueWriteOp } from "@agent-harness/core";
+import { AiErrorCode, ISSUE_LIMITS, ISSUE_READ, ISSUE_TOOL_NAMES, ISSUE_WRITE, IssueLinkRole, IssueState, IssueWriteOp } from "@agent-harness/core";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { issueTools } from "@agent-harness/sessions/IssueTools";
 import { newProject, newSessionProject } from "@agent-harness/sessions/records/index";
-import { fresh, seedSession } from "../db/support";
+import { fresh, seedSession, seedTurn } from "../db/support";
 
 // The two issue tools (issue_read, issue_write with an op) as a model calls them: on the board of the chat the call runs in, through the same service as the host.
 
@@ -138,5 +138,31 @@ describe("the shipped agents", () => {
   });
   test("the explorer does not", () => {
     expect(tools("explorer").filter((tool) => (ISSUE_TOOL_NAMES as readonly string[]).includes(tool))).toEqual([]);
+  });
+});
+
+describe("the origin link of a created issue", () => {
+  const turnOf = async (w: World, session: { id: string; activeTimelineId: string | null }) =>
+    await seedTurn(w.uow, session as never, (await w.uow.timelines.get(session.activeTimelineId!))!, 0);
+
+  test.each([
+    ["a root turn", (w: World) => w.chat, "orchestrator"],
+    ["a delegate turn", (w: World) => w.delegate, "builder"],
+  ])("a create in %s links origin to that session, turn and agent", async (_name, pick, agent) => {
+    const w = await world();
+    const session = pick(w);
+    const turn = await turnOf(w, session);
+    await w.uow.commit();
+    w.json(await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "T" }, session));
+    const issue = (await w.uow.issues.getByNumber("default", w.project.id, 1))!;
+    const links = await w.uow.issues.listLinks(issue.id);
+    expect(links.map((link) => [link.role, link.sessionId, link.turnId, link.agentRef])).toEqual([[IssueLinkRole.Origin, session.id, turn.id, agent]]);
+  });
+
+  test("a create with no current turn writes no link", async () => {
+    const w = await world();
+    w.json(await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "T" }));
+    const issue = (await w.uow.issues.getByNumber("default", w.project.id, 1))!;
+    expect(await w.uow.issues.listLinks(issue.id)).toEqual([]);
   });
 });

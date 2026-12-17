@@ -39,7 +39,7 @@ test("a webhook reaction posts each matching change once, signed, with the event
     secretMasterKey: async () => KEY,
     webhooks: {
       resolver: async () => ["93.184.216.34"],
-      fetch: async (url, init) => {
+      fetch: async (url: string | URL | Request, init?: RequestInit) => {
         posts.push({ url: String(url), headers: new Headers(init?.headers), body: String(init?.body) });
         return new Response("ok");
       },

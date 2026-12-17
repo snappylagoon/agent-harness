@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { HostLogKind } from "@agent-harness/core/HostLog";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { serve } from "@agent-harness/api/Serve";
 import type { ServeResult } from "@agent-harness/api/Serve";
@@ -64,20 +65,21 @@ test("a closed standard output does not stop the server and the file still gets 
   expect((await fetch(`${started.server.url}/healthz`)).status).toBe(200);
 });
 
-test("without the option no file is written and the console is untouched", async () => {
-  const before = console.error;
-  const dir = mkdtempSync(join(tmpdir(), "serve-nolog-"));
-  dirs.push(dir);
-  const started = await serve(["--data", dir, "--port", "0"], {}, () => undefined, { defaultAgentModel: "fake:scripted", defaultPlugins: (data) => consumerRows(data) as never });
-  results.push(started!);
-  expect(console.error).toBe(before);
-  expect(() => readFileSync(join(dir, "sidecar.log"))).toThrow();
-});
-
 test("stopping the server gives the console back", async () => {
   const before = console.error;
   const { started } = await start(ways[0]!, () => undefined);
   expect(console.error).not.toBe(before);
   await started.server.stop();
   expect(console.error).toBe(before);
+});
+
+test("without the option the console tee defaults to <data>/logs/sidecar.log and host.log gets host_start and host_stop", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "serve-default-"));
+  dirs.push(dir);
+  const started = await serve(["--data", dir, "--port", "0"], {}, () => undefined, { defaultAgentModel: "fake:scripted", defaultPlugins: (data) => consumerRows(data) as never });
+  expect(readFileSync(join(dir, "logs", "sidecar.log"), "utf8")).toContain('"event":"listening"');
+  await started!.server.stop();
+  const kinds = readFileSync(join(dir, "logs", "host.log"), "utf8").trim().split("\n").map((row) => JSON.parse(row) as { kind: string; version?: string; dataDir?: string });
+  expect(kinds.map((row) => row.kind)).toEqual(expect.arrayContaining([HostLogKind.HostStart, HostLogKind.HostStop]));
+  expect(kinds.find((row) => row.kind === HostLogKind.HostStart)?.dataDir).toBe(dir);
 });

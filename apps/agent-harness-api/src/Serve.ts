@@ -1,8 +1,9 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { WORKSPACES_ENV } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
+import { HostLogKind, HostLogLevel, configureHostLog, flushHostLog, hostLog } from "@agent-harness/core/HostLog";
 import { ENGINE_DIR_ENV, createHost, createLocalSpeech } from "@agent-harness/host";
 import { COMMANDS_DIR_ENV } from "@agent-harness/plugin-commands";
 import { PROMPTS_DIR_ENV } from "@agent-harness/plugin-prompts";
@@ -10,6 +11,7 @@ import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host"
 
 import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, readDeploymentWitness, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
 import { startApiServer } from "./Server";
+import { SERVER_VERSION } from "./Version";
 import type { ApiServer } from "./Server";
 import { DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentPurpose } from "./DeploymentAdmission";
 import { createDeploymentControl, installDeploymentControl } from "./DeploymentControl";
@@ -42,7 +44,7 @@ const USAGE = `the API server (REST and WebSocket) in front of one host
   --host <address>        listen address, default 127.0.0.1
   --port <n>              listen port, default 0 (a free one)
   --cors-origin <origin>  an origin a browser page may call from (repeatable); none by default
-  --log-file <path>       also append everything written to standard output and standard error to this file, one line per write, folders made (or AGENT_HARNESS_LOG_FILE); a failed write never stops the server
+  --log-file <path>       append everything written to standard output and standard error to this file, one line per write, folders made, rotated once at 5 MB (or AGENT_HARNESS_LOG_FILE; default <data>/logs/sidecar.log); a failed write never stops the server
   --check                 preflight: run the startup schema migration on a COPY of the database, print one JSON line {"event":"preflight","database","stored_version","build_version","added_tables","added_columns","dropped_columns","downgrade_refused","old_build_tolerates","reasons"} and exit (0 when the previous build tolerates it, 3 when not); the database itself is not written
   --allow-downgrade       open a database whose schema version is newer than this build's (or AGENT_HARNESS_ALLOW_DOWNGRADE=1); without it that is refused
   --exit-on-stdin-close   stop when standard input closes (a parent process stopping its child; Windows has no SIGTERM)
@@ -71,17 +73,29 @@ function parse(argv: readonly string[]): Parsed {
   return { values, flags };
 }
 
+/** The size at which the tee file rotates to `<file>.1` (one older file is kept). */
+export const TEE_MAX_BYTES = 5 * 1024 * 1024;
+
 /** Tee standard output (`out`, console.log) and standard error (console.error, process.stderr.write) into a file, synchronously so lines survive a closed stdout. A failed write is ignored. */
-function teeToFile(path: string, out: (line: string) => void): { readonly out: (line: string) => void; readonly restore: () => void } {
+function teeToFile(path: string, out: (line: string) => void, maxBytes = TEE_MAX_BYTES): { readonly out: (line: string) => void; readonly restore: () => void } {
   let ready = false;
   let inside = false;
+  let size = 0;
   const append = (text: string): void => {
     try {
       if (!ready) {
         mkdirSync(dirname(path), { recursive: true });
+        size = existsSync(path) ? statSync(path).size : 0;
         ready = true;
       }
-      appendFileSync(path, text.endsWith("\n") ? text : `${text}\n`);
+      const line = text.endsWith("\n") ? text : `${text}\n`;
+      if (size > 0 && size + line.length > maxBytes) {
+        rmSync(`${path}.1`, { force: true });
+        renameSync(path, `${path}.1`);
+        size = 0;
+      }
+      appendFileSync(path, line);
+      size += line.length;
     } catch {
       // the log is a convenience: the server goes on without it
     }
@@ -162,6 +176,9 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     }
     return null;
   }
+  // the host log: always on, in the data folder, before anything else can fail
+  const logsDir = resolve(dataDir ?? "data", "logs");
+  configureHostLog({ dir: logsDir });
   if (!allowDowngrade) {
     await refuseSchemaTooNew(storageUrlOf(plugins));
   }
@@ -253,21 +270,29 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     ...(webDir === undefined ? {} : { webBundleDir: resolve(webDir) }),
     ...(origins === undefined ? {} : { corsOrigins: origins }),
   });
-  const logFile = one("log-file", "AGENT_HARNESS_LOG_FILE");
-  const tee = logFile === undefined ? undefined : teeToFile(resolve(logFile), plainOut);
-  const out = tee?.out ?? plainOut;
+  const tee = teeToFile(resolve(one("log-file", "AGENT_HARNESS_LOG_FILE") ?? join(logsDir, "sidecar.log")), plainOut);
+  const out = tee.out;
   if (deploymentAdmission) {
     const remove = installDeploymentControl(createDeploymentControl(host, server, deploymentAdmission, () => readDeploymentWitness(storageUrlOf(plugins)), browser), out);
     void server.closed.then(remove);
   }
-  if (tee !== undefined) {
-    // the log lives as long as the server: stopping it gives the console back
-    const stop = server.stop.bind(server);
-    (server as { stop: () => Promise<void> }).stop = async () => {
+  hostLog(HostLogLevel.Info, HostLogKind.HostStart, { version: SERVER_VERSION, dataDir: resolve(dataDir ?? "data"), port: server.port });
+  // the log lives as long as the server: a stop (the method, or the shutdown route) logs host_stop and gives the console back
+  let ended = false;
+  const end = (): void => {
+    if (!ended) {
+      ended = true;
+      hostLog(HostLogLevel.Info, HostLogKind.HostStop, { version: SERVER_VERSION, pid: process.pid });
+      flushHostLog();
       tee.restore();
-      await stop();
-    };
-  }
+    }
+  };
+  void server.closed.then(end);
+  const stop = server.stop.bind(server);
+  (server as { stop: () => Promise<void> }).stop = async () => {
+    await stop();
+    end();
+  };
   if (host.describe().auth === "none") {
     console.error(`api: the host has no auth seam: every request except /healthz is refused (set ${LAUNCH_TOKEN_ENV} or add an auth row to the plugins file)`);
   }

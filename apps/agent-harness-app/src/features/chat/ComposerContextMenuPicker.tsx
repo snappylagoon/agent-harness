@@ -182,7 +182,7 @@ export function PickerBody({ trigger, source, query, rows, lists, search, onRetr
   return (
     <Command shouldFilter={false} value={selected} onValueChange={() => undefined} loop={false} label={`Search ${words.plural}`} onKeyDown={onSearchKeyDown} className="rounded-lg!">
       {source === PickerSource.Shortcut ? <CommandInput value={query} onValueChange={onQuery} onBlur={onSearchBlur} placeholder={`Search ${words.plural}`} aria-label={`Search ${words.plural}`} autoFocus /> : null}
-      <CommandList ref={listRef} label={LABEL[trigger]} className="[scrollbar-gutter:stable] [scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+      <CommandList ref={listRef} label={LABEL[trigger]} className="[scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
         {search === null ? <LoadRows lists={lists} words={words} /> : null}
         {search === null && isLoaded(lists) && rows.length === 0 ? <CommandEmpty>{words.empty}</CommandEmpty> : null}
         {showRows ? <Rows rows={rows} onChoose={onChoose} dimmed={search?.kind === SearchViewKind.Loading} /> : null}

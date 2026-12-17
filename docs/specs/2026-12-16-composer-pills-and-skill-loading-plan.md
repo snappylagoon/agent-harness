@@ -1,6 +1,6 @@
 # Composer pills and automatic skill loading
 
-Status: Plan, written against `dev` at `a820fd6e` (2026-12-16). Not built. Section 11 adds the evidence from five other harnesses and the revised recommendations. Based on four read-only reviews of the composer, the host skill path, the tool and wire contract, and the T3 Code and Orca composers.
+Status: Plan, written against `dev` at `a820fd6e` (2026-12-16). Step pl2 built (host: deferred tools a skill names in `allowed-tools` are loaded for the turn with `AiToolsLoaded` by `skill`; tools that are disabled, missing or denied give the agent event `skill.tools_checked`, shown as a row in the live transcript; never a grant). Other steps: not built. Section 11 adds the evidence from five other harnesses and the revised recommendations. Based on four read-only reviews of the composer, the host skill path, the tool and wire contract, and the T3 Code and Orca composers.
 
 ## 1. What the user asked for
 

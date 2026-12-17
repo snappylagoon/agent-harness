@@ -98,6 +98,8 @@ export const AiErrorCode = {
   /** The call asks for more output tokens than the token's `maxOutputTokens`. */
   OutputLimitExceeded: "output_limit_exceeded",
   PlaintextSecretRefused: "plaintext_secret_refused",
+  /** A plugin data budget refused the write: `max_rows`, `max_bytes` or a rate (docs/PLUGIN_DATA.md). */
+  PluginDataQuota: "plugin_data_quota",
   /** A project write lost a race: the project changed since the caller read it (compare-and-set on `updatedAt`). */
   ProjectConflict: "project_conflict",
   /** The caller sees the project but may not change it. */

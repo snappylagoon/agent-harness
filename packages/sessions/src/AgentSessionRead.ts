@@ -9,6 +9,7 @@
 import { AGENT_SESSION_DEFAULT_LAST, AGENT_SESSION_MAX_LAST, AgentSessionDetail, AiErrorCode, AiRole, aiMessageText } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { aiJobStateTerminal, jobResultText } from "@agent-harness/agent";
+import { agentSessionLineOf } from "./AgentSessionRender";
 import type { AgentSessionView } from "./AgentSessionRender";
 import { agentSessionStateOf } from "./AgentSessionState";
 import { SessionNotFound, SessionRefused } from "./Errors";
@@ -95,12 +96,15 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
   const currentTurn = await env.uow.turns.current(session.id);
   const job = found.job ?? (await jobOfChild(env, session.id, session.parentSessionId));
 
-  // the tail: from the newest turn back, one turn at a time, until one message more than `want` is in hand
+  // the tail: from the newest turn back, one turn at a time, until one visible message more than `want` is in hand.
+  // `last` counts the messages that show a line (agentSessionLineOf); the rows between them (tool results, steps) ride along
+  // so that, at `full`, a result still pairs with its call.
   let older = false;
   let window: (AgentSessionView["messages"][number] & { readonly createdAt: Date | null })[] = [];
   if (want > 0) {
     const collected: typeof window = [];
-    for (let index = turns.length - 1; index >= 0 && collected.length <= want; index -= 1) {
+    let seen = 0;
+    for (let index = turns.length - 1; index >= 0 && seen <= want; index -= 1) {
       const turn = turns[index] as SessionTurn;
       if (cursor !== null && turn.depth > cursor.depth) {
         continue;
@@ -111,12 +115,23 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
           continue;
         }
         collected.push({ position: positionOf({ depth: turn.depth, sequence: row.sequence }), role: String(row.message.role), message: row.message, createdAt: row.createdAt });
+        seen += agentSessionLineOf(row.message, detail) === null ? 0 : 1;
       }
     }
-    older = collected.length > want;
-    window = collected.slice(0, want).reverse();
+    older = seen > want;
+    // cut after the `want`-th visible message (newest first); none visible: nothing to show
+    let shownCount = 0;
+    let cut = 0;
+    for (let i = 0; i < collected.length && shownCount < want; i += 1) {
+      if (agentSessionLineOf((collected[i] as (typeof collected)[number]).message, detail) !== null) {
+        shownCount += 1;
+        cut = i + 1;
+      }
+    }
+    window = collected.slice(0, cut).reverse();
   }
-  const oldest = window[0];
+  // the oldest message that shows: rows before it (a result, a step) belong to the page before
+  const oldest = window.find((row) => agentSessionLineOf(row.message, detail) !== null);
   const olderCursor = older && oldest !== undefined ? encodeCursor(placeOf(oldest.position)) : null;
 
   const stamps = [window[window.length - 1]?.createdAt, ...[lastTurn, currentTurn].flatMap((turn) => (turn === null ? [] : [turn.lastEventAt, turn.endedAt, turn.startedAt]))].filter((one): one is Date => one instanceof Date);

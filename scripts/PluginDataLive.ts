@@ -12,16 +12,16 @@
 // tool `note_add`; the scripted agent calls it once. It runs steps 1 to 5 and exits 0 when every fact held (`runFake()`; tests/e2e/PluginDataLive.test.ts runs it).
 //
 // Scenario (each fact is read from the REST, SSE and WebSocket wire or from the database, opened read only with bun:sqlite; never from the agent's words):
-//   1 the notes-data collection is served.            2 REST: create, GET (ETag when sent), PATCH ok, PATCH stale is 409.
+//   1 the notes-data collection is served.            2 REST: create, GET (ETag), PATCH ok, PATCH stale is 409 (body version and If-Match).
 //   3 SSE through the generic adaptor (ticket) and WebSocket `plugin_data.subscribe` see create and update; an SSE reconnect with Last-Event-ID replays the missed events.
 //   4 a file on a note and a vector search that finds it (fake embeddings, printed).   5 an `agent_wake` reaction: the woken agent writes only a derived note, and no approval ask exists.
 //   6 (live only) the UI in Edge: a browser EventSource with a ticket sees the change made through REST; with --ui-path the text of the note must appear in that page.
 //
 // What the tree serves decides how a step runs. The routes come from the protocol catalogue (METHOD_LIST) at run time, never from a guess:
-//   - ETag / If-Match: used when the GET answers an ETag header; otherwise the `version` of the body is used and the fact says so (a gap at the tip this was written on).
+//   - ETag / If-Match: the GET answers an ETag header equal to the record version; a stale PATCH with If-Match is 409.
 //   - Files and vector search have no REST route at that tip: --fake does them in process (`PluginCollection.files`, `.search`); live mode SKIPs them and names the gap. A route found in
 //     the catalogue is reported, and the step stays SKIP until its body is coded here (never guessed).
-//   - Reactions: the REST route `plugin_data.reactions.create` when the catalogue has it; --fake falls back to the host method `createPluginReaction`; live mode SKIPs without the route.
+//   - Reactions: the REST route `plugin_data.reactions.create` (live mode; the answer echoes the bound tools, access and asks_permission false); --fake calls the host method `createPluginReaction`.
 //   - The woken agent: no agent tool writes a note (and none is added: the evidence gate). --fake registers a script-owned tool `note_add`. Live binds `bash` and the template gives one
 //     `bun -e` fetch that creates the derived note over REST with the launch token.
 //   - The UI at that tip has no page that lists notes: step 6 proves the browser path (CORS, ticket, EventSource) and prints the gap unless --ui-path names a page.
@@ -311,6 +311,9 @@ export async function stepRest(c: Context): Promise<void> {
   c.facts.check("PATCH with the version read succeeds", ok.status === 200 && ok.json?.data?.data?.title === "second", `status ${ok.status}`);
   const stale = await rest(wire, METHOD.update, one, { data: { title: "third" }, ...how.body }, how.header);
   c.facts.check("PATCH with the stale version is 409", stale.status === 409 && stale.json?.error?.code === AiErrorCode.VersionConflict, `status ${stale.status} ${stale.json?.error?.code ?? ""}`);
+  c.facts.check("GET answers an ETag equal to the record version", etag !== null && etag.replace(/^W\//, "").replaceAll('"', "") === String(version), `ETag ${etag ?? "none"}, version ${version}`);
+  const staleHeader = await rest(wire, METHOD.update, one, { data: { title: "fourth" } }, { "If-Match": etag ?? `"${version}"` });
+  c.facts.check("PATCH with a stale If-Match is 409", staleHeader.status === 409 && staleHeader.json?.error?.code === AiErrorCode.VersionConflict, `status ${staleHeader.status} ${staleHeader.json?.error?.code ?? ""}`);
 }
 
 /** 3: SSE through the ticket, WebSocket, create and update seen; an SSE reconnect replays what was missed. */
@@ -374,18 +377,19 @@ const wakeBinding = (sessionId: string, wake: Env["wake"]): Record<string, unkno
 /** 5: an agent_wake reaction. The woken agent writes only a derived note; nothing asks for a permission. */
 export async function stepWake(c: Context): Promise<void> {
   const { env, facts } = c;
-  const route = restOf(METHOD.reactionCreate, collectionParams);
-  if (env.hooks.createReaction === undefined && route === null) {
-    facts.skip("an agent_wake reaction wakes an agent", "no reaction REST route in the catalogue at this tip (host method only)");
-    return;
-  }
   const session = env.hooks.createSession !== undefined ? await env.hooks.createSession() : ((await rest(env.wire, METHOD.sessionCreate, {}, {})).json?.data?.session?.id as string);
   c.sessionId = session;
   const binding = wakeBinding(session, env.wake);
   if (env.hooks.createReaction !== undefined) await env.hooks.createReaction(binding);
   else {
     const made = await rest(env.wire, METHOD.reactionCreate, collectionParams, binding);
-    if (!facts.check("the reaction is created (REST)", made.status === 201 || made.status === 200, `status ${made.status} ${made.json?.error?.code ?? ""}`)) return;
+    if (!facts.check("the reaction is created (REST) with status 201", made.status === 201, `status ${made.status} ${made.json?.error?.code ?? ""}`)) return;
+    const approval = made.json?.data?.approval;
+    facts.check(
+      "the answer binds the tools and access and asks no permission",
+      JSON.stringify(approval?.tools) === JSON.stringify(env.wake.tools) && approval?.access === PluginReactionAccess.Write && approval?.asks_permission === false,
+      JSON.stringify(approval ?? null),
+    );
   }
   const before = new Set(env.rows().notes().map((row) => row.id));
   await rest(env.wire, METHOD.create, collectionParams, { data: { title: TRIGGER_TITLE, body: "wake the agent" } });
@@ -483,10 +487,7 @@ export async function runFake(): Promise<{ ok: boolean; facts: Fact[] }> {
           { id: "note-tool", module: "script/note-tool" },
         ] as never,
         modules: { "script/note-tool": { default: noteTool } },
-        // FINDING (written 2026-12-17): a wake lays `approvals.autoApprove = <binding access>` over the session config, and a turn request may not raise the agent's own level
-        // (`auto_approve_not_allowed`, packages/agent/src/Turn.ts), so a default agent (level none) refuses every wake. Here the agent default is `write` so the proof can go on;
-        // the live host has no such default and step 5 reports the refusal until the wake stops raising the level (docs/PLUGIN_DATA.md, "Live proof").
-        agent: { model: "fake:scripted", settings: { approvals: { autoApprove: PluginReactionAccess.Write } } } as never,
+        agent: { model: "fake:scripted" } as never,
       },
       {},
     );

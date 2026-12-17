@@ -68680,6 +68680,68 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "const": "skill.tools_checked"
+                      },
+                      "id": {
+                        "description": "`<turnId>:<seq>`",
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "agentId": {
+                        "type": "string"
+                      },
+                      "conversationId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "caller": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Caller"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "messageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "skill": {},
+                      "loaded": {},
+                      "unavailable": {}
+                    },
+                    "required": [
+                      "kind",
+                      "seq"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "const": "tool.redacted"
                       },
                       "id": {

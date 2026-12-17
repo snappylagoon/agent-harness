@@ -13,6 +13,7 @@ import { AiTurnCauseSchema } from "../records/Cause";
 import { ModelInputSchema } from "../records/ModelInput";
 import { AiBudgetDimensionSchema, AiLoopBudgetSchema, AiTurnSpendSchema } from "../records/Context";
 import { AiDecimalSchema } from "../records/Money";
+import { SkillToolWhySchema } from "../records/Catalog";
 import { AiTurnOutcomeSchema } from "../records/Outcome";
 import { AiGraphRouting, AiGraphRoutingSchema } from "../records/Routing";
 import { AiWaitingOnSchema } from "../records/Suspension";
@@ -46,6 +47,7 @@ export const AiAgentEventKind = {
   TurnResumed: "turn.resumed",
   ContextBuilding: "context.building",
   ContextBuilt: "context.built",
+  SkillToolsChecked: "skill.tools_checked",
   ModelRequested: "model.requested",
   ModelDelta: "model.delta",
   ModelGenerated: "model.generated",
@@ -108,6 +110,7 @@ export const EVENT_CLASS: Readonly<Record<AiAgentEventKind, AiEventClass>> = {
   [K.TurnResumed]: COMMIT, // and so is what arrived for it
   [K.ContextBuilding]: OBSERVE,
   [K.ContextBuilt]: COMMIT,
+  [K.SkillToolsChecked]: OBSERVE, // a warning for a person: nothing is stored from it
   [K.ModelRequested]: COMMIT,
   [K.ModelDelta]: OBSERVE,
   [K.ModelGenerated]: COMMIT,
@@ -347,6 +350,13 @@ export const AiContextBuiltEvent = defineEvent(K.ContextBuilt, {
     .array(z.string())
     .readonly()
     .default(() => []),
+});
+
+/** What a skill's `allowed-tools` came to for the turn: the names loaded, and those that could not be (and why). */
+export const AiSkillToolsCheckedEvent = defineEvent(K.SkillToolsChecked, {
+  skill: z.string(),
+  loaded: z.array(z.string()).readonly(),
+  unavailable: z.array(z.strictObject({ name: z.string(), why: SkillToolWhySchema }).readonly()).readonly(),
 });
 
 // ── model ───────────────────────────────────────────────────────────────────────
@@ -769,6 +779,7 @@ export const AiTurnSuspendedEventSchema = AiTurnSuspendedEvent.schema;
 export const AiTurnResumedEventSchema = AiTurnResumedEvent.schema;
 export const AiContextBuildingEventSchema = AiContextBuildingEvent.schema;
 export const AiContextBuiltEventSchema = AiContextBuiltEvent.schema;
+export const AiSkillToolsCheckedEventSchema = AiSkillToolsCheckedEvent.schema;
 export const AiModelRequestedEventSchema = AiModelRequestedEvent.schema;
 export const AiModelDeltaEventSchema = AiModelDeltaEvent.schema;
 export const AiModelGeneratedEventSchema = AiModelGeneratedEvent.schema;
@@ -817,6 +828,7 @@ export type AiTurnSuspendedEvent = z.infer<typeof AiTurnSuspendedEventSchema>;
 export type AiTurnResumedEvent = z.infer<typeof AiTurnResumedEventSchema>;
 export type AiContextBuildingEvent = z.infer<typeof AiContextBuildingEventSchema>;
 export type AiContextBuiltEvent = z.infer<typeof AiContextBuiltEventSchema>;
+export type AiSkillToolsCheckedEvent = z.infer<typeof AiSkillToolsCheckedEventSchema>;
 export type AiModelRequestedEvent = z.infer<typeof AiModelRequestedEventSchema>;
 export type AiModelDeltaEvent = z.infer<typeof AiModelDeltaEventSchema>;
 export type AiModelGeneratedEvent = z.infer<typeof AiModelGeneratedEventSchema>;
@@ -867,6 +879,7 @@ export const AiAgentEventSchema = z.discriminatedUnion("kind", [
   AiTurnResumedEventSchema,
   AiContextBuildingEventSchema,
   AiContextBuiltEventSchema,
+  AiSkillToolsCheckedEventSchema,
   AiModelRequestedEventSchema,
   AiModelDeltaEventSchema,
   AiModelGeneratedEventSchema,

@@ -46,7 +46,7 @@ name = args.get("name", "world")
 print(json.dumps({"ok": True, "text": f"Hello, {name}"}))
 ```
 
-TypeScript (`run.ts`, run by Bun):
+TypeScript (the file `run` with the extension ts, run by Bun):
 
 ```ts
 const args = JSON.parse(await Bun.stdin.text()) as { name?: string };

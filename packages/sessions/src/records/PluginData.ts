@@ -1,4 +1,4 @@
-import { type PluginChangeOp, PluginDataState, PluginDataTier } from "@agent-harness/core";
+import { type PluginChangeOp, type PluginReactionAction, type PluginReactionFilter, DEFAULT_REACTION_BACKOFF_SECONDS, DEFAULT_REACTION_MAX_ATTEMPTS, PluginDataState, PluginDataTier, PluginReactionDeliveryState } from "@agent-harness/core";
 import type { Init } from "./Init";
 
 /** A plugin collection's ledger row (docs/PLUGIN_DATA.md): its tier, applied schema version and lifecycle state (`PluginDataState`). */
@@ -99,3 +99,54 @@ export type PluginEventRecord = {
   correlationId: string | null;
   depth: number;
 };
+
+/** A reaction binding (`plugin_reactions`): a change of a collection bound to an action. A null scope is every scope of the collection. */
+export type PluginReactionRecord = {
+  id: string;
+  tenant: string;
+  plugin: string;
+  collection: string;
+  scopeKind: string | null;
+  scopeId: string | null;
+  ops: PluginChangeOp[];
+  filter: PluginReactionFilter | null;
+  action: PluginReactionAction;
+  enabled: boolean;
+  maxAttempts: number;
+  backoffSeconds: number[];
+  createdBy: string;
+  createdAt: Date | null;
+  /** The seq of the last event the dispatcher looked at. */
+  cursorSeq: number;
+};
+
+export function newPluginReaction(init: Init<PluginReactionRecord, "id" | "tenant" | "plugin" | "collection" | "ops" | "action" | "createdBy">): PluginReactionRecord {
+  return {
+    scopeKind: null,
+    scopeId: null,
+    filter: null,
+    enabled: true,
+    maxAttempts: DEFAULT_REACTION_MAX_ATTEMPTS,
+    backoffSeconds: [...DEFAULT_REACTION_BACKOFF_SECONDS],
+    createdAt: null,
+    cursorSeq: 0,
+    ...init,
+  };
+}
+
+/** One event for one reaction (`plugin_reaction_deliveries`); `(reactionId, eventId)` is the dedupe key `reaction:event`. */
+export type PluginReactionDeliveryRecord = {
+  reactionId: string;
+  eventId: string;
+  eventSeq: number;
+  state: PluginReactionDeliveryState;
+  attempts: number;
+  nextAttemptAt: Date | null;
+  lastError: string | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+};
+
+export function newPluginReactionDelivery(init: Init<PluginReactionDeliveryRecord, "reactionId" | "eventId" | "eventSeq">): PluginReactionDeliveryRecord {
+  return { state: PluginReactionDeliveryState.Pending, attempts: 0, nextAttemptAt: null, lastError: null, createdAt: null, updatedAt: null, ...init };
+}

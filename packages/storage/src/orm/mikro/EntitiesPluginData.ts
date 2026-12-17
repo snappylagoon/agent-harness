@@ -1,8 +1,8 @@
-/** The mikro adapter's schema, part: plugin data (`plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_events`, `plugin_files`). Scope is data: two columns. */
+/** The mikro adapter's schema, part: plugin data (`plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_events`, `plugin_files`, `plugin_reactions`, `plugin_reaction_deliveries`). Scope is data: two columns. */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
-import { type RecordEntity, epoch, integer, json, nullableText, table, text } from "./Columns";
+import { type RecordEntity, epoch, flag, integer, json, nullableText, table, text } from "./Columns";
 
 export const PluginCollectionEntity: EntitySchema<any> = table("PluginCollection", "plugin_collections", {
   tenant: text("tenant", { primary: true }),
@@ -95,8 +95,50 @@ export const PluginEventEntity: EntitySchema<any> = table(
   },
 );
 
+/** A reaction binding (docs/PLUGIN_DATA.md, "Reactions"): `ops`, `filter`, `action` and `backoff_seconds` are JSON. */
+export const PluginReactionEntity: EntitySchema<any> = table(
+  "PluginReaction",
+  "plugin_reactions",
+  {
+    id: text("id", { primary: true }),
+    tenant: text("tenant"),
+    plugin: text("plugin"),
+    collection: text("collection"),
+    scopeKind: nullableText("scope_kind"),
+    scopeId: nullableText("scope_id"),
+    ops: json("ops"),
+    filter: json("filter", { nullable: true }),
+    action: json("action"),
+    enabled: flag("enabled"),
+    maxAttempts: integer("max_attempts"),
+    backoffSeconds: json("backoff_seconds"),
+    createdBy: text("created_by"),
+    createdAt: epoch("created_at"),
+    cursorSeq: integer("cursor_seq"),
+  },
+  { indexes: [{ name: "ix_plugin_reactions_collection", properties: ["tenant", "plugin", "collection"] }] },
+);
+
+/** One event for one reaction. The key `(reaction_id, event_id)` is the dedupe key `reaction:event`. */
+export const PluginReactionDeliveryEntity: EntitySchema<any> = table(
+  "PluginReactionDelivery",
+  "plugin_reaction_deliveries",
+  {
+    reactionId: text("reaction_id", { primary: true }),
+    eventId: text("event_id", { primary: true }),
+    eventSeq: integer("event_seq"),
+    state: text("state"),
+    attempts: integer("attempts"),
+    nextAttemptAt: epoch("next_attempt_at"),
+    lastError: nullableText("last_error"),
+    createdAt: epoch("created_at"),
+    updatedAt: epoch("updated_at"),
+  },
+  { indexes: [{ name: "ix_plugin_reaction_deliveries_due", properties: ["state", "nextAttemptAt"] }] },
+);
+
 /** This group's entities, in the order `createSchema` may make them. */
-export const PLUGIN_DATA_ENTITIES: readonly EntitySchema<any>[] = [PluginCollectionEntity, PluginMigrationEntity, PluginRecordEntity, PluginEventEntity, PluginFileEntity];
+export const PLUGIN_DATA_ENTITIES: readonly EntitySchema<any>[] = [PluginCollectionEntity, PluginMigrationEntity, PluginRecordEntity, PluginEventEntity, PluginFileEntity, PluginReactionEntity, PluginReactionDeliveryEntity];
 
 /** The records' fields, one by one. */
 export const PLUGIN_DATA_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
@@ -119,5 +161,13 @@ export const PLUGIN_DATA_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>
       "seq", "id", "tenant", "plugin", "collection", "recordId", "op", "before", "after", "changed", "version", "schemaVersion",
       "scopeKind", "scopeId", "occurredAt", "causedBy", "correlationId", "depth",
     ],
+  },
+  PluginReactionRecord: {
+    entity: PluginReactionEntity,
+    fields: ["id", "tenant", "plugin", "collection", "scopeKind", "scopeId", "ops", "filter", "action", "enabled", "maxAttempts", "backoffSeconds", "createdBy", "createdAt", "cursorSeq"],
+  },
+  PluginReactionDeliveryRecord: {
+    entity: PluginReactionDeliveryEntity,
+    fields: ["reactionId", "eventId", "eventSeq", "state", "attempts", "nextAttemptAt", "lastError", "createdAt", "updatedAt"],
   },
 };

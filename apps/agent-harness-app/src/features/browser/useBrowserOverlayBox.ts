@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import type {RefObject,CSSProperties} from "react";
 import {hasBrowserSurfaces,occludeBrowsers} from "./Surface";
+import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 import type {BrowserOcclusion} from "./Surface";
 const BoxPhase={Hiding:"hiding",Visible:"visible"} as const;
 /** Fixed bars/widgets reserve only their measured overlap. Retain the allocation through moves and stale acknowledgements. */
@@ -11,6 +12,7 @@ export function useBrowserOverlayBox(ref:RefObject<HTMLElement|null>,revision:un
  useLayoutEffect(()=>{
   let active=true;
   const measure=()=>{
+   probeCount(ProbeCounter.NativeMeasure);
    const element=ref.current;if(!element){allocation.current?.();allocation.current=null;epoch.current++;setPhase(BoxPhase.Visible);return;}const rect=element.getBoundingClientRect();const current=++epoch.current;
    if(document.activeElement instanceof HTMLElement&&element.contains(document.activeElement))focused.current=document.activeElement;
    if(hasBrowserSurfaces())setPhase(BoxPhase.Hiding);

@@ -14,6 +14,7 @@ import { registerBrowserSurface } from "./Surface";
 import {browserClip} from "./Geometry";
 import { webAddress,browserTitle,BROWSER_HOME_URL } from "./WebAddress";
 import {automationAllocated} from "./Automation";
+import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 import type {AutomationBinding} from "./Automation";
 export type NativeBrowserPaneProps = { automation?:AutomationBinding; adapter: BrowserAdapter; scopeKey: string; paneId: string; apiOrigin: string; url?: string; visible: boolean; layoutRevision?: number; focused?:boolean; searchUrl?:string; homeUrl?:string; settings?:ReactNode; shellKeys?:readonly string[]; onNavigate: (url: string) => void; onTitle: (title: string) => void; onNewTab: (url: string) => void; onFocus?: () => void; onClose?: () => void; onPreview?:()=>void };
 type RequestState = {phase:"none"}|{phase:"prompt";prompt:BrowserPrompt}|{phase:"choosing";prompt:Extract<BrowserPrompt,{kind:"download"}>};
@@ -84,7 +85,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     });
     const surface=registerBrowserSurface(props.adapter,identity,error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();setRequest({phase:"none"});setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}},error=>{if(lifecycle==="active")setNotice(String(error));});
     allocation.current=surface;
-    const measure=():void=>{ const element=content.current;if(!element)return;const rect=element.getBoundingClientRect();const shown=element.isConnected&&element.checkVisibility()&&current.current.visible&&document.visibilityState!=="hidden"&&rect.width>0&&rect.height>0;surface.measure({x:rect.x,y:rect.y,width:rect.width,height:rect.height,scale:window.devicePixelRatio,visible:shown,clip:browserClip(element)}); };
+    const measure=():void=>{ probeCount(ProbeCounter.NativeMeasure);const element=content.current;if(!element)return;const rect=element.getBoundingClientRect();const shown=element.isConnected&&element.checkVisibility()&&current.current.visible&&document.visibilityState!=="hidden"&&rect.width>0&&rect.height>0;surface.measure({x:rect.x,y:rect.y,width:rect.width,height:rect.height,scale:window.devicePixelRatio,visible:shown,clip:browserClip(element)}); };
     measureCurrent.current=measure;
     let initialUrl=current.current.homeUrl??BROWSER_HOME_URL;
     try { initialUrl=webAddress(current.current.url || initialUrl); } catch(error) { setNotice(String(error)); }

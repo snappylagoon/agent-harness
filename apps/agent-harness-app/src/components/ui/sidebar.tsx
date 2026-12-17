@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/lib/sidebar-width"
 import { SidebarOpenEventKind, reduceSidebarOpen } from "@/components/ui/lib/sidebar-open"
 import { SidebarSide, SidebarToggleIcon, sidebarResizeHandleClass } from "@/components/SidebarToggleIcon"
+import { ProbeCounter, probeCount } from "@/lib/ResizeProbe"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -319,6 +320,7 @@ function SidebarTrigger({
  */
 function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
   const { state, width, setWidth, isMobile } = useSidebar()
+  probeCount(ProbeCounter.SidebarRender)
   const drag = React.useRef<{ x: number; start: number } | null>(null)
   const [live, setLive] = React.useState<number | null>(null)
   const shown = live ?? width
@@ -360,6 +362,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-rail"
       role="separator"
       aria-orientation="vertical"
+      data-resize-handle="left"
       aria-label="Resize sidebar"
       aria-valuenow={shown}
       aria-valuemin={SIDEBAR_WIDTH_MIN}

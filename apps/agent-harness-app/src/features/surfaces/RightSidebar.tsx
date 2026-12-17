@@ -14,6 +14,7 @@ import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
 import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, shownWidth, useRightSidebar } from "./RightSidebarState";
 import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
+import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 
 // The right column (slot `app.sidebar.right`): a collapsible, resizable column on the window's right edge beside every screen that has a session or a
 // project. Each entry is a tab, and a project adds the built-in Files tab (the file explorer) first. The column exists when there is a tab: with no project and
@@ -26,6 +27,7 @@ const FILES_TAB = "builtin:files";
 const WORKSPACES_TAB = "builtin:workspaces";
 
 export function RightSidebar() {
+  probeCount(ProbeCounter.RightSidebarRender);
   useHashPath();
   const sessionId = useResolvedSession();
   const projectId = useSidebarProject();
@@ -147,6 +149,7 @@ export function RightSidebar() {
       {/* Outside the clipping box, so the whole 16px hit area straddles the edge as the left sidebar's does. */}
       <div
         data-slot="right-sidebar-resize"
+        data-resize-handle="right"
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize the right sidebar"

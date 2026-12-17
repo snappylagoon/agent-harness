@@ -15,6 +15,7 @@ import { startTerminalStream } from "./TerminalStream";
 import type { TerminalStream } from "./TerminalStream";
 import { detectWindowsPty, getTermFactory } from "./Xterm";
 import type { TermHandle } from "./Xterm";
+import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 
 // A terminal pane (renderer `always`: it stays mounted while hidden, so the screen and the stream are not lost). It saves only `{terminalId, cwd, title}` in
 // its layout ref. A pane restored after a restart attaches again; when the host no longer knows the terminal, or the shell ended, a banner says so, the screen
@@ -80,6 +81,7 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
             const next = handleRef.current?.fit();
             if (next !== undefined) {
               // a person changed the pane: the pane's size wins over whoever set the size before
+              probeCount(ProbeCounter.PtyResize);
               streamRef.current?.resize(next.cols, next.rows, "claim");
             }
           }, RESIZE_DEBOUNCE_MS);

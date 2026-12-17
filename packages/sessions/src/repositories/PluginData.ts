@@ -1,5 +1,5 @@
 import type { PluginDataFilter, PluginDataOrder } from "@agent-harness/core";
-import type { PluginCollectionRecord, PluginMigrationRecord, PluginRecord } from "../records";
+import type { PluginCollectionRecord, PluginFileRecord, PluginMigrationRecord, PluginRecord } from "../records";
 
 /** A collection without a scope: the budgets of `usage` count all its scopes. */
 export type PluginDataCollectionKey = Pick<PluginDataKey, "tenant" | "plugin" | "collection">;
@@ -68,6 +68,24 @@ export interface IPluginDataRepository {
   /** Create the row, or replace the data of the live or soft-deleted one (version plus 1); null when another writer won the race. */
   upsert(key: PluginDataKey, id: string, data: Record<string, unknown>): Promise<PluginRecord | null>;
 
-  /** Hard-delete every row of the collection in all its scopes (the purge of a removed collection); how many rows went. */
+  /** Insert the file's metadata row. The same key (record, field, hash) is a no-op that returns the stored row. */
+  putFile(record: PluginFileRecord): Promise<PluginFileRecord>;
+
+  /** The files of a record (of one field when given), ordered by creation time and then hash. */
+  listFiles(key: PluginDataKey, recordId: string, field?: string): Promise<readonly PluginFileRecord[]>;
+
+  /** Hard-delete one metadata row (never the bytes: the sweep of the files seam does that); whether a row went. */
+  deleteFile(key: PluginDataKey, recordId: string, field: string, sha256: string): Promise<boolean>;
+
+  /** Hard-delete every metadata row of a record; how many rows went. */
+  deleteFilesOfRecord(key: PluginDataKey, recordId: string): Promise<number>;
+
+  /** The distinct hashes of the collection (all scopes) and their stored bytes, each hash counted once: what the file quota checks. */
+  fileUsage(key: PluginDataCollectionKey): Promise<{ readonly files: number; readonly bytes: number }>;
+
+  /** The distinct hashes any metadata row of the collection still references: the mark phase of the sweep. */
+  referencedHashes(key: PluginDataCollectionKey): Promise<ReadonlySet<string>>;
+
+  /** Hard-delete every row of the collection in all its scopes, with its file metadata rows (the purge of a removed collection); how many document rows went. */
   purge(key: PluginDataCollectionKey): Promise<number>;
 }

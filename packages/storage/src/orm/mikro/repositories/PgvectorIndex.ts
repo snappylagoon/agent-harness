@@ -28,7 +28,7 @@ import { run, select } from "./Support";
  * are what a Float32 needs, and the shorter text matters: a statement with a parameter of about 16 KB or more took 40 ms a call
  * through Docker's localhost forwarding (1024 values at 17 digits: 43 ms; at 9 digits it is under the size where that starts).
  */
-function literal(vector: readonly number[]): string | null {
+export function literal(vector: readonly number[]): string | null {
   return vector.every((value) => Number.isFinite(value)) ? `[${vector.map((value) => Number(Math.fround(value).toPrecision(9))).join(",")}]` : null;
 }
 

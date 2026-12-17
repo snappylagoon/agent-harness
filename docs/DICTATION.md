@@ -85,12 +85,13 @@ A language list is base codes; the helper `speechLanguageSupported(language, lan
 
 ## Session options
 
-`speech.start` takes four options, per session:
+`speech.start` takes five options, per session:
 
 | Option | Default | Meaning |
 |---|---|---|
 | `remove_fillers` | false | Take "um", "uh", "er" and "ah" out as whole words, any case, with the comma after them; a filler that opened a sentence passes its capital on (`removeFillers` in `speech/TextCleanup.ts`, pure) |
 | `vocabulary` | none | At most 200 entries `{ term, heard_as? }`. With `heard_as`: whole-word, case-insensitive occurrences of it become `term` (`applyVocabulary`, one pass, the longest phrase wins). Without it, the term is a spelling hint: it goes to the local engine as the `prompt` (never to a remote model) and the worker uses it when the loaded model takes it (`vocabulary` of a model with that feature, else the whisper initial prompt, else nothing) |
+| `vad` | `energy` | The voice activity detector: `energy` (`EnergyVad`, a fixed level) or `adaptive` (`AdaptiveEnergyVad`, follows the noise floor). The app setting `dictation.vad` (`energy` or `adaptive`, default `energy`) carries it |
 | `use_gpu` | false | Try the GPU backend for a local model. On any load failure (an error or a crash) the host loads on the CPU and keeps the reason; `speech.status` `backend` shows `use_gpu`, `active` and `gpu_fallback`. The GPU is not tried again until the setting is turned off and on. Absent means false |
 | `keep_loaded_s` | unchanged (900) | Seconds the engine stays loaded while idle, 0 to 86400. Host-wide: the last value wins. 0 unloads right after each phrase |
 

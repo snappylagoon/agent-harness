@@ -197,6 +197,18 @@ describe("a git that cannot answer", () => {
     expect(again.detected?.warning).toBeUndefined();
   });
 
+  test("listing the repos probes a stored marker repo again once, and the old warning clears when git answers", async () => {
+    const { state, run } = flaky();
+    const { service } = world(run);
+    const { project } = await service.add(ann, { path: gitRepo("web") });
+    expect(project.kind).toBe(ProjectKind.Coding);
+    state.down = false;
+    const [listed] = await service.listRepos(ann, project.id);
+    expect(listed!.detected).toMatchObject({ probe: ProjectRepoProbe.Git, branch: "main" });
+    expect(listed!.detected?.warning).toBeUndefined();
+    expect((await service.get(ann, project.id)).repos[0]!.detected?.probe).toBe(ProjectRepoProbe.Git);
+  });
+
   test("the same repo is still one repo of a project, and a plain folder stays a folder", async () => {
     const { run } = flaky();
     const { service } = world(run);

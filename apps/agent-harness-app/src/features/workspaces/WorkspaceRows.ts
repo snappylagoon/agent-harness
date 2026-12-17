@@ -114,6 +114,12 @@ export function externalRows(items: readonly ExternalWorktreeItem[]): ExternalRo
     .sort((a, b) => order(a.repo, b.repo) || order(a.path, b.path));
 }
 
+/** What the host could not do while it listed the other worktrees, as one line; null when it had nothing to say. */
+export function warningLine(warnings: readonly string[] | undefined): string | null {
+  const lines = (warnings ?? []).map((line) => line.trim()).filter((line) => line !== "");
+  return lines.length === 0 ? null : lines.join(" ");
+}
+
 /** A path of at most `max` characters: the middle becomes an ellipsis. The full path stays in the title. */
 export function middleTruncate(path: string, max: number): string {
   if (path.length <= max || max < 2) return path;

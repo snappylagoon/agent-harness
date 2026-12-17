@@ -1,4 +1,4 @@
-import { normalizePath, runGit } from "./Git";
+import { normalizePath } from "./Git";
 import type { GitRunner } from "./Git";
 import { scanWorktrees, worktreeFingerprint } from "./WorktreeScan";
 import type { IScanOptions, IWorktreeScan } from "./WorktreeScan";
@@ -38,7 +38,7 @@ const messageOf = (error: unknown): string => ((error instanceof Error ? error.m
  * The state of each slot moves only through `reduceScan`.
  */
 export class WorktreeScanner {
-  private readonly git: GitRunner;
+  private readonly git: GitRunner | undefined;
   private readonly ttlMs: number;
   private readonly now: () => number;
   private readonly scanFn: (start: string, options: IScanOptions) => Promise<IWorktreeScan>;
@@ -46,7 +46,7 @@ export class WorktreeScanner {
   private readonly slots = new Map<string, Slot>();
 
   constructor(options: IWorktreeScannerOptions = {}) {
-    this.git = options.git ?? runGit;
+    this.git = options.git;
     this.ttlMs = options.ttlMs ?? SCAN_TTL_MS;
     this.now = options.now ?? Date.now;
     this.scanFn = options.scan ?? scanWorktrees;
@@ -104,10 +104,11 @@ export class WorktreeScanner {
   private async run(slot: Slot, start: string): Promise<IScanOutcome> {
     const last = lastGood(slot.state);
     try {
-      if (last !== null && this.fingerprintOf(last.scan.commonDir) === last.fingerprint) {
+      // a scan read from the files is never kept by its fingerprint: git is tried again (the scan itself backs off when git is down)
+      if (last !== null && last.scan.source !== "files" && this.fingerprintOf(last.scan.commonDir) === last.fingerprint) {
         this.feed(slot, { kind: ScanEventKind.Unchanged, now: this.now() });
       } else {
-        const scan = await this.scanFn(start, { git: this.git });
+        const scan = await this.scanFn(start, this.git === undefined ? {} : { git: this.git });
         // the fingerprint is read after the scan: a change that came in between shows at the next check
         const known: IKnownScan = { scan, fingerprint: this.fingerprintOf(scan.commonDir) };
         this.feed(slot, { kind: ScanEventKind.Succeeded, known, now: this.now() });

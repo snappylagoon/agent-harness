@@ -60,6 +60,11 @@ describe("the shipped agents", () => {
     expect(agent("core-builder").deny_commands).toContain(rule);
   });
 
+  test("reviewer reports through issue_review once and cannot write the issue", () => {
+    expect([...(agent("reviewer").tools?.enabled ?? [])].sort()).toEqual(["agent_ask_parent", "agent_session", "bash", "issue_read", "issue_review"]);
+    expect(agent("reviewer").tools?.enabled).not.toContain("issue_write");
+  });
+
   test("core-builder writes (no shell profile) and nobody delegates to it", () => {
     expect(agent("core-builder").shell_profile).toBeUndefined();
     expect(agent("orchestrator").delegates).not.toContain("core-builder");

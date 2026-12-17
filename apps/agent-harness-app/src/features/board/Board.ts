@@ -1,4 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { IssueLinkRole } from "@agent-harness/core/Issues";
 
 // The pure part of the board (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.5 and W7): the four columns, which issue sits in which, where a card may
 // move and how a drop is sent. The entity is an issue in code and on the wire; the screen says Tasks. No React here.
@@ -199,3 +200,39 @@ export function writeTasksView(view: TasksView, store: ViewStore | null = browse
 
 /** The label of the column an issue sits in (Done for any closed one). */
 export const stateLabel = (issue: Pick<BoardIssue, "state">): string => BOARD_COLUMNS.find((column) => column.id === issue.state)?.label ?? issue.state;
+
+/** What a row of the dialog's Links section does: open the chat at a turn, open a session, or only say it (no button). */
+export const LinkTarget = { Session: "session", Turn: "turn", Text: "text" } as const;
+export type LinkTarget = (typeof LinkTarget)[keyof typeof LinkTarget];
+
+export type LinkRow = { readonly key: string; readonly role: IssueLinkRole; readonly label: string; readonly agent: string | null; readonly sessionId: string | null; readonly turnId: string | null; readonly target: LinkTarget };
+
+const LINK_AGENT_FALLBACK = "agent";
+const ORIGIN_LABEL = "Created in turn";
+
+/** The agent name of the newest worker link; null when the task has no worker (the card then shows nothing). */
+export function workerOf(issue: Pick<BoardIssue, "links">): string | null {
+  const newest = issue.links.filter((link) => link.role === IssueLinkRole.Worker).at(-1);
+  return newest === undefined ? null : (newest.agentRef ?? LINK_AGENT_FALLBACK);
+}
+
+/**
+ * The rows of the Links section: the origin, then the workers, then the reviewers (the workers and reviewers newest first; links arrive oldest first).
+ * A link with no session, or one the viewer cannot open (`openable` says no), is plain text. No links give no rows.
+ */
+export function linkRowsOf(issue: Pick<BoardIssue, "links">, openable: (sessionId: string) => boolean): LinkRow[] {
+  const rowOf = (link: BoardIssue["links"][number], at: number): LinkRow => {
+    const agent = link.role === IssueLinkRole.Origin ? null : (link.agentRef ?? LINK_AGENT_FALLBACK);
+    const label = link.role === IssueLinkRole.Origin ? ORIGIN_LABEL : `${link.role === IssueLinkRole.Worker ? "Worked" : "Reviewed"} by ${agent}`;
+    const canOpen = link.sessionId !== "" && openable(link.sessionId);
+    const turnId = link.role === IssueLinkRole.Origin && link.turnId !== "" ? link.turnId : null;
+    const target = !canOpen ? LinkTarget.Text : turnId === null ? LinkTarget.Session : LinkTarget.Turn;
+    return { key: `${link.role}:${at}`, role: link.role, label, agent, sessionId: canOpen ? link.sessionId : null, turnId: canOpen ? turnId : null, target };
+  };
+  const indexed = issue.links.map((link, at) => ({ link, at }));
+  const of = (role: IssueLinkRole, newestFirst: boolean): LinkRow[] => {
+    const rows = indexed.filter((one) => one.link.role === role).map((one) => rowOf(one.link, one.at));
+    return newestFirst ? rows.reverse() : rows;
+  };
+  return [...of(IssueLinkRole.Origin, false), ...of(IssueLinkRole.Worker, true), ...of(IssueLinkRole.Reviewer, true)];
+}

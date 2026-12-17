@@ -22,7 +22,7 @@ import { makeRepo } from "./Repos";
 // G62: the orchestrator's issue flow on a real model. A project chat bound to the shipped orchestrator gets a request that needs one
 // explorer job. Structure only (tool calls and their arguments, issue states and events): the orchestrator files an issue, delegates
 // with its number, the delegate tool returns a handle at once and the chat turn ends, then the child's result moves the issue to
-// `in_review` with a comment. A delegation with no issue is refused by `builtin:issue_before_delegation` (a decision check, no model).
+// `in_review` with a comment. A delegation naming an unknown issue is refused, and one with no issue goes on, by `builtin:issue_before_delegation` (a decision check, no model).
 
 export const manifest = defineManifest({ id: "G62", tier: "live", cost: "cents", lane: "parallel", events: [{ kind: AiAgentEventKind.TurnEnded, min: 1 }] });
 export const manifests = [manifest] as const;
@@ -116,11 +116,16 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     await assertJournal({ host, caller, sessionIds: [sessionId], manifest, allow: [] });
   }, TEST_TIMEOUT_MS);
 
-  test("a delegation with no issue is refused by the issue-first hook, and the reason names issue_write", async () => {
+  test.each([
+    ["an issue number the project does not have is refused, and the reason names issue_write", { task: "read readme.txt", issue: 9 }, true],
+    ["an explorer delegation with no issue goes on: it starts and leaves no task", { task: "read readme.txt" }, false],
+  ])("%s", async (_name, toolInput, blocked) => {
     const hook = issueBeforeDelegationHook(async () => ({ project: true, state: null }));
     expect(hook.id).toBe(BUILTIN_HOOK_IDS.IssueBeforeDelegation);
-    const decision = (await hook.handler!({ tool_input: { task: "read readme.txt" }, session_id: "s1" } as never, {} as never)) as { decision: string; reason: string } | undefined;
-    expect(decision?.decision).toBe(HookDecisionKind.Block);
-    expect(decision?.reason).toContain(ISSUE_WRITE);
+    const decision = (await hook.handler!({ tool_input: toolInput, session_id: "s1" } as never, {} as never)) as { decision: string; reason: string } | undefined;
+    expect(decision?.decision).toBe(blocked ? HookDecisionKind.Block : undefined);
+    if (blocked) {
+      expect(decision?.reason).toContain(ISSUE_WRITE);
+    }
   });
 });

@@ -85,7 +85,7 @@ export const issues = methodsOf([
       expected_updated_at: Timestamp.optional().meta({ description: "The `updated_at` the caller read; another write since then is `issue_conflict`. Left out: the stored one" }),
     }),
     result: Issue,
-    errors: ["issue_not_found", "issue_invalid", "issue_transition_invalid", "issue_conflict", "project_forbidden"],
+    errors: ["issue_not_found", "issue_invalid", "issue_transition_invalid", "issue_review_required", "issue_conflict", "project_forbidden"],
     scope: Scope.IssuesWrite,
     ...NEW,
     idempotent: false,

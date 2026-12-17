@@ -2,6 +2,8 @@
 
 Status: built (steps s0, s1, w2, w3, w4 and this page). The live proof is in [the report](specs/reports/2026-12-17-script-tools-descriptions.md).
 
+Live proof: `bun scripts/ScriptToolsLive.ts --bundle-only` proves the compiled host mounts the plugin (passed); `bun scripts/ScriptToolsLive.ts` is the opt-in live scenario in Edge with `pc-aws-sso` / `root-dev` (not completed: the SSO token was expired; see the report).
+
 Context: a workspace needs small tools that the model can write and reuse. This page says what a script tool is, where it lives, how it runs, who approves it and what it cannot promise. Sections after "Overview" describe each part in detail.
 
 ## Overview

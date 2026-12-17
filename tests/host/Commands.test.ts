@@ -405,3 +405,78 @@ describe("skills.list, tools.list and plugins.list", () => {
     expect(everything).not.toContain(SECRET);
   });
 });
+
+// A prompt command is stored as two text parts: the line typed (`command_line`, shown, never sent) and the expansion (`command`, sent, never shown).
+describe("a prompt command is stored as the typed line and its expansion", () => {
+  type StoredPart = { kind: string; text?: string; source?: { kind: string; name: string } };
+  const LINE = "/review src/a.ts";
+  const EXPANSION = "Review the changes. src/a.ts";
+  const line = (text: string) => ({ kind: "text", text, source: { kind: "command_line", name: "review" } });
+  const expansion = (text: string) => ({ kind: "text", text, source: { kind: "command", name: "review" } });
+  const partsOf = async (host: IHost, sessionId: string, turnId: string): Promise<StoredPart[]> => JSON.parse(await userTextOf(host, sessionId, turnId)) as StoredPart[];
+  const waitFor = async (check: () => Promise<boolean>, what: string): Promise<void> => {
+    const stop = Date.now() + 20_000;
+    while (!(await check())) {
+      if (Date.now() > stop) {
+        throw new Error(`STALE: ${what}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+
+  test.each<[how: string, send: (host: IHost, sessionId: string) => Promise<string>]>([
+    ["the message gate (turns.start with expand_commands)", async (host, sessionId) => (await host.startTurn({ caller: ann, sessionId, message: LINE, expandCommands: true })).turn!.id],
+    [
+      "commands.run",
+      async (host, sessionId) => {
+        const out = await host.runCommand({ caller: ann, sessionId, command: "review", arguments: "src/a.ts" });
+        if (out.kind !== "prompt") {
+          throw new Error("a prompt");
+        }
+        return out.sent.turn!.id;
+      },
+    ],
+  ])("%s: two parts, in order", async (_how, send) => {
+    const { host } = await open();
+    const sessionId = await sessionOf(host);
+    expect(await partsOf(host, sessionId, await send(host, sessionId))).toEqual([line(LINE), expansion(EXPANSION)]);
+  });
+
+  test("the model is sent the expansion only, and the typed line never", async () => {
+    const { host, model } = await open();
+    const sessionId = await sessionOf(host);
+    const turnId = (await host.startTurn({ caller: ann, sessionId, message: LINE, expandCommands: true })).turn!.id;
+    await userTextOf(host, sessionId, turnId);
+    const sent = JSON.stringify(model.requests[0]!.messages.filter((message) => message.role === "user"));
+    expect(sent).toContain(EXPANSION);
+    expect(sent).not.toContain("/review");
+  });
+
+  test("a queued command that is edited is expanded again from the new line", async () => {
+    const model = new GatedModel(answer("one"), answer("two"));
+    const { host } = await open(model);
+    const sessionId = await sessionOf(host);
+    await host.startTurn({ caller: ann, sessionId, message: "first" });
+    await model.reached;
+    const queued = await host.startTurn({ caller: ann, sessionId, message: LINE, expandCommands: true });
+    const { leaseId } = await host.beginQueueEdit({ caller: ann, sessionId, requestId: queued.request.id });
+    const done = await host.commitQueueEdit({ caller: ann, sessionId, requestId: queued.request.id, leaseId, message: "/review src/b.ts" });
+    expect(done.request.content.content).toEqual([line("/review src/b.ts"), expansion("Review the changes. src/b.ts")] as never);
+    model.release();
+  });
+
+  test("an edit of a sent command message is expanded again; a message that was not a command stays as typed", async () => {
+    const { host } = await open(new ScriptedGenerator(answer("one"), answer("two"), answer("three")));
+    const sessionId = await sessionOf(host);
+    const first = (await host.startTurn({ caller: ann, sessionId, message: LINE, expandCommands: true })).turn!.id;
+    await userTextOf(host, sessionId, first);
+    const plain = (await host.startTurn({ caller: ann, sessionId, message: "hello" })).turn!.id;
+    await userTextOf(host, sessionId, plain);
+    await waitFor(async () => (await host.getTurn({ caller: ann, sessionId, turnId: plain })).turn.state === "final_answer", "the second turn ends");
+    // the plain one first: the edit of the earlier turn makes a branch that does not hold it
+    const again = await host.startEdit({ caller: ann, sessionId, turnId: plain, message: "/review src/c.ts" });
+    expect(await partsOf(host, sessionId, again.turn.id)).toEqual([{ kind: "text", text: "/review src/c.ts" }]);
+    const edited = await host.startEdit({ caller: ann, sessionId, turnId: first, message: "/review src/b.ts" });
+    expect(await partsOf(host, sessionId, edited.turn.id)).toEqual([line("/review src/b.ts"), expansion("Review the changes. src/b.ts")]);
+  });
+});

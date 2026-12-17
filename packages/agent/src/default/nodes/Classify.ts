@@ -1,4 +1,4 @@
-import { OPERATIONS, aiMessageText, type AiMessage } from "@agent-harness/core";
+import { OPERATIONS, aiMessageModelText, type AiMessage } from "@agent-harness/core";
 import type { AiClassification } from "@agent-harness/core/operations/Results";
 import type { ClassifyInput } from "../../operations/Chat";
 import type { OperationDefinition } from "../../operations/RunOperation";
@@ -35,7 +35,7 @@ export class Classify extends AspectNode<ClassifyInput, AiClassification, AiClas
     if (first === undefined) {
       return null;
     }
-    return { text: messages.length === 1 ? aiMessageText(first) : messages, labels: this.labels, fallback: this.fallbackLabel, ...this.own };
+    return { text: messages.length === 1 ? aiMessageModelText(first) : messages, labels: this.labels, fallback: this.fallbackLabel, ...this.own };
   }
 
   protected async record(result: AiClassification): Promise<AiClassified> {

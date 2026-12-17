@@ -1,4 +1,4 @@
-import { aiMessageText, AiMessageSchema } from "@agent-harness/core/Messages";
+import { aiMessageModelText, AiMessageSchema } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import type { IAiMemoryStore } from "@agent-harness/core/Memory";
 
@@ -23,7 +23,7 @@ export type AiAgentMemory = {
 };
 
 export function textOf(message: string | AiMessage): string {
-  return typeof message === "string" ? message : aiMessageText(message);
+  return typeof message === "string" ? message : aiMessageModelText(message);
 }
 
 /** `message` with what the store recalls for it appended, or as it was. */

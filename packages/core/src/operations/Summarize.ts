@@ -7,7 +7,7 @@ import type { BudgetOptions } from "./Budget";
 import { structured } from "./Call";
 import type { AiOperationOptions } from "./Call";
 import { AiOperationInputError, idOf, messagesOf, neutral, transcript } from "./Inputs";
-import { AiRole, aiMessageText } from "../Messages";
+import { AiRole, aiMessageModelText } from "../Messages";
 import type { AiMessage } from "../Messages";
 import { roughTextTokens } from "../Tokens";
 import type { AiOperationInput } from "./Inputs";
@@ -106,7 +106,7 @@ export async function summarize(
   const userMessages = [...carried, ...spanUsers];
   const userIds = new Set(userMessages.map((message) => message.id as string));
   const latest = spanUsers.at(-1) ?? null;
-  const latestTokens = latest === null ? 0 : roughTextTokens(aiMessageText(latest));
+  const latestTokens = latest === null ? 0 : roughTextTokens(aiMessageModelText(latest));
   // what the summary text aims at: the budget less the message that is always kept beside it
   const total = budget.target;
   const target = Math.max(Math.min(total, MIN_TEXT_TARGET), total - latestTokens);
@@ -167,7 +167,7 @@ export async function summarize(
     if (message === latest) {
       kept.add(id);
     } else if (named.has(id)) {
-      const tokens = roughTextTokens(aiMessageText(message));
+      const tokens = roughTextTokens(aiMessageModelText(message));
       if (tokens <= room) {
         kept.add(id);
         room -= tokens;

@@ -20,7 +20,8 @@
 
 import type { AiCaller } from "@agent-harness/core";
 import { assertNever } from "@agent-harness/core";
-import { AiMessageSchema, aiMessageText } from "@agent-harness/core";
+import { AiMessageSchema, TextSourceKind, aiMessageText } from "@agent-harness/core";
+import { expandCommandMessage } from "../Commands";
 import { SessionAction } from "../Access";
 import { takesSteers } from "../Coding";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
@@ -245,8 +246,13 @@ export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInp
     throw new SessionRefused("empty_user_message", "a message cannot be empty");
   }
   // the text is replaced; what else the message carries stays: its files and the skill bodies it was sent with (the edit does not read the new text for skills again)
-  const kept = request.content.content.filter((block) => block.kind !== "text" || block.source !== undefined);
+  // a command's two parts (the typed line, the expansion) are not kept: a message that was a command is expanded again from the new line
+  const wasCommand = request.content.content.some((block) => block.kind === "text" && block.source?.kind === TextSourceKind.CommandLine);
+  const kept = request.content.content.filter((block) => block.kind !== "text" || block.source?.kind === TextSourceKind.Skill);
   let content = AiMessageSchema.parse({ ...request.content, content: [{ kind: "text", text: input.message }, ...kept] });
+  if (wasCommand) {
+    content = (await expandCommandMessage(env, session, content, input.caller)).message;
+  }
   content = await gateUserPrompt(env, session, content);
   // the lease that committed is kept on the request, so a retried commit finds its work done; a text that did not change sets no `edited_at`
   const changed = aiMessageText(content) !== aiMessageText(request.content);

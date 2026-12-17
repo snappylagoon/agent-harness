@@ -92,7 +92,8 @@ export { LOCAL_HOSTS, LocalUrlReason, localUrl } from "@agent-harness/protocol/L
 export type { LocalUrlResult } from "@agent-harness/protocol/LocalUrl";
 export { GLOB_MAX, GREP_MAX_PATTERN, PatternError, compileRegex, globToRegExp } from "./PatternSearch";
 export { mediaTypeFor } from "./Media";
-export { AiContentKind, type AiExtension, type AiFile, AiFileSchema, type AiMessage, AiMessageSchema, AiStoredFileSchema, AiRole, aiMessageFromText, aiMessageText, aiMessageSkills, aiMessageSentText, aiIsNotePart, type AiText, type AiTextSource } from "./Messages";
+export { TEXT_SOURCE_KINDS, TextSourceKind } from "@agent-harness/protocol/TextSourceKind";
+export { AiContentKind, type AiExtension, type AiFile, AiFileSchema, type AiMessage, AiMessageSchema, AiStoredFileSchema, AiRole, aiMessageFromText, aiMessageText, aiMessageSkills, aiMessageSentText, aiMessageModelText, aiMessageForModel, aiIsDisplayOnlyPart, aiIsNotePart, type AiText, type AiTextSource } from "./Messages";
 export { aiMessageExtensions, aiMessageToolResults, aiMessageToolUses, defineExtension } from "./Messages";
 export { TurnTrigger } from "./TurnTrigger";
 export { AI_CACHE_TTLS, AiCacheTtl } from "./Messages";

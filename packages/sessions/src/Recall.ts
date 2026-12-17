@@ -1,6 +1,6 @@
 import { AiRecallSchema } from "@agent-harness/agent/records/Recall";
 import type { AiRecall, AiRecallCandidate } from "@agent-harness/agent/records/Recall";
-import { type AiCaller, OPERATIONS, aiMessageText, type AiMessage, normalStatement } from "@agent-harness/core";
+import { type AiCaller, OPERATIONS, aiMessageModelText, type AiMessage, normalStatement } from "@agent-harness/core";
 import { graphKind } from "./graphs";
 import { MemoryAudienceSchema, MemoryMatchSchema, MemoryQuerySchema, MemoryScopeSchema, memorySearchHost } from "./MemoryQuery";
 import type { MemoryAccessSpec, MemoryHit } from "./MemoryQuery";
@@ -97,7 +97,7 @@ export async function recallCandidates(
   message: string | AiMessage,
   options: RecallOptions,
 ): Promise<AiRecall | null> {
-  const text = (typeof message === "string" ? message : aiMessageText(message)).trim();
+  const text = (typeof message === "string" ? message : aiMessageModelText(message)).trim();
   if (text === "") {
     return null;
   }

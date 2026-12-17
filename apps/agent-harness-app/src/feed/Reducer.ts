@@ -1,7 +1,7 @@
 import { TURN_TRIGGERS, parseDelegateResults } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
-import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
+import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
@@ -201,19 +201,21 @@ export const reasoningOf = (message: Dict): string =>
     .filter((text) => text !== "")
     .join("\n\n");
 
-/** A text part the engine appended for a `$skill` mention: its `source` has kind `skill` (`aiSkillParts` in core; the app reads plain data). */
-const isSkillPart = (part: Dict): boolean => part["kind"] === "text" && asDict(part["source"])["kind"] === ContextReferenceKind.Skill;
+const sourceKindOf = (part: Dict): string | undefined => (part["kind"] === "text" ? (asDict(part["source"])["kind"] as string | undefined) : undefined);
+
+/** A text part the host added for the model: a skill body (a `$skill` mention) or a prompt command's expansion. The person does not read it as typed: the app hides it (core `TextSourceKind`; the app reads plain data). */
+export const isHiddenContextPart = (part: Dict): boolean => isHiddenTextSource(sourceKindOf(part));
 
 /** The names of the skills a stored message loaded, in order: read from the `source` of its text parts, never from the text. */
 export const skillsOf = (message: Dict): string[] =>
   asArray(message["content"])
     .map(asDict)
-    .filter(isSkillPart)
+    .filter((part) => sourceKindOf(part) === TextSourceKind.Skill)
     .map((part) => asString(asDict(part["source"])["name"]))
     .filter((name) => name !== "");
 
 /**
- * The text parts of a stored message, joined, without its turn notes and skill parts: every leading `<note name="...">...</note>` text part of a user
+ * The text parts of a stored message, joined, without its turn notes and hidden context parts (a skill body, a prompt command's expansion; the line typed for the command is not hidden: it is the text shown): every leading `<note name="...">...</note>` text part of a user
  * message (the run ends at the first part that is not one, and the last part is never a note) is a fact told to the model, not something the person wrote
  * (`aiIsNotePart` in core; the app reads plain data, so the rule is repeated here).
  */
@@ -228,7 +230,7 @@ export const textOf = (message: Dict): string =>
           const text = asString(lead["text"]);
           return lead["kind"] === "text" && text.startsWith('<note name="') && text.endsWith("</note>");
         });
-      return part["kind"] === "text" && !note && !isSkillPart(part);
+      return part["kind"] === "text" && !note && !isHiddenContextPart(part);
     })
     .map((part) => asString(part["text"]))
     .join("");

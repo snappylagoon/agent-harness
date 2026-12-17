@@ -22,7 +22,7 @@
 
 import { assertNever } from "@agent-harness/protocol/Never";
 import { AiFileMedium } from "./Media";
-import { aiFileMedium } from "./Messages";
+import { aiFileMedium, aiIsDisplayOnlyPart } from "./Messages";
 import type { AiContent, AiMessage } from "./Messages";
 import { roughTextTokens } from "./TextTokens";
 
@@ -41,6 +41,8 @@ export const MESSAGE_OVERHEAD = 4;
 export function partTokens(part: AiContent): number {
   switch (part.kind) {
     case "text":
+      // the line typed for a prompt command is shown, never sent: the model reads its expansion
+      return aiIsDisplayOnlyPart(part) ? 0 : roughTextTokens(part.text);
     case "reasoning":
       return roughTextTokens(part.text);
     case "tool_use":

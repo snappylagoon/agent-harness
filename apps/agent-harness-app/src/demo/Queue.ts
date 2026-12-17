@@ -2,6 +2,8 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import type { DemoContext } from "./Context";
+import { userContent } from "./Commands";
+import type { DemoCommandLine } from "./Commands";
 import type { DemoSession, DemoTurn } from "./Backend";
 
 // The demo's queue (the engine's, in small): messages sent while a turn runs wait in order and start one at a time when it ends. It also does what
@@ -16,7 +18,7 @@ type Request = {
   id: string;
   sessionId: string;
   seq: number;
-  content: { role: "user"; content: { kind: "text"; text: string }[] };
+  content: { role: "user"; content: { kind: "text"; text: string; source?: { kind: string; name: string } }[] };
   authorId: string;
   authorKind: string;
   kind: string;
@@ -33,19 +35,19 @@ type Request = {
   appliedAt: string | null;
 };
 
-type Waiting = { readonly request: Request; text: string; readonly timelineId: string; readonly settings: unknown; editedAt: string | null; promotedAt: string | null };
+type Waiting = { readonly request: Request; text: string; command?: DemoCommandLine; readonly timelineId: string; readonly settings: unknown; editedAt: string | null; promotedAt: string | null };
 type Lease = { readonly id: string; readonly requestId: string; expiresAt: number };
 
 export type QueueHooks = {
   /** The turn of the session that has not ended, if any. */
   running(sessionId: string): DemoTurn | undefined;
   /** Start a turn for a message that waited. */
-  begin(session: DemoSession, timelineId: string, text: string, settings: unknown): DemoTurn;
+  begin(session: DemoSession, timelineId: string, text: string, settings: unknown, command?: DemoCommandLine): DemoTurn;
 };
 
 export type DemoQueue = {
   /** Keep a message behind the running turn; its request, and how many wait. */
-  add(session: DemoSession, text: string, timelineId: string, settings: unknown): { readonly request: Request; readonly depth: number };
+  add(session: DemoSession, text: string, timelineId: string, settings: unknown, command?: DemoCommandLine): { readonly request: Request; readonly depth: number };
   /** The turn ended (or an edit did): apply what steers it, and start the next message if nothing holds the queue. */
   drain(sessionId: string, endedTurn?: DemoTurn): void;
   readonly script: Script;
@@ -118,7 +120,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     }
     // A later tick, so the ended turn's own callers finish first.
     void Promise.resolve().then(() => {
-      const turn = hooks.begin(session, next.timelineId, next.text, next.settings);
+      const turn = hooks.begin(session, next.timelineId, next.text, next.settings, next.command);
       next.request.state = "applied";
       next.request.appliedToTurnId = turn.id;
       next.request.appliedAt = context.now();
@@ -201,6 +203,8 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         throw fail("empty_user_message", "a message cannot be empty");
       }
       waiting.text = String(params.message);
+      // the edit box held the typed line: the demo does not expand it again, so the message is plain text now
+      delete waiting.command;
       waiting.request.content = { role: "user", content: [{ kind: "text", text: waiting.text }] };
       waiting.editedAt = context.now();
       leases.delete(params.sessionId);
@@ -220,7 +224,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
   };
 
   return {
-    add(session, text, timelineId, settings) {
+    add(session, text, timelineId, settings, command) {
       const waiting = queues.get(session.id) ?? [];
       if (listOf(session.id).length >= QUEUE_MAX_DEPTH) {
         throw fail("queue_full", `the queue holds ${QUEUE_MAX_DEPTH} messages`);
@@ -230,7 +234,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         id: context.nextId("req"),
         sessionId: session.id,
         seq,
-        content: { role: "user", content: [{ kind: "text", text }] },
+        content: { role: "user", content: userContent(text, command) },
         authorId: "demo-user",
         authorKind: "user",
         kind: "message",
@@ -246,7 +250,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         createdAt: context.now(),
         appliedAt: null,
       };
-      waiting.push({ request, text, timelineId, settings, editedAt: null, promotedAt: null });
+      waiting.push({ request, text, ...(command === undefined ? {} : { command }), timelineId, settings, editedAt: null, promotedAt: null });
       queues.set(session.id, waiting);
       return { request, depth: listOf(session.id).length };
     },

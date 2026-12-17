@@ -2,7 +2,7 @@ import {
   AiRole,
   CATALOG_CHECK,
   CATALOG_TOOLS,
-  aiMessageText,
+  aiMessageModelText,
   shown,
 } from "@agent-harness/core";
 import type { AiCatalogSelection, AiMessage, CatalogCheckMode } from "@agent-harness/core";
@@ -99,11 +99,11 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     const recent = messages
       .slice(Math.max(0, index - reads), index)
       .filter((message) => message.role === AiRole.USER || message.role === AiRole.ASSISTANT)
-      .map((message) => [message.role === AiRole.USER ? "user" : "assistant", aiMessageText(message)] as const)
+      .map((message) => [message.role === AiRole.USER ? "user" : "assistant", aiMessageModelText(message)] as const)
       .filter(([, text]) => text.trim() !== "")
       .map(([who, text]) => `${who}: ${shown(text, chars)}`);
     return {
-      incoming: aiMessageText(incoming),
+      incoming: aiMessageModelText(incoming),
       tools: left.tools.map((entry) => ({
         server: entry.server,
         name: entry.name.startsWith(`${entry.server}${SEPARATOR}`) ? entry.name.slice(entry.server.length + SEPARATOR.length) : entry.name,

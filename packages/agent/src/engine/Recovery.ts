@@ -23,7 +23,7 @@
  */
 
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { type AiCallError, isAiCallError, type AiTurn, AiMessageSchema, AiRole, type AiMessage } from "@agent-harness/core";
+import { type AiCallError, isAiCallError, type AiTurn, AiMessageSchema, AiRole, aiIsDisplayOnlyPart, type AiMessage } from "@agent-harness/core";
 import { isAiTurn, log } from "@agent-harness/core/generation/index";
 import { AiReasoningEffort } from "@agent-harness/core/generation/Settings";
 import type { AiResolvedTextSettings } from "@agent-harness/core/generation/Settings";
@@ -324,7 +324,7 @@ export function shrink(request: ModelInput, window: number | null): readonly [Mo
 /** The text parts of a message, joined: what its characters count as. */
 function messageText(message: AiMessage): string {
   return message.content
-    .filter((part) => part.kind === "text")
+    .filter((part) => part.kind === "text" && !aiIsDisplayOnlyPart(part))
     .map((part) => (part.kind === "text" ? part.text : ""))
     .join("\n");
 }

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, Columns2Icon } from "lucide-react";
+import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, Columns2Icon, SparkleIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -136,7 +136,7 @@ function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly en
   const turns = useChildTurns(entry.sessionId, open, state === RowState.Working);
   const address = turns.at(-1)?.model ?? null;
   const model = useModelName(address);
-  const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" />;
+  const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" fallback={<SparkleIcon aria-hidden data-ai-default className="size-3.5" />} />;
   const working = state === RowState.Working;
   const detail = detailLine({ agent: item?.agentRef ?? entry.agentRef, model, tokens: item?.totalTokens ?? 0 });
   const prompt = entry.task !== "" ? entry.task : (turns[0]?.userText ?? "");

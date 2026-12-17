@@ -14,7 +14,7 @@
  * - `Harness.ts`: `CliHarness`, which ties them together
  */
 
-export { cliEnvironment } from "./Environment";
+export { AMBIENT_LOGIN, cliEnvironment } from "./Environment";
 export { CliHarness } from "./Harness";
 export type { CliHarnessOptions, IAiCliBinding } from "./Harness";
 export { AiCliLaunchSchema, AiCliRefusalSchema, AiHarnessProfileSchema } from "./Route";

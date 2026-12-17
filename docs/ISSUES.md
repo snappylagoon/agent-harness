@@ -90,4 +90,6 @@ Every row `IssueService` appends to the log is also a bus event, written in the 
 
 ## Not built yet
 
-The issue-first rule for delegation and its built-in hook, the board screens of the app, and the forge mirror through `external_ref` (the field is stored and not acted on). They are phases W6 and W7 of the plan.
+Delegation does not need an issue: a delegation with no `issue` starts and leaves no task; a given number must be open (`builtin:issue_before_delegation`).
+
+The board screens of the app, and the forge mirror through `external_ref` (the field is stored and not acted on). They are phases W6 and W7 of the plan.

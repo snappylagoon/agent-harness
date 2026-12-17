@@ -199,12 +199,12 @@ describe("the delegates of a chat", () => {
 
 describe("a delegate's task_folder", () => {
   test.each([
-    ["a project chat", true, "optional"],
-    ["a chat that need not give an issue", false, undefined],
-  ] as const)("%s: the catalog delegates take it only when the flag is set", async (_name, issueRequired, expected) => {
+    ["a project chat", "optional", "optional"],
+    ["a chat with no project", null, undefined],
+  ] as const)("%s: the catalog delegates take it only in a project chat", async (_name, issue, expected) => {
     const host = await open();
     const lead = { id: "orchestrator", delegates: ["builder"] };
-    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, issueRequired);
+    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, issue);
     expect(made.map((one) => one.taskFolder)).toEqual([expected]);
   });
 

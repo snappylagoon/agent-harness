@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { ResizeHoldState, beginResizeHold, isResizeHolding, resetResizeHoldForTests, resizeHoldState, subscribeResizeHold } from "@agent-harness/app/lib/ResizeHold";
+import { ResizeHoldKind, ResizeHoldState, beginResizeHold, isCenterResizing, isResizeHolding, resetResizeHoldForTests, resizeHoldState, subscribeCenterResize, subscribeResizeHold } from "@agent-harness/app/lib/ResizeHold";
 
 afterEach(resetResizeHoldForTests);
 
@@ -23,5 +23,20 @@ describe("ResizeHold", () => {
     expect(isResizeHolding()).toBe(true);
     second();
     expect(isResizeHolding()).toBe(false);
+  });
+
+  test("only a center drag marks the center; its end is announced once, before the hold ends", () => {
+    const seen: string[] = [];
+    subscribeResizeHold((state) => seen.push(`hold ${state}`));
+    subscribeCenterResize((active) => seen.push(`center ${active}`));
+    beginResizeHold()();
+    expect(seen).toEqual(["hold holding", "hold idle"]);
+    seen.length = 0;
+    const end = beginResizeHold(ResizeHoldKind.Center);
+    expect(isCenterResizing()).toBe(true);
+    end();
+    end();
+    expect(isCenterResizing()).toBe(false);
+    expect(seen).toEqual(["hold holding", "center true", "center false", "hold idle"]);
   });
 });

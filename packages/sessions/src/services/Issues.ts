@@ -16,6 +16,7 @@ import {
   ISSUE_LIMITS,
   IssueActorKind,
   IssueEventKind,
+  IssueLinkRole,
   IssueState,
   issueTransitionAllowed,
   systemClock,
@@ -25,8 +26,8 @@ import type { AiCaller, Clock, IssueCloseReason } from "@agent-harness/core";
 import { ProjectAction, projectAllowed, withProjectPeople } from "../Access";
 import type { IAccessPolicy } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
-import { newIssue, newIssueEvent } from "../records";
-import type { Issue, IssueEvent, Project } from "../records";
+import { newIssue, newIssueEvent, newIssueLink } from "../records";
+import type { Issue, IssueEvent, IssueLink, Project } from "../records";
 import type { IssueFilter } from "../repositories/Issues";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 
@@ -41,8 +42,17 @@ export type IssueServiceOptions = {
 /** A person or an agent: an assignee, or the author of a change. */
 export type IssueActor = { readonly kind: IssueActorKind; readonly ref: string };
 
-/** An issue with its labels (sorted). */
-export type IssueView = { readonly issue: Issue; readonly labels: readonly string[] };
+/** An issue with its labels (sorted) and its links to turns, oldest first (an old issue has none). */
+export type IssueView = { readonly issue: Issue; readonly labels: readonly string[]; readonly links: readonly IssueLink[] };
+
+/** A link to write: the turn (and job) that made, picked up or reviewed the issue. */
+export type IssueLinkInput = {
+  readonly role: IssueLinkRole;
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly jobId?: string | null;
+  readonly agentRef?: string | null;
+};
 
 export type CreateIssueInput = {
   readonly title: string;
@@ -154,12 +164,12 @@ export class IssueService {
     await this.issues.create(issue);
     await this.issues.setLabels(issue.id, labels);
     await this.log(issue, actor, IssueEventKind.Created, { title });
-    return { issue, labels };
+    return { issue, labels, links: [] };
   }
 
   async get(caller: AiCaller, id: string): Promise<IssueView> {
     const issue = await this.find(caller, id, ProjectAction.View);
-    return { issue, labels: await this.issues.listLabels(issue.id) };
+    return { issue, labels: await this.issues.listLabels(issue.id), links: await this.issues.listLinks(issue.id) };
   }
 
   /** The issue of a project by its number. */
@@ -169,7 +179,7 @@ export class IssueService {
     if (issue === null) {
       throw new SessionNotFound(AiErrorCode.IssueNotFound, `no issue #${number} in the project`);
     }
-    return { issue, labels: await this.issues.listLabels(issue.id) };
+    return { issue, labels: await this.issues.listLabels(issue.id), links: await this.issues.listLinks(issue.id) };
   }
 
   /** A board: a project's issues, or only a chat's (`sessionId`, a subset of the project's). Needs a project or a chat. */
@@ -179,7 +189,12 @@ export class IssueService {
     const limit = Math.min(Math.max(input.limit ?? ISSUE_LIMITS.defaultPageSize, 1), ISSUE_LIMITS.maxPageSize);
     const rows = await this.issues.list(this.options.tenant, { ...input, projectId, limit });
     const labels = await this.issues.listLabelsOf(rows.map((row) => row.id));
-    return rows.map((issue) => ({ issue, labels: labels.filter((row) => row.issueId === issue.id).map((row) => row.label).sort() }));
+    const links = await this.issues.listLinksOf(rows.map((row) => row.id));
+    return rows.map((issue) => ({
+      issue,
+      labels: labels.filter((row) => row.issueId === issue.id).map((row) => row.label).sort(),
+      links: links.filter((row) => row.issueId === issue.id),
+    }));
   }
 
   /** Change an issue; each change is logged. Compare-and-set on `updatedAt`. */
@@ -257,7 +272,7 @@ export class IssueService {
     }
 
     if (events.length === 0) {
-      return { issue, labels };
+      return { issue, labels, links: await this.issues.listLinks(issue.id) };
     }
     next.updatedAt = now;
     if (!(await this.issues.update(next, expected))) {
@@ -269,7 +284,7 @@ export class IssueService {
     for (const [kind, data] of events) {
       await this.log(next, actor, kind, data);
     }
-    return { issue: next, labels };
+    return { issue: next, labels, links: await this.issues.listLinks(issue.id) };
   }
 
   /** Add a comment to the log of an issue (capped). The caller needs to change the project. */
@@ -277,6 +292,38 @@ export class IssueService {
     const issue = await this.find(caller, id, ProjectAction.Admin);
     const body = cleanText(text, "comment", ISSUE_LIMITS.comment, true);
     return await this.log(issue, actor ?? this.actorOf(caller), IssueEventKind.Commented, { text: body });
+  }
+
+  /**
+   * Link the issue to a turn. Idempotent on `(issue, role, session, turn)`: only a new link appends a `linked` log event (and so
+   * one `issue.updated` on the bus, which carries no session id). True when a link was written.
+   */
+  async link(caller: AiCaller, id: string, link: IssueLinkInput, actor?: IssueActor): Promise<boolean> {
+    const issue = await this.find(caller, id, ProjectAction.Admin);
+    const row = newIssueLink({
+      issueId: issue.id,
+      role: link.role,
+      sessionId: link.sessionId,
+      turnId: link.turnId,
+      jobId: link.jobId ?? null,
+      agentRef: link.agentRef ?? null,
+      createdAt: this.clock.now(),
+    });
+    if (!(await this.issues.addLink(row))) return false;
+    await this.log(issue, actor ?? this.actorOf(caller), IssueEventKind.Linked, {
+      role: row.role,
+      session_id: row.sessionId,
+      turn_id: row.turnId,
+      job_id: row.jobId,
+      agent_ref: row.agentRef,
+    });
+    return true;
+  }
+
+  /** The links of an issue, oldest first. */
+  async links(caller: AiCaller, id: string): Promise<readonly IssueLink[]> {
+    const issue = await this.find(caller, id, ProjectAction.View);
+    return await this.issues.listLinks(issue.id);
   }
 
   /** The log of an issue, oldest first. */

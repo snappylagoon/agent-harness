@@ -38,6 +38,7 @@
     "@agent-harness/plugin-skills": "workspace:*",
     "@agent-harness/openrouter": "workspace:*",
     "@agent-harness/plugin-agents": "workspace:*",
+    "@agent-harness/plugin-script-tools": "workspace:*",
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*",
     "@agent-harness/kernel": "workspace:*",

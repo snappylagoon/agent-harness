@@ -31,6 +31,7 @@
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
         "@agent-harness/plugin-script-tools": "workspace:*",
+        "@agent-harness/plugin-script-tools": "workspace:*",
         "@agent-harness/plugin-seams": "workspace:*",
         "@agent-harness/plugin-secrets": "workspace:*",
         "@agent-harness/plugin-skills": "workspace:*",
@@ -96,6 +97,7 @@
         "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
+        "@agent-harness/plugin-script-tools": "workspace:*",
         "@agent-harness/plugin-seams": "workspace:*",
         "@agent-harness/plugin-secrets": "workspace:*",
         "@agent-harness/plugin-skills": "workspace:*",
@@ -558,8 +560,11 @@
       "name": "@agent-harness/plugin-script-tools",
       "version": "0.1.0",
       "dependencies": {
+        "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/script-runner": "workspace:*",
+        "ajv": "^8.20.0",
         "zod": "^4.6.7",
       },
       "devDependencies": {

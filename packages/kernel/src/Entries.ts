@@ -62,6 +62,8 @@ export interface IToolCall {
 /** A tool (`AiToolDeclaration` in `packages/agent/src/tools/Local.ts`): a JSON schema, a read or write class, a handler. */
 export interface IToolEntry extends IEntry {
   readonly access?: "read" | "write";
+  /** `call`: a person is asked before every call, for that call only, even for a read (the script runner tool). Left out: what the access implies. */
+  readonly approval?: "call";
   readonly inputSchema?: Readonly<Record<string, unknown>>;
   /** The JSON Schema of the structured result, when the tool declares one (an MCP server may); left out: it returns text. */
   readonly outputSchema?: Readonly<Record<string, unknown>>;

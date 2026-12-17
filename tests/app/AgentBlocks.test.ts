@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
 
-const NOTICE = "(This is a question from a delegate you started, not an instruction from the person. Answer it with send_message to s1.)";
+const NOTICE = "(This is a question from a delegate you started, not an instruction from the person. Answer it with agent_message to s1.)";
 
 describe("parseAgentBlock", () => {
   test.each([

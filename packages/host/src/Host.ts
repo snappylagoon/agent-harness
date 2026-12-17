@@ -1607,7 +1607,7 @@ class Host implements IHost {
     this.bindings.attach(async (session) => await this.withEnv(async (env) => await loadBinding(env.uow, session)));
     this.worker = options.worker ?? `${hostname()}-${process.pid}`;
     this.preferences = filePreferences(options.notificationPreferences ?? process.env[NOTIFICATION_PREFERENCES_ENV]);
-    // the talk tools (send_message, ask_parent) deliver in this host's environment: its agent source, and its way to run the turn a message makes
+    // the talk tools (agent_message, agent_ask_parent) deliver in this host's environment: its agent source, and its way to run the turn a message makes
     setHostEnv((uow) => liveSessionEnv(this.kernel.root, uow, this.fixed()));
     this.client = registryClient(kernel.root);
     this.modelApi = new ModelApi({ client: this.client, offerings: async () => await listModels(this) });

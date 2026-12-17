@@ -86,7 +86,7 @@ describe("refusals", () => {
       await w.turnOn(w.child, 1, { state: SessionTurnState.Canceled, endedAt: START, causeCode: AiCauseCode.CanceledByUser });
       return [SEND_MESSAGE, { to: w.child.session.id, text: "hi" }];
     }, AiErrorCode.DelegateStoppedByPerson],
-    ["ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotADelegate],
+    ["agent_ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotADelegate],
     ["an empty message", async (w) => [SEND_MESSAGE, { to: w.child.session.id, text: "" }], "invalid_input"],
   ];
   test.each(cases)("%s", async (_name, make, code) => {
@@ -96,7 +96,7 @@ describe("refusals", () => {
   });
 });
 
-describe("send_message", () => {
+describe("agent_message", () => {
   test("a running child is steered, wrapped as data", async () => {
     const w = await world();
     await w.turnOn(w.child, 1, { state: SessionTurnState.Running, claimedBy: "w1" });
@@ -120,7 +120,7 @@ describe("send_message", () => {
   });
 });
 
-describe("send_message to an archived child", () => {
+describe("agent_message to an archived child", () => {
   test("brings it back to active and starts a turn", async () => {
     const w = await world();
     await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
@@ -131,7 +131,7 @@ describe("send_message to an archived child", () => {
   });
 });
 
-describe("delegate_output", () => {
+describe("agent_output", () => {
   test("done: the job's result block, from the one builder", async () => {
     const w = await world();
     await w.jobFor(await w.leadTurn(), { state: "succeeded", output: "all green", finishedAt: START });
@@ -173,7 +173,7 @@ describe("delegate_output", () => {
   });
 });
 
-describe("ask_parent", () => {
+describe("agent_ask_parent", () => {
   test("an idle parent starts a turn with the question", async () => {
     const w = await world();
     await w.turnOn(w.lead, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });

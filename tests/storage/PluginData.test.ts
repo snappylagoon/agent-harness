@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { AiErrorCode, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
-import { newPluginMigration } from "@agent-harness/sessions/records/index";
+import { newPluginFile, newPluginMigration } from "@agent-harness/sessions/records/index";
 import type { PluginDataKey } from "@agent-harness/sessions/repositories/index";
 import { fresh } from "../db/support";
 
@@ -130,5 +130,28 @@ describe("the plugin document query", () => {
     const usage = await uow.pluginData.usage(KEY);
     expect(usage.rows).toBe(2);
     expect(usage.bytes).toBeGreaterThan(0);
+  });
+});
+
+describe("the plugin file metadata", () => {
+  const file = (key: PluginDataKey, recordId: string, field: string, sha256: string, bytes: number) => newPluginFile({ ...key, recordId, field, sha256, bytes, name: `${sha256}.txt` });
+
+  test("put, dedupe, list, delete, usage counting a shared hash once, referenced hashes and purge", async () => {
+    const { uow } = fresh();
+    const repo = uow.pluginData;
+    const first = await repo.putFile(file(KEY, "a", "cover", "h1", 10));
+    expect((await repo.putFile(file(KEY, "a", "cover", "h1", 10))).createdAt).toEqual(first.createdAt);
+    await repo.putFile(file(KEY, "a", "extra", "h1", 10));
+    await repo.putFile(file(KEY, "b", "cover", "h2", 5));
+    expect((await repo.listFiles(KEY, "a")).map((f) => f.field).sort()).toEqual(["cover", "extra"]);
+    expect(await repo.listFiles(KEY, "a", "cover")).toHaveLength(1);
+    expect(await repo.fileUsage(KEY)).toEqual({ files: 2, bytes: 15 });
+    expect([...(await repo.referencedHashes(KEY))].sort()).toEqual(["h1", "h2"]);
+    expect(await repo.deleteFile(KEY, "a", "extra", "h1")).toBe(true);
+    expect(await repo.deleteFile(KEY, "a", "extra", "h1")).toBe(false);
+    expect(await repo.deleteFilesOfRecord(KEY, "b")).toBe(1);
+    expect([...(await repo.referencedHashes(KEY))]).toEqual(["h1"]);
+    await repo.purge(KEY);
+    expect(await repo.fileUsage(KEY)).toEqual({ files: 0, bytes: 0 });
   });
 });

@@ -51,3 +51,26 @@ export type PluginRecord = {
 export function newPluginRecord(init: Init<PluginRecord, "tenant" | "plugin" | "collection" | "scopeKind" | "scopeId" | "id">): PluginRecord {
   return { version: 1, data: {}, createdAt: null, updatedAt: null, deletedAt: null, ...init };
 }
+
+/** The metadata of one file attached to a document field; the bytes live in the files seam under `sha256`. One row per field of a record and hash. */
+export type PluginFileRecord = {
+  tenant: string;
+  plugin: string;
+  collection: string;
+  scopeKind: string;
+  scopeId: string;
+  recordId: string;
+  field: string;
+  sha256: string;
+  bytes: number;
+  mediaType: string;
+  /** The original file name. */
+  name: string;
+  createdAt: Date | null;
+};
+
+export function newPluginFile(
+  init: Init<PluginFileRecord, "tenant" | "plugin" | "collection" | "scopeKind" | "scopeId" | "recordId" | "field" | "sha256" | "bytes">,
+): PluginFileRecord {
+  return { mediaType: "application/octet-stream", name: "", createdAt: null, ...init };
+}

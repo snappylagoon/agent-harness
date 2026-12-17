@@ -27,8 +27,9 @@ describe("settingsFor: the keep-list table", () => {
   });
 
   test("token caps increase with the depth", () => {
-    const [q, s, d] = [ReviewDepth.Quick, ReviewDepth.Standard, ReviewDepth.Deep].map((x) => settingsFor(x).tokenCap);
-    expect(q < s && s < d).toBe(true);
+    const caps = [ReviewDepth.Quick, ReviewDepth.Standard, ReviewDepth.Deep].map((x) => settingsFor(x).tokenCap);
+    expect(caps).toEqual([...caps].sort((a, b) => a - b));
+    expect(new Set(caps).size).toBe(caps.length);
   });
 });
 

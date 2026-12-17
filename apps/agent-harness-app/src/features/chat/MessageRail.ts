@@ -103,10 +103,19 @@ export function sampleOf(count: number, capacity: number, keep: readonly number[
   return [...sampled].sort((a, b) => a - b);
 }
 
-/** The index of the active mark: the first turn in view; at the end of the chat the last turn; none (-1) without marks. */
+/** The indexes of the active marks: every turn in view (two turns on the screen light two ticks); at the end of the chat the last turn too; the first mark without any (none without marks). */
+export function activeIndexesOf(marks: readonly RailMark[], visibleIds: readonly string[], atEnd: boolean): readonly number[] {
+  if (marks.length === 0) return [];
+  const seen = new Set<number>();
+  marks.forEach((mark, index) => {
+    if (visibleIds.includes(mark.turnId)) seen.add(index);
+  });
+  if (atEnd) seen.add(marks.length - 1);
+  if (seen.size === 0) seen.add(0);
+  return [...seen].sort((a, b) => a - b);
+}
+
+/** The index of the first active mark: the one the keyboard enters on; none (-1) without marks. */
 export function activeIndexOf(marks: readonly RailMark[], visibleIds: readonly string[], atEnd: boolean): number {
-  if (marks.length === 0) return -1;
-  if (atEnd) return marks.length - 1;
-  const first = marks.findIndex((mark) => visibleIds.includes(mark.turnId));
-  return first === -1 ? 0 : first;
+  return activeIndexesOf(marks, visibleIds, atEnd)[0] ?? -1;
 }

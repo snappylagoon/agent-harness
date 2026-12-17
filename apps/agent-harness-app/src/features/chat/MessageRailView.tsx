@@ -3,7 +3,7 @@ import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from
 
 import { useMessageScrollerScrollable, useMessageScrollerVisibility } from "@/components/ui/message-scroller";
 import { Popover, PopoverContent } from "@/components/ui/popover";
-import { activeIndexOf, sampleOf, tickCapacityOf } from "./MessageRail";
+import { activeIndexesOf, sampleOf, tickCapacityOf } from "./MessageRail";
 import type { RailMark } from "./MessageRail";
 import { IDLE, RailEventType, RailKind, isOpen, previewedOf, reduceRail } from "./MessageRailState";
 import { JumpTarget, useTranscriptJump } from "./TranscriptJump";
@@ -92,11 +92,12 @@ export function MessageRail({ marks, inset, onReveal }: Props): ReactNode {
   );
 
   const indexOf = useCallback((turnId: string | null): number => (turnId === null ? -1 : marks.findIndex((mark) => mark.turnId === turnId)), [marks]);
-  const active = activeIndexOf(marks, visibleMessageIds, !scrollable.end);
+  const actives = useMemo(() => activeIndexesOf(marks, visibleMessageIds, !scrollable.end), [marks, visibleMessageIds, scrollable.end]);
+  const active = actives[0] ?? -1;
   const stopId = focused !== null && indexOf(focused) >= 0 ? focused : (marks[active]?.turnId ?? null);
   const drawn = useMemo(
-    () => sampleOf(marks.length, tickCapacityOf(height ?? FALLBACK_HEIGHT), [active, indexOf(focused), indexOf(previewed)]),
-    [marks, height, active, focused, previewed, indexOf],
+    () => sampleOf(marks.length, tickCapacityOf(height ?? FALLBACK_HEIGHT), [...actives, indexOf(focused), indexOf(previewed)]),
+    [marks, height, actives, focused, previewed, indexOf],
   );
 
   // Moving focus to a tick that is drawn only after this render (a sampled-out one is kept by `focused`).
@@ -217,7 +218,7 @@ export function MessageRail({ marks, inset, onReveal }: Props): ReactNode {
       >
         {drawn.map((index) => {
           const mark = marks[index]!;
-          const isActive = index === active;
+          const isActive = actives.includes(index);
           return (
             <button
               key={mark.turnId}
@@ -231,7 +232,7 @@ export function MessageRail({ marks, inset, onReveal }: Props): ReactNode {
               data-active={isActive ? "true" : undefined}
               data-previewed={mark.turnId === previewed ? "true" : undefined}
               aria-label={`Turn ${index + 1} of ${marks.length}: ${mark.title}`}
-              aria-current={isActive ? "true" : undefined}
+              aria-current={index === active ? "true" : undefined}
               tabIndex={mark.turnId === stopId ? 0 : -1}
               className="group/tick flex h-[11px] w-6 shrink-0 cursor-pointer items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               onPointerEnter={(event) => enterTick(mark.turnId, event)}
@@ -343,12 +344,10 @@ function RailCard({ mark, focusFirst, onPick, onTab }: CardProps): ReactNode {
   };
   return (
     <div ref={list} role="listbox" aria-label="Go to" className="flex flex-col" onKeyDown={onKey}>
-      <button type="button" role="option" aria-selected={false} data-slot="message-rail-row" data-target={JumpTarget.User} className={rowClass} onClick={() => onPick(JumpTarget.User)}>
-        <span className="text-xs text-muted-foreground">You</span>
+      <button type="button" role="option" aria-selected={false} data-slot="message-rail-row" data-target={JumpTarget.User} aria-label={`Your message: ${mark.title}`} className={rowClass} onClick={() => onPick(JumpTarget.User)}>
         <span className="line-clamp-2 text-sm font-medium break-words">{mark.title}</span>
       </button>
-      <button type="button" role="option" aria-selected={false} data-slot="message-rail-row" data-target={JumpTarget.Assistant} disabled={!mark.hasFinal} className={rowClass} onClick={() => onPick(JumpTarget.Assistant)}>
-        <span className="text-xs text-muted-foreground">Assistant</span>
+      <button type="button" role="option" aria-selected={false} data-slot="message-rail-row" data-target={JumpTarget.Assistant} aria-label={mark.hasFinal ? `Assistant message: ${mark.preview}` : "Assistant message: none yet"} disabled={!mark.hasFinal} className={rowClass} onClick={() => onPick(JumpTarget.Assistant)}>
         <span className="line-clamp-3 min-h-5 text-sm text-muted-foreground break-words">{mark.preview}</span>
       </button>
     </div>

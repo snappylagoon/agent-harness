@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { RailLabel, activeIndexOf, plainOf, railMarksOf, sampleOf, tickCapacityOf } from "@agent-harness/app/features/chat/MessageRail";
+import { RailLabel, activeIndexOf, activeIndexesOf, plainOf, railMarksOf, sampleOf, tickCapacityOf } from "@agent-harness/app/features/chat/MessageRail";
 import type { RailMark } from "@agent-harness/app/features/chat/MessageRail";
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
@@ -109,18 +109,25 @@ describe("which marks are drawn", () => {
   });
 });
 
-describe("the active mark", () => {
+describe("the active marks", () => {
   const marks = ["a", "b", "c", "d"].map((turnId): RailMark => ({ turnId, title: turnId, preview: "", hasFinal: false }));
   test.each([
-    ["the first turn in view", ["b", "c"], false, 1],
-    ["the end of the chat is the last turn, whatever is in view", ["b", "c"], true, 3],
-    ["nothing in view yet is the first", [], false, 0],
-    ["a turn that is not a mark is skipped", ["x", "c"], false, 2],
+    ["one turn in view", ["b"], false, [1]],
+    ["two turns in view light two ticks", ["b", "c"], false, [1, 2]],
+    ["the end of the chat adds the last turn", ["c"], true, [2, 3]],
+    ["the last turn already in view is not doubled", ["c", "d"], true, [2, 3]],
+    ["nothing in view yet is the first", [], false, [0]],
+    ["a turn that is not a mark is skipped", ["x", "c"], false, [2]],
   ])("%s", (_name, visible, atEnd, expected) => {
-    expect(activeIndexOf(marks, visible, atEnd)).toBe(expected);
+    expect(activeIndexesOf(marks, visible, atEnd)).toEqual(expected);
+  });
+
+  test("the first active mark is where the keyboard enters", () => {
+    expect(activeIndexOf(marks, ["b", "c"], false)).toBe(1);
   });
 
   test("no marks, no active", () => {
+    expect(activeIndexesOf([], ["a"], true)).toEqual([]);
     expect(activeIndexOf([], ["a"], true)).toBe(-1);
   });
 });

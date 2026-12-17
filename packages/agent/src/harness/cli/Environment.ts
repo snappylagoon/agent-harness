@@ -29,6 +29,14 @@ export const RUNTIME: readonly string[] = [
   "NODE_EXTRA_CA_CERTS",
 ];
 
+/**
+ * What a CLI on the person's own login (the ambient route, no model) is started with: what a process needs, and where the CLI
+ * finds its own login (`CLAUDE_CONFIG_DIR`). Never `MODEL_ROUTE`: no `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`,
+ * Bedrock or Vertex switch or `AWS_*`, and no `OPENAI_API_KEY`, so a key in the host's environment cannot silently replace
+ * the login the person chose. A caller's own `env`, or a route's launch, still wins.
+ */
+export const AMBIENT_LOGIN: readonly string[] = [...RUNTIME, "CLAUDE_CONFIG_DIR"];
+
 /** How a CLI reaches its model: a key, or a cloud route. */
 export const MODEL_ROUTE: readonly string[] = [
   "ANTHROPIC_API_KEY",

@@ -43,6 +43,8 @@ export const AiErrorCode = {
   CliApiError: "cli_api_error",
   CliExitCode: "cli_exit_code",
   CliNoResult: "cli_no_result",
+  /** A CLI on the person's own login that is signed out: sign in under Settings > Harnesses. */
+  CliSignedOut: "cli_signed_out",
   CliRouteUnresolvable: "cli_route_unresolvable",
   CliRouteUnsupported: "cli_route_unsupported",
   Closed: "closed",

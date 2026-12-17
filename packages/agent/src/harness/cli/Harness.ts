@@ -38,7 +38,7 @@ import { failedEnd } from "../Host";
 import { aiHarnessCapabilities, AiSignalHarness } from "../Port";
 import type { IAiHarnessServices } from "../Services";
 import type { AiHarnessSignal } from "../Signals";
-import { CREDENTIAL_CHAIN, RUNTIME, cliEnvironment } from "./Environment";
+import { AMBIENT_LOGIN, CREDENTIAL_CHAIN, RUNTIME, cliEnvironment } from "./Environment";
 import type { AiCliEvent, AiCliUnrecognised } from "./Events";
 import { AiCliHost } from "./Host";
 import type { AiHostPlan, IAiCliNaming } from "./Host";
@@ -100,6 +100,8 @@ export type CliHarnessOptions = {
   readonly profile?: AiHarnessProfile | null;
   readonly model?: string | null;
   readonly stateDir?: string | null;
+  /** Runs before the CLI starts: a refusal (`code`, `message`) ends the turn failed, `null` lets it run (a signed-out login). */
+  readonly preflight?: (() => Promise<{ readonly code: string; readonly message: string } | null>) | null;
 };
 
 function strings(value: unknown): string[] {
@@ -138,6 +140,8 @@ export class CliHarness extends AiSignalHarness {
 
   readonly stateDir: string | null;
 
+  private readonly preflight: CliHarnessOptions["preflight"];
+
   /** The lines of the last run that the binding did not read. */
   unrecognised: string[] = [];
 
@@ -172,7 +176,8 @@ export class CliHarness extends AiSignalHarness {
     this.command = config.command !== undefined && config.command !== null ? [...config.command] : null;
     this.address = profile !== null ? profile.model : model;
     this.baseEnv = config.env !== undefined && config.env !== null ? { ...config.env } : null;
-    this.env = this.baseEnv ?? cliEnvironment();
+    // the ambient route (no address) runs on the person's own login: a key in the host's environment is not copied (`AMBIENT_LOGIN`)
+    this.env = this.baseEnv ?? cliEnvironment(null, { names: AMBIENT_LOGIN });
     this.options = { ...config.options };
     // a CLI keeps its session under the absolute cwd it was started in (Claude Code resumes only there): a stored session id
     // whose cwd (`resumeCwd`) is not this turn's cwd is not resumed, the CLI starts a fresh session
@@ -183,6 +188,7 @@ export class CliHarness extends AiSignalHarness {
     }
     this.deadline = config.deadline ?? null;
     this.stateDir = config.stateDir ?? null;
+    this.preflight = config.preflight ?? null;
   }
 
   /**
@@ -228,6 +234,11 @@ export class CliHarness extends AiSignalHarness {
     const command = this.command ?? resolveExecutable(this.binding.executable);
     if (command === null) {
       yield failedEnd("cli_not_found", `\`${this.binding.executable}\` is not installed here`);
+      return;
+    }
+    const refused = this.preflight ? await this.preflight() : null;
+    if (refused !== null) {
+      yield failedEnd(refused.code, refused.message);
       return;
     }
     const unsupported = await this.unsupportedVersion(command);

@@ -2,7 +2,7 @@ import type { CommandHolds } from "@agent-harness/host";
 import { AiErrorCode } from "@agent-harness/core";
 import { selfEditJobStatus } from "@agent-harness/host";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
-import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
+import { Scope, SearchMode, WireErrorCode, pluginDataOpenApi, protocolRange, toOpenApi } from "@agent-harness/protocol";
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
@@ -501,6 +501,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "issues.events": async (c, p) => pageOf(await c.host.listIssueEvents({ caller: who(c), issueId: p.issueId })),
 
   // plugin data (the host returns a stored record; the wire's envelope drops what is internal and leaves `data` as the plugin wrote it)
+  "plugin_data.openapi": (c) => {
+    const caller = who(c);
+    const served = c.host.pluginDataCollections({ caller }).map((one) => c.host.pluginDataSchema({ caller, plugin: one.plugin, collection: one.name }));
+    return pluginDataOpenApi(toOpenApi(), served.map((one) => ({ plugin: one.plugin, name: one.name, scopes: one.scopes, api: one.apiLevel, schema: one.schema, schema_version: one.schemaVersion })));
+  },
   "plugin_data.collections": (c, p) => pageOf(c.host.pluginDataCollections({ caller: who(c), plugin: p.plugin })),
   "plugin_data.schema": (c, p) => c.host.pluginDataSchema({ caller: who(c), plugin: p.plugin, collection: p.collection }),
   "plugin_data.list": async (c, p) =>

@@ -162,7 +162,7 @@ An SSE frame carries the same JSON as the WebSocket notification:
 | `event` | The `kind` of the event (or its `op`); else `message`. A gap is `gap` (`SseEventName.Gap`) |
 | `data` | The JSON of the notification's `event` |
 
-- The first frame is `retry: 3000` (`SSE_RETRY_MS`).
+- The first frames are `retry: 3000` (`SSE_RETRY_MS`) and the comment `: open` (`SSE_OPEN_COMMENT`), so a browser `EventSource` opens at once.
 - After 15 seconds of silence the server sends the comment `: ping` (`SSE_PING_SECONDS`).
 - A bus gap is sent as `event: gap` with `{ kind: "gap", floor, head }`, as on the WebSocket.
 - Before the server ends the stream it sends `event: closed` (`SseEventName.Closed`) with `{ reason, cursor?, error? }`. `reason` is `ended`, `lagged`, `access_lost` or `error` (`ClosedReasonCode`).

@@ -9,7 +9,7 @@ import { PluginOriginWire } from "../wire/PluginOrigin";
 import { Count, Id, OpenMap } from "../wire/Primitives";
 import { UiContributionsResult, UiSlotsResult } from "../wire/Ui";
 import { UiPluginInstallParams, UiPluginInstallResult, UiPluginListResult, UiPluginRemoveParams, UiPluginRemoveResult, UiPluginRestoreParams, UiPluginSetStatusParams, UiPluginApplication, UiPluginValidateParams, UiPluginValidateResult } from "../wire/UiPlugin";
-import { HistoryNote, Request, Turn, WaitingOn } from "../wire/Views";
+import { HistoryNote, Request, TokenCountMethodWire, Turn, WaitingOn } from "../wire/Views";
 
 const str = z.string();
 
@@ -97,6 +97,12 @@ const SkillView = z.object({
   editable: z.boolean().meta({ description: "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit" }),
   reference_count: Count.meta({ description: "How many tools and MCP servers the skill refers to (declared in `allowed-tools`, detected in its body, or its own)" }),
   broken_count: Count.meta({ description: "How many of them are not `found`: disabled, missing or ambiguous" }),
+  tokens: z.object({
+    listing: Count.meta({ description: "What is always in context: the name, the description and the `when_to_use`, as the model sees them in the skills listing" }),
+    body: Count.meta({ description: "The instructions (the template), added when the skill loads" }),
+    files: Count.meta({ description: "The text files attached to the skill, added when the model reads them" }),
+  }).optional().meta({ description: "An ESTIMATE of what the skill occupies in context (`tokens_method`). The host always sets it" }),
+  tokens_method: TokenCountMethodWire.optional().meta({ description: "How `tokens` was counted; once per row" }),
 });
 
 const SkillDetail = SkillView.extend({
@@ -114,7 +120,8 @@ const ToolView = z.object({
   workspace: str.nullable().meta({ description: "The working folder of a file tool, shown only to the session's owner" }),
   plugin: str.nullable(),
   server: str.nullable().meta({ description: "For a tool of an MCP server: the server's id; null for any other tool" }),
-  tokens: Count.meta({ description: "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request" }),
+  tokens: Count.meta({ description: "An ESTIMATE of the tokens the tool's definition (name, description, input schema) adds to every request (`tokens_method`)" }),
+  tokens_method: TokenCountMethodWire.optional().meta({ description: "How `tokens` was counted. The host always sets it" }),
   groups: z.array(str).meta({ description: "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones" }),
 });
 

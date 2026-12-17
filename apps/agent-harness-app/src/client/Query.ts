@@ -46,6 +46,8 @@ export const keys = {
   /** The transcription models the host serves (`ai.transcriptions.models`): the Voice settings' picker. */
   transcriptionModels: ["ai", "transcriptions", "models"] as const,
   models: ["models"] as const,
+  /** The estimated token counts of some texts (`tokens.count`): the live count under a text field. */
+  tokens: { count: (texts: readonly string[]) => ["tokens", "count", texts] as const },
   /** The model catalogue's rows (`model_catalogue.read`): a successful edit reads them and `keys.models` again. */
   modelCatalogue: { all: ["model_catalogue"] as const },
   /** The agents of the catalogue (`agents.list`): the composer's picker. */

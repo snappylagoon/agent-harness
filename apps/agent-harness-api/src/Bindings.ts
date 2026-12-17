@@ -292,6 +292,9 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   // the operations table
   "operations.catalogue": (c) => c.host.operationCatalogue(),
 
+  // token counts (an estimate)
+  "tokens.count": (c, p) => c.host.countTokens({ texts: p.texts }),
+
   // the model catalogue (the user layer of the models)
   "model_catalogue.read": (c, p) => c.host.modelCatalogueRead({ kind: p.kind, id: p.id }),
   "model_catalogue.apply": (c, p) => c.host.modelCatalogueApply({ ops: p.ops }),

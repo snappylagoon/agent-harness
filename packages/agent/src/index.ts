@@ -364,3 +364,4 @@ export type {
   ResolvedPrompt,
 } from "./operations";
 export { AiOperationCompletedEvent, AiOperationFailedEvent, AiOperationSkippedEvent } from "./events/Kinds";
+export { skillSummary } from "./SkillsTool";

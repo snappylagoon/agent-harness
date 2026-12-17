@@ -61,7 +61,7 @@ export const SKILL_LISTING_LIMITS = { descriptionChars: 1536, totalChars: 8000 }
 const fitted = (text: string, room: number): string => (text.length <= room ? text : `${text.slice(0, Math.max(0, room - 1)).trimEnd()}…`);
 
 /** A skill's description with its `when_to_use`, on one line and cut at the listing's cap: what the listing and the check's note show of it. */
-export function skillSummary(skill: AiSkill): string {
+export function skillSummary(skill: Pick<AiSkill, "description" | "whenToUse">): string {
   const full = skill.whenToUse === null ? skill.description : `${skill.description} ${skill.whenToUse}`.trim();
   return fitted(full.replace(/\s+/g, " "), SKILL_LISTING_LIMITS.descriptionChars);
 }

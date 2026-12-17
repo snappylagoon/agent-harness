@@ -98,6 +98,9 @@
       "name": "tool_groups"
     },
     {
+      "name": "tokens"
+    },
+    {
       "name": "browser_profiles"
     },
     {
@@ -36607,6 +36610,40 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "How many of them are not `found`: disabled, missing or ambiguous"
+                              },
+                              "tokens": {
+                                "description": "An ESTIMATE of what the skill occupies in context (`tokens_method`). The host always sets it",
+                                "type": "object",
+                                "properties": {
+                                  "listing": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "What is always in context: the name, the description and the `when_to_use`, as the model sees them in the skills listing"
+                                  },
+                                  "body": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "The instructions (the template), added when the skill loads"
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "The text files attached to the skill, added when the model reads them"
+                                  }
+                                },
+                                "required": [
+                                  "listing",
+                                  "body",
+                                  "files"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "tokens_method": {
+                                "description": "How `tokens` was counted; once per row",
+                                "type": "string",
+                                "enum": [
+                                  "estimate"
+                                ]
                               }
                             },
                             "required": [
@@ -36819,6 +36856,40 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "How many of them are not `found`: disabled, missing or ambiguous"
+                            },
+                            "tokens": {
+                              "description": "An ESTIMATE of what the skill occupies in context (`tokens_method`). The host always sets it",
+                              "type": "object",
+                              "properties": {
+                                "listing": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "What is always in context: the name, the description and the `when_to_use`, as the model sees them in the skills listing"
+                                },
+                                "body": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "The instructions (the template), added when the skill loads"
+                                },
+                                "files": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "The text files attached to the skill, added when the model reads them"
+                                }
+                              },
+                              "required": [
+                                "listing",
+                                "body",
+                                "files"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "tokens_method": {
+                              "description": "How `tokens` was counted; once per row",
+                              "type": "string",
+                              "enum": [
+                                "estimate"
+                              ]
                             },
                             "body": {
                               "type": "string",
@@ -37175,6 +37246,40 @@
                               "type": "integer",
                               "minimum": 0,
                               "description": "How many of them are not `found`: disabled, missing or ambiguous"
+                            },
+                            "tokens": {
+                              "description": "An ESTIMATE of what the skill occupies in context (`tokens_method`). The host always sets it",
+                              "type": "object",
+                              "properties": {
+                                "listing": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "What is always in context: the name, the description and the `when_to_use`, as the model sees them in the skills listing"
+                                },
+                                "body": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "The instructions (the template), added when the skill loads"
+                                },
+                                "files": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "description": "The text files attached to the skill, added when the model reads them"
+                                }
+                              },
+                              "required": [
+                                "listing",
+                                "body",
+                                "files"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "tokens_method": {
+                              "description": "How `tokens` was counted; once per row",
+                              "type": "string",
+                              "enum": [
+                                "estimate"
+                              ]
                             },
                             "body": {
                               "type": "string",
@@ -37707,7 +37812,14 @@
                             "tokens": {
                               "type": "integer",
                               "minimum": 0,
-                              "description": "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request"
+                              "description": "An ESTIMATE of the tokens the tool's definition (name, description, input schema) adds to every request (`tokens_method`)"
+                            },
+                            "tokens_method": {
+                              "description": "How `tokens` was counted. The host always sets it",
+                              "type": "string",
+                              "enum": [
+                                "estimate"
+                              ]
                             },
                             "groups": {
                               "type": "array",
@@ -37933,7 +38045,14 @@
                               "tokens": {
                                 "type": "integer",
                                 "minimum": 0,
-                                "description": "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request"
+                                "description": "An ESTIMATE of the tokens the tool's definition (name, description, input schema) adds to every request (`tokens_method`)"
+                              },
+                              "tokens_method": {
+                                "description": "How `tokens` was counted. The host always sets it",
+                                "type": "string",
+                                "enum": [
+                                  "estimate"
+                                ]
                               },
                               "groups": {
                                 "type": "array",
@@ -47212,6 +47331,163 @@
             },
             "x-error-codes": [
               "tool_group_derived"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/tokens/count": {
+      "post": {
+        "operationId": "tokens_count",
+        "summary": "Count the tokens of some texts with the host's one counter: an estimate, never exact. The counts have the order and the length of the texts. No model is called",
+        "tags": [
+          "tokens"
+        ],
+        "x-method": "tokens.count",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "texts": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 500000
+                    },
+                    "description": "1 to 100 texts, each at most 500000 characters"
+                  }
+                },
+                "required": [
+                  "texts"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "estimate"
+                          ],
+                          "description": "How the count was made: `estimate` (a rough count by character class, never exact). A real tokenizer would add a value here"
+                        },
+                        "counts": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "description": "The tokens of each text, in the order of `texts`"
+                        }
+                      },
+                      "required": [
+                        "method",
+                        "counts"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
             ]
           },
           "500": {

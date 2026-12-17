@@ -3,6 +3,7 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
+import { TokenCountMethod, countTexts } from "../../../../packages/core/src/TextTokens";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
 import { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "../../../../packages/core/src/ToolGroups";
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
@@ -200,6 +201,19 @@ function referencesOf(skillName: string) {
   return { tools, mcpServers: [...(SKILL_MCP_REFERENCES[skillName] ?? [])] };
 }
 
+/** What a skill's instructions say in the demo: the scripted body, or a line. */
+export const skillBodyOf = (name: string): string =>
+  SKILL_BODIES[name] ?? (name === "pdf-report" ? "Write the report titled $title as a PDF: a summary of a few lines, then a table of the findings." : `The instructions of ${name}.`);
+
+/** The estimated token cost of a demo skill, by the same counter as the host's (`countTexts`): what `skills.list` rows carry as `tokens` and `tokensMethod`. */
+export function skillTokensOf(name: string, description: string, body: string = skillBodyOf(name), files = ""): { tokens: { listing: number; body: number; files: number }; tokensMethod: TokenCountMethod } {
+  const [listing = 0, bodyTokens = 0, filesTokens = 0] = countTexts([`- ${name}: ${description}`, body, files]);
+  return { tokens: { listing, body: bodyTokens, files: filesTokens }, tokensMethod: TokenCountMethod.Estimate };
+}
+
+/** The estimated token cost of a demo tool's definition (name, description, input schema), by the same counter as the host's. */
+export const toolTokensOf = (name: string, description: string, inputSchema: unknown = { type: "object", properties: {} }): number => countTexts([JSON.stringify({ name, description, inputSchema })])[0] ?? 0;
+
 export const countsOf = (skillName: string) => {
   const refs = referencesOf(skillName);
   const all = [...refs.tools, ...refs.mcpServers];
@@ -387,13 +401,13 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
           return assertNever(command.kind, "command kind");
       }
     },
-    "skills.list": { items: SKILLS.map((skill) => ({ ...skill, ...countsOf(skill.name) })), nextCursor: null },
+    "skills.list": { items: SKILLS.map((skill) => ({ ...skill, ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description) })), nextCursor: null },
     "skills.get": (params) => {
       const skill = SKILLS.find((one) => one.name === params.name);
       if (skill === undefined) {
         throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
       }
-      return { skill: { ...skill, ...countsOf(skill.name), references: referencesOf(skill.name), body: SKILL_BODIES[skill.name] ?? (skill.name === "pdf-report" ? "Write the report titled $title as a PDF: a summary of a few lines, then a table of the findings." : `The instructions of ${skill.name}.`), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
+      return { skill: { ...skill, ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description), references: referencesOf(skill.name), body: skillBodyOf(skill.name), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
     },
     "skills.put": (params) => {
       if (!context.operator) {
@@ -405,7 +419,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       }
       const content = { name, skillMd, files };
       const version = versions.record("skill", name, content, "app", note ?? null);
-      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [] };
+      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, ...skillTokensOf(name, "", skillMd, Object.values(files).join("\n")), references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [] };
       return { skill, contentHash: hashOf(content), version };
     },
     "skills.export": (params) => {
@@ -426,14 +440,14 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       const name = String(params.name);
       const tool = TOOLS.find((one) => one.name === name);
       if (tool !== undefined) {
-        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: 20 + tool.description.length, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
+        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: toolTokensOf(name, tool.description, TOOL_SCHEMAS[name]), tokensMethod: TokenCountMethod.Estimate, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
       }
       // a tool of a demo MCP server: `<server>___<tool>`, as the servers' own list has it
       const listed = hooks.call("mcp.servers.list", {}) as { items: readonly { id: string; tools: readonly { name: string; description: string; access: string }[] }[] };
       for (const server of listed.items) {
         const found = server.tools.find((one) => one.name === name);
         if (found !== undefined) {
-          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: 40, usedBySkills: [] } };
+          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: toolTokensOf(found.name, found.description), tokensMethod: TokenCountMethod.Estimate, usedBySkills: [] } };
         }
       }
       throw fail("tool_not_found", `no tool named '${name}' is mounted`);
@@ -443,7 +457,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, tokens: 20 + tool.description.length })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate })),
         nextCursor: null,
       };
     },

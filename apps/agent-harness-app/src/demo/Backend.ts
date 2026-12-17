@@ -24,6 +24,7 @@ import { createFileTree } from "./FileTree";
 import { createFolders } from "./Folders";
 import { createMcp } from "./Mcp";
 import { createModelCatalogue } from "./ModelCatalogue";
+import { createTokens } from "./Tokens";
 import { createOperations } from "./Operations";
 import { createIssues } from "./Issues";
 import { createSpeech } from "./Speech";
@@ -881,6 +882,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createMcp(context, versions),
     ...versions.script,
     ...createModelCatalogue().script,
+    ...createTokens().script,
     ...catalogue,
     ...sessionAgents.script,
     ...createFolders(context, projects),

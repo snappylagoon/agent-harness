@@ -12,6 +12,7 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { hashParam } from "../../lib/Hash";
 import { formatTokens } from "../../lib/Format";
+import { ESTIMATE_NOTE, toolsTotal } from "../tokens/Tokens";
 import { notifyError } from "../../lib/Toast";
 import { serverLabel } from "../chat/Adapter";
 import { useToolList } from "../chat/Menus";
@@ -71,6 +72,10 @@ function ServerTotals({ tools }: { tools: readonly ToolItem[] }) {
   const servers = useQuery({ queryKey: keys.mcp.servers, queryFn: async () => (await client.mcp.servers.list({})).items, retry: false });
   const loadingOf = (id: string | null) => (id === null ? undefined : servers.data?.find((one) => one.id === id));
   return (
+    <>
+    <p className="mb-2 text-xs text-muted-foreground" title={ESTIMATE_NOTE} data-slot="tool-totals">
+      All {tools.length} {tools.length === 1 ? "tool" : "tools"} shown: <span className="tabular-nums">~{formatTokens(toolsTotal(tools))} tokens</span> in every request. These counts are estimates.
+    </p>
     <ul className="mb-3 flex flex-wrap gap-2 text-xs" aria-label="Tokens per server">
       {toolServerTotals(tools).map((row) => (
         <li key={row.server ?? ""} data-server={row.server ?? ""} className="flex items-center gap-2 rounded-md border px-2 py-1">
@@ -80,6 +85,7 @@ function ServerTotals({ tools }: { tools: readonly ToolItem[] }) {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -91,7 +97,7 @@ function ToolsTable({ tools }: { tools: readonly ToolItem[] }) {
           <TableHead>Tool</TableHead>
           <TableHead>Access</TableHead>
           <TableHead>Description</TableHead>
-          <TableHead className="text-right">Tokens</TableHead>
+          <TableHead className="text-right" title={ESTIMATE_NOTE}>Tokens (est.)</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -100,7 +106,7 @@ function ToolsTable({ tools }: { tools: readonly ToolItem[] }) {
             <TableCell className="align-top"><InspectLink target={{ kind: "tool", name: tool.name }} what={tool.name}><code className="font-mono text-xs">{tool.name}</code></InspectLink></TableCell>
             <TableCell className="align-top"><Badges tool={tool} /></TableCell>
             <TableCell className="align-top whitespace-normal text-muted-foreground">{tool.description}<ToolDetail tool={tool} /></TableCell>
-            <TableCell className="align-top text-right tabular-nums text-muted-foreground">~{formatTokens(tool.tokens)}</TableCell>
+            <TableCell className="align-top text-right tabular-nums text-muted-foreground" title={ESTIMATE_NOTE}>~{formatTokens(tool.tokens)}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -117,7 +123,7 @@ function ToolsGrid({ tools }: { tools: readonly ToolItem[] }) {
           <Badges tool={tool} />
           <p className="text-sm text-muted-foreground">{tool.description}</p>
           <ToolDetail tool={tool} />
-          <p className="text-xs tabular-nums text-muted-foreground">~{formatTokens(tool.tokens)} tokens</p>
+          <p className="text-xs tabular-nums text-muted-foreground" title={ESTIMATE_NOTE}>~{formatTokens(tool.tokens)} tokens</p>
         </CollectionCard>
       ))}
     </CollectionGrid>

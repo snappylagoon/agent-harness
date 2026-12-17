@@ -154,7 +154,7 @@ Rules in the composer, when the CodeMirror box is on:
 
 A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `file`, `folder`; the wire values equal the context reference kinds): sigil, accessible prefix, colour token, icon and label (a skill shows its name; a file or folder shows the base name, a folder with a trailing slash).
 
-Whether a token is a pill depends on the catalogue, the facet `referenceCatalogue` (the last value wins; the default is `loading`). The catalogue is a union by status: `loading`, `failed`, or `ready` with `skills`, `paths` (files and folders) and `folders` (which of the paths are folders). The composer box takes it as the optional prop `references`; nobody feeds it yet except tests (a later step wires the real lists).
+Whether a token is a pill depends on the catalogue, the facet `referenceCatalogue` (the last value wins; the default is `loading`). The catalogue is a union by status: `loading`, `failed`, or `ready` with `skills`, `paths` (files and folders) and `folders` (which of the paths are folders). The composer box takes it as the optional prop `references`; the composer feeds it with the skills list and the paths the person picked.
 
 | State | Event | Next |
 |---|---|---|
@@ -165,6 +165,8 @@ Whether a token is a pill depends on the catalogue, the facet `referenceCatalogu
 | Unavailable | the catalogue knows it again | Pill |
 
 `referenceState(token, catalogue, previous)` is the pure function; the plugin remembers what it drew for `previous`, so a failed list never turns a pill into text. The plugin scans the whole document when it changes or the catalogue changes. The pills are in `EditorView.atomicRanges` with the image pills: an arrow skips one in one press, Backspace and Delete remove the whole token. While an IME composes, the decorations only move with the text and are rebuilt when it ends.
+
+**What send carries.** The text stays the source of truth: it is sent as typed, with `$name`, `@path` and `[Image #N]` in it. Send also builds `references` (`[{ kind, id, label? }]`, the wire `ContextReference`) from the text with `referencesForSend(text, known, drawnSkills)`: the valid tokens, once each, plus the skill pills drawn Unavailable (the skill was a pill and is now gone), so the host records them `unresolved` and skips them; a missing skill warns and never blocks the send. There are no offsets on the wire (the model reads the text; offsets in a client are UTF-16). The composer hands the list to `onSend(text, files, references?)` (absent when empty), and both screens that start a turn put it into `turns.start` with `startRequest` (`features/chat/SendSteps.ts`). A message sent while a turn runs goes through the same call, so the host queues or steers it with its references.
 
 `EditorController.pills(kind?)` returns the drawn pills (`kind`, `id`, `label`, `from`, `to`); `removePill({ from, to })` deletes the token and one space beside it as an edit of the person (undo covers it), and does nothing when the range is not exactly a drawn pill. `caretReferenceWins(text, caret)` is true when the word at the caret is an `@` token, so `@src/app/x.ts` does not open the slash picker (the picker step calls it). `buildReferences(text, known)` lists the valid tokens once each; the send step uses it later. The textarea has no pills.
 

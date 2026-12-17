@@ -68,6 +68,7 @@
       "turn.claimed",
       "turn.prepared",
       "turn.separator",
+      "skill.loaded",
       "turn.persisted"
     ],
     "marker": [
@@ -3874,6 +3875,27 @@
         },
         "created": {
           "type": "boolean"
+        },
+        "ignored_references": {
+          "default": [],
+          "description": "The references the host did not take (a kind it does not know); the message was sent without them",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -3881,7 +3903,8 @@
         "turn",
         "queued",
         "waiting_on",
-        "created"
+        "created",
+        "ignored_references"
       ],
       "additionalProperties": false
     },
@@ -4046,6 +4069,27 @@
         },
         "created": {
           "type": "boolean"
+        },
+        "ignored_references": {
+          "default": [],
+          "description": "The references the host did not take (a kind it does not know); the message was sent without them",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -4053,7 +4097,8 @@
         "turn",
         "queued",
         "waiting_on",
-        "created"
+        "created",
+        "ignored_references"
       ],
       "additionalProperties": false
     },

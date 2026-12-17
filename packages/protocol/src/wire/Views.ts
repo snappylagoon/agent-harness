@@ -74,7 +74,7 @@ export const ReadScope = z.enum(["turn_edges", "turn_summaries", "turn_full", "f
 export const TimelineScope = z.enum(["active", "all"]);
 export const TraceNodeKind = z.enum([
   "session", "turn", "model_request", "model_response", "tool_call", "tool_result", "approval", "escalated_approval", "job", "summary",
-  "memory_recalled", "memory_extracted", "operation", "operation_attempt", "separator",
+  "memory_recalled", "memory_extracted", "operation", "operation_attempt", "separator", "skill",
 ]);
 export const CauseCategory = z.enum(CAUSE_CATEGORIES);
 export const CauseCode = z.enum(CAUSE_CODES);

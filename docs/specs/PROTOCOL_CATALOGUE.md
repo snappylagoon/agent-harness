@@ -1246,6 +1246,7 @@ The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The col
 | `plugin_data.update` | rest+ws | `PATCH /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
 | `plugin_data.delete` | rest+ws | `DELETE /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
 | `plugin_data.batch` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/batch` | NEW | NEW | run (plugin data) |
+| `plugin_data.subscribe` | ws | none | NEW | NEW | view (plugin data) |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
@@ -1259,6 +1260,7 @@ The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The col
 | `plugin_data.update` | `plugin` *req*; `collection` *req*; `id` *req*; `data` *req*; `version`; `merge`; `scope_kind`; `scope_id` | `PluginDataRecord` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | `version` is the version the caller read; a stale one is `version_conflict` (409) |
 | `plugin_data.delete` | `plugin` *req*; `collection` *req*; `id` *req*; `scope_kind`; `scope_id` | `{ deleted }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | soft delete |
 | `plugin_data.batch` | `plugin` *req*; `collection` *req*; `ops` *req* (1 to 100 of `{ op, id, data, version, merge, scope_kind, scope_id }`) | `{ results }`, one per op | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | one transaction: all or none |
+| `plugin_data.subscribe` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `ops`; `include` (`ids` or `full`, default `ids`); `filter` (object); `after` | `{ sub, cursor }`; events `PluginDataChangeEvent` or a gap `{ kind: "gap", floor, head }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope` | the change events of the collection from `after`, then live; also Server-Sent Events at `GET /api/v1/harness/plugin-data/{plugin}/{collection}/events` |
 
 **Views.** `PluginDataRecord`: `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `PluginDataCollection`: `{ plugin, name, tier, scopes, schema_version, api }`. `PluginDataSchema`: the collection plus `schema` and `fields`.
 

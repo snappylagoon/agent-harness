@@ -1,12 +1,14 @@
-import { AiErrorCode, PluginDataApi, PluginDataScope } from "@agent-harness/core";
-import type { AiCaller } from "@agent-harness/core";
-import type { DataService, PluginBatchOp, PluginCollection, PluginCollectionSummary, PluginScope } from "@agent-harness/plugin-data";
+import { AiErrorCode, PluginDataApi, PluginDataScope, parsePluginFilter } from "@agent-harness/core";
+import type { AiCaller, PluginChangeEvent } from "@agent-harness/core";
+import { pluginDataEventType } from "@agent-harness/event-bus";
+import type { DataService, PluginBatchOp, PluginCollection, PluginCollectionSummary, PluginEventsPage, PluginScope } from "@agent-harness/plugin-data";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { ProjectAction, projectAllowed, withProjectPeople } from "@agent-harness/sessions/Access";
 import { SessionConflict } from "@agent-harness/sessions/Errors";
 import type { PluginRecord } from "@agent-harness/sessions";
 
 import type { IHost } from "../Host";
+import { eventMatchesFilter } from "./PluginDataMatch";
 
 /**
  * The host's methods of plugin data for the public API (docs/PLUGIN_DATA.md, "Public API"). They call the SAME `PluginCollection`
@@ -223,4 +225,118 @@ export async function hostPluginDataBatch(host: PluginDataHost, input: Named & {
     }
   }
   return await handle.batch(ops);
+}
+
+// ── the change stream (`plugin_data.subscribe`) ─────────────────────────────────────────────────────────────────────
+
+/** One notification of the stream: the change event (the record data stripped for `ids`), or a gap marker; `cursor` is the event's seq. */
+export type PluginDataStreamItem = {
+  readonly cursor: string;
+  readonly event: PluginChangeEvent | { readonly kind: "gap"; readonly floor: number; readonly head: number };
+};
+
+export type PluginDataSubscribeInput = Scoped & {
+  readonly ops?: readonly string[] | undefined;
+  readonly include?: "ids" | "full" | undefined;
+  readonly filter?: unknown;
+  readonly after?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
+};
+
+const REPLAY_PAGE = 200;
+
+/**
+ * The change events of a collection: from `after` (a gap marker first when that is older than the log keeps), then live through the bus
+ * wake. Refusals (a closed collection, a scope the caller may not read, a bad filter) are thrown before the first item. Each live event
+ * is read by the seq its wake names and shown to the subscriber only when the wake passes `mayReceive` for that caller. One event that
+ * cannot be read or does not fit is skipped, never ends the stream. Without `after` it is live from the current head of the collection.
+ */
+export async function* hostPluginDataSubscribe(
+  host: PluginDataHost & Pick<IHost, "events" | "bus">,
+  input: PluginDataSubscribeInput,
+): AsyncGenerator<PluginDataStreamItem, void, undefined> {
+  const handle = opened(host, input, false);
+  const scopes = await scopesOf(host, handle, input, false);
+  const parsed = input.filter === undefined ? undefined : parsePluginFilter(input.filter, handle.manifest);
+  if (parsed !== undefined && !parsed.ok) {
+    throw refuse(AiErrorCode.InvalidInput, `invalid filter: ${parsed.errors.map((error) => `${error.path === "" ? "(root)" : error.path}: ${error.message}`).join("; ")}`, { errors: parsed.errors });
+  }
+  const filter = parsed?.ok === true ? parsed.value : undefined;
+  const ops = input.ops === undefined || input.ops.length === 0 ? undefined : new Set(input.ops);
+  const stripped = input.include !== "full";
+
+  const item = (event: PluginChangeEvent): PluginDataStreamItem | null => {
+    if (!scopes.some((scope) => scope.kind === event.scope_kind && scope.id === event.scope_id)) {
+      return null;
+    }
+    if (ops !== undefined && !ops.has(event.op)) {
+      return null;
+    }
+    if (filter !== undefined && !eventMatchesFilter(filter, event)) {
+      return null;
+    }
+    return { cursor: String(event.seq), event: stripped ? { ...event, before: null, after: null } : event };
+  };
+
+  // the collection head first, then the bus head: an event written between the two is pulled by the replay below, and the live part skips what the replay sent
+  let cursor = input.after ?? (await handle.events({ afterSeq: 0, limit: 1 })).head;
+  const busHead = await (await host.bus()).head();
+
+  /** Pulls the stored events after `cursor` until caught up (a gap marker when `cursor` is older than the log keeps). */
+  async function* pull(): AsyncGenerator<PluginDataStreamItem, void, undefined> {
+    for (;;) {
+      if (input.signal?.aborted === true) {
+        return;
+      }
+      let page: PluginEventsPage;
+      try {
+        page = await handle.events({ afterSeq: cursor, limit: REPLAY_PAGE });
+      } catch (error) {
+        if (!(error instanceof SessionConflict) || error.code !== AiErrorCode.CursorExpired) {
+          throw error;
+        }
+        const floor = Number(error.detail?.["first_seq"] ?? 0);
+        const head = (await handle.events({ afterSeq: 0, limit: 1 })).head;
+        yield { cursor: String(head), event: { kind: "gap", floor, head } };
+        cursor = Math.max(floor - 1, 0);
+        continue;
+      }
+      for (const event of page.events) {
+        cursor = event.seq;
+        const shown = item(event);
+        if (shown !== null) {
+          yield shown;
+        }
+      }
+      if (page.events.length < REPLAY_PAGE) {
+        break;
+      }
+    }
+  }
+  yield* pull();
+
+  const types = [pluginDataEventType(input.plugin, input.collection, "*")];
+  for await (const wake of host.events({ caller: input.caller, types, after: busHead, ...(input.signal === undefined ? {} : { signal: input.signal }) })) {
+    if (input.signal?.aborted === true) {
+      return;
+    }
+    if ("kind" in wake) {
+      // the bus lost wakes: the stored events are the truth, pull them again
+      yield* pull();
+      continue;
+    }
+    const seq = wake.data["seq"];
+    if (typeof seq !== "number" || seq <= cursor) {
+      continue;
+    }
+    const row = await handle.events({ afterSeq: seq - 1, limit: 1 }).then((one) => one.events[0], () => undefined);
+    if (row === undefined || row.seq !== seq) {
+      continue;
+    }
+    cursor = seq;
+    const shown = item(row);
+    if (shown !== null) {
+      yield shown;
+    }
+  }
 }

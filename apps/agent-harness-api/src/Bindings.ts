@@ -6,7 +6,7 @@ import { Scope, SearchMode, WireErrorCode, pluginDataOpenApi, protocolRange, toO
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
-import { batchView, jsonParam, recordPage, recordView } from "./PluginData";
+import { batchView, jsonParam, recordPage, recordView, subscribePluginData } from "./PluginData";
 import { lineageView, projectView } from "./Projects";
 import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
 import { scopeAllows } from "./Auth";
@@ -637,6 +637,7 @@ export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {
   "terminals.attach": attachTerminal,
   "terminals.watch": watchTerminals,
   "speech.follow": followSpeech,
+  "plugin_data.subscribe": subscribePluginData,
 };
 
 /** The streams of the event log: with no `after` they start live from the bus head, and the subscribe result carries that head as its cursor. */

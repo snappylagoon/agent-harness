@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the protocol method `harnesses.models` (`GET /api/v1/harness/harnesses/models`, any caller, catalogue 4.31): the models each ready subscription harness offers (`id`, `name`, `is_default`, with `state`, `source` and `probe_id`); the descriptor fields `models` and `modelDiscovery` (`HarnessModelSource`), `HarnessModelCache` and `harnessModels` in `@agent-harness/harnesses`, the host option `harnesses.discover` (the ACP discovery seam of steps h4 and h5), the wire list `HARNESS_MODEL_SOURCES`. The method count is 312.
 - Added the protocol method `harnesses.status` (`GET /api/v1/harness/harnesses`, any caller, catalogue 4.31): the four subscription harnesses (`claude_code`, `codex`, `grok`, `antigravity`) with their availability state, version, install hint and sign-in command; the host option `harnesses.probe`, the wire lists `HARNESS_IDS` and `HARNESS_AVAILABILITIES`. The catalogue now lists `client.log`; the method count is 311.
 
 - Removed the Input and Output titles of a tool row (the Error title of a failed call stays).

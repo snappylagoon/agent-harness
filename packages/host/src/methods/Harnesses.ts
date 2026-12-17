@@ -1,5 +1,5 @@
 import { HarnessAvailability, type AiCaller, type HarnessId } from "@agent-harness/core";
-import { HARNESS_DESCRIPTORS, HarnessProbe, UNPROBED, availabilityFlags, descriptorOf, type HarnessAvailabilityState } from "@agent-harness/harnesses";
+import { HARNESS_DESCRIPTORS, HarnessModelCache, HarnessProbe, UNPROBED, availabilityFlags, descriptorOf, type HarnessAvailabilityState, type HarnessModelDiscover, type HarnessModelList } from "@agent-harness/harnesses";
 
 /**
  * `harnesses.status` (docs/HARNESSES.md, "Availability and probe"): which subscription harnesses this host can start. No gate beyond the
@@ -10,6 +10,8 @@ import { HARNESS_DESCRIPTORS, HarnessProbe, UNPROBED, availabilityFlags, descrip
 export type HarnessesOptions = {
   /** The probe; tests pass one with stub executables or a fake spawn. Default: one on the process PATH, made at first use. */
   readonly probe?: HarnessProbe;
+  /** The model discovery seam (steps h4 and h5 fill it for ACP harnesses); default: none, so the descriptor lists answer. */
+  readonly discover?: HarnessModelDiscover;
 };
 
 /** One harness as `harnesses.status` lists it. */
@@ -34,6 +36,7 @@ export type HarnessStatusView = {
 export class HarnessesState {
   readonly #options: HarnessesOptions;
   #probe: HarnessProbe | null = null;
+  #models: HarnessModelCache | null = null;
   readonly #probedAt = new Map<HarnessId, string>();
   readonly #inFlight = new Map<HarnessId, Promise<HarnessAvailabilityState>>();
 
@@ -44,6 +47,17 @@ export class HarnessesState {
   get probe(): HarnessProbe {
     this.#probe ??= this.#options.probe ?? new HarnessProbe();
     return this.#probe;
+  }
+
+  get models(): HarnessModelCache {
+    this.#models ??= new HarnessModelCache(this.#options.discover);
+    return this.#models;
+  }
+
+  /** The models of each harness: shares the status call (and its probe), then the cache keyed by probe id. */
+  async modelLists(ids: readonly HarnessId[], refresh: boolean): Promise<HarnessModelList[]> {
+    await this.status(ids, refresh);
+    return Promise.all(ids.map((id) => this.models.list(id, this.probe.state(id))));
   }
 
   /** One probe per harness at a time: a call that arrives while one runs shares it. */
@@ -99,4 +113,9 @@ export class HarnessesState {
 export function hostHarnessesStatus(state: HarnessesState, input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessStatusView[] }> {
   const ids = input.harnessId === undefined ? HARNESS_DESCRIPTORS.map((d) => d.id) : [input.harnessId];
   return state.status(ids, input.refresh === true).then((harnesses) => ({ harnesses }));
+}
+
+export function hostHarnessesModels(state: HarnessesState, input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessModelList[] }> {
+  const ids = input.harnessId === undefined ? HARNESS_DESCRIPTORS.map((d) => d.id) : [input.harnessId];
+  return state.modelLists(ids, input.refresh === true).then((harnesses) => ({ harnesses }));
 }

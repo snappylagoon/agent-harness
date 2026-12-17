@@ -78,7 +78,10 @@ function exportedMessage(message: AiMessage, redact: (text: string) => string): 
   for (const [index, part] of message.content.entries()) {
     switch (part.kind) {
       case AiContentKind.Text:
-        if (!aiIsNotePart(message, index)) {
+        if (part.source !== undefined) {
+          // a skill body the host added: named, never repeated
+          parts.push(`[Skill: ${part.source.name}]`);
+        } else if (!aiIsNotePart(message, index)) {
           parts.push(part.text);
         }
         break;

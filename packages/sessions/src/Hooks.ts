@@ -225,7 +225,7 @@ export async function gateUserPrompt(env: SessionEnv, session: Session, message:
   let content: AiMessage["content"] = message.content;
   if (modified !== undefined) {
     const at = content.findIndex((part) => part.kind === "text");
-    const kept = content.map((part, index) => (index === at ? { kind: "text" as const, text: modified } : part)).filter((part, index) => part.kind !== "text" || index === at);
+    const kept = content.map((part, index) => (index === at ? { kind: "text" as const, text: modified } : part)).filter((part, index) => part.kind !== "text" || index === at || ("source" in part && part.source !== undefined));
     content = at < 0 ? [{ kind: "text", text: modified }, ...kept] : kept;
   }
   if (verdict.additionalContext !== null) {

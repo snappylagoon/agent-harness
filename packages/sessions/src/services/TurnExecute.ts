@@ -26,6 +26,7 @@ import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "..
 import { newSessionTurnTrace, sessionTurnResuming } from "../records";
 import { type TurnSeparator, branchedFromOf, factsOfLast, reasoningOf, separatorsFor } from "../Separators";
 import { withoutMemory } from "../SettingsLadder";
+import { withTrustedWake } from "./TrustedWake";
 import { latestSpec, withReading } from "../Spec";
 import { FORMAT as TRACE_FORMAT, type TraceWriter, tracePrefix, traceSettings, traceWriterFor } from "../Trace";
 import { TurnEvents, beforeTheLoop, prepared } from "../TurnEvents";
@@ -104,7 +105,7 @@ export async function* executeClaimed(
   const uow = env.uow;
   const request = turnRequestOf(turn.request);
   const ran = await loadRunSettings(env, session);
-  let config = ran.config;
+  let config = withTrustedWake(ran.config, request.metadata);
   const runtime = ran.runtime;
   // the spec the agent source builds the turn from
   const spec = request.agent ?? (await latestSpec(uow, session));

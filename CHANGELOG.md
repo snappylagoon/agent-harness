@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added plugin change events: the table `plugin_events`, the error code `cursor_expired` (`AiErrorCode.CursorExpired`), the bus wake type `plugin.<plugin>.<collection>.<op>` (`pluginDataEventType`, `PLUGIN_DATA_EVENT_PREFIX` in `@agent-harness/event-bus`), the type `PluginChangeEvent` and `PLUGIN_EVENT_RETENTION` in `@agent-harness/core`, and `events`, `eventHead` and `pruneEvents` on `IPluginDataRepository`. docs/PLUGIN_DATA.md, docs/STORAGE.md, docs/EVENT_BUS.md.
+
 - Added the method `tokens.count` (`POST /api/v1/harness/tokens/count`, scope `*`; params `texts`, 1 to 100 strings of at most 500000 characters; result `method` and `counts`) and the host method `countTokens`. The count is an estimate (`method: "estimate"`, `TokenCountMethod` in `packages/core/src/TextTokens.ts`): there is no real tokenizer. `skills.list`, `skills.get` and `skills.put` rows gained `tokens` (`listing`, `body`, `files`) and `tokens_method`; `tools.list` and `tools.get` rows gained `tokens_method` (their `tokens` is counted by the same `countTexts` now). The Skills and Tools screens show `~N tokens` and a total; the app has the hook `useTokenCount`. `roughTextTokens` moved to `TextTokens.ts` (still exported from core). docs/PROTOCOL.md, docs/HOST.md, docs/APP.md.
 
 - Changed the four issue tools (`issue_create`, `issue_update`, `issue_list`, `issue_comment`) into two: `issue_read` (op `list`) and `issue_write` (ops `create`, `update`, `comment`); the constants are `ISSUE_READ`, `ISSUE_WRITE`, `IssueReadOp` and `IssueWriteOp`. Shipped agents list the new names (docs/ISSUES.md).

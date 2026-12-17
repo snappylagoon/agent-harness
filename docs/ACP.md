@@ -128,10 +128,62 @@ Client role, to test an agent: use `role: AcpPeerRole.Client` and `step.request(
 
 `replayJsonl(lines, role)` turns a recorded transcript into steps. A line is either a tagged record (`{"direction":"in","message":{...}}`, direction seen from the scripted peer) or a raw JSON-RPC frame (the direction follows from the method and the role). Blank lines and lines that start with `#` are skipped. Only the method is matched, unless `matchParams` is true.
 
+## Adapter core: packages/acp-agent
+
+`packages/acp-agent` (plan step a2) is the pure core of `agha acp`: no host, no CLI, no I/O. The command (step a3) wires it to stdin, `turns.follow` and `approvals.watch`. Tests: `tests/acp-agent/`.
+
+- `Constants.ts`: the agha-side mapping strings (mode ids = the agha permission modes `manual`, `auto`, `bypass_permissions`, `autonomous`; the four permission options and what each means for `approvals.answer` `approved` and `duration`; the agha tool name to ACP tool kind table). ACP wire strings come from `packages/acp`.
+- `StopReason.ts`: `stopReasonOf(AiTurnEnd)`.
+- `Translate.ts`: `translateFeedEvent(event, ctx)`, pure; returns the updates and the next context (which tool call ids were announced).
+- `Session.ts`: `reduceSession(state, event)`, one reducer returning `{ state, effects }`.
+
+### Turn end to stop reason
+
+| `AiTurnEnd` | Result |
+|---|---|
+| `completed` | stop `end_turn` |
+| `canceled` | stop `cancelled` |
+| `exhausted` by `tokens` | stop `max_tokens` |
+| `exhausted` by `steps`, `cost` or `seconds` | stop `max_turn_requests` (ACP has no cost or time reason) |
+| `failed` with a `content_filter` error | stop `refusal` |
+| `failed`, any other error | error: the prompt is answered with a JSON-RPC error |
+| `suspended` | not an end: the prompt stays open |
+
+### Feed event to session update
+
+| Feed event | Update |
+|---|---|
+| `model.delta` text | `agent_message_chunk` |
+| `model.delta` reasoning | `agent_thought_chunk` |
+| `tool.calls_requested`, `tool.approval_requested` | `tool_call` (`pending`) for each call not announced yet |
+| `tool.started` | `tool_call` (`in_progress`) if not announced, else `tool_call_update` |
+| `tool.result` | `tool_call` first if not announced, then `tool_call_update` (`completed` or `failed`) with the output text |
+| every other kind | none |
+
+There is no `plan` mapping: agha has no todo or plan tool or event yet.
+
+### Session machine
+
+States: `idle`, `prompting`, `waiting_permission`, `canceling`, `closed` (a discriminated union on `phase`; the turn id and request ids live in the state that needs them).
+
+| From | Event | To | Effects |
+|---|---|---|---|
+| idle | prompt | prompting | start turn |
+| prompting, waiting_permission, canceling | prompt | same | refuse the new prompt with an error |
+| prompting | feed event | prompting | send updates |
+| prompting | approval requested | waiting_permission | request permission |
+| waiting_permission | client answer | prompting | answer approval |
+| prompting, waiting_permission | cancel | canceling | cancel turn (and cancel the open permission request) |
+| prompting, waiting_permission | turn ends | idle | answer prompt with the stop reason |
+| canceling | turn ends (any status) | idle | answer prompt `cancelled` |
+| any but closed | stdin closed | closed | cancel an open turn |
+
+Stale events are dropped (no effect, same state): events of another turn than the current one, an answer to an ask that is not the pending one or was already answered, `session/cancel` in idle (it is a notification, so no error), feed, approval and answer events while canceling, and every event after `closed`. A turn that completes just as the cancel arrives is answered `cancelled`. A `suspended` end never closes the prompt.
+
 ## Not built yet
 
 - The ACP client for `grok` and `antigravity` (plan steps h4, h5).
-- `agha acp` and the package `packages/acp-agent` (plan steps a2 to a5).
+- `agha acp` itself: the CLI command, `session/load`, modes, commands (plan steps a3 to a5). The adapter core exists (above).
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.
 - Live checks against real vendor CLIs and a real editor.

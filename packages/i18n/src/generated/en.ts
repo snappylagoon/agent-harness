@@ -702,6 +702,18 @@ export const messages: Messages = {
     ],
     ")"
   ],
+  "app.voice.early": [
+    "Early transcription"
+  ],
+  "app.voice.earlyAuto": [
+    "Automatic"
+  ],
+  "app.voice.earlyHelp": [
+    "Starts to transcribe a phrase before you stop, so the text appears sooner. Local models only: a remote model never does this. A change applies to the next dictation."
+  ],
+  "app.voice.earlyOff": [
+    "Off"
+  ],
   "app.voice.failedChecksum": [
     "The downloaded file did not match its checksum, so it was discarded. Try again."
   ],
@@ -841,6 +853,18 @@ export const messages: Messages = {
       "name"
     ],
     " (unavailable)"
+  ],
+  "app.voice.vad": [
+    "Speech detector"
+  ],
+  "app.voice.vadAdaptive": [
+    "Adapts to room noise"
+  ],
+  "app.voice.vadEnergy": [
+    "Fixed level"
+  ],
+  "app.voice.vadHelp": [
+    "How the app tells speech from silence. A change applies to the next dictation."
   ],
   "app.voice.withdraw": [
     "Withdraw permission"

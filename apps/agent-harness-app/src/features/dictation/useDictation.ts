@@ -122,7 +122,7 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
         model,
         voice: () => {
           const prefs = currentVoicePrefs();
-          return { language: languageForWire(prefs), deviceId: prefs.deviceId, liveText: prefs.liveText };
+          return { language: languageForWire(prefs), deviceId: prefs.deviceId, liveText: prefs.liveText, vad: prefs.vad, early: prefs.early };
         },
         onInsert: (text, at) => targetRef.current?.insertLive(text, at, latest.current.sessionId !== startedIn.current) ?? null,
         ...(deps?.timers === undefined ? {} : { timers: deps.timers }),

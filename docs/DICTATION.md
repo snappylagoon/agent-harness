@@ -92,6 +92,7 @@ A language list is base codes; the helper `speechLanguageSupported(language, lan
 | `remove_fillers` | false | Take "um", "uh", "er" and "ah" out as whole words, any case, with the comma after them; a filler that opened a sentence passes its capital on (`removeFillers` in `speech/TextCleanup.ts`, pure) |
 | `vocabulary` | none | At most 200 entries `{ term, heard_as? }`. With `heard_as`: whole-word, case-insensitive occurrences of it become `term` (`applyVocabulary`, one pass, the longest phrase wins). Without it, the term is a spelling hint: it goes to the local engine as the `prompt` (never to a remote model) and the worker uses it when the loaded model takes it (`vocabulary` of a model with that feature, else the whisper initial prompt, else nothing) |
 | `vad` | `energy` | The voice activity detector: `energy` (`EnergyVad`, a fixed level) or `adaptive` (`AdaptiveEnergyVad`, follows the noise floor). The app setting `dictation.vad` (`energy` or `adaptive`, default `energy`) carries it |
+| `early` | `auto` | Early transcription: `auto` (local models only; a remote model never speculates) or `off`. The app setting `dictation.early` carries it. The host stores and validates it; the behaviour comes with the early-transcription step |
 | `use_gpu` | false | Try the GPU backend for a local model. On any load failure (an error or a crash) the host loads on the CPU and keeps the reason; `speech.status` `backend` shows `use_gpu`, `active` and `gpu_fallback`. The GPU is not tried again until the setting is turned off and on. Absent means false |
 | `keep_loaded_s` | unchanged (900) | Seconds the engine stays loaded while idle, 0 to 86400. Host-wide: the last value wins. 0 unloads right after each phrase |
 
@@ -164,6 +165,10 @@ A Linux build needs the ALSA development libraries for native capture; Windows n
 ## App
 
 Settings > Voice shows whether the local engine can run, the Transcription model picker (fed by `ai.transcriptions.models`), the line that says where the audio goes, the consent button for a remote address, the model download (the table of `speech.status` `models`), the language, the microphone, the switch "Insert text while speaking" and the shortcut. The composer button is one named state (`features/dictation/ButtonState.ts`, a pure decision with a table). Hidden: the host has not answered yet, the capability is not resolved or is unavailable for a microphone reason, or this OS and architecture have no engine build. Ready: the local engine and model are ready, or the address is remote and the person consented; the button records. Setup: the engine is missing from this install, the local model is not downloaded, is downloading or failed, or a remote address needs consent; the button is drawn quiet (a muted microphone with a tooltip that says what is missing, with the progress while downloading) and a click opens Settings > Voice and records nothing. The chord is Ctrl+Alt+V (a tap toggles, a hold is push to talk). See [APP.md](APP.md).
+
+### Voice preference settings
+
+`dictation.live_text`, `dictation.vad` and `dictation.early` live in the voice preferences of the app (`VoicePrefs.ts`: `liveText`, `vad`, `early`). A missing or unknown stored value reads as the default (`true`, `energy`, `auto`). They are read when a recording starts (`voice()` of the controller; `vad` and `early` go on `speech.start`), so a change applies to the next recording. Settings > Voice has a switch for the first and a choice for each of the others: "Speech detector" (Fixed level, Adapts to room noise) and "Early transcription" (Automatic, Off), with a line that says early transcription is local only.
 
 ### Live insertion in the composer
 

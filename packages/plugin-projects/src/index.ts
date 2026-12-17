@@ -38,7 +38,7 @@ export type { IScanOutcome, IWorktreeScannerOptions } from "./WorktreeScanner";
 export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
 export { AT_RISK_LIMIT, ProtectedPathReason, atRiskFiles, preserveDetachedHead, protectedPathReason } from "./WorktreeSafety";
 export type { AtRiskOptions, AtRiskResult, ProtectedPathContext } from "./WorktreeSafety";
-export { BaseMissingError, recordedBase, resolveBase, resolveRef } from "./WorktreeBase";
+export { BaseMissingError, recordedBase, resolveBase, resolveRef, resolveRefAsync } from "./WorktreeBase";
 export { branchTip, deleteBranchIfMerged } from "./BranchDelete";
 export type { BranchDeleteOutcome, IBranchDeleteOptions } from "./BranchDelete";
 export type { IWorktreeBase, WorktreeBaseSource } from "./WorktreeBase";

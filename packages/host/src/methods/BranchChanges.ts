@@ -6,8 +6,8 @@
 import { basename } from "node:path";
 
 import type { AiCaller } from "@agent-harness/core";
-import { branchDiff, branchFileDiff, runGit } from "@agent-harness/plugin-projects";
-import type { BranchFileStatus, BranchLineCounts, GitRunner } from "@agent-harness/plugin-projects";
+import { branchDiff, branchFileDiff, runGitAsync } from "@agent-harness/plugin-projects";
+import type { BranchFileStatus, BranchLineCounts, GitRunnerLike } from "@agent-harness/plugin-projects";
 import { SessionAction, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
@@ -32,14 +32,14 @@ export type BranchChangesRepo = {
 export type BranchChangesListOutput = { readonly repos: readonly BranchChangesRepo[] } | SnapshotOffResult;
 export type BranchChangesDiffOutput = (SnapshotFileDiff & { readonly repo: string; readonly truncated: boolean }) | SnapshotOffResult;
 
-export type BranchChangesInput = { readonly caller: AiCaller; readonly sessionId: string; readonly run?: GitRunner | undefined };
+export type BranchChangesInput = { readonly caller: AiCaller; readonly sessionId: string; readonly run?: GitRunnerLike | undefined };
 export type BranchChangesDiffInput = BranchChangesInput & { readonly path: string; readonly repo?: string | undefined };
 
 const STATUS: Record<BranchFileStatus, SnapshotStatus> = { added: "added", modified: "modified", deleted: "deleted", other: "modified" };
 
-function branchOf(repo: string, run: GitRunner): string | null {
+async function branchOf(repo: string, run: GitRunnerLike): Promise<string | null> {
   try {
-    return run(["symbolic-ref", "--short", "-q", "HEAD"], repo).trim() || null;
+    return (await run(["symbolic-ref", "--short", "-q", "HEAD"], repo)).trim() || null;
   } catch {
     return null;
   }
@@ -56,17 +56,18 @@ export async function branchChangesList(host: BranchChangesHost, input: BranchCh
   if ("off" in opened) {
     return opened;
   }
-  const run = input.run ?? runGit;
-  const repos = opened.map((repo): BranchChangesRepo => {
-    const branch = branchOf(repo, run);
+  const run = input.run ?? runGitAsync;
+  // the repos are read together; the git limiter bounds the processes
+  const repos = await Promise.all(opened.map(async (repo): Promise<BranchChangesRepo> => {
+    const branch = await branchOf(repo, run);
     try {
-      const diff = branchDiff({ repo, run, ...(branch === null ? {} : { branch }) });
+      const diff = await branchDiff({ repo, run, ...(branch === null ? {} : { branch }) });
       return { repo: basename(repo), branch, base: diff.base, files: diff.files.map((file) => ({ ...file, status: STATUS[file.status] })), truncated: diff.truncated, omitted: diff.omitted };
     } catch {
       // a repo with no base that resolves, or that git cannot read, shows no files
       return { repo: basename(repo), branch, base: null, files: [], truncated: false, omitted: 0 };
     }
-  });
+  }));
   return { repos };
 }
 
@@ -75,17 +76,17 @@ export async function branchChangesDiff(host: BranchChangesHost, input: BranchCh
   if ("off" in opened) {
     return opened;
   }
-  const run = input.run ?? runGit;
+  const run = input.run ?? runGitAsync;
   const candidates = opened.filter((repo) => input.repo === undefined || basename(repo) === input.repo);
   for (const repo of candidates) {
-    const branch = branchOf(repo, run);
+    const branch = await branchOf(repo, run);
     const where = { repo, run, ...(branch === null ? {} : { branch }) };
     try {
-      const stat = branchDiff({ ...where, paths: [input.path] }).files[0];
+      const stat = (await branchDiff({ ...where, paths: [input.path] })).files[0];
       if (stat === undefined && candidates.length > 1) {
         continue;
       }
-      const patch = branchFileDiff({ ...where, path: input.path });
+      const patch = await branchFileDiff({ ...where, path: input.path });
       const section = parsePatch(patch.patch)[0];
       return {
         repo: basename(repo),

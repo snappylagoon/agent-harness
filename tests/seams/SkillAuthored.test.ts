@@ -132,3 +132,29 @@ describe("skill_write history", () => {
     expect(kernel.root.skills.has("release-notes")).toBe(true);
   });
 });
+
+describe("skill_read", () => {
+  const read = async (kernel: IKernel, input: Record<string, unknown>): Promise<Record<string, unknown>> =>
+    JSON.parse(String(await kernel.root.tools.get("skill_read")!.handler(input, {} as never))) as Record<string, unknown>;
+
+  test("is a read tool", async () => {
+    expect((await boot(folder())).root.tools.get("skill_read")!.access).toBe("read");
+  });
+
+  test("list gives name, description, when_to_use, loading and scope; get adds the body and the files", async () => {
+    const kernel = await boot(folder());
+    await create(kernel, { ...GOOD, files: { "scripts/run.ts": "console.log(1);" } });
+    expect(await read(kernel, {})).toEqual({ items: [{ name: "release-notes", description: GOOD.description, when_to_use: GOOD.when_to_use, loading: "on_demand", scope: "user" }] });
+    const got = await read(kernel, { op: "get", name: "release-notes" });
+    expect(got).toMatchObject({ name: "release-notes", scope: "user", body: GOOD.body, files: { "scripts/run.ts": "console.log(1);" } });
+  });
+
+  test.each([
+    ["an unknown skill", { op: "get", name: "nope" }],
+    ["an unknown op", { op: "delete" }],
+    ["a scope that is not one", { scope: "team" }],
+    ["the project scope with no project", { scope: "project" }],
+  ])("refuses %s", async (_name, input) => {
+    await expect(read(await boot(folder()), input)).rejects.toThrow();
+  });
+});

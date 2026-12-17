@@ -52,6 +52,13 @@ describe("HarnessesTab", () => {
     expect(document.querySelector("[data-harness=codex] [data-slot=harness-action]")?.textContent).toBe("codex login");
   });
 
+  test("the terms note shows at the top of the page", () => {
+    world();
+    const note = document.querySelector("[data-slot=harness-terms-note]")?.textContent ?? "";
+    expect(note).toContain("terms of service");
+    expect(note).toContain("One login serves one person");
+  });
+
   test("Refresh asks the host with refresh true", async () => {
     const w = world();
     await waitFor(() => expect(rowsOf().length).toBe(4));

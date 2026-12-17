@@ -7,6 +7,16 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the packages `@agent-harness/acp` (Agent Client Protocol framing, types and a fake peer, no external dependency) and `@agent-harness/acp-agent` (agha as an ACP agent over the client SDK) and the command `agha acp` (standard input and output, for Zed, JetBrains and other editors). docs/ACP.md, docs/CLI.md.
+
+- Added the harness `grok` (plugin `@agent-harness/plugin-harnesses/Grok`, export `grok`, in `BUNDLED_MODULES`): `grok agent stdio` over ACP (`AcpHarness`, `GROK_DIALECT`) on the person's own `grok login` (row option `allowAmbientLogin: true`) or an API key by reference (`apiKeySecret`, set as `XAI_API_KEY` in the child env only). Experimental; its desktop row in `config/plugins.desktop.yaml` is off. docs/HARNESSES.md.
+
+- Added the ambient route of `claude_code`: naming it with no model runs the unmodified `claude` binary on the person's own login (no `allowAmbientLogin` needed, no key copied: `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are filtered out of the child env), and a signed-out login ends the turn `cli_signed_out`. New `CLAUDE_CODE_CAPABILITIES` in `@agent-harness/harnesses`.
+
+- Added the session setting `harness` (the id of the harness that runs the session's loop; a key of the session settings layer) and the Harness selector in the composer and in the session settings dialog; the Model Selector lists the models of the chosen harness (`harnesses.models`).
+
+- Added the page docs/SUBSCRIPTION_HARNESSES.md (ids, login commands, Sign in, the policy rules, picking a harness, models, troubleshooting, pending live gates); docs/HARNESSES.md now covers six harnesses (`agent-harness`, `claude_code`, `pi`, `codex`, `grok`, `antigravity`) and docs/EXPERIMENTAL.md lists the new rows.
+
 - Added the harness `antigravity` (plugin `@agent-harness/plugin-harnesses/Antigravity`, export `antigravity`): `agy acp` over ACP on the person's own Google sign-in (row option `allowAmbientLogin: true`, no API-key route), optional row option `geminiDir` (adds `--gemini-dir <path>`, off by default), a version gate on `agentInfo.version`. Experimental; its desktop row in `config/plugins.desktop.yaml` is off.
 
 - Added the protocol method `harnesses.sign_in` (`POST /api/v1/harness/harnesses/{harness_id}/sign_in`, `terminals:run`, catalogue 4.31): opens a terminal that runs the login command of a `signed_out` harness and probes again when it ends; the error codes `harness_not_signed_out` and `harness_no_login_command`; the event type `harness.availability_changed` (`harness_id`, `state`, `previous_state`, `probe_id`; scope `events:read`). Registry: 312 methods.

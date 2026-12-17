@@ -72,13 +72,13 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "run (save automation source), admin (delete)", scope: Scope.AutomationWrite, methods: "automation.scripts.create, update, delete" },
   { access: "none, no token", scope: Scope.Public, methods: "meta.health" },
   { access: "any caller", scope: Scope.Any, methods: "meta.info, meta.whoami, models.*, operations.catalogue, config.describe, config.explain, config.keys, session_types.* (reads), commands.list, commands.get, commands.export, skills.list, skills.get, skills.export, tools.list, tools.get, tokens.count, tool_groups.list, browser_profiles.list, browser_profiles.get, plugins.list, ui.contributions.list, ui.slots.list, files.tree, files.view and files.find (the access policy gates the session or project they name), ui.watch, agents.list, agents.get, agents.export" },
-  { access: "view (a session, its turns, queue, transcript, timelines, summaries, children, feedback)", scope: Scope.SessionsRead, methods: "sessions.get, list, children, delegates, mark_seen, timelines, agent.get, agent.history, transcript, summaries.list, context.measure, workspace.get, project.get, export, operations.list, operations.get; workspace.folders.list; self_edit.status; turns.get, list, queue.list, follow, feedback.get; sessions.watch" },
+  { access: "view (a session, its turns, queue, transcript, timelines, summaries, children, feedback)", scope: Scope.SessionsRead, methods: "sessions.get, list, children, delegates, mark_seen, timelines, agent.get, agent.history, transcript, summaries.list, context.measure, workspace.get, project.get, export, operations.list, operations.get; workspace.folders.list; self_edit.status; turns.get, list, queue.list, follow, feedback.get; sessions.watch, presence.watch" },
   { access: "none (the caller owns what it creates), admin (one session)", scope: Scope.SessionsWrite, methods: "sessions.create, update, delete, agent.bind, agent.unbind, project.unbind, branch_from_message, operations.run; workspace.folders.add, remove (full access: an operator)" },
-  { access: "run (start, steer, cancel, answer, withdraw, regenerate, edit, answer an approval, cancel a job)", scope: Scope.TurnsRun, methods: "turns.start, steer, cancel, answer, queue.withdraw, queue.promote, queue.edit.begin, queue.edit.commit, queue.edit.cancel; sessions.regenerate, edit_and_regenerate; approvals.answer; jobs.cancel; commands.run (and what the command wraps: its own requirement, view, run or admin, is held by the token too)" },
+  { access: "run (start, steer, cancel, answer, withdraw, regenerate, edit, answer an approval, cancel a job)", scope: Scope.TurnsRun, methods: "turns.start, steer, cancel, answer, queue.withdraw, queue.promote, queue.edit.begin, queue.edit.commit, queue.edit.cancel; sessions.regenerate, edit_and_regenerate; approvals.answer, claim, release; jobs.cancel; commands.run (and what the command wraps: its own requirement, view, run or admin, is held by the token too)" },
   { access: "view (what a turn changed in the working folder, what the branch changed since its base)", scope: Scope.TurnChangesRead, methods: "sessions.turn_changes.list, diff; sessions.branch_changes.list, diff" },
   { access: "run (put a turn's files back)", scope: Scope.TurnChangesUndo, methods: "sessions.turn_changes.undo" },
   { access: "view, and a person (rate, edit, remove a rating)", scope: Scope.FeedbackWrite, methods: "turns.feedback.rate, edit, remove" },
-  { access: "view (approvals)", scope: Scope.ApprovalsRead, methods: "approvals.list, waiting, watch" },
+  { access: "view (approvals)", scope: Scope.ApprovalsRead, methods: "approvals.list, waiting, inbox, watch" },
   { access: "view (files)", scope: Scope.FilesRead, methods: "files.list, get, read, units.read" },
   { access: "run (files)", scope: Scope.FilesWrite, methods: "files.attach, delete" },
   { access: "search_history, view; turn_full also read_full", scope: Scope.HistoryRead, methods: "history.search, history.read" },
@@ -89,7 +89,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, tool_groups.put, delete, browser_profiles.put, delete, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*" },
   { access: "view (traces)", scope: Scope.TracesRead, methods: "traces.*" },
   { access: "view (jobs)", scope: Scope.JobsRead, methods: "jobs.list, get, watch" },
-  { access: "view (events of the sessions the caller may view, and the host's own events)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },
+  { access: "view (events of the sessions the caller may view; the scope of the event type too: EVENT_TYPE_SCOPES)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },
   { access: "view (the inbox of the sessions the caller may view, the preferences)", scope: Scope.NotificationsRead, methods: "notifications.list, notifications.settings.get" },
   { access: "none (the inbox and the preferences of the host; presence is the client own)", scope: Scope.NotificationsWrite, methods: "notifications.mark_seen, dismiss, settings.set; presence.set" },
   { access: "view (a project and its repos)", scope: Scope.ProjectsRead, methods: "projects.get, list, summaries; projects.folders.shared; projects.repos.list; projects.people.list; projects.workspaces.list, lineage, status" },
@@ -108,3 +108,39 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "operator", scope: Scope.AdminOperator, methods: "admin.*, host.events; self_edit.create, cancel, retry" },
   { access: "any caller (a call of a model, spent from the token's limits)", scope: Scope.ModelsCall, methods: "/api/v1/chat/completions, /api/v1/responses, /api/v1/messages, /api/v1/embeddings, /api/v1/rerank, /api/v1/models, /api/v1/models/{author}/{slug}/endpoints, /api/v1/generation, /api/v1/generation/content, /api/v1/systemone, /api/alpha/decisions (HTTP routes, not catalogue methods)" },
 ];
+
+/**
+ * The scope an event type needs besides `events:read` (`events.subscribe`, `events.read`): the first row whose pattern matches. A pattern is an exact
+ * type or `prefix.*` (every type that starts with `prefix.`). A type no row names (the plugin metadata) needs `events:read` alone. A token with `*`
+ * holds every scope.
+ */
+export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly scope: ScopeName }[] = [
+  { pattern: "session.project_changed", scope: Scope.ProjectsRead },
+  { pattern: "host.restarting", scope: Scope.EventsRead },
+  { pattern: "issue.*", scope: Scope.IssuesRead },
+  { pattern: "project.*", scope: Scope.ProjectsRead },
+  { pattern: "session.*", scope: Scope.SessionsRead },
+  { pattern: "turn.*", scope: Scope.SessionsRead },
+  { pattern: "turn_queue.*", scope: Scope.SessionsRead },
+  { pattern: "turn_changes.*", scope: Scope.SessionsRead },
+  { pattern: "delegate.*", scope: Scope.SessionsRead },
+  { pattern: "approval.*", scope: Scope.ApprovalsRead },
+  { pattern: "job.*", scope: Scope.JobsRead },
+  { pattern: "memory.*", scope: Scope.MemoryRead },
+  { pattern: "notification.*", scope: Scope.NotificationsRead },
+  { pattern: "webhook.*", scope: Scope.WebhooksRead },
+  { pattern: "automation.*", scope: Scope.AutomationRead },
+  { pattern: "browser.*", scope: Scope.BrowserRead },
+  { pattern: "self_edit.*", scope: Scope.AdminOperator },
+  { pattern: "host.*", scope: Scope.AdminOperator },
+];
+
+/** The scope an event type (or a literal type name) needs besides `events:read`. */
+export function eventTypeScope(type: string): ScopeName {
+  for (const row of EVENT_TYPE_SCOPES) {
+    if (row.pattern.endsWith(".*") ? type.startsWith(row.pattern.slice(0, -1)) : type === row.pattern) {
+      return row.scope;
+    }
+  }
+  return Scope.EventsRead;
+}

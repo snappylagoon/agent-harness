@@ -41,6 +41,7 @@ import type { AgentSpec } from "../Spec";
 import { type ISessionRun, SessionRun } from "./Run";
 import { type SessionEnv, loadSession, requireState, timelineOf } from "./Support";
 import { SessionDelegateRunner } from "./SessionSubAgents";
+import { actorOfCaller } from "./TurnStart";
 import { createTurn, executeClaimed, isTurnResult, newTurnRequest } from "./TurnRunner";
 import type { DelegateRunnerFactory } from "./TurnRunner";
 import type { TurnResult } from "./TurnRunner";
@@ -102,7 +103,7 @@ export async function startTurn(env: SessionEnv, input: StartTurnInput): Promise
     traceparent: input.traceparent ?? null,
     clientData: { ...(input.clientData ?? {}) },
   });
-  const turn = await createTurn(env, session, timeline, request, { externalRef: input.externalRef ?? null });
+  const turn = await createTurn(env, session, timeline, request, { externalRef: input.externalRef ?? null, starter: actorOfCaller(input.caller) });
   return { session, timeline, turn };
 }
 

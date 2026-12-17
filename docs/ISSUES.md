@@ -71,6 +71,23 @@ A call gives the `op` and only the arguments of that op. An argument of another 
 
 The CLI group `issues` (`docs/CLI.md`) lists, shows, creates, updates and comments on issues and prints a log. The demo backend of the app serves the same methods in memory with the same transition and conflict refusals.
 
+## Events
+
+Every row `IssueService` appends to the log is also a bus event, written in the same transaction by `MikroIssueRepository.appendEvent` (a rollback publishes nothing). The subject is the issue id.
+
+| Log kind | Bus type |
+|---|---|
+| `created` | `issue.created` |
+| `commented` | `issue.commented` |
+| `assigned` | `issue.assigned` (adds `assignee_kind`, `assignee_ref`; both `null` for an unassign) |
+| `state_changed`, `reopened`, `updated`, `labeled`, `unlabeled` | `issue.updated` (adds `change`, the log kind) |
+
+- Payload: `issue_id`, `project_id`, `tenant`, `number`, `issue_event_seq`, `kind`, `actor_id`, `actor_kind`. Ids and small state only: never the title, body or comment text, and no `session_id`, so a subscriber sees an event when it may view the project (the same rule as reading the issue).
+- One `update` that changes several things writes several log rows and so publishes several events; a consumer joins them (the app debounces its refresh).
+- There is no `issues.watch`: use `events.subscribe` with `types: ["issue.*"]`.
+- Notifications: `issue.assigned` (to a person assignee) and `issue.commented` (to the assignee and creator), never to the actor ([NOTIFICATIONS.md](NOTIFICATIONS.md#recipients)).
+- The board does not poll against a host that publishes `issue.*`: the events invalidate its query. Only a host without them (`features.event_types` missing or without `issue.*`) keeps the 60 s poll ([EVENT_BUS.md](EVENT_BUS.md#desktop-app)).
+
 ## Not built yet
 
 The issue-first rule for delegation and its built-in hook, the board screens of the app, and the forge mirror through `external_ref` (the field is stored and not acted on). They are phases W6 and W7 of the plan.

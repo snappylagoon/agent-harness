@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 // Section 5, item 8 of docs/specs/EVENT_BUS_PLAN.md: the event bus work adds no third-party dependency. `dependencies-recorded.json` is the list of
-// third-party dependencies per package.json as of the commit before that work; a workspace link (`@agent-harness/*`, `workspace:`, `file:`) may be added freely.
+// third-party dependencies per package.json as of the commit before that work, plus `pg` in packages/storage-mikro-postgres (the dedicated LISTEN client of I3, the one driver the event wake-up needs outside the pool); a workspace link (`@agent-harness/*`, `workspace:`, `file:`) may be added freely.
 
 const root = join(import.meta.dir, "..", "..");
 const recorded: Record<string, Record<string, string>> = JSON.parse(readFileSync(join(import.meta.dir, "dependencies-recorded.json"), "utf8"));

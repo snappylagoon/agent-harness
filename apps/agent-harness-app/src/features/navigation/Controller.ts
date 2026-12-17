@@ -65,6 +65,10 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   };
   const request = async (target: string, mode: HistoryMode = "push", refresh = false): Promise<void> => {
     const requestId = ++serial;
+    // A refresh re-resolves the address the person is on: if they move on while it resolves (a hashchange is delivered after the write), its stale answer must not write the old address back.
+    const hashNow = (): string => typeof window === "undefined" ? "" : window.location.hash;
+    const hashAtStart = refresh ? hashNow() : null;
+    const movedOn = (): boolean => hashAtStart !== null && hashNow() !== hashAtStart;
     if (stopped) return;
     const restoringBoot = target === "/";
     resolution?.abort();
@@ -170,6 +174,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
           route = parseWorkspaceRoute(target);
         } finally { applying = false; }
       }
+      if (movedOn()) return;
       accept(requestId, target, route, rootId, mode);
     } catch (error) {
       if (stopped || state.requestId !== requestId) return;

@@ -81,6 +81,16 @@ Notes, each from code:
 - **One home for the classes of a state** (`TurnStateClass`, a `Record<SessionTurnState, TurnStateClass>`: adding a state does not compile until it is classified): `TERMINAL_TURN_STATES`, `OPEN_TURN_STATES`, `HELD_TURN_STATES` (`running`, `awaiting_approval`: a process beats), `SUSPENDED_TURN_STATES` (`awaiting_input`, `awaiting_tool`: resolve and cancel apply), `WAITING_TURN_STATES` (those two and `awaiting_approval`: the waiting report), `CANCELLABLE_TURN_STATES`, with the reason of each in `TURN_STATE_WHY`. A turn "taken up again after it waited" is `sessionTurnResuming(turn)`; a steer "taken by the running turn" is `requestTakenBy` / `requestTakenOptions`.
 - `awaiting_approval` is **held**, not suspended: the process is still alive, waiting on a person (`sessionTurnStateHeld`); the journal flips it in the same transaction as the event.
 - `awaiting_input` is a real suspension: the full `suspension` is stored on the row, the session goes `suspended`, and a resumed run becomes a second trace span (`attempt` 2).
+- **Turn actions: who did it.** `turn_actions` (append-only: `start`, `steer`, `cancel`, `answer`) records the actor of each action on a turn. The **host decides the actor** from the authenticated caller (`actorOfCaller`: a signed-in person is `person`, a service `agent`); no method takes it as a param, and `turns.get` does not show it. The service writes the row in the same unit as the change and before the write that emits the event, so `turn.started`, `turn.cancel_requested`, `turn.cancelled` and `turn.steered` carry `actor_id` and `actor_kind`. A system action (a sweep, a sub-agent's end: `by: "system"`) writes no row and its events carry null. The cancel cause detail also stores `actor_id`.
+
+  | State | Event | Next | Recorded |
+  |---|---|---|---|
+  | `pending` | cancel | `canceled` | `cancel` action, `turn.cancelled` with the actor |
+  | `awaiting_input`, `awaiting_tool` | cancel | `canceled` | same |
+  | `running`, `awaiting_approval` | cancel | mark, then `canceled` at the worker | `turn.cancel_requested` now, `turn.cancelled` later with the same actor |
+  | terminal | cancel | unchanged (`changed: false`) | nothing |
+
+  A cancel on a turn that ended is a stale no-op, and a second cancel of a marked turn finds the `cancel` row and writes none.
 - A cancel of a running turn is `markCancel` (a mark the turn's own process notices at its next check or heartbeat poll); a pending or waiting turn is closed directly.
 - A stale `running` turn (no beat for `idleForSeconds`, default 300) is closed `failed` with cause `WorkerLost` (or `TurnLost` for a coding turn) by `recoverStaleTurns`, which also marks lost jobs and expires approvals.
 - A turn never "re-opens": a job result that arrives later makes a **new** turn (section 3).
@@ -512,6 +522,25 @@ as the turn) -> a host-scheduled `drainMemoryEmbedding` (nothing in a turn calls
 - A fact's vector is a row of `session_vectors` (model and size recorded on it; one per fact, its statement's) and its tries are its `embedding_jobs` row.
 - Deleting a session deletes its facts; facts of other sessions that these had superseded become active again (`deleteWithFacts`).
 
+### Approval inbox and claims
+
+[SessionApprovalClaims.ts](../packages/sessions/src/services/SessionApprovalClaims.ts). A pending ask is for the people who may run its origin session. `eligibleApprovers(env, ask)` derives them from `sessionAccess(env, caller, session, SessionAction.Run)` over the candidates (the session owner and, for a bound session, the project's owner and people), so the rule is the one `approvals.answer` already enforces and no second list exists.
+
+A claim says "I am on it" to the other approvers. It is stored in the `approval_claims` table (one row per ask, `approval_id` the key, `claimed_by`, `claimed_at`, `expires_at`), is deleted when the ask settles, and a row past `expires_at` (five minutes) counts as no claim.
+
+| State | Event | Next |
+|---|---|---|
+| unclaimed | claim by p | claimed by p, `approval.claimed` |
+| claimed by p | claim by p | claimed by p, `expires_at` moves |
+| claimed by p | claim by q before `expires_at` | refused, `approval_claimed` |
+| claimed by p | release by p | unclaimed, `approval.released` |
+| claimed by p | expiry | unclaimed |
+| any | the ask settles | row deleted, `approval.settled` |
+
+Claims are advisory (decision Q7): an answer by someone else still settles the ask, and the single-answer arbiter (`close()`) stays the only authority. The app shows a small "Claimed by <name>" label and keeps the answer buttons enabled (`features/approvals/Approvals.ts`, `claimState`: `unclaimed`, `claimed_by_me`, `claimed_by_other`).
+
+Methods: `approvals.inbox` (the asks the caller may run, oldest first, with `claimed_by` and `claim_expires_at`; scope `approvals:read`), `approvals.claim` and `approvals.release` (scope `turns:run`). The four `approval.*` events invalidate the app's `approvals` queries; no poll.
+
 ## 9. Access control and tenancy
 
 [Access.ts](../packages/sessions/src/Access.ts). The decision is a port, `IAccessPolicy` (`SessionEnv.access`), asked two ways that
@@ -519,6 +548,7 @@ must agree:
 
 - **One session**: `canView`, `canRun`, `canAdmin` (and `canSearchMemory`, `canSearchHistory` and `canReadFull` for the caller: `SessionAction.SearchMemory`, `SessionAction.SearchHistory`, `SessionAction.ReadFull`; the shipped owner-only policy allows all three). Every operation loads a session with `loadSession(env, id, caller, { action })`. A caller who may not **view** gets `session_not_found` (existence is not leaked); one who may view but not run/admin gets `session_forbidden`.
 - **Many sessions**: `visibility(caller)` returns data (`everything`, `ownerIds`, `labels`, `tenant`) that a listing puts **in its query**, so a page is never filtered after being read. `listAllSessions` uses it; `listSessions` lists only `ownerId = caller.id`.
+- **By project role.** With `access.project_roles` on (docs/AUTH.md, "Session access by project role"; the action x role table is in docs/PROJECTS.md), a session bound to a project is also the project's: a viewer views it, an editor also runs it, the project owner administers it. `Visibility` has a fourth axis, `projects` (project id to the caller's role), which a listing puts in its query (`visibilityClause`) next to `ownerIds`, `labels` and `tenant`; `sessions.list`, `listAllSessions` and the search tools return the project's sessions for a member, so a page is still never filtered after being read. Every other door asks the same resolver, `sessionAccess`, and the host's `canViewSession`: a watch (`sessions.watch`), a stream and an event-log read are re-evaluated for each event against the caller's role now, so a person removed from the project stops receiving at once. The `session.deleted` tombstone carries `project_id` of a bound session (the session row is gone, so it names the project) and `owner_id`; it reaches the owner and the members of that project. Anyone who may not view a session gets `session_not_found`.
 
 ### Searching session history
 

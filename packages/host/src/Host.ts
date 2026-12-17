@@ -24,6 +24,8 @@ import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harn
 import { registryClient } from "@agent-harness/plugin-providers";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { ProjectTeam } from "@agent-harness/sessions/services";
+import { ProjectRoleIndex } from "./methods/SessionAccess";
 import type { IMarketplaceDone, IMarketplaceInspected, IMarketplaceListed, IMarketplaceUploaded, MarketplaceKind, Scope } from "@agent-harness/plugin-marketplace";
 import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
 import type { EmbeddingOptions } from "@agent-harness/plugin-seams/Embedding";
@@ -245,6 +247,11 @@ import {
   type UsageReportOutput,
   type AnswerApprovalInput,
   type AnswerApprovalOutput,
+  type ApprovalInboxPage,
+  type ClaimApprovalInput,
+  type ClaimApprovalOutput,
+  type ListApprovalInboxInput,
+  type ReleaseApprovalInput,
   type AnswerTurnOutput,
   type EditMessageFeedbackOutput,
   type EditTurnFeedbackOutput,
@@ -389,8 +396,8 @@ import type { HostDoor, HostEvent as HostPhaseEvent, HostPhase } from "./HostPha
 import { changesView, publishHostEvent } from "./methods/Changes";
 import type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes";
 import { eventsView, readEventsOf } from "./methods/Events";
-import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService } from "./methods/Notifications";
-import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput } from "./methods/Notifications";
+import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService, watchPresenceFor } from "./methods/Notifications";
+import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput, PresenceWatchItem, WatchPresenceInput } from "./methods/Notifications";
 import { Presence } from "@agent-harness/notifications";
 import type { NotificationPreferences, NotificationService, PreferencesStore } from "@agent-harness/notifications";
 import type { EventsOptions, ReadEventsInput, ReadEventsOutput } from "./methods/Events";
@@ -486,6 +493,11 @@ export type HostOptions = {
   readonly allowPlaintextSecrets?: boolean;
   /** Who may do what; mounts the `access` seam. Default: owner-only. */
   readonly access?: AccessOptions["policy"];
+  /**
+   * The deployment setting `access.project_roles`: a project's viewers see the sessions bound to it, its editors also steer them, its owner administers them
+   * (`ProjectTeam`). Default false: a session is its owner's alone. Ignored when `access` gives a policy of its own.
+   */
+  readonly projectRoles?: boolean;
   /** Hides free text before it is stored; mounts the `screen` seam. Default: none (free text is dropped). */
   readonly screen?: (text: string) => string;
   /** The local speech-to-text engine the `local` provider calls (`docs/AI_API.md`); mounts the `localTranscriber` seam. Disposed with the host (its `dispose`, when it has one, ends the engine child). Default: none (a local transcription answers `speech_not_available`). */
@@ -1072,12 +1084,14 @@ export interface IHost {
   dismissNotifications(input: DismissNotificationsInput): Promise<number>;
   /** Publishes the answer of a self-edit approval card (`self_edit.approval_answered`) for the waiting promotion script. */
   answerSelfEditApproval(input: AnswerSelfEditInput): Promise<void>;
-  /** The notification preferences, per kind and per channel. */
-  getNotificationSettings(): Promise<NotificationPreferences>;
-  /** Lays a partial change over the preferences; the whole set after it. */
-  setNotificationSettings(change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
+  /** The caller's notification preferences, per kind and per channel (a person with none stored reads the legacy host-wide file). */
+  getNotificationSettings(caller: AiCaller): Promise<NotificationPreferences>;
+  /** Lays a partial change over the caller's preferences; the whole set after it. Another person's delivery is not changed. */
+  setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
   /** A client reports what it shows (in memory, forgotten after 45 s). */
   setPresence(report: PresenceInput): void;
+  /** Who looks at or types in a session the caller may view: a snapshot, then the list after each change (in memory, one process). `session_not_found` when hidden. */
+  watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined>;
   /** Forgets a client (its socket closed). */
   removePresence(clientId: string): void;
   // --- outbound webhooks (methods/Webhooks.ts; docs/WEBHOOKS.md): records in the wire's spelling; `webhook_not_found`, `webhook_url_invalid`
@@ -1137,6 +1151,12 @@ export interface IHost {
   answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput>;
   /** Every turn of a session the caller may view that waits on a person, one item per ask, oldest first. */
   listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput>;
+  /** The pending asks the caller may run the origin session of, oldest first, with their live claims (`claimedBy`, `claimExpiresAt`). */
+  listApprovalInbox(input: ListApprovalInboxInput): Promise<ApprovalInboxPage>;
+  /** Claim a pending ask (advisory, 5 minutes unless refreshed); another person's live claim is `approval_claimed`. */
+  claimApproval(input: ClaimApprovalInput): Promise<ClaimApprovalOutput>;
+  /** Release the caller's own claim. */
+  releaseApproval(input: ReleaseApprovalInput): Promise<{ readonly released: boolean }>;
   /** The commands a session (or none) offers, with what is on, off and allowed for the caller (docs/COMMANDS.md). */
   listCommands(input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }>;
   /** Resolve and run `/name arguments`: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back. */
@@ -1622,6 +1642,15 @@ class Host implements IHost {
     return liveTenant(this.kernel.root)();
   }
 
+  /** The roles of the people of the tenant's projects, kept while `projectRoles` is on; null otherwise. */
+  private roleIndex: ProjectRoleIndex | null = null;
+
+  /** `ProjectTeam` reading the tenant lazily (as `OwnerOnly` does) and the caller's roles from the index. */
+  private projectTeam(): ProjectTeam {
+    const index = (this.roleIndex ??= new ProjectRoleIndex());
+    return new ProjectTeam(() => this.tenant, (caller) => index.of(caller));
+  }
+
   private get storage(): StorageService {
     if (this.kernel.root.get("storage") === undefined) {
       throw new Error("the host reads the `storage` seam, and no storage plugin is mounted: add a `storage` row to the plugins");
@@ -1640,7 +1669,8 @@ class Host implements IHost {
     await this.seam("extractors", "Extractors", extractorsRow(given.extractors), given.extractors !== undefined, given.extractors !== undefined);
     const plaintext = given.allowPlaintextSecrets === true;
     await this.seam("secrets", "@agent-harness/plugin-secrets", secretsRow(given.secrets, plaintext), given.secrets !== undefined || plaintext, given.secrets !== undefined || plaintext);
-    await this.seam("access", "Access", { source: () => given.access }, given.access !== undefined, given.access !== undefined);
+    const accessPolicy = given.access ?? (given.projectRoles === true ? this.projectTeam() : undefined);
+    await this.seam("access", "Access", { source: () => accessPolicy }, given.access !== undefined, accessPolicy !== undefined);
     await this.seam("screen", "Screen", { text: given.screen }, given.screen !== undefined, given.screen !== undefined);
     await this.seam("localTranscriber", "LocalTranscriber", { source: () => given.localTranscriber }, given.localTranscriber !== undefined, given.localTranscriber !== undefined);
     const followingTrace = given.following === undefined || given.following === true ? undefined : given.following.trace;
@@ -1772,6 +1802,10 @@ class Host implements IHost {
     const unit = await service.unitOfWork();
     let result: T;
     try {
+      // under project roles the policy is synchronous: it reads the roles this unit has just read (kept for ROLE_INDEX_TTL_MS)
+      if (this.roleIndex !== null) {
+        await this.roleIndex.refresh(unit, this.tenant);
+      }
       result = await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides));
       await unit.commit();
     } catch (error) {
@@ -2669,7 +2703,7 @@ class Host implements IHost {
   }
 
   createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
-    return hostCreateProject(this, input);
+    return hostCreateProject(this, input).finally(() => this.roleIndex?.invalidate());
   }
 
   addProject(input: ProjectCaller & { readonly path: string }): Promise<ProjectView> {
@@ -2705,7 +2739,7 @@ class Host implements IHost {
   }
 
   removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>> {
-    return this.projectWorkspaceCommand(() => hostRemoveProject(this, input));
+    return this.projectWorkspaceCommand(() => hostRemoveProject(this, input)).finally(() => this.roleIndex?.invalidate());
   }
 
   listProjectRepos(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectRepo[]> {
@@ -2729,11 +2763,13 @@ class Host implements IHost {
   }
 
   addProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string; readonly role?: ProjectRole }): Promise<ProjectPerson> {
-    return hostAddProjectPerson(this, input);
+    this.roleIndex?.invalidate();
+    return hostAddProjectPerson(this, input).finally(() => this.roleIndex?.invalidate());
   }
 
   removeProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string }): Promise<Record<string, never>> {
-    return hostRemoveProjectPerson(this, input);
+    this.roleIndex?.invalidate();
+    return hostRemoveProjectPerson(this, input).finally(() => this.roleIndex?.invalidate());
   }
 
   createProjectWorkspace(input: ProjectCaller & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {
@@ -2906,17 +2942,23 @@ class Host implements IHost {
     await answerSelfEditFor(this, await this.bus(), input);
   }
 
-  async getNotificationSettings(): Promise<NotificationPreferences> {
-    return await (await this.notifications()).getPreferences();
+  async getNotificationSettings(caller: AiCaller): Promise<NotificationPreferences> {
+    return await (await this.notifications()).getPreferences(caller.id);
   }
 
-  async setNotificationSettings(change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences> {
+  async setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences> {
     const service = await this.notifications();
-    return await service.setPreferences(mergePreferences(await service.getPreferences(), change));
+    return await service.setPreferences(mergePreferences(await service.getPreferences(caller.id), change), caller.id);
   }
 
-  setPresence(report: PresenceInput): void {
-    this.presence.set(report);
+  setPresence({ caller, ...report }: PresenceInput): void {
+    this.presence.set(caller.id, report);
+  }
+
+  watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined> {
+    this.assertOpen("subscribe");
+    const signal = AbortSignal.any([this.closing.signal, ...(input.signal === undefined ? [] : [input.signal])]);
+    return watchPresenceFor(this, this.presence, { ...input, signal });
   }
 
   removePresence(clientId: string): void {
@@ -3396,6 +3438,18 @@ class Host implements IHost {
 
   async listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput> {
     return await approvals.waiting(this.turnHost, input);
+  }
+
+  async listApprovalInbox(input: ListApprovalInboxInput): Promise<ApprovalInboxPage> {
+    return await approvals.inbox(this.turnHost, input);
+  }
+
+  async claimApproval(input: ClaimApprovalInput): Promise<ClaimApprovalOutput> {
+    return await approvals.claim(this.turnHost, input);
+  }
+
+  async releaseApproval(input: ReleaseApprovalInput): Promise<{ readonly released: boolean }> {
+    return await approvals.release(this.turnHost, input);
   }
 
   listCommands(input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }> {

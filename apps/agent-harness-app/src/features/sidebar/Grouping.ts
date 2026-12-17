@@ -4,12 +4,21 @@ import { isArchived } from "../sessions/Edit";
 
 // What the sidebar's session list shows, as plain data: the filter and the order (the archived sessions are not listed: Settings > Sessions > Archived has them). The component only draws it.
 
-export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
+export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string };
 
 /** The list in the order it is drawn: `attention` (a pending approval) first, then `rest`. There is no header between them. */
 export type SessionGroups<T extends SessionRow> = { readonly attention: T[]; readonly rest: T[] };
 
 export const sessionTitle = (row: SessionRow): string => row.title ?? "Untitled session";
+
+/** The longest owner label a row shows. */
+const OWNER_LABEL_MAX = 12;
+
+/** Who owns a row that is not the current person's (a project member's session, with `access.project_roles`): a short id; null for your own or when unknown. */
+export function ownerLabel(row: SessionRow, me: string | null): string | null {
+  const owner = row.ownerId ?? null;
+  return owner === null || me === null || owner === me ? null : owner.slice(0, OWNER_LABEL_MAX);
+}
 
 export const modelOf = (row: SessionRow): string | null => row.labels[MODEL_LABEL] ?? null;
 

@@ -37,6 +37,8 @@ The storage conformance suite (`tests/bdd/features/fake/storage_backends.feature
 
 `bun run eval:decisions --db <file> --operation <id> [--model m] [--since 7d] [--json]` (`scripts/EvaluateDecisions.ts`) replays the recorded shadow attempts of an operation: agreement, calibration, latency, cost and the permission check's false allows (docs/DECISION_MODELS.md). It only reads the database. With `--cases <file> --model <address>` it instead asks a model (native, structured or plain) the labelled cases through the real client and prints accuracy, usable-confidence share, calibration at `--min-confidence`, cost and p50 latency against a `--baseline` chat model (it needs `OPENROUTER_API_KEY` and spends money; its test uses a scripted binding). Its test is `tests/scripts/EvaluateDecisions.test.ts`.
 
+`bun run bus:measure [--quick] [--backend=libsql|postgres]` (`scripts/BusMeasure.ts`) measures the event bus: commit-to-delivery latency, refetch amplification, events/s with consumer lag, subscriber scaling and events per notification, on libSQL and on the embedded PostgreSQL (`SKIPPED: postgres` when it does not start). It prints a line per step with elapsed seconds and `STALE: <step>` on a hang; the report is `docs/specs/reports/2026-12-15-events-bus-measurement.md`. Its pure helpers are tested by `tests/scripts/BusMeasure.test.ts`.
+
 ### The plugin scenarios
 
 They are offline: models run on a scripted provider, claude_code and pi on a stub executable

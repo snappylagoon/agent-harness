@@ -4,10 +4,11 @@ import { pluginDataEventType } from "@agent-harness/event-bus";
 import type { DataService, PluginBatchOp, PluginFileMeta, VectorQueryMode, PluginCollection, PluginCollectionSummary, PluginEventsPage, PluginScope } from "@agent-harness/plugin-data";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { ProjectAction, projectAllowed, withProjectPeople, type PluginRecord } from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/services";
+import { SessionAction, SessionConflict } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { eventMatchesFilter } from "./PluginDataMatch";
+import { canSessionDo } from "./SessionAccess";
 
 /**
  * The host's methods of plugin data for the public API (docs/PLUGIN_DATA.md, "Public API"). They call the SAME `PluginCollection`
@@ -90,7 +91,7 @@ async function mayUse(host: PluginDataHost, caller: AiCaller, scope: PluginScope
     }
     if (scope.kind === PluginDataScope.Session) {
       const session = await env.uow.sessions.get(scope.id);
-      return session !== null && session !== undefined && (write ? await access.canRun(caller, session) : await access.canView(caller, session));
+      return session !== null && session !== undefined && (await canSessionDo(host, env, caller, session, write ? SessionAction.Run : SessionAction.View));
     }
     return false;
   });

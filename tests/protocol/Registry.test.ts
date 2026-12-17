@@ -35,23 +35,23 @@ const paramsOf =(method: string): string[] => {
 };
 
 describe("the methods", () => {
-  test("every method of the document is in the registry and the other way round: 305", () => {
+  test("every method of the document is in the registry and the other way round: 309", () => {
     expect([...documented.keys()].sort()).toEqual(METHOD_LIST.map((method) => method.method).sort());
-    expect(METHOD_LIST).toHaveLength(305);
-    expect(routing).toHaveLength(305);
-    expect(contract).toHaveLength(305);
+    expect(METHOD_LIST).toHaveLength(309);
+    expect(routing).toHaveLength(309);
+    expect(contract).toHaveLength(309);
   });
 
   test("a registry key is the method's own name, and every domain holds the methods of its file", () => {
     for (const [key, method] of Object.entries(METHODS)) {
       expect(method.method as string).toBe(key);
     }
-    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(305);
+    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(309);
   });
 
-  test("transports: 254 rest, 15 ws, 36 rest+ws, each as the document says", () => {
+  test("transports: 257 rest, 16 ws, 36 rest+ws, each as the document says", () => {
     const count = (transport: string): number => METHOD_LIST.filter((method) => method.transport === transport).length;
-    expect([count("rest"), count("ws"), count("rest+ws")]).toEqual([254, 15, 36]);
+    expect([count("rest"), count("ws"), count("rest+ws")]).toEqual([257, 16, 36]);
     for (const method of METHOD_LIST) {
       expect(documented.get(method.method)!.transport).toBe(method.transport);
     }
@@ -205,13 +205,13 @@ describe("the feed", () => {
   const own = (specs: typeof LOOP_EVENTS) => specs.map((spec) => ({ kind: spec.kind, cls: spec.cls, fields: [...spec.fields].sort() }));
   const documentedRows = (list: { kind: string; cls: string; fields: string[] }[]) => list.map((row) => ({ ...row, fields: [...row.fields].sort() }));
 
-  test("the 44 loop events with their class and payload fields", () => {
-    expect(rows.loop).toHaveLength(44);
+  test("the 45 loop events with their class and payload fields", () => {
+    expect(rows.loop).toHaveLength(45);
     expect(own(LOOP_EVENTS)).toEqual(documentedRows(rows.loop) as never);
   });
 
-  test("the 13 session events with their payload fields", () => {
-    expect(rows.session).toHaveLength(13);
+  test("the 14 session events with their payload fields", () => {
+    expect(rows.session).toHaveLength(14);
     expect(own(SESSION_EVENTS)).toEqual(documentedRows(rows.session) as never);
   });
 
@@ -219,7 +219,7 @@ describe("the feed", () => {
     expect(rows.markers.map((row) => row.kind)).toEqual([...FEED_KINDS.marker]);
   });
 
-  test("the kinds of the code: the loop's 44 and the 3 hook events the document lacks; the 13 session events", () => {
+  test("the kinds of the code: the loop's 45 and the 3 hook events the document lacks; the 14 session events", () => {
     expect(Object.values(AiAgentEventKind).sort() as string[]).toEqual([...LOOP_EVENTS.map((spec) => spec.kind), ...HOOK_EVENT_KINDS].sort());
     expect(Object.values(SessionEventKind).sort() as string[]).toEqual(SESSION_EVENTS.map((spec) => spec.kind).sort());
   });

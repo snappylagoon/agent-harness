@@ -27,6 +27,8 @@ export const AiErrorCode = {
   InvalidInput: "invalid_input",
   /** An agent a session is bound to names a skill, server or tool this host does not have (docs/AGENTS.md). */
   AgentUnresolved: "agent_unresolved",
+  /** A live claim by another person holds this pending approval (advisory: an answer still settles it). */
+  ApprovalClaimed: "approval_claimed",
   ApprovalDenied: "approval_denied",
   ApprovalTimeout: "approval_timeout",
   ApproverFailed: "approver_failed",
@@ -240,6 +242,8 @@ export const AiErrorCode = {
   UnsupportedContent: "unsupported_content",
   /** `turn_changes.undo`: a file changed since the turn ended, or another session works in the same folder; nothing was written. */
   TurnChangesConflict: "turn_changes_conflict",
+  /** `presence.set`: the client id is bound to another person (the API refuses it). */
+  PresenceClientBound: "presence_client_bound",
   UnsupportedKind: "unsupported_kind",
   UnsupportedModel: "unsupported_model",
   UnsupportedSetting: "unsupported_setting",

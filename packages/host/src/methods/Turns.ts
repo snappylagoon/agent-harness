@@ -143,8 +143,8 @@ function runIfPending(host: TurnMethodsHost, out: SendMessageOutput): void {
   }
 }
 
-/** The service's `by` is the server's (a person asked), never a param. */
-export type HostCancelInput = Omit<RequestCancelInput, "by">;
+/** The service's `by` and `actor` are the server's (the authenticated `caller` asked), never a param: the actor is derived from `caller` in the service. */
+export type HostCancelInput = Omit<RequestCancelInput, "by" | "actor">;
 
 /** `turns.cancel`: committed here; a queue that makes the next turn of the end of the canceled one has it run. */
 export async function cancelTurn(host: TurnMethodsHost, input: HostCancelInput): Promise<RequestCancelOutput> {

@@ -1,3 +1,4 @@
+import type { RawNotification } from "@agent-harness/client-sdk";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { NOTIFICATION_EVENTS } from "../features/notifications/Notifications";
@@ -14,7 +15,13 @@ const TITLES: Readonly<Record<string, string>> = {
 };
 
 type Row = { id: string; kind: string; title: string; sessionId: string | null; createdAt: string; seenAt: string | null; dismissedAt: string | null };
-type Presence = { clientId: string; visible: boolean; focusedSessionId: string | null };
+type Presence = { clientId: string; visible: boolean; focusedSessionId: string | null; typing: boolean };
+type Viewer = { personId: string; clientId: string; focused: boolean; typing: boolean };
+
+/** The person the demo's one signed-in caller is (`meta.whoami`). */
+const DEMO_PERSON = "demo-user";
+/** A report of typing lapses after this long, as on a host. */
+const TYPING_MS = 5_000;
 
 export type DemoNotifications = {
   readonly script: Script;
@@ -22,12 +29,25 @@ export type DemoNotifications = {
   readonly raise: (kind: string, sessionId: string | null) => void;
   /** Publish a bus event as the host would (a test plays another client's `notification.seen`). */
   readonly publish: (type: string, data: Record<string, unknown>) => void;
+  /** `presence.watch` in memory: the viewers of a session now, then the whole list after each change. No cursor and no replay, as on a host. */
+  readonly watchPresence: (sessionId: string, signal: AbortSignal | undefined) => AsyncIterable<RawNotification>;
 };
 
 export function createNotifications(deps: { readonly nextId: (prefix: string) => string; readonly now: () => string; readonly publish: (type: string, data: Record<string, unknown>) => void }): DemoNotifications {
   const rows: Row[] = [];
   let preferences: Record<string, Record<string, boolean>> = {};
   const presence = new Map<string, Presence>();
+  const typingUntil = new Map<string, number>();
+  const watchers = new Set<() => void>();
+  const notifyWatchers = (): void => {
+    for (const wake of [...watchers]) {
+      wake();
+    }
+  };
+  const viewersOf = (sessionId: string): Viewer[] =>
+    [...presence.values()]
+      .filter((one) => one.focusedSessionId === sessionId)
+      .map((one) => ({ personId: DEMO_PERSON, clientId: one.clientId, focused: true, typing: one.typing && (typingUntil.get(one.clientId) ?? 0) > Date.now() }));
   const publish = deps.publish; // the demo's bus: `events.subscribe` is a view over its log
   const unseen = (): Row[] => rows.filter((row) => row.seenAt === null && row.dismissedAt === null);
 
@@ -66,7 +86,14 @@ export function createNotifications(deps: { readonly nextId: (prefix: string) =>
       },
       "presence.set": (params) => {
         presence.delete(params.clientId as string);
-        presence.set(params.clientId as string, { clientId: params.clientId as string, visible: params.visible === true, focusedSessionId: (params.focusedSessionId as string | null | undefined) ?? null });
+        const clientId = params.clientId as string;
+        const typing = params.typing === true && typeof params.focusedSessionId === "string";
+        presence.set(clientId, { clientId, visible: params.visible === true, focusedSessionId: (params.focusedSessionId as string | null | undefined) ?? null, typing });
+        if (typing) {
+          typingUntil.set(clientId, Date.now() + TYPING_MS);
+          setTimeout(notifyWatchers, TYPING_MS + 10);
+        }
+        notifyWatchers();
         return { ok: true };
       },
     },
@@ -77,5 +104,29 @@ export function createNotifications(deps: { readonly nextId: (prefix: string) =>
       publish(NOTIFICATION_EVENTS.created, { notification_id: row.id, kind, session_id: sessionId, os_client_id: target?.clientId ?? null });
     },
     publish,
+    watchPresence: async function* (sessionId, signal) {
+      let counter = 0;
+      let last = "";
+      let wake: (() => void) | null = null;
+      const poke = (): void => wake?.();
+      watchers.add(poke);
+      signal?.addEventListener("abort", poke);
+      try {
+        while (signal?.aborted !== true) {
+          const viewers = viewersOf(sessionId);
+          const text = JSON.stringify(viewers);
+          if (counter === 0 || text !== last) {
+            last = text;
+            counter += 1;
+            yield { cursor: String(counter), event: { kind: counter === 1 ? "snapshot" : "changed", viewers } };
+          }
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+        }
+      } finally {
+        watchers.delete(poke);
+      }
+    },
   };
 }

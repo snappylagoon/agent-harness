@@ -5,6 +5,7 @@ import { EventType } from "../../packages/event-bus/src";
 import {
   MemoryChangeAction,
   newSessionApprovalAsk,
+  type SessionApprovalAsk,
   newSessionJob,
   newSessionMemoryChange,
   newBrowserProfile,
@@ -48,6 +49,9 @@ async function eventsAfter(seq: number, storage = store.storage) {
     await fresh.commit();
   }
 }
+
+const askOf = (id: string, s: Seeded): SessionApprovalAsk =>
+  newSessionApprovalAsk({ id, askId: "k", rootSessionId: s.session.id, raisedSessionId: s.session.id, raisedTurnId: "t", path: [s.session.id], tool: "bash", createdAt: START });
 
 type Row = {
   name: string;
@@ -118,6 +122,37 @@ const ROWS: Row[] = [
     keys: ["approval_id", "session_id", "tool", "decision"],
   },
   {
+    name: "ask settled by a person",
+    run: async (u, s) => {
+      await u.approvalAsks.add(askOf("a_by", s));
+      await u.approvalAsks.close("a_by", { state: SessionApprovalState.Answered, answeredBy: "ann", at: START });
+    },
+    type: EventType.ApprovalSettled,
+    subject: () => "a_by",
+    keys: ["approval_id", "session_id", "tool", "decision", "actor_id", "actor_kind"],
+  },
+  {
+    name: "ask claimed",
+    run: async (u, s) => {
+      await u.approvalAsks.add(askOf("a_claim", s));
+      await u.approvalClaims.claim("a_claim", "ann", START, new Date(START.getTime() + 60_000));
+    },
+    type: EventType.ApprovalClaimed,
+    subject: () => "a_claim",
+    keys: ["approval_id", "session_id", "actor_id", "actor_kind"],
+  },
+  {
+    name: "claim released",
+    run: async (u, s) => {
+      await u.approvalAsks.add(askOf("a_rel", s));
+      await u.approvalClaims.claim("a_rel", "ann", START, new Date(START.getTime() + 60_000));
+      await u.approvalClaims.release("a_rel", "ann");
+    },
+    type: EventType.ApprovalReleased,
+    subject: () => "a_rel",
+    keys: ["approval_id", "session_id", "actor_id", "actor_kind"],
+  },
+  {
     name: "memory change",
     run: async (u, s) => await u.memories.addChange(newSessionMemoryChange({ id: "mc", sessionId: s.session.id, tenant: "default", action: MemoryChangeAction.Added, memoryIds: ["m1"], at: START })),
     type: EventType.MemoryChanged,
@@ -152,7 +187,7 @@ const ROWS: Row[] = [
     },
     type: EventType.TurnCancelled,
     subject: (s) => s.session.id,
-    keys: ["session_id", "turn_id", "state"],
+    keys: ["session_id", "turn_id", "state", "actor_id", "actor_kind"],
   },
 ];
 

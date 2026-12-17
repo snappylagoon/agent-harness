@@ -4,7 +4,7 @@
  */
 
 import {
-  type RequestEventKind,
+  RequestEventKind,
   type SessionRequest,
   SessionRequestKind,
   SessionRequestState,
@@ -12,9 +12,32 @@ import {
   requestTarget,
 } from "@agent-harness/sessions";
 import type { ISessionRequestRepository } from "@agent-harness/sessions/repositories/Requests";
+import { EventType } from "@agent-harness/event-bus";
 import { SessionRequestEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
+import { emitEvent } from "./Emit";
 import { without } from "./Support";
+
+/** What happened to a queued request, as told by `turn_queue.changed` (`change`). */
+export const TurnQueueChange = {
+  Queued: "queued",
+  Withdrawn: "withdrawn",
+  Promoted: "promoted",
+  Edited: "edited",
+  Dropped: "dropped",
+  /** Applied into a turn already running (a steer or an answer), not a turn of its own. */
+  Taken: "taken",
+} as const;
+export type TurnQueueChange = (typeof TurnQueueChange)[keyof typeof TurnQueueChange];
+
+/** One row per request event: `apply` is `promoted`, or `taken` when it was applied into a running turn (`appliedToTurnId`, see `move`). */
+const MOVE_CHANGE = {
+  [RequestEventKind.Apply]: TurnQueueChange.Promoted,
+  [RequestEventKind.Coalesce]: TurnQueueChange.Dropped,
+  [RequestEventKind.Expire]: TurnQueueChange.Dropped,
+  [RequestEventKind.Drop]: TurnQueueChange.Dropped,
+  [RequestEventKind.Withdraw]: TurnQueueChange.Withdrawn,
+} as const satisfies Record<RequestEventKind, TurnQueueChange>;
 
 export class MikroSessionRequestRepository implements ISessionRequestRepository {
   constructor(private readonly unit: MikroUnit) {}
@@ -22,6 +45,11 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
   async add(request: SessionRequest): Promise<void> {
     request.createdAt ??= this.unit.now();
     await this.unit.insert(SessionRequestEntity, request);
+    await this.emit(request, TurnQueueChange.Queued);
+  }
+
+  private async emit(request: SessionRequest, change: TurnQueueChange): Promise<void> {
+    await emitEvent(this.unit, EventType.TurnQueueChanged, request.sessionId, { session_id: request.sessionId, request_id: request.id, change });
   }
 
   async get(requestId: string): Promise<SessionRequest | null> {
@@ -43,12 +71,16 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
       return false;
     }
     request.state = to;
+    const change = event === RequestEventKind.Apply && request.appliedToTurnId !== null ? TurnQueueChange.Taken : MOVE_CHANGE[event];
+    await this.emit(request, change);
     return true;
   }
 
   async saveWhileQueued(request: SessionRequest): Promise<boolean> {
     const won = await this.unit.race(SessionRequestEntity, { id: request.id, state: SessionRequestState.Queued }, without(request, "id", "state"));
-    return won === 1;
+    if (won !== 1) return false;
+    await this.emit(request, TurnQueueChange.Edited);
+    return true;
   }
 
   /** `FOR UPDATE` over PostgreSQL; over SQLite (one writer) it is `get`. */

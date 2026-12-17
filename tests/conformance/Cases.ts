@@ -225,6 +225,9 @@ export const CASES: readonly Case[] = [
   { method: "approvals.list", params: sid },
   { method: "approvals.answer", params: (w) => ({ ...sid(w), askId: "approve:nothing", approved: true }), error: "ask_not_found" },
   { method: "approvals.waiting", params: () => ({}) },
+  { method: "approvals.inbox", params: () => ({}) },
+  { method: "approvals.claim", params: () => ({ approvalId: "apr_nothing" }), error: "ask_not_found" },
+  { method: "approvals.release", params: () => ({ approvalId: "apr_nothing" }), error: "ask_not_found" },
 
   { method: "files.attach", params: async (_w, c) => ({ sessionId: await freshSession(c), name: "again.txt" }), body: new TextEncoder().encode("bytes") },
   { method: "files.list", params: sid },
@@ -425,7 +428,7 @@ export const CASES: readonly Case[] = [
   { method: "projects.orchestrator.ensure", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "notifications.settings.get", params: () => ({}) },
   { method: "notifications.settings.set", params: () => ({ preferences: { turn_finished: { os: true } } }) },
-  { method: "presence.set", params: () => ({ clientId: FAKE, visible: true, focusedSessionId: null }) },
+  { method: "presence.set", params: () => ({ clientId: FAKE, visible: true, focusedSessionId: null, typing: false }) },
   { method: "webhooks.create", params: () => ({ url: "not a url", eventTypes: ["session.*"] }), error: "webhook_url_invalid" },
   { method: "webhooks.list", params: () => ({}) },
   { method: "webhooks.update", params: () => ({ id: FAKE, enabled: false }), error: "webhook_not_found" },
@@ -443,4 +446,4 @@ export const CASES: readonly Case[] = [
 ];
 
 /** The subscriptions: driven apart (they have no request, only events). */
-export const SUBSCRIPTIONS = ["turns.follow", "sessions.watch", "approvals.watch", "jobs.watch", "memory.watch", "host.events"] as const;
+export const SUBSCRIPTIONS = ["turns.follow", "sessions.watch", "approvals.watch", "jobs.watch", "memory.watch", "host.events", "presence.watch"] as const;

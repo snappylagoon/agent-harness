@@ -24,7 +24,7 @@ import { sessionPrefix } from "../Trace";
 import { bindAgentToSession } from "./SessionAgentBinding";
 import { bindProjectToSession, resolveSessionProject } from "./SessionProjectBinding";
 import { reinstate } from "./SessionMemoryForget";
-import { loadSession, requireInput, requireIntRange, requireNonEmpty, requireState } from "./Support";
+import { loadSession, sessionAccess, requireInput, requireIntRange, requireNonEmpty, requireState } from "./Support";
 import type { SessionEnv } from "./Support";
 
 // ── create ─────────────────────────────────────────────────────────────────────
@@ -151,7 +151,7 @@ export async function createSession(env: SessionEnv, input: CreateSessionInput):
  * refused with `idempotency_key_taken`, which says the key is in use and nothing of the session.
  */
 async function alreadyMade(env: SessionEnv, seen: Session, caller: AiCaller): Promise<CreateSessionOutput> {
-  if (!env.access.canView(caller, seen)) {
+  if (!(await sessionAccess(env, caller, seen, SessionAction.View))) {
     throw new SessionConflict("idempotency_key_taken", "this idempotency key was used by another caller: use a key of your own");
   }
   const timeline = seen.activeTimelineId !== null ? await env.uow.timelines.get(seen.activeTimelineId) : null;

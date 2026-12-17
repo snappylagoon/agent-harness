@@ -7,7 +7,8 @@
 import { type SessionApprovalAsk, SessionApprovalState } from "@agent-harness/sessions";
 import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
 import { EventType } from "@agent-harness/event-bus";
-import { SessionApprovalAskEntity } from "../Entities";
+import { EventActorKind } from "@agent-harness/event-bus";
+import { SessionApprovalAskEntity, SessionApprovalClaimEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 import { inList, select, without } from "./Support";
@@ -99,8 +100,17 @@ export class MikroSessionApprovalAskRepository implements ISessionApprovalAskRep
     if (happened) {
       const ask = await this.row(id);
       this.unit.refresh(KIND, id, ask);
+      // a settled ask has no claim: the row goes in the same unit
+      await this.unit.delete(SessionApprovalClaimEntity, { approvalId: id });
       if (ask !== null) {
-        await emitEvent(this.unit, EventType.ApprovalSettled, id, { approval_id: id, session_id: ask.rootSessionId, tool: ask.tool, decision: end.state });
+        const by = end.answeredBy ?? null;
+        await emitEvent(
+          this.unit,
+          EventType.ApprovalSettled,
+          id,
+          { approval_id: id, session_id: ask.rootSessionId, tool: ask.tool, decision: end.state },
+          by === null ? undefined : { actor: { id: by, kind: EventActorKind.Person } },
+        );
       }
     }
     return happened;

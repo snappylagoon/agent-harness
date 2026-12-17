@@ -63,15 +63,15 @@ describe.skipIf(!ON_SERVER)("StoredBus commit order (PostgreSQL)", () => {
 });
 
 describe("StoredBus holes", () => {
-  /** Three committed events, then seq 2 removed: the same shape a rolled-back seq leaves on PostgreSQL. */
-  async function withHole(clock: { now: number }): Promise<StoredBus> {
+  /** Three committed events, then seq `missing` removed: the same shape a rolled-back seq leaves on PostgreSQL. */
+  async function withHole(clock: { now: number }, missing = 2): Promise<StoredBus> {
     const { store, bus } = await setup({ now: () => clock.now, holeWaitMs: 3000 });
     for (const name of ["a.one", "a.two", "a.three"]) {
       await bus.publish(event(name));
     }
     const uow = await unitOf(store);
     await (uow as unknown as { unit: { use<T>(work: (em: { execute(sql: string): Promise<unknown> }) => Promise<T>): Promise<T> } }).unit.use(
-      async (em) => await em.execute("delete from events where seq = 2"),
+      async (em) => await em.execute(`delete from events where seq = ${missing}`),
     );
     await uow.commit();
     return bus;
@@ -87,6 +87,19 @@ describe("StoredBus holes", () => {
     const page = await bus.read(["**"], 0, 10);
     expect(seqs(page.events)).toEqual(expected);
     expect(page.head).toBe(head);
+  });
+
+  it.each([
+    ["is waited for while the first event is young", 2999, [], 0],
+    ["is passed once the first event is older than holeWaitMs", 3001, [2, 3], 3],
+  ])("a seq missing before the first row is a hole too, not a trim: the hole %s", async (_name, elapsed, expected, head) => {
+    const clock = { now: 3_000_000 };
+    const bus = await withHole(clock, 1);
+    clock.now += elapsed;
+    const page = await bus.read(["**"], 0, 10);
+    expect(seqs(page.events)).toEqual(expected);
+    expect(page.head).toBe(head);
+    if (expected.length === 0) expect(page.floor).toBe(1); // a held read reports no gap
   });
 
   it("a subscriber is released by the wait running out, not by a publish", async () => {

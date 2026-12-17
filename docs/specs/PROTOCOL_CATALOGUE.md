@@ -187,6 +187,7 @@ POST   /api/v1/harness/sessions/{session_id}/turns           GET    /api/v1/harn
 GET    /api/v1/harness/sessions/{session_id}/turns/{turn_id}  POST   .../turns/{turn_id}/cancel|answers|regenerate|edit
 POST|GET|PUT|PATCH|DELETE  .../turns/{turn_id}/feedback
 GET    /api/v1/harness/sessions/{session_id}/approvals        POST   .../approvals/{ask_id}/answer
+GET    /api/v1/harness/approvals/inbox                        POST   .../approvals/{approval_id}/claim|release
 POST   /api/v1/harness/sessions/{session_id}/files?name=      GET    /api/v1/harness/files/{file_id}[/content|/units]
 POST   /api/v1/harness/history/search                         POST   /api/v1/harness/sessions/{session_id}/history/read
 POST   /api/v1/harness/memory/search                          .../memory/facts, /api/v1/harness/memory/facts/{memory_id}
@@ -421,6 +422,7 @@ The WebSocket's `auth.hello` is a control message, not a method ([2.2.2](#222-th
 | `sessions.children` | rest | `GET /api/v1/harness/sessions/{session_id}/children` | NEW over `listSubAgentSessions` | NEW | view |
 | `sessions.delegates` | rest | `GET /api/v1/harness/delegates` | NEW over `listDelegateSessions` | NEW | view |
 | `sessions.mark_seen` | rest | `POST /api/v1/harness/sessions/{session_id}/seen` | NEW over `markSessionSeen` | NEW | view |
+| `sessions.attention` | rest | `GET /api/v1/harness/sessions/attention` | NEW | NEW | view |
 | `sessions.timelines` | rest | `GET /api/v1/harness/sessions/{session_id}/timelines` | NEW over `listTimelines` | NEW | view |
 | `sessions.transcript` | rest | `GET /api/v1/harness/sessions/{session_id}/transcript` | NEW over `getTranscript` | NEW | view |
 | `sessions.summaries.list` | rest | `GET /api/v1/harness/sessions/{session_id}/summaries` | NEW over `listSessionSummaries` | NEW | view |
@@ -456,6 +458,7 @@ The WebSocket's `auth.hello` is a control message, not a method ([2.2.2](#222-th
 | `sessions.children` | `turn_id` (only the sub-agents of that turn) | `{ items: SubAgentSession[], next_cursor: null }`, oldest first (a `Session` plus `turn_state`, `turn_count`, `total_tokens`, `cost_usd`, `started_at`, `ended_at`, `child_count`, `pending_approvals`: docs/AGENT_SESSIONS.md, section 4) | `turn_not_found` | sessions a lead started through its tool calls; whoever may view the lead's session may read them (`mayView` follows `parent_session_id` for the `subagent` type only) |
 | `sessions.delegates` | `session_id` (the chat) or `project_id` (every chat of the project the caller may view); exactly one | `{ items: DelegateSession[], next_cursor: null }`, oldest first (a `SubAgentSession` plus `task`, the first line of the delegated task, and `parent_title`, the title of the chat that started it; null when untitled) | `invalid_input`, `session_not_found` | one batched read for the Delegates pane, so a project of many chats needs no call per chat. The chat needs the right to view it; a project returns the delegates bound to it that the caller may view |
 | `sessions.mark_seen` | `session_id` | `{ session_id, viewed_at }` | `session_not_found` | stamps `session_views` for the caller as viewer with the server clock (a second call moves it forward); the seen marker of `agent_state`: a `done` delegate turns `idle` for that person only. `sessions.delegates` items also carry `agent_state`, `agent_state_cause` (null unless `unknown`) and `viewed_at` (docs/AGENT_SESSIONS.md, "Agent states") |
+| `sessions.attention` | `project_id`; `no_project`; `top_level` | `{ items: SessionAttention[] }` | none | the attention tier of each session the caller may view (needs input, recently done, working, stale, idle), for Smart sort |
 | `sessions.timelines` | none | `{ items: Timeline[], active_timeline_id }`, oldest first (root, then each branch) | | |
 | `sessions.transcript` | `timeline_id` = the active one; `cursor` (the last depth read, default start); `limit` 1 to 200 = 20 turns | `{ timeline, items: TranscriptTurn[], next_cursor }` | `timeline_not_found`, `invalid_input` | paged by **whole turns** so a tool call is never cut from its result. The service's `afterDepth` is the cursor |
 | `sessions.summaries.list` | `timeline_id` = the active one | `{ items: Summary[] }`, newest revision first | `timeline_not_found` | the first item is the current summary (`getSessionSummary`); empty while the branch has none |
@@ -530,12 +533,18 @@ Two mechanisms exist and the protocol keeps both visible. A turn's **own** asks 
 | `approvals.list` | rest | `GET /api/v1/harness/sessions/{session_id}/approvals` | NEW over `listPendingApprovals` | NEW | view |
 | `approvals.answer` | rest+ws | `POST /api/v1/harness/sessions/{session_id}/approvals/{ask_id}/answer` | NEW over `answerApproval` | NEW | run on the named session (none on the child that raised it) |
 | `approvals.waiting` | rest | `GET /api/v1/harness/approvals/waiting` | NEW (no service) | NEW | view on each session |
+| `approvals.inbox` | rest | `GET /api/v1/harness/approvals/inbox` | NEW over `listApprovalInbox` | NEW | run on the origin session of each ask |
+| `approvals.claim` | rest | `POST /api/v1/harness/approvals/{approval_id}/claim` | NEW over `claimApproval` | NEW | run on the origin session |
+| `approvals.release` | rest | `POST /api/v1/harness/approvals/{approval_id}/release` | NEW over `releaseApproval` | NEW | run on the origin session |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
 | `approvals.list` | none | `{ items: PendingApproval[], next_cursor: null }`, oldest first | `session_not_found` | the pending asks raised in this session or any session below it. Stored asks of sub-agent runs only |
 | `approvals.answer` | `raised_session_id` (needed when two asks below `session_id` carry the same `ask_id`); `approved` boolean (*req* unless the ask is a question); `reason`; `duration` (`once`, `turn`, `session`); `replies` | `{ ask: Ask, answer: Answer }`. `Ask` is the **PendingApproval** fields plus `state` (`pending`, `answered`, `expired`, `canceled`), `answer?` (**Answer**), `answered_by?`, `answered_at?` | `ask_not_found`, `not_pending`, `ambiguous_ask`, `approval_needs_answer`, `session_forbidden` | recorded once: of two racing answerers one gets `not_pending`. Committed **before** the waiting run is woken. Same decline gap as `turns.answer` |
 | `approvals.waiting` | `cursor`, `limit` | `{ items, next_cursor }`; an item is `{ session_id, turn_id, turn_state, kind (`approval` or `question`), ask_id, tool, input, title, description, deadline? }` | none | every turn of a session the caller may view that is `awaiting_approval` or `awaiting_input`, oldest first, so a client can show "3 things need you" without opening each session. **NEW below the host**: an `awaiting_approval` turn's ask is not on the turn row, but the call is in `awaiting_reply` in `session_tool_calls` with its input and deadline (`ask_id` is `approve:<tool_use_id>`); an `awaiting_input` turn's asks are in `suspension.waiting`. No repository query lists turns by state for a visibility (`activeByState` only counts) |
+| `approvals.inbox` | `cursor`, `limit` | `{ items, next_cursor }`; an item is the **PendingApproval** fields plus `claimed_by` and `claim_expires_at` (both null without a live claim) | none | the pending asks the caller may run the origin session of, oldest first |
+| `approvals.claim` | `approval_id` | `{ approval_id, claimed_by, expires_at }` | `ask_not_found`, `not_pending`, `approval_claimed`, `session_forbidden` | an advisory "I am on it" for 5 minutes; the claimant's own repeat refreshes it. An answer by someone else still settles the ask |
+| `approvals.release` | `approval_id` | `{ released }` | `ask_not_found`, `not_pending`, `approval_claimed`, `session_forbidden` | drops the caller's own claim; another person's live claim is `approval_claimed` |
 
 **Gaps (approvals).** `listPendingApprovals` and `answerApproval` have no host method (`answerApproval` commits itself). `approvals.waiting` needs a repository query. Declining a question needs an `outcome` on `answerTurn` and `answerApproval` inputs. The subscription `approvals.watch` is NEW ([4.14](#414-subscriptions-websocket)).
 
@@ -694,6 +703,7 @@ The catalogue is deployment-wide data, not a tenant's: any caller may read it. T
 | `models.list` | rest | `GET /api/v1/harness/models` | NEW over the `models` registry | NEW | any caller |
 | `models.get` | rest | `GET /api/v1/harness/models/{address}` | NEW over `resolveAddress` | NEW | any caller |
 | `usage.report` | rest | `GET /api/v1/harness/usage` | NEW over `usageReport` | NEW | view (over the sessions the caller may view) |
+| `tokens.count` | rest | `POST /api/v1/harness/tokens/count` | NEW | NEW | any caller |
 | `usage.active` | rest | `GET /api/v1/harness/usage/active` | NEW over `countActiveTurns` | NEW | view |
 
 | Method | Params | Result | Errors | Notes |
@@ -701,6 +711,7 @@ The catalogue is deployment-wide data, not a tenant's: any caller may read it. T
 | `models.list` | `provider_id` string | `{ items: ModelOffering[], next_cursor: null }` | none | every enabled offering that resolves, with its capabilities and its price (the lab model's list price with the offering's own laid over it, `mergePricing`; `pricing` absent means unpriced, which the doctor lists as `models.unpriced`). The provider's `connection` and `credential_ref` are never sent |
 | `models.get` | none (`address` is the path, URL-encoded: it holds a colon) | **ModelOffering** | `malformed_address`, `unknown_provider`, `provider_disabled`, `unknown_model`, `model_disabled`, `unknown_lab_model`, `unresolvable_settings` | a model past its `expires_on` still resolves, flagged `deprecated`. The first six are codes of `core/models/Lookup.ts` that are **not** in `AiErrorCode`: add them to the shared home (statuses: 422, 404, 409, 404, 409, 422). Address resolution splits on the first colon only (`qwen3.5:4b`, `eu.amazon.nova-2-lite-v1:0`) |
 | `usage.report` | `owner_id`, `agent_ref`, `session_type`, `trigger`, `source`, `labels` (REST: repeated `label=key:value`); `group_by` (`none`, `owner`, `agent`, `type`, `trigger`, `source`, `label`, `aspect`, `operation`) = `none`; `label_key` (with `group_by=label`, and only then); `started_from` (inclusive), `started_to` (exclusive), ISO | `{ rows: UsageRow[] }`, largest cost first; one row for the total when ungrouped (none when nothing was used) | `invalid_input` | a turn counts in the window it started in. Cost counts **priced turns only**: a turn that ended with no price is in `unpriced_turns`, not `$0`. A caller who may view no session gets no rows |
+| `tokens.count` | `texts` (1 to 100 texts, each at most 500000 characters) | `{ method: "estimate", counts: number[] }` in the order of `texts` | `invalid_input` | an estimate, never exact; no model is called |
 | `usage.active` | the same scope as `usage.report` | `{ by_state: { <TurnState>: n }, total }` | | the turns not ended (`pending`, `running`, `awaiting_*`) over the visible sessions: what a cap on active runs reads |
 
 **Cost per session and per turn.** A session's total is `sessions.usage`; a turn's is on its `Turn` view (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `unpriced_messages`). A turn's `cost_usd` is `null` when any message of it is unpriced. **Gap:** per-message usage and its items (`SessionMessageUsage`, `SessionUsageItem`: `purpose`, `step`, `model`, `provider`, `latency_ms`, `priced`, and per item `kind`, `quantity`, `unit`, `price_id`, `cost_usd`) are written by the journal but the repository interface reads only sums (`totalsOfTurns`): a cost breakdown by model call needs a new read.
@@ -820,6 +831,7 @@ A subscription is a request frame whose method has transport `ws`; its response 
 | `jobs.watch` | `session_id`; `after` | `{ change: "started" \| "settled", job: Job }` | none; the current running jobs first | view | NEW (jobs table) | NEW |
 | `ui.watch` | `after` | `{ revision? }` (event `ui_changed`) | none | any caller | NEW (the `ui` registry's `registry/changed`) | NEW |
 | `memory.watch` | `session_id` or none (a tenant admin: every session of the tenant); `after` | `{ id, session_id, action (`extracted`, `added`, `edited`, `removed`), memory_ids, at, source_turn_id?, old_statement?, new_statement?, by? }` (a `MemoryChangedEvent`) | `at` with `id` | view (or tenant admin) | NEW (the `session_memory_changes` rows have `published_at` and no reader) | NEW |
+| `presence.watch` | `session_id` | `{ kind: "snapshot" \| "changed", viewers: PresenceViewer[] }`: the viewers now, then the whole list after each change | none: a reconnect gets a new snapshot (the cursor is a local counter) | view | NEW | NEW |
 | `host.events` | none | `{ kind: "ran" \| "failed", loop (`embedding`, `files`, `recovery`, `turns`), result?, error? }` (`HostEvent`) | none | operator | `onEvent` | EXISTS |
 | `events.subscribe` | `types` (topic patterns: words, `*` for one word, `**` as the last word); `after` | the event envelope `{ seq, id, type, source, subject, time, data }` (ids and small state only), or a gap marker `{ kind: "gap", floor, head }` | `seq` as a string; replay from `after`, a gap first when it is older than the log keeps; without `after` live only, and the result cursor is the head | events:read (each event of a session only when the caller may view it) | NEW over the event bus (`events`) | NEW |
 
@@ -1170,6 +1182,7 @@ A project is a named folder under the projects base (`projects` option, `AGENT_H
 | `projects.workspaces.setup_approve` | rest | `POST /api/v1/harness/projects/{project_id}/workspaces/setup/approve` | NEW | NEW | admin (a project) |
 | `projects.workspaces.recreate` | rest | `POST /api/v1/harness/projects/{project_id}/workspaces/{name}/recreate` | NEW | NEW | admin (a project) |
 | `projects.workspaces.status` | rest | `GET /api/v1/harness/projects/{project_id}/workspaces/status` | NEW | NEW | view (a project) |
+| `projects.workspaces.lineage` | rest | `GET /api/v1/harness/projects/{project_id}/workspaces/lineage` | NEW | NEW | view (a project) |
 | `projects.workspaces.remove` | rest | `DELETE /api/v1/harness/projects/{project_id}/workspaces/{name}` | NEW | NEW | admin (a project) |
 
 | Method | Params | Result | Errors | Notes |
@@ -1195,6 +1208,7 @@ A project is a named folder under the projects base (`projects` option, `AGENT_H
 | `projects.workspaces.setup_approve` | `repo` *req*; `command` *req* | `{ repo, hash }` | `project_not_found`, `project_forbidden`, `project_repo_not_found` | stores the sha256 hex of the trimmed command for the project and repo; idempotent |
 | `projects.workspaces.recreate` | none (the name is in the path) | `WorkspaceCreated` | `project_not_found`, `project_forbidden`, `workspace_name_invalid`, `worktree_not_found`, `path_too_long` | re-adds the worktrees of a missing task folder on their recorded branches through the create path; a ready folder is a no-op (`created: false`) |
 | `projects.workspaces.status` | `name` (one task folder); `refresh` (read git now) | `{ items: WorkspaceStatus[], next_cursor: null }`: `{ name, phase, freshness, repos: [{ name, branch, head_id, dirty_count, ahead, behind, base }] }` | `project_not_found`, `workspace_name_invalid`, `worktree_not_found` | the host's watched snapshot; `freshness` is `live` or `cached`; `ahead` and `behind` are local against `base`; a change is announced by `task_folder.changed` |
+| `projects.workspaces.lineage` | none | `{ items: WorkspaceLineage[], next_cursor: null }`: the lineage rows of the project, oldest first | `project_not_found` | which parent (a task folder or a session) made which child task folder, how, and who asked; a row is kept when the parent is removed |
 | `projects.workspaces.remove` | `force` (the name is in the path) | `{ repos: [{ repo, branch: { name, deleted } \| { name, kept, reason } }] }` | `project_not_found`, `project_forbidden`, `workspace_name_invalid`, `worktree_not_found`, `worktree_dirty`, `worktree_unmerged`, `worktree_at_risk`, `protected_path`, `worktree_in_use` | removes the worktrees, the links and the empty folder; ignored files with no copy in the main checkout are `worktree_at_risk` (409), overridden by `force`; a protected path (a repo, a drive root, the home folder) is `protected_path` (422), never overridden; a detached HEAD is kept as `preserved/<name>`; uncommitted files are `worktree_dirty` (409) and unmerged commits `worktree_unmerged` (409), both overridden by `force`; a folder a live session works in is `worktree_in_use` (409), never overridden |
 
 **Views (people).** `ProjectPerson`: `{ project_id, person, role }`; `role` is `owner`, `editor` or `viewer` (`ProjectRole`).
@@ -1353,7 +1367,7 @@ The inbox of the host, its preferences and the presence a client reports ([EVENT
 | `notifications.answer_self_edit` | `approval_id` *req*; `decision` *req* (`approve`, `reject`) | `{ ok }` | `self_edit_not_found`, `self_edit_conflict` | Answers only a retained approval card in the visible session at its current attempt and proof pins; missing/private cards return 404 and stale cards return 409 |
 | `notifications.settings.get` | none | `{ preferences }`: kind to channel (`inbox`, `os`, `webhook`) to boolean | none | everything on by default |
 | `notifications.settings.set` | `preferences`: the same shape, partial | `{ preferences }` (the whole set) | none | what is not named keeps its value |
-| `presence.set` | `client_id`; `visible`; `focused_session_id` or null | `{ ok: true }` | none | a heartbeat every 15 s; forgotten after 45 s or when its socket closes; in memory only |
+| `presence.set` | `client_id`; `visible`; `focused_session_id` or null; `typing` (default false; lapses after 5 s) | `{ ok: true }` | `presence_client_bound` | a heartbeat every 15 s; forgotten after 45 s or when its socket closes; in memory only |
 ### 4.16 Webhooks
 
 Outbound webhooks ([EVENT_BUS.md](../EVENT_BUS.md)): a subscription is a URL and the topic patterns it wants; each matching event is POSTed signed with the subscription's secret, retried, and the subscription is switched off after repeated failures (`disabled_reason`). The signing secret is in the `webhooks.create` answer once and never again.

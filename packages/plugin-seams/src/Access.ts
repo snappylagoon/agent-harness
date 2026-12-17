@@ -33,6 +33,10 @@ export function liveAccess(ctx: Context): IAccessPolicy {
     canView: (caller, session) => current().canView(caller, session),
     canRun: (caller, session) => current().canRun(caller, session),
     canAdmin: (caller, session) => current().canAdmin(caller, session),
+    // the project-aware checks: the current policy's when it has them, else its plain ones
+    canViewIn: (caller, session, membership) => (current().canViewIn?.(caller, session, membership) ?? current().canView(caller, session)),
+    canRunIn: (caller, session, membership) => (current().canRunIn?.(caller, session, membership) ?? current().canRun(caller, session)),
+    canAdminIn: (caller, session, membership) => (current().canAdminIn?.(caller, session, membership) ?? current().canAdmin(caller, session)),
     canSearchMemory: (caller) => current().canSearchMemory(caller),
     canSearchHistory: (caller) => current().canSearchHistory(caller),
     canReadFull: (caller) => current().canReadFull(caller),

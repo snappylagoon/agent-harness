@@ -1,8 +1,23 @@
 /** `MikroIssueRepository`: the issues port over MikroORM. */
 
+import { IssueEventKind } from "@agent-harness/core";
+import { EventType, type EventTypeName } from "@agent-harness/event-bus";
 import type { Issue, IssueEvent, IssueFilter, IssueLabel, IIssueRepository } from "@agent-harness/sessions";
 import { IssueEntity, IssueEventEntity, IssueLabelEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
+import { emitEvent } from "./Emit";
+
+/** The bus type of each issue log kind: the log is finer than the bus, so five kinds are one `issue.updated` (docs/ISSUES.md). */
+export const ISSUE_EVENT_TYPES = {
+  [IssueEventKind.Created]: EventType.IssueCreated,
+  [IssueEventKind.Commented]: EventType.IssueCommented,
+  [IssueEventKind.Assigned]: EventType.IssueAssigned,
+  [IssueEventKind.StateChanged]: EventType.IssueUpdated,
+  [IssueEventKind.Reopened]: EventType.IssueUpdated,
+  [IssueEventKind.Updated]: EventType.IssueUpdated,
+  [IssueEventKind.Labeled]: EventType.IssueUpdated,
+  [IssueEventKind.Unlabeled]: EventType.IssueUpdated,
+} as const satisfies Record<IssueEventKind, EventTypeName>;
 
 export class MikroIssueRepository implements IIssueRepository {
   constructor(private readonly unit: MikroUnit) {}
@@ -64,6 +79,23 @@ export class MikroIssueRepository implements IIssueRepository {
   async appendEvent(event: IssueEvent): Promise<void> {
     event.seq = (await this.unit.count(IssueEventEntity, { issueId: event.issueId })) + 1;
     await this.unit.insert(IssueEventEntity, event);
+    await this.publish(event);
+  }
+
+  /** The bus event of a log row, in the writer's unit: ids and small state only, never the title, body or comment. */
+  private async publish(event: IssueEvent): Promise<void> {
+    const issue = await this.unit.one<Issue>(IssueEntity, { id: event.issueId });
+    if (issue === null) return;
+    const type = ISSUE_EVENT_TYPES[event.kind as IssueEventKind];
+    const data: Record<string, unknown> = { issue_id: issue.id, project_id: issue.projectId, number: issue.number, issue_event_seq: event.seq, kind: event.kind };
+    if (type === EventType.IssueAssigned) {
+      const to = (event.data as { to?: { kind?: string; ref?: string } | null }).to ?? null;
+      data["assignee_kind"] = to?.kind ?? null;
+      data["assignee_ref"] = to?.ref ?? null;
+    } else if (type === EventType.IssueUpdated) {
+      data["change"] = event.kind;
+    }
+    await emitEvent(this.unit, type, issue.id, data, { tenant: issue.tenant, actor: { id: event.actorRef, kind: event.actorKind } });
   }
 
   async listEvents(issueId: string): Promise<readonly IssueEvent[]> {

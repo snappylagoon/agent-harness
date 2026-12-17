@@ -13,6 +13,8 @@ const REPOSITORIES = {
   sessionTypes: { get: true, list: true, add: true, ensure: true, save: true, delete: true, latestSettings: true, latestSettingsOfAll: true, settingsVersions: true, addSettings: true },
   sessionSettings: { latest: true, versions: true, add: true },
   queueLeases: { ofSession: true, add: true, save: true, delete: true, expired: true },
+  turnActions: { append: true, latest: true },
+  approvalClaims: { get: true, claim: true, release: true, ofApprovals: true, deleteOf: true },
   sessionAgents: { active: true, history: true, add: true, end: true },
   sessionViews: { upsert: true, ofSessions: true },
   projects: { create: true, get: true, getBySlug: true, list: true, update: true, remove: true, addRepo: true, listRepos: true, getRepo: true, updateRepo: true, removeRepo: true },

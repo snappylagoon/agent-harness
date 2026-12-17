@@ -320,3 +320,18 @@ The demo backend (`apps/agent-harness-app/src/demo/Projects.ts`) serves the same
 ## Live project refresh
 
 Project and membership changes flow through the app's central event bridge. Deletion refreshes projects, sessions/root membership, the session tree and issues. An unchanged binding, missing unbind, missing removal or losing compare-and-set emits no change fact. Navigation reconciles refreshed current data rather than treating an old fact as an instruction to open a session.
+
+Adding, re-roling or removing a person publishes `project.people_changed` (with the project's tenant), and adding, updating or removing a repo publishes `project.updated`, in the same transaction as the change (`docs/EVENT_BUS.md`).
+
+## Session access by project role
+
+Off by default: a session is its owner's (`OwnerOnly`). With the deployment setting `access.project_roles` on (`HostOptions.projectRoles`), the host mounts the `ProjectTeam` policy and a project's roles also decide who may use the sessions bound to it (`session_projects`):
+
+| Project role | View | Run (send, steer, queue) | Admin (archive, delete, settings) |
+|---|---|---|---|
+| viewer | yes | no | no |
+| editor | yes | yes | no |
+| owner | yes | yes | yes |
+| not in the project | no | no | no |
+
+The session's own owner keeps every right. An unbound session stays owner-only whatever the roles. A sub-agent's session is read by whoever reads its root (View only, up to 16 levels). Deleting a bound session publishes `session.deleted` with its `project_id`, so the members of that project (under this policy) get the tombstone as well as the owner; an unbound session's tombstone is the owner's only ([EVENT_BUS.md](EVENT_BUS.md)). A person who may not view a session gets `session_not_found`, never `session_forbidden`; one who may view but not run gets `session_forbidden`. The roles are read from the project's people and its owner and kept for 2 seconds in the host (`ProjectRoleIndex`; the host drops them at once when it changes people or projects itself). Adding, re-roling or removing a person (`project.people_changed`) and binding or unbinding a session (`session.project_changed`) refresh the app's sessions and tree. The app shows a short owner label on a sidebar session row whose owner is not the current person (`meta.whoami`). See `docs/AUTH.md` ("Session access by project role") for the policy and resolver.

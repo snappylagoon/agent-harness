@@ -312,6 +312,12 @@
       "params": "harnesses.status.params",
       "result": "harnesses.status.result"
     },
+    "harnesses.sign_in": {
+      "transport": "rest+ws",
+      "scope": "terminals:run",
+      "params": "harnesses.sign_in.params",
+      "result": "harnesses.sign_in.result"
+    },
     "presence.watch": {
       "transport": "ws",
       "scope": "sessions:read",
@@ -7966,6 +7972,53 @@
       },
       "required": [
         "harnesses"
+      ],
+      "additionalProperties": false
+    },
+    "harnesses.sign_in.params": {
+      "type": "object",
+      "properties": {
+        "harness_id": {
+          "type": "string",
+          "enum": [
+            "claude_code",
+            "codex",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "required": [
+        "harness_id"
+      ],
+      "additionalProperties": false
+    },
+    "harnesses.sign_in.result": {
+      "type": "object",
+      "properties": {
+        "harness_id": {
+          "type": "string",
+          "enum": [
+            "claude_code",
+            "codex",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "terminal_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The terminal that runs the login (the app shows it with `terminals.attach`)"
+        },
+        "command": {
+          "type": "string",
+          "description": "The login command line the terminal runs, for display"
+        }
+      },
+      "required": [
+        "harness_id",
+        "terminal_id",
+        "command"
       ],
       "additionalProperties": false
     },

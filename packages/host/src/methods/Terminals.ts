@@ -68,7 +68,7 @@ type TerminalsHost = Pick<IHost, "kernel" | "getSession" | "getProject" | "sessi
 export type CallerInput = { readonly caller: AiCaller };
 
 /** The state when the gate is open and the caller may; the refusals otherwise. */
-function admit(host: Pick<IHost, "kernel">, state: TerminalsState | null, caller: AiCaller): TerminalsState {
+export function admit(host: Pick<IHost, "kernel">, state: TerminalsState | null, caller: AiCaller): TerminalsState {
   if (state === null) {
     throw new TerminalError(AiErrorCode.TerminalsNotConfigured, "this host does not run terminals: turn terminals.enabled on");
   }

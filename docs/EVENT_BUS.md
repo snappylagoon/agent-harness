@@ -36,6 +36,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | issues | `issue.created`, `issue.updated`, `issue.commented`, `issue.assigned` |
 | project people | `project.people_changed` (`project_id`, `person_id`, `role` or null when removed, `change`: `added`, `changed` or `removed`, `tenant`; subject the project id; published by the project person repository, `remove` only when a row was deleted). Project repo changes (`addRepo`, `updateRepo`, `removeRepo`) publish `project.updated` |
 | turn queue and steer | `turn.cancel_requested`, `turn.steered`, `turn_queue.changed` (`session_id`, `request_id`, `change`: `queued`, `withdrawn`, `promoted`, `edited`, `dropped` or `taken` (applied into a running turn), `tenant`, `owner_id`; subject the session id; published by the request repository on add, a won move and a won edit while queued) |
+| subscription harnesses | `harness.availability_changed` (a harness changed availability state: `harness_id`, `state`, `previous_state` or null, `probe_id`, `tenant`; subject the harness id; host-wide, published by the host after a `harnesses.status` probe or the re-probe after a `harnesses.sign_in` terminal ended; needs `events:read` only) |
 | memory | `memory.changed` |
 | script tools | `script_tools.changed` (a script tool or a skill linked to one changed; `name`, `scope`, `op`; host-wide, no session or tenant filter beyond the host tenant) |
 | tool groups | `tool_groups.changed` (a custom group was written or removed; `group_id`; host-wide, so no session or tenant, and delivered to every caller like the plugin events) |
@@ -135,6 +136,7 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | the same, for a job that started a sub-agent | `delegate.started`, `delegate.finished` | `session_id` (the child), `parent_session_id`, `job_id`, `status` |
 | approval ask `add`, `close` | `approval.asked`, `approval.settled` | `approval_id`, `session_id` (the root), `tool`, `decision?`; `approval.settled` also `actor_id`, `actor_kind` |
 | a claim taken or refreshed, a claim released | `approval.claimed`, `approval.released` | `approval_id`, `session_id` (the root), `actor_id`, `actor_kind` (who claimed or released) |
+| a probe whose state kind differs from the last one announced (host, no storage unit: `publishHostEvent`) | `harness.availability_changed` | `harness_id`, `state`, `previous_state`, `probe_id` |
 | a memory change recorded | `memory.changed` | `memory_id`, `change`, `change_id`, `session_id` |
 | a script tool change, or a skills registry change | `script_tools.changed` | `name`, `scope`, `op` |
 | tool group `put`, `delete` (only when a row was removed) | `tool_groups.changed` | `group_id` |

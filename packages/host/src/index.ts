@@ -98,7 +98,7 @@ export { ModelLibrary } from "./speech/ModelLibrary";
 export type { ModelLibraryOptions } from "./speech/ModelLibrary";
 export { applyVocabulary, cleanTranscript, removeFillers, vocabularyHints } from "./speech/TextCleanup";
 export type { CleanupOptions, VocabularyEntry } from "./speech/TextCleanup";
-export type { HarnessStatusView, HarnessesOptions } from "./methods/Harnesses";
+export type { HarnessAvailabilityChange, HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
 export type { SpeechModelView, SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
 export { SpeechService } from "./speech/SpeechService";
 export type { SpeechEvent, SpeechServiceOptions, SpeechStreamItem } from "./speech/SpeechService";

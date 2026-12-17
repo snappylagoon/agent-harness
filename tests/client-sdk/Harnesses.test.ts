@@ -24,3 +24,14 @@ describe("harnesses.status", () => {
     expect(result.harnesses[0]).toMatchObject({ harnessId: "codex", canSignIn: true, loginCommand: "codex login", probedAt: "2026-12-17T10:00:00.000Z" });
   });
 });
+
+describe("harnesses.sign_in", () => {
+  test("is POST /harnesses/{harness_id}/sign_in and answers the terminal in camelCase", async () => {
+    const stub = stubFetch(() => envelope({ harness_id: "codex", terminal_id: "term_1", command: "codex login" }));
+    const sdk = createClient({ baseUrl: "http://host.test/", token: "tok", fetch: stub.fetch });
+    const result = await sdk.harnesses.signIn({ harnessId: "codex" });
+    expect(stub.seen[0]!.method).toBe("POST");
+    expect(stub.seen[0]!.url.pathname).toBe(`${HARNESS_PREFIX}/harnesses/codex/sign_in`);
+    expect(result).toMatchObject({ harnessId: "codex", terminalId: "term_1", command: "codex login" });
+  });
+});

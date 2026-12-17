@@ -5,7 +5,7 @@ import { sumDecimals } from "../../lib/Format";
 // depends on the Vercel `ai` package: this file only decides which line status and title a tool call or a reasoning block gets.
 
 /** The `status` of a `TraceLine`; none is a finished call. */
-export type LineStatus = "running" | "error" | "pending" | undefined;
+export type LineStatus = "running" | "error" | "warning" | "pending" | undefined;
 
 const LINE_STATUS: Readonly<Record<ToolStatus, LineStatus>> = {
   pending: "pending",
@@ -25,6 +25,9 @@ const TITLE: Readonly<Record<ToolStatus, (name: string) => string>> = {
   denied: (name) => `Denied ${name}`,
 };
 
+/** The detail of a shell call the turn's cancellation killed: the row is a warning (orange), not a failure. */
+export const CANCELLED_DETAIL = "cancelled";
+
 /** Display outcome only: process failures do not change a completed tool's transport state. */
 export type ToolPresentationOutcome =
   | { readonly status: Exclude<ToolStatus, "failed"> }
@@ -43,7 +46,7 @@ export function toolPresentationOutcome(tool: ToolView, shell = bashView(tool)):
       return { status: "failed", detail: null };
     case "succeeded":
       if (tool.isError) return { status: "failed", detail: null };
-      if (shell?.aborted) return { status: "failed", detail: "cancelled" };
+      if (shell?.aborted) return { status: "failed", detail: CANCELLED_DETAIL };
       if (shell?.timedOut) return { status: "failed", detail: "timed out" };
       if (shell?.exit !== null && shell?.exit !== undefined && shell.exit !== 0) return { status: "failed", detail: `exit ${shell.exit}` };
       if (shell?.noExit) return { status: "failed", detail: "no exit code" };
@@ -52,7 +55,7 @@ export function toolPresentationOutcome(tool: ToolView, shell = bashView(tool)):
 }
 
 export const toolLine = (tool: ToolView, outcome = toolPresentationOutcome(tool)): { readonly status: LineStatus; readonly title: string } => ({
-  status: LINE_STATUS[outcome.status],
+  status: outcome.status === "failed" && outcome.detail === CANCELLED_DETAIL ? "warning" : LINE_STATUS[outcome.status],
   title: outcome.status === "failed" && outcome.detail !== null ? `Failed ${tool.name} (${outcome.detail})` : TITLE[outcome.status](tool.name),
 });
 

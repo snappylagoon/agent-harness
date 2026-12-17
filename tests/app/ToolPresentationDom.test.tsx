@@ -53,3 +53,27 @@ test("shell summary preserves literal dollar substitutions in a command", () => 
   const view = render(<ToolTrace tool={presentationTool({ input: { command: "echo $& $$ $'" } })} />);
   expect(view.getByRole("button").textContent).toBe("Failed $ echo $& $$ $' (exit 3)");
 });
+
+test.each<[string, Partial<import("@agent-harness/app/feed/Reducer").ToolView>, string]>([
+  ["shell", { output: "[exit 0 in 0.1 s]\nok" }, "shell"],
+  ["file read", { name: "file_read", input: {}, output: "x" }, "read"],
+  ["file write", { name: "file_write", input: {}, output: "x" }, "edit"],
+  ["grep", { name: "grep", input: {}, output: "x" }, "search"],
+  ["http get", { name: "http_get", input: {}, output: "x" }, "web"],
+  ["agent message", { name: "agent_message", input: {}, output: "x" }, "agent"],
+  ["question", { name: "ask_user_question", input: {}, output: "x" }, "ask"],
+  ["issue", { name: "issue_create", input: {}, output: "x" }, "todo"],
+  ["unknown tool", { name: "lookup", input: {}, output: "x" }, "other"],
+  ["failed tool", { name: "file_read", input: {}, output: "x", status: "failed" as const }, "alert"],
+  ["cancelled shell call", { output: "[aborted after 0.1 s: the turn was cancelled and the command killed]" }, "warning"],
+])("a %s row draws the %s icon", (_label, over, kind) => {
+  const view = render(<ToolTrace tool={presentationTool(over)} />);
+  const icon = view.container.querySelector('[data-slot="trace-line"] [data-tool-icon]');
+  expect(icon?.getAttribute("data-tool-icon")).toBe(kind);
+  expect(icon?.querySelector("svg")).not.toBeNull();
+});
+
+test("a cancelled row is a warning line, not an error line", () => {
+  const view = render(<ToolTrace tool={presentationTool({ output: "[aborted after 0.1 s: the turn was cancelled and the command killed]" })} />);
+  expect(view.container.querySelector('[data-slot="trace-line"]')?.getAttribute("data-status")).toBe("warning");
+});

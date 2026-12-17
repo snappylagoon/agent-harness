@@ -16,7 +16,8 @@ import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
 import { LightbulbIcon } from "lucide-react";
-import { CommandIcon } from "../kinds/KindIcons";
+import { TOOL_ICONS } from "../kinds/KindIcons";
+import { toolIconKindOf } from "./ToolIcons";
 import { Trace, TraceCollapsible, TraceIcon, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -114,6 +115,8 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
   const [disclosure, setDisclosure] = useState<{ readonly callId: string; readonly open: boolean } | null>(null);
   const open = disclosure?.callId === tool.callId ? disclosure.open : false;
   const line = toolLine(tool, outcome);
+  const iconKind = toolIconKindOf(tool.name, shell, outcome);
+  const Icon = TOOL_ICONS[iconKind];
   // a shell call is titled by its command, as a terminal shows it
   const title = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
   // A plugin may show how this tool's result looks (the first entry by order). It replaces the Input and Output blocks only; the trace line stays.
@@ -127,7 +130,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
       <TraceCollapsible open={open} onOpenChange={(open) => setDisclosure({ callId: tool.callId, open })}>
         <TraceCollapsibleTrigger>
           <TraceLine status={line.status}>
-            {shell === null ? null : <TraceIcon><CommandIcon /></TraceIcon>}
+            <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
             <TraceTitle>{title}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>

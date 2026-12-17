@@ -14,6 +14,9 @@ import { ALL_CHIP, FAVORITES_CHIP, SHORTCUT_COUNT, carryEffort, chipGroups, disp
 import type { ModelEntry } from "../chat/Models";
 import { ReasoningChoiceKind } from "../chat/Models";
 import { ModelKey, modelKeyOf } from "../chat/ModelKeys";
+import { AiIcon } from "./AiIcon";
+import { iconOf } from "./AiIcons";
+import type { AiIconQuery } from "./AiIcons";
 import { useOfferings } from "./Offerings";
 
 // The model picker: a list of the enabled models (search, filter chips, rows grouped by maker, favourites, Ctrl+1 to Ctrl+4) that answers an ADDRESS
@@ -42,11 +45,11 @@ export type ModelListProps = {
   readonly storageKey?: string;
 };
 
-/** A letter in a square: the mark of a maker (no logos are shipped). */
-export function Mark({ name, className }: { readonly name: string; readonly className?: string }) {
+/** The mark of a maker: its icon when one is known (`icon`, docs/AI_ICONS.md), else a letter, in the same square. */
+export function Mark({ name, icon, className }: { readonly name: string; readonly icon?: AiIconQuery; readonly className?: string }) {
   return (
     <span aria-hidden className={cn("flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[0.65rem] font-semibold text-foreground uppercase", className)}>
-      {name.trim().charAt(0)}
+      <AiIcon {...icon} className="size-3.5" fallback={name.trim().charAt(0)} />
     </span>
   );
 }
@@ -109,7 +112,7 @@ export function ModelPicker({ value, onChange, emptyLabel, filter, reasoning, di
   );
   const face = (
     <>
-      {value === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? value} />}
+      {value === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? value} icon={iconOf(entry, value)} />}
       <span className="min-w-0 flex-1 truncate text-left">{shown.text}</span>
       {shown.offered ? null : <span className="shrink-0 text-xs text-muted-foreground">not offered</span>}
       <ChevronDownIcon aria-hidden />

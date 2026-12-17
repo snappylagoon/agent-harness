@@ -9,6 +9,7 @@ import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
 import { Tip } from "../sidebar/Tip";
 import { Mark, ModelList } from "../models/ModelPicker";
+import { iconOf } from "../models/AiIcons";
 import { useOfferings } from "../models/Offerings";
 import type { DraftModel } from "../models/Offerings";
 import { MODEL_PATH, getIn } from "../settings/TypeSettings";
@@ -73,7 +74,7 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
     <Popover>
       <Tip label={tip}>
         <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
-          {modelAddress === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? modelAddress} />}
+          {modelAddress === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? modelAddress} icon={iconOf(entry, modelAddress)} />}
           <span className={`max-w-[min(10rem,30cqw)] truncate ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</span>
           {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort)}</span>}
           <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />

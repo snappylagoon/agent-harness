@@ -28,6 +28,7 @@
     "check": "bun run typecheck && bun test",
     "test:dirs": "bun tests/bdd/RunByDirectory.ts",
     "test:guards": "bun tests/bdd/RunGuards.ts",
+    "icons:sync": "bun scripts/SyncAiIcons.ts",
     "docs:check": "bun scripts/CheckDocs.ts",
     "protocol:generate": "bun scripts/GenerateProtocol.ts",
     "gen:ui-mirror": "bun scripts/GenerateUiMirror.ts",

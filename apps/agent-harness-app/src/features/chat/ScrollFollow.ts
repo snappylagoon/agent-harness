@@ -8,6 +8,7 @@ import { assertNever } from "@agent-harness/client-sdk";
 //   Following  Scrolled, top fell and not at the end        Escaped   (scrollbar drag, touch, trackpad, even inside the edge threshold)
 //   Escaped    Scrolled, top did not fall, at the end       Following
 //   Following  WorkOpened (a "Worked for" row opened by hand)  Escaped   (what grows is above the end: the pin must not carry the row the person pressed out from under the pointer)
+//   Following  JumpedAway (the message rail jumped to a turn)  Escaped   (the jump leaves the end: streaming must not pull the view back; same reasoning as WorkOpened)
 //   any        ScrollToEndPressed                           Following (the screen then scrolls to the end, smoothly)
 //   any        ContentGrew, ProgrammaticScroll              unchanged (growth is never a reason to pin or to release)
 //
@@ -25,6 +26,7 @@ export const FollowEventType = {
   ContentGrew: "content_grew",
   ProgrammaticScroll: "programmatic_scroll",
   WorkOpened: "work_opened",
+  JumpedAway: "jumped_away",
   ScrollToEndPressed: "scroll_to_end_pressed",
 } as const;
 
@@ -36,6 +38,7 @@ export type FollowEvent =
   | { readonly type: typeof FollowEventType.ContentGrew }
   | { readonly type: typeof FollowEventType.ProgrammaticScroll }
   | { readonly type: typeof FollowEventType.WorkOpened }
+  | { readonly type: typeof FollowEventType.JumpedAway }
   | { readonly type: typeof FollowEventType.ScrollToEndPressed };
 
 /** Within this many pixels of the end the view counts as at the end (the library's default edge). */
@@ -66,6 +69,7 @@ export function reduceFollow(state: FollowState, event: FollowEvent): FollowStat
     case FollowEventType.ProgrammaticScroll:
       return state;
     case FollowEventType.WorkOpened:
+    case FollowEventType.JumpedAway:
       return ESCAPED;
     case FollowEventType.ScrollToEndPressed:
       return FOLLOWING;

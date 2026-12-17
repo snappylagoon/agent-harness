@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, UIEvent, WheelEvent } from "react";
 
 import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller } from "@/components/ui/message-scroller";
+import { TranscriptJumpProvider } from "./TranscriptJump";
 import { END_EDGE, FOLLOWING, FollowEventType, followingOf, reduceFollow } from "./ScrollFollow";
 
 // The chat transcript's scroller: the Message Scroller library plus the follow machine (`ScrollFollow.ts`). The machine decides when the view is pinned to the end
@@ -14,15 +15,20 @@ type Props = {
   readonly viewportStyle?: CSSProperties;
   readonly buttonStyle?: CSSProperties;
   readonly children: ReactNode;
+  /** Drawn over the scroller, inside its provider: the message rail (`MessageRailView.tsx`) reads the scroller and jumps through it. */
+  readonly overlay?: ReactNode;
 };
+
+export { useTranscriptJump } from "./TranscriptJump";
 
 const distanceOf = (viewport: HTMLElement): number => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
 const scrollableOf = (viewport: HTMLElement): boolean => viewport.scrollHeight - viewport.clientHeight > END_EDGE;
 
-export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children }: Props) {
+export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay }: Props) {
   const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
   const [jumps, setJumps] = useState(0);
   const previousTop = useRef(0);
+  const viewport = useRef<HTMLDivElement | null>(null);
 
   const onWheel = useCallback((event: WheelEvent<HTMLDivElement>) => dispatch({ type: FollowEventType.Wheel, deltaY: event.deltaY, scrollable: scrollableOf(event.currentTarget) }), []);
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => dispatch({ type: FollowEventType.Key, key: event.key, scrollable: scrollableOf(event.currentTarget) }), []);
@@ -43,12 +49,15 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
 
   return (
     <MessageScrollerProvider autoScroll={followingOf(state)} defaultScrollPosition="end">
+      <TranscriptJumpProvider viewport={viewport} dispatch={dispatch}>
       <MessageScroller className={className}>
-        <MessageScrollerViewport aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}>
+        <MessageScrollerViewport ref={viewport} aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}>
           {children}
         </MessageScrollerViewport>
         <ScrollToEnd jumps={jumps} onPress={onPress} style={buttonStyle} />
+        {overlay}
       </MessageScroller>
+      </TranscriptJumpProvider>
     </MessageScrollerProvider>
   );
 }

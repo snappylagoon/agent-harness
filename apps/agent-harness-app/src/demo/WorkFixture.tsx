@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/message-scroller";
 import { ClientProvider } from "../client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "../client/Query";
+import { MessageRail } from "../features/chat/MessageRailView";
+import { railMarksOf } from "../features/chat/MessageRail";
 import { TurnCard } from "../features/chat/TurnCard";
 import { TranscriptScroller } from "../features/chat/TranscriptScroller";
 import type { ToolView } from "../feed/Reducer";
@@ -12,6 +14,7 @@ import type { TurnView } from "../feed/TurnView";
 import { createDemoBackend } from "./Backend";
 import "../index.css";
 
+// `?rail=N` shows N turns (every 4th with a Worked for drawer, every 9th started by a sub-agent) in a full-width chat column with the message rail and a fake 96px dock.
 // DEMO ONLY (see work-fixture.html): real TurnCards in the real chat scroller, fed with fixed turns. `?theme=dark` switches the theme; `?only=<id>` shows one turn;
 // the "End the turn" button ends the live turn (the drawer closes while the chat is pinned to the end); `?pad=N` adds N old turns above, to scroll.
 const params = new URLSearchParams(window.location.search);
@@ -134,6 +137,46 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
   none: () => base("none", { answerMessageId: "m1", parts: [{ kind: "text", text: "Prompts and commands are stored as files; skills are loaded by name." }] }),
 };
 
+const railTurns = (count: number): TurnView[] =>
+  Array.from({ length: count }, (_, at) => {
+    const id = `r${at}`;
+    const text = `Question ${at + 1}: how does part ${at + 1} of the rail work?`;
+    const answer = `Answer ${at + 1}. The [rail](https://example.com) keeps one mark per turn and a card with the final message.\n\n${"More lines of the answer so that this turn has some height. ".repeat(at % 3 === 0 ? 14 : 3)}`;
+    const view = at % 4 === 0 ? finished(id) : base(id, { answerMessageId: "m", parts: [{ kind: "text", text: answer }] });
+    const withText = at % 4 === 0 ? { ...view, parts: [...view.parts.slice(0, -1), { kind: "text" as const, text: answer }] } : view;
+    return at % 9 === 8 ? { ...withText, userText: "", userMessages: [], trigger: "job_result" } : { ...withText, userText: text, userMessages: [{ messageId: null, text, attachments: [] }] };
+  });
+
+function RailFixture({ count }: { count: number }) {
+  const turns = railTurns(count);
+  return (
+    <ClientProvider value={{ mode: "demo", client: demo.client, label: "fixture" }}>
+      <QueryClientProvider client={queries}>
+        <section className="@container/chat relative flex h-full w-full flex-col bg-background text-foreground">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <TranscriptScroller
+              className="min-w-0 flex-1"
+              viewportClassName="pt-6 px-4 @xl/chat:px-6 @3xl/chat:px-8"
+              viewportStyle={{ paddingBottom: 96 }}
+              buttonStyle={{ bottom: 96 + 16 }}
+              overlay={<MessageRail marks={railMarksOf(turns)} inset={96} onReveal={() => undefined} />}
+            >
+              <MessageScrollerContent className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+                {turns.map((view) => (
+                  <MessageScrollerItem key={view.turnId} messageId={view.turnId}>
+                    <TurnCard view={view} sessionId="fixture" isLast={false} busy={false} actions={actions} />
+                  </MessageScrollerItem>
+                ))}
+              </MessageScrollerContent>
+            </TranscriptScroller>
+            <div className="absolute inset-x-0 bottom-0 z-10 flex h-24 items-center justify-center border-t bg-background text-sm text-muted-foreground">composer dock (fake)</div>
+          </div>
+        </section>
+      </QueryClientProvider>
+    </ClientProvider>
+  );
+}
+
 function Fixture() {
   const [ended, setEnded] = useState(false);
   const only = params.get("only");
@@ -146,6 +189,7 @@ function Fixture() {
       return id === "working" && ended ? { ...view, state: TurnStage.FinalAnswer, live: false, endedAt: Date.now(), answerMessageId: "m1", parts: [...view.parts, { kind: "text" as const, text: "Done: the worktree is made." }] } : view;
     }),
   ];
+  if (params.get("rail") !== null) return <RailFixture count={Number(params.get("rail"))} />;
   return (
     <ClientProvider value={{ mode: "demo", client: demo.client, label: "fixture" }}>
       <QueryClientProvider client={queries}>

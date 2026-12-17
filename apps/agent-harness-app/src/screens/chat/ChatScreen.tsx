@@ -8,6 +8,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/message-scroller";
 import { TranscriptScroller } from "../../features/chat/TranscriptScroller";
+import { MessageRail } from "../../features/chat/MessageRailView";
+import { railMarksOf } from "../../features/chat/MessageRail";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
@@ -239,6 +241,12 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
   const [widened, setWidened] = useState<{ readonly sessionId: string; readonly size: number }>({ sessionId, size: TRANSCRIPT_WINDOW });
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
+  const railMarks = useMemo(() => railMarksOf(views), [views]);
+  /** A mark of a turn the window left out draws it first (the same as "Show earlier turns"). */
+  const revealTurn = (turnId: string): void => {
+    const at = views.findIndex((view) => view.turnId === turnId);
+    if (at >= 0 && at < hidden) setWidened({ sessionId, size: views.length - at });
+  };
 
   const open = views[views.length - 1];
   const running = open !== undefined && !isTerminal(open.state);
@@ -312,7 +320,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
       <div className="flex min-h-0 flex-1">
         {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }}>
+        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} inset={dock.height} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />

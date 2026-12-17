@@ -38,6 +38,8 @@ import type { ModelStatus } from "./speech/ModelManager";
 import type { SpeechStreamItem } from "./speech/SpeechService";
 import { getPrompt, listPrompts, promptsApplier, resetPrompt, setPrompt } from "./methods/Prompts";
 import type { PromptDetailed, PromptListed, PromptWrittenView } from "./methods/Prompts";
+import { countTokens } from "./methods/Tokens";
+import type { TokensCounted } from "./methods/Tokens";
 import { modelCatalogueApply, modelCatalogueRead, modelCatalogueTest } from "./methods/ModelCatalogue";
 import type { ModelCatalogueRowView, ModelCatalogueTestView, ModelCatalogueView } from "./methods/ModelCatalogue";
 import { agentsApplier, deleteAgent, exportAgentOf, exportSkillOf, getAgent, importAgent, listAgents, saveAgent } from "./methods/Agents";
@@ -855,6 +857,8 @@ export interface IHost {
   }): Promise<{ readonly rows: readonly ModelCatalogueRowView[] }>;
   /** Test a provider's or a link's connection; no model is called, no tokens are spent. */
   modelCatalogueTest(input: { readonly provider?: string | undefined; readonly link?: string | undefined }): Promise<ModelCatalogueTestView>;
+  /** The tokens of each text, by the host's one counter: an estimate (`method: "estimate"`), never exact (`invalid_input` for too many or too long texts). */
+  countTokens(input: { readonly texts: readonly string[] }): TokensCounted;
   /** Every operation prompt with whether a file overrides it and why that file is refused (`prompts_not_configured`). */
   listPrompts(): { readonly items: readonly PromptListed[] };
   /** One operation prompt: the built-in, what runs now, and the text of the override file (or of the built-in as a file); `prompt_not_found`. */
@@ -2459,6 +2463,8 @@ class Host implements IHost {
   listPrompts(): { readonly items: readonly PromptListed[] } {
     return listPrompts(this);
   }
+
+  countTokens: IHost["countTokens"] = (input) => countTokens(input);
 
   modelCatalogueRead: IHost["modelCatalogueRead"] = (input) => modelCatalogueRead(this, input);
 

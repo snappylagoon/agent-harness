@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiCallerSchema } from "@agent-harness/core";
+import { AiCallerSchema, roughTextTokens } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { referenceResolutions } from "@agent-harness/host/methods/Commands";
@@ -69,6 +69,17 @@ describe("skills.get and skills.list", () => {
       ["write_file", "detected", "found"],
     ]);
     expect(references.mcp_servers).toEqual([]);
+  });
+
+  test("a skill and a tool carry an estimated token cost counted by the shared counter", async () => {
+    const host = await open();
+    const reader = (await host.listSkills({ caller: ann })).items.find((one) => one.name === "reader");
+    expect(reader?.tokensMethod).toBe("estimate");
+    expect(reader?.tokens.listing).toBeGreaterThan(0);
+    expect(reader?.tokens).toEqual({ listing: reader?.tokens.listing as number, body: roughTextTokens((await host.getSkill("reader", { caller: ann })).body), files: 0 });
+    const tool = (await host.listTools({ caller: ann })).items.find((one) => one.name === "read_file");
+    expect(tool?.tokensMethod).toBe("estimate");
+    expect(tool?.tokens).toBeGreaterThan(0);
   });
 
   test("the list counts the references and the broken ones", async () => {

@@ -31,6 +31,7 @@ import { subscriptions } from "./Subscriptions";
 import { speech } from "./Speech";
 import { terminals } from "./Terminals";
 import { toolGroups } from "./ToolGroups";
+import { tokens } from "./Tokens";
 import { browserProfiles } from "./BrowserProfiles";
 import { traces } from "./Traces";
 import { turnChanges } from "./TurnChanges";
@@ -39,12 +40,13 @@ import { versions } from "./Versions";
 import { webhooks } from "./Webhooks";
 import { workspace } from "./Workspace";
 
-export { admin, agents, approvals, commands, config, events, files, jobs, issues, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, browserProfiles, speech, terminals, toolGroups, traces, turnChanges, turns, versions, webhooks, workspace };
+export { admin, agents, approvals, commands, config, events, files, jobs, issues, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, browserProfiles, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace };
+export { TOKENS_COUNT_MAX_CHARS, TOKENS_COUNT_MAX_TEXTS } from "./Tokens";
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 export { automation };
 
 /** The domains, in the order of the catalogue (section 4). `search` holds `history.*` and `memory.search`; `memory` the facts and admin. */
-export const DOMAINS = { browser, selfEdit, automation, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, browserProfiles, traces, jobs, issues, terminals, speech, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
+export const DOMAINS = { browser, selfEdit, automation, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, traces, jobs, issues, terminals, speech, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
 
 /** Every method of the catalogue, by dotted name. */
 export const METHODS = {
@@ -70,6 +72,7 @@ export const METHODS = {
   ...marketplace,
   ...mcp,
   ...toolGroups,
+  ...tokens,
   ...browserProfiles,
   ...traces,
   ...jobs,

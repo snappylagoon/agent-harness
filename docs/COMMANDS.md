@@ -144,8 +144,8 @@ The composer ([APP.md](APP.md), "The pickers, the command runner and the "+" men
 | `commands.import` `{ text, save? }` (`config:admin`) | check a file text: `{ valid, errors, preview, exists, saved }` |
 | `commands.export` `{ command_id }` | `{ text, file_name }` |
 | `commands.run` `{ session_id, command, arguments?, confirmed? }` | resolve and run; `arguments` is the text after the name, or an object by argument name. The result is `{ kind: "prompt", command, text, request, turn, queued, waiting_on, created }`, `{ kind: "action", command, ok, message, effects }` or `{ kind: "client", command, client_action, arguments }` |
-| `skills.list` | `{ name, description, loading, plugin, inputs }` |
-| `tools.list` `{ session_id? }` | `{ name, description, access, enabled, workspace, plugin, server, tokens }`; `server` is the MCP server of a `server___tool` name (null otherwise) and `tokens` a rough count of the tokens the tool's definition adds to every request; `enabled` is the session's `agent.tools.enabled` (unset: every tool); `workspace` only for the session's owner |
+| `skills.list` | `{ name, description, loading, plugin, inputs, tokens, tokens_method }`; `tokens` is `{ listing, body, files }`, an estimate (`tokens_method` is `estimate`) of the skill's listing line (always in context), its instructions and its attached text files |
+| `tools.list` `{ session_id? }` | `{ name, description, access, enabled, workspace, plugin, server, tokens }`; `server` is the MCP server of a `server___tool` name (null otherwise) and `tokens` an estimate (`tokens_method` is `estimate`) of the tokens the tool's definition adds to every request; `enabled` is the session's `agent.tools.enabled` (unset: every tool); `workspace` only for the session's owner |
 | `plugins.list` | `{ id, module, registries, version, status }`; never the row's options, which may hold secrets |
 
 Unknown command: the error `command_not_found` carries `details.suggestions`; the app then sends the text as an ordinary message, like a typo of a slash. A command

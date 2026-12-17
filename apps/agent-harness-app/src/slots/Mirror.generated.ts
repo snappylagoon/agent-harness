@@ -341,6 +341,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "tool_groups.list": "*",
   "tool_groups.put": "config:admin",
   "tool_groups.delete": "config:admin",
+  "tokens.count": "*",
   "browser_profiles.list": "*",
   "browser_profiles.get": "*",
   "browser_profiles.put": "config:admin",

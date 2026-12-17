@@ -30,6 +30,7 @@ import { ScrollPages } from "../../features/settings/ScrollPages";
 import { SkillExportDialog } from "../../features/settings/SkillExport";
 import { ADD_KIND, SCOPE_LABEL, copyNameOf, groupSkills, looksLikeSource, skillMdOf, trustLines } from "../../features/settings/Skills";
 import type { AddKind, Contents, InstallScope, MarketplaceState, SkillRow } from "../../features/settings/Skills";
+import { ESTIMATE_NOTE, alwaysInContext, skillTokensTitle, skillTotals, tokensLabel } from "../../features/tokens/Tokens";
 import { messageOf } from "../../lib/Errors";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 
@@ -65,6 +66,23 @@ type ListedSkill = SkillRow & { readonly group: string };
 function BrokenBadge({ count }: { count: number }) {
   const badge = brokenBadge(count);
   return badge === null ? null : <Badge variant="outline" className={`shrink-0 ${WARNING_CLASS}`} title={badge.title} aria-label={badge.title} data-slot="broken-references">{badge.label}</Badge>;
+}
+
+/** What a skill costs in context, as an estimate: its listing (and its body when it loads inline); the tooltip has the instructions and the files. */
+function SkillTokens({ skill }: { skill: SkillRow }) {
+  return skill.tokens === undefined ? null : (
+    <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground" title={skillTokensTitle(skill)} data-slot="skill-tokens">{tokensLabel(alwaysInContext(skill))}</span>
+  );
+}
+
+/** The skills in use added up: always in context, and what loading every instruction and file would add. */
+function SkillTotals({ skills }: { skills: readonly SkillRow[] }) {
+  const total = skillTotals(skills);
+  return (
+    <p className="mb-3 text-xs text-muted-foreground" title={ESTIMATE_NOTE} data-slot="skill-totals">
+      In context now: <span className="tabular-nums">{tokensLabel(total.always)}</span> for {skills.length} {skills.length === 1 ? "skill" : "skills"}. Loading every instruction and file would add <span className="tabular-nums">{tokensLabel(total.onDemand)}</span>. These counts are estimates.
+    </p>
+  );
 }
 
 /** A skill the person owns has a history; any other is read-only and can be copied into the person's own skills. */
@@ -112,6 +130,8 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
       ) : shown.length === 0 ? (
         <p className="text-sm text-muted-foreground">No skill matches “{search.trim()}”.</p>
       ) : (
+        <>
+        <SkillTotals skills={all} />
         <ScrollPages items={shown} resetKey={search}>
           {(visible) =>
             view === "list" ? (
@@ -121,6 +141,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
               <TableHead>Skill</TableHead>
               <TableHead>From</TableHead>
               <TableHead>Description</TableHead>
+              <TableHead className="text-right">Tokens</TableHead>
               <TableHead><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
@@ -130,6 +151,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
                 <TableCell className="align-top"><span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
                 <TableCell className="align-top"><Badge variant="outline">{skill.group}</Badge></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}</TableCell>
+                <TableCell className="align-top text-right"><SkillTokens skill={skill} /></TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></span></TableCell>
               </TableRow>
             ))}
@@ -142,6 +164,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
               <span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span>
               <Badge variant="outline" className="w-fit">{skill.group}</Badge>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
+              <SkillTokens skill={skill} />
               <div className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" className="w-fit" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></div>
             </CollectionCard>
           ))}
@@ -149,6 +172,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
             )
           }
         </ScrollPages>
+        </>
       )}
       {history === null ? null : <HistoryDialog kind="skill" documentKey={history} title={`History of ${history}`} invalidate={[keys.commands.skills]} onClose={() => setHistory(null)} />}
       {exporting === null ? null : <SkillExportDialog name={exporting} onClose={() => setExporting(null)} />}

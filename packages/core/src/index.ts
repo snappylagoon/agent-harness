@@ -94,7 +94,9 @@ export { AiContentKind, type AiExtension, type AiFile, AiFileSchema, type AiMess
 export { aiMessageExtensions, aiMessageToolResults, aiMessageToolUses, defineExtension } from "./Messages";
 export { TurnTrigger } from "./TurnTrigger";
 export { AI_CACHE_TTLS, AiCacheTtl } from "./Messages";
-export { roughContextShares, roughTextTokens, roughTokenCounter } from "./Tokens";
+export { roughContextShares, roughTokenCounter } from "./Tokens";
+export { DEFAULT_TOKEN_COUNT_METHOD, TokenCountMethod, countTexts, roughTextTokens } from "./TextTokens";
+export type { TextTokenCounter } from "./TextTokens";
 export { sumUsd, compareUsd, isDecimalUsd } from "./models/Pricing";
 export type { AiContextShares } from "./Tokens";
 export { ContextKind, apportion, roughContextComponents } from "./ContextComposition";

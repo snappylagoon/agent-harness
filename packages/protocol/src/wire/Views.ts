@@ -1099,6 +1099,9 @@ export const OperationRunDetail = OperationRun.extend({ attempts: z.array(Operat
 
 // ── model catalogue (docs/specs/MODELS_EDITING_PLAN.md) ───────────────────────────
 
+/** How a token count was made. Only `estimate` exists: the host has no real tokenizer (`TokenCountMethod` in `packages/core/src/Tokens.ts` is the TypeScript home of the same strings). */
+export const TokenCountMethodWire = z.enum(["estimate"]).meta({ description: "How the count was made: `estimate` (a rough count by character class, never exact). A real tokenizer would add a value here" });
+
 export const ModelCatalogueKind = z.enum(["model", "provider", "link", "lab"]);
 export const ModelCatalogueOrigin = z.enum(["shipped", "user", "patched"]);
 export const ModelCatalogueOpKind = z.enum(["upsert", "unset", "hide", "reset"]);

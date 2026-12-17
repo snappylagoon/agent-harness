@@ -8,12 +8,13 @@
  * may hold secrets).
  */
 
-import { AiErrorCode, CommandErrorCode, InspectErrorCode, SkillReferenceSource, assertNever, commandInvocation, roughTextTokens } from "@agent-harness/core";
+import { AiErrorCode, CommandErrorCode, InspectErrorCode, SkillReferenceSource, TokenCountMethod, assertNever, commandInvocation, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
-import type { CommandValues, ICommandArgument, ICommandEntry, IVersionApplier, RegistryKey } from "@agent-harness/kernel";
+import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, RegistryKey } from "@agent-harness/kernel";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
+import { skillSummary } from "@agent-harness/agent";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";
 import type { IReferenceServer, IRegistryTool, ISkillReferenceScope, ISkillReferences } from "@agent-harness/plugin-skills";
@@ -353,7 +354,25 @@ export type SkillListed = {
   /** How many tools and MCP servers the skill refers to, and how many of those are not `found`. */
   readonly referenceCount: number;
   readonly brokenCount: number;
+  /** An ESTIMATE of what the skill occupies in context (`tokensMethod`): the listing is always there, the body when it loads, the files when they are read. */
+  readonly tokens: { readonly listing: number; readonly body: number; readonly files: number };
+  readonly tokensMethod: TokenCountMethod;
 };
+
+/** The skill as `skillSummary` and the loader know it, when the entry is a folder's: its `when_to_use` and attached text files. */
+const skillOf = (entry: object): Partial<ISkillFolderEntry>["skill"] => (entry as Partial<ISkillFolderEntry>).skill;
+
+/**
+ * What a skill costs in context, by the shared counter (`countTexts`, an estimate): `listing` is the line the model always sees (name, then the description with
+ * its `when_to_use`, cut as `skillSummary` cuts it), `body` the template as rendered, `files` the attached text files (their paths and contents).
+ */
+function skillTokens(name: string, entry: ISkillEntry): { readonly tokens: SkillListed["tokens"]; readonly tokensMethod: TokenCountMethod } {
+  const skill = skillOf(entry);
+  const listing = `- ${name}: ${skillSummary({ description: entry.description ?? "", whenToUse: skill?.whenToUse ?? null })}`;
+  const files = Object.entries(skill?.files ?? {}).map(([path, text]) => `${path}\n${text}`).join("\n");
+  const [listingTokens = 0, bodyTokens = 0, filesTokens = 0] = countTexts([listing, entry.render(), files]);
+  return { tokens: { listing: listingTokens, body: bodyTokens, files: filesTokens }, tokensMethod: TokenCountMethod.Estimate };
+}
 
 const INTERNAL_SKILLS_MODULE = "@agent-harness/plugin-skills/Internal";
 
@@ -448,6 +467,7 @@ export async function listSkills(host: IHost, input: { readonly caller: AiCaller
         editable: origin === SkillOrigin.User,
         referenceCount: found.tools.length + found.mcp_servers.length,
         brokenCount: countBroken(found),
+        ...skillTokens(id, entry),
       };
     }),
   };
@@ -483,6 +503,7 @@ function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): Skill
     editable: origin === SkillOrigin.User,
     referenceCount: references.tools.length + references.mcp_servers.length,
     brokenCount: countBroken(references),
+    ...skillTokens(name, entry),
     body: entry.render(),
     userInvocable: entry.userInvocable !== false,
     allowedTools: [...(entry.allowedTools ?? [])],
@@ -623,15 +644,16 @@ export type ToolDetailed = {
   readonly outputSchema: Readonly<Record<string, unknown>> | null;
   readonly server: string | null;
   readonly tokens: number;
+  readonly tokensMethod: TokenCountMethod;
   /** The skills that refer to it (declared or detected), without a session's scope. */
   readonly usedBySkills: readonly string[];
   /** The ids of the tool groups it belongs to: derived and custom, sorted. */
   readonly groups: readonly string[];
 };
 
-/** A rough count of the tokens a tool's definition adds to every request (the estimate the context measure uses for it). */
+/** An ESTIMATE of the tokens a tool's definition (name, description, input schema: what the model is sent) adds to every request, by the shared counter (`countTexts`). */
 function definitionTokens(name: string, entry: { readonly description?: string; readonly inputSchema?: unknown }): number {
-  return roughTextTokens(JSON.stringify({ name, description: entry.description ?? "", inputSchema: entry.inputSchema ?? {} }));
+  return countTexts([JSON.stringify({ name, description: entry.description ?? "", inputSchema: entry.inputSchema ?? {} })])[0] ?? 0;
 }
 
 /** `tools.get`: one tool in full: the schemas of its input and, when it declares one, of its result. Never a session's working folder. */
@@ -653,6 +675,7 @@ export async function getTool(host: IHost, name: string): Promise<ToolDetailed> 
     outputSchema: entry.outputSchema ?? null,
     server: toolServerOf(name),
     tokens: definitionTokens(name, entry),
+    tokensMethod: TokenCountMethod.Estimate,
     usedBySkills: usedBySkills(host, name),
     groups,
   };
@@ -676,8 +699,9 @@ export type ToolListed = {
   readonly plugin: string | null;
   /** The MCP server the tool belongs to; null for any other tool. */
   readonly server: string | null;
-  /** A rough count of the tokens its definition adds to every request. */
+  /** An ESTIMATE of the tokens its definition adds to every request. */
   readonly tokens: number;
+  readonly tokensMethod: TokenCountMethod;
   /** The ids of the tool groups it belongs to: the derived ones (topic, MCP server) and the custom ones, sorted. */
   readonly groups: readonly string[];
 };
@@ -701,7 +725,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
     const names = new Set(registered.map(({ id }) => id));
     // the visible-browser tools are turn tools (built per turn with the native controller): the registry does not hold them, so they are listed here, never twice
     const turnTools = browserToolCatalogue().filter(({ name }) => !names.has(name)).map(({ name, description, access }) => ({
-      name, description, access, enabled: enabled === null || enabled.includes(name), workspace: null, plugin: null, server: null, tokens: definitionTokens(name, { description }), groups: groups.get(name) ?? [],
+      name, description, access, enabled: enabled === null || enabled.includes(name), workspace: null, plugin: null, server: null, tokens: definitionTokens(name, { description }), tokensMethod: TokenCountMethod.Estimate, groups: groups.get(name) ?? [],
     }));
     return {
       items: [...registered.map(({ id, entry, owner: plugin }) => ({
@@ -713,6 +737,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         plugin: plugin ?? null,
         server: toolServerOf(id),
         tokens: definitionTokens(id, entry),
+        tokensMethod: TokenCountMethod.Estimate,
         groups: groups.get(id) ?? [],
       })), ...turnTools],
     };

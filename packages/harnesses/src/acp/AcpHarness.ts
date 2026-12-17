@@ -1,5 +1,5 @@
 /**
- * `AcpHarness`: an ACP agent (Grok today) as a harness. The loop is the agent's; we report what it does as signals.
+ * `AcpHarness`: an ACP agent (Grok, Antigravity) as a harness. The loop is the agent's; we report what it does as signals.
  *
  * One instance runs one turn at a time. A turn: refuse to start when the agent could write and nobody can approve
  * (`cli_approval_unavailable`, as `CliHarness` does), start the agent, open a session (new, or loaded to resume),
@@ -7,8 +7,8 @@
  * waits for a person), and the way the prompt ended. Everything reaches `drive` as `AiHarnessSignal`s.
  *
  * Capabilities are honest. `approvals: "hold"` because the agent asks `session/request_permission` and we hold its
- * answer for a person. UNCONFIRMED for Grok until the live gate: no vendor login was available to confirm that the
- * real `grok agent stdio` asks permission before a write. `graph`, `suspend` and `graphEvents` are false. Not
+ * answer for a person. UNCONFIRMED for Grok and Antigravity until the live gate: no vendor login was available to confirm that the
+ * real `grok agent stdio` or `agy acp` asks permission before a write. `graph`, `suspend` and `graphEvents` are false. Not
  * `CLI_CAPABILITIES`.
  *
  * `stop()` asks the agent to cancel (the `session/cancel` notification). When it does not confirm in time, the client

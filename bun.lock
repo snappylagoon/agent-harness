@@ -678,6 +678,10 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/script-runner": {
+      "name": "@agent-harness/script-runner",
+      "version": "0.1.0",
+    },
     "packages/sessions": {
       "name": "@agent-harness/sessions",
       "version": "0.1.0",
@@ -844,6 +848,8 @@
     "@agent-harness/plugin-ui": ["@agent-harness/plugin-ui@workspace:packages/plugin-ui"],
 
     "@agent-harness/protocol": ["@agent-harness/protocol@workspace:packages/protocol"],
+
+    "@agent-harness/script-runner": ["@agent-harness/script-runner@workspace:packages/script-runner"],
 
     "@agent-harness/sessions": ["@agent-harness/sessions@workspace:packages/sessions"],
 

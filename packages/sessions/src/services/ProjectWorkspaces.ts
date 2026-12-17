@@ -391,7 +391,8 @@ export class ProjectWorkspaceService {
     const bound = await this.liveSessions(project);
     const scans = new Map<string, IWorktreeScan | null>();
     for (const repo of repos) {
-      if (repo.kind === ProjectRepoKind.Git) scans.set(repo.id, (await this.discover(repo))?.scan ?? null);
+      // a repo git cannot list (git slow or missing, the folder gone) must not fail the whole list: its folders show with no worktrees, as `listExternal` warns
+      if (repo.kind === ProjectRepoKind.Git) scans.set(repo.id, (await this.discover(repo).catch((): null => null))?.scan ?? null);
     }
     const states: WorkspaceState[] = [];
     const seen = new Set<string>();

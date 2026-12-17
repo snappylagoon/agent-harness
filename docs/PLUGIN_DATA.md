@@ -95,4 +95,27 @@ const notes = await dataOf(ctx).collection("my-plugin", { name: "note", scopes: 
 - **Unmount and purge.** Unmounting keeps the data (`disable` sets the state `disabled`, the rows stay). `purge(plugin, collection)` is the one way to remove data: state `removing`, every row hard-deleted, state `removed`.
 - **Not a sandbox.** Plugins are full trust. The budgets stop a mistake, not an attack. libSQL is the only driver in the packaged app. The code also runs on SQLite and PostgreSQL through the same layer.
 
-The public REST, SSE and WebSocket API (step p2b) is still proposed.
+## Public API: plugin_data.* (step p2b)
+
+Plugin collections have a public API: nine fixed methods over REST and WebSocket (`packages/protocol/src/methods/PluginData.ts`, bound in `apps/agent-harness-api/src/Bindings.ts`, host calls in `packages/host/src/methods/PluginData.ts`). The collection is a path segment, so a hot-loaded plugin needs no new route. Every method calls the same `PluginCollection` service as plugin code: the API adds no rule of its own.
+
+| Method | REST | Scope |
+|---|---|---|
+| `plugin_data.collections` | `GET /api/v1/harness/plugin-data` and `.../plugin-data/{plugin}` | `plugin_data:read` |
+| `plugin_data.schema` | `GET .../plugin-data/{plugin}/{collection}/schema` | `plugin_data:read` |
+| `plugin_data.list` | `GET .../{plugin}/{collection}/records` (`scope_kind`, `scope_id`, `filter` and `order` as JSON text, `after`, `limit` 1 to 200, default 50) | `plugin_data:read` |
+| `plugin_data.query` | `POST .../records/query` (the filter in the body; a safe `POST`) | `plugin_data:read` |
+| `plugin_data.get` | `GET .../records/{id}` | `plugin_data:read` |
+| `plugin_data.create` | `POST .../records` (201) | `plugin_data:write` |
+| `plugin_data.update` | `PATCH .../records/{id}` (`version` = the version read; stale: `version_conflict`, 409) | `plugin_data:write` |
+| `plugin_data.delete` | `DELETE .../records/{id}` | `plugin_data:write` |
+| `plugin_data.batch` | `POST .../records/batch` (1 to 100 ops, one transaction) | `plugin_data:write` |
+
+- **Record envelope.** `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `data` is the plugin's own JSON. The case mapping never touches it (an open `z.record` is skipped in both directions), so a plugin may use any key spelling.
+- **Closed by default.** A collection is served only when its manifest says `api: "read"` or `"read_write"` (default `none`) AND the user allowed it: the `data` row option `apiAllow` is a list of `"<plugin>/<collection>"` entries, or `"*"` (plain data; default empty). A write needs `read_write` (a read-only collection answers `forbidden_scope`). A closed or unknown collection, and a missing record, answer `plugin_data_not_found` (404): a closed collection is not revealed. Unmounting a plugin removes its collections from the list at once.
+- **Scopes of a call.** `scope_kind` and `scope_id` name where the record lives. `user` is the caller (another id: `forbidden_scope`), `global` is `global`, `project` and `session` go through the access policy (a project needs view for a read and admin for a write; a session `canView` and `canRun`). A read with no `scope_kind` takes every scope of the collection that needs no id, the later one winning on an id; a write takes the first scope of the manifest.
+- **Errors.** `invalid_input` (422: schema, filter, scope), `version_conflict` (409), `plugin_data_quota` (429), `plugin_data_not_found` (404), `forbidden_scope` (403). `plugin_data_not_found` is new. The `Retry-After` header on a 429 is not sent yet: `details.retryAfterSeconds` carries it.
+- **Tokens.** `plugin_data:read`, `plugin_data:write` and `plugin_data:admin` (reserved, no method yet). Narrowing a token to one collection (`plugin_data:read:<plugin>/<collection>`) is open: the dispatcher checks only whole scopes today.
+- **Open (later steps or other subtasks).** `ETag` and `If-Match` (the REST layer reads no header yet: send `version`), `Idempotency-Key` on create and batch, per-collection OpenAPI at `.../plugin-data/openapi.json`, the typed SDK helper `collection<T>()`, the CLI verbs, `plugin_data.subscribe`, vector search, files and reactions.
+
+SSE (`plugin_data.subscribe`) and the generic stream adaptor are still proposed.

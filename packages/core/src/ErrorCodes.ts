@@ -100,6 +100,8 @@ export const AiErrorCode = {
   PlaintextSecretRefused: "plaintext_secret_refused",
   /** A plugin data budget refused the write: `max_rows`, `max_bytes` or a rate (docs/PLUGIN_DATA.md). */
   PluginDataQuota: "plugin_data_quota",
+  /** The public API has no such collection or record, or the collection is closed to it (the two look the same: a closed one is not revealed). */
+  PluginDataNotFound: "plugin_data_not_found",
   /** A project write lost a race: the project changed since the caller read it (compare-and-set on `updatedAt`). */
   ProjectConflict: "project_conflict",
   /** The caller sees the project but may not change it. */

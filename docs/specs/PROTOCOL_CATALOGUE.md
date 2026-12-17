@@ -843,7 +843,7 @@ A subscription is a request frame whose method has transport `ws`; its response 
 | `feed.end` | `state`, `seq` | the turn ended (or stopped waiting) in `state`; `seq` is the last one; the subscription closes |
 | `trace.dropped` | `seq`, `count` | in a stored trace only: the writer dropped `count` lines up to `seq` |
 
-**Loop events** (`AiAgentEventKind`, 44 kinds, `agent/src/events/Kinds.ts`; `c` is the class shown). `step` is an integer; `node` a graph node's name.
+**Loop events** (`AiAgentEventKind`, 45 kinds, `agent/src/events/Kinds.ts`; `c` is the class shown). `step` is an integer; `node` a graph node's name.
 
 | Group | `kind` (class) and payload |
 |---|---|

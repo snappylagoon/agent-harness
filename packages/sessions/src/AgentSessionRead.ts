@@ -16,6 +16,8 @@ import { SessionNotFound, SessionRefused } from "./Errors";
 import type { SessionJob, SessionTurn } from "./records";
 import { SessionAction } from "./Access";
 import { sessionTurnStateTerminal } from "./records";
+import { delegateResultNotes } from "./services/DelegateIssues";
+import { jobRecordOf } from "./services/SessionJobs";
 import { loadSession } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
 
@@ -66,7 +68,7 @@ async function resultOf(env: SessionEnv, job: SessionJob | null, last: SessionTu
   }
   const resumed = job === null || (last !== null && last.endedAt !== null && job.finishedAt !== null && last.endedAt > job.finishedAt);
   if (!resumed && job !== null) {
-    return jobResultText(job);
+    return jobResultText({ ...jobRecordOf(job), ...(await delegateResultNotes(env.uow, job)) });
   }
   if (last === null) {
     return null;

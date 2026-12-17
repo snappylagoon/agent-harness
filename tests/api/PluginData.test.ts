@@ -164,3 +164,41 @@ describe("plugin files and vector search over REST", () => {
     }
   });
 });
+
+describe("plugin_data reactions over REST", () => {
+  const wake = { ops: ["create"], action: { kind: "agent_wake", session_id: "ses_1", template: "Summarize {{record.id}}", tools: ["bash"], access: "write" } };
+  let id = "";
+  test.each([
+    ["create an agent_wake binds the tools and echoes the approval", "POST", "", wake, 201, undefined],
+    ["list", "GET", "", undefined, 200, undefined],
+    ["get", "GET", "/{id}", undefined, 200, undefined],
+    ["an unknown id", "GET", "/rx_missing", undefined, 404, "reaction_not_found"],
+    ["a bad action", "POST", "", { ops: ["create"], action: { kind: "agent_wake", session_id: "ses_1" } }, 400, "invalid_params"],
+    ["delete", "DELETE", "/{id}", undefined, 200, undefined],
+    ["a deleted one is gone", "GET", "/{id}", undefined, 404, "reaction_not_found"],
+  ] as const)("%s", async (_name, verb, tail, body, status, code) => {
+    const over = await call(running, verb, `${P}/notes/rest/reactions${tail.replace("{id}", id)}`, body === undefined ? {} : { body });
+    expect({ status: over.status, code: over.json.error?.code }).toEqual({ status, code });
+    if (verb === "POST" && status === 201) {
+      id = over.json.data.reaction.id;
+      expect(over.json.data.approval).toEqual({ session_id: "ses_1", tools: ["bash"], access: "write", asks_permission: false });
+      expect(over.json.data.reaction.action).toMatchObject({ kind: "agent_wake", session_id: "ses_1" });
+    }
+    if (verb === "GET" && status === 200 && tail === "") expect(over.json.data.reactions.map((one: { id: string }) => one.id)).toEqual([id]);
+  });
+});
+
+describe("the ETag and If-Match of a record", () => {
+  const rec = `${P}/notes/rest/records/e1`;
+  test.each([
+    ["GET answers the version as the ETag", "GET", {}, undefined, 200, '"1"', undefined],
+    ["PATCH at the If-Match version", "PATCH", { "If-Match": '"1"' }, { data: { title: "two" } }, 200, '"2"', undefined],
+    ["PATCH at a stale If-Match", "PATCH", { "If-Match": '"1"' }, { data: { title: "three" } }, 409, null, "version_conflict"],
+    ["PATCH with the body version still works", "PATCH", {}, { data: { title: "four" }, version: 2 }, 200, '"3"', undefined],
+    ["If-Match and the body version differ", "PATCH", { "If-Match": '"3"' }, { data: { title: "five" }, version: 2 }, 400, null, "invalid_params"],
+  ] as const)("%s", async (_name, verb, headers, body, status, etag, code) => {
+    if ((await call(running, "GET", rec)).status === 404) await call(running, "POST", `${P}/notes/rest/records`, { body: { id: "e1", data: { title: "one" } } });
+    const over = await call(running, verb, rec, { headers, ...(body === undefined ? {} : { body }) });
+    expect({ status: over.status, etag: over.response.headers.get("etag"), code: over.json.error?.code }).toEqual({ status, etag, code });
+  });
+});

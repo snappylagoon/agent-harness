@@ -101,8 +101,25 @@ export function failureResponse({ status, error: body }: ErrorResult, requestId:
   return new Response(JSON.stringify({ ok: false, error: body }), { status, headers });
 }
 
-export function jsonResponse(data: unknown, status: number, requestId: string): Response {
+/** The methods whose answer is one record envelope: the REST layer sends its `version` as a strong `ETag` and reads `If-Match` on an update. */
+const RECORD_METHODS: ReadonlySet<string> = new Set(["plugin_data.get", "plugin_data.create", "plugin_data.update"]);
+const IF_MATCH_METHOD = "plugin_data.update";
+
+/** The version in an `If-Match` value (`"3"`, `W/"3"` or `3`); anything else is `invalid_params`. */
+export function versionOfIfMatch(value: string): number {
+  const version = Number(value.trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1"));
+  if (!Number.isInteger(version) || version < 1) {
+    throw new ApiError(WireErrorCode.InvalidParams, 'If-Match must be the record version, as in "3"');
+  }
+  return version;
+}
+
+export function jsonResponse(data: unknown, status: number, requestId: string, method?: string): Response {
   const headers = baseHeaders(requestId);
+  const version = method !== undefined && RECORD_METHODS.has(method) ? (data as { version?: unknown } | null)?.version : undefined;
+  if (typeof version === "number") {
+    headers.set("ETag", `"${version}"`);
+  }
   headers.set("Content-Type", "application/json");
   return new Response(JSON.stringify({ ok: true, data }), { status, headers });
 }
@@ -224,9 +241,9 @@ export function corsHeaders(request: Request, options: RestOptions): Record<stri
   }
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Headers": `Authorization, Content-Type, ${HEADER_IDEMPOTENCY_KEY}, ${HEADER_PROTOCOL_VERSION}, ${HEADER_REQUEST_ID}, Range`,
+    "Access-Control-Allow-Headers": `Authorization, Content-Type, ${HEADER_IDEMPOTENCY_KEY}, ${HEADER_PROTOCOL_VERSION}, ${HEADER_REQUEST_ID}, Range, If-Match`,
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-    "Access-Control-Expose-Headers": `${HEADER_PROTOCOL_VERSION}, ${HEADER_REQUEST_ID}, Content-Range`,
+    "Access-Control-Expose-Headers": `${HEADER_PROTOCOL_VERSION}, ${HEADER_REQUEST_ID}, Content-Range, ETag`,
     Vary: "Origin",
   };
 }
@@ -312,6 +329,15 @@ export async function handleRest(request: Request, deps: RestDeps): Promise<Resp
       params["idempotency_key"] = key;
     }
 
+    const ifMatch = request.headers.get("if-match");
+    if (ifMatch !== null && method.method === IF_MATCH_METHOD) {
+      const version = versionOfIfMatch(ifMatch);
+      if (params["version"] !== undefined && params["version"] !== version) {
+        throw new ApiError(WireErrorCode.InvalidParams, "If-Match and version differ");
+      }
+      params["version"] = version;
+    }
+
     let upload: { body: ReadableStream<Uint8Array> | Uint8Array; contentType: string } | undefined;
     if (raw) {
       const announced = Number(request.headers.get("content-length") ?? 0);
@@ -337,7 +363,7 @@ export async function handleRest(request: Request, deps: RestDeps): Promise<Resp
     if (output.lines !== undefined) {
       return finish(linesResponse(output.lines, requestId));
     }
-    return finish(output.download === undefined ? jsonResponse(output.data, output.status, requestId) : downloadResponse(output.download, requestId));
+    return finish(output.download === undefined ? jsonResponse(output.data, output.status, requestId, method.method) : downloadResponse(output.download, requestId));
   } catch (error) {
     return finish(errorResponse(error, requestId));
   }

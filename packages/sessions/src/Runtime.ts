@@ -160,6 +160,13 @@ export class SessionAgentSource implements IAgentSource {
         AiAgentConfigSchema.parse({ wait: config.agent.wait }),
       );
     }
+    // a turn a reaction woke asks for the binding's access: the agent's own default is that access, so the request is not above it (nothing is asked: the turn is autonomous)
+    if (options.wake !== undefined) {
+      given["settings"] = aiAgentConfigOverriddenBy(
+        configOf(given["settings"]),
+        AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } }),
+      );
+    }
     given["settings"] = withLayerPermissions(withTypeLimits(given["settings"], config), config);
     // the type's: an agent asking more runs at it
     const ceiling = config.limits?.maxOutputTokens;

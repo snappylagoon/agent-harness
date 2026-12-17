@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { PluginReactionAccess, PluginReactionActionKind } from "@agent-harness/core";
 import { PLUGIN_DATA_BATCH_MAX } from "@agent-harness/plugin-data";
 import { fromWire, toWire } from "@agent-harness/protocol/case/Case";
 import { METHOD_LIST, PLUGIN_DATA_API_BATCH_MAX } from "@agent-harness/protocol/methods/index";
-import { PluginDataRecord } from "@agent-harness/protocol/methods/PluginData";
+import { PLUGIN_REACTION_ACCESS_LEVELS, PLUGIN_REACTION_ACTION_KINDS, PluginDataRecord } from "@agent-harness/protocol/methods/PluginData";
 import { Scope } from "@agent-harness/protocol/Scopes";
 
 // The catalogue of `plugin_data.*` (docs/PLUGIN_DATA.md, "Public API"): the shape of the fixed method set, and the case guard that
@@ -13,12 +14,18 @@ const methods = METHOD_LIST.filter((method) => method.method.startsWith("plugin_
 
 describe("the plugin_data methods", () => {
   test("a read is plugin_data:read, a write plugin_data:write, and every method is a REST and a WebSocket one (subscribe: WebSocket and SSE)", () => {
+    const reactions = ["create", "list", "get", "delete"].map((name) => `reactions.${name}`);
     const writes = ["create", "update", "delete", "batch"].map((name) => `plugin_data.${name}`);
-    expect(methods.map((method) => method.method).sort()).toEqual(["openapi", "collections", "schema", "list", "query", "get", "subscribe", ...["create", "update", "delete", "batch"]].map((name) => `plugin_data.${name}`).sort());
+    expect(methods.map((method) => method.method).sort()).toEqual(["openapi", "collections", "schema", "list", "query", "get", "subscribe", ...["create", "update", "delete", "batch"], ...reactions].map((name) => `plugin_data.${name}`).sort());
     for (const method of methods) {
-      expect(method.scope).toBe(writes.includes(method.method) ? Scope.PluginDataWrite : Scope.PluginDataRead);
+      expect(method.scope).toBe(method.method.startsWith("plugin_data.reactions.") ? Scope.PluginDataAdmin : writes.includes(method.method) ? Scope.PluginDataWrite : Scope.PluginDataRead);
       expect(method.transport).toBe(method.method === "plugin_data.subscribe" ? "ws" : method.method === "plugin_data.openapi" ? "rest" : "rest+ws");
     }
+  });
+
+  test("the reaction kinds and access levels are the core's", () => {
+    expect([...PLUGIN_REACTION_ACTION_KINDS]).toEqual(Object.values(PluginReactionActionKind));
+    expect([...PLUGIN_REACTION_ACCESS_LEVELS]).toEqual(Object.values(PluginReactionAccess));
   });
 
   test("the batch cap is the service's", () => {

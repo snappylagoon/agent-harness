@@ -36,6 +36,7 @@ import {
 import { SidebarOpenEventKind, reduceSidebarOpen } from "@/components/ui/lib/sidebar-open"
 import { SidebarSide, SidebarToggleIcon, sidebarResizeHandleClass } from "@/components/SidebarToggleIcon"
 import { ProbeCounter, probeCount } from "@/lib/ResizeProbe"
+import { useResizeDrag } from "@/lib/useResizeDrag"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -321,39 +322,47 @@ function SidebarTrigger({
 function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
   const { state, width, setWidth, isMobile } = useSidebar()
   probeCount(ProbeCounter.SidebarRender)
-  const drag = React.useRef<{ x: number; start: number } | null>(null)
-  const [live, setLive] = React.useState<number | null>(null)
-  const shown = live ?? width
   const collapsed = state === "collapsed"
+  // The drag writes the width on the gap and the container only (the nodes that read it), once per frame. The shared `--sidebar-width`
+  // variable, the React state and the storage are written once, at release (`setWidth`).
+  const drag = useResizeDrag((event) => {
+    const rail = event.currentTarget
+    const root = rail.closest<HTMLElement>("[data-slot=sidebar]")
+    const shell = rail.closest<HTMLElement>("[data-slot=sidebar-wrapper]")
+    const nodes = [
+      root?.querySelector<HTMLElement>(":scope > [data-slot=sidebar-gap]"),
+      root?.querySelector<HTMLElement>(":scope > [data-slot=sidebar-container]"),
+    ].filter((node): node is HTMLElement => node != null)
+    const startX = event.clientX
+    const start = width
+    const widthAt = (x: number) => clampSidebarWidth(start + x - startX)
+    const paint = (next: number) => {
+      for (const node of nodes) node.style.width = `${next}px`
+      rail.setAttribute("aria-valuenow", String(next))
+    }
+    const release = () => {
+      for (const node of nodes) node.style.removeProperty("width")
+      // `data-resizing` (no easing) stays until the new width is drawn, so the content does not slide to the width it already follows
+      requestAnimationFrame(() => shell?.removeAttribute("data-resizing"))
+    }
+    shell?.setAttribute("data-resizing", "true")
+    return {
+      resize: (x) => paint(widthAt(x)),
+      finish: (x) => {
+        const next = widthAt(x)
+        paint(next)
+        setWidth(next)
+        release()
+      },
+      cancel: () => {
+        paint(start) // a cancelled drag goes back to the width it started with
+        release()
+      },
+    }
+  })
 
   if (isMobile || collapsed) {
     return null // the sheet is not resizable, and a collapsed sidebar opens only from its toggle button
-  }
-
-  const wrapper = (element: Element): HTMLElement | null =>
-    element.closest<HTMLElement>("[data-slot=sidebar-wrapper]")
-  const end = (event: React.PointerEvent<HTMLDivElement>, commit: boolean) => {
-    const current = drag.current
-    if (current === null) {
-      return
-    }
-    drag.current = null
-    const shell = wrapper(event.currentTarget)
-    // `data-resizing` (no easing) stays until the new width is drawn, so the content does not slide to the width it already follows
-    requestAnimationFrame(() => shell?.removeAttribute("data-resizing"))
-    document.body.style.removeProperty("user-select")
-    document.body.style.removeProperty("cursor")
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    } catch {
-      // The capture is already gone.
-    }
-    if (commit) {
-      setWidth(current.start + event.clientX - current.x)
-    } else {
-      shell?.style.setProperty("--sidebar-width", `${current.start}px`) // a cancelled drag goes back to the width it started with
-    }
-    setLive(null)
   }
 
   return (
@@ -364,36 +373,12 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       aria-orientation="vertical"
       data-resize-handle="left"
       aria-label="Resize sidebar"
-      aria-valuenow={shown}
+      aria-valuenow={width}
       aria-valuemin={SIDEBAR_WIDTH_MIN}
       aria-valuemax={SIDEBAR_WIDTH_MAX}
       tabIndex={0}
       title="Drag to resize, double click to reset"
-      onPointerDown={(event) => {
-        if (event.button !== 0) {
-          return
-        }
-        drag.current = { x: event.clientX, start: width }
-        wrapper(event.currentTarget)?.setAttribute("data-resizing", "true")
-        document.body.style.setProperty("user-select", "none")
-        document.body.style.setProperty("cursor", "col-resize")
-        try {
-          event.currentTarget.setPointerCapture(event.pointerId)
-        } catch {
-          // No capture (a test DOM): the drag still follows the events it gets.
-        }
-      }}
-      onPointerMove={(event) => {
-        const current = drag.current
-        if (current === null) {
-          return
-        }
-        const next = clampSidebarWidth(current.start + event.clientX - current.x)
-        wrapper(event.currentTarget)?.style.setProperty("--sidebar-width", `${next}px`)
-        setLive(next)
-      }}
-      onPointerUp={(event) => end(event, true)}
-      onPointerCancel={(event) => end(event, false)}
+      {...drag}
       onDoubleClick={() => setWidth(SIDEBAR_WIDTH_DEFAULT)}
       onKeyDown={(event) => {
         const next = widthAfterKey(width, event.key)

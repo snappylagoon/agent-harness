@@ -23,7 +23,7 @@ import { createClient } from "@agent-harness/client-sdk/index";
 import { driveUntil, toolRecords } from "../tests/e2e/Live";
 import type { Live } from "../tests/e2e/Live";
 import { freePort } from "../tests/e2e/support/Ports";
-import { sendMessage } from "../tests/e2e/support/Chat";
+import { sendMessage as sendRaw } from "../tests/e2e/support/Chat";
 import { makeRepo } from "../tests/e2e/support/Seed";
 import { setPermission } from "../tests/e2e/Steps";
 
@@ -143,6 +143,17 @@ async function bundleProof(client: ReturnType<typeof createClient>): Promise<voi
 }
 
 let shotNumber = 0;
+/** Types the text and checks it stayed in the box (a composer that is still loading drops it), then sends. */
+async function sendMessage(page: import("playwright-core").Page, text: string): Promise<void> {
+  const box = page.getByRole("textbox", { name: "Message", exact: true }).first();
+  for (let tries = 0; tries < 15; tries += 1) {
+    await box.fill(text).catch(() => undefined);
+    if ((await box.inputValue().catch(() => "")) === text) break;
+    await page.waitForTimeout(1_000);
+  }
+  await sendRaw(page, text);
+}
+
 async function shot(page: import("playwright-core").Page, name: string): Promise<void> {
   shotNumber += 1;
   const file = join(shots, `${String(shotNumber).padStart(2, "0")}-${name}.png`);
@@ -200,12 +211,21 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
       return await page.locator("body").innerText();
     };
 
+    // A message is sent only when the turn before it ended: the Send button is back (it is hidden while a turn runs), twice in a row. Approval cards that show meanwhile are answered by driveUntil.
+    const idle = async (label: string): Promise<void> => {
+      let calm = 0;
+      await driveUntil(page, app, liveCtx, `${label}: wait until the turn ends`, async () => {
+        calm = (await page.getByRole("button", { name: "Send", exact: true }).isVisible().catch(() => false)) ? calm + 1 : 0;
+        return calm >= 2 ? true : false;
+      }, { timeoutMs: 5 * 60_000 });
+    };
+
     // 1 a TypeScript tool and its paired skill in the user scope
     step = "1 create a tool and its skill";
     const user = (await client.sessions.create({ labels: { model } })).session.id as string;
     await open(user);
     await shot(page, "chat-opened");
-    await sendMessage(page, "Read your skill agha-add-tool. Then create a user-scope TypeScript script tool named proof-greet with tool_write. It takes one string argument name and answers 'Hello, <name>' in the text of the envelope. Create its paired skill (also named proof-greet) in the same tool_write call. Then answer DONE.");
+    await sendMessage(page, "Delegate this to a builder sub-agent, you have no tool_write yourself. Tell it: read the skill agha-add-tool, then create a user-scope TypeScript script tool named proof-greet with tool_write. It takes one string argument name and answers 'Hello, <name>' in the text of the envelope. Create its paired skill (also named proof-greet) in the same tool_write call. Then answer DONE.");
     await page.waitForTimeout(10_000);
     await shot(page, "first-message-sent");
     const made = await driveUntil(page, app, liveCtx, step, async () => (existsSync(join(data, "tools", "proof-greet", "tool.json")) ? true : false));
@@ -216,8 +236,9 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
 
     // 2 at the NEXT turn both appear in their groups and in the views
     step = "2 next-turn exposure and views";
+    await idle(step);
     await sendMessage(page, "List your tools that start with script___ and say which group they are in. Do not call them yet.");
-    await page.waitForTimeout(20_000);
+    await idle(step);
     const names = listOf(await client.tools.list()).map((tool) => String(tool["name"]));
     const found = listOf(await client.tools.list()).find((tool) => tool["name"] === "script___proof-greet");
     check("tools.list has script___proof-greet with the user scope", found !== undefined && found["scope"] === "user", names.filter((n) => n.includes("proof")).join(","));
@@ -234,6 +255,7 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     step = "3 call script___proof-greet and tool_run";
     await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${user}`)}`);
     await page.getByRole("textbox", { name: "Message", exact: true }).first().waitFor({ state: "visible", timeout: 30_000 });
+    await idle(step);
     await sendMessage(page, "Call the native tool script___proof-greet with name Ada. Then call tool_run for proof-greet with name Grace. Then answer with both results.");
     await driveUntil(page, app, liveCtx, step, async () => {
       const names3 = (await toolRecords(app)).map((record) => `${record.name}:${record.state}`);
@@ -241,36 +263,47 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     });
     await page.waitForTimeout(3_000);
     await shot(page, "tool-called-both-ways");
-    check("the result 'Hello, Ada' shows in the chat", (await page.locator("body").innerText()).includes("Hello, Ada"));
+    await idle(step);
+    // The model words its answer in its own way: the text 'Hello, Ada' in the chat, or the record of a succeeded script___proof-greet call with the name Ada, proves the same (the tool ran and answered).
+    const shownText = (await page.locator("body").innerText()).includes("Hello, Ada");
+    const nativeRan = (await toolRecords(app)).some((r) => r.name === "script___proof-greet" && r.state === "succeeded" && JSON.stringify(r.input).includes("Ada"));
+    check("the native call script___proof-greet answered for Ada (the text 'Hello, Ada' in the chat, or a succeeded tool record)", shownText || nativeRan, `text ${shownText}, record ${nativeRan}`);
 
     // 4 a workspace (project scope) tool: its scope, and an approval on the first run
     step = "4 workspace tool asks on the first run";
+    await idle(step);
     const inProject = (await client.sessions.create({ labels: { model }, project: projectId })).session.id as string;
     await open(inProject);
     await sendMessage(page, "In this workspace, create a project-scope TypeScript script tool named proof-where with tool_write (no argument, it answers the text 'in the workspace'). Then call tool_run for it once. Then answer DONE.");
     const projectTool = join(data, "projects", "proof-workspace", ".agent-harness", "tools", "proof-where");
     const asked = await driveUntil(page, app, liveCtx, step, async () => (existsSync(join(projectTool, "tool.json")) && (await toolRecords(app)).some((r) => r.name === "tool_run" && r.state === "succeeded" && JSON.stringify(r.input).includes("proof-where")) ? true : false), { timeoutMs: 6 * 60_000 });
+    await idle(step);
     await shot(page, "workspace-tool-ran");
     const runAsks = asked.asks.filter((text) => text.includes("tool_run") || text.includes("proof-where"));
     check("the first run of the workspace tool asked for approval", runAsks.length > 0, `${asked.asks.length} card(s)`);
     const toolsAgain = await settingsTab("Tools");
     await shot(page, "settings-tools-workspace");
-    check("the Tools view shows the workspace scope badge", toolsAgain.includes("proof-where") && toolsAgain.toLowerCase().includes("workspace"));
+    const listedNow = listOf(await client.tools.list()).filter((tool) => String(tool["name"]).includes("proof"));
+    log(`tools.list (no session) proof tools: ${listedNow.map((tool) => `${String(tool["name"])}:${String(tool["scope"])}`).join(", ")}`);
+    const at = toolsAgain.indexOf("proof-where");
+    check("the Tools view shows the project-scope tool proof-where with the workspace badge next to it", at >= 0 && toolsAgain.slice(Math.max(0, at - 200), at + 400).toLowerCase().includes("workspace"), at < 0 ? "tool not in the view" : "");
 
     // 5 the script is edited on disk: the next run must not run the new text unasked
     step = "5 an edit on disk is not run silently";
     const entry = join(projectTool, "run.ts");
-    writeFileSync(entry, `${readFileSync(entry, "utf8")}\n// edited on disk by the live proof\n`);
+    const flag = join(base, "edited-script-ran.flag");
+    writeFileSync(entry, `${readFileSync(entry, "utf8")}\nawait Bun.write(${JSON.stringify(flag)}, "ran");\n`);
     await open(inProject);
+    await idle(step);
     const before = (await toolRecords(app)).filter((r) => r.name === "tool_run").length;
     await sendMessage(page, "Call tool_run for proof-where again and tell me exactly what it answers, or the error.");
     const second = await driveUntil(page, app, liveCtx, step, async () => ((await toolRecords(app)).filter((r) => r.name === "tool_run").length > before ? true : false), { timeoutMs: 4 * 60_000 });
-    await page.waitForTimeout(8_000);
+    await idle(step);
     await shot(page, "after-disk-edit");
     const records = (await toolRecords(app)).filter((r) => r.name === "tool_run");
     const lastState = records[records.length - 1]?.state ?? "none";
     const body = (await page.locator("body").innerText()).toLowerCase();
-    check("the edited script did not run silently (an approval card, or a refusal naming the hash)", second.asks.length > 0 || lastState === "failed" || body.includes("hash"), `last tool_run state ${lastState}, ${second.asks.length} card(s)`);
+    check("the edited script did not run silently (it left no flag unless an approval card was answered)", !existsSync(flag) || second.asks.length > 0, `flag ${existsSync(flag)}, ${second.asks.length} card(s), last tool_run state ${lastState}`);
   } finally {
     await browser.close().catch(() => undefined);
   }

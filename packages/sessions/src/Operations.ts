@@ -80,8 +80,8 @@ export { OWNER_ONLY, ProjectTeam, createVisibility, sessionRoleAllows, visibilit
 export type { IAccessPolicy, SessionMembership, Visibility } from "./Access";
 export type { TraceLine } from "./Trace";
 export type { EditMessageFeedbackInput, EditTurnFeedbackInput, RateMessageInput, RateTurnInput, RemoveMessageFeedbackInput, RemoveTurnFeedbackInput, Tally } from "./services/SessionFeedback";
-export { answerApproval, listPendingApprovals } from "./services/SessionApprovals";
-export type { AnswerApprovalInput, AnswerApprovalOutput, ListPendingApprovalsInput, PendingApproval } from "./services/SessionApprovals";
+export { answerApproval, askOf, listPendingApprovals } from "./services/SessionApprovals";
+export type { AnswerApprovalInput, AnswerApprovalOutput, AskView, ListPendingApprovalsInput, PendingApproval } from "./services/SessionApprovals";
 export { APPROVAL_CLAIM_TTL_SECONDS, claimApproval, eligibleApprovers, listApprovalInbox, releaseApproval } from "./services/SessionApprovalClaims";
 export type {
   ApprovalInboxPage,

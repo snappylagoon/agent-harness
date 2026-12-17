@@ -142,12 +142,12 @@ The other direction. Zed, JetBrains, Orca or another agha start `agha acp` and t
 | `initialize` | `meta.info`; advertise only true capabilities |
 | `authenticate` | the token or profile the CLI already resolves; answer only an auth method of type `agent` (the `initialize` result lists them) |
 | `session/new` | `sessions.create`; `project` and `workspace` from the client's `cwd` and MCP servers |
-| `session/load` | `sessions.get` and `transcript`, replayed as `session/update` |
+| `session/load` | `sessions.get`, then every page of `sessions.transcript`, replayed as `session/update` before the answer `{ modes }` (a4 built; the spec check is in docs/ACP.md) |
 | `session/prompt` | `turns.start`, then `turns.follow` until the turn ends |
 | `session/update` (a notification the agent sends) | feed events (`model.delta`, `tool.*`, plan) mapped to the kinds `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan` |
 | `session/request_permission` (a request the agent sends to the client) | `approvals.watch` and `approvals.answer`; options use kinds `allow_once`, `allow_always`, `reject_once`, `reject_always` |
 | `session/cancel` (a notification, no reply; the open `session/prompt` answers with stop reason `cancelled`) | `turns.cancel` |
-| `session/set_mode` (`sessionId`, `modeId`; modes are advertised in the `session/new` result, changes back arrive as `current_mode_update`) | permission modes `manual`, `auto`, `bypass_permissions`, `autonomous` |
+| `session/set_mode` (`sessionId`, `modeId`; modes are advertised in the `session/new` result, changes back arrive as `current_mode_update`) | permission modes `manual`, `auto`, `bypass_permissions`, `autonomous`, read and written as `agent.permissions.mode` of the session settings |
 | available commands (no method: the `available_commands_update` session update) | `commands.*` and `skills.list` (`/skill:`, `/cmd:`) |
 
 ### State machine
@@ -186,7 +186,7 @@ Stale events are dropped: a feed line of an older turn, an answer to a request t
 | a1 | Nothing visible. A shared base. | `packages/acp`: JSON-RPC framing over stdio, ACP types, a scripted fake peer for tests. Used by h4 and h5 as well. If h4 started first, move its client code here. | Framing tests (split frames, bad JSON, id reuse). Built: `packages/acp` (`AcpConnection`, constants, types, `ScriptedAcpPeer`, `replayJsonl`), tests in `tests/acp`, page `docs/ACP.md` (draft). Own framing, no dependency. |
 | a2 | Nothing visible. The core of the adapter. | `packages/acp-agent`: feed event to ACP update translator (pure), `AiTurnEnd` to stop reason, `AcpAgentSession` machine. Wire strings in one constants file. | Table tests for translator, stop reasons and the machine, including stale events and cancel races. Built: package `@agent-harness/acp-agent` (`packages/acp-agent`: `Constants`, `StopReason`, `Translate`, `Session`), tests in `tests/acp-agent`, section "Adapter core" in `docs/ACP.md`. No plan mapping: agha has no todo or plan event. |
 | a3 | `agha acp` runs a prompt and streams text, tools and approvals | CLI command, `initialize`, `authenticate`, `session/new`, `session/prompt`, `session/cancel`, permission round trip, `--local` and `--url`. | BDD with the fake peer and a scripted model (`fake:scripted`). Guard: CLI imports stay as in `tests/cli/Guards.test.ts`. |
-| a4 | Load old sessions, modes, commands, MCP servers | `session/load` replay, `session/set_mode`, available commands, client MCP servers per session, depth guard. | BDD for each. Replay equals the stored transcript. |
+| a4 | Load old sessions, modes, commands, MCP servers | `session/load` replay, `session/set_mode`, available commands, client MCP servers per session, depth guard. | BDD for each. Replay equals the stored transcript. Built: a4 (client MCP servers are attached per session, the depth variable is `AGENT_HARNESS_ACP_DEPTH`, set +1 for ACP children). |
 | a5 | Works in a real editor. Docs. | Try with Zed (and JetBrains if available), write `docs/ACP.md` and add it to `docs/README.md`, CLI docs, bundle check if the desktop app exposes it, golden step. Loop test: part 1 `antigravity` or `grok` harness is not needed; test agha client against `agha acp`. | `bun run golden` fast tier. Manual editor run recorded in a report. |
 
 a2 can start after a0. a3 needs a1 and a2. a4 and a5 follow a3. Part 2 does not depend on part 1 except for the shared `packages/acp` (a1), so the two parts can run in parallel with one person owning a1.

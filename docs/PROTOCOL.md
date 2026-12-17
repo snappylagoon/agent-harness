@@ -56,7 +56,7 @@ A token carries scopes; the effective permission is the intersection of the scop
 | none, no token | `public` | `meta.health` |
 | any caller | `*` | `meta.info`, `meta.whoami`, `models.*`, `operations.catalogue`, `config.describe`, `config.explain`, `config.keys`, the `session_types` reads, `commands.get`, `commands.export`, `harnesses.status` and `harnesses.models` (the subscription harnesses, their availability and their models, catalogue 4.31) |
 | view a session | `sessions:read` | `sessions.get`, `list`, `children`, `timelines`, `transcript`, `summaries.list`, `project.get`, `operations.list`, `operations.get`, `watch`; `turns.get`, `list`, `queue.list`, `follow`, `feedback.get` |
-| none (creates), admin | `sessions:write` | `sessions.create`, `update`, `delete`, `branch_from_message`, `operations.run` |
+| none (creates), admin | `sessions:write` | `sessions.create`, `update`, `delete`, `branch_from_message`, `operations.run`, `mcp.session_servers.attach`, `detach` |
 | run | `turns:run` | `turns.start`, `steer`, `cancel`, `answer`, `queue.withdraw`, `queue.promote`, `queue.edit.begin`, `queue.edit.commit`, `queue.edit.cancel`; `sessions.regenerate`, `edit_and_regenerate`; `approvals.answer`, `claim`, `release`; `jobs.cancel` |
 | view, and a person | `feedback:write` | `turns.feedback.rate`, `edit`, `remove` |
 | view approvals | `approvals:read` | `approvals.list`, `waiting`, `inbox`, `watch` |

@@ -12,7 +12,7 @@ import { MCP_VERSION_KIND, McpVersionSource, mcpSnapshotOf } from "./History";
 import type { McpActor } from "./History";
 import { mcpInstallRuntime } from "./Install";
 import { registerRuntime } from "@agent-harness/plugin-tools";
-import { McpOrigin, McpServerError, McpServers, McpStatus, checkPolicy, checkSpec } from "./Manager";
+import { McpOrigin, McpServerError, McpServers, McpStatus, checkPolicy, checkSpec, isSessionOrigin, sessionOrigin } from "./Manager";
 import type { McpPolicy, McpServerSpec, McpServerView } from "./Manager";
 
 declare module "@deepseek-ai/cordis" {
@@ -113,6 +113,32 @@ export interface IMcpServersOptions {
   readonly autoConnect?: boolean;
   /** Give the model the `mcp_install` tool (default true): it connects a server by URL or by command, and asks a person before every call (`Install.ts`). */
   readonly installTool?: boolean;
+}
+
+/** One server a client gives for its own session: a URL with headers, or a command with arguments and environment (exactly one of the two). */
+export interface IMcpSessionServer {
+  /** The client's name for it; the id is `acp-<short session id>-<name>`. */
+  readonly name: string;
+  readonly url?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly command?: string;
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+  readonly cwd?: string;
+}
+
+/** The id prefix of a session's servers: it names the client kind that gives them, so none clashes with a configured or a person's server. */
+const SESSION_SERVER_PREFIX = "acp";
+const SESSION_NAME_MAX = 32;
+
+/** The id of a session's server: `acp-<last 8 letters or digits of the session id>-<name, lowercased and hyphenated>`. Throws `mcp_server_invalid` for a name with nothing to map. */
+export function sessionServerId(sessionId: string, name: string): string {
+  const short = sessionId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(-8);
+  const mapped = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (short === "" || mapped === "" || mapped.length > SESSION_NAME_MAX) {
+    throw new McpServerError(McpErrorCode.Invalid, `"${name}" cannot be a server name: use 1 to ${SESSION_NAME_MAX} letters, digits or hyphens`);
+  }
+  return `${SESSION_SERVER_PREFIX}-${short}-${mapped}`;
 }
 
 /** What a person gives to connect a server. */
@@ -260,9 +286,51 @@ export class McpService extends Service {
     }
   }
 
+  /**
+   * Declare and connect the servers a client gives for one session (docs/MCP.md "Session servers"). Not kept (`mcp-servers.json` holds a person's only), no history, no
+   * policy of URLs (the client runs its own machine). All specs are checked first, so one that is invalid declares nothing; a server that does not connect stays
+   * `failed` for the session and is returned as such, the others still run. A name already attached for the session is `mcp_server_exists`.
+   */
+  async attachSession(sessionId: string, specs: readonly IMcpSessionServer[]): Promise<readonly McpServerView[]> {
+    const made = specs.map((one): McpServerSpec => {
+      const id = sessionServerId(sessionId, one.name);
+      if ((one.url === undefined) === (one.command === undefined)) {
+        throw new McpServerError(McpErrorCode.Invalid, `${one.name}: give either a url or a command`);
+      }
+      const transport: McpServerSpec["transport"] =
+        one.url !== undefined
+          ? { kind: "http", url: one.url, headers: one.headers ?? {} }
+          : { kind: "stdio", command: [one.command ?? "", ...(one.args ?? [])], env: one.env ?? {}, ...(one.cwd === undefined ? {} : { cwd: one.cwd }) };
+      const spec: McpServerSpec = { id, transport, enabled: true, trustAnnotations: false, origin: sessionOrigin(sessionId) };
+      checkSpec(spec);
+      return spec;
+    });
+    const seen = new Set<string>();
+    for (const spec of made) {
+      if (seen.has(spec.id) || this.servers.has(spec.id)) {
+        throw new McpServerError(McpErrorCode.Exists, `${spec.id} is already attached for this session`);
+      }
+      seen.add(spec.id);
+    }
+    for (const spec of made) {
+      this.servers.declare(spec);
+    }
+    await Promise.all(made.map((spec) => this.servers.connect(spec.id).catch(() => undefined)));
+    return this.servers.list().filter((view) => seen.has(view.id));
+  }
+
+  /** Disconnect and forget every server of one session; the ids removed (none when it had none). */
+  async detachSession(sessionId: string): Promise<readonly string[]> {
+    const origin = sessionOrigin(sessionId);
+    const ids = this.servers.list().filter((view) => view.origin === origin).map((view) => view.id);
+    await Promise.all(ids.map((id) => this.servers.remove(id)));
+    return ids;
+  }
+
   /** Remember that a person turned a server on or off, when it is one they did not add (a server they added keeps its own flag). */
   private choose(id: string, enabled: boolean): void {
-    if (this.servers.specOf(id).origin !== McpOrigin.User) {
+    const origin = this.servers.specOf(id).origin;
+    if (origin !== McpOrigin.User && !isSessionOrigin(origin)) {
       this.overrides.set(id, enabled);
       this.persist();
     }

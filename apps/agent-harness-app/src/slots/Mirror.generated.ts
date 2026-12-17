@@ -342,6 +342,8 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "mcp.servers.disconnect": "config:admin",
   "mcp.servers.set_loading": "config:admin",
   "mcp.servers.remove": "config:admin",
+  "mcp.session_servers.attach": "sessions:write",
+  "mcp.session_servers.detach": "sessions:write",
   "tool_groups.list": "*",
   "tool_groups.put": "config:admin",
   "tool_groups.delete": "config:admin",

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the model picker of the app: the filter chips are one row that never wraps and scrolls sideways with a feather and no scrollbar (`ChipRow`, `ChipFit`), with a count button at its right end that lists every chip once some are cut off; the empty model choice and a sub-agent's model with no icon show the sparkle, not a robot or a blank.
+
 - Changed the scroll feather of the app: one component `FadeScroll` and hook `useFadeScroll` (replacing `useScrollEdges`) for the chat history, the pickers, `ScrollArea`, `DetailDialog` and the attachment row. The feather at an edge is `min(24 px, distance to that edge)`: none at the very top or end, easing in between. docs/APP.md, "Scroll feather".
 
 - Changed the kind icons of the app: a skill is the lucide `graduation-cap` and a slash command `square-terminal` everywhere they show (pickers, the "+" menu, pills, chips, Settings); files and folders use `fileIconFor` (by extension) in the `@` picker, the pills, the explorer and the attachment rows. One home: `features/kinds/KindIcons.ts`. The reference pill registry `REFERENCE_KINDS` has `icon: (id) => KindIconName` instead of `PillIcon`. docs/APP.md, "Kind icons".

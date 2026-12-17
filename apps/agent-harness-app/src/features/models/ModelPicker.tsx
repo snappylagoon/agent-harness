@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { BotIcon, CheckIcon, ChevronDownIcon, SearchIcon, StarIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ListIcon, SearchIcon, StarIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { assertNever } from "@agent-harness/client-sdk";
 import { ALL_CHIP, FAVORITES_CHIP, SHORTCUT_COUNT, carryEffort, chipGroups, displayOrder, effortLabel, entryOf, loadChip, loadFavorites, saveChip, saveFavorites, shortName, shortcutIndex, startChip, toggleFavorite, visibleGroups } from "../chat/Models";
@@ -16,6 +15,8 @@ import { ReasoningChoiceKind } from "../chat/Models";
 import type { ModelGroup } from "../chat/Models";
 import { ModelKey, modelKeyOf } from "../chat/ModelKeys";
 import { AiMark, AiMarkSize } from "./AiIcon";
+import { ChipRow } from "./ChipRow";
+import type { ChipSpec } from "./ChipRow";
 import { AiIconScope, iconOf } from "./AiIcons";
 import type { AiIconQuery } from "./AiIcons";
 import { useOfferings } from "./Offerings";
@@ -61,7 +62,8 @@ export function InlinePanel({ onClose, children, className }: { readonly onClose
       data-slot="inline-picker"
       className={cn("overflow-hidden rounded-md border bg-popover text-popover-foreground", className)}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        // an Escape from a floating list portaled out of the panel (the chip row's overflow list) closes that list only
+        if (event.key === "Escape" && event.currentTarget.contains(event.target as Node)) {
           event.stopPropagation();
           event.preventDefault();
           onClose();
@@ -109,7 +111,7 @@ export function ModelPicker({ value, onChange, emptyLabel, filter, reasoning, di
   );
   const face = (
     <>
-      {value === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? value} icon={iconOf(entry, value)} />}
+      {value === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? value} icon={iconOf(entry, value)} />}
       <span className="min-w-0 flex-1 truncate text-left">{shown.text}</span>
       {shown.offered ? null : <span className="shrink-0 text-xs text-muted-foreground">not offered</span>}
       <ChevronDownIcon aria-hidden />
@@ -167,6 +169,14 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
     }
   }, [field, input]);
 
+  const chips = useMemo(
+    (): readonly ChipSpec[] => [
+      { id: FAVORITES_CHIP, label: "Favorites", iconOnly: true, mark: <span className="flex size-4 shrink-0 items-center justify-center"><StarIcon aria-hidden className="size-3.5" /></span> },
+      { id: ALL_CHIP, label: "All", plain: true, mark: <ListIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> },
+      ...groups.map((one) => ({ id: one.id, label: one.name, mark: <AiMark name={one.name} size={AiMarkSize.Sm} provider={providerOfGroup(one)} scope={AiIconScope.Provider} /> })),
+    ],
+    [groups],
+  );
   const shown = useMemo(() => visibleGroups(entries, groups, chip, query, favorites), [entries, groups, chip, query, favorites]);
   const rows = useMemo(() => displayOrder(shown), [shown]);
   const effort = carryEffort(selected, reasoning?.value ?? "");
@@ -185,6 +195,9 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
   // Ctrl+1 to Ctrl+4 choose one of the first four rows as drawn; the arrows walk the rows (ArrowRight and ArrowLeft go between a row and its
   // star, ArrowDown from a chip enters the list); Enter in the search chooses the first row.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (!event.currentTarget.contains(event.target as Node)) {
+      return; // a key from a floating list portaled out of this one (the chip row's overflow list)
+    }
     if (event.ctrlKey && !event.altKey && !event.metaKey) {
       const index = shortcutIndex(event.key, rows.length);
       if (index !== null) {
@@ -243,35 +256,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
           <InputGroupInput ref={input} aria-label="Search models" placeholder="Search models..." value={query} autoComplete="off" onChange={(event) => setQuery(event.target.value)} />
         </InputGroup>
       </div>
-      <ToggleGroup
-        aria-label="Filter models"
-        size="sm"
-        spacing={1}
-        value={[chip]}
-        onValueChange={(next) => {
-          // a pressed chip stays pressed: the set has exactly one
-          if (next[0] !== undefined) {
-            choose(String(next[0]));
-          }
-        }}
-        className="w-full shrink-0 flex-wrap px-2 pb-1.5"
-      >
-        <Tooltip>
-          <TooltipTrigger render={<ToggleGroupItem value={FAVORITES_CHIP} data-chip aria-label="Favorites" className={CHIP} />}>
-            <StarIcon aria-hidden className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipContent>Favorites</TooltipContent>
-        </Tooltip>
-        <ToggleGroupItem value={ALL_CHIP} data-chip className={CHIP}>
-          All
-        </ToggleGroupItem>
-        {groups.map((one) => (
-          <ToggleGroupItem key={one.id} value={one.id} data-chip className={CHIP}>
-            {field ? null : <AiMark name={one.name} size={AiMarkSize.Sm} provider={providerOfGroup(one)} scope={AiIconScope.Provider} />}
-            {one.name}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <ChipRow chips={chips} value={chip} onSelect={choose} marks={!field} chipClassName={CHIP} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t px-2 pb-2">
         {unknown ? (
           // an address no enabled offering has stays as the value, savable as it is (never blank, never reset)
@@ -364,7 +349,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
             className="mt-auto flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current]:text-foreground"
             onClick={() => onChoose("")}
           >
-            <BotIcon aria-hidden className="size-4" />
+            <AiMark name="" size={AiMarkSize.Sm} />
             {emptyLabel}
             {value === "" ? <CheckIcon aria-hidden className="size-4" /> : null}
           </button>

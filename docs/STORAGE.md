@@ -327,6 +327,19 @@ No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth
 
 Test: `tests/storage/PluginData.test.ts` and `tests/storage/PluginEvents.test.ts`, on the store `STORAGE_URL` selects.
 
+## Plugin reaction tables: `plugin_reactions`, `plugin_reaction_deliveries`
+
+`MikroPluginReactionRepository` (`repositories/PluginReactions.ts`; port `IPluginReactionRepository`, `pluginReactions` on the unit of work; docs/PLUGIN_DATA.md, "Reactions"): the reaction bindings and one delivery per event and binding. The entities are in `EntitiesPluginData.ts`. They are new tables, so `createSchema` makes them on libSQL, SQLite and PostgreSQL with no other DDL. The repository never writes `plugin_events` (the dispatcher reads them with `pluginData.events`).
+
+| Table | Primary key | Other columns |
+|---|---|---|
+| `plugin_reactions` | `id` | `tenant`, `plugin`, `collection`, `scope_kind`, `scope_id` (both null: every scope), `ops`, `filter`, `action`, `backoff_seconds` (JSON), `enabled`, `max_attempts`, `created_by`, `created_at`, `cursor_seq` |
+| `plugin_reaction_deliveries` | `(reaction_id, event_id)` | `event_seq`, `state` (`pending`, `delivered`, `dead`), `attempts`, `next_attempt_at`, `last_error`, `created_at`, `updated_at` |
+
+The primary key of a delivery is the dedupe key `reaction:event`: `enqueueDelivery` of a second row with the same key is a no-op. Indexes: `ix_plugin_reactions_collection (tenant, plugin, collection)` and `ix_plugin_reaction_deliveries_due (state, next_attempt_at)`. `advanceCursor` only moves `cursor_seq` forward. `deleteReaction` also deletes the deliveries (no foreign key). The delivery states change only in `reduceDelivery` (`packages/core/src/plugin-data/Reactions.ts`).
+
+Test: `tests/storage/PluginReactions.test.ts` and `tests/core/PluginReactions.test.ts`.
+
 ## Seen marker: `session_views`
 
 `MikroSessionViewRepository` (`repositories/SessionViews.ts`; port `ISessionViewRepository`, `sessionViews` on the unit of work; docs/AGENT_SESSIONS.md, "Agent states and the seen marker"): when a viewer last opened a session, in `packages/storage/src/orm/mikro/EntitiesViews.ts`. Columns `tenant`, `session_id`, `viewer_id`, `viewed_at`; primary key `(tenant, session_id, viewer_id)`. A new table (the schema only adds tables, so it is not a column of `sessions`), so `createSchema` adds it to an existing store. No foreign key; `SessionRepository.delete` removes a session's rows. Index `ix_session_views_session (session_id)`. The methods are `upsert(view)` (update, else insert) and `ofSessions(tenant, viewerId, sessionIds)` (one query for a whole listing).

@@ -91,7 +91,7 @@ export class RegistryToolRuntime implements IAiToolRuntime {
             inputSchema: entry.inputSchema ?? EMPTY_SCHEMA,
           }),
           access,
-          approval: approvalFor(access, null),
+          approval: approvalFor(access, entry.approval ?? null),
           source: this.name,
         }),
       );

@@ -3,15 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { parseAgentYaml } from "@agent-harness/core";
-import { AiErrorCode, ISSUE_LIMITS, ISSUE_READ, ISSUE_TOOL_NAMES, ISSUE_WRITE, IssueLinkRole, IssueState, IssueWriteOp } from "@agent-harness/core";
+import { AiErrorCode, ISSUE_LIMITS, ISSUE_READ, ISSUE_REVIEW, ISSUE_TOOL_NAMES, ISSUE_WRITE, IssueCloseReason, IssueLinkRole, IssueReviewResult, IssueState, IssueWriteOp } from "@agent-harness/core";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { issueTools } from "@agent-harness/sessions/IssueTools";
+import { ISSUE_REVIEW_DESCRIPTION, issueToolSpecs, issueTools } from "@agent-harness/sessions/IssueTools";
+import { ISSUE_LABEL_KEY } from "@agent-harness/sessions/services/DelegateIssues";
 import { newProject, newSessionProject } from "@agent-harness/sessions/records/index";
 import { fresh, seedSession, seedTurn } from "../db/support";
 
-// The two issue tools (issue_read, issue_write with an op) as a model calls them: on the board of the chat the call runs in, through the same service as the host.
+// The three issue tools (issue_read, issue_write with an op, issue_review) as a model calls them: on the board of the chat the call runs in, through the same service as the host.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -24,6 +25,8 @@ async function world() {
   const chat = (await seedSession(made.uow, { ownerId: ann.id, tenant: "default", agentRef: "orchestrator" })).session;
   const delegate = (await seedSession(made.uow, { ownerId: ann.id, tenant: "default", agentRef: "builder", parentSessionId: chat.id })).session;
   const bare = (await seedSession(made.uow, { ownerId: ann.id, tenant: "default" })).session;
+  const reviewer = (await seedSession(made.uow, { ownerId: ann.id, tenant: "default", agentRef: "reviewer", parentSessionId: chat.id, labels: { [ISSUE_LABEL_KEY]: "1" } })).session;
+  await made.uow.sessionProjects.bind(newSessionProject({ sessionId: reviewer.id, projectId: project.id }));
   await made.uow.sessionProjects.bind(newSessionProject({ sessionId: chat.id, projectId: project.id }));
   await made.uow.sessionProjects.bind(newSessionProject({ sessionId: delegate.id, projectId: project.id }));
   await made.uow.commit();
@@ -47,7 +50,7 @@ async function world() {
     const text = (outcome as { output: string }).output;
     return JSON.parse(text.slice(text.indexOf("{")));
   };
-  return { call, json, chat, delegate, bare, project, uow: made.uow };
+  return { call, json, chat, delegate, bare, reviewer, project, uow: made.uow };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -134,7 +137,7 @@ describe("the shipped agents", () => {
   const tools = (name: string): readonly string[] =>
     (parseAgentYaml(readFileSync(join(import.meta.dir, "..", "..", "config", "agents", `${name}.agent.yaml`), "utf8")) as { ok: true; definition: { tools?: { enabled?: string[] } } }).definition.tools?.enabled ?? [];
   test.each(["orchestrator", "builder", "reviewer"])("%s lists the issue tools", (name) => {
-    expect(tools(name)).toEqual(expect.arrayContaining([...ISSUE_TOOL_NAMES]));
+    expect(tools(name)).toEqual(expect.arrayContaining([ISSUE_READ, ISSUE_WRITE]));
   });
   test("the explorer does not", () => {
     expect(tools("explorer").filter((tool) => (ISSUE_TOOL_NAMES as readonly string[]).includes(tool))).toEqual([]);
@@ -164,5 +167,59 @@ describe("the origin link of a created issue", () => {
     w.json(await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "T" }));
     const issue = (await w.uow.issues.getByNumber("default", w.project.id, 1))!;
     expect(await w.uow.issues.listLinks(issue.id)).toEqual([]);
+  });
+});
+
+describe("issue_review", () => {
+  /** Issue 1 on the board, moved to the state; the delegate that works on it is assigned. */
+  async function inState(w: World, state: IssueState) {
+    await w.call(ISSUE_WRITE, { op: IssueWriteOp.Create, title: "work" });
+    await w.call(ISSUE_WRITE, { op: IssueWriteOp.Update, number: 1, assignee: "builder" });
+    if (state !== IssueState.Open) {
+      await w.call(ISSUE_WRITE, { op: IssueWriteOp.Update, number: 1, state: IssueState.InProgress });
+    }
+    if (state === IssueState.InReview) {
+      await w.call(ISSUE_WRITE, { op: IssueWriteOp.Update, number: 1, state: IssueState.InReview });
+    }
+  }
+
+  test.each([
+    ["a session without the issue label", (w: World) => w.delegate, 1, IssueState.InReview],
+    ["a label of another number", (w: World) => w.reviewer, 2, IssueState.InReview],
+    ["the right label, issue not in review", (w: World) => w.reviewer, 1, IssueState.Open],
+    ["a chat with no task", (w: World) => w.chat, 1, IssueState.InReview],
+  ])("refused for %s", async (_name, who, number, state) => {
+    const w = await world();
+    await inState(w, state);
+    expect(await w.call(ISSUE_REVIEW, { number, result: IssueReviewResult.Complete }, who(w))).toMatchObject({ kind: "failed", error: { code: AiErrorCode.IssueReviewRefused } });
+  });
+
+  test("complete closes the task as completed", async () => {
+    const w = await world();
+    await inState(w, IssueState.InReview);
+    const issue = w.json(await w.call(ISSUE_REVIEW, { number: 1, result: IssueReviewResult.Complete }, w.reviewer)).issue;
+    expect(issue).toMatchObject({ state: IssueState.Closed, close_reason: IssueCloseReason.Completed });
+    expect((await w.uow.issues.getByNumber("default", w.project.id, 1))?.closedAt).not.toBeNull();
+  });
+
+  test("incomplete sends the task back to in_progress with the findings as a comment, assignee unchanged", async () => {
+    const w = await world();
+    await inState(w, IssueState.InReview);
+    const issue = w.json(await w.call(ISSUE_REVIEW, { number: 1, result: IssueReviewResult.Incomplete, text: "the tests are missing" }, w.reviewer)).issue;
+    expect(issue).toMatchObject({ state: IssueState.InProgress, assignee: "builder" });
+    const stored = await w.uow.issues.getByNumber("default", w.project.id, 1);
+    const events = await w.uow.issues.listEvents(stored!.id);
+    expect(events.some((event) => JSON.stringify(event.data).includes("the tests are missing"))).toBe(true);
+  });
+
+  test("incomplete without text is invalid input", async () => {
+    const w = await world();
+    await inState(w, IssueState.InReview);
+    expect(await w.call(ISSUE_REVIEW, { number: 1, result: IssueReviewResult.Incomplete }, w.reviewer)).toMatchObject({ kind: "failed", error: { code: "invalid_input" } });
+  });
+
+  test("the spec is listed and described", () => {
+    expect(Object.keys(issueToolSpecs())).toEqual([...ISSUE_TOOL_NAMES]);
+    expect(issueToolSpecs()[ISSUE_REVIEW]?.tool.description).toBe(ISSUE_REVIEW_DESCRIPTION);
   });
 });

@@ -13,6 +13,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 - Added the setting `delegation.review` (`off` or `reviewer`, default `off`; `DelegationReviewMode` and `DEFAULT_DELEGATION_REVIEW` in core, `SessionDelegationSettingsSchema`, `delegationReviewOf` in sessions): who reviews a finished task. It is free for a session (no widening), `config.explain` names it, and Settings > Sessions has a switch for it in the Automations section.
 
+- Added the tool `issue_review` (`ISSUE_REVIEW`, results `IssueReviewResult`): the review run of a task in `in_review` closes it as completed or sends it back to `in_progress` with its findings as a comment; other callers get `issue_review_refused`. Added `issue_review_required`: an agent closing an `in_review` task is refused when the service predicate `reviewRequired` says a review run must (default: never; `delegation.review` is wired in a later step). `ISSUE_TOOL_NAMES` has three names.
+
 - Removed the Input and Output titles of a tool row (the Error title of a failed call stays).
 
 - Changed the Archived banner of a session: one row (icon, Archived, "Read-only. Restore to continue.", Restore on the right); the sentence is cut with an ellipsis when the chat is narrow.

@@ -62,11 +62,16 @@ export const ISSUE_LIMITS = {
   maxPageSize: 200,
 } as const;
 
-/** The two tools an agent works the board with (`packages/sessions/src/IssueTools.ts`); the wire names and the `op` values, spelled once. */
+/** The three tools an agent works the board with (`packages/sessions/src/IssueTools.ts`); the wire names and the `op` values, spelled once. */
 export const ISSUE_READ = "issue_read";
 export const ISSUE_WRITE = "issue_write";
-export const ISSUE_TOOL_NAMES = [ISSUE_READ, ISSUE_WRITE] as const;
+export const ISSUE_REVIEW = "issue_review";
+export const ISSUE_TOOL_NAMES = [ISSUE_READ, ISSUE_WRITE, ISSUE_REVIEW] as const;
 export type IssueToolName = (typeof ISSUE_TOOL_NAMES)[number];
+/** The `result` of `issue_review`: `complete` closes the task as completed, `incomplete` sends it back to `in_progress`. */
+export const IssueReviewResult = { Complete: "complete", Incomplete: "incomplete" } as const;
+export type IssueReviewResult = (typeof IssueReviewResult)[keyof typeof IssueReviewResult];
+export const ISSUE_REVIEW_RESULTS = Object.values(IssueReviewResult) as [IssueReviewResult, ...IssueReviewResult[]];
 /** The `op` of `issue_read`. */
 export const IssueReadOp = { List: "list" } as const;
 export type IssueReadOp = (typeof IssueReadOp)[keyof typeof IssueReadOp];

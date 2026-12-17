@@ -14,6 +14,7 @@
     "./ContextReferenceKind": "./src/ContextReferenceKind.ts",
     "./Speech": "./src/Speech.ts",
     "./Workers": "./src/Workers.ts",
+    "./HostLog": "./src/HostLog.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {
       "repo": "./src/*.ts"

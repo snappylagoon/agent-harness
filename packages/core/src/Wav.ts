@@ -35,7 +35,7 @@ function writeTag(view: DataView, at: number, text: string): void {
   for (let i = 0; i < 4; i++) view.setUint8(at + i, text.charCodeAt(i));
 }
 
-export function encodePcm16Wav(samples: Int16Array | Float32Array): Uint8Array {
+export function encodePcm16Wav(samples: Int16Array | Float32Array): Uint8Array<ArrayBuffer> {
   const pcm = samples instanceof Int16Array ? samples : float32ToPcm16(samples);
   const dataBytes = pcm.length * SPEECH_BYTES_PER_SAMPLE;
   const out = new Uint8Array(44 + dataBytes);

@@ -40,7 +40,7 @@ Entry types (all minimal: `version?`, `description?` plus the handler or factory
 `IHarnessEntry`, `IToolEntry`, `ISkillEntry`, `IAgentEntry`; seam types `IStorageService` (a `kind` label, `mikro-<database>`: `mikro-libsql`, `mikro-sqlite`, `mikro-postgres`, chosen by the URL option of the `storage` row; the plugin narrows it by
 augmenting the interface) and `IClockService` (as `IClock`). The keys are declared on `Context` by module augmentation, so
 `ctx.tools`, `ctx.clock` and `ctx.storage` are typed. To add a service key of your own, augment `Context` the same way.
-`ctx.data` (the `data` row, `@agent-harness/plugin-data`) is a non-seam service where a plugin declares durable collections: see PLUGIN_DATA.md.
+`ctx.data` (the `data` row, `@agent-harness/plugin-data`) is a non-seam service where a plugin declares durable collections: see PLUGIN_DATA.md. Each write also leaves a change event and a bus wake ("Change events" there).
 
 ## Writing a plugin
 

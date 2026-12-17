@@ -1,6 +1,6 @@
 # Script tools
 
-Status: in progress. This page describes what is built: the tool store, the lifecycle, the trust record, the plugin with its three tools and the next-turn exposure. Later steps add the editor UI and the skill link.
+Status: in progress. This page describes what is built: the tool store, the lifecycle, the trust record, the plugin with its three tools and the next-turn exposure. The skill link (a tool and a skill written and kept in sync) is built. Later steps add the editor UI.
 
 ## Tool store (step s1, library only)
 
@@ -95,3 +95,20 @@ Why the per-turn path: the host unions the `script-tools` source after the regis
 ### Not done here
 
 The version history of a tool (`versions` kind `tool`) is not recorded: no kind is registered yet. The `Scripts` group lists `script___*` as one group; a subgroup by scope is not built.
+
+## Skill link
+
+A script tool and a skill can point at each other. The link is stored on both sides: `skill` in the `tool.json` of the tool, and a `tools:` list in the SKILL.md front matter. The two plugins do not import each other. They talk through two optional services: `script-tools` (`IScriptToolsService`: `createTools`, `deleteTools`, `unlinkSkill`) and `skill-writer` (`ISkillWriterService`: `create`, `remove`, `unlinkTool`, `has`). Both contracts are in `@agent-harness/agent`. Each plugin works alone when the other is not mounted.
+
+| Action | What happens |
+|---|---|
+| `tool_write create` with a `skill` object (`name`, `description`, `body`, `when_to_use`) | The tool and the skill are checked first (tool input, name rules, the skill does not exist yet). The tool is written with `skill` set. Then `skill-writer.create` writes the skill with `tools: [<tool>]`. The result adds `skill: {name, scope}`. |
+| The skill half fails | The tool just written is deleted and its trust revoked. The error says the tool was removed again. Nothing is left. |
+| The skills plugin is not mounted | A create with `skill` (or with `manifest.skill`) is refused before anything is written. |
+| `manifest.skill` as a plain string on create | It links to an existing skill of the same scope. An unknown skill is refused. The skill's own list is not changed. |
+| `update` | The sealed manifest keeps the previous `skill` when the model leaves it out. |
+| `delete` of a tool | The tool is removed, then `skill-writer.unlinkTool` drops it from the skill's `tools:` list. The result has a `warnings` entry that names the skill. The skill stays. |
+| `skill_write` `delete` of a skill | The tools stay. `unlinkSkill` clears `skill` on each of them: the manifest is sealed again (the hash covers it), the version goes up by one and the trust is recorded again, as for an update. |
+| `createTools` (called by `skill_write` with `tools`) | Creates every tool with the `skill` field set; all or nothing: when one fails, the ones made before are deleted and their trust revoked. |
+
+The scope of the skill is the scope of the tool. A project pair is written under `<project>/.agent-harness/tools` and `<project>/.agent-harness/skills`. Each write emits `script-tools/changed`, and the skills plugin reads its folders again, so the tool is offered as `script___<name>` and the skill is listed from the next turn.

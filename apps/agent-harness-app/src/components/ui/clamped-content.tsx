@@ -26,6 +26,8 @@ type ClampedContentProps = {
   className?: string
   /** `pre` keeps the whitespace of a tool's text. */
   as?: "div" | "pre"
+  /** Which side the button is on: `end` (right) for the person's message, `start` (left) for an agent message and for tool text. */
+  toggleSide?: "start" | "end"
   /** For a test: a layout read that does not need a browser. */
   measure?: ClampMeasure
 }
@@ -33,7 +35,7 @@ type ClampedContentProps = {
 // A long message is cut after `maxLines` lines with a feather at its end and a "Show full message" button, never a scrollbar (docs/APP.md, "Long messages").
 // The cut is CSS (`max-height` in `lh` units), so the very first paint is already cut. The feather is a mask: it fades whatever is behind the text, so it has no colour
 // of its own and matches the bubble, the card and the tool row in both themes. The text stays in the page, so it can be selected and copied while it is cut.
-function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bodyClassName, className, as = "div", measure = measureLayout }: ClampedContentProps) {
+function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bodyClassName, className, as = "div", toggleSide = "end", measure = measureLayout }: ClampedContentProps) {
   const state = useClampState(messageKey)
   const [overflowing, setOverflowing] = useState(false)
   const body = useRef<HTMLElement | null>(null)
@@ -74,10 +76,11 @@ function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bo
         <button
           type="button"
           data-slot="clamped-toggle"
+          data-side={toggleSide}
           aria-expanded={expanded}
           aria-controls={bodyId}
           onClick={() => sendClamp(messageKey, expanded ? ClampEvent.Collapse : ClampEvent.Expand)}
-          className="mt-1 cursor-pointer self-end rounded-md px-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={cn("mt-1 cursor-pointer rounded-md px-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50", toggleSide === "start" ? "self-start" : "self-end")}
         >
           {expanded ? "Show less" : "Show full message"}
         </button>

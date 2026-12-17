@@ -70,7 +70,7 @@ export function BlockBubble({ icon, lead, label, text, meta, variant, open, onTo
   const own = useId();
   return (
     <MessageBubble side={BubbleSide.Left} icon={icon} lead={lead} label={label} variant={variant} open={open} onToggle={onToggle}>
-      <ClampedContent messageKey={clampKey ?? own}><span>{text}</span></ClampedContent>
+      <ClampedContent messageKey={clampKey ?? own} toggleSide="start"><span>{text}</span></ClampedContent>
       {meta.length === 0 ? null : <span data-slot="agent-message-meta" className="text-xs text-muted-foreground">{meta.join(" · ")}</span>}
     </MessageBubble>
   );

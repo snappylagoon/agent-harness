@@ -157,8 +157,9 @@ describe("the demo's /compact, /export, /rename and $skill mentions", () => {
     const { client, sessionId } = await setup();
     const started = await client.turns.start({ sessionId, message, expandCommands: true });
     const turn = await client.turns.get({ sessionId, turnId: started.turn!.id });
-    const user = JSON.stringify(turn.messages.find((stored) => (stored.message.role as unknown as string) === "user")?.message.content ?? turn.messages[0]);
-    expect([...user.matchAll(/\[Skill: ([a-z-]+)\]/g)].map((found) => found[1])).toEqual(appended);
+    const user = turn.messages.find((stored) => (stored.message.role as unknown as string) === "user")!.message.content as unknown as { text: string; source?: { kind: string; name: string } }[];
+    expect(user[0]!.text).toBe(message);
+    expect(user.slice(1).map((part) => part.source)).toEqual(appended.map((name) => ({ kind: "skill", name })));
   });
 
   test("without expand_commands a mention is only text", async () => {

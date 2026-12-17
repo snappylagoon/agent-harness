@@ -4,7 +4,7 @@ import type { Dict } from "../../lib/Json";
 /** References belong to the message content, never to the session's file listing. */
 export type MessageAttachment = { readonly fileId: string; readonly name: string; readonly mediaType: string };
 /** Live events have an index, but no persisted message id; history fills it in. */
-export type UserMessageView = { readonly messageId: string | null; readonly text: string; readonly attachments: readonly MessageAttachment[] };
+export type UserMessageView = { readonly messageId: string | null; readonly text: string; readonly attachments: readonly MessageAttachment[]; /** The skills the message loaded (one chip each); the text is only what was typed. */ readonly skills?: readonly string[] };
 
 export function attachmentsOf(message: Dict): MessageAttachment[] {
   return asArray(message["content"]).flatMap((raw) => {

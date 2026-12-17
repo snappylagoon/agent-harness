@@ -132,6 +132,12 @@ const ToolDetail = ToolView.extend({
   used_by_skills: z.array(str).meta({ description: "The skills that refer to the tool, declared in `allowed-tools` or detected in the body (no session scope)" }),
 });
 
+const PluginDataView = z.object({
+  collections: z.array(z.object({ name: str, tier: str, scopes: z.array(str), api: str })).meta({ description: "The collections the plugin declared (never its options)" }),
+  files: z.boolean().meta({ description: "Whether a declared collection has a file field" }),
+  vectors: z.boolean().meta({ description: "Whether a declared collection has a vector" }),
+});
+
 const PluginView = z.object({
   id: str,
   module: str,
@@ -141,6 +147,7 @@ const PluginView = z.object({
   origin: PluginOriginWire.meta({ description: "`builtin` (as shipped) or `system_modified` (the person turned it on or off against what ships); never `user`: those are the `ui.plugins.list` rows" }),
   enabled: z.boolean().meta({ description: "Whether the row is switched on now (a failed one is still enabled)" }),
   can_disable: z.boolean().meta({ description: "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host" }),
+  data: PluginDataView.optional().meta({ description: "The data the plugin declared (`ctx.data`); left out when it declared none" }),
 });
 const PluginToggleParams = z.strictObject({ id: str.min(1), enabled: z.boolean() });
 const PluginResetParams = z.strictObject({ id: str.min(1) });

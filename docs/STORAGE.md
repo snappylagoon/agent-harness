@@ -306,6 +306,8 @@ No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth
 
 `MikroPluginDataRepository` (`repositories/PluginData.ts`; port `IPluginDataRepository`, `pluginData` on the unit of work; docs/PLUGIN_DATA.md): the ledger of the collections a plugin declares and the document tier. The entities are in `EntitiesPluginData.ts`. They are new tables, so `createSchema` makes them on libSQL, SQLite and PostgreSQL with no other DDL.
 
+**Table tier.** A collection with `tier: table` has its own table `plg_<plugin>__<collection>` (at most 63 bytes), made from its manifest by the pure `core/src/plugin-data/Ddl.ts` and run by `PluginTableData.ts` (`pluginTable` on the unit of work). Fixed columns: `tenant`, `scope_kind`, `scope_id`, `id`, `version`, `created_at`, `updated_at`, `deleted_at`; primary key `(tenant, scope_kind, scope_id, id)`. One column per field. These tables are made by DDL at declaration, not by `createSchema`. The ledger tables stay the same. A collection moved from the document tier takes its rows from `plugin_records`. `writeRecord` remains the one writer of `plugin_records` and `plugin_events`; the table tier has its own repository. docs/PLUGIN_DATA.md, "Table tier".
+
 | Table | Primary key | Other columns |
 |---|---|---|
 | `plugin_collections` | `(tenant, plugin, name)` | `tier`, `schema_version`, `state`, `checksum`, `created_at`, `updated_at` |

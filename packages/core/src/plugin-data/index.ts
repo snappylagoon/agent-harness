@@ -80,3 +80,17 @@ export type {
   PluginReactionParse,
   PluginReactionPolicy,
 } from "./Reactions";
+  DdlDialect,
+  PLUGIN_FIELD_NAME,
+  PLUGIN_TABLE_FIXED_COLUMNS,
+  PLUGIN_TABLE_HIDDEN_COLUMNS,
+  PluginMigrationOpKind,
+  PluginMigrationOpSchema,
+  PluginMigrationStepSchema,
+  columnType,
+  dropTableStatement,
+  indexName,
+  planTable,
+  quoteIdentifier,
+} from "./Ddl";
+export type { PluginMigrationOp, PluginMigrationStep, PluginTablePlan, PluginTablePlanInput } from "./Ddl";

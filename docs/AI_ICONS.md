@@ -48,6 +48,10 @@ The two tables of that file are the only place to add a spelling.
 | lab inside the model id | the part before the slash (`anthropic/claude-x`, `~openai/gpt-x`), or the dotted segments before the model's own name without a region prefix: `eu.anthropic.claude-*`, `us.meta.llama*`, `amazon.nova-*`, `mistral.*`, `deepseek.*`, `openai.gpt-oss*`, `zai.glm*`, `qwen.*`, `moonshot.*`, `global.xai.grok*` |
 | family of the name | `FAMILY_RULES`: claude, gpt, o1/o3/o4, gemini, gemma, llama, mistral and kin, qwen, deepseek, glm, kimi, grok, nova, titan, command, phi, jamba, minimax, sonar, nemotron, granite, ernie, hunyuan, doubao, mimo, palmyra |
 
+### Harnesses
+
+A subscription harness (`claude_code`, `codex`, `grok`, `antigravity`; Settings > Harnesses, docs/HARNESSES.md) is looked up as a provider id. `ID_RULES` maps `claude_code` to `anthropic`, `codex` to `openai` and `grok` to `xai`, so these three show their vendor's icon from the manifest. `antigravity` has no models.dev or OpenRouter icon: `antigravity.svg` is a small icon drawn by hand and listed in `manifest.json` with source `hand-made` (valid by the same rules: under 64 KB, no script, no external reference). It was added by hand because the agents that built the page had no network. `bun scripts/SyncAiIcons.ts --check` accepts it. A full `icons:sync` rewrites the folder from the two sites and would remove it: add the file and the row again afterwards (or replace it with a downloaded icon).
+
 ### Provider or lab
 
 `scope` says what the icon stands for. This is the rule, and every place below follows it.
@@ -75,6 +79,7 @@ alone) are in `features/models/AiIcon.tsx`. A place reuses them; none copies the
 | model picker group headings, and filter chips of the popover | a provider | provider, `sm` (a form's chip row has none: it sizes the panel; the overflow list of the chip row shows them in both) |
 | Settings, Models: Models view (name, Lab column), card grid | model, lab | lab |
 | Settings, Models: Providers view | provider | provider |
+| Settings, Harnesses: each row | a harness | provider lookup of the harness id (vendor icon; `antigravity` hand-made) |
 | Settings, Models: Provider models view | provider model, Provider column | lab on the id, provider in the column |
 | Settings, Models: the detail dialog title | a row | provider row: provider; else lab |
 | Settings, Agents: Model column and card | the agent's model | lab |

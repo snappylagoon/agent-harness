@@ -428,7 +428,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
           return assertNever(command.kind, "command kind");
       }
     },
-    "skills.list": { items: SKILLS.map((skill) => ({ ...skill, ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description) })), nextCursor: null },
+    "skills.list": { items: SKILLS.map((skill) => ({ ...skill, scope: null, linkedTools: [], ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description) })), nextCursor: null },
     "skills.get": (params) => {
       const skill = SKILLS.find((one) => one.name === params.name);
       if (skill === undefined) {
@@ -484,7 +484,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, scope: null, linkedSkill: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate })),
         nextCursor: null,
       };
     },

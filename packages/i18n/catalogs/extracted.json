@@ -683,6 +683,22 @@
     "message": "Download ({size})",
     "comment": "Voice settings: button that downloads the model; size is the download size, for example 44 MB."
   },
+  "app.voice.early": {
+    "message": "Early transcription",
+    "comment": "Voice settings: label of the select for transcribing a phrase before the person stops talking."
+  },
+  "app.voice.earlyAuto": {
+    "message": "Automatic",
+    "comment": "Voice settings: option of early transcription that works with local models."
+  },
+  "app.voice.earlyHelp": {
+    "message": "Starts to transcribe a phrase before you stop, so the text appears sooner. Local models only: a remote model never does this. A change applies to the next dictation.",
+    "comment": "Voice settings: help for the early-transcription select; says that it is local only."
+  },
+  "app.voice.earlyOff": {
+    "message": "Off",
+    "comment": "Voice settings: option of early transcription that turns it off."
+  },
   "app.voice.failedChecksum": {
     "message": "The downloaded file did not match its checksum, so it was discarded. Try again.",
     "comment": "Voice settings: the model download failed its integrity check."
@@ -842,6 +858,22 @@
   "app.voice.transcriptionUnavailable": {
     "message": "{name} (unavailable)",
     "comment": "Voice settings: the chosen transcription model is not in the host's list; the name or address of the model."
+  },
+  "app.voice.vad": {
+    "message": "Speech detector",
+    "comment": "Voice settings: label of the select that chooses how speech is told from silence."
+  },
+  "app.voice.vadAdaptive": {
+    "message": "Adapts to room noise",
+    "comment": "Voice settings: option of the speech detector that follows the noise of the room."
+  },
+  "app.voice.vadEnergy": {
+    "message": "Fixed level",
+    "comment": "Voice settings: option of the speech detector that uses one fixed sound level."
+  },
+  "app.voice.vadHelp": {
+    "message": "How the app tells speech from silence. A change applies to the next dictation.",
+    "comment": "Voice settings: help for the speech-detector select."
   },
   "app.voice.withdraw": {
     "message": "Withdraw permission",

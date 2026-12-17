@@ -66,7 +66,7 @@ const USER = [
 ].join("\n");
 
 let running: Running;
-const audio = (): Uint8Array => new Uint8Array(readFileSync(SAMPLE));
+const audio = (): Uint8Array<ArrayBuffer> => new Uint8Array(readFileSync(SAMPLE));
 
 beforeAll(async () => {
   if (!live) {

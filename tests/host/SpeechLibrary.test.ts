@@ -14,8 +14,8 @@ import { SpeechState, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechMo
 
 // One download machine per model: independent downloads, per-model cancel and remove, the status list, and the id errors. No network: a fetch per model.
 
-const bodyOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const tiny = (entry: ModelEntry, body: Uint8Array): ModelEntry => ({ ...entry, url: `https://example.test/${entry.id}.gguf`, sizeBytes: body.length, sha256: createHash("sha256").update(body).digest("hex") });
+const bodyOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
+const tiny = (entry: ModelEntry, body: Uint8Array<ArrayBuffer>): ModelEntry => ({ ...entry, url: `https://example.test/${entry.id}.gguf`, sizeBytes: body.length, sha256: createHash("sha256").update(body).digest("hex") });
 const A = bodyOf("model a bytes");
 const B = bodyOf("model b is a bit longer");
 const ENTRY_A = tiny(WHISPER_TINY, A);
@@ -23,7 +23,7 @@ const ENTRY_B = tiny(PARAKEET_TDT_V3, B);
 const CALLER = { caller: {} as never };
 
 /** A fetch per url: a body that answers at once, or one that waits for an abort (a download that never ends by itself). */
-function fetchOf(bodies: Record<string, Uint8Array | "hang">): typeof fetch {
+function fetchOf(bodies: Record<string, Uint8Array<ArrayBuffer> | "hang">): typeof fetch {
   return ((url: string, init?: RequestInit) => {
     const body = bodies[url.replace("https://example.test/", "").replace(".gguf", "")];
     if (body === "hang" || body === undefined) {
@@ -45,7 +45,7 @@ describe("the model library", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-  const open = (bodies: Record<string, Uint8Array | "hang">, dir = dataDir()) => {
+  const open = (bodies: Record<string, Uint8Array<ArrayBuffer> | "hang">, dir = dataDir()) => {
     const library = new ModelLibrary({ dataDir: dir, entries: [ENTRY_A, ENTRY_B], fetch: fetchOf(bodies) });
     const control = new DriverTranscriber(new FakeEngineDriver(new FakeEngine()), (id) => library.modelPath(id));
     const state = new SpeechState({ models: library, engine: control }, { transcriber: control, transcribe: async () => "" });

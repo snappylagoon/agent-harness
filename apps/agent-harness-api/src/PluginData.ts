@@ -1,4 +1,5 @@
 import { WireErrorCode } from "@agent-harness/protocol";
+import type { PluginFileMeta } from "@agent-harness/plugin-data";
 import type { PluginRecord } from "@agent-harness/sessions";
 
 import type { Params } from "./Bindings";
@@ -31,6 +32,16 @@ export function recordPage(page: { readonly rows: readonly PluginRecord[]; reado
 /** A batch result: a record, or `{ deleted }` for a delete. */
 export function batchView(results: readonly (PluginRecord | boolean)[]): { readonly results: (ReturnType<typeof recordView> | { readonly deleted: boolean })[] } {
   return { results: results.map((one) => (typeof one === "boolean" ? { deleted: one } : recordView(one))) };
+}
+
+/** The metadata of a stored file. */
+export function fileMetaView(meta: PluginFileMeta): PluginFileMeta {
+  return { recordId: meta.recordId, field: meta.field, sha256: meta.sha256, bytes: meta.bytes, mediaType: meta.mediaType, name: meta.name };
+}
+
+/** The hits of a search, the closest first, each with its record. */
+export function hitPage(hits: readonly { readonly id: string; readonly score: number; readonly record: PluginRecord }[]): { readonly items: { readonly id: string; readonly score: number; readonly record: ReturnType<typeof recordView> }[] } {
+  return { items: hits.map((hit) => ({ id: hit.id, score: hit.score, record: recordView(hit.record) })) };
 }
 
 /** `plugin_data.list`'s `filter` and `order` arrive as JSON text (a URL query); a bad text is `invalid_params`. */

@@ -6,7 +6,7 @@ import { Scope, SearchMode, WireErrorCode, pluginDataOpenApi, protocolRange, toO
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
-import { batchView, jsonParam, recordPage, recordView, subscribePluginData } from "./PluginData";
+import { batchView, fileMetaView, hitPage, jsonParam, recordPage, recordView, subscribePluginData } from "./PluginData";
 import { lineageView, projectView } from "./Projects";
 import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
 import { scopeAllows } from "./Auth";
@@ -74,6 +74,50 @@ async function readFileBytes(c: CallContext, p: Params): Promise<Download> {
   await whole.stream.cancel().catch(() => undefined);
   const part = await c.host.readFile({ ...asked, range: { start: range.start, end: range.end + 1 } });
   return new Download(part.stream, file.mediaType, file.name, file.bytes, range);
+}
+
+/** The bytes of a plugin file: the whole file, or the part a Range names (the stream is cut here: the store has no ranged read). */
+async function readPluginFile(c: CallContext, p: Params): Promise<Download> {
+  const { meta, stream } = await c.host.pluginDataFileGet({ caller: who(c), plugin: p.plugin as string, collection: p.collection as string, id: p.id as string, field: p.field as string, scopeKind: p.scopeKind as string | undefined, scopeId: p.scopeId as string | undefined });
+  if (c.range === undefined) {
+    return new Download(stream, meta.mediaType, meta.name, meta.bytes, null);
+  }
+  const range = resolveRange(c.range, meta.bytes);
+  if (range === null) {
+    await stream.cancel().catch(() => undefined);
+    throw new ApiError(WireErrorCode.RangeNotSatisfiable, `the file has ${meta.bytes} bytes`, { size: meta.bytes });
+  }
+  return new Download(range.start === 0 && range.end === meta.bytes - 1 ? stream : cut(stream, range.start, range.end + 1), meta.mediaType, meta.name, meta.bytes, range);
+}
+
+/** The bytes `[start, end)` of a stream. */
+function cut(stream: ReadableStream<Uint8Array>, start: number, end: number): ReadableStream<Uint8Array> {
+  const reader = stream.getReader();
+  let at = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done || at >= end) {
+          controller.close();
+          await reader.cancel().catch(() => undefined);
+          return;
+        }
+        const from = Math.max(start - at, 0);
+        const to = Math.min(end - at, value.byteLength);
+        at += value.byteLength;
+        if (to > from) {
+          controller.enqueue(value.subarray(from, to));
+          if (at >= end) {
+            controller.close();
+            await reader.cancel().catch(() => undefined);
+          }
+          return;
+        }
+      }
+    },
+    cancel: async () => await reader.cancel().catch(() => undefined),
+  });
 }
 
 /** `after` of a turn feed: the last `seq` the client has. */
@@ -517,6 +561,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "plugin_data.update": async (c, p) =>
     recordView(await c.host.pluginDataUpdate({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, data: p.data, version: p.version, merge: p.merge, scopeKind: p.scopeKind, scopeId: p.scopeId })),
   "plugin_data.delete": async (c, p) => ({ deleted: await c.host.pluginDataDelete({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId }) }),
+  "plugin_data.files.put": async (c, p) =>
+    fileMetaView(await c.host.pluginDataFilePut({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, field: p.field, name: p.name, mediaType: c.contentType ?? "application/octet-stream", data: c.body ?? new Uint8Array(), scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.files.get": readPluginFile,
+  "plugin_data.files.delete": async (c, p) => ({ deleted: await c.host.pluginDataFileDelete({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, field: p.field, scopeKind: p.scopeKind, scopeId: p.scopeId }) }),
+  "plugin_data.vector_search": async (c, p) =>
+    hitPage(await c.host.pluginDataVectorSearch({ caller: who(c), plugin: p.plugin, collection: p.collection, mode: p.mode, text: p.text, vector: p.vector, limit: p.limit, scopeKind: p.scopeKind, scopeId: p.scopeId })),
   "plugin_data.batch": async (c, p) => batchView(await c.host.pluginDataBatch({ caller: who(c), plugin: p.plugin, collection: p.collection, ops: p.ops })),
 
   // projects (the host returns a project and its repos apart; the wire view has the repos inside)

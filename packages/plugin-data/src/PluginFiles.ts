@@ -53,8 +53,8 @@ export type PluginFilePresign = { readonly url: string | null; readonly token: s
 
 const DEFAULT_PRESIGN_SECONDS = 300;
 
-const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict =>
-  new SessionConflict(AiErrorCode.InvalidInput, message, detail);
+const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}, code: string = AiErrorCode.InvalidInput): SessionConflict =>
+  new SessionConflict(code, message, detail);
 
 /** The store tenant of one collection: a blob key names the tenant, the plugin and the collection, so no plugin can name another's blob. */
 export const scopedTenant = (tenant: string, plugin: string, collection: string): string => `${tenant}~${plugin}~${collection}`;
@@ -183,12 +183,12 @@ export class PluginFiles {
     const runtime = this.host.runtime;
     const mime = rule?.mime_types;
     if (mime !== undefined && !matches(mime, input.mediaType)) {
-      throw invalid(`the media type ${JSON.stringify(input.mediaType)} is not allowed for ${JSON.stringify(field)}`, { mediaType: input.mediaType, allowed: mime });
+      throw invalid(`the media type ${JSON.stringify(input.mediaType)} is not allowed for ${JSON.stringify(field)}`, { mediaType: input.mediaType, allowed: mime }, AiErrorCode.FileUnsupported);
     }
     const cap = Math.min(rule?.max_size ?? Number.POSITIVE_INFINITY, runtime.maxFileBytes ?? Number.POSITIVE_INFINITY);
     const known = input.data instanceof Uint8Array ? input.data.byteLength : null;
     if (known !== null && known > (rule?.max_size ?? Number.POSITIVE_INFINITY)) {
-      throw invalid(`the file is ${known} bytes: the field ${JSON.stringify(field)} takes at most ${rule?.max_size}`, { bytes: known, maxSize: rule?.max_size });
+      throw invalid(`the file is ${known} bytes: the field ${JSON.stringify(field)} takes at most ${rule?.max_size}`, { bytes: known, maxSize: rule?.max_size }, AiErrorCode.FileTooLarge);
     }
     const store = this.store();
     const bucket = `${key.tenant}|${key.plugin}|${key.collection}`;
@@ -217,7 +217,7 @@ export class PluginFiles {
         });
       } catch (error) {
         if (error instanceof FileStoreError) {
-          throw invalid(`the file was refused: ${error.message}`, { reason: error.code });
+          throw invalid(`the file was refused: ${error.message}`, { reason: error.code }, error.code === "too_large" ? AiErrorCode.FileTooLarge : AiErrorCode.InvalidInput);
         }
         throw error;
       }

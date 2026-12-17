@@ -5,7 +5,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
-import { resetVoicePrefs, setVoicePrefs } from "@agent-harness/app/features/dictation/VoicePrefs";
+import { currentVoicePrefs, resetVoicePrefs, setVoicePrefs } from "@agent-harness/app/features/dictation/VoicePrefs";
 import { TranscriptionPickerKind, transcriptionPicker } from "@agent-harness/app/features/settings/VoiceModel";
 import { VoiceTab, type VoiceTabDeps } from "@agent-harness/app/features/settings/VoiceTab";
 
@@ -183,5 +183,15 @@ describe("preferences", () => {
     const radio = (await w.view.findByLabelText("Hold to talk, release to stop")) as HTMLInputElement;
     fireEvent.click(radio);
     await waitFor(() => expect(radio.checked).toBe(true));
+  });
+
+  test("the insert while speaking switch is on by default and turns the live text preference off and on", async () => {
+    const w = world();
+    const toggle = await w.view.findByRole("switch", { name: "Insert text while speaking" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(currentVoicePrefs().liveText).toBe(false));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(currentVoicePrefs().liveText).toBe(true));
   });
 });

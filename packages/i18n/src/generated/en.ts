@@ -732,6 +732,12 @@ export const messages: Messages = {
   "app.voice.languageHelp": [
     "The language you speak. Automatic lets the engine detect it. A change applies to the next dictation."
   ],
+  "app.voice.liveText": [
+    "Insert text while speaking"
+  ],
+  "app.voice.liveTextHelp": [
+    "Each phrase appears in the message box when it is recognised. Off: the text appears when you stop."
+  ],
   "app.voice.micGuidanceTitle": [
     "If the microphone is blocked"
   ],

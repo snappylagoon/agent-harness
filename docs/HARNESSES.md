@@ -1,8 +1,8 @@
 # Harnesses
 
-> **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi`, `codex` and `grok` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi`, `codex` and `grok` are opt in (`config/plugins.experimental.yaml`).
+> **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi`, `codex`, `grok` and `antigravity` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi`, `codex`, `grok` and `antigravity` are opt in (`config/plugins.experimental.yaml`).
 
-`grok` runs over ACP (section "The grok harness"). Planned: an ACP client for `antigravity` and `codex app-server` for `codex`. See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
+`grok` and `antigravity` run over ACP (sections "The grok harness" and "The antigravity harness"). Planned: `codex app-server` for `codex`. See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
 
 A harness is whatever runs the loop of one turn. This page covers the four we have (`agent-harness`, `claude_code`, `pi`,
 `codex`), the port they sit behind, how a request reaches one, and how to add another. Everything here was read in the code
@@ -239,7 +239,7 @@ harness still refuses; `pi` and `codex` keep the old rule). The router stays pic
 ## Availability and probe
 
 Which subscription harnesses can run on this machine: `claude_code`, `codex`, `grok`, `antigravity` (`HarnessId` in `core/src/Harnesses.ts`).
-Code: `packages/harnesses/src/availability/`. This is detection only; grok runs turns (section "The grok harness"), antigravity has none yet (docs/EXPERIMENTAL.md).
+Code: `packages/harnesses/src/availability/`. This is detection only; grok and antigravity run turns over ACP (sections "The grok harness" and "The antigravity harness").
 
 One state per harness (`HarnessAvailability`, a discriminated union on `kind` with `probeId` and the data of that state):
 
@@ -309,6 +309,32 @@ signals, and a `session/request_permission` is held for a person (`approvals: "h
 
 The plugin is bundled (`BUNDLED_MODULES`) and has a row in `config/plugins.desktop.yaml`, off (`enabled: false`) because it is experimental and needs
 the person's own `grok` install. Turn it on there, or add the row of `config/plugins.experimental.yaml` to your own file.
+
+## The antigravity harness
+
+`antigravity` is an ACP agent like `grok`: the plugin `plugin-harnesses/Antigravity` builds an `AcpHarness` with `ANTIGRAVITY_DIALECT` (`packages/harnesses/src/acp/AntigravityDialect.ts`).
+It starts `agy acp` and speaks ACP to it (docs/ACP.md). The loop is Antigravity's; a `session/request_permission` is held for a person
+(`approvals: "hold"`, `needs` `cli` and `filesystem`). When nobody can approve and the agent could write, the turn fails with
+`cli_approval_unavailable` before the process starts.
+
+- **Sign-in.** Only the person's own cached Google sign-in: `agy` signs in interactively once (or `agy acp --login`), and `agy acp` reuses it.
+  There is no API-key route and no `apiKeySecret`. The row needs `allowAmbientLogin: true`, because that sign-in is the ambient route;
+  without it the harness refuses to be built. The agent's model is not forwarded. No `authenticate` call is made (`authenticateMethodId` is
+  `null`). `harnesses.sign_in` returns `harness_no_login_command`: there is no login argv, and the sign-in happens in a terminal running `agy`.
+- **`--gemini-dir`.** Decision: an OPTIONAL row option, OFF by default. `geminiDir: <path>` adds `--gemini-dir <path>` to the argv of `agy acp`. It
+  is a path, never a secret. Without it the flag is not passed and `agy` uses its own home.
+- **Version gates.** After `initialize` the dialect reads `agentInfo.version` and refuses a version below the descriptor minimum with a clear
+  message (the turn ends failed). Known quirks are a small table keyed by version range (`ANTIGRAVITY_VERSION_GATES`), empty until a live check records one.
+- **Environment.** An allow list, as for grok. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` and `GOOGLE_API_KEY` are never copied.
+  The process runs with `windowsHide`, captured stderr and a `taskkill /T /F` tree kill. `command` on the row replaces the executable (the BDD stub).
+- **v1 uses no client file or terminal methods**, as for grok.
+- **UNCONFIRMED until the live gate** (`tests/live/AntigravityLive.test.ts`, a pending gate, run by a person with `AGH_LIVE_ANTIGRAVITY=1` and a
+  real sign-in): the version to record (the descriptor's `0.1.0` is a placeholder), the `authMethods` ids, that a write is asked with
+  `session/request_permission` first, whether `session/load` resumes, what `--gemini-dir` does exactly, and any version quirk.
+
+The plugin is bundled and has a row in `config/plugins.desktop.yaml`, off (`enabled: false`), like grok. Tests: `tests/bdd/plugins/Harnesses/Antigravity.feature`
+(a stub `agy`, `StubAgy.ts` over the shared `StubAcp.ts`), `tests/harnesses/AntigravityDialect.test.ts`. The shared client tests (`tests/harnesses/AcpClient.test.ts`) are the
+common contract suite; there is no separate per-harness contract suite.
 
 ## Adding a harness as a plugin
 

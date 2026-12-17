@@ -39,6 +39,8 @@ export const AiErrorCode = {
   BadSecretReference: "bad_secret_reference",
   BudgetSpent: "budget_spent",
   Canceled: "canceled",
+  /** A capability check refused a plugin use: it did not declare it, or nobody granted it (docs/PLUGIN_CAPABILITIES.md). */
+  CapabilityDenied: "capability_denied",
   CatalogueUnavailable: "catalogue_unavailable",
   CliApiError: "cli_api_error",
   CliExitCode: "cli_exit_code",

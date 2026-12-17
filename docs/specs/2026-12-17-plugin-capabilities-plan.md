@@ -1,6 +1,6 @@
 # Plugin capabilities: the same seams as core, behind declared and granted gates
 
-Status: Proposed, 2026-12-17 (written against `dev` at `d02c217c`). Nothing is built. Four read-only investigations fed this plan (gap analysis, trust model, safety gates, implementation path). Their file and line references were not re-checked one by one: each step starts by re-reading the code it names. The four open decisions were closed with the defaults in "Decisions" (the owner chose "use the defaults").
+Status: Proposed, 2026-12-17 (written against `dev` at `d02c217c`). w0 built: capability enum, parser, PluginTrust, GrantState and grantStep, tier table, capability_denied (docs/PLUGIN_CAPABILITIES.md). The other steps are not built. Four read-only investigations fed this plan (gap analysis, trust model, safety gates, implementation path). Their file and line references were not re-checked one by one: each step starts by re-reading the code it names. The four open decisions were closed with the defaults in "Decisions" (the owner chose "use the defaults").
 
 ## Goal
 

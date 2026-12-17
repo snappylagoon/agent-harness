@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiErrorCode } from "@agent-harness/core";
+import { AiErrorCode, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
 import { newPluginMigration } from "@agent-harness/sessions/records/index";
 import type { PluginDataKey } from "@agent-harness/sessions/repositories/index";
 import { fresh } from "../db/support";
@@ -65,5 +65,70 @@ describe("the plugin migration ledger", () => {
     await uow.pluginData.recordMigration(migration);
     expect(await uow.pluginData.listMigrations("t1", "notes", "note")).toHaveLength(1);
     await expect(uow.pluginData.recordMigration({ ...migration, checksum: "other" })).rejects.toMatchObject({ code: AiErrorCode.ChecksumMismatch });
+  });
+});
+
+describe("the plugin document query", () => {
+  const MANIFEST = { fields: { title: { type: "text" }, n: { type: "int" }, done: { type: "bool" } } };
+  const seed = async (uow: ReturnType<typeof fresh>["uow"]) => {
+    await uow.pluginData.create(KEY, "a", { title: "alpha", n: 1, done: true });
+    await uow.pluginData.create(KEY, "b", { title: "beta", n: 2, done: false });
+    await uow.pluginData.create(KEY, "c", { title: "Alps", n: 3 });
+  };
+  const filters: readonly [string, unknown, string[]][] = [
+    ["eq", { field: "n", op: "eq", value: 2 }, ["b"]],
+    ["ne", { field: "n", op: "ne", value: 2 }, ["a", "c"]],
+    ["range", { field: "n", op: "gte", value: 2 }, ["b", "c"]],
+    ["in", { field: "title", op: "in", value: ["alpha", "Alps"] }, ["a", "c"]],
+    ["prefix is case sensitive", { field: "title", op: "prefix", value: "al" }, ["a"]],
+    ["exists", { field: "done", op: "exists" }, ["a", "b"]],
+    ["bool", { field: "done", op: "eq", value: true }, ["a"]],
+    ["or, not", { or: [{ field: "n", op: "eq", value: 1 }, { not: { field: "n", op: "lt", value: 3 } }] }, ["a", "c"]],
+  ];
+  test.each(filters)("filter %s", async (_name, raw, ids) => {
+    const { uow } = fresh();
+    await seed(uow);
+    const parsed = parsePluginFilter(raw, MANIFEST as never);
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    const page = await uow.pluginData.query([KEY], { filter: parsed.value, limit: 10 });
+    expect(page.rows.map((row) => row.id)).toEqual(ids);
+    expect(await uow.pluginData.count([KEY], parsed.value)).toBe(ids.length);
+  });
+
+  test("order and cursor page through the rows", async () => {
+    const { uow } = fresh();
+    await seed(uow);
+    const order = parsePluginOrder([{ field: "n", dir: "desc" }], MANIFEST as never);
+    if (!order.ok) throw new Error("order");
+    const first = await uow.pluginData.query([KEY], { order: order.value, limit: 2 });
+    expect(first.rows.map((row) => row.id)).toEqual(["c", "b"]);
+    const second = await uow.pluginData.query([KEY], { order: order.value, limit: 2, after: first.nextCursor! });
+    expect(second.rows.map((row) => row.id)).toEqual(["a"]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  test("a query over several scopes: the later key wins, and the filter never widens the scope", async () => {
+    const { uow } = fresh();
+    const project = { ...KEY, scopeKind: "project", scopeId: "p1" };
+    await uow.pluginData.create(KEY, "a", { n: 1 });
+    await uow.pluginData.create(KEY, "b", { n: 1 });
+    await uow.pluginData.create(project, "a", { n: 2 });
+    await uow.pluginData.create({ ...KEY, scopeId: "u2" }, "z", { n: 1 });
+    const page = await uow.pluginData.query([KEY, project], { limit: 10 });
+    expect(page.rows.map((row) => [row.id, row.scopeKind])).toEqual([["a", "project"], ["b", "user"]]);
+    expect(await uow.pluginData.count([KEY, project])).toBe(2);
+  });
+
+  test("upsert creates, then replaces with version plus 1, and usage counts live rows of all scopes", async () => {
+    const { uow } = fresh();
+    expect(await uow.pluginData.upsert(KEY, "a", { n: 1 })).toMatchObject({ version: 1 });
+    expect(await uow.pluginData.upsert(KEY, "a", { n: 2 })).toMatchObject({ version: 2, data: { n: 2 } });
+    expect((await uow.pluginData.get(KEY, "a"))?.data).toEqual({ n: 2 });
+    await uow.pluginData.upsert({ ...KEY, scopeKind: "project", scopeId: "p1" }, "b", { n: 3 });
+    await uow.pluginData.upsert(KEY, "gone", { n: 4 });
+    await uow.pluginData.delete(KEY, "gone");
+    const usage = await uow.pluginData.usage(KEY);
+    expect(usage.rows).toBe(2);
+    expect(usage.bytes).toBeGreaterThan(0);
   });
 });

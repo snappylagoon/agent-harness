@@ -14,7 +14,7 @@ const theme = EditorView.theme({
   "&": { backgroundColor: "var(--background)", height: "100%", fontSize: "13px" },
   ".cm-scroller": { fontFamily: "ui-monospace, Consolas, monospace", overflow: "auto" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },
-  "&.cm-focused": { outline: "2px solid var(--ring)" },
+  "&.cm-focused": { outline: "2px solid var(--ring)", outlineOffset: "-2px" },
 });
 
 export type ViewerEditor = {

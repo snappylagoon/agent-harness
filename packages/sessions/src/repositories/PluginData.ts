@@ -67,4 +67,7 @@ export interface IPluginDataRepository {
 
   /** Create the row, or replace the data of the live or soft-deleted one (version plus 1); null when another writer won the race. */
   upsert(key: PluginDataKey, id: string, data: Record<string, unknown>): Promise<PluginRecord | null>;
+
+  /** Hard-delete every row of the collection in all its scopes (the purge of a removed collection); how many rows went. */
+  purge(key: PluginDataCollectionKey): Promise<number>;
 }

@@ -13,6 +13,7 @@ import { useSidebarProject } from "../sidebar/CurrentProject";
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
 import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, shownWidth, useRightSidebar } from "./RightSidebarState";
+import { WindowControlsSpace } from "../shell/WindowControls";
 import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
 
 // The right column (slot `app.sidebar.right`): a collapsible, resizable column on the window's right edge beside every screen that has a session or a
@@ -128,6 +129,7 @@ export function RightSidebar() {
               <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active!.label ?? active!.id}>{active!.label ?? active!.id}</span>
             )}
             <RightSidebarToggle site={RightSidebarToggleSite.Column} />
+            <WindowControlsSpace className="-mr-1" />
           </div>
           {workspacesActive ? (
             <div role="tabpanel" aria-label="Workspaces" className="flex min-h-0 flex-1 flex-col overflow-hidden">

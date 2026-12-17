@@ -19,6 +19,7 @@ import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harne
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { installPgvector } from "@agent-harness/storage/orm/mikro/repositories/PgvectorIndex";
 import { installPluginVectorsPgvector } from "@agent-harness/storage/orm/mikro/repositories/PluginVectorsPgvector";
+import { listenForEvents } from "./Listen";
 
 const CAPABILITIES: StorageCapabilities = {
   rowLocks: true,
@@ -74,6 +75,7 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
     ...(options.schema === undefined ? {} : { schema: options.schema }),
   } as never);
   return new MikroStorage("postgres", CAPABILITIES, mikro as never, options, {
+    eventWake: async (onWake, onState) => await listenForEvents(url, options.schema ?? null, onWake, onState),
     createSchema: async (made, given) => {
       await createSchema(made, given);
       if (given.vectorIndex === "pgvector") {

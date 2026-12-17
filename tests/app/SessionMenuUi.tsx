@@ -6,7 +6,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The session menu: the "More options" button of a row (Rename, Settings, Archive), the dialogs it opens, the Archived button (it opens Settings),
+// The session menu: the "More options" button of a row (Rename, Settings, Archive), the dialogs it opens, the archived sessions (no row in the list: Settings has them),
 // the settings button of the chat header and the archived banner. Registered by `Ui.test.tsx`.
 
 const demoConnection = (options: { operator?: boolean } = {}): Connection => {
@@ -250,14 +250,11 @@ export function sessionMenuTests(): void {
   });
 
   describe("archived sessions", () => {
-    test("the list shows only the live sessions; the Archived button has the count and opens Settings > Sessions > Archived", async () => {
+    test("the list shows only the live sessions and has no Archived row", async () => {
       const { connection } = await seed(true);
       open("#/models", connection);
       await waitFor(() => expect(listed()).toEqual(["Beta", "Alpha"]));
-      const button = within(sidebar()).getByRole("button", { name: /Archived sessions \(1\)/ });
-      expect(button.textContent).toContain("1");
-      fireEvent.click(button);
-      await waitFor(() => expect(window.location.hash).toBe("#/settings?tab=types&view=archived"));
+      expect(within(sidebar()).queryByRole("button", { name: /Archived sessions/ })).toBeNull();
     });
 
     test("an archived session opens read-only with an Archived banner, and Restore there brings the composer back", async () => {

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added to the `tool_write` tool: op `create` takes an optional `skill` object (`name`, `description`, `body`, `when_to_use`) and writes a skill that lists the tool, all or nothing; `update` keeps the `skill` link; `delete` updates the skill list and warns. `IScriptToolsService` implements `createTools`, `deleteTools` and `unlinkSkill`; `relinkTool` is new in `@agent-harness/plugin-script-tools/Store`. docs/SCRIPT_TOOLS.md, "Skill link".
+
 - Added server-only `@agent-harness/script-runner` (`.`): `run`, `resolveRuntime`, `invalidateRuntime`, `buildEnv`, `reduceRun`, `RunPhase`, `parseEnvelope`, `clampTimeout`, `ScriptLanguage`, `ScriptRunnerErrorCode`. It runs a TypeScript, bash or Python script with a JSON input under a timeout, an output cap and an environment allow-list. No caller yet. docs/SCRIPT_RUNNER.md.
 
 - Changed the four issue tools (`issue_create`, `issue_update`, `issue_list`, `issue_comment`) into two: `issue_read` (op `list`) and `issue_write` (ops `create`, `update`, `comment`); the constants are `ISSUE_READ`, `ISSUE_WRITE`, `IssueReadOp` and `IssueWriteOp`. Shipped agents list the new names (docs/ISSUES.md).

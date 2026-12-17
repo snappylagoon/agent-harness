@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { TOOL_LIMITS } from "@agent-harness/plugin-script-tools/Manifest";
 import { ToolScope } from "@agent-harness/plugin-script-tools/Scopes";
-import { createTool, deleteTool, readToolFolder, updateTool } from "@agent-harness/plugin-script-tools/Store";
+import { createTool, deleteTool, readToolFolder, relinkTool, updateTool } from "@agent-harness/plugin-script-tools/Store";
 import type { IToolInput } from "@agent-harness/plugin-script-tools/Store";
 
 const dirs: string[] = [];
@@ -107,6 +107,24 @@ describe("tool store", () => {
     expect(() => deleteTool(ToolScope.user, r, "../x")).toThrow("not a tool folder");
     deleteTool(ToolScope.user, r, "say-hi");
     expect(existsSync(join(r.userDir, "say-hi"))).toBe(false);
+  });
+});
+
+describe("tool store: relink", () => {
+  test.each([
+    ["set", "greeter", "greeter"],
+    ["clear", null, undefined],
+  ])("%s the skill link re-seals the manifest and bumps the version", (_label, skill, expected) => {
+    const r = roots();
+    createTool(ToolScope.user, r, input(skill === null ? { skill: "greeter" } : {}));
+    const read = relinkTool(ToolScope.user, r, "say-hi", skill);
+    expect(read.manifest.skill).toBe(expected);
+    expect(read.manifest.version).toBe(2);
+    expect(readToolFolder(join(r.userDir, "say-hi")).manifest.sha256).toBe(read.manifest.sha256);
+  });
+
+  test("a missing tool is refused", () => {
+    expect(() => relinkTool(ToolScope.user, roots(), "nope", null)).toThrow("no tool named");
   });
 });
 

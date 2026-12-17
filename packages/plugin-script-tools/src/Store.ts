@@ -176,6 +176,21 @@ export function updateTool(scope: ToolScope, roots: IToolRoots, input: IToolInpu
   return read;
 }
 
+/** Set or clear the `skill` link of a tool: the manifest is sealed again (the hash covers it) and the version goes up by one, like an update; rolls back on a failed read-back. */
+export function relinkTool(scope: ToolScope, roots: IToolRoots, name: string, skill: string | null, options: IToolWriteOptions = {}): ToolRead {
+  const folder = join(toolsDirOf(scope, roots), name);
+  if (!existsSync(join(folder, MANIFEST_FILE))) {
+    throw new Error(`no tool named "${name}" exists in the ${scope} scope`);
+  }
+  const before = readToolFolder(folder);
+  const { sha256: _hash, version: _version, skill: _skill, ...rest } = before.manifest;
+  const fields = (skill === null ? rest : { ...rest, skill }) as ToolManifestFields;
+  const manifest = seal(fields, before.manifest.version + 1, before.manifest.created_at, before.entryText);
+  const read = write(folder, manifest, before.entryText, before, before.manifest.entry);
+  record(options, read.manifest, read.entryText);
+  return read;
+}
+
 export function deleteTool(scope: ToolScope, roots: IToolRoots, name: string): void {
   const dir = toolsDirOf(scope, roots);
   const folder = resolve(dir, name);

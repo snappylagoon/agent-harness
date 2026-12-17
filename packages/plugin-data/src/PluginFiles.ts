@@ -8,7 +8,7 @@ import { SessionConflict } from "@agent-harness/sessions/Errors";
 import { DEFAULT_FILE_MAX_BYTES, FileStoreError } from "@agent-harness/sessions/files/FileStore";
 import { blobKey } from "@agent-harness/sessions/files/Layout";
 import type { IFileStore } from "@agent-harness/sessions/FileStores";
-import type { PluginDataCollectionKey, PluginDataKey } from "@agent-harness/sessions/repositories/PluginData";
+import type { IPluginDataRepository, PluginDataCollectionKey, PluginDataKey } from "@agent-harness/sessions/repositories/PluginData";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 
 import { quotaError } from "./Budget";
@@ -115,6 +115,8 @@ export interface PluginFilesHost {
   readonly tenant: () => string;
   readonly key: (scope: Scope) => PluginDataKey;
   readonly run: <T>(work: (uow: ISessionUnitOfWork) => Promise<T>) => Promise<T>;
+  /** The repository of the record rows of the collection's tier (the file metadata rows are always in `uow.pluginData`). */
+  readonly records: (uow: ISessionUnitOfWork) => Pick<IPluginDataRepository, "get">;
 }
 
 const matches = (allowed: readonly string[], mediaType: string): boolean => {
@@ -189,7 +191,7 @@ export class PluginFiles {
     runtime.reserved.set(bucket, (runtime.reserved.get(bucket) ?? 0) + reserve);
     try {
       await this.host.run(async (uow) => {
-        if ((await uow.pluginData.get(key, recordId)) === null) {
+        if ((await this.host.records(uow).get(key, recordId)) === null) {
           throw invalid(`no live record ${JSON.stringify(recordId)} in that scope`, { id: recordId });
         }
         if (runtime.maxFileBytes !== undefined) {

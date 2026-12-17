@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { AiErrorCode, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
+import { AiErrorCode, PluginDataTier, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
 import type { PluginChangeEvent, PluginCollectionManifest, PluginDataFilterError, SchemaValidator } from "@agent-harness/core";
 import type { PluginEventRecord, PluginRecord } from "@agent-harness/sessions";
 import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginDataKey, PluginWriteMeta } from "@agent-harness/sessions/repositories/PluginData";
+import type { IPluginDataRepository, PluginDataKey, PluginWriteMeta } from "@agent-harness/sessions/repositories/PluginData";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 
 import { checkSize, quotaError, recordBytes } from "./Budget";
@@ -126,7 +126,13 @@ export class PluginCollection {
       tenant: () => deps.tenant(),
       key: (scope) => this.key(scope),
       run: (work) => this.run(work),
+      records: (uow) => this.repo(uow),
     });
+  }
+
+  /** The repository of the collection's tier: the document rows in `plugin_records`, or the real table. Events and file metadata are always the ledger's. */
+  private repo(uow: ISessionUnitOfWork): Pick<IPluginDataRepository, "get" | "query" | "count" | "usage" | "create" | "update" | "upsert" | "delete"> {
+    return this.manifest.tier === PluginDataTier.Table ? uow.pluginTable({ plugin: this.plugin, manifest: this.manifest }) : uow.pluginData;
   }
 
   get name(): string {
@@ -137,7 +143,7 @@ export class PluginCollection {
     const keys = this.keys(scopes);
     return await this.run(async (uow) => {
       for (const key of [...keys].reverse()) {
-        const row = await uow.pluginData.get(key, id);
+        const row = await this.repo(uow).get(key, id);
         if (row !== null) {
           return row;
         }
@@ -153,7 +159,7 @@ export class PluginCollection {
     const limit = Math.min(Math.max(1, Math.floor(options.limit ?? 50)), PLUGIN_DATA_LIST_MAX);
     return await this.run(
       async (uow) =>
-        await uow.pluginData.query(keys, {
+        await this.repo(uow).query(keys, {
           limit,
           ...(filter === undefined ? {} : { filter }),
           ...(order === undefined ? {} : { order }),
@@ -179,7 +185,7 @@ export class PluginCollection {
     const rows = await this.run(async (uow) => {
       const found: PluginRecord[] = [];
       for (const hit of result.hits) {
-        const row = await uow.pluginData.get(this.key(hit.scope), hit.id);
+        const row = await this.repo(uow).get(this.key(hit.scope), hit.id);
         if (row !== null) {
           found.push(row);
         }
@@ -197,7 +203,7 @@ export class PluginCollection {
   async count(scopes: readonly PluginScope[], filter?: unknown): Promise<number> {
     const keys = this.keys(scopes);
     const parsed = filter === undefined ? undefined : this.parsed(parsePluginFilter(filter, this.manifest));
-    return await this.run(async (uow) => await uow.pluginData.count(keys, parsed));
+    return await this.run(async (uow) => await this.repo(uow).count(keys, parsed));
   }
 
   async create(data: Record<string, unknown>, options: PluginWriteOptions & { readonly id?: string }): Promise<PluginRecord> {
@@ -347,7 +353,7 @@ export class PluginCollection {
     }
     return await this.run(async (uow) => {
       if (addRows > 0) {
-        const usage = await uow.pluginData.usage({ tenant: this.deps.tenant(), plugin: this.plugin, collection: this.manifest.name });
+        const usage = await this.repo(uow).usage({ tenant: this.deps.tenant(), plugin: this.plugin, collection: this.manifest.name });
         this.refuse(checkSize(this.deps.limits, usage, addRows, addBytes));
       }
       this.refuse(this.deps.rate.take(this.plugin, ops.length));
@@ -364,14 +370,14 @@ export class PluginCollection {
     const key = this.key(op.scope);
     switch (op.op) {
       case "create": {
-        const row = await uow.pluginData.create(key, op.id ?? randomUUID(), op.data, meta);
+        const row = await this.repo(uow).create(key, op.id ?? randomUUID(), op.data, meta);
         if (row === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `the id ${JSON.stringify(op.id)} already exists`, { id: op.id });
         }
         return row;
       }
       case "update": {
-        const stored = await uow.pluginData.get(key, op.id);
+        const stored = await this.repo(uow).get(key, op.id);
         if (stored === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `no live record ${JSON.stringify(op.id)}`, { id: op.id });
         }
@@ -380,7 +386,7 @@ export class PluginCollection {
           this.check(data);
         }
         const expected = op.expectedVersion ?? stored.version;
-        const row = await uow.pluginData.update(key, op.id, data, expected, meta);
+        const row = await this.repo(uow).update(key, op.id, data, expected, meta);
         if (row === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `the record ${JSON.stringify(op.id)} changed: its version is not ${expected}`, {
             id: op.id,
@@ -391,7 +397,7 @@ export class PluginCollection {
         return row;
       }
       case "upsert": {
-        const row = await uow.pluginData.upsert(key, op.id, op.data, meta);
+        const row = await this.repo(uow).upsert(key, op.id, op.data, meta);
         if (row === null) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `another writer won the record ${JSON.stringify(op.id)}`, { id: op.id });
         }
@@ -400,7 +406,7 @@ export class PluginCollection {
       case "delete": {
         // the vectors go in the same unit as the soft delete
         await this.deps.vectors?.port.delete(op.id, op.scope, uow);
-        const gone = await uow.pluginData.delete(key, op.id, meta);
+        const gone = await this.repo(uow).delete(key, op.id, meta);
         if (gone) {
           // metadata only: the blobs stay for the sweep
           await this.files.dropRecord(uow, key, op.id);

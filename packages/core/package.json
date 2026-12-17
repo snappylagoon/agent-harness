@@ -13,6 +13,7 @@
     "./ErrorCodes": "./src/ErrorCodes.ts",
     "./ContextReferenceKind": "./src/ContextReferenceKind.ts",
     "./Speech": "./src/Speech.ts",
+    "./Harnesses": "./src/Harnesses.ts",
     "./Workers": "./src/Workers.ts",
     "./HostLog": "./src/HostLog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",

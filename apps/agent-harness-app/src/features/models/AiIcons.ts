@@ -45,6 +45,10 @@ const ID_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(mistral-ai|mistralai)$/, "mistral"],
   [/^(meta-llama|llama)$/, "meta"],
   [/^(openai-compatible|openai-responses)$/, "openai"],
+  // the subscription harnesses (docs/HARNESSES.md): a harness shows the icon of its vendor; `antigravity` has an icon of its own (made by hand, docs/AI_ICONS.md)
+  [/^claude[_-]?code$/, "anthropic"],
+  [/^codex$/, "openai"],
+  [/^grok$/, "xai"],
 ];
 
 /** A model name that names its lab without saying it (`claude-haiku`, `gpt-5`, `llama3`): every rule that matches the name gives a lab, in this order. */

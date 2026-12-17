@@ -29,6 +29,7 @@ import { createModelCatalogue } from "./ModelCatalogue";
 import { createTokens } from "./Tokens";
 import { createOperations } from "./Operations";
 import { createIssues } from "./Issues";
+import { createHarnesses } from "./Harnesses";
 import { createSpeech } from "./Speech";
 import { createTerminals } from "./Terminals";
 import { createWebhooks } from "./Webhooks";
@@ -946,6 +947,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...(options.terminals === false ? {} : terminals.script),
     ...speech.script,
     ...createWebhooks(context),
+    ...createHarnesses(),
     ...createPrompts(versions),
     ...createTraces(context),
     // a change of the queue (promote, withdraw, an edit lease) touches the session, as the engine's does: `session.updated` is what tells the other views

@@ -7,7 +7,7 @@ import { EventType, PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
 
 import { useConnection } from "../../client/ClientProvider";
 import type { SwapChannel } from "../../connection/Swap";
-import { keys } from "../../client/Query";
+import { EVERYTHING, INVALIDATES } from "./invalidation";
 import {native} from "../../native/Native";
 import {connectBrowserActions} from "../browser/Automation";
 import type {BrowserActionFeed} from "../browser/Automation";
@@ -23,52 +23,7 @@ import type {BrowserActionFeed} from "../browser/Automation";
 /** The wait that joins a burst of events into one invalidation, and the pause before a stream is opened again. Tests shorten them. */
 export const busTiming = { debounceMs: 200, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
 
-const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all];
-const SESSION = [keys.sessions.all, keys.tree.all];
-/** A session made, changed or deleted changes the chat counts and last activity the projects page shows (`projects.summaries`). */
-const SESSION_COUNTED = [...SESSION, keys.projects.summaries];
-const PROJECT = [keys.projects.all, ...SESSION, keys.issues.all];
-const TURN_ENDED = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all];
-const DELEGATE = [keys.sessions.all, keys.tree.all, keys.agents.all];
-
-/** What each event type makes stale. The queue and the transcript are under `sessions`; a turn may start delegates, so the agents follow it. */
-export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
-  [EventType.BrowserActionChanged]: [keys.browser.all],
-  [EventType.BrowserLoginWallDetected]: [keys.browser.all],
-  [EventType.BrowserPersonResumed]: [keys.browser.all],
-  [EventType.BrowserGrantChanged]: [keys.browser.all],
-  [EventType.AutomationScriptChanged]: [keys.automation.all],
-  [EventType.AutomationRunChanged]: [keys.automation.all],
-  [EventType.AutomationGrantChanged]: [keys.automation.all],
-  [EventType.AutomationArtifactChanged]: [keys.automation.all],
-  [EventType.ProjectCreated]: [keys.projects.all],
-  [EventType.TaskFolderCreated]: [keys.projects.all],
-  [EventType.TaskFolderChanged]: [keys.projects.all],
-  [EventType.TaskFolderRemoved]: [keys.projects.all, ...SESSION],
-  [EventType.ProjectWorktreesChanged]: [keys.projects.all],
-  [EventType.ProjectUpdated]: [keys.projects.all, ...SESSION],
-  [EventType.ProjectDeleted]: PROJECT,
-  [EventType.SessionProjectChanged]: PROJECT,
-  [EventType.SessionCreated]: SESSION_COUNTED,
-  [EventType.SessionUpdated]: [...SESSION_COUNTED, keys.agents.all],
-  [EventType.SessionDeleted]: [...SESSION_COUNTED, keys.agents.all, keys.automation.all, keys.browser.all],
-  [EventType.TurnStarted]: DELEGATE,
-  [EventType.TurnEnded]: TURN_ENDED,
-  [EventType.TurnFailed]: TURN_ENDED,
-  [EventType.TurnCancelled]: TURN_ENDED,
-  [EventType.TurnWaiting]: [keys.sessions.all, keys.approvals.all],
-  [EventType.JobStarted]: DELEGATE,
-  [EventType.JobFinished]: DELEGATE,
-  [EventType.JobFailed]: DELEGATE,
-  [EventType.DelegateStarted]: DELEGATE,
-  [EventType.DelegateFinished]: DELEGATE,
-  [EventType.ApprovalAsked]: [keys.approvals.all, keys.sessions.all],
-  [EventType.ApprovalSettled]: [keys.approvals.all, keys.sessions.all],
-  [EventType.MemoryChanged]: [keys.memory.all],
-  [EventType.ToolGroupsChanged]: [keys.commands.toolsAll, keys.commands.toolGroups],
-  [EventType.ScriptToolsChanged]: [keys.commands.toolsAll, keys.commands.toolGroups, keys.commands.skills],
-  [EventType.BrowserProfilesChanged]: [keys.commands.browserProfiles],
-};
+export { INVALIDATES };
 
 /**
  * The wildcard row of the plugin data family: a plugin collection change wake is `plugin.<plugin>.<collection>.<op>`, so no exact type can be

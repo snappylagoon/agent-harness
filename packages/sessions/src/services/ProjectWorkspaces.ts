@@ -33,6 +33,7 @@ import {
   isBelow,
   listWorktrees,
   normalizePath,
+  GIT_COULD_NOT_RUN,
   ownershipOf,
   preserveDetachedHead,
   probeGit,
@@ -243,7 +244,7 @@ export class ProjectWorkspaceService {
     this.clock = options.clock ?? systemClock;
     this.git = options.runGit ?? runGit;
     this.platform = options.platform ?? process.platform;
-    this.scanner = options.scanner ?? new WorktreeScanner({ git: this.git });
+    this.scanner = options.scanner ?? new WorktreeScanner(options.runGit === undefined ? {} : { git: this.git });
   }
 
   /** Resolve the authorized Git repository before a trusted caller reserves or creates a workspace. */
@@ -446,6 +447,7 @@ export class ProjectWorkspaceService {
       if (found === null) continue;
       if (found.error !== null) warnings.push(`repo ${repo.name}: ${found.error} (the list may be old)`);
       const { scan } = found;
+      if (scan.source === "files") warnings.push(`repo ${repo.name}: worktrees read from files (${GIT_COULD_NOT_RUN}: ${scan.gitProblem ?? "unknown"})`);
       if (!commonDirs.includes(scan.commonDir)) commonDirs.push(scan.commonDir);
       const own = [repo.path, this.gitRoot(repo)];
       for (const entry of scan.entries) {

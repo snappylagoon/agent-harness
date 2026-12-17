@@ -1,7 +1,7 @@
-export { GIT_FAILED, GIT_OUTPUT_LIMIT_BYTES, GitError, INHERITED_GIT_VARIABLES, normalizePath, prepareTrustedWorktreeGit, realKey, runGit, samePath, trustedWorktreeGit } from "./Git";
-export type { GitRunner, IGitOptions, PreparedGitInvocation } from "./Git";
-export { markerAbove, probeGit } from "./Probe";
-export { GIT_COULD_NOT_RUN, probeOrMarker, readMarker } from "./Marker";
+export { GIT_FAILED, GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, locateGit, resolveGit, setGitResolver, INHERITED_GIT_VARIABLES, normalizePath, prepareTrustedWorktreeGit, realKey, runGit, samePath, trustedWorktreeGit } from "./Git";
+export type { GitRunner, IGitLocateOptions, IGitOptions, PreparedGitInvocation } from "./Git";
+export { IndeterminateWhy, markerAbove, probeGit } from "./Probe";
+export { GIT_COULD_NOT_RUN, GIT_NOT_FOUND_TEXT, GIT_TIMED_OUT_TEXT, probeOrMarker, readMarker } from "./Marker";
 export type { IMarkerRepo, MarkerProbe } from "./Marker";
 export type { IProbeOptions, ProbeResult } from "./Probe";
 export { forgeOf, parseRemoteUrl, readRemotes, remoteOf } from "./Remotes";
@@ -26,7 +26,8 @@ export {
   worktreeStatus,
   worktreesByBranch,
 } from "./Worktrees";
-export { SCAN_STAT_CONCURRENCY, SCAN_TIMEOUT_MS, WorktreeOwnership, isBelow, ownershipOf, resolveRepository, scanWorktrees, worktreeAdminDirs, worktreeFingerprint } from "./WorktreeScan";
+export { listWorktreesFromFiles } from "./WorktreeFiles";
+export { GIT_BACKOFF_MS, resetGitBackoff, SCAN_STAT_CONCURRENCY, SCAN_TIMEOUT_MS, WorktreeOwnership, isBelow, ownershipOf, resolveRepository, scanWorktrees, worktreeAdminDirs, worktreeFingerprint } from "./WorktreeScan";
 export type { IScanOptions, IScannedWorktree, IWorktreeScan } from "./WorktreeScan";
 export { IDLE_SCAN, ScanEventKind, ScanPhase, lastGood, reduceScan } from "./WorktreeScanState";
 export type { IKnownScan, ScanEvent, ScanState } from "./WorktreeScanState";

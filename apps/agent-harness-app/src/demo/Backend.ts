@@ -1080,7 +1080,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       context.assertTaskFolder?.(session.id);
       const typed = messageText(params.message);
       // a message the app sends with `expandCommands` has its `$skill` mentions appended, as the engine's gate does
-      const text = params.expandCommands === true ? withSkillMentions(typed) : typed;
+      const expanded = params.expandCommands === true ? withSkillMentions(typed) : typed;
+      // a typed `skill` reference whose `$name` is not in the text is mentioned the same way; an unknown kind is ignored
+      const mentioned = new Set([...typed.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2]));
+      const extra = (params.references ?? []).filter((reference) => reference.kind === "skill" && !mentioned.has(reference.id)).map((reference) => `$${reference.id}`).join(" ");
+      const text = extra === "" ? expanded : expanded + withSkillMentions(extra).slice(extra.length);
       const running = [...turns.values()].find((candidate) => candidate.sessionId === session.id && !candidate.ended);
       if (running !== undefined) {
         const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings);

@@ -15,6 +15,7 @@ import { ROWS as BrowserProfilesRows } from "./BrowserProfiles.rows";
 import { ROWS as McpRows } from "./Mcp.rows";
 import { ROWS as MarketplaceRows } from "./Marketplace.rows";
 import { ROWS as PluginsRows } from "./Plugins.rows";
+import { ROWS as PluginDataRows } from "./PluginData.rows";
 import { ROWS as TypesRows } from "./Types.rows";
 import { ROWS as PromptsRows } from "./Prompts.rows";
 import { ROWS as ModelsRows } from "./Models.rows";
@@ -51,6 +52,7 @@ export const GROUPS: Record<string, readonly Row[]> = {
   Mcp: McpRows,
   Marketplace: MarketplaceRows,
   Plugins: PluginsRows,
+  PluginData: PluginDataRows,
   Types: TypesRows,
   Prompts: PromptsRows,
   Models: ModelsRows,

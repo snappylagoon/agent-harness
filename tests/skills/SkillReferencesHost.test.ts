@@ -41,7 +41,7 @@ async function open(): Promise<IHost> {
     loops: { embedding: false, files: false, recovery: false, turns: false } as never,
   });
   hosts.push(host);
-  await host.putSkill({ name: "reader", skillMd: skillMd("reader", "read_file, no_such_tool", "Read it, then call write_file."), files: {} });
+  await host.putSkill({ name: "reader", skillMd: skillMd("reader", "file_read, no_such_tool", "Read it, then call file_write."), files: {} });
   await host.putSkill({ name: "plain", skillMd: skillMd("plain", "", "Nothing to name."), files: {} });
   return host;
 }
@@ -64,9 +64,9 @@ describe("skills.get and skills.list", () => {
     const host = await open();
     const { references } = await host.getSkill("reader", { caller: ann });
     expect(references.tools.map(({ name, source, status }) => [name, source, status])).toEqual([
-      ["read_file", "declared", "found"],
+      ["file_read", "declared", "found"],
       ["no_such_tool", "declared", "missing"],
-      ["write_file", "detected", "found"],
+      ["file_write", "detected", "found"],
     ]);
     expect(references.mcp_servers).toEqual([]);
   });
@@ -77,7 +77,7 @@ describe("skills.get and skills.list", () => {
     expect(reader?.tokensMethod).toBe("estimate");
     expect(reader?.tokens.listing).toBeGreaterThan(0);
     expect(reader?.tokens).toEqual({ listing: reader?.tokens.listing as number, body: roughTextTokens((await host.getSkill("reader", { caller: ann })).body), files: 0 });
-    const tool = (await host.listTools({ caller: ann })).items.find((one) => one.name === "read_file");
+    const tool = (await host.listTools({ caller: ann })).items.find((one) => one.name === "file_read");
     expect(tool?.tokensMethod).toBe("estimate");
     expect(tool?.tokens).toBeGreaterThan(0);
   });
@@ -98,9 +98,9 @@ describe("skills.get and skills.list", () => {
 describe("tools.get", () => {
   test("names the skills that refer to the tool", async () => {
     const host = await open();
-    expect((await host.getTool("read_file")).usedBySkills).toEqual(["reader"]);
-    expect((await host.getTool("write_file")).usedBySkills).toEqual(["reader"]);
-    expect((await host.getTool("list_files")).usedBySkills).toEqual([]);
+    expect((await host.getTool("file_read")).usedBySkills).toEqual(["reader"]);
+    expect((await host.getTool("file_write")).usedBySkills).toEqual(["reader"]);
+    expect((await host.getTool("file_read")).usedBySkills).toEqual([]);
   });
 });
 

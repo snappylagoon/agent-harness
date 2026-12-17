@@ -69,7 +69,7 @@ describe("the references of a skill", () => {
   });
 
   test.each([
-    ["a tool", toolLink("write_file"), "/settings?tab=tools&search=write_file"],
+    ["a tool", toolLink("file_write"), "/settings?tab=tools&search=file_write"],
     ["a tool with a symbol", toolLink("docs___search"), "/settings?tab=tools&search=docs___search"],
     ["an MCP server", mcpLink(), "/settings?tab=mcp"],
   ])("the chip of %s leads to %s", (_what, link, expected) => {

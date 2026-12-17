@@ -20,7 +20,7 @@ const config = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as { database:
 const caller = AiCallerSchema.parse({ id: "ann" });
 const add = ["git", "add", "feature.txt"], commit = ["git", "commit", "-qm", "candidate"];
 const builder = new AiAgent("fixture_builder", { model: "test:m", tools: builtinTools(config.base), settings: { permissions: { mode: AiPermissionMode.Bypass } },
-  client: new ScriptedGenerator(toolCall(BuiltinTool.WriteFile, { input: { path: "feature.txt", content: "synthetic source change\n" } }), toolCall(BuiltinTool.Bash, { id: "add", input: { command: add.join(" ") } }), toolCall(BuiltinTool.Bash, { id: "commit", input: { command: commit.join(" ") } }), answer("candidate committed")) });
+  client: new ScriptedGenerator(toolCall(BuiltinTool.FileWrite, { input: { op: "write", path: "feature.txt", content: "synthetic source change\n" } }), toolCall(BuiltinTool.Bash, { id: "add", input: { command: add.join(" ") } }), toolCall(BuiltinTool.Bash, { id: "commit", input: { command: commit.join(" ") } }), answer("candidate committed")) });
 class Reviewer extends ScriptedGenerator {
   private reply(request: ChatRequest) {
     const user = [...request.messages].reverse().find(message => message.role === "user");
@@ -29,7 +29,7 @@ class Reviewer extends ScriptedGenerator {
     const start = text.lastIndexOf('{"role":"reviewer"'); if (start < 0) throw new Error("fixture_review_input_missing");
     const pins = JSON.parse(text.slice(start));
     const hasRead = request.messages.some(message => message.role === "tool");
-    if (!hasRead) return toolCall(BuiltinTool.ReadFile, { id: "read", input: { path: "feature.txt" } });
+    if (!hasRead) return toolCall(BuiltinTool.FileRead, { id: "read", input: { op: "read", path: "feature.txt" } });
     const { report_fields: _fields, role: _role, ...report } = pins;
     return answer(JSON.stringify({ ...report, accepted: true, unresolved_findings: 0 }));
   }

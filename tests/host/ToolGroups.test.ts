@@ -27,7 +27,7 @@ const tool = (name: string, access: "read" | "write", plugin: string | null, ser
 
 const TOOLS = [
   tool("bash", "write", "builtin"),
-  tool("read_file", "read", "builtin"),
+  tool("file_read", "read", "builtin"),
   tool("browser_open", "write", "browser"),
   tool("browser_read", "read", "browser", null, false),
   tool("docs___search", "read", "mcp-servers", "docs"),
@@ -42,7 +42,7 @@ describe("the derived groups", () => {
 
   test.each([
     ["topic:shell", ["bash"]],
-    ["topic:files", ["read_file"]],
+    ["topic:files", ["file_read"]],
     ["topic:browser", ["browser_open", "browser_read"]],
     ["mcp:docs", ["docs___search", "docs___edit"]],
     ["mcp:tickets", ["tickets___list"]],

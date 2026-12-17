@@ -40,7 +40,7 @@ function fakeHost(calls: Call[], extra: Record<string, unknown> = {}) {
     startRegenerate: record("startRegenerate", { turn: { id: "t-2" } }),
     cancelTurn: record("cancelTurn", { turn: { id: "t-1", state: "canceled" } }),
     steer: record("steer", { queued: true }),
-    listPendingApprovals: record("listPendingApprovals", [{ askId: "a-1", tool: "write_file", title: "Write a file", raisedSessionId: SESSION }]),
+    listPendingApprovals: record("listPendingApprovals", [{ askId: "a-1", tool: "file_write", title: "Write a file", raisedSessionId: SESSION }]),
     answerApproval: record("answerApproval"),
     updateSessionSettings: record("updateSessionSettings", { changed: true }),
     addMemory: record("addMemory", { memory: { statement: "x" } }),

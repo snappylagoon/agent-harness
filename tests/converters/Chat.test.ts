@@ -59,7 +59,7 @@ describe("toChatRequest", () => {
   test("an image a tool returned, said after its result, reaches the provider as an image part of its tool message", () => {
     const sent = toChatMessages([
       message(AiRole.USER, [{ kind: "text", text: "look" }]),
-      assistant([{ kind: "tool_use", toolUseId: "t1", name: "view_image", input: { path: "a.png" } }]),
+      assistant([{ kind: "tool_use", toolUseId: "t1", name: "file_read", input: { op: "image", path: "a.png" } }]),
       message(AiRole.TOOL, [{ kind: "tool_result", toolUseId: "t1", output: "a.png: image/png" }, { kind: "file", mediaType: "image/png", source: { kind: "bytes", data: new Uint8Array([1, 2, 3]) } }]),
     ]);
     if (!sent.ok) throw new Error(sent.error.message);

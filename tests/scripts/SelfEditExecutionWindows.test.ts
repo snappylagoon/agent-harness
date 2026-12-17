@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { BuiltinTool } from "@agent-harness/agent";
+import { BuiltinTool, FileWriteOp } from "@agent-harness/agent";
 import { aiToolListOf } from "@agent-harness/agent/tools/Contract";
 import { AiErrorCode, SelfEditCommandPurpose, SelfEditExecutionMode } from "@agent-harness/core";
 import { SelfEditExecution, SelfEditRunRole, selfEditCommandDigest } from "@agent-harness/sessions/selfedit/Process";
@@ -34,17 +34,17 @@ test.each(["constructor_manifest", "pending_approval"] as const)("Windows comman
 }, 20000);
 
 const protectedCases = [".git/config", ".GiT/config", ".env", ".EnV", ".env.local", ".ENV.LoCaL"];
-test.each([BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile])("Windows %s protects canonical and mixed-case metadata/env components", async tool => {
+test.each([[BuiltinTool.FileRead, "read"], [BuiltinTool.FileWrite, FileWriteOp.Write], [BuiltinTool.FileWrite, FileWriteOp.Edit]] as const)("Windows %s op %s protects canonical and mixed-case metadata/env components", async (tool, op) => {
   if (process.platform !== "win32") return;
   const f = fixture(), executor = f.create(); executor.bind("fixture-session");
-  const input = (path: string): Record<string, string | number | boolean> => tool === BuiltinTool.ReadFile ? { path, offset: 0, max_characters: 128 }
-    : tool === BuiltinTool.WriteFile ? { path, content: "changed", overwrite: true }
-    : { path, old_text: "unchanged", new_text: "changed", replace_all: false };
+  const input = (path: string): Record<string, string | number | boolean> => tool === BuiltinTool.FileRead ? { op, path, offset: 0, max_characters: 128 }
+    : op === FileWriteOp.Write ? { op, path, content: "changed", overwrite: true }
+    : { op, path, old_text: "unchanged", new_text: "changed", replace_all: false };
   const invoke = (path: string) => executor.invoke({ tool, input: input(path), enabled: aiToolListOf([tool]), conversationId: "fixturesession", callId: path, deadline: null, caller: null });
   try {
     writeFileSync(join(f.repo, "plain.txt"), "unchanged");
-    const safe = await invoke("plain.txt"); expect(safe.kind).toBe("completed"); if (tool === BuiltinTool.ReadFile && safe.kind === "completed") expect(safe.output).toBe("unchanged");
-    expect(readFileSync(join(f.repo, "plain.txt"), "utf8")).toBe(tool === BuiltinTool.ReadFile ? "unchanged" : "changed");
+    const safe = await invoke("plain.txt"); expect(safe.kind).toBe("completed"); if (tool === BuiltinTool.FileRead && safe.kind === "completed") expect(safe.output).toBe("unchanged");
+    expect(readFileSync(join(f.repo, "plain.txt"), "utf8")).toBe(tool === BuiltinTool.FileRead ? "unchanged" : "changed");
     for (const path of protectedCases) {
       mkdirSync(dirname(join(f.repo, path)), { recursive: true }); writeFileSync(join(f.repo, path), "unchanged");
       const result = await invoke(path);

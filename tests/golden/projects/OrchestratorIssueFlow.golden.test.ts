@@ -69,7 +69,7 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     const repo = makeRepo(root, { name: "app", files: { "readme.txt": "orchestrator flow" } });
     world = await openLiveHost({
       projects: tempFolder(root, "projects"),
-      tools: [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.Grep, BuiltinTool.Glob],
+      tools: [BuiltinTool.Bash, BuiltinTool.FileRead, BuiltinTool.Grep, BuiltinTool.Glob],
       plugins: [{ id: "issues", module: "@agent-harness/plugin-tools/Issues", options: { tenant: "default" } }],
     });
     const live = world;

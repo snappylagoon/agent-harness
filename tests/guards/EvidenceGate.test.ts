@@ -23,7 +23,7 @@ type Row = { readonly id: string; readonly kind: string; readonly sha256: string
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
 /** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
-const MIN_ROWS = 25;
+const MIN_ROWS = 26;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const fileText = (path: string): string | null => {
@@ -65,8 +65,10 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
   system_prompt: () => fileText("config/system_prompt.md"),
   bash_description: () => bashDescription(shell),
-  write_file_description: async () => (await permissionTexts).write_file_description!,
-  edit_file_description: async () => (await permissionTexts).edit_file_description!,
+  // `write_file` and `edit_file` became ops of `file_write` (docs/specs/reports/2026-12-17-file-tools-merge.md): their rows stay, their source is gone
+  write_file_description: () => null,
+  edit_file_description: () => null,
+  file_write_description: async () => (await permissionTexts).file_write_description!,
   note_project: async () => (await permissionTexts).note_project!,
   note_folders: async () => (await permissionTexts).note_folders!,
   note_git_header: () => GIT_NOTE_HEADER,

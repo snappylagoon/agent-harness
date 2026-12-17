@@ -19,7 +19,7 @@ import { SESSION_TOOL } from "@agent-harness/sessions/SearchTools";
 // The semantic groups (docs/TOOL_GROUPS.md): every tool the product registers or offers per turn is named by one of them, not by "Other".
 
 const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
-  [ToolTopic.Files, [BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.MoveFile, BuiltinTool.Grep, BuiltinTool.Glob, FILE_LIST, FILE_READ]],
+  [ToolTopic.Files, [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.MoveFile, BuiltinTool.Grep, BuiltinTool.Glob, FILE_LIST, FILE_READ]],
   [ToolTopic.Shell, [BuiltinTool.Bash, BuiltinTool.LogRead, BuiltinTool.ProcessStart, BuiltinTool.ProcessStop, BuiltinTool.ProcessList, BuiltinTool.ProcessStatus, BuiltinTool.TerminalOpen, BuiltinTool.TerminalList, BuiltinTool.TerminalRead, BuiltinTool.TerminalSend, BuiltinTool.TerminalWait, BuiltinTool.TerminalRun]],
   [ToolTopic.Candidates, [BuiltinTool.CandidateStart, BuiltinTool.CandidateStop, BuiltinTool.CandidateStatus, BuiltinTool.CandidateLogs, BuiltinTool.CandidateCall, BuiltinTool.CandidateView]],
   [ToolTopic.Browser, [BuiltinTool.HttpGet, ...Object.keys(browserToolDescriptions)]],

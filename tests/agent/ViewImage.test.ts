@@ -25,8 +25,8 @@ function folderWith(files: Readonly<Record<string, Uint8Array | string>>): strin
 }
 
 async function view(root: string, path: string) {
-  const runtime = builtinTools(root, { tools: ["view_image"] });
-  return await runtime.invoke(AiToolInvocationSchema.parse({ callId: "c1", tool: "view_image", input: { path }, enabled: aiToolListOf(["view_image"]), conversationId: "c1" }));
+  const runtime = builtinTools(root, { tools: ["file_read"] });
+  return await runtime.invoke(AiToolInvocationSchema.parse({ callId: "c1", tool: "file_read", input: { op: "image", path }, enabled: aiToolListOf(["file_read"]), conversationId: "c1" }));
 }
 
 describe("sniffImage", () => {
@@ -41,7 +41,7 @@ describe("sniffImage", () => {
   });
 });
 
-describe("view_image", () => {
+describe("file_read op image", () => {
   test("gives the model the image after its words, whatever the file is called", async () => {
     const outcome = await view(folderWith({ "shot.txt": new Uint8Array(PNG) }), "shot.txt");
     expect(outcome).toMatchObject({ kind: "completed" });
@@ -85,5 +85,13 @@ describe("a tool that returns files", () => {
     expect(new AiToolFiles("words", []).text).toBe("words");
     expect(runtime).toBeDefined();
     expect(aiMessageFromText(AiRole.USER, "x")).toBeDefined();
+  });
+});
+
+describe("file_read op image takes only its own fields", () => {
+  test("a field of another op is refused as invalid_input", async () => {
+    const runtime = builtinTools(folderWith({ "a.png": new Uint8Array(PNG) }), { tools: ["file_read"] });
+    const outcome = await runtime.invoke(AiToolInvocationSchema.parse({ callId: "c1", tool: "file_read", input: { op: "image", path: "a.png", offset: 1 }, enabled: aiToolListOf(["file_read"]), conversationId: "c1" }));
+    expect(outcome.kind === "failed" && outcome.error.code).toBe("invalid_input");
   });
 });

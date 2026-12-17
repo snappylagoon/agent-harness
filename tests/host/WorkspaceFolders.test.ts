@@ -171,7 +171,7 @@ describe("what the model can do in a given folder", () => {
   });
 
   test("a read in the folder runs, by its absolute path", async () => {
-    const opened = await open(call(BuiltinTool.ReadFile, (given) => ({ path: join(given, "notes.txt") })), { access: policy });
+    const opened = await open(call(BuiltinTool.FileRead, (given) => ({ op: "read", path: join(given, "notes.txt") })), { access: policy });
     await opened.host.addWorkspaceFolder({ caller: root, path: opened.given, access: "ask" });
     const { sessionId, ended } = await ask(opened, "read it");
     expect(ended).toBe(true);
@@ -180,7 +180,7 @@ describe("what the model can do in a given folder", () => {
   });
 
   test("a write in a folder given with full access runs without asking", async () => {
-    const opened = await open(call(BuiltinTool.WriteFile, (given) => ({ path: join(given, "full.txt"), content: "hello" })), { access: policy });
+    const opened = await open(call(BuiltinTool.FileWrite, (given) => ({ op: "write", path: join(given, "full.txt"), content: "hello" })), { access: policy });
     await opened.host.addWorkspaceFolder({ caller: root, path: opened.given, access: "full" });
     const { ended } = await ask(opened, "write it");
     expect(ended).toBe(true);
@@ -188,14 +188,14 @@ describe("what the model can do in a given folder", () => {
   });
 
   test("a write in a folder given with ask access waits for a person: nothing is written", async () => {
-    const opened = await open(call(BuiltinTool.WriteFile, (given) => ({ path: join(given, "ask.txt"), content: "hello" })), { access: policy });
+    const opened = await open(call(BuiltinTool.FileWrite, (given) => ({ op: "write", path: join(given, "ask.txt"), content: "hello" })), { access: policy });
     await opened.host.addWorkspaceFolder({ caller: root, path: opened.given, access: "ask" });
     await ask(opened, "write it");
     expect(existsSync(join(opened.given, "ask.txt"))).toBe(false);
   });
 
   test("a folder that was taken away cannot be reached by the next call", async () => {
-    const opened = await open(call(BuiltinTool.ReadFile, (given) => ({ path: join(given, "notes.txt") })), { access: policy });
+    const opened = await open(call(BuiltinTool.FileRead, (given) => ({ op: "read", path: join(given, "notes.txt") })), { access: policy });
     await opened.host.addWorkspaceFolder({ caller: root, path: opened.given, access: "ask" });
     opened.host.removeWorkspaceFolder({ caller: root, path: opened.given });
     const { sessionId } = await ask(opened, "read it");

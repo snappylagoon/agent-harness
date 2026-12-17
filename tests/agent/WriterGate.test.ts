@@ -17,7 +17,7 @@ mkdirSync(base, { recursive: true });
 writeFileSync(join(base, "a.txt"), "hello");
 afterAll(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 
-const ALL = ["bash", "read_file", "list_files", "write_file", "edit_file", "move_file"] as const;
+const ALL = ["bash", "file_read", "file_write", "move_file"] as const;
 const busy = builtinTools(base, { tools: ALL, writeRefusal: () => WRITER });
 const free = builtinTools(base, { tools: ALL, writeRefusal: () => null });
 
@@ -26,14 +26,14 @@ async function call(runtime: typeof busy, tool: string, input: Record<string, un
 }
 
 const writes: [string, Record<string, unknown>][] = [
-  ["write_file", { path: "b.txt", content: "x" }],
-  ["edit_file", { path: "a.txt", old_text: "hello", new_text: "bye" }],
+  ["file_write", { op: "write", path: "b.txt", content: "x" }],
+  ["file_write", { op: "edit", path: "a.txt", old_text: "hello", new_text: "bye" }],
   ["move_file", { from: "a.txt", to: "c.txt" }],
   ["bash", { command: "touch x" }],
 ];
 const reads: [string, Record<string, unknown>][] = [
-  ["read_file", { path: "a.txt" }],
-  ["list_files", {}],
+  ["file_read", { op: "read", path: "a.txt" }],
+  ["file_read", { op: "list" }],
   ["bash", { command: "ls" }],
 ];
 
@@ -52,7 +52,7 @@ describe("the writer gate", () => {
   });
 
   test("lets a write through when this session may write", async () => {
-    expect((await call(free, "write_file", { path: "d.txt", content: "x" })).kind).toBe("completed");
+    expect((await call(free, "file_write", { op: "write", path: "d.txt", content: "x" })).kind).toBe("completed");
   });
 
   test.each([["ls", false], ["touch x", true], ["rm -rf x", true]] as const)("bashWrites(%s) is %p", (command, expected) => {

@@ -33,7 +33,7 @@ async function open(): Promise<IHost> {
   mkdirSync(agents);
   writeFileSync(
     join(agents, "mixed.agent.yaml"),
-    "version: 1\nagent: mixed\ndescription: Needs a bit of everything\ninstructions: Go.\nskills: [agha-add-mcp, ghost-skill]\nmcp: [fx]\ntools: { enabled: [read_file, no_such_tool] }\n",
+    "version: 1\nagent: mixed\ndescription: Needs a bit of everything\ninstructions: Go.\nskills: [agha-add-mcp, ghost-skill]\nmcp: [fx]\ntools: { enabled: [file_read, no_such_tool] }\n",
   );
   const host = await createHost({
     plugins: [
@@ -42,7 +42,7 @@ async function open(): Promise<IHost> {
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["unused"] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
-      { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { root: dir, tools: ["bash", "read_file"] } },
+      { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { root: dir, tools: ["bash", "file_read"] } },
       { id: "skills", module: "@agent-harness/plugin-skills/Internal" },
       { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true, user: agents } },
     ] as never,

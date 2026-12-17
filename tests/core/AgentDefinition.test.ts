@@ -106,12 +106,12 @@ describe("a refused file", () => {
 });
 
 describe("the revision", () => {
-  const RICH = `${MINIMAL}mcp: [github, docs]\ntools: { enabled: [grep, read_file] }\nlimits: { maxSteps: 5, maxSeconds: 60 }\n`;
+  const RICH = `${MINIMAL}mcp: [github, docs]\ntools: { enabled: [grep, file_read] }\nlimits: { maxSteps: 5, maxSeconds: 60 }\n`;
 
   test.each([
-    ["key order", "limits: { maxSeconds: 60, maxSteps: 5 }\ntools: { enabled: [grep, read_file] }\nmcp: [github, docs]\ninstructions: Report each problem with file and line.\ndescription: Reviews a diff\nagent: code-reviewer\nversion: 1\n"],
+    ["key order", "limits: { maxSeconds: 60, maxSteps: 5 }\ntools: { enabled: [grep, file_read] }\nmcp: [github, docs]\ninstructions: Report each problem with file and line.\ndescription: Reviews a diff\nagent: code-reviewer\nversion: 1\n"],
     ["comments and spacing", `# a comment\n${RICH.replace("version: 1", "version:   1   # one")}\n\n`],
-    ["set order and repeats", RICH.replace("[github, docs]", "[docs, github, docs]").replace("[grep, read_file]", "[read_file, grep]")],
+    ["set order and repeats", RICH.replace("[github, docs]", "[docs, github, docs]").replace("[grep, file_read]", "[file_read, grep]")],
     ["line ends and outer space", RICH.replace("Reviews a diff", '"  Reviews a diff  "')],
   ])("is stable under %s", (_name, text) => {
     expect(parsed(text).revision).toBe(parsed(RICH).revision);

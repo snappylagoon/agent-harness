@@ -36,14 +36,14 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const tool = (name: string, input: unknown) => ({ id: `synthetic-${requests}`, type: "function" as const, function: { name, arguments: JSON.stringify(input) } });
     const count = body.messages.filter(message => message.role === "tool").length;
     if (review) {
-      if (count === 0) call = tool(BuiltinTool.ReadFile, { path: "feature.txt" });
+      if (count === 0) call = tool(BuiltinTool.FileRead, { op: "read", path: "feature.txt" });
       else { const { role: _role, report_fields: _fields, ...pins } = JSON.parse(review.slice(review.lastIndexOf('{"role":"reviewer"')));
         // A real external commit after the pinned final review must take the owning BaseAdvanced transition.
         if (typeof pins.merge_sha === "string" && !advancedBase) {
           writeFileSync(join(base, "base-advance.txt"), "synthetic external base advance\n"); git(["add", "base-advance.txt"], base); git(["commit", "-qm", "synthetic base advance"], base); advancedBase = true;
         }
         content = JSON.stringify({ ...pins, accepted: true, unresolved_findings: 0 }); }
-    } else if (count === 0) call = tool(BuiltinTool.WriteFile, { path: "feature.txt", content: "synthetic worker change\n" });
+    } else if (count === 0) call = tool(BuiltinTool.FileWrite, { op: "write", path: "feature.txt", content: "synthetic worker change\n" });
     else if (count === 1) call = tool(BuiltinTool.Bash, { command: "git add feature.txt" });
     else if (count === 2) call = tool(BuiltinTool.Bash, { command: "git commit -qm candidate" });
     else content = "candidate committed";
@@ -65,8 +65,8 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const canary = "synthetic_worker_credential_7683"; writeFileSync(join(base, ".env"), `BUILD_CREDENTIAL=${canary}\n`);
     const before = git(["rev-parse", "HEAD"], base), common = canonicalSelfEditPath(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], base)), sourceOwner = join(common, "self-edit-source-owner");
     const data = join(deployment, "data"), agents = join(root, "agents"); mkdirSync(agents);
-    const tools = [BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash];
-    for (const name of ["orchestrator", "builder", "reviewer"]) writeFileSync(join(agents, `${name}.agent.yaml`), JSON.stringify({ version: 1, agent: name, description: `Synthetic ${name}`, instructions: "Disposable local source-worker fixture.", tools: { enabled: name === "reviewer" ? [BuiltinTool.ReadFile] : tools }, ...(name === "orchestrator" ? { delegates: ["builder", "reviewer"] } : {}) }));
+    const tools = [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.FileWrite, BuiltinTool.Bash];
+    for (const name of ["orchestrator", "builder", "reviewer"]) writeFileSync(join(agents, `${name}.agent.yaml`), JSON.stringify({ version: 1, agent: name, description: `Synthetic ${name}`, instructions: "Disposable local source-worker fixture.", tools: { enabled: name === "reviewer" ? [BuiltinTool.FileRead] : tools }, ...(name === "orchestrator" ? { delegates: ["builder", "reviewer"] } : {}) }));
     const labs = join(root, "labs.json"), providers = join(root, "providers.json"); writeFileSync(labs, '{"labs":[]}');
     writeFileSync(providers, JSON.stringify({ providers: [{ id: "synthetic", protocol: "openai", connection: { base_url: `http://127.0.0.1:${model.port}/v1`, attempts: 1, read_timeout: 30 }, models: [{ id: "m", context_length: 100000, max_completion_tokens: 2048,
       pricing: { prompt: "0.000001", completion: "0.000002" },

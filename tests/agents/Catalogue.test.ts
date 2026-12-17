@@ -185,8 +185,8 @@ describe("the agents catalogue", () => {
 
   test("requires is computed from the file", async () => {
     const dir = folder();
-    put(dir, "alpha", "x", 'skills: [review-checklist, { name: "bundle:style", hash: 0123456789ab }]\nmcp: [github]\ntools: { enabled: [read_file] }\n');
+    put(dir, "alpha", "x", 'skills: [review-checklist, { name: "bundle:style", hash: 0123456789ab }]\nmcp: [github]\ntools: { enabled: [file_read] }\n');
     await boot({ user: dir });
-    expect(entry("alpha")?.requires).toEqual({ skills: [{ name: "bundle:style", hash: "0123456789ab" }, { name: "review-checklist" }], mcp: ["github"], tools: ["read_file"] });
+    expect(entry("alpha")?.requires).toEqual({ skills: [{ name: "bundle:style", hash: "0123456789ab" }, { name: "review-checklist" }], mcp: ["github"], tools: ["file_read"] });
   });
 });

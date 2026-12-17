@@ -26,7 +26,7 @@ async function open(options: Partial<HostOptions> = {}, row: Record<string, unkn
   const host = await createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
-      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [{ tools: [{ name: BuiltinTool.ListFiles, input: {} }], usage: { input: 900, output: 30 } }, { text: "Listed.", usage: { input: 1200, output: 40 } }] } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [{ tools: [{ name: BuiltinTool.FileRead, input: { op: "list" } }], usage: { input: 900, output: 30 } }, { text: "Listed.", usage: { input: 1200, output: 40 } }] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { tools: [BuiltinTool.CurrentTime, ...FILES], ...row } },

@@ -358,18 +358,18 @@ describe("skills.list, tools.list and plugins.list", () => {
     const { host, workspaces } = await open();
     const sessionId = await sessionOf(host);
     const { items } = await host.listTools({ caller: ann, sessionId });
-    expect(items.find((tool) => tool.name === "read_file")).toMatchObject({ access: "read", enabled: true, workspace: join(workspaces, sessionId) });
-    expect(items.find((tool) => tool.name === "write_file")).toMatchObject({ access: "write" });
+    expect(items.find((tool) => tool.name === "file_read")).toMatchObject({ access: "read", enabled: true, workspace: join(workspaces, sessionId) });
+    expect(items.find((tool) => tool.name === "file_write")).toMatchObject({ access: "write" });
     expect((await host.listTools({ caller: ann })).items.every((tool) => tool.workspace === null)).toBe(true);
   });
 
   test("tools: groups are the derived ids and the custom ones that name the tool", async () => {
     const { host } = await open();
-    await host.putToolGroup({ caller: ann, name: "Reading", members: ["read_*"] });
+    await host.putToolGroup({ caller: ann, name: "Reading", members: ["file_r*"] });
     const { items } = await host.listTools({ caller: ann });
-    expect(items.find((tool) => tool.name === "read_file")?.groups).toEqual(["reading", "topic:files"]);
-    expect(items.find((tool) => tool.name === "write_file")?.groups).toEqual(["topic:files"]);
-    expect((await host.getTool("read_file")).groups).toEqual(["reading", "topic:files"]);
+    expect(items.find((tool) => tool.name === "file_read")?.groups).toEqual(["reading", "topic:files"]);
+    expect(items.find((tool) => tool.name === "file_write")?.groups).toEqual(["topic:files"]);
+    expect((await host.getTool("file_read")).groups).toEqual(["reading", "topic:files"]);
   });
 
   test("tools: the visible-browser turn tools are listed with their access, once", async () => {
@@ -383,9 +383,9 @@ describe("skills.list, tools.list and plugins.list", () => {
 
   test("tools the session's own list leaves out are not enabled", async () => {
     const { host } = await open();
-    await typeSettings(host, { agent: { tools: { enabled: ["read_file"] } } });
+    await typeSettings(host, { agent: { tools: { enabled: ["file_read"] } } });
     const { items } = await host.listTools({ caller: ann, sessionId: await sessionOf(host) });
-    expect(items.filter((tool) => tool.enabled).map((tool) => tool.name)).toEqual(["read_file"]);
+    expect(items.filter((tool) => tool.enabled).map((tool) => tool.name)).toEqual(["file_read"]);
   });
 
   test("plugins: what each row is, what it fills, and never its options", async () => {

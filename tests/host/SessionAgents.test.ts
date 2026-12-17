@@ -17,7 +17,7 @@ const dirs: string[] = [];
 const hosts: IHost[] = [];
 
 const AGENTS = {
-  reviewer: "version: 1\nagent: reviewer\ndescription: Reviews\ninstructions: REVIEW RULES\nskills: [alpha]\ntools: { enabled: [read_file] }\n",
+  reviewer: "version: 1\nagent: reviewer\ndescription: Reviews\ninstructions: REVIEW RULES\nskills: [alpha]\ntools: { enabled: [file_read] }\n",
   writer: "version: 1\nagent: writer\ndescription: Writes\ninstructions: WRITE RULES\nskills:\n  - name: pocket\n    description: A skill that travels in the file\n    body: Pocket body.\n",
   lead: "version: 1\nagent: lead\ndescription: Leads\ninstructions: LEAD\ndelegates: [lead, reviewer, writer, needy]\n",
   loner: "version: 1\nagent: loner\ndescription: Alone\ninstructions: ALONE\n",
@@ -143,7 +143,7 @@ describe("a turn of a bound session", () => {
     const { sent, revision, definition } = await ask(host, sessionId);
     expect(sent.system.indexOf("HOST OWN")).toBeLessThan(sent.system.indexOf("REVIEW RULES"));
     expect([sent.system.includes("The alpha skill"), sent.system.includes("The beta skill")]).toEqual([true, false]);
-    expect([sent.tools.includes("read_file"), sent.tools.includes("grep")]).toEqual([true, false]);
+    expect([sent.tools.includes("file_read"), sent.tools.includes("grep")]).toEqual([true, false]);
     expect(revision).toBe(bound.binding.agentRevision);
     expect(definition).toMatchObject({ agent: "reviewer", revision });
   });

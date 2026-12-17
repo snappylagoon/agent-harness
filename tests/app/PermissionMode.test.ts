@@ -22,8 +22,8 @@ describe("permission choices", () => {
   test.each([
     ["nothing set", undefined, PermissionChoice.Ask],
     ["no permissions", { agent: {} }, PermissionChoice.Ask],
-    ["manual with a rule for one edit tool only", { agent: { permissions: { mode: "manual", allow: ["write_file"] } } }, PermissionChoice.Ask],
-    ["a session saved under the retired Accept edits (edit tools allowed)", { agent: { permissions: { mode: "manual", allow: ["write_file", "edit_file", "move_file", "bash:inside_folder"] } } }, PermissionChoice.Ask],
+    ["manual with a rule for one edit tool only", { agent: { permissions: { mode: "manual", allow: ["file_write"] } } }, PermissionChoice.Ask],
+    ["a session saved under the retired Accept edits (edit tools allowed)", { agent: { permissions: { mode: "manual", allow: ["file_write", "move_file", "bash:inside_folder"] } } }, PermissionChoice.Ask],
     ["the model-assessed mode", { agent: { permissions: { mode: "auto" } } }, PermissionChoice.AutoDecide],
     ["autonomous", { agent: { permissions: { mode: "autonomous" } } }, PermissionChoice.FullAccess],
     ["the older autonomous flag", { agent: { permissions: { autonomous: true } } }, PermissionChoice.FullAccess],

@@ -51,7 +51,7 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
   const failures: unknown[] = [];
   const observer = await observeSelfEditJobs({ bus, tenant: "default", deploymentId: "synthetic", unitOfWork: () => reader.unitOfWork(), changed: () => {}, failed: error => { failures.push(error); } });
   let nativeReceiptId: string | null = null, refused = false, cancellationDelay = 0;
-  const builder = new ScriptedGenerator(toolCall(BuiltinTool.WriteFile, { input: { path: "result.txt", content: "job-owned write" } }), toolCall(BuiltinTool.WriteFile, { id: "proof", input: { path: "process-proof.txt", content: receipt.rootPath } }), toolCall(BuiltinTool.Bash, { id: "add", input: { command: w.add.join(" ") } }), toolCall(BuiltinTool.Bash, { id: "commit", input: { command: w.commit.join(" ") } }), answer("candidate"));
+  const builder = new ScriptedGenerator(toolCall(BuiltinTool.FileWrite, { input: { op: "write", path: "result.txt", content: "job-owned write" } }), toolCall(BuiltinTool.FileWrite, { id: "proof", input: { op: "write", path: "process-proof.txt", content: receipt.rootPath } }), toolCall(BuiltinTool.Bash, { id: "add", input: { command: w.add.join(" ") } }), toolCall(BuiltinTool.Bash, { id: "commit", input: { command: w.commit.join(" ") } }), answer("candidate"));
   const template = w.makeInput(w.job, receipt, builder);
   const original = sourceOf(new ScriptedGenerator(answer("unused")), { settings: { permissions }, approver, tools: builtinTools(w.base), delegates: [template.delegate.delegate] });
   const boundEnv = { ...w.env, agents: { async agentFor(...args: Parameters<typeof original.agentFor>) {

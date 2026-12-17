@@ -78,7 +78,7 @@ The gateway calls the client with a `ChatRequest` (the OpenRouter chat shape, bu
   `modelEndpoint` and `startModelEndpoint` starts a gateway; Claude Code gets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and no
   API key. (An Anthropic model on Bedrock keeps Claude Code's own route; Ollama is reached directly by its Anthropic-compatible
   API.)
-- **Codex** (`bindings/Codex.ts`, harness id `codex`, plugin `packages/plugin-harnesses/src/Codex.ts`): always through the
+- **Codex** (`harnesses/src/codex/`, harness id `codex`, plugin `packages/plugin-harnesses/src/Codex.ts`): always through the
   gateway, whatever the provider, because Codex cannot speak to Bedrock or Ollama's own APIs and, since 0.161, only to the
   Responses wire. `route()` names the model by its `<provider>:<model>` address (`-c model=<address>`) and gives its context
   window (`-c model_context_window=<n>`, Codex has no metadata for the name). `startModelEndpoint` starts the gateway and
@@ -86,24 +86,14 @@ The gateway calls the client with a `ChatRequest` (the OpenRouter chat shape, bu
   `env_key = "ATLAS_GATEWAY_TOKEN"`, `wire_api = "responses"`) and sets `CODEX_HOME` and the token in the CLI's environment. The
   person's own `~/.codex` is never read or written on a route, and the token is never in a file or an argument. Stopping the
   endpoint stops the gateway and removes the home.
-- Arguments: `exec --json --skip-git-repo-check --ephemeral --color never --sandbox <read-only|workspace-write> -c
-  approval_policy=never -c web_search=disabled ... -`; the prompt goes in on stdin. No argument holds a double quote (Windows
+- Arguments: `app-server -c web_search=disabled -c model=<address> ...`; the prompt goes in as `turn/start` on the JSON-RPC connection (see "Codex app-server protocol" in HARNESSES.md), not on stdin. No argument holds a double quote (Windows
   refuses one when a `.cmd` shim is started): values are passed unquoted (Codex falls back to a raw string when a value is not
   TOML, which was checked) or as TOML literal strings.
-- **No approvals channel.** `codex exec` never asks a person; a command outside its sandbox fails and the model is told. So the
-  guard is the sandbox (`read-only`, or `workspace-write` for a coding turn whose `options.tools` has `shell`) and
-  `approval_policy=never`. Our tools are offered over MCP (`mcp_servers.atlas`, token from `ATLAS_MCP_TOKEN`) and only those that
-  need no approval (`enabled_tools`); one that needs a person's yes is withheld. Do not give Codex a coding turn where a person's
-  approval is the control.
-- **Events**: `thread.started` is the session; an `agent_message` or `reasoning` item is a block of the model message being built;
-  `command_execution` is the tool `shell`, `file_change` is `apply_patch`, `mcp_tool_call` of our server is the tool by its plain
-  name; `item.started` shows the call (the message it is in is whole), `item.completed` ends it with its output;
-  `turn.completed` carries the usage (Codex's `input_tokens` includes the cached ones; ours are kept apart) and is the result;
-  `turn.failed` is a failed result. A top-level `error` (Codex prints `Reconnecting...` while it retries) and an `error` item
-  (`Model metadata for ... not found`) are kept as unrecognised lines, not read as the end.
-- **Known limits**: no session resume (the home is throw-away; `--ephemeral`); the turn's usage is attached to its last message;
+- **Approvals are held.** The thread starts with `approvalPolicy: on-request`; a command or change outside the sandbox arrives as a server request and is put to a person (`AiCliHost.approve`). The sandbox is `read-only`, or `workspace-write` for a coding turn whose `options.tools` has `shell`. Our tools are offered over MCP (`mcp_servers.atlas`, token from `ATLAS_MCP_TOKEN`) and only those that need no approval of ours (`enabled_tools`).
+- **Events**: the thread id (`thread/start` result) is the session; an `agentMessage` or `reasoning` item is a block of the model message being built, and `item/agentMessage/delta` streams its text; `commandExecution` is the tool `shell`, `fileChange` is `apply_patch`, `mcpToolCall` of our server is the tool by its plain name; `item/started` shows the call, `item/completed` ends it with its output; `thread/tokenUsage/updated` carries the usage (Codex's `inputTokens` includes the cached ones; ours are kept apart) and `turn/completed` is the result (`failed` is a failed result). An `error` notification is kept as an unrecognised line, not read as the end.
+- **Known limits**: resume goes through `thread/resume`; the turn's usage is attached to its last message;
   the user's own skills under `~/.agents/skills` may still appear in Codex's prompt (seen in the recorded request; not
-  investigated); `codex-cli 0.161.` is the only version recorded: another is refused (`cli_version_unsupported`) until recorded.
+  investigated); `codex-cli 0.178.` is the only version recorded: another is refused (`cli_version_unsupported`) until recorded.
 
 ## Verified facts, and how
 
@@ -112,6 +102,8 @@ machine against a local scripted server (no paid API, no OpenAI account; the req
 the offline scenarios.
 
 ### Codex
+
+Note: the `codex exec --json` facts below were recorded on `codex-cli 0.161.0` for the gateway (the Responses wire is the same under `app-server`); the app-server's own wire is in HARNESSES.md, "Codex app-server protocol".
 
 - `[live]` `wire_api = "chat"` is refused: `` `wire_api = "chat"` is no longer supported. How to fix: set `wire_api = "responses"` ``
   (it links <https://github.com/openai/codex/discussions/7782>). Codex can only be pointed at a Responses API.
@@ -254,6 +246,6 @@ the offline scenarios.
 - `tests/bdd/plugins/ModelGateway/Gateway.feature`: the server over raw HTTP against a scripted model: each path streamed and
   not, tool call and tool-result turns, token and `x-api-key` auth, a wrong token, unknown path and method, bad bodies, model
   routing, the output cap, errors before and after the stream, and the Claude Code and Codex bindings' own endpoints.
-- `tests/bdd/plugins/FullLoop/CodexHarness.feature`: a turn on `codex` through the router and the plugin, with a stub executable.
+- `tests/bdd/plugins/FullLoop/CodexHarness.feature`: a turn on `codex` through the router and the plugin, with an app-server stub executable (a plain turn, a command, an approval answered yes and no, resume, a crash, a failed turn).
 - `tests/bdd/plugins/ModelGatewayLive/CodexBinary.feature`: the real `codex` binary, skipped where it is not installed, against a
   scripted model through the gateway (no paid API).

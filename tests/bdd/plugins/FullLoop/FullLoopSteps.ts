@@ -48,6 +48,8 @@ export interface IAgentPlan {
   tools: string[] | null;
   /** Whether the agent has a person of its own that approves every ask. */
   approves: boolean;
+  /** The person's answer to an ask when `approves`: true (the default) allows it. */
+  allows?: boolean;
   /** Sub-agents: name, the model it runs on and the tools it may use. Each asks nobody of its own. */
   delegates: { name: string; model: string; tools: string[] }[];
   /** How the agent keeps its conversation inside its model's window; undefined: the registry agent's default. */
@@ -121,7 +123,7 @@ export class FullLoopWorld extends EndToEndWorld {
       harness: plan.harness,
       instructions: "Be brief.",
       ...(plan.tools === null ? {} : { tools: plan.tools }),
-      ...(plan.approves ? { approver: async () => true } : {}),
+      ...(plan.approves ? { approver: async () => plan.allows !== false } : {}),
       delegates,
       ...(plan.compaction === undefined ? {} : { compaction: plan.compaction }),
       ...extra,
@@ -334,6 +336,15 @@ steps.step("the agent may use only the tools {string}", (world: FullLoopWorld, l
 
 steps.step("the agent has nobody to approve its writes", (world: FullLoopWorld) => {
   world.plan.approves = false;
+});
+
+steps.step("the agent's approver answers {string}", (world: FullLoopWorld, answer: string) => {
+  world.plan.allows = answer === "yes";
+});
+
+steps.step("the turn's failure mentions {string}", (world: FullLoopWorld, text: string) => {
+  const said = JSON.stringify(world.response?.error ?? world.response?.reason ?? null);
+  expect(said).toContain(text);
 });
 
 steps.step("the agent has a sub-agent {string} on the model {string} that may use only the tools {string}", (world: FullLoopWorld, name: string, model: string, list: string) => {

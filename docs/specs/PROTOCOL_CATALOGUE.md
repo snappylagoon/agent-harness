@@ -1246,6 +1246,10 @@ The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The col
 | `plugin_data.update` | rest+ws | `PATCH /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
 | `plugin_data.delete` | rest+ws | `DELETE /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}` | NEW | NEW | run (plugin data) |
 | `plugin_data.batch` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/batch` | NEW | NEW | run (plugin data) |
+| `plugin_data.files.put` | rest | `PUT /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}/files/{field}` | NEW | NEW | run (plugin data) |
+| `plugin_data.files.get` | rest | `GET /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}/files/{field}` | NEW | NEW | view (plugin data) |
+| `plugin_data.files.delete` | rest | `DELETE /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}/files/{field}` | NEW | NEW | run (plugin data) |
+| `plugin_data.vector_search` | rest+ws | `POST /api/v1/harness/plugin-data/{plugin}/{collection}/records/search` | NEW | NEW | view (plugin data) |
 | `plugin_data.subscribe` | ws | none | NEW | NEW | view (plugin data) |
 
 | Method | Params | Result | Errors | Notes |
@@ -1260,11 +1264,15 @@ The public API of the collections plugins declare (docs/PLUGIN_DATA.md). The col
 | `plugin_data.update` | `plugin` *req*; `collection` *req*; `id` *req*; `data` *req*; `version`; `merge`; `scope_kind`; `scope_id` | `PluginDataRecord` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | `version` is the version the caller read; a stale one is `version_conflict` (409) |
 | `plugin_data.delete` | `plugin` *req*; `collection` *req*; `id` *req*; `scope_kind`; `scope_id` | `{ deleted }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | soft delete |
 | `plugin_data.batch` | `plugin` *req*; `collection` *req*; `ops` *req* (1 to 100 of `{ op, id, data, version, merge, scope_kind, scope_id }`) | `{ results }`, one per op | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | one transaction: all or none |
+| `plugin_data.files.put` | `plugin` *req*; `collection` *req*; `id` *req*; `field` *req*; `name` (query); `scope_kind`; `scope_id` | `{ record_id, field, sha256, bytes, media_type, name }` (201) | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota`, `file_too_large`, `file_unsupported` | raw body, `Content-Type` is the media type |
+| `plugin_data.files.get` | `plugin` *req*; `collection` *req*; `id` *req*; `field` *req*; `scope_kind`; `scope_id` | the bytes (binary) | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `range_not_satisfiable` | 200, or 206 for a `Range` request |
+| `plugin_data.files.delete` | `plugin` *req*; `collection` *req*; `id` *req*; `field` *req*; `scope_kind`; `scope_id` | `{ deleted }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope`, `version_conflict`, `plugin_data_quota` | metadata rows; the blob goes with the sweep |
+| `plugin_data.vector_search` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `mode` (`vector`, `text`, `hybrid`, default `hybrid`); `text`; `vector`; `limit` (1 to 200, default 10) | `{ items: [{ id, score, record }] }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope` | a safe `POST`; the mode needs its input |
 | `plugin_data.subscribe` | `plugin` *req*; `collection` *req*; `scope_kind`; `scope_id`; `ops`; `include` (`ids` or `full`, default `ids`); `filter` (object); `after` | `{ sub, cursor }`; events `PluginDataChangeEvent` or a gap `{ kind: "gap", floor, head }` | `plugin_data_not_found`, `invalid_input`, `forbidden_scope` | the change events of the collection from `after`, then live; also Server-Sent Events at `GET /api/v1/harness/plugin-data/{plugin}/{collection}/events` |
 
 **Views.** `PluginDataRecord`: `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `PluginDataCollection`: `{ plugin, name, tier, scopes, schema_version, api }`. `PluginDataSchema`: the collection plus `schema` and `fields`.
 
-**Gaps.** Thin over the host (`pluginDataCollections`, `pluginDataSchema`, `pluginDataList`, `pluginDataGet`, `pluginDataCreate`, `pluginDataUpdate`, `pluginDataDelete`, `pluginDataBatch`). The `If-Match` and `ETag` headers are not read yet (`version` is a param). Subscribe, vector search, files and reactions are later steps.
+**Gaps.** Thin over the host (`pluginDataCollections`, `pluginDataSchema`, `pluginDataList`, `pluginDataGet`, `pluginDataCreate`, `pluginDataUpdate`, `pluginDataDelete`, `pluginDataBatch`). The `If-Match` and `ETag` headers are not read yet (`version` is a param). Reactions are a later step.
 
 ### 4.26 Terminals
 

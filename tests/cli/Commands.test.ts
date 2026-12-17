@@ -100,6 +100,15 @@ describe("commands with their own logic", () => {
     expect([...readFileSync(out)]).toEqual([1, 2, 3]);
   });
 
+  test("plugin-data file get --out saves the bytes", async () => {
+    const out = join(mkdtempSync(join(tmpdir(), "agha-")), "got.bin");
+    const script: Script = { "plugin_data.files.get": { body: new Uint8Array([4, 5]), contentType: "image/png", status: 206 } };
+    const { code, fake } = await cli(["plugin-data", "file", "get", "notes", "note", "rec_1", "photo", "--out", out, "--range", "bytes=0-1", ...SERVER], { script });
+    expect(code).toBe(0);
+    expect(fake.calls[0]!.params).toEqual({ plugin: "notes", collection: "note", id: "rec_1", field: "photo" });
+    expect([...readFileSync(out)]).toEqual([4, 5]);
+  });
+
   test("approvals answer needs --approve or --deny, and a known duration", async () => {
     for (const argv of [["approvals", "answer", "s", "a"], ["approvals", "answer", "s", "a", "--approve", "--deny"], ["approvals", "answer", "s", "a", "--approve", "--duration", "forever"]]) {
       expect((await cli([...argv, ...SERVER])).code).toBe(2);

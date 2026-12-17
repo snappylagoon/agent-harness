@@ -1,4 +1,4 @@
-import type { AgentClient, CallOptions, MethodParams, MethodResult } from "./Types";
+import type { AgentClient, CallOptions, FileDownload, MethodParams, MethodResult, UploadBody } from "./Types";
 
 // A typed door to one collection of a plugin (docs/PLUGIN_DATA.md, "Public API"). It calls only the generated `pluginData.*` functions:
 // no new transport. `T` types the record's `data`, which is the plugin's own JSON and is never case-mapped.
@@ -20,6 +20,16 @@ export type PluginListOptions = PluginScope & {
   readonly after?: string;
 };
 
+export type PluginFileMeta = MethodResult<"plugin_data.files.put">;
+export type PluginSearchOptions = PluginScope & {
+  /** `text` (words), `vector` (a query vector, or words that are embedded) or `hybrid` (both fused; the default). */
+  readonly mode?: MethodParams<"plugin_data.vector_search">["mode"];
+  readonly text?: string;
+  readonly vector?: readonly number[];
+  readonly limit?: number;
+};
+export type PluginSearchResult<T> = { readonly items: readonly { readonly id: string; readonly score: number; readonly record: PluginRecord<T> }[] };
+
 export interface PluginCollection<T> {
   /** The manifest: scopes, version, JSON Schema, fields. */
   schema(options?: CallOptions): Promise<MethodResult<"plugin_data.schema">>;
@@ -36,6 +46,14 @@ export interface PluginCollection<T> {
   delete(id: string, scope?: PluginScope, options?: CallOptions): Promise<{ readonly deleted: boolean }>;
   /** Up to 100 writes in one transaction: all or none. */
   batch(ops: readonly PluginBatchOp[], options?: CallOptions): Promise<PluginBatchResult<T>>;
+  /** Store the file of a file field: the bytes go raw, `mediaType` is the Content-Type, `name` the file name (default: the field's name). */
+  putFile(id: string, field: string, bytes: UploadBody, options?: PluginScope & { readonly name?: string; readonly mediaType?: string } & CallOptions): Promise<PluginFileMeta>;
+  /** The newest file of a field as a download; `range` such as `bytes=0-99` answers a 206. */
+  getFile(id: string, field: string, options?: PluginScope & CallOptions): Promise<FileDownload>;
+  /** Remove the files of a field; whether one was there. */
+  deleteFile(id: string, field: string, scope?: PluginScope, options?: CallOptions): Promise<{ readonly deleted: boolean }>;
+  /** Search the collection's vector field: the closest first. */
+  search(options: PluginSearchOptions, callOptions?: CallOptions): Promise<PluginSearchResult<T>>;
 }
 
 type Generated = AgentClient["pluginData"];
@@ -79,5 +97,18 @@ export function pluginCollection<T = Record<string, unknown>>(api: Generated, pl
     },
     delete: (id, scope, callOptions) => api.delete({ ...target, id, ...scopeOf(scope) }, callOptions),
     batch: (ops, callOptions) => api.batch({ ...target, ops: [...ops] }, callOptions) as unknown as Promise<PluginBatchResult<T>>,
+    putFile: (id, field, bytes, o) => {
+      const { name, mediaType, scopeKind, scopeId, ...callOptions } = o ?? {};
+      return api.files.put({ ...target, id, field, ...(name === undefined ? {} : { name }), ...scopeOf({ scopeKind, scopeId }) }, bytes, { ...callOptions, ...(mediaType === undefined ? {} : { contentType: mediaType }) });
+    },
+    getFile: (id, field, o) => {
+      const { scopeKind, scopeId, ...callOptions } = o ?? {};
+      return api.files.get({ ...target, id, field, ...scopeOf({ scopeKind, scopeId }) }, callOptions);
+    },
+    deleteFile: (id, field, scope, callOptions) => api.files.delete({ ...target, id, field, ...scopeOf(scope) }, callOptions),
+    search: (o, callOptions) => {
+      const { mode, text, vector, limit, scopeKind, scopeId } = o;
+      return api.vectorSearch({ ...target, ...(mode === undefined ? {} : { mode }), ...(text === undefined ? {} : { text }), ...(vector === undefined ? {} : { vector: [...vector] }), ...(limit === undefined ? {} : { limit }), ...scopeOf({ scopeKind, scopeId }) }, callOptions) as unknown as Promise<PluginSearchResult<T>>;
+    },
   };
 }

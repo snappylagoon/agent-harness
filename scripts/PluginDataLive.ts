@@ -19,8 +19,9 @@
 //
 // What the tree serves decides how a step runs. The routes come from the protocol catalogue (METHOD_LIST) at run time, never from a guess:
 //   - ETag / If-Match: used when the GET answers an ETag header; otherwise the `version` of the body is used and the fact says so (a gap at the tip this was written on).
-//   - Files and vector search have no REST route at that tip: --fake does them in process (`PluginCollection.files`, `.search`); live mode SKIPs them and names the gap. A route found in
-//     the catalogue is reported, and the step stays SKIP until its body is coded here (never guessed).
+//   - Files and vector search use the REST routes of the catalogue (`plugin_data.files.put|get|delete`, `plugin_data.vector_search`) in both modes: a raw PUT, a GET, a Range GET (206), a DELETE,
+//     and a text search that must find the fox note first. The vector part needs an embedding seam: --fake has one (`fake:hash`, backfilled in process, no network); the live host has none
+//     (the desktop plugins file), so there the vector part is a SKIP that says so. No model is called for it, ever.
 //   - Reactions: the REST route `plugin_data.reactions.create` when the catalogue has it; --fake falls back to the host method `createPluginReaction`; live mode SKIPs without the route.
 //   - The woken agent: no agent tool writes a note (and none is added: the evidence gate). --fake registers a script-owned tool `note_add`. Live binds `bash` and the template gives one
 //     `bun -e` fetch that creates the derived note over REST with the launch token.
@@ -102,7 +103,7 @@ export function sseOf(name: string, params: Params): string | null {
 const collectionParams: Params = { plugin: NOTES_PLUGIN, collection: NOTES_COLLECTION };
 const METHOD = {
   create: "plugin_data.create", get: "plugin_data.get", update: "plugin_data.update", collections: "plugin_data.collections", subscribe: "plugin_data.subscribe",
-  files: "plugin_data.files", vector: "plugin_data.vector_search", reactionCreate: "plugin_data.reactions.create", sessionCreate: "sessions.create",
+  filesPut: "plugin_data.files.put", filesGet: "plugin_data.files.get", filesDelete: "plugin_data.files.delete", vector: "plugin_data.vector_search", reactionCreate: "plugin_data.reactions.create", sessionCreate: "sessions.create",
 } as const;
 
 // ---- the wire ----
@@ -257,8 +258,8 @@ export type Env = {
   /** The tool the woken agent may use, and the template that tells it what to do. */
   readonly wake: { readonly tools: readonly string[]; readonly template: string };
   readonly hooks: {
-    putFile?(recordId: string, name: string, bytes: Uint8Array, mediaType: string): Promise<void>;
-    search?(text: string): Promise<string[]>;
+    /** Embeds the notes made so far (--fake only: the host has the fake embedding seam). Without it the vector part is a SKIP. */
+    backfill?(): Promise<void>;
     createSession?(): Promise<string>;
     createReaction?(binding: Record<string, unknown>): Promise<void>;
     sweep?(): Promise<void>;
@@ -339,27 +340,45 @@ export async function stepEvents(c: Context): Promise<void> {
 }
 
 const FILE_BYTES = new TextEncoder().encode("a plain text attachment");
-/** 4: a file on a note and a vector search that finds the note. */
+const FILE_FIELD = "attachment";
+const FILE_NAME = "note.txt";
+const FILE_TYPE = "text/plain";
+/** 4: a file on a note over REST (put, get, Range, delete) and searches that find the note. */
 export async function stepFileAndVector(c: Context): Promise<void> {
   const { env, facts } = c;
-  const fox = await rest(env.wire, METHOD.create, collectionParams, { data: { title: "fox", body: "the quick brown fox jumps over the lazy dog" } });
-  const car = await rest(env.wire, METHOD.create, collectionParams, { data: { title: "car", body: "engine wheels petrol garage" } });
+  const { wire } = env;
+  const fox = await rest(wire, METHOD.create, collectionParams, { data: { title: "fox", body: "the quick brown fox jumps over the lazy dog" } });
+  const car = await rest(wire, METHOD.create, collectionParams, { data: { title: "car", body: "engine wheels petrol garage" } });
   const foxId = fox.json?.data?.id as string;
-  const files = restOf(METHOD.files);
-  const vector = restOf(METHOD.vector);
-  if (env.hooks.putFile === undefined) {
-    facts.skip("a file is attached to a note", files === null ? "no files REST route in the catalogue at this tip" : `the catalogue has ${files.verb} ${files.path}; its body is not coded in this script yet`);
+  const target = { ...collectionParams, id: foxId, field: FILE_FIELD };
+  const put = restOf(METHOD.filesPut, target)!;
+  const get = restOf(METHOD.filesGet, target)!;
+  const sent = await fetch(`${wire.base}${put.path}?name=${FILE_NAME}`, { method: put.verb, headers: { Authorization: `Bearer ${wire.token}`, "Content-Type": FILE_TYPE }, body: FILE_BYTES });
+  facts.check("PUT stores the file (201)", sent.status === 201, `status ${sent.status}`);
+  const row = env.rows().files(foxId)[0];
+  facts.check("the file metadata row exists (database)", row?.name === FILE_NAME && row.bytes === FILE_BYTES.length, JSON.stringify(row ?? null));
+  const whole = await fetch(`${wire.base}${get.path}`, { headers: { Authorization: `Bearer ${wire.token}` } });
+  facts.check("GET returns the same bytes (200)", whole.status === 200 && Buffer.from(await whole.arrayBuffer()).equals(Buffer.from(FILE_BYTES)), `status ${whole.status}`);
+  const part = await fetch(`${wire.base}${get.path}`, { headers: { Authorization: `Bearer ${wire.token}`, Range: "bytes=0-4" } });
+  facts.check("GET with a Range answers 206 with those bytes", part.status === 206 && (await part.text()) === new TextDecoder().decode(FILE_BYTES.slice(0, 5)), `status ${part.status}`);
+  const gone = await rest(wire, METHOD.filesDelete, target);
+  facts.check("DELETE removes the file", gone.status === 200 && gone.json?.data?.deleted === true, `status ${gone.status}`);
+
+  const found = async (mode: string, text: string) => await rest(wire, METHOD.vector, collectionParams, { mode, text, limit: 3 });
+  const noVector = (reply: Reply): boolean => reply.json?.error?.code === AiErrorCode.InvalidInput;
+  const words = await found("text", "quick brown fox");
+  if (noVector(words)) {
+    facts.skip("a text search finds the note", "the collection has no vector field in this host");
   } else {
-    await env.hooks.putFile(foxId, "note.txt", FILE_BYTES, "text/plain");
-    const row = env.rows().files(foxId)[0];
-    facts.check("the file metadata row exists (database)", row?.name === "note.txt" && row.bytes === FILE_BYTES.length, JSON.stringify(row ?? null));
+    facts.check("the text search finds the fox note first", words.json?.data?.items?.[0]?.id === foxId && car.status === 201, `status ${words.status}`);
   }
-  if (env.hooks.search === undefined) {
-    facts.skip("a vector search finds the note", vector === null ? "no vector_search REST route in the catalogue at this tip" : `the catalogue has ${vector.verb} ${vector.path}; its body is not coded in this script yet`);
+  if (env.hooks.backfill === undefined) {
+    facts.skip("a vector search finds the note", "no embedding seam in this host (the desktop plugins file has none); the fake embedding model is used by --fake only");
   } else {
     log(`embedding model used: ${env.embedding}`);
-    const hits = await env.hooks.search("quick brown fox");
-    facts.check("the vector search finds the fox note first", hits[0] === foxId && car.status === 201, `hits ${JSON.stringify(hits)}`);
+    await env.hooks.backfill();
+    const hits = await found("vector", "quick brown fox");
+    facts.check("the vector search finds the fox note first", hits.json?.data?.items?.[0]?.id === foxId, `status ${hits.status}`);
   }
 }
 
@@ -500,12 +519,8 @@ export async function runFake(): Promise<{ ok: boolean; facts: Fact[] }> {
       waitMs: 30_000,
       wake: { tools: ["note_add"], template: "A note was created. Add one derived note with note_add." },
       hooks: {
-        async putFile(recordId, name, bytes, mediaType) {
-          await notes.files.put(recordId, "attachment", scope, { data: bytes, name, mediaType });
-        },
-        async search(text) {
+        async backfill() {
           await notes.backfill();
-          return (await notes.search({ scopes: [scope], mode: "vector", text, k: 3 })).hits.map((hit: { id: string }) => hit.id);
         },
         createSession: async () => (await host.createSession({ caller: ANN })).session.id,
         async createReaction(binding) {
@@ -609,7 +624,7 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
       wire,
       label: "live",
       rows: () => readOnly(join(data, "agent.db")),
-      embedding: "none in live mode (no embedding seam in the desktop plugins file; the vector step is skipped)",
+      embedding: "none in live mode (no embedding seam in the desktop plugins file; the vector part is skipped, the text search runs)",
       waitMs: 240_000,
       wake,
       hooks: {},

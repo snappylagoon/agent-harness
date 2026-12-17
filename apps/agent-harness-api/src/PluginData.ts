@@ -1,3 +1,4 @@
+import { AiErrorCode } from "@agent-harness/core";
 import { WireErrorCode } from "@agent-harness/protocol";
 import type { PluginRecord } from "@agent-harness/sessions";
 
@@ -71,4 +72,29 @@ export async function* subscribePluginData(c: CallContext, p: Params): AsyncGene
       yield { cursor: item.cursor, event: wire };
     }
   }
+}
+
+/** The binding a client sent, in the spelling `parseReactionBinding` reads (snake_case; the action is verbatim on the wire already); an unset field is left out. */
+export function reactionInput(p: Params): Record<string, unknown> {
+  const input = {
+    plugin: p["plugin"],
+    collection: p["collection"],
+    ops: p["ops"],
+    filter: p["filter"],
+    scope_kind: p["scopeKind"],
+    scope_id: p["scopeId"],
+    enabled: p["enabled"],
+    max_attempts: p["maxAttempts"],
+    backoff_seconds: p["backoffSeconds"],
+    action: p["action"],
+  };
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+}
+
+/** A reaction of another collection is `reaction_not_found` here: the id is not a way to reach past the path. */
+export function reactionOf(found: { readonly reaction: { readonly id: string; readonly plugin: string; readonly collection: string } }, p: Params): typeof found {
+  if (found.reaction.plugin !== p["plugin"] || found.reaction.collection !== p["collection"]) {
+    throw ApiError.fromBody({ code: AiErrorCode.ReactionNotFound, message: `no reaction '${found.reaction.id}' on ${String(p["plugin"])}/${String(p["collection"])}`, details: null });
+  }
+  return found;
 }

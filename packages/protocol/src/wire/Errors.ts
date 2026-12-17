@@ -52,7 +52,7 @@ const NOT_FOUND = [
   "session_not_found", "turn_not_found", "timeline_not_found", "message_not_found", "user_message_not_found", "request_not_found",
   "command_not_found", "ask_not_found", "feedback_not_found", "job_not_found", "memory_not_found", "memory_label_not_found", "tombstone_not_found", "session_type_not_found",
   "settings_version_not_found", "operation_run_not_found", "file_not_found", "marketplace_not_found", "mcp_server_not_found", "workspace_folder_not_found", "project_not_found", "project_repo_not_found", "worktree_not_found", "skill_not_found", "tool_not_found", "tool_group_not_found", "browser_profile_not_found", "agent_not_found", "prompt_not_found", "version_not_found",
-  "issue_not_found", "plugin_data_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found", "speech_session_not_found",
+  "issue_not_found", "plugin_data_not_found", "reaction_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found", "speech_session_not_found",
 ] as const;
 
 const FORBIDDEN = [
@@ -85,7 +85,7 @@ const REFUSED = [
   "mcp_server_invalid", "mcp_server_refused", "workspace_folder_invalid", "project_path_invalid", "project_url_invalid", "project_clone_failed", "project_owner_required", "workspace_name_invalid", "worktree_hook_refused", "path_too_long", "base_missing",
   "marketplace_invalid", "agent_unresolved", "agent_invalid", "prompt_invalid", "model_invalid", "command_invalid", "marketplace_needs_trust", "marketplace_pin_mismatch", "marketplace_unsupported_source", "marketplace_git_failed",
   "version_kind_unsupported", "version_content_too_large",
-  "issue_invalid", "webhook_url_invalid", "inbound_hook_invalid", "no_session",
+  "issue_invalid", "webhook_url_invalid", "inbound_hook_invalid", "reaction_invalid", "no_session",
   "terminal_cwd_invalid", "terminal_shell_not_found", "protected_path",
   "speech_consent_required", "speech_model_missing",
   "tool_group_derived", "browser_profile_invalid_pattern",

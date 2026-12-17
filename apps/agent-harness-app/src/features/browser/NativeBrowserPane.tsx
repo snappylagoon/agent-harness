@@ -11,7 +11,9 @@ import {chordOf} from "../layout/Keymap";
 import type { BrowserAdapter, BrowserAction, BrowserState, BrowserPrompt } from "./Contract";
 import { browserTransition } from "./Contract";
 import { registerBrowserSurface } from "./Surface";
-import {browserClip} from "./Geometry";
+import {browserClip,mutationsMatter} from "./Geometry";
+import { frameCoalescer } from "../../lib/ResizeHoldGate";
+import { isResizeHolding } from "../../lib/ResizeHold";
 import { webAddress,browserTitle,BROWSER_HOME_URL } from "./WebAddress";
 import {automationAllocated} from "./Automation";
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
@@ -85,18 +87,23 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     });
     const surface=registerBrowserSurface(props.adapter,identity,error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();setRequest({phase:"none"});setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}},error=>{if(lifecycle==="active")setNotice(String(error));});
     allocation.current=surface;
-    const measure=():void=>{ probeCount(ProbeCounter.NativeMeasure);const element=content.current;if(!element)return;const rect=element.getBoundingClientRect();const shown=element.isConnected&&element.checkVisibility()&&current.current.visible&&document.visibilityState!=="hidden"&&rect.width>0&&rect.height>0;surface.measure({x:rect.x,y:rect.y,width:rect.width,height:rect.height,scale:window.devicePixelRatio,visible:shown,clip:browserClip(element)}); };
+    const measureNow=():void=>{ probeCount(ProbeCounter.NativeMeasure);const element=content.current;if(!element)return;const rect=element.getBoundingClientRect();const shown=element.isConnected&&element.checkVisibility()&&current.current.visible&&document.visibilityState!=="hidden"&&rect.width>0&&rect.height>0;surface.measure({x:rect.x,y:rect.y,width:rect.width,height:rect.height,scale:window.devicePixelRatio,visible:shown,clip:browserClip(element)}); };
+    // While a panel drag holds (lib/ResizeHold.ts) nothing is measured: the surface hides the native view once, and calls `settle` after the drag. The observers below only schedule one measure per frame.
+    const measure=():void=>{if(!isResizeHolding())measureNow();};
+    const frame=frameCoalescer(measure);
+    const schedule=():void=>{if(!isResizeHolding())frame.schedule();};
+    surface.onSettle(measureNow);
     measureCurrent.current=measure;
     let initialUrl=current.current.homeUrl??BROWSER_HOME_URL;
     try { initialUrl=webAddress(current.current.url || initialUrl); } catch(error) { setNotice(String(error)); }
-    void props.adapter.command({ ...identity, kind: "create", url: initialUrl, apiOrigin: props.apiOrigin,shellKeys:props.shellKeys,automationActionId:props.automation?.actionId, geometry:{x:0,y:0,width:0,height:0,scale:window.devicePixelRatio,revision:0,visible:false} }).then(()=>{measure();if(props.automation)automationAllocated(props.automation.actionId);}).catch(error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();surface.close();setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}});
-    const observer=new ResizeObserver(measure);if(content.current){observer.observe(content.current);const owner=content.current.closest(".main-surface");if(owner)observer.observe(owner);}
-    const styles=new MutationObserver(measure);for(let owner=content.current?.parentElement;owner;owner=owner.parentElement)styles.observe(owner,{attributes:true,attributeFilter:["class","style"]});
+    void props.adapter.command({ ...identity, kind: "create", url: initialUrl, apiOrigin: props.apiOrigin,shellKeys:props.shellKeys,automationActionId:props.automation?.actionId, geometry:{x:0,y:0,width:0,height:0,scale:window.devicePixelRatio,revision:0,visible:false} }).then(()=>{measureNow();if(props.automation)automationAllocated(props.automation.actionId);}).catch(error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();surface.close();setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}});
+    const observer=new ResizeObserver(schedule);if(content.current){observer.observe(content.current);const owner=content.current.closest(".main-surface");if(owner)observer.observe(owner);}
+    const styles=new MutationObserver(records=>{if(mutationsMatter(records))schedule();});for(let owner=content.current?.parentElement;owner;owner=owner.parentElement)styles.observe(owner,{attributes:true,attributeFilter:["class","style"],attributeOldValue:true});
     let scaleQuery=window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-    const scaleChanged=():void=>{scaleQuery.removeEventListener("change",scaleChanged);measure();scaleQuery=window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);scaleQuery.addEventListener("change",scaleChanged);};
+    const scaleChanged=():void=>{scaleQuery.removeEventListener("change",scaleChanged);measureNow();scaleQuery=window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);scaleQuery.addEventListener("change",scaleChanged);};
     scaleQuery.addEventListener("change",scaleChanged);
-    window.addEventListener("resize",measure);window.addEventListener("scroll",measure,true);document.addEventListener("visibilitychange",measure);
-    return ()=>{lifecycle="disposed";if(allocation.current===surface)allocation.current=null;shellCommands.stop();measureCurrent.current=()=>undefined;unsubscribe();observer.disconnect();styles.disconnect();scaleQuery.removeEventListener("change",scaleChanged);window.removeEventListener("resize",measure);window.removeEventListener("scroll",measure,true);document.removeEventListener("visibilitychange",measure);surface.close();};
+    window.addEventListener("resize",schedule);window.addEventListener("scroll",schedule,true);document.addEventListener("visibilitychange",measure);
+    return ()=>{lifecycle="disposed";if(allocation.current===surface)allocation.current=null;shellCommands.stop();measureCurrent.current=()=>undefined;frame.cancel();unsubscribe();observer.disconnect();styles.disconnect();scaleQuery.removeEventListener("change",scaleChanged);window.removeEventListener("resize",schedule);window.removeEventListener("scroll",schedule,true);document.removeEventListener("visibilitychange",measure);surface.close();};
   },[props.adapter,props.scopeKey,props.paneId,props.apiOrigin,generation]);
   useEffect(()=>{if(props.automation||!props.focused||!props.visible||state.phase!=="live"){allocation.current?.cancelFocus();return;}const frame=requestAnimationFrame(()=>allocation.current?.focus());return()=>cancelAnimationFrame(frame);},[props.focused,props.visible,state.phase,generation,props.automation]);
   useEffect(()=>{if(props.shellKeys)command({kind:"keys",shellKeys:props.shellKeys});},[props.shellKeys,generation]);

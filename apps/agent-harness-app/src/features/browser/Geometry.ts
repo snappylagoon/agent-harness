@@ -13,3 +13,29 @@ export function browserClip(element:HTMLElement):BrowserClip|undefined {
  const borders=[[left,top],[right,top],[right,bottom],[left,bottom]];
  return{x:rect.x+left,y:rect.y+top,width:Math.max(0,rect.width-left-right),height:Math.max(0,rect.height-top-bottom),radii:outer.map(([x,y],index)=>[Math.max(0,x*factor-borders[index]![0]!),Math.max(0,y*factor-borders[index]![1]!)] as const)};
 }
+
+// A style change that only moves a width (the sidebar drag writes `--sidebar-width` and `width` on ancestors every frame) is no reason to measure: the pane's own
+// ResizeObserver reports the size change that follows. Any other change (display, visibility, transform, position ...) is.
+const SIZE_ONLY_PROPERTY = /^(--[\w-]*(width|height)|(min-|max-)?(width|height)|flex(-basis)?)$/;
+function declarations(style: string | null): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const part of (style ?? "").split(";")) {
+    const at = part.indexOf(":");
+    if (at > 0) map.set(part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim());
+  }
+  return map;
+}
+/** Whether a change of the `style` attribute from `before` to `after` changes anything besides size properties. */
+export function styleChangeMatters(before: string | null, after: string | null): boolean {
+  const was = declarations(before);
+  const now = declarations(after);
+  for (const name of new Set([...was.keys(), ...now.keys()])) {
+    if (was.get(name) !== now.get(name) && !SIZE_ONLY_PROPERTY.test(name)) return true;
+  }
+  return false;
+}
+
+/** Whether a batch of attribute mutations (read with `attributeOldValue`) needs a new measure. A class change always does. */
+export function mutationsMatter(records: readonly Pick<MutationRecord, "attributeName" | "oldValue" | "target">[]): boolean {
+  return records.some((record) => record.attributeName !== "style" || styleChangeMatters(record.oldValue, (record.target as Element).getAttribute("style")));
+}

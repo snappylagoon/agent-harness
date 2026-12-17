@@ -942,6 +942,10 @@ export interface IHost {
   pluginDataDelete(input: Parameters<typeof pluginData.hostPluginDataDelete>[1]): Promise<boolean>;
   /** Up to 100 writes in one transaction. */
   pluginDataBatch(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string; readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]>;
+  pluginDataFilePut(input: Parameters<typeof pluginData.hostPluginDataFilePut>[1]): ReturnType<typeof pluginData.hostPluginDataFilePut>;
+  pluginDataFileGet(input: Parameters<typeof pluginData.hostPluginDataFileGet>[1]): ReturnType<typeof pluginData.hostPluginDataFileGet>;
+  pluginDataFileDelete(input: Parameters<typeof pluginData.hostPluginDataFileDelete>[1]): Promise<boolean>;
+  pluginDataVectorSearch(input: Parameters<typeof pluginData.hostPluginDataVectorSearch>[1]): ReturnType<typeof pluginData.hostPluginDataVectorSearch>;
   /** Remove the project and the folder made for it; a linked repo stays. */
   removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>>;
   /** The repos of a project, in order. */
@@ -2629,6 +2633,22 @@ class Host implements IHost {
 
   pluginDataBatch(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string; readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]> {
     return pluginData.hostPluginDataBatch(this, input);
+  }
+
+  pluginDataFilePut(input: Parameters<typeof pluginData.hostPluginDataFilePut>[1]): ReturnType<typeof pluginData.hostPluginDataFilePut> {
+    return pluginData.hostPluginDataFilePut(this, input);
+  }
+
+  pluginDataFileGet(input: Parameters<typeof pluginData.hostPluginDataFileGet>[1]): ReturnType<typeof pluginData.hostPluginDataFileGet> {
+    return pluginData.hostPluginDataFileGet(this, input);
+  }
+
+  pluginDataFileDelete(input: Parameters<typeof pluginData.hostPluginDataFileDelete>[1]): Promise<boolean> {
+    return pluginData.hostPluginDataFileDelete(this, input);
+  }
+
+  pluginDataVectorSearch(input: Parameters<typeof pluginData.hostPluginDataVectorSearch>[1]): ReturnType<typeof pluginData.hostPluginDataVectorSearch> {
+    return pluginData.hostPluginDataVectorSearch(this, input);
   }
 
   createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {

@@ -3,6 +3,7 @@ import type { MethodDef } from "@agent-harness/protocol";
 
 import { AgentError, CLIENT_ERROR_CODES, toAgentError } from "./AgentError";
 import type { AgentClient, CallOptions, EventStream, FileDownload, RawNotification, UploadBody, UploadOptions } from "./Types";
+import { pluginCollection } from "./PluginData";
 
 /** A subscription before the case mapping: its notifications as they came. */
 export interface RawStream extends AsyncIterableIterator<RawNotification> {
@@ -180,6 +181,8 @@ export function buildClient(transport: Transport): AgentClient {
     }
     node[leaf] = fn;
   }
+  const generated = client.pluginData as Record<string, unknown>;
+  generated.collection = (plugin: string, name: string) => pluginCollection(generated as never, plugin, name);
   return client as AgentClient;
 }
 

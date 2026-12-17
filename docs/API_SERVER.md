@@ -104,6 +104,8 @@ Routes are generated from the catalogue: every method's `rest` binding, its alte
 | Log | `log(entry)` gets the time, request id, method, status, milliseconds and caller id: never a body or a token |
 | Bind | `127.0.0.1`, a free port by default |
 
+The plugin data routes (`/api/v1/harness/plugin-data/{plugin}/{collection}/...`, docs/PLUGIN_DATA.md) are catalogue routes like the rest. The API layer holds no rule of its own: the binding in `Bindings.ts` calls the host, which calls the same `PluginCollection` service plugin code uses. `ETag` and `If-Match` are not read yet: send `version` in the body.
+
 ## Terminals
 
 A terminal is a shell on a pty that the host runs (docs/specs/DOCK_WORKSPACE_PLAN.md; the wire is in [PROTOCOL.md](PROTOCOL.md), "Terminals"). The bindings are rows of `HOST_BINDINGS` over `host.createTerminal` and its siblings, the two streams are `HOST_STREAMS` (`src/Terminals.ts`). REST: `POST /api/v1/harness/terminals` (`terminals.create`), `GET /terminals`, `GET /terminals/{id}`, `DELETE /terminals/{id}` (the shell's process tree is killed first, then the pty closed), `POST /terminals/{id}/resize` and `GET /terminal-shells`. `terminals.input` and `terminals.ack` are WebSocket requests only (no REST route), `terminals.attach` and `terminals.watch` are subscriptions.

@@ -2,10 +2,11 @@ import type { CommandHolds } from "@agent-harness/host";
 import { AiErrorCode } from "@agent-harness/core";
 import { selfEditJobStatus } from "@agent-harness/host";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
-import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
+import { Scope, SearchMode, WireErrorCode, pluginDataOpenApi, protocolRange, toOpenApi } from "@agent-harness/protocol";
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
+import { batchView, jsonParam, recordPage, recordView } from "./PluginData";
 import { lineageView, projectView } from "./Projects";
 import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
 import { scopeAllows } from "./Auth";
@@ -498,6 +499,25 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     ),
   "issues.comment": (c, p) => c.host.commentIssue({ caller: who(c), issueId: p.issueId, text: p.text }),
   "issues.events": async (c, p) => pageOf(await c.host.listIssueEvents({ caller: who(c), issueId: p.issueId })),
+
+  // plugin data (the host returns a stored record; the wire's envelope drops what is internal and leaves `data` as the plugin wrote it)
+  "plugin_data.openapi": (c) => {
+    const caller = who(c);
+    const served = c.host.pluginDataCollections({ caller }).map((one) => c.host.pluginDataSchema({ caller, plugin: one.plugin, collection: one.name }));
+    return pluginDataOpenApi(toOpenApi(), served.map((one) => ({ plugin: one.plugin, name: one.name, scopes: one.scopes, api: one.apiLevel, schema: one.schema, schema_version: one.schemaVersion })));
+  },
+  "plugin_data.collections": (c, p) => pageOf(c.host.pluginDataCollections({ caller: who(c), plugin: p.plugin })),
+  "plugin_data.schema": (c, p) => c.host.pluginDataSchema({ caller: who(c), plugin: p.plugin, collection: p.collection }),
+  "plugin_data.list": async (c, p) =>
+    recordPage(await c.host.pluginDataList({ caller: who(c), plugin: p.plugin, collection: p.collection, scopeKind: p.scopeKind, scopeId: p.scopeId, filter: jsonParam("filter", p.filter), order: jsonParam("order", p.order), limit: p.limit, after: p.after })),
+  "plugin_data.query": async (c, p) =>
+    recordPage(await c.host.pluginDataList({ caller: who(c), plugin: p.plugin, collection: p.collection, scopeKind: p.scopeKind, scopeId: p.scopeId, filter: p.filter, order: p.order, limit: p.limit, after: p.after })),
+  "plugin_data.get": async (c, p) => recordView(await c.host.pluginDataGet({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.create": async (c, p) => recordView(await c.host.pluginDataCreate({ caller: who(c), plugin: p.plugin, collection: p.collection, data: p.data, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.update": async (c, p) =>
+    recordView(await c.host.pluginDataUpdate({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, data: p.data, version: p.version, merge: p.merge, scopeKind: p.scopeKind, scopeId: p.scopeId })),
+  "plugin_data.delete": async (c, p) => ({ deleted: await c.host.pluginDataDelete({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId }) }),
+  "plugin_data.batch": async (c, p) => batchView(await c.host.pluginDataBatch({ caller: who(c), plugin: p.plugin, collection: p.collection, ops: p.ops })),
 
   // projects (the host returns a project and its repos apart; the wire view has the repos inside)
   "projects.create": async (c, p) => projectView(await c.host.createProject({ caller: who(c), name: p.name, repos: p.repos })),

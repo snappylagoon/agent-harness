@@ -45,6 +45,8 @@ The webhooks (docs/EVENT_BUS.md) are plain methods: `sdk.webhooks.create({ url, 
 
 The issues (docs/ISSUES.md) are plain methods: `sdk.issues.create({ title, body, projectId, sessionId, parentId, assignee, labels, position, externalRef })`, `sdk.issues.get({ issueId })`, `sdk.issues.list({ projectId, sessionId, state, assignee, label })`, `sdk.issues.update({ issueId, state, closeReason, assignee, labels, title, body, position, expectedUpdatedAt })`, `sdk.issues.comment({ issueId, text })` and `sdk.issues.events({ issueId })`. An update over a stale `expectedUpdatedAt` fails with `issue_conflict`, a move the transition table does not allow with `issue_transition_invalid`.
 
+The plugin data group is generated like the others (`sdk.pluginData.list({ plugin, collection })`; the `data` of a record keeps its own key spelling). `sdk.pluginData.collection<T>(plugin, name)` is a typed helper over it: `schema`, `get`, `list`, `query`, `all` (an async iterator that follows the cursor), `create`, `update`, `delete` and `batch`, `T` typing `data` (docs/PLUGIN_DATA.md, "SDK"). It calls only the generated functions.
+
 `CallOptions`: `signal` (abort), `idempotencyKey`, `headers` (REST), `range`, `caller` (local client).
 
 ## Over REST

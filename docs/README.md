@@ -25,7 +25,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [COMPACTION.md](COMPACTION.md) | The summarize node: what is kept, what is summarised |
 | [HARNESSES.md](HARNESSES.md) | Who runs the loop: the own loop and the five CLI and ACP harnesses (`claude_code`, `pi`, `codex`, `grok`, `antigravity`), the probe, how to add one |
 | [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) | The four subscription harnesses on the person's own login: ids, login commands, Sign in from Settings, the policy rules, picking a harness, models, troubleshooting, pending live gates |
-| [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, the shared `packages/acp` (framing, types, fake peer), how to test with it (draft) |
+| [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, how `agha acp` works, editor settings for Zed and JetBrains, test with the fake peer |
 | [AGENT_SESSIONS.md](AGENT_SESSIONS.md) | Sessions, timelines, turns, branching, regenerate, feedback, tenancy |
 | [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md) | Background jobs, and sub-agents that run in sessions of their own |
 | [EVENT_BUS.md](EVENT_BUS.md) | The event bus package: envelope, topics, `Bus`, `MemoryBus`, durable consumers (phase E0), `StoredBus` (E1), what the host publishes and the watches over the bus (E2), the desktop app on the bus (E4), and the test that proves each review problem and done-when item (E7) |

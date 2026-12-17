@@ -248,7 +248,7 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     const inProject = (await client.sessions.create({ labels: { model }, project: projectId })).session.id as string;
     await open(inProject);
     await sendMessage(page, "In this workspace, create a project-scope TypeScript script tool named proof-where with tool_write (no argument, it answers the text 'in the workspace'). Then call tool_run for it once. Then answer DONE.");
-    const projectTool = join(workspace, ".agent-harness", "tools", "proof-where");
+    const projectTool = join(data, "projects", "proof-workspace", ".agent-harness", "tools", "proof-where");
     const asked = await driveUntil(page, app, liveCtx, step, async () => (existsSync(join(projectTool, "tool.json")) && (await toolRecords(app)).some((r) => r.name === "tool_run" && r.state === "succeeded" && JSON.stringify(r.input).includes("proof-where")) ? true : false), { timeoutMs: 6 * 60_000 });
     await shot(page, "workspace-tool-ran");
     const runAsks = asked.asks.filter((text) => text.includes("tool_run") || text.includes("proof-where"));

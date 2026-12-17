@@ -24,6 +24,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [AGENT_LOOP.md](AGENT_LOOP.md) | How one turn runs: graph, nodes, tools, approvals |
 | [COMPACTION.md](COMPACTION.md) | The summarize node: what is kept, what is summarised |
 | [HARNESSES.md](HARNESSES.md) | Who runs the loop: the own loop, `claude_code`, and the experimental ones |
+| [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, the shared `packages/acp` (framing, types, fake peer), how to test with it (draft) |
 | [AGENT_SESSIONS.md](AGENT_SESSIONS.md) | Sessions, timelines, turns, branching, regenerate, feedback, tenancy |
 | [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md) | Background jobs, and sub-agents that run in sessions of their own |
 | [EVENT_BUS.md](EVENT_BUS.md) | The event bus package: envelope, topics, `Bus`, `MemoryBus`, durable consumers (phase E0), `StoredBus` (E1), what the host publishes and the watches over the bus (E2), the desktop app on the bus (E4), and the test that proves each review problem and done-when item (E7) |

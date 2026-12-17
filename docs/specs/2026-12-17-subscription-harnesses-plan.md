@@ -1,6 +1,6 @@
 # Subscription harnesses (claude-code, codex, grok, antigravity) and agha as an ACP agent
 
-Status: Plan (nothing built), 2026-12-17; part 1 is steps h0 to h8 (agha drives the vendor CLIs), part 2 is steps a0 to a5 (agha is an ACP agent), written against `dev` at `3f0206d9`. Based on four read-only investigations: t3code, orca, agent harness (this repo) and the vendor integration surfaces. Open facts are marked UNCONFIRMED and have a spike (step h0).
+Status: Plan, 2026-12-17; step a1 is built (`packages/acp`: framing, types, fake peer; the ACP method names of part 2 were checked against the spec, see `docs/ACP.md`), nothing else is built; part 1 is steps h0 to h8 (agha drives the vendor CLIs), part 2 is steps a0 to a5 (agha is an ACP agent), written against `dev` at `3f0206d9`. Based on four read-only investigations: t3code, orca, agent harness (this repo) and the vendor integration surfaces. Open facts are marked UNCONFIRMED and have a spike (step h0).
 
 ## Goal
 
@@ -129,7 +129,7 @@ h4 and h5 can run in parallel after h1 and the ACP client skeleton. h6 can run i
 
 ## Part 2: agha as an ACP agent (`agha acp`)
 
-The other direction. Zed, JetBrains, Orca or another agha start `agha acp` and talk ACP over stdio. agha is the agent. This part is an adapter on the public API. It does not change the core. Method names below come from memory of the ACP spec and are checked in step a0.
+The other direction. Zed, JetBrains, Orca or another agha start `agha acp` and talk ACP over stdio. agha is the agent. This part is an adapter on the public API. It does not change the core. Method names below were checked against the ACP spec (agentclientprotocol.com) in step a1; `docs/ACP.md` has the full verified table.
 
 ### Shape
 
@@ -140,15 +140,15 @@ The other direction. Zed, JetBrains, Orca or another agha start `agha acp` and t
 | ACP | agha |
 |---|---|
 | `initialize` | `meta.info`; advertise only true capabilities |
-| `authenticate` | the token or profile the CLI already resolves |
+| `authenticate` | the token or profile the CLI already resolves; answer only an auth method of type `agent` (the `initialize` result lists them) |
 | `session/new` | `sessions.create`; `project` and `workspace` from the client's `cwd` and MCP servers |
 | `session/load` | `sessions.get` and `transcript`, replayed as `session/update` |
 | `session/prompt` | `turns.start`, then `turns.follow` until the turn ends |
-| `session/update` | feed events (`model.delta`, `tool.*`, plan) mapped to ACP update kinds |
-| `session/request_permission` | `approvals.watch` and `approvals.answer` |
-| `session/cancel` | `turns.cancel` |
-| `session/set_mode` | permission modes `manual`, `auto`, `bypass_permissions`, `autonomous` |
-| available commands | `commands.*` and `skills.list` (`/skill:`, `/cmd:`) |
+| `session/update` (a notification the agent sends) | feed events (`model.delta`, `tool.*`, plan) mapped to the kinds `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan` |
+| `session/request_permission` (a request the agent sends to the client) | `approvals.watch` and `approvals.answer`; options use kinds `allow_once`, `allow_always`, `reject_once`, `reject_always` |
+| `session/cancel` (a notification, no reply; the open `session/prompt` answers with stop reason `cancelled`) | `turns.cancel` |
+| `session/set_mode` (`sessionId`, `modeId`; modes are advertised in the `session/new` result, changes back arrive as `current_mode_update`) | permission modes `manual`, `auto`, `bypass_permissions`, `autonomous` |
+| available commands (no method: the `available_commands_update` session update) | `commands.*` and `skills.list` (`/skill:`, `/cmd:`) |
 
 ### State machine
 
@@ -172,7 +172,7 @@ Stale events are dropped: a feed line of an older turn, an answer to a request t
 
 ### Decisions in this part
 
-- **Client files and terminals.** v1 does not use the ACP client-side file and terminal methods. The agent uses its own tools on the `cwd`. Later, route `file_read`, `file_write` and `bash` through the client when it offers them (this gives unsaved editor buffers).
+- **Client files and terminals** (`fs/read_text_file`, `fs/write_text_file`, `terminal/*`; the client offers them in `initialize`). v1 does not use the ACP client-side file and terminal methods. The agent uses its own tools on the `cwd`. Later, route `file_read`, `file_write` and `bash` through the client when it offers them (this gives unsaved editor buffers).
 - **Client MCP servers.** Mount the servers from `session/new` through `plugin-mcp` for that session only, and remove them when the session closes.
 - **Sub-agents.** A delegated child session is shown as nested tool-call updates of the parent. It is not a second ACP session.
 - **Auth.** `agha acp --local` runs as the local user. With `--url`, the token comes from the profile. No token is sent in argv.
@@ -182,8 +182,8 @@ Stale events are dropped: a feed line of an older turn, an answer to a request t
 
 | Step | Behaviour | Main work | Proof |
 |---|---|---|---|
-| a0 | Nothing visible. Closes open facts. | Read the ACP spec and schema. Decide: official TypeScript SDK or our own framing (the plan assumes our own, about 600 lines, no new dependency). Record transcripts of Zed or a scripted client against `grok agent stdio` as fixtures. Report in `docs/specs/reports/`. | Report exists. Method table above corrected. |
-| a1 | Nothing visible. A shared base. | `packages/acp`: JSON-RPC framing over stdio, ACP types, a scripted fake peer for tests. Used by h4 and h5 as well. If h4 started first, move its client code here. | Framing tests (split frames, bad JSON, id reuse). |
+| a0 | Nothing visible. Closes open facts. | Read the ACP spec and schema. Decide: official TypeScript SDK or our own framing (the plan assumes our own, about 600 lines, no new dependency). Record transcripts of Zed or a scripted client against `grok agent stdio` as fixtures. Report in `docs/specs/reports/`. | Report exists. Method table above corrected. Note: the method table was checked in a1 against the spec (names were right; the corrections are marked in the table). The a0 report, the SDK decision (own framing) and the vendor fixtures are still open. |
+| a1 | Nothing visible. A shared base. | `packages/acp`: JSON-RPC framing over stdio, ACP types, a scripted fake peer for tests. Used by h4 and h5 as well. If h4 started first, move its client code here. | Framing tests (split frames, bad JSON, id reuse). Built: `packages/acp` (`AcpConnection`, constants, types, `ScriptedAcpPeer`, `replayJsonl`), tests in `tests/acp`, page `docs/ACP.md` (draft). Own framing, no dependency. |
 | a2 | Nothing visible. The core of the adapter. | `packages/acp-agent`: feed event to ACP update translator (pure), `AiTurnEnd` to stop reason, `AcpAgentSession` machine. Wire strings in one constants file. | Table tests for translator, stop reasons and the machine, including stale events and cancel races. |
 | a3 | `agha acp` runs a prompt and streams text, tools and approvals | CLI command, `initialize`, `authenticate`, `session/new`, `session/prompt`, `session/cancel`, permission round trip, `--local` and `--url`. | BDD with the fake peer and a scripted model (`fake:scripted`). Guard: CLI imports stay as in `tests/cli/Guards.test.ts`. |
 | a4 | Load old sessions, modes, commands, MCP servers | `session/load` replay, `session/set_mode`, available commands, client MCP servers per session, depth guard. | BDD for each. Replay equals the stored transcript. |

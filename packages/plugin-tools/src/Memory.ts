@@ -8,13 +8,12 @@ import { registryClient } from "@agent-harness/plugin-providers/Resolve";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
+import { inConversation, registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 import { MemoryAccessSpecSchema, MemoryScopeSchema } from "@agent-harness/sessions/MemoryQuery";
 import type { LookupUnit } from "@agent-harness/sessions/MemoryLookup";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { searchTools } from "@agent-harness/sessions/SearchTools";
 import { turnUnitOf } from "@agent-harness/sessions";
-import type { IAiToolRuntime } from "@agent-harness/agent";
 
 /**
  * What a plugins file says to mount the search tools (`memory` and `session`, each with ops `search` and `read`):
@@ -123,16 +122,3 @@ export default definePlugin<MemoryToolOptions>({
     }
   },
 });
-
-/** `runtime`, with each call run in the scope of its conversation id (what `open` reads to find the turn's unit). */
-function inConversation(runtime: IAiToolRuntime, scope: AsyncLocalStorage<string | null | undefined>): IAiToolRuntime {
-  return {
-    ...(runtime.name === undefined ? {} : { name: runtime.name }),
-    ...(runtime.offersOwn === undefined ? {} : { offersOwn: runtime.offersOwn }),
-    tools: (enabled) => runtime.tools(enabled),
-    invoke: (call) => scope.run(call.conversationId, () => runtime.invoke(call)),
-    ...(runtime.unasked === undefined ? {} : { unasked: (call) => runtime.unasked!(call) }),
-    ...(runtime.open === undefined ? {} : { open: () => runtime.open!() }),
-    ...(runtime.aclose === undefined ? {} : { aclose: () => runtime.aclose!() }),
-  };
-}

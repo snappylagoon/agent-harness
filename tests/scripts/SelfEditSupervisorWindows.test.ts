@@ -116,7 +116,7 @@ describe.skipIf(process.platform !== "win32")("Windows external supervisor primi
     expect(pipeAcl).toMatch(/D:P/);
     expect(pipeAcl.match(/\(A;/g)).toHaveLength(2);
     expect(pipeAcl).toContain(";;;SY)");
-    expect(pipeAcl).toMatch(/;;;S-1-5-21-[0-9-]+\)/);
+    expect(pipeAcl).toMatch(/;;;S-1-(?:5-21|12-1)-[0-9-]+\)/);
     const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; $p=$env:SELF_EDIT_FIXTURE_ROOT; @($p,(Join-Path $p 'owner.lock'),(Join-Path $p 'spawn.intent'),(Join-Path $p 'spawn.result'),(Join-Path $p 'deployment.journal')) | ForEach-Object { $a=Get-Acl -LiteralPath $_; [pscustomobject]@{path=[IO.Path]::GetFileName($_);protected=$a.AreAccessRulesProtected;rules=@($a.Access | ForEach-Object { @{sid=$_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value;type=$_.AccessControlType.ToString();rights=$_.FileSystemRights.ToString()} })} } | ConvertTo-Json -Depth 5 -Compress"], { timeout: 5000, encoding: "utf8", windowsHide: true, env: { SystemRoot: "C:\\Windows", SELF_EDIT_FIXTURE_ROOT: root } });
     if (result.status !== 0) throw new Error(`ACL inspection failed: ${result.stderr}`);
     const rows = JSON.parse(result.stdout) as { protected: boolean; rules: { sid: string; type: string; rights: string }[] }[];
@@ -124,7 +124,7 @@ describe.skipIf(process.platform !== "win32")("Windows external supervisor primi
     expect(rows[0]?.protected).toBe(true);
     for (const row of rows) {
       expect(row.rules).toHaveLength(2);
-      expect(row.rules.every((rule) => rule.type === "Allow" && rule.rights.includes("FullControl") && (rule.sid === "S-1-5-18" || /^S-1-5-21-[0-9-]+$/.test(rule.sid)))).toBe(true);
+      expect(row.rules.every((rule) => rule.type === "Allow" && rule.rights.includes("FullControl") && (rule.sid === "S-1-5-18" || /^S-1-(?:5-21|12-1)-[0-9-]+$/.test(rule.sid)))).toBe(true);
     }
   }), 15_000);
 

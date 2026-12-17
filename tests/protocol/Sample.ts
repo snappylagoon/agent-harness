@@ -30,6 +30,7 @@ const PATTERN_SAMPLES: Record<string, string> = {
   "^[a-f0-9]{64}$": "a".repeat(64),
   "^[a-f0-9]{40}(?:[a-f0-9]{24})?$": "a".repeat(40),
 };
+const CUSTOM_SAMPLES = ["https://example.com"];
 const patternOf = (schema: Node): string | undefined => {
   const checks = (defOf(schema)["checks"] as { _zod: { def: { check: string; format?: string; pattern?: RegExp } } }[] | undefined) ?? [];
   return checks.map(({ _zod: { def } }) => def).find((def) => def.check === "string_format" && def.format === "regex")?.pattern?.source;
@@ -123,7 +124,10 @@ export function samples(schema: Node): unknown[] {
     const value = sample(schema, pick);
     seen.set(JSON.stringify(value), value);
   }
-  return [...seen.values()].map((value) => parsing(schema, value));
+  const all = [...seen.values()].map((value) => parsing(schema, value));
+  // A pick that selects an enum member a whole-value rule refuses (one command must be a "gate") is left out when another pick parses.
+  const valid = all.filter((value) => (schema as z.ZodType).safeParse(value).success);
+  return valid.length > 0 ? valid : all;
 }
 
 /** A rule over the whole object ("exactly one of a and b") can refuse the filled sample: leave members out, fewest first, until it parses. */

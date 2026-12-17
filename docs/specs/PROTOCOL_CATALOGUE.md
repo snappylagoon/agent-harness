@@ -1358,6 +1358,7 @@ The inbox of the host, its preferences and the presence a client reports ([EVENT
 | `notifications.settings.get` | rest+ws | `GET /api/v1/harness/notifications/settings` | NEW over `getNotificationSettings` | NEW | notifications:read |
 | `notifications.settings.set` | rest+ws | `PUT /api/v1/harness/notifications/settings` | NEW over `setNotificationSettings` | NEW | notifications:write |
 | `presence.set` | rest+ws | `PUT /api/v1/harness/presence` | NEW over `setPresence` | NEW | notifications:write |
+| `presence.watch` | ws | none | NEW | NEW | view (`sessions:read`) |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|

@@ -35,6 +35,12 @@ describe("typescript", () => {
     expect(runtime.argv).toEqual(["/app/agent-harness-sidecar"]);
     expect(runtime.extraEnv).toEqual({ BUN_BE_BUN: "1" });
   });
+  test("an npm shim (bun.cmd) on the PATH is skipped for the host", async () => {
+    const d = deps({ platform: "win32", which: () => "C:\\Users\\me\\AppData\\Roaming\\npm\\bun.cmd", execPath: "C:\\app\\sidecar.exe", exists: () => true });
+    const runtime = await resolveRuntime(ScriptLanguage.typescript, d);
+    expect(runtime.argv).toEqual(["C:\\app\\sidecar.exe"]);
+    expect(runtime.extraEnv).toEqual({ BUN_BE_BUN: "1" });
+  });
 });
 
 describe("bash", () => {

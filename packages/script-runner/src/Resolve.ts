@@ -119,13 +119,16 @@ const missing = (message: string): ScriptRunnerError => new ScriptRunnerError(Sc
 const baseName = (path: string): string => path.split(/[\\/]/).pop()!.toLowerCase().replace(/\.exe$/, "");
 const dirOf = (path: string, platform: NodeJS.Platform): string => (platform === "win32" ? win32.dirname(path) : posix.dirname(path));
 
+const SHIM = /\.(cmd|bat|ps1)$/i;
+
 async function detectBun(deps: ResolveDeps): Promise<ResolvedRuntime> {
   const none = {};
   if (baseName(deps.execPath) === "bun") {
     return { language: ScriptLanguage.typescript, argv: [deps.execPath], pathDirs: [dirOf(deps.execPath, deps.platform)], extraEnv: none };
   }
   const found = deps.which("bun");
-  if (found !== null) {
+  // an npm shim (bun.cmd) cannot be spawned without a shell on Windows (EINVAL): skip it and use the host
+  if (found !== null && !SHIM.test(found)) {
     return { language: ScriptLanguage.typescript, argv: [found], pathDirs: [dirOf(found, deps.platform)], extraEnv: none };
   }
   if (deps.exists(deps.execPath) && typeof process.versions.bun === "string") {

@@ -72,6 +72,10 @@ Rules in the composer, when the CodeMirror box is on:
 - A pill deleted by hand (Backspace, Delete, cut, a selection) takes its attachment with it, and the tokens above it move down. An attachment never stays attached without its pill. Undo of the insert removes the token and so the attachment; a redo puts back only text.
 - The sent text keeps the `[Image #N]` tokens. The attachments travel separately, in the order of their numbers, so the model can match a token to its file.
 
+## Chips in the sent transcript
+
+A sent message draws the same tokens as chips: `features/chat/MessageChips.ts` (`splitMessageText`) cuts the text with `scanReferences` and `resolveKind` (same word-start and trailing-space rules, UTF-16 offsets) and `ReferenceChip.tsx` draws each known token (`data-slot="reference-chip"`, `data-kind`, the full id as tooltip, the label `Skill: review`). The chip shares the icon table (`PillIcons.ts`) and the look of the editor pill (20px, rounded, `bg-muted`, 12px text). The stored text is unchanged.
+
 ## The reference pills
 
 A skill is a token `$name`; a file or a folder is `@path`, or `@"a path with spaces"` (quoted as `quotePath` writes it). The token is plain text, and the text stays the source of truth: copy, a draft and the sent message carry it, and a pill is only a CodeMirror view over it (`Decoration.replace` with a widget, `span.cm-reference-pill` with `data-kind` and `data-state`, role `img`, the label `Skill: review`). Offsets are UTF-16 code units. The picker still inserts text; there is no insert of a pill.

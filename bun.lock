@@ -21,6 +21,7 @@
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
+        "@agent-harness/plugin-code-review": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
@@ -33,7 +34,6 @@
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
         "@agent-harness/plugin-script-tools": "workspace:*",
-        "@agent-harness/script-runner": "workspace:*",
         "@agent-harness/plugin-seams": "workspace:*",
         "@agent-harness/plugin-secrets": "workspace:*",
         "@agent-harness/plugin-skills": "workspace:*",
@@ -42,6 +42,7 @@
         "@agent-harness/plugin-trace": "workspace:*",
         "@agent-harness/plugin-ui": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
+        "@agent-harness/script-runner": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
         "@agent-harness/storage": "workspace:*",
         "@agent-harness/ui-sdk": "workspace:*",
@@ -430,6 +431,19 @@
       "dependencies": {
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/plugin-code-review": {
+      "name": "@agent-harness/plugin-code-review",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -851,6 +865,8 @@
     "@agent-harness/plugin-auth": ["@agent-harness/plugin-auth@workspace:packages/plugin-auth"],
 
     "@agent-harness/plugin-clock": ["@agent-harness/plugin-clock@workspace:packages/plugin-clock"],
+
+    "@agent-harness/plugin-code-review": ["@agent-harness/plugin-code-review@workspace:packages/plugin-code-review"],
 
     "@agent-harness/plugin-commands": ["@agent-harness/plugin-commands@workspace:packages/plugin-commands"],
 

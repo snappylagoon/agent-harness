@@ -19,7 +19,7 @@ export { SETTING_LAYERS, UnknownSettingError, closeKeys, codeDefaults, explainSe
 export type { IExplained, IExplainInput, IExplainScope, IOffered, SettingLayer } from "./Explain";
 export { PluginListStatus } from "./methods/Commands";
 export { canViewSession, isProjectMember } from "./methods/SessionAccess";
-export type { ConnectMcpInput, McpServerListed } from "./methods/Mcp";
+export type { ConnectMcpInput, McpServerListed, SessionMcpServerInput } from "./methods/Mcp";
 export type { CommandListed, CommandHolds, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";
 export type { BrowserProfileView, PutBrowserProfileInput } from "./methods/BrowserProfiles";
 export type { PutToolGroupInput, ToolGroupDefinition, ToolGroupListed } from "./methods/ToolGroups";

@@ -11,6 +11,7 @@ const manifest: AiIconManifest = {
     xai: { file: "xai.svg", source: "models.dev", sourceId: "xai" },
     "amazon-bedrock": { file: "amazon-bedrock.svg", source: "models.dev", sourceId: "amazon-bedrock" },
     openrouter: { file: "openrouter.svg", source: "models.dev", sourceId: "openrouter" },
+    antigravity: { file: "antigravity.svg", source: "hand-made", sourceId: "antigravity" },
     qwen: { file: "qwen.svg", source: "openrouter", sourceId: "qwen" },
     ...Object.fromEntries(["openai", "google", "google-vertex", "azure", "meta", "mistral", "deepseek", "zai", "moonshotai", "amazon", "cohere", "ollama"].map((id) => [id, { file: `${id}.svg`, source: "models.dev", sourceId: id }])),
   },
@@ -34,6 +35,10 @@ describe("aiIconFor", () => {
     ["an unknown provider", { provider: "nobody" }, null],
     ["a listed missing id", { lab: "sao10k" }, null],
     ["nothing", {}, null],
+    ["the harness claude_code", { provider: "claude_code" }, "anthropic"],
+    ["the harness codex", { provider: "codex" }, "openai"],
+    ["the harness grok", { provider: "grok" }, "xai"],
+    ["the harness antigravity (own icon)", { provider: "antigravity" }, "antigravity"],
   ])("%s", (_name, query, key) => {
     expect(keyOf(query)).toBe(key);
   });

@@ -1,14 +1,17 @@
-/** `MikroPluginDataRepository`: `IPluginDataRepository` over MikroORM. Every record statement carries the whole key; no event is emitted here. */
+/** `MikroPluginDataRepository`: `IPluginDataRepository` over MikroORM. Every record statement carries the whole key. `writeRecord` is the ONE writer of a record and its change event (tests/guards/PluginWritePath.test.ts). */
 
-import { AiErrorCode, decodePluginCursor, encodePluginCursor } from "@agent-harness/core";
+import { AiErrorCode, PLUGIN_EVENT_REDACTED, PLUGIN_EVENT_RETENTION, PluginChangeOp, decodePluginCursor, encodePluginCursor, newId } from "@agent-harness/core";
 import type { PluginDataFilter, PluginDataScalar } from "@agent-harness/core";
 import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginCollectionRecord, PluginMigrationRecord, PluginRecord } from "@agent-harness/sessions";
-import type { IPluginDataRepository, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery } from "@agent-harness/sessions/repositories/PluginData";
-import { PluginCollectionEntity, PluginMigrationEntity, PluginRecordEntity } from "../Entities";
+import type { PluginCollectionRecord, PluginEventRecord, PluginMigrationRecord, PluginRecord } from "@agent-harness/sessions";
+import { pluginDataEventType } from "@agent-harness/event-bus";
+import type { EventTypeName } from "@agent-harness/event-bus";
+import type { IPluginDataRepository, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery, PluginWriteMeta } from "@agent-harness/sessions/repositories/PluginData";
+import { PluginCollectionEntity, PluginEventEntity, PluginMigrationEntity, PluginRecordEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { decodeJson } from "../../../Json";
 import { compileAfter, compileFilter, compileOrder } from "./PluginDataFilter";
+import { emitEvent } from "./Emit";
 import { allOf, anyOf, select, without } from "./Support";
 import type { Sql } from "./Support";
 
@@ -54,23 +57,30 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     return row;
   }
 
-  async create(key: PluginDataKey, id: string, data: Record<string, unknown>): Promise<PluginRecord | null> {
+  async create(key: PluginDataKey, id: string, data: Record<string, unknown>, meta: PluginWriteMeta = {}): Promise<PluginRecord | null> {
     const now = this.unit.now();
     const stored = await this.unit.one<PluginRecord>(PluginRecordEntity, { ...key, id });
     if (stored === null) {
       const row: PluginRecord = { ...key, id, version: 1, data, createdAt: now, updatedAt: now, deletedAt: null };
-      await this.unit.insert(PluginRecordEntity, row);
+      await this.writeRecord(PluginChangeOp.Create, null, row, meta, async () => {
+        await this.unit.insert(PluginRecordEntity, row);
+        return true;
+      });
       return row;
     }
     if (stored.deletedAt === null) {
       return null;
     }
-    const revived = { data, version: stored.version + 1, updatedAt: now, deletedAt: null };
-    const changed = await this.unit.race(PluginRecordEntity, { ...key, id, version: stored.version, deletedAt: { $ne: null } }, revived);
-    return changed === 0 ? null : { ...stored, ...revived };
+    const revived: PluginRecord = { ...stored, data, version: stored.version + 1, updatedAt: now, deletedAt: null };
+    const won = await this.writeRecord(PluginChangeOp.Create, null, revived, meta, async () => {
+      const where = { ...key, id, version: stored.version, deletedAt: { $ne: null } };
+      return (await this.unit.race(PluginRecordEntity, where, { data, version: revived.version, updatedAt: now, deletedAt: null })) > 0;
+    });
+    return won ? revived : null;
   }
 
   async purge(key: PluginDataCollectionKey): Promise<number> {
+    await this.unit.delete(PluginEventEntity, { ...key });
     return await this.unit.delete(PluginRecordEntity, { ...key });
   }
 
@@ -83,20 +93,30 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     return await this.unit.rows<PluginRecord>(PluginRecordEntity, { ...key, ...after, deletedAt: null }, { orderBy: { id: "asc" }, limit: options.limit });
   }
 
-  async update(key: PluginDataKey, id: string, data: Record<string, unknown>, expectedVersion: number): Promise<PluginRecord | null> {
-    const next = { data, version: expectedVersion + 1, updatedAt: this.unit.now() };
-    const changed = await this.unit.race(PluginRecordEntity, { ...key, id, version: expectedVersion, deletedAt: null }, next);
-    return changed === 0 ? null : await this.get(key, id);
+  async update(key: PluginDataKey, id: string, data: Record<string, unknown>, expectedVersion: number, meta: PluginWriteMeta = {}): Promise<PluginRecord | null> {
+    const stored = await this.get(key, id);
+    if (stored === null || stored.version !== expectedVersion) {
+      return null;
+    }
+    const next: PluginRecord = { ...stored, data, version: expectedVersion + 1, updatedAt: this.unit.now() };
+    const won = await this.writeRecord(PluginChangeOp.Update, stored, next, meta, async () => {
+      const where = { ...key, id, version: expectedVersion, deletedAt: null };
+      return (await this.unit.race(PluginRecordEntity, where, { data, version: next.version, updatedAt: next.updatedAt })) > 0;
+    });
+    return won ? next : null;
   }
 
-  async delete(key: PluginDataKey, id: string): Promise<boolean> {
+  async delete(key: PluginDataKey, id: string, meta: PluginWriteMeta = {}): Promise<boolean> {
     const stored = await this.get(key, id);
     if (stored === null) {
       return false;
     }
     const now = this.unit.now();
-    const changed = await this.unit.race(PluginRecordEntity, { ...key, id, version: stored.version, deletedAt: null }, { version: stored.version + 1, updatedAt: now, deletedAt: now });
-    return changed > 0;
+    const gone: PluginRecord = { ...stored, version: stored.version + 1, updatedAt: now, deletedAt: now };
+    return await this.writeRecord(PluginChangeOp.Delete, stored, gone, meta, async () => {
+      const where = { ...key, id, version: stored.version, deletedAt: null };
+      return (await this.unit.race(PluginRecordEntity, where, { version: gone.version, updatedAt: now, deletedAt: now })) > 0;
+    });
   }
 
   async query(keys: readonly PluginDataKey[], options: PluginDataQuery): Promise<PluginDataPage> {
@@ -141,21 +161,141 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     return { rows: Number(found[0]?.n ?? 0), bytes: Number(found[0]?.bytes ?? 0) };
   }
 
-  async upsert(key: PluginDataKey, id: string, data: Record<string, unknown>): Promise<PluginRecord | null> {
+  async upsert(key: PluginDataKey, id: string, data: Record<string, unknown>, meta: PluginWriteMeta = {}): Promise<PluginRecord | null> {
     const now = this.unit.now();
     const fresh: PluginRecord = { ...key, id, version: 1, data, createdAt: now, updatedAt: now, deletedAt: null };
-    const inserted = await this.unit.use((em) => em.createQueryBuilder(PluginRecordEntity).insert(fresh as never).onConflict().ignore().execute("run"));
-    if (inserted.affectedRows === 1) {
+    let inserted = false;
+    await this.writeRecord(PluginChangeOp.Create, null, fresh, meta, async () => {
+      const result = await this.unit.use((em) => em.createQueryBuilder(PluginRecordEntity).insert(fresh as never).onConflict().ignore().execute("run"));
+      inserted = result.affectedRows === 1;
+      return inserted;
+    });
+    if (inserted) {
       return fresh;
     }
     const stored = await this.unit.one<PluginRecord>(PluginRecordEntity, { ...key, id });
     if (stored === null) {
       return null;
     }
-    const next = { data, version: stored.version + 1, updatedAt: now, deletedAt: null };
-    const changed = await this.unit.race(PluginRecordEntity, { ...key, id, version: stored.version }, next);
-    return changed === 0 ? null : { ...stored, ...next };
+    const next: PluginRecord = { ...stored, data, version: stored.version + 1, updatedAt: now, deletedAt: null };
+    const live = stored.deletedAt === null;
+    const won = await this.writeRecord(live ? PluginChangeOp.Update : PluginChangeOp.Create, live ? stored : null, next, meta, async () => {
+      return (await this.unit.race(PluginRecordEntity, { ...key, id, version: stored.version }, { data, version: next.version, updatedAt: now, deletedAt: null })) > 0;
+    });
+    return won ? next : null;
   }
+
+  async events(key: PluginDataCollectionKey, afterSeq: number, limit: number): Promise<readonly PluginEventRecord[]> {
+    if (afterSeq > 0) {
+      const first = await this.unit.rows<{ seq: number }>(PluginEventEntity, { ...key }, { orderBy: { seq: "asc" }, limit: 1 });
+      if (first[0] !== undefined && afterSeq < Number(first[0].seq) - 1) {
+        throw new SessionConflict(AiErrorCode.CursorExpired, `the events of '${key.plugin}/${key.collection}' before seq ${first[0].seq} were pruned`, { after_seq: afterSeq, first_seq: Number(first[0].seq) });
+      }
+    }
+    return await this.unit.rows<PluginEventRecord>(PluginEventEntity, { ...key, seq: { $gt: afterSeq } }, { orderBy: { seq: "asc" }, limit: Math.max(1, Math.floor(limit)) });
+  }
+
+  async eventHead(key: PluginDataCollectionKey): Promise<number> {
+    const top = await this.unit.rows<{ seq: number }>(PluginEventEntity, { ...key }, { orderBy: { seq: "desc" }, limit: 1 });
+    return top[0] === undefined ? 0 : Number(top[0].seq);
+  }
+
+  async pruneEvents(now: Date): Promise<number> {
+    let removed = await this.unit.delete(PluginEventEntity, { occurredAt: { $lt: new Date(now.getTime() - PLUGIN_EVENT_RETENTION.days * 86_400_000) } });
+    const tenants = await select<{ tenant: string }>(this.unit, "select distinct tenant from plugin_events");
+    for (const { tenant } of tenants) {
+      // the oldest seq of the newest `rows`: everything below it goes
+      const oldest = await select<{ seq: number | string }>(
+        this.unit,
+        "select seq from plugin_events where tenant = ? order by seq desc limit 1 offset ?",
+        [tenant, PLUGIN_EVENT_RETENTION.rows - 1],
+      );
+      if (oldest[0] !== undefined) {
+        removed += await this.unit.delete(PluginEventEntity, { tenant, seq: { $lt: Number(oldest[0].seq) } });
+      }
+    }
+    return removed;
+  }
+
+  /**
+   * THE write path of a record: `write` changes the row and says whether it won; a winner gets its change event in the same unit,
+   * and the wake goes out after the commit (the transactional bus path). A loser writes nothing. On PostgreSQL the advisory lock
+   * makes seq order equal commit order; on SQLite and libSQL the single writer transaction does.
+   */
+  private async writeRecord(op: PluginChangeOp, before: PluginRecord | null, after: PluginRecord, meta: PluginWriteMeta, write: () => Promise<boolean>): Promise<boolean> {
+    if (!(await write())) {
+      return false;
+    }
+    const secrets = meta.secretFields ?? [];
+    const was = op === PluginChangeOp.Create ? null : before === null ? null : redact(before.data, secrets);
+    const now = op === PluginChangeOp.Delete ? null : redact(after.data, secrets);
+    const tooBig = byteSize([was, now]) > (meta.maxPayloadBytes ?? PAYLOAD_CAP_BYTES);
+    if (this.unit.dialect === "postgres") {
+      await select(this.unit, `select pg_advisory_xact_lock(${PLUGIN_EVENTS_LOCK})`);
+    }
+    const row: Omit<PluginEventRecord, "seq"> = {
+      id: newId(),
+      tenant: after.tenant,
+      plugin: after.plugin,
+      collection: after.collection,
+      recordId: after.id,
+      op,
+      before: tooBig ? null : was,
+      after: tooBig ? null : now,
+      changed: changedFields(op, before?.data ?? null, after.data),
+      version: after.version,
+      schemaVersion: meta.schemaVersion ?? 1,
+      scopeKind: after.scopeKind,
+      scopeId: after.scopeId,
+      occurredAt: this.unit.now(),
+      causedBy: meta.causedBy ?? null,
+      correlationId: meta.correlationId ?? null,
+      depth: meta.depth ?? 0,
+    };
+    // not `unit.insert`: the new seq is wanted back
+    const seq = Number(await this.unit.use(async (em) => await em.insert(PluginEventEntity, row as never)));
+    await emitEvent(this.unit, pluginDataEventType(row.plugin, row.collection, op) as EventTypeName, `${row.plugin}/${row.collection}`, {
+      tenant: row.tenant,
+      plugin: row.plugin,
+      collection: row.collection,
+      seq,
+      scope_kind: row.scopeKind,
+      scope_id: row.scopeId,
+    });
+    return true;
+  }
+}
+
+/** One named constant for the PostgreSQL advisory lock that orders the plugin events. */
+const PLUGIN_EVENTS_LOCK = 7_300_301;
+
+/** A change event with a payload over this many bytes keeps its ids and `changed`, not the values. */
+const PAYLOAD_CAP_BYTES = 64 * 1024;
+
+const byteSize = (value: unknown): number => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/** The data with each secret top-level field replaced by the marker (a field that is absent stays absent). */
+function redact(data: Record<string, unknown>, secrets: readonly string[]): Record<string, unknown> {
+  const copy = { ...data };
+  for (const name of secrets) {
+    if (name in copy) {
+      copy[name] = PLUGIN_EVENT_REDACTED;
+    }
+  }
+  return copy;
+}
+
+/** The field names a write touched: all the fields of a create or delete, the ones that differ for an update (secret names included). */
+function changedFields(op: PluginChangeOp, before: Record<string, unknown> | null, after: Record<string, unknown>): string[] {
+  if (op === PluginChangeOp.Create) {
+    return Object.keys(after).sort();
+  }
+  const from = before ?? {};
+  if (op === PluginChangeOp.Delete) {
+    return Object.keys(from).sort();
+  }
+  const names = new Set([...Object.keys(from), ...Object.keys(after)]);
+  return [...names].filter((name) => JSON.stringify(from[name]) !== JSON.stringify(after[name])).sort();
 }
 
 const TABLE = "plugin_records";

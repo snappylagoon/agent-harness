@@ -1,8 +1,8 @@
-/** The mikro adapter's schema, part: plugin data (`plugin_collections`, `plugin_migrations`, `plugin_records`). Scope is data: two columns. */
+/** The mikro adapter's schema, part: plugin data (`plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_events`). Scope is data: two columns. */
 
 import type { EntitySchema } from "@mikro-orm/core";
 
-import { type RecordEntity, epoch, integer, json, table, text } from "./Columns";
+import { type RecordEntity, epoch, integer, json, nullableText, table, text } from "./Columns";
 
 export const PluginCollectionEntity: EntitySchema<any> = table("PluginCollection", "plugin_collections", {
   tenant: text("tenant", { primary: true }),
@@ -44,8 +44,38 @@ export const PluginRecordEntity: EntitySchema<any> = table(
   { indexes: [{ name: "ix_plugin_records_list", properties: ["tenant", "plugin", "collection", "scopeKind", "scopeId", "updatedAt"] }] },
 );
 
+// `seq` is an autoincrement integer key (AUTOINCREMENT on SQLite and libSQL, an identity sequence on PostgreSQL); a writer takes an advisory lock first on PostgreSQL.
+export const PluginEventEntity: EntitySchema<any> = table(
+  "PluginEvent",
+  "plugin_events",
+  {
+    seq: integer("seq", { primary: true, autoincrement: true }),
+    id: text("id"),
+    tenant: text("tenant"),
+    plugin: text("plugin"),
+    collection: text("collection"),
+    recordId: text("record_id"),
+    op: text("op"),
+    before: json("before", { nullable: true }),
+    after: json("after", { nullable: true }),
+    changed: json("changed", { nullable: true }),
+    version: integer("version"),
+    schemaVersion: integer("schema_version"),
+    scopeKind: text("scope_kind"),
+    scopeId: text("scope_id"),
+    occurredAt: epoch("occurred_at", { nullable: false }),
+    causedBy: json("caused_by", { nullable: true }),
+    correlationId: nullableText("correlation_id"),
+    depth: integer("depth"),
+  },
+  {
+    uniques: [{ name: "uq_plugin_events_id", properties: ["id"] }],
+    indexes: [{ name: "ix_plugin_events_replay", properties: ["tenant", "plugin", "collection", "seq"] }],
+  },
+);
+
 /** This group's entities, in the order `createSchema` may make them. */
-export const PLUGIN_DATA_ENTITIES: readonly EntitySchema<any>[] = [PluginCollectionEntity, PluginMigrationEntity, PluginRecordEntity];
+export const PLUGIN_DATA_ENTITIES: readonly EntitySchema<any>[] = [PluginCollectionEntity, PluginMigrationEntity, PluginRecordEntity, PluginEventEntity];
 
 /** The records' fields, one by one. */
 export const PLUGIN_DATA_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
@@ -57,5 +87,12 @@ export const PLUGIN_DATA_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>
   PluginRecord: {
     entity: PluginRecordEntity,
     fields: ["tenant", "plugin", "collection", "scopeKind", "scopeId", "id", "version", "data", "createdAt", "updatedAt", "deletedAt"],
+  },
+  PluginEvent: {
+    entity: PluginEventEntity,
+    fields: [
+      "seq", "id", "tenant", "plugin", "collection", "recordId", "op", "before", "after", "changed", "version", "schemaVersion",
+      "scopeKind", "scopeId", "occurredAt", "causedBy", "correlationId", "depth",
+    ],
   },
 };

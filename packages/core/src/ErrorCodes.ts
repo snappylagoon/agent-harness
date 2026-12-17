@@ -14,6 +14,8 @@ export const AiErrorCode = {
   SelfEditConflict: "self_edit_conflict",
   /** `plugin_migrations`: a version was applied with another checksum (docs/PLUGIN_DATA.md). */
   ChecksumMismatch: "checksum_mismatch",
+  /** `plugin_events`: the `after_seq` cursor is older than the retained change events (docs/PLUGIN_DATA.md). */
+  CursorExpired: "cursor_expired",
   AutomationScriptNotFound: "automation_script_not_found",
   AutomationResourceNotFound: "automation_resource_not_found",
   BrowserResourceNotFound: "browser_resource_not_found",

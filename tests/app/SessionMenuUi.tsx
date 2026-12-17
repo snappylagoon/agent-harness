@@ -239,6 +239,30 @@ export function sessionMenuTests(): void {
       expect((await connection.client.sessions.settings.get({ sessionId: ids["Alpha"]! })).settings.config).toEqual({ operations: { memory: { options: { labels: { mode: "existing" } } } } });
     });
 
+    test("the dialog's review switch turned off saves delegation.review off", async () => {
+      const { connection, ids } = await seed(false);
+      await connection.client.sessions.settings.update({ sessionId: ids["Alpha"]!, config: { delegation: { review: "reviewer" } } });
+      const view = open(`#/sessions/${ids["Alpha"]!}`, connection);
+      fireEvent.click(await view.findByRole("button", { name: "Session settings" }));
+      const dialog = within(await waitFor(() => body().getByRole("dialog", { name: "Session settings" })));
+      const review = await dialog.findByRole("switch", { name: "Review finished tasks with a reviewer" });
+      await waitFor(() => expect(review.getAttribute("aria-checked")).toBe("true"));
+      fireEvent.click(review);
+      fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+      await waitUntilGone(() => body().queryByRole("dialog"));
+      expect((await connection.client.sessions.settings.get({ sessionId: ids["Alpha"]! })).settings.config).toEqual({ delegation: { review: "off" } });
+    });
+
+    test("the dialog's review switch saves delegation.review reviewer for this session", async () => {
+      const { connection, ids, dialog } = await settingsOf("Alpha");
+      const review = await dialog.findByRole("switch", { name: "Review finished tasks with a reviewer" });
+      expect(review.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(review);
+      fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+      await waitUntilGone(() => body().queryByRole("dialog"));
+      expect((await connection.client.sessions.settings.get({ sessionId: ids["Alpha"]! })).settings.config).toEqual({ delegation: { review: "reviewer" } });
+    });
+
     test("the chat header's Session settings button opens the dialog, and Cancel closes it", async () => {
       const { connection, ids } = await seed();
       const view = open(`#/sessions/${ids["Alpha"]!}`, connection);

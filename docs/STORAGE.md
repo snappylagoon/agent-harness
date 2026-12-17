@@ -302,6 +302,25 @@ What the chat reads when a session opens is bounded by what it shows, not by how
 
 No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth)` and the turn tables are keyed by `turn_id`. The new reads use plain SQL and `IN` lists that MikroORM already issues, so they run on SQLite, libSQL and PostgreSQL alike.
 
+## Plugin data tables: `plugin_collections`, `plugin_migrations`, `plugin_records`
+
+`MikroPluginDataRepository` (`repositories/PluginData.ts`; port `IPluginDataRepository`, `pluginData` on the unit of work; docs/PLUGIN_DATA.md): the ledger of the collections a plugin declares and the document tier. The entities are in `EntitiesPluginData.ts`. They are new tables, so `createSchema` makes them on libSQL, SQLite and PostgreSQL with no other DDL.
+
+| Table | Primary key | Other columns |
+|---|---|---|
+| `plugin_collections` | `(tenant, plugin, name)` | `tier`, `schema_version`, `state`, `checksum`, `created_at`, `updated_at` |
+| `plugin_migrations` | `(tenant, plugin, collection, version)` | `checksum`, `applied_at` |
+| `plugin_records` | `(tenant, plugin, collection, scope_kind, scope_id, id)` | `version`, `data`, `created_at`, `updated_at`, `deleted_at` |
+
+- **Scope is data.** `scope_kind` and `scope_id` are free text columns in the key, so a new kind of scope needs no migration. Every query takes the whole key: no read crosses a scope, a plugin or a tenant.
+- **JSON as text.** `data` is the `json()` column (text) on all three dialects.
+- **Compare-and-set on `version`.** A create gives version 1. `update(key, id, data, expectedVersion)` changes the row only where the version still matches (`unit.race`) and returns null when it lost. Every update and delete adds 1.
+- **Soft delete.** A delete sets `deleted_at`. `get` and `list` omit the row. A create with the same id revives it with its version plus 1.
+- **Checksum ledger.** `recordMigration` inserts one row per applied version. The same version with the same checksum is a no-op. Another checksum raises `AiErrorCode.ChecksumMismatch`.
+- **Indexed declared fields.** The document tier has one index, `ix_plugin_records_list`, for the listing order. A query on a declared field scans the rows of the scope for now. An expression index or a generated column belongs to the table tier (step p6). Capability note: no dialect-specific index is made in this tier.
+
+Test: `tests/storage/PluginData.test.ts`, on the store `STORAGE_URL` selects.
+
 ## Seen marker: `session_views`
 
 `MikroSessionViewRepository` (`repositories/SessionViews.ts`; port `ISessionViewRepository`, `sessionViews` on the unit of work; docs/AGENT_SESSIONS.md, "Agent states and the seen marker"): when a viewer last opened a session, in `packages/storage/src/orm/mikro/EntitiesViews.ts`. Columns `tenant`, `session_id`, `viewer_id`, `viewed_at`; primary key `(tenant, session_id, viewer_id)`. A new table (the schema only adds tables, so it is not a column of `sessions`), so `createSchema` adds it to an existing store. No foreign key; `SessionRepository.delete` removes a session's rows. Index `ix_session_views_session (session_id)`. The methods are `upsert(view)` (update, else insert) and `ofSessions(tenant, viewerId, sessionIds)` (one query for a whole listing).

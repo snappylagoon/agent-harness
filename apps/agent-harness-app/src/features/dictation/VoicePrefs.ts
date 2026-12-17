@@ -17,9 +17,11 @@ export interface VoicePrefs {
   readonly shortcutMode: ShortcutBehaviour;
   /** The transcription model address (provider:model) dictation uses; `speech.status` and `speech.start` take it. The default address until the person picks another one. */
   readonly model: string;
+  /** Setting `dictation.live_text`: phrases go into the composer as the person speaks (true) or all at once when the recording ends (false). */
+  readonly liveText: boolean;
 }
 
-export const DEFAULT_VOICE_PREFS: VoicePrefs = { language: VOICE_LANGUAGE_AUTO, deviceId: null, shortcutMode: ShortcutBehaviour.Auto, model: DEFAULT_DICTATION_MODEL };
+export const DEFAULT_VOICE_PREFS: VoicePrefs = { language: VOICE_LANGUAGE_AUTO, deviceId: null, shortcutMode: ShortcutBehaviour.Auto, model: DEFAULT_DICTATION_MODEL, liveText: true };
 
 export const VOICE_PREFS_KEY = "agent-harness-app.voice";
 
@@ -55,7 +57,8 @@ export function parseVoicePrefs(raw: string | null): VoicePrefs {
   const storedModel = typeof record.model === "string" && record.model !== "" ? record.model : null;
   const legacyPin = record.version !== VOICE_PREFS_VERSION && storedModel === LEGACY_DEFAULT_DICTATION_MODEL;
   const model = storedModel === null || legacyPin ? DEFAULT_VOICE_PREFS.model : storedModel;
-  return { language, deviceId, shortcutMode, model };
+  const liveText = typeof record.liveText === "boolean" ? record.liveText : DEFAULT_VOICE_PREFS.liveText;
+  return { language, deviceId, shortcutMode, model, liveText };
 }
 
 function browserStore(): PrefsStore | null {

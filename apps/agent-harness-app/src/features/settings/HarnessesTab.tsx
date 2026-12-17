@@ -97,6 +97,10 @@ function Row({ row }: { row: HarnessRow }) {
   );
 }
 
+/** The terms note: static text at the top of the page (docs/SUBSCRIPTION_HARNESSES.md). It names the programs as labels only. */
+export const HARNESS_TERMS_NOTE =
+  "agha runs the program you installed and signed in to with your own account (claude, codex, grok or agy). agha does not store or share that login. The terms of service of each vendor apply to your use. One login serves one person.";
+
 export function HarnessesTab() {
   const client = useClient();
   const queries = useQueryClient();
@@ -114,6 +118,7 @@ export function HarnessesTab() {
         title="Harnesses"
         description="The coding CLIs agha can run, each with its state."
       >
+        <p className="text-xs text-muted-foreground" data-slot="harness-terms-note">{HARNESS_TERMS_NOTE}</p>
         <div className="flex h-(--chrome-height) items-center justify-end">
           <Button variant="outline" className="h-(--chrome-control-height)" disabled={refresh.isPending || state === LoadState.Loading} onClick={() => refresh.mutate()}>
             <RefreshCwIcon className={refresh.isPending ? "animate-spin" : undefined} />

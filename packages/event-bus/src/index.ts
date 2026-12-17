@@ -26,5 +26,9 @@ export { abortableSleep } from "./Sleep";
 export type { Sleep } from "./Sleep";
 export { matchesAny, matchTopic } from "./Topic";
 export type { TopicFilter } from "./Topic";
+<<<<<<< HEAD
 export { EventType, PLUGIN_DATA_EVENT_PREFIX, externalEventType, pluginDataEventType } from "./Types";
+=======
+export { EventActorKind, EventType, externalEventType } from "./Types";
+>>>>>>> parent of f3c4cf81 (Revert "Add I0 event types, EventActorKind and emitEvent tenant and actor options")
 export type { EventTypeName } from "./Types";

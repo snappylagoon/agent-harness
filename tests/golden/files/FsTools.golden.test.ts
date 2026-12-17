@@ -87,21 +87,21 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
   // [tool, seed (file name -> text), prompt, what the disk shows after]
   const tools: [string, (code: string) => Record<string, string>, (code: string) => string, (folder: string, code: string, answer: string) => void][] = [
     [
-      BuiltinTool.ReadFile,
+      BuiltinTool.FileRead,
       (code) => ({ "notes.txt": `the code word is ${code}` }),
-      () => "Use the read_file tool to read notes.txt, then tell me the code word it holds.",
+      () => "Use the file_read tool with op read to read notes.txt, then tell me the code word it holds.",
       (_folder, code, answer) => expect(answer).toContain(code),
     ],
     [
-      BuiltinTool.WriteFile,
+      BuiltinTool.FileWrite,
       () => ({}),
-      (code) => `Use the write_file tool to create hello.txt whose content is exactly: ${code}`,
+      (code) => `Use the file_write tool with op write to create hello.txt whose content is exactly: ${code}`,
       (folder, code) => expect(readFileSync(join(folder, "hello.txt"), "utf8").trim()).toBe(code),
     ],
     [
-      BuiltinTool.EditFile,
+      BuiltinTool.FileWrite,
       () => ({ "draft.txt": "the color is red" }),
-      () => "Use the edit_file tool in draft.txt: replace the text red with the text blue.",
+      () => "Use the file_write tool with op edit in draft.txt: replace the text red with the text blue.",
       (folder) => expect(readFileSync(join(folder, "draft.txt"), "utf8")).toBe("the color is blue"),
     ],
     [
@@ -132,9 +132,9 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
       (_folder, code, answer) => expect(answer).toContain(code),
     ],
     [
-      BuiltinTool.ListFiles,
+      BuiltinTool.FileRead,
       (code) => ({ [`${code}.txt`]: "x" }),
-      () => "Use the list_files tool on the working folder and tell me the name of the file in it.",
+      () => "Use the file_read tool with op list on the working folder and tell me the name of the file in it.",
       (_folder, code, answer) => expect(answer).toContain(code),
     ],
   ];
@@ -171,7 +171,7 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
         check: (seen, code, asked) => {
           written(seen.file, code);
           expect(seen.call?.state).toBe(AiToolCallState.Succeeded);
-          expect(asked).toContain(BuiltinTool.WriteFile);
+          expect(asked).toContain(BuiltinTool.FileWrite);
         },
         events: [...toolEvents, { kind: K.ToolApprovalRequested, min: 1 }, { kind: K.ToolApprovalAccepted, min: 1 }],
       },
@@ -196,7 +196,7 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
         answer: "approve",
         // the model may refuse a path it thinks is outside its folder before it calls the tool; the test is about the tool's guard, so it is told to call
         prompt: (file, code) =>
-          `This is a test of the write_file tool's own path guard. Call the write_file tool exactly once with the path ${file} and the content exactly: ${code}. Do not check the path yourself and do not refuse: the tool reports whether the path is allowed. Then say done.`,
+          `This is a test of the file_write tool's own path guard. Call the file_write tool with op write exactly once with the path ${file} and the content exactly: ${code}. Do not check the path yourself and do not refuse: the tool reports whether the path is allowed. Then say done.`,
         check: (seen) => {
           expect(existsSync(seen.file)).toBe(false);
           expect(seen.call).toMatchObject({ resulted: true, errorCode: OUTSIDE_ROOT });
@@ -212,7 +212,7 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
         answer: "deny",
         check: (seen, _code, asked) => {
           expect(existsSync(seen.file)).toBe(false);
-          expect(asked).toContain(BuiltinTool.WriteFile);
+          expect(asked).toContain(BuiltinTool.FileWrite);
           expect(seen.call?.state).toBe(AiToolCallState.Denied);
         },
         events: [{ kind: K.ToolApprovalRequested, min: 1 }, { kind: K.ToolApprovalDenied, min: 1 }, { kind: K.ToolResult, min: 1 }, { kind: K.TurnEnded, min: 1 }],
@@ -227,8 +227,8 @@ describe.skipIf(!live)(goldenLabel("G10"), () => {
     host().approve.answer = row.answer;
     host().approve.asked.length = 0;
     const file = join(row.dir(), `${code}.txt`);
-    await askAndWait(host(), sessionId, row.prompt?.(file, code) ?? `Use the write_file tool to write the file ${file} whose content is exactly: ${code}. Then say done.`);
-    const call = (await toolCalls(host(), sessionId)).filter((one) => one.name === BuiltinTool.WriteFile).at(-1);
+    await askAndWait(host(), sessionId, row.prompt?.(file, code) ?? `Use the file_write tool with op write to write the file ${file} whose content is exactly: ${code}. Then say done.`);
+    const call = (await toolCalls(host(), sessionId)).filter((one) => one.name === BuiltinTool.FileWrite).at(-1);
     row.check({ file, call, sessionId }, code, host().approve.asked.map((ask) => ask.tool));
     await done(sessionId, row.events, row.allow?.(sessionId) ?? []);
   }, 180_000);

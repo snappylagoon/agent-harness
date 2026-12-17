@@ -7,7 +7,7 @@ import { foldersNote } from "../../packages/host/src/Workspace";
 /** Stable synthetic inputs for the benchmark and evidence hashes; no folder or session is opened. */
 export async function permissionWordingTexts(): Promise<Record<string, string>> {
   const runtime = builtinTools("/work/project", {
-    tools: [BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash],
+    tools: [BuiltinTool.FileWrite, BuiltinTool.Bash],
     shell: { kind: "bash", executable: "bash", os: "Linux" },
   });
   try {
@@ -15,8 +15,7 @@ export async function permissionWordingTexts(): Promise<Record<string, string>> 
     const folders = [{ path: "/work/linked", access: WorkspaceAccess.Ask }, { path: "/work/allowed", access: WorkspaceAccess.Full }];
     return {
       bash_description: descriptions.get(BuiltinTool.Bash)!,
-      write_file_description: descriptions.get(BuiltinTool.WriteFile)!,
-      edit_file_description: descriptions.get(BuiltinTool.EditFile)!,
+      file_write_description: descriptions.get(BuiltinTool.FileWrite)!,
       note_project: projectNote({
         projectId: "fixture-project", name: "Fixture", kind: ProjectKind.Folder, folder: "/work/project", workspace: null,
         repos: [{ name: "linked", path: "/work/linked", kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: WorkspaceAccess.Ask }],

@@ -52,7 +52,7 @@ export function newRun(scenario: string): Run {
 }
 
 /** The file tools a plugin build needs: write for a scripted build, and read, edit and list for an agent that authors its own source. */
-export const AUTHOR_TOOLS: readonly string[] = [BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.ReadFile, BuiltinTool.ListFiles];
+export const AUTHOR_TOOLS: readonly string[] = [BuiltinTool.FileWrite, BuiltinTool.FileRead];
 
 /** The shipped agents put in the app's agents folder (the app reads them from there), with `tools` next to `bash` for the builder only: the one agent that writes. */
 function agentsWithFileTools(dataDir: string, tools: readonly string[]): void {
@@ -76,7 +76,7 @@ function pluginsFor(run: Run, tools: readonly string[]): string {
   return path;
 }
 
-export type Launch = { readonly env?: Record<string, string>; readonly folders?: readonly string[]; /** The file tools of the builder and of the `builtin` row; default `write_file` only. */ readonly fileTools?: readonly string[] };
+export type Launch = { readonly env?: Record<string, string>; readonly folders?: readonly string[]; /** The file tools of the builder and of the `builtin` row; default `file_write` only. */ readonly fileTools?: readonly string[] };
 
 /**
  * Start the desktop on the run's data folder (the host's default model is the live one when AGH_E2E_MODEL names it, else the scripted one; the specs also set the live one on their chats). The folders given to the file tools (`workspace-folders.json`, full access) are
@@ -85,7 +85,7 @@ export type Launch = { readonly env?: Record<string, string>; readonly folders?:
 export async function launch(scenario: string, run: Run, options: Launch = {}): Promise<Desktop> {
   const folders = [run.workspace, ...(options.folders ?? [])].map((path) => ({ path, access: "full" }));
   writeFileSync(join(run.dataDir, "workspace-folders.json"), JSON.stringify({ folders }, null, 2));
-  const tools = options.fileTools ?? [BuiltinTool.WriteFile];
+  const tools = options.fileTools ?? [BuiltinTool.FileWrite];
   agentsWithFileTools(run.dataDir, tools);
   const desktop = await startDesktop({ scenario, plugins: pluginsFor(run, tools), dataDir: run.dataDir, env: { ...hostModelEnv(liveModel()), ...options.env } });
   await desktop.page.getByRole("textbox", { name: "Message", exact: true }).first().waitFor({ state: "visible", timeout: 90_000 });

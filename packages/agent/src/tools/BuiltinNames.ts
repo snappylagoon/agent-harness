@@ -7,11 +7,8 @@
 export const BuiltinTool = {
   Bash: "bash",
   CurrentTime: "current_time",
-  ListFiles: "list_files",
-  ReadFile: "read_file",
-  ViewImage: "view_image",
-  WriteFile: "write_file",
-  EditFile: "edit_file",
+  FileRead: "file_read",
+  FileWrite: "file_write",
   MoveFile: "move_file",
   Grep: "grep",
   Glob: "glob",
@@ -36,13 +33,17 @@ export const BuiltinTool = {
 } as const;
 export type BuiltinTool = (typeof BuiltinTool)[keyof typeof BuiltinTool];
 
+/** The `op` of `file_read`: the files and folders of a folder, the text of a file, the picture of an image file. */
+export const FileReadOp = { List: "list", Read: "read", Image: "image" } as const;
+export type FileReadOp = (typeof FileReadOp)[keyof typeof FileReadOp];
+/** The `op` of `file_write`: a whole file, or a replacement of text in one. */
+export const FileWriteOp = { Write: "write", Edit: "edit" } as const;
+export type FileWriteOp = (typeof FileWriteOp)[keyof typeof FileWriteOp];
+
 /** The built-in tools that read or change files in the working folder (selectable by name; not served by default). */
 export const FILE_TOOLS: readonly BuiltinTool[] = [
-  BuiltinTool.ListFiles,
-  BuiltinTool.ReadFile,
-  BuiltinTool.ViewImage,
-  BuiltinTool.WriteFile,
-  BuiltinTool.EditFile,
+  BuiltinTool.FileRead,
+  BuiltinTool.FileWrite,
   BuiltinTool.MoveFile,
   BuiltinTool.Grep,
   BuiltinTool.Glob,

@@ -54,8 +54,8 @@ describe("file tools in a given folder", () => {
   const open = (): LocalRuntime => toolsWith({ ...ask, path: given });
 
   test.each([
-    ["read_file", { path: join(given, "notes.txt") }, "from the given folder"],
-    ["list_files", { path: given }, "notes.txt"],
+    ["file_read", { op: "read", path: join(given, "notes.txt") }, "from the given folder"],
+    ["file_read", { op: "list", path: given }, "notes.txt"],
     ["glob", { pattern: "*.txt", path: given }, "notes.txt"],
     ["grep", { pattern: "given folder", path: given }, "notes.txt"],
   ])("%s works on an absolute path inside it", async (tool, input, shown) => {
@@ -63,15 +63,15 @@ describe("file tools in a given folder", () => {
   });
 
   test("a relative path is still the session's own folder", async () => {
-    await call(open(), "write_file", { path: "mine.txt", content: "x" });
+    await call(open(), "file_write", { op: "write", path: "mine.txt", content: "x" });
     expect(existsSync(join(work, SESSION, "mine.txt"))).toBe(true);
-    expect(textOf(await call(open(), "read_file", { path: "notes.txt" }))).toContain("not_a_file");
+    expect(textOf(await call(open(), "file_read", { op: "read", path: "notes.txt" }))).toContain("not_a_file");
   });
 
-  test("write_file and edit_file work in it", async () => {
-    await call(open(), "write_file", { path: join(given, "new.txt"), content: "hello" });
+  test("file_write ops write and edit work in it", async () => {
+    await call(open(), "file_write", { op: "write", path: join(given, "new.txt"), content: "hello" });
     expect(readFileSync(join(given, "new.txt"), "utf8")).toBe("hello");
-    await call(open(), "edit_file", { path: join(given, "new.txt"), old_text: "hello", new_text: "bye" });
+    await call(open(), "file_write", { op: "edit", path: join(given, "new.txt"), old_text: "hello", new_text: "bye" });
     expect(readFileSync(join(given, "new.txt"), "utf8")).toBe("bye");
   });
 
@@ -83,7 +83,7 @@ describe("file tools in a given folder", () => {
     mkdirSync(join(base, "other"), { recursive: true });
     writeFileSync(join(base, "other", "x.txt"), "x");
     const asked = path();
-    expect(textOf(await call(open(), "read_file", { path: asked.endsWith("other") ? join(asked, "x.txt") : asked }))).toContain(code);
+    expect(textOf(await call(open(), "file_read", { op: "read", path: asked.endsWith("other") ? join(asked, "x.txt") : asked }))).toContain(code);
   });
 
   test("a link inside it that points out is refused", async () => {
@@ -94,16 +94,16 @@ describe("file tools in a given folder", () => {
     } catch {
       return; // links are not allowed here: nothing to prove
     }
-    expect(textOf(await call(open(), "read_file", { path: join(given, "link", "x.txt") }))).toContain("outside_root");
+    expect(textOf(await call(open(), "file_read", { op: "read", path: join(given, "link", "x.txt") }))).toContain("outside_root");
   });
 
   test("a folder that is not there any more is left out, not an error", async () => {
     const runtime = toolsWith({ ...ask, path: join(base, "gone") });
-    expect(textOf(await call(runtime, "read_file", { path: join(given, "notes.txt") }))).toContain("outside_root");
+    expect(textOf(await call(runtime, "file_read", { op: "read", path: join(given, "notes.txt") }))).toContain("outside_root");
   });
 
   test("without any given folder the refusal is the plain one", async () => {
-    expect(textOf(await call(toolsWith(), "read_file", { path: join(given, "notes.txt") }))).toMatch(/outside_root: .*give a path relative to the working folder$/);
+    expect(textOf(await call(toolsWith(), "file_read", { op: "read", path: join(given, "notes.txt") }))).toMatch(/outside_root: .*give a path relative to the working folder$/);
   });
 });
 
@@ -176,26 +176,26 @@ describe("the list of folders", () => {
 describe("the question reaches the tool through every wrapper", () => {
   class Source extends LocalRuntime {
     unasked(call: { readonly tool: string; readonly input: Readonly<Record<string, unknown>> }): boolean {
-      return call.tool === "write_file" && call.input["path"] === "inside";
+      return call.tool === "file_write" && call.input["path"] === "inside";
     }
   }
   const source = (): Source => {
     const runtime = new Source();
-    runtime.tool({ name: "write_file", input: z.object({ path: z.string() }), access: AiToolAccess.Delete, run: () => "ok" });
+    runtime.tool({ name: "file_write", input: z.object({ path: z.string() }), access: AiToolAccess.Delete, run: () => "ok" });
     return runtime;
   };
   const own = (): LocalRuntime => LocalRuntime.of(tool({ name: "skills", input: z.object({}), access: AiToolAccess.Read, run: () => "ok" }));
   const redactor = { redact: async (text: string) => ({ text, redactions: [] }) } as never;
   const wrappers: [string, () => { runtime: IAiToolRuntime; tool: string }][] = [
-    ["none", () => ({ runtime: source(), tool: "write_file" })],
-    ["an access override", () => ({ runtime: withAccess(source(), { write_file: AiToolAccess.Delete }), tool: "write_file" })],
-    ["a screen", () => ({ runtime: new ScreenedRuntime(source(), redactor), tool: "write_file" })],
-    ["a redaction of fields", () => ({ runtime: new RedactToolRuntime(source(), { write_file: ["path"] }), tool: "write_file" })],
-    ["a union", () => ({ runtime: new AiToolUnion([source(), own()]), tool: "write_file" })],
-    ["a grant", () => ({ runtime: new AiGrantedTools(source(), ["write_file"]), tool: "write_file" })],
-    ["the agent's own tools", () => ({ runtime: withOwnTools(source(), own())!, tool: "write_file" })],
-    ["a router", () => ({ runtime: new AiToolRouter([{ name: "fs", runtime: source() }]), tool: "fs___write_file" })],
-    ["the own tools inside a router", () => ({ runtime: new AiToolRouter([{ name: "fs", runtime: withOwnTools(source(), own())! }]), tool: "fs___write_file" })],
+    ["none", () => ({ runtime: source(), tool: "file_write" })],
+    ["an access override", () => ({ runtime: withAccess(source(), { file_write: AiToolAccess.Delete }), tool: "file_write" })],
+    ["a screen", () => ({ runtime: new ScreenedRuntime(source(), redactor), tool: "file_write" })],
+    ["a redaction of fields", () => ({ runtime: new RedactToolRuntime(source(), { file_write: ["path"] }), tool: "file_write" })],
+    ["a union", () => ({ runtime: new AiToolUnion([source(), own()]), tool: "file_write" })],
+    ["a grant", () => ({ runtime: new AiGrantedTools(source(), ["file_write"]), tool: "file_write" })],
+    ["the agent's own tools", () => ({ runtime: withOwnTools(source(), own())!, tool: "file_write" })],
+    ["a router", () => ({ runtime: new AiToolRouter([{ name: "fs", runtime: source() }]), tool: "fs___file_write" })],
+    ["the own tools inside a router", () => ({ runtime: new AiToolRouter([{ name: "fs", runtime: withOwnTools(source(), own())! }]), tool: "fs___file_write" })],
   ];
   test.each(wrappers)("%s", async (_what, build) => {
     const { runtime, tool: name } = build();
@@ -216,14 +216,14 @@ describe("folders of one session (a project's repos)", () => {
   const runtime = (): LocalRuntime => builtinTools(sessionWorkspaces({ option: work, fallback: "unused" }), { tools: FILES, folders });
 
   test("the bound session reads an absolute path in its repo, another session is refused", async () => {
-    expect(textOf(await call(runtime(), "read_file", { path: join(given, "notes.txt") }))).toContain("from the given folder");
+    expect(textOf(await call(runtime(), "file_read", { op: "read", path: join(given, "notes.txt") }))).toContain("from the given folder");
     const other = await runtime().invoke(
-      AiToolInvocationSchema.parse({ callId: "c2", tool: "read_file", input: { path: join(given, "notes.txt") }, enabled: aiToolListOf(["read_file"]), conversationId: "22222222222242228222222222222222" }),
+      AiToolInvocationSchema.parse({ callId: "c2", tool: "file_read", input: { op: "read", path: join(given, "notes.txt") }, enabled: aiToolListOf(["file_read"]), conversationId: "22222222222242228222222222222222" }),
     );
     expect(textOf(other)).toContain("outside_root");
   });
 
   test("the guard still refuses a path that climbs out of the repo", async () => {
-    expect(textOf(await call(runtime(), "read_file", { path: join(given, "..", "other", "x.txt") }))).toContain("outside_root");
+    expect(textOf(await call(runtime(), "file_read", { op: "read", path: join(given, "..", "other", "x.txt") }))).toContain("outside_root");
   });
 });

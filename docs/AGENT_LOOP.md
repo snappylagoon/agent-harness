@@ -126,7 +126,7 @@ Streaming is the default: `request.stream` is `true`, `AiGraphStep.stream` is `t
 `step.stream` is true the loop calls `generator.stream(request)`, registers the pending call with `step.cancellation`, and
 drains it; otherwise it calls `generator.generate(request)`. Events flow either way, but `model.delta` only exists for a stream.
 
-**Files in the request.** A message holds an attachment as a reference (`stored_file`: a file id and its hash). A host that keeps files hands the agent a resolver (`agent.resolveFilesWith`, a session turn does) and the agent's generator is then wrapped in `AiFileResolvingGenerator` (`core/src/FileResolver.ts`): it replaces each reference by bytes or a labelled text part, or ends the call with `file_not_found` or `file_unsupported`, just before the model is called. The loop's context, its records and `model.requested` keep the reference, so a replay is byte-stable; the bytes are only in the outgoing request. A tool that is about the session the turn runs in (`file_list`, `file_read`) learns it from `AiToolInvocation.conversationId`, which the batch takes from the context. See [FILES.md](FILES.md).
+**Files in the request.** A message holds an attachment as a reference (`stored_file`: a file id and its hash). A host that keeps files hands the agent a resolver (`agent.resolveFilesWith`, a session turn does) and the agent's generator is then wrapped in `AiFileResolvingGenerator` (`core/src/FileResolver.ts`): it replaces each reference by bytes or a labelled text part, or ends the call with `file_not_found` or `file_unsupported`, just before the model is called. The loop's context, its records and `model.requested` keep the reference, so a replay is byte-stable; the bytes are only in the outgoing request. A tool that is about the session the turn runs in (`attachment_list`, `attachment_read`) learns it from `AiToolInvocation.conversationId`, which the batch takes from the context. See [FILES.md](FILES.md).
 
 ```mermaid
 sequenceDiagram
@@ -286,7 +286,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 - an approver that fails or does not answer in time: the turn ends `failed`, whatever `onDeny` says;
 - a model error the recovery rules cannot repair: the turn ends `failed`.
 
-Everything else is information for the model and the loop goes on: a failing command (its exit code and output are the result), a timeout (text with the limit, no exit code), a refused or thrown tool (any `AiToolErrorKind`, as `<kind> error (<code>): <message>`), a rejected `edit_file` (its code and a hint), a deny rule, a tool never enabled, and a steering message (said as a `user` message before the next model call; it stops the tool batch in flight first).
+Everything else is information for the model and the loop goes on: a failing command (its exit code and output are the result), a timeout (text with the limit, no exit code), a refused or thrown tool (any `AiToolErrorKind`, as `<kind> error (<code>): <message>`), a rejected `file_write` op `edit` (its code and a hint), a deny rule, a tool never enabled, and a steering message (said as a `user` message before the next model call; it stops the tool batch in flight first).
 
 | Situation | What happens | Where |
 |---|---|---|

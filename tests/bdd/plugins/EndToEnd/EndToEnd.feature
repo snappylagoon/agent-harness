@@ -124,7 +124,7 @@ Feature: A deployment of plugins, edited live
           module: $REPO/packages/plugin-harnesses/src/Router.ts
         - id: builtin
           module: $REPO/packages/plugin-tools/src/Builtin.ts
-          options: { root: "$WORK", tools: ["current_time", "http_get", "list_files", "read_file", "write_file"] }
+          options: { root: "$WORK", tools: ["current_time", "http_get", "file_read", "file_write"] }
         - id: greet
           module: $WORK/plugins/Tools.ts
         - id: skills
@@ -138,7 +138,7 @@ Feature: A deployment of plugins, edited live
     And the "models" registry lists "bedrock-eu:eu.test.alpha"
     And the "providers" registry lists "bedrock-eu, bedrock-us"
     And the "harnesses" registry lists "<own>, claude_code, pi"
-    And the "tools" registry lists "current_time, greet, http_get, list_files, read_file, write_file"
+    And the "tools" registry lists "current_time, greet, file_read, file_write, http_get"
     And the "skills" registry lists "review"
     And the "models" registry entry "bedrock-eu:eu.test.alpha" is owned by "models"
     And the "tools" registry entry "greet" is owned by "greet"
@@ -269,7 +269,7 @@ Feature: A deployment of plugins, edited live
       """
     And I reload "greet"
     Then the last reload of "greet" was "rolled-back" at the "mount" stage
-    And the "tools" registry lists "current_time, greet, http_get, list_files, read_file, write_file"
+    And the "tools" registry lists "current_time, greet, file_read, file_write, http_get"
     When I call the tool "greet" with the name "Ada"
     Then the answer is "hello Ada (v1)"
     When the file "plugins/Tools.ts" is overwritten with:
@@ -306,7 +306,7 @@ Feature: A deployment of plugins, edited live
 
   Scenario: removing rows from the plugins file removes their tools, models, providers and harnesses
     When the plugins file drops the rows "greet, claude, provider, skills, models"
-    Then within 8 seconds the "tools" registry lists "current_time, http_get, list_files, read_file, write_file"
+    Then within 8 seconds the "tools" registry lists "current_time, file_read, file_write, http_get"
     And the "models" registry lists nothing
     And the "skills" registry lists nothing
     And the "providers" registry lists "bedrock-us"

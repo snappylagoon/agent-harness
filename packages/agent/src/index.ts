@@ -289,7 +289,7 @@ export { fnmatchCase } from "./tools/Fnmatch";
 export { holdsSecrets } from "./tools/FilePaths";
 export { ProcessRegistry } from "./tools/Processes";
 // The names of the built-in tools, the default set, and the working folder per session the file tools resolve (docs/PLUGINS.md).
-export { BuiltinTool, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, FILE_TOOLS, FOLDER_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./tools/BuiltinNames";
+export { BuiltinTool, FileReadOp, FileWriteOp, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, FILE_TOOLS, FOLDER_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./tools/BuiltinNames";
 export { ASK_USER_QUESTION } from "./tools/Ask";
 export type { AgentTerminalPort } from "@agent-harness/core";
 export { TerminalReadMode, registerTerminalTools, terminalRunUnasked, terminalSendUnasked } from "./tools/Terminals";

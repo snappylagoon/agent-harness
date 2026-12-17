@@ -10,7 +10,7 @@ import { inConversation, registerRuntime } from "@agent-harness/plugin-tools/Run
 import { type FileToolsInit, fileTools, turnUnitOf } from "@agent-harness/sessions";
 
 /**
- * What a plugins file says to mount the two file tools (`file_list`, `file_read`): the files attached to the session a tool call
+ * What a plugins file says to mount the two file tools (`attachment_list`, `attachment_read`): the files attached to the session a tool call
  * runs in. The session is the call's own and the person is its caller; both go through the same services as `host.listFiles` and
  * `host.readFile`, so visibility and tenant bounds are the same. The file store is the `files` seam's, read at each call (none
  * mounted: a call is refused `files_not_configured`).
@@ -21,7 +21,7 @@ import { type FileToolsInit, fileTools, turnUnitOf } from "@agent-harness/sessio
 export const FileToolOptionsSchema = z.strictObject({
   /** How long a tool waits for its answer, in seconds (10 by default). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Put before each tool's registry id (`file_list` ...). */
+  /** Put before each tool's registry id (`attachment_list` ...). */
   prefix: z.string().optional(),
 });
 export type FileToolOptions = z.input<typeof FileToolOptionsSchema>;

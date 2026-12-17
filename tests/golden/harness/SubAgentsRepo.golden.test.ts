@@ -37,17 +37,17 @@ export const MRI_COMMIT = "62b9ce4f25e1f7b476c99858c20882d86c010085";
 const SOURCE = "src/index.js";
 const TURN_MS = 180_000;
 const PROGRESS_MS = 20_000;
-const READ_ONLY = new Set(["read_file", "list_files"]);
-const WRITES = new Set(["write_file", "edit_file"]);
+const READ_ONLY = new Set(["file_read"]);
+const WRITES = new Set(["file_write"]);
 /** Added lines of the builder's change: a comment of a few lines. */
 const MAX_ADDED_LINES = 8;
 
 const EXPLORER =
-  "version: 1\nagent: explorer\ndescription: Finds where something is implemented in the working folder (read-only)\ninstructions: You only read. Look with list_files (for a folder, including .) and read_file (only for a file, never for a folder), never change anything. Reply with at most 4 lines, giving the relative path of the file and the function, variable or line numbers that implement what you were asked.\ntools: { enabled: [read_file, list_files] }\n";
+  "version: 1\nagent: explorer\ndescription: Finds where something is implemented in the working folder (read-only)\ninstructions: You only read. Look with file_read op list (for a folder, including .) and file_read op read (only for a file, never for a folder), never change anything. Reply with at most 4 lines, giving the relative path of the file and the function, variable or line numbers that implement what you were asked.\ntools: { enabled: [file_read] }\n";
 const BUILDER =
-  "version: 1\nagent: builder\ndescription: Makes one small, bounded change to a file of the working folder\ninstructions: Read the file, make exactly the change you are asked for with edit_file (one call), change nothing else, then reply done with the file name.\ntools: { enabled: [read_file, list_files, edit_file] }\n";
+  "version: 1\nagent: builder\ndescription: Makes one small, bounded change to a file of the working folder\ninstructions: Read the file (file_read op read), make exactly the change you are asked for with file_write op edit (one call), change nothing else, then reply done with the file name.\ntools: { enabled: [file_read, file_write] }\n";
 const REVIEWER =
-  "version: 1\nagent: reviewer\ndescription: Reviews a file of the working folder (read-only)\ninstructions: You only read. Read the file you are asked about with read_file. Your reply has exactly this shape and nothing else. First line is VERDICT with either approve or changes after the colon. Second line is the word FILE, a colon and the relative path of the file you reviewed. Then at most 3 lines starting with a dash.\ntools: { enabled: [read_file, list_files] }\n";
+  "version: 1\nagent: reviewer\ndescription: Reviews a file of the working folder (read-only)\ninstructions: You only read. Read the file you are asked about with file_read op read. Your reply has exactly this shape and nothing else. First line is VERDICT with either approve or changes after the colon. Second line is the word FILE, a colon and the relative path of the file you reviewed. Then at most 3 lines starting with a dash.\ntools: { enabled: [file_read] }\n";
 
 const LEAD_INSTRUCTIONS =
   "You are a lead. You never read, search or write files yourself: you hand each task to the sub-agent tools named agent_* (agent_explorer, agent_builder, agent_reviewer), call exactly the one asked for with a full brief, never ask the user a question (the task is complete as given: pick the sensible reading and go), then end your turn: a delegation runs in the background and its result arrives later.";
@@ -98,7 +98,7 @@ const options = (): HarnessOptions => ({
   id: "G20b",
   agents: { lead: LEAD, explorer: EXPLORER, builder: BUILDER, reviewer: REVIEWER },
   boxRoot: clone,
-  builtinTools: ["read_file", "write_file", "edit_file", "list_files"],
+  builtinTools: ["file_read", "file_write"],
 });
 
 /** A session of the chat type with its background aspects (title, memory, ...) off: they are other tests' subject, and a model that returns an invalid extract must not fail this one. */

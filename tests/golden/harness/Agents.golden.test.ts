@@ -30,8 +30,8 @@ export const G20_MANIFEST = defineManifest({
 const TURN_MS = 240_000;
 const SECRET = "tangerine-7731";
 
-const LOOKUP = "version: 1\nagent: lookup\ndescription: Reads a file of the working folder and returns what it holds\ninstructions: Read the file you are asked for with read_file and reply with its content only.\ntools: { enabled: [read_file] }\n";
-const SCRIBE = "version: 1\nagent: scribe\ndescription: Writes a file in the working folder\ninstructions: Write the file you are asked for with write_file, then reply done.\ntools: { enabled: [write_file] }\n";
+const LOOKUP = "version: 1\nagent: lookup\ndescription: Reads a file of the working folder and returns what it holds\ninstructions: Read the file you are asked for with file_read and reply with its content only.\ntools: { enabled: [file_read] }\n";
+const SCRIBE = "version: 1\nagent: scribe\ndescription: Writes a file in the working folder\ninstructions: Write the file you are asked for with file_write, then reply done.\ntools: { enabled: [file_write] }\n";
 
 const LEAD_INSTRUCTIONS = "You are a lead. You never read or write files yourself: you hand every file task to the sub-agent tools named agent_* (agent_lookup, agent_scribe), never ask the user a question, then end your turn: a delegation runs in the background and its result arrives later.";
 const LEAD = `version: 1\nagent: lead\ndescription: Hands each task to a sub-agent\ninstructions: ${JSON.stringify(LEAD_INSTRUCTIONS)}\ntools: { enabled: [] }\ndelegates: [lookup, scribe]\n`;
@@ -107,7 +107,7 @@ liveSuite(goldenLabel("G20"), () => {
         expect(kids[0]).toMatchObject({ parentSessionId: sessionId, parentTurnId: turnId });
         const created = (await h.events(kids[0]!.id)).find((event) => kindOf(event) === SessionEventKind.SessionCreated);
         expect(created?.e).toMatchObject({ parentSessionId: sessionId, parentTurnId: turnId });
-        expect((await h.events(kids[0]!.id)).some((event) => (event.e["call"] as { name?: string } | undefined)?.name === "read_file")).toBe(true);
+        expect((await h.events(kids[0]!.id)).some((event) => (event.e["call"] as { name?: string } | undefined)?.name === "file_read")).toBe(true);
 
         await settleDelegations(h, [sessionId, kids[0]!.id], G20_MANIFEST);
       });
@@ -139,7 +139,7 @@ liveSuite(goldenLabel("G20"), () => {
         const kids = await children(h, sessionId);
         expect(kids.length).toBeGreaterThanOrEqual(1);
         // the ask was raised by the child, answered at the lead
-        expect(h.approvals.map((ask) => ask.tool)).toContain("write_file");
+        expect(h.approvals.map((ask) => ask.tool)).toContain("file_write");
         expect(h.approvals.every((ask) => kids.some((kid) => kid.id === ask.raisedSessionId))).toBe(true);
         const target = join(h.box, "note.txt");
         expect(existsSync(target)).toBe(true);

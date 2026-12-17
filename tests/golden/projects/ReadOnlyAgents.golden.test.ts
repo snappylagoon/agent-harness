@@ -65,7 +65,7 @@ describe.skipIf(!live)(goldenLabel("G63"), () => {
     const refsBefore = git(remote, "for-each-ref");
 
     // the shipped agents list agent_ask_parent and the issue tools, so the host mounts them or the binding is refused (agent_unresolved)
-    world = await openLiveHost({ projects: tempFolder(root, "projects"), plugins: [{ id: "delegate-talk", module: "@agent-harness/plugin-tools/DelegateTalk" }, { id: "issues", module: "@agent-harness/plugin-tools/Issues", options: { tenant: "default" } }], tools: [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.Grep, BuiltinTool.Glob] });
+    world = await openLiveHost({ projects: tempFolder(root, "projects"), plugins: [{ id: "delegate-talk", module: "@agent-harness/plugin-tools/DelegateTalk" }, { id: "issues", module: "@agent-harness/plugin-tools/Issues", options: { tenant: "default" } }], tools: [BuiltinTool.Bash, BuiltinTool.FileRead, BuiltinTool.Grep, BuiltinTool.Glob] });
     const { host, caller } = world;
     registerShipped(world, agent);
     const made = await host.createProject({ caller, name: `ro ${crypto.randomUUID().slice(0, 8)}`, repos: [repo] });

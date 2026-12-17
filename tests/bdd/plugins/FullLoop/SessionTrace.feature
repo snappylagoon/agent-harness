@@ -44,7 +44,7 @@ Feature: A session of tool-calling turns is explained from stored data alone
       """
       - { tools: [{ name: current_time, input: { timezone: UTC } }], usage: { input: 10, output: 2 } }
       - { tools: [{ name: skills, input: { skill_name: review } }], usage: { input: 11, output: 3 } }
-      - { tools: [{ name: write_file, input: { path: notes/out.txt, content: "traced" } }], usage: { input: 12, output: 4 } }
+      - { tools: [{ name: file_write, input: { op: "write", path: notes/out.txt, content: "traced" } }], usage: { input: 12, output: 4 } }
       - { tools: [{ name: greet, input: { name: Ada } }], usage: { input: 13, output: 5 } }
       - { tools: [{ name: greet, input: { name: Ada } }], usage: { input: 14, output: 6 } }
       - { text: "traced everything", usage: { input: 15, output: 7 } }
@@ -59,16 +59,16 @@ Feature: A session of tool-calling turns is explained from stored data alone
     Then the trace has no problems
     And the trace has exactly one root, the session
     And every step of the trace hangs from a step the trace has
-    And the trace's tool calls are "current_time, skills, write_file, greet, greet"
+    And the trace's tool calls are "current_time, skills, file_write, greet, greet"
     And every tool call of the trace hangs from the model response that asked for it and has its result
     And every model response of the trace hangs from its model request
-    And the trace's tool results are "current_time:succeeded, skills:succeeded, write_file:succeeded, greet:succeeded, greet:succeeded"
-    And the trace shows an approval for "write_file" decided as "approved"
+    And the trace's tool results are "current_time:succeeded, skills:succeeded, file_write:succeeded, greet:succeeded, greet:succeeded"
+    And the trace shows an approval for "file_write" decided as "approved"
     And the trace's turns used 75 tokens in and 27 tokens out in 6 model calls
     And every step of the trace that took time says how long
     And the model calls were served by the model "fake:scripted" of the plugin "provider-fake" through the provider "fake" of the plugin "provider-fake"
     And every turn of the trace ran on the harness "<own>" served by the plugin "own"
-    And the tool calls of "write_file" were served by the plugin "builtin"
+    And the tool calls of "file_write" were served by the plugin "builtin"
     And the tool calls of "current_time" were served by the plugin "builtin"
     And the call of the skill "review" was served by the plugin "skills"
     And the tool calls of "greet" were served by 2 different bundles of the plugin "greet"
@@ -105,17 +105,17 @@ Feature: A session of tool-calling turns is explained from stored data alone
       """
     And the provider "scribe" replies:
       """
-      - { tools: [{ name: write_file, input: { path: scribe/note.txt, content: "ship it" } }], usage: { input: 5, output: 1 } }
+      - { tools: [{ name: file_write, input: { op: "write", path: scribe/note.txt, content: "ship it" } }], usage: { input: 5, output: 1 } }
       - { text: "saved", usage: { input: 6, output: 2 } }
       """
     And the agent is on the harness "<own>" with the model "lead:scripted"
     And the agent may use only the tools ""
     And the agent has nobody to approve its writes
-    And the agent has a sub-agent "scribe" on the model "scribe:scripted" that may use only the tools "write_file"
+    And the agent has a sub-agent "scribe" on the model "scribe:scripted" that may use only the tools "file_write"
     And a kernel booted from the standard plugins
     When I open a session on the storage seam
     And I send "have the scribe do it" in the session without waiting
-    Then an approval for "write_file" waits at the origin session
+    Then an approval for "file_write" waits at the origin session
     When the origin session approves it
     And the session's turn finishes
     Then turn 1 of the session ended as "final_answer"
@@ -124,8 +124,8 @@ Feature: A session of tool-calling turns is explained from stored data alone
     Then the trace has no problems
     And the trace has 2 sessions and 2 turns
     And the trace reaches the session of the sub-agent "scribe" from the lead's call of it
-    And the sub-agent "scribe" calls were served by the plugin "builtin" for "write_file"
-    And the trace shows an approval for "write_file" raised in the session of "scribe" and answered by "ann"
+    And the sub-agent "scribe" calls were served by the plugin "builtin" for "file_write"
+    And the trace shows an approval for "file_write" raised in the session of "scribe" and answered by "ann"
     And the trace's turns used 52 tokens in and 8 tokens out in 4 model calls
     And the rendered trace is printed
 

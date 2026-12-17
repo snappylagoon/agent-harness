@@ -81,11 +81,11 @@ plugins:
   # --- tools and skills ---
   # bash (one shell command in the platform's shell: bash on Linux and macOS, PowerShell on Windows; each session works in its own folder,
   # ./workspaces/<session id>, made when the tool first needs it; read-only commands run, the rest ask), and current_time (follows the clock seam;
-  # served only because `tools` lists it: the default set leaves it out). The file tools (read_file, write_file, edit_file, move_file, list_files,
+  # served only because `tools` lists it: the default set leaves it out). The file tools (file_read, file_write, move_file,
   # grep, glob) and http_get are still built: list them in `tools` to serve them. `root: .` instead would confine every session to one folder.
   - id: builtin
     module: ./packages/plugin-tools/src/Builtin.ts
-    options: { workspaces: ./workspaces, tools: [current_time, bash, list_files, read_file, view_image, write_file, edit_file] }
+    options: { workspaces: ./workspaces, tools: [current_time, bash, file_read, file_write] }
 
   # Every folder with a SKILL.md under this directory becomes a skill; adding, editing or removing one is followed live.
   - id: skills
@@ -155,7 +155,7 @@ plugins:
   - id: delegate-talk
     module: ./packages/plugin-tools/src/DelegateTalk.ts
 
-  # The two file tools, registered once: file_list and file_read, over the files attached to the session a tool call runs in
+  # The two file tools, registered once: attachment_list and attachment_read, over the files attached to the session a tool call runs in
   # (docs/FILES.md). They read the storage seam and the `files` seam at each call, and the caller of the call; with no file store
   # mounted a call is refused. Off until a file store is.
   - id: file-tools

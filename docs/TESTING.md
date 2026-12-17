@@ -52,7 +52,7 @@ package) in anything it writes to disk, and `<own>` for our own loop's name. The
 The older end-to-end features ask for one answer through the registries. `tests/bdd/plugins/FullLoop/` runs the whole loop:
 
 - `AgentLoop.feature`: `registryAgent` builds the agent from the registries, the fake provider scripts real tool calls
-  (`current_time`, `write_file` with an approval, `read_file`, the `skills` tool, a plugin's own tool, a sub-agent), and a scenario asserts
+  (`current_time`, `file_write` with an approval, `file_read`, the `skills` tool, a plugin's own tool, a sub-agent), and a scenario asserts
   the whole transcript, the tokens and the model calls. Hooks run between two iterations of a turn: unmounting a tool plugin gives the next
   call a tool error, editing its source and reloading it changes the next call, a bad input is a repairable tool error.
 - `CliHarnesses.feature`: a turn routed to `pi` and to `claude_code` runs the stub executable, which calls its own tool; the normalised

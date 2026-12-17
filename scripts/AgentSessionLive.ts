@@ -22,6 +22,7 @@ import { join, resolve } from "node:path";
 
 import { METHOD_LIST } from "@agent-harness/protocol";
 import type { MethodDef } from "@agent-harness/protocol";
+import { BuiltinTool } from "@agent-harness/agent";
 
 import { killTree } from "../tests/e2e/support/Process";
 import { freePort } from "../tests/e2e/support/Ports";
@@ -407,7 +408,7 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       for (const c of calls) log(`turn 4c result for ${JSON.stringify(c.input)}:\n${shortText(results.find((r) => r.id === c.id)?.output ?? "", 1500)}`);
       fact("4c done (tool named)", 'a finished builder: agent_session returns state="done" with a <result> block', /state="done"/.test(out) && /<result>[\s\S]+<\/result>/.test(out), calls.length === 0 ? "the tool was not called" : `calls ${calls.map((c) => JSON.stringify(c.input)).join(" | ")}`);
     } else log(`turn 4 result (done):\n${shortText(doneOut, 1500)}`);
-    fact("4 done", "the builder's three files are in its messages as tool calls (real work happened)", toolUses(messagesOf(db, builderId)).filter((u) => u.name === "write_file" || u.name === "bash" || u.name === "edit_file").length >= 3, `tool calls: ${toolUses(messagesOf(db, builderId)).map((u) => u.name).join(",")}`);
+    fact("4 done", "the builder's three files are in its messages as tool calls (real work happened)", toolUses(messagesOf(db, builderId)).filter((u) => u.name === BuiltinTool.FileWrite || u.name === BuiltinTool.Bash).length >= 3, `tool calls: ${toolUses(messagesOf(db, builderId)).map((u) => u.name).join(",")}`);
 
     const asks = db.query<{ n: number }>("select count(*) as n from session_approval_asks where root_session_id = ?", orchId)[0]!.n;
     fact("5 unattended", "no approval ask exists for the run (nothing blocked an agent)", asks === 0, `${asks} ask row(s)`);

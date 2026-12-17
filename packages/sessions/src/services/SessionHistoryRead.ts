@@ -295,7 +295,7 @@ function checkedInput(input: ReadSessionHistoryInput): { limit: number; maxChars
     throw refuse("file_units is read on its own: it is not combined with turn_edges, turn_summaries or turn_full");
   }
   if (ofFile && (input.fileId ?? null) === null) {
-    throw refuse("file_units needs a file_id (from file_list)");
+    throw refuse("file_units needs a file_id (from attachment_list)");
   }
   if (!ofFile && (input.fileId != null || input.units != null)) {
     throw refuse("file_id and the unit range are for the file_units scope");

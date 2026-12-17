@@ -40,38 +40,38 @@ describe("a working folder per session", () => {
     const names = async (runtime: LocalRuntime): Promise<string[]> => (await runtime.tools(aiToolListEverything())).map((spec) => spec.tool.name).sort();
     expect(await names(builtinTools(base))).toEqual(["bash"]);
     expect(DEFAULT_BUILTIN_TOOLS.map(String)).toEqual(["bash"]);
-    expect(await names(builtinTools(base, { tools: FILES }))).toEqual(["edit_file", "glob", "grep", "http_get", "list_files", "move_file", "read_file", "view_image", "write_file"]);
-    expect(await names(builtinTools(base, { tools: [BuiltinTool.CurrentTime, BuiltinTool.ReadFile] }))).toEqual(["current_time", "read_file"]);
+    expect(await names(builtinTools(base, { tools: FILES }))).toEqual(["file_read", "file_write", "glob", "grep", "http_get", "move_file"]);
+    expect(await names(builtinTools(base, { tools: [BuiltinTool.CurrentTime, BuiltinTool.FileRead] }))).toEqual(["current_time", "file_read"]);
   });
 
   test("two sessions get two folders under the base, made on first use", async () => {
     const runtime = builtinTools(sessionWorkspaces({ option: base, fallback: "unused" }), { tools: FILES });
     expect(existsSync(join(base, A))).toBe(false);
-    expect(textOf(await call(runtime, "write_file", { path: "a.txt", content: "one" }, A))).toContain("wrote 3");
-    expect(textOf(await call(runtime, "write_file", { path: "a.txt", content: "two" }, B))).toContain("wrote 3");
+    expect(textOf(await call(runtime, "file_write", { op: "write", path: "a.txt", content: "one" }, A))).toContain("wrote 3");
+    expect(textOf(await call(runtime, "file_write", { op: "write", path: "a.txt", content: "two" }, B))).toContain("wrote 3");
     expect(readFileSync(join(base, A, "a.txt"), "utf8")).toBe("one");
     expect(readFileSync(join(base, B, "a.txt"), "utf8")).toBe("two");
     // a call outside a session works in `shared`
-    await call(runtime, "write_file", { path: "n.txt", content: "x" }, null);
+    await call(runtime, "file_write", { op: "write", path: "n.txt", content: "x" }, null);
     expect(existsSync(join(base, "shared", "n.txt"))).toBe(true);
   });
 
   test("a fixed root is the library form: one folder, and it is not created", async () => {
     const root = join(base, "fixed");
     const runtime = builtinTools(root, { tools: FILES });
-    expect(codeOf(await call(runtime, "list_files", {}))).toBe("not_a_folder");
+    expect(codeOf(await call(runtime, "file_read", { op: "list" }))).toBe("not_a_folder");
     expect(existsSync(root)).toBe(false);
     mkdirSync(root);
     writeFileSync(join(root, "f.txt"), "hi");
-    expect(textOf(await call(runtime, "list_files", {}, A))).toBe("f.txt");
-    expect(textOf(await call(runtime, "list_files", {}, B))).toBe("f.txt");
+    expect(textOf(await call(runtime, "file_read", { op: "list" }, A))).toBe("f.txt");
+    expect(textOf(await call(runtime, "file_read", { op: "list" }, B))).toBe("f.txt");
   });
 
-  test("read_file of a folder refuses and says what to use instead", async () => {
+  test("file_read op read of a folder refuses and says what to use instead", async () => {
     const root = join(base, "readfolder");
     mkdirSync(root);
     const runtime = builtinTools(root, { tools: FILES });
-    expect(textOf(await call(runtime, "read_file", { path: "." }, A))).toContain("not_a_file: '.' is not a file; it is a folder, use list_files");
+    expect(textOf(await call(runtime, "file_read", { op: "read", path: "." }, A))).toContain("not_a_file: '.' is not a file; it is a folder, use file_read op list");
   });
 
   test.each([
@@ -102,10 +102,10 @@ describe("the guard keeps every path inside the session's folder", () => {
   test.each(escapes)("read, write, list, glob and grep refuse %s, naming the folder", async (path) => {
     const runtime = builtinTools(sessionWorkspaces({ option: base, fallback: "f" }), { tools: FILES });
     const refusals = [
-      await call(runtime, "read_file", { path }),
-      await call(runtime, "write_file", { path, content: "x" }),
-      await call(runtime, "edit_file", { path, old_text: "a", new_text: "b" }),
-      await call(runtime, "list_files", { path }),
+      await call(runtime, "file_read", { op: "read", path }),
+      await call(runtime, "file_write", { op: "write", path, content: "x" }),
+      await call(runtime, "file_write", { op: "edit", path, old_text: "a", new_text: "b" }),
+      await call(runtime, "file_read", { op: "list", path }),
       await call(runtime, "glob", { pattern: "*", path }),
       await call(runtime, "grep", { pattern: "x", path }),
     ];
@@ -118,7 +118,7 @@ describe("the guard keeps every path inside the session's folder", () => {
 
   test("a link that points out is refused", async () => {
     const runtime = builtinTools(sessionWorkspaces({ option: base, fallback: "f" }), { tools: FILES });
-    await call(runtime, "list_files", {});
+    await call(runtime, "file_read", { op: "list" });
     const outside = join(base, "outside");
     mkdirSync(outside);
     writeFileSync(join(outside, "secret.txt"), "top secret");
@@ -127,7 +127,7 @@ describe("the guard keeps every path inside the session's folder", () => {
     } catch {
       return; // no permission to make a link here
     }
-    expect(codeOf(await call(runtime, "read_file", { path: "link/secret.txt" }))).toBe("outside_root");
+    expect(codeOf(await call(runtime, "file_read", { op: "read", path: "link/secret.txt" }))).toBe("outside_root");
     expect(codeOf(await call(runtime, "grep", { pattern: "secret", path: "link" }))).toBe("outside_root");
     // a walk follows no link either
     expect(textOf(await call(runtime, "grep", { pattern: "secret" }))).toBe("(no match)");
@@ -135,12 +135,12 @@ describe("the guard keeps every path inside the session's folder", () => {
 
   test("the absolute path of the folder, which the model is told, is accepted", async () => {
     const runtime = builtinTools(sessionWorkspaces({ option: base, fallback: "f" }), { tools: FILES });
-    await call(runtime, "write_file", { path: "in.txt", content: "hello" });
-    expect(textOf(await call(runtime, "read_file", { path: join(base, A, "in.txt") }))).toBe("hello");
+    await call(runtime, "file_write", { op: "write", path: "in.txt", content: "hello" });
+    expect(textOf(await call(runtime, "file_read", { op: "read", path: join(base, A, "in.txt") }))).toBe("hello");
   });
 });
 
-describe("edit_file", () => {
+describe("file_write op edit", () => {
   let runtime: LocalRuntime;
   const put = (name: string, content: string | Buffer): void => {
     mkdirSync(join(base, A), { recursive: true });
@@ -160,7 +160,7 @@ describe("edit_file", () => {
     ["a trailing newline stays", "a\nb\n", { old_text: "b", new_text: "c" }, "a\nc\n", "1 replacement"],
   ])("%s", async (_name, before, input, after, said) => {
     put("f.txt", before);
-    const outcome = await call(runtime, "edit_file", { path: "f.txt", ...input });
+    const outcome = await call(runtime, "file_write", { op: "edit", path: "f.txt", ...input });
     expect(textOf(outcome)).toContain(said);
     expect(textOf(outcome)).toContain("@@ line ");
     expect(read("f.txt")).toBe(after);
@@ -173,7 +173,7 @@ describe("edit_file", () => {
     ["empty old text", "abc", { old_text: "", new_text: "a" }, "empty_old_text"],
   ])("refused: %s", async (_name, before, input, code) => {
     put("f.txt", before);
-    const outcome = await call(runtime, "edit_file", { path: "f.txt", ...input });
+    const outcome = await call(runtime, "file_write", { op: "edit", path: "f.txt", ...input });
     expect(codeOf(outcome)).toBe(code);
     expect(read("f.txt")).toBe(before);
   });
@@ -184,40 +184,39 @@ describe("edit_file", () => {
     ["too_large", "a".repeat(2_000_001), { old_text: "a", new_text: "b" }, "takes at most"],
   ])("a rejected edit says its code and a hint as text: %s", async (code, before, input, hint) => {
     put("f.txt", before);
-    const text = textOf(await call(runtime, "edit_file", { path: "f.txt", ...input }));
+    const text = textOf(await call(runtime, "file_write", { op: "edit", path: "f.txt", ...input }));
     expect(text.startsWith(`${code}: `)).toBe(true);
     expect(text).toContain(hint);
   });
 
   test("the count is stated when it is ambiguous", async () => {
     put("f.txt", "x x x");
-    expect(textOf(await call(runtime, "edit_file", { path: "f.txt", old_text: "x", new_text: "y" }))).toContain("3 times");
+    expect(textOf(await call(runtime, "file_write", { op: "edit", path: "f.txt", old_text: "x", new_text: "y" }))).toContain("3 times");
   });
 
-  test("a missing file says to use write_file", async () => {
-    const outcome = await call(runtime, "edit_file", { path: "none.txt", old_text: "a", new_text: "b" });
+  test("a missing file says to use op write", async () => {
+    const outcome = await call(runtime, "file_write", { op: "edit", path: "none.txt", old_text: "a", new_text: "b" });
     expect(codeOf(outcome)).toBe("not_found");
-    expect(textOf(outcome)).toContain("write_file");
+    expect(textOf(outcome)).toContain("file_write op write");
   });
 
   test("a binary file and a file over the cap are refused", async () => {
     put("b.bin", Buffer.from([1, 2, 0, 3]));
-    expect(codeOf(await call(runtime, "edit_file", { path: "b.bin", old_text: "a", new_text: "b" }))).toBe("not_text");
+    expect(codeOf(await call(runtime, "file_write", { op: "edit", path: "b.bin", old_text: "a", new_text: "b" }))).toBe("not_text");
     put("big.txt", "a".repeat(2_000_001));
-    expect(codeOf(await call(runtime, "edit_file", { path: "big.txt", old_text: "a", new_text: "b" }))).toBe("too_large");
+    expect(codeOf(await call(runtime, "file_write", { op: "edit", path: "big.txt", old_text: "a", new_text: "b" }))).toBe("too_large");
   });
 
   test("it leaves no temporary file behind", async () => {
     put("f.txt", "a");
-    await call(runtime, "edit_file", { path: "f.txt", old_text: "a", new_text: "b" });
-    expect(textOf(await call(runtime, "list_files", { pattern: "*.tmp" }))).toBe("(nothing matches)");
+    await call(runtime, "file_write", { op: "edit", path: "f.txt", old_text: "a", new_text: "b" });
+    expect(textOf(await call(runtime, "file_read", { op: "list", pattern: "*.tmp" }))).toBe("(nothing matches)");
   });
 
-  test("it is classified as write_file is", async () => {
+  test("file_write is a delete tool, asked about on every call, whichever op", async () => {
     const specs = await runtime.tools(aiToolListEverything());
-    const [write, edit] = ["write_file", "edit_file"].map((name) => specs.find((spec) => spec.tool.name === name)!);
-    expect([edit!.access, edit!.approval]).toEqual([write!.access, write!.approval]);
-    expect([edit!.access, edit!.approval]).toEqual([AiToolAccess.Delete, AiToolApproval.Call]);
+    const write = specs.find((spec) => spec.tool.name === "file_write")!;
+    expect([write.access, write.approval]).toEqual([AiToolAccess.Delete, AiToolApproval.Call]);
   });
 });
 
@@ -310,19 +309,18 @@ describe("glob and grep", () => {
     expect(textOf(await call(runtime, "grep", { pattern: "TOKEN" }))).toBe("(no match)");
   });
 
-  test("they are read tools: never asked about, as read_file is", async () => {
+  test("they are read tools: never asked about, as file_read is", async () => {
     const specs = await runtime.tools(aiToolListEverything());
     const shape = (name: string): unknown[] => {
       const spec = specs.find((item) => item.tool.name === name)!;
       return [spec.access, spec.approval];
     };
-    expect(shape("grep")).toEqual(shape("read_file"));
-    expect(shape("glob")).toEqual(shape("read_file"));
-    expect(shape("glob")).toEqual(shape("list_files"));
+    expect(shape("grep")).toEqual(shape("file_read"));
+    expect(shape("glob")).toEqual(shape("file_read"));
   });
 });
 
-describe("edit_file replaces the file even when Windows holds it for a moment", () => {
+describe("file_write op edit replaces the file even when Windows holds it for a moment", () => {
   const locked = (code: string): NodeJS.ErrnoException => Object.assign(new Error(code), { code });
   const run = (renames: readonly (string | null)[]) => {
     const calls = { rename: 0, write: [] as string[], sleep: [] as number[] };
@@ -383,8 +381,8 @@ describe("a session bound to a project works in the project's folder", () => {
     const project = join(base, "proj");
     mkdirSync(project);
     const runtime = builtinTools(pick({ projectRoot: project, workspace: null }), { tools: FILES });
-    expect(textOf(await call(runtime, "write_file", { path: "a.txt", content: "x" }))).toContain("wrote");
+    expect(textOf(await call(runtime, "file_write", { op: "write", path: "a.txt", content: "x" }))).toContain("wrote");
     expect(readFileSync(join(project, "a.txt"), "utf8")).toBe("x");
-    expect(codeOf(await call(runtime, "read_file", { path: "../x.txt" }))).toBe("outside_root");
+    expect(codeOf(await call(runtime, "file_read", { op: "read", path: "../x.txt" }))).toBe("outside_root");
   });
 });

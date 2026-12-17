@@ -53,7 +53,7 @@ describe("registered on a dispatcher", () => {
   });
 
   test("a tool that is not a catalog delegate never reaches it", async () => {
-    expect((await gate("read_file", { path: "a" })).ran).toBe(0);
+    expect((await gate("file_read", { op: "read", path: "a" })).ran).toBe(0);
   });
 
   test("its id is the shared one", () => {

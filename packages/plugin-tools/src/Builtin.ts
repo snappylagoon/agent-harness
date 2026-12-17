@@ -54,7 +54,7 @@ export interface IBuiltinToolsOptions {
    */
   readonly terminals?: (context: ToolCallContext) => AgentTerminalPort | null;
   /**
-   * Which built-in tools to serve. Default: `bash` only. The file tools (read_file, write_file, edit_file, move_file, list_files, grep, glob),
+   * Which built-in tools to serve. Default: `bash` only. The file tools (file_read, file_write, move_file, grep, glob),
    * http_get and current_time are served only when listed, and so are the process tools (process_start, process_stop, process_list,
    * process_status), log_read, the candidate tools (candidate_start, candidate_stop, candidate_status,
    * candidate_logs, candidate_call, candidate_view) and the terminal tools (terminal_open, terminal_list, terminal_read, terminal_send,
@@ -64,12 +64,12 @@ export interface IBuiltinToolsOptions {
   /** Hosts `http_get` may reach. */
   readonly hosts?: readonly string[];
   readonly maxChars?: number;
-  /** Prefix for the registry ids (`fs_` gives `fs_read_file`). */
+  /** Prefix for the registry ids (`fs_` gives `fs_file_read`). */
   readonly prefix?: string;
 }
 
 /**
- * Plugin `tools-builtin`: `bash` (`builtinTools`), and, when listed in `tools`, read_file, write_file, edit_file, move_file, list_files, grep, glob,
+ * Plugin `tools-builtin`: `bash` (`builtinTools`), and, when listed in `tools`, file_read, file_write, move_file, grep, glob,
  * http_get and `current_time`. `current_time` follows the `clock` seam live (`liveClock`): a clock plugin swapped later changes what it reports,
  * with no re-apply; with no clock mounted it reads the system time.
  *
@@ -110,7 +110,7 @@ export default definePlugin<IBuiltinToolsOptions>({
     });
     const folder = (where: { readonly conversationId: string | null }): string =>
       options.root === undefined ? resolver(toolCallContext(where.conversationId)) : resolve(options.root);
-    const writes: readonly string[] = [BuiltinTool.WriteFile, BuiltinTool.EditFile];
+    const writes: readonly string[] = [BuiltinTool.FileWrite];
     // a move is unasked only when both ends are in a folder given with full access
     const moves: readonly string[] = [BuiltinTool.MoveFile];
     type Session = { readonly allow: readonly string[]; readonly conversationId: string | null };

@@ -18,7 +18,7 @@ import { JsonValueSchema, repr, type JsonValue } from "../Base";
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const idField = (): z.ZodString => z.string().regex(ID);
 
-/** What an ask is about, in the asker's terms: `{ kind: "tool_call", id: "tu-1", summary: "write_file notes.md" }`. */
+/** What an ask is about, in the asker's terms: `{ kind: "tool_call", id: "tu-1", summary: "file_write notes.md" }`. */
 export const AiAskSubjectSchema = z
   .strictObject({
     kind: z.string().min(1),

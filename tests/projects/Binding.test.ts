@@ -79,16 +79,16 @@ describe("the file tools of a session in a project", () => {
       String(await host.kernel.root.tools.get(tool)?.handler(input, { signal: new AbortController().signal, extras: { conversationId } }));
 
     expect(same((await host.sessionWorkspace({ caller: ann, sessionId: session.id })).path, made.project.rootPath)).toBe(true);
-    await run("write_file", { path: "note.txt", content: "hi" });
+    await run("file_write", { op: "write", path: "note.txt", content: "hi" });
     expect(readFileSync(join(made.project.rootPath, "note.txt"), "utf8")).toBe("hi");
-    expect(await run("list_files", { path: "." })).toContain("note.txt");
-    expect(await run("read_file", { path: join(one.path, "a.txt") })).toContain("alpha");
-    expect(await run("read_file", { path: join(two.path, "b.txt") })).toContain("beta");
+    expect(await run("file_read", { op: "list", path: "." })).toContain("note.txt");
+    expect(await run("file_read", { op: "read", path: join(one.path, "a.txt") })).toContain("alpha");
+    expect(await run("file_read", { op: "read", path: join(two.path, "b.txt") })).toContain("beta");
 
-    const entry = host.kernel.root.tools.get("write_file");
+    const entry = host.kernel.root.tools.get("file_write");
     expect(entry?.unasked?.({ path: join(one.path, "a.txt") }) ?? false).toBe(false);
     expect(entry?.folders?.({ conversationId })?.filter((folder) => folder.access === "ask").length).toBeGreaterThanOrEqual(2);
-    await expect(run("read_file", { path: join("..", "..", "outside.txt") })).rejects.toThrow(/outside_root/);
+    await expect(run("file_read", { op: "read", path: join("..", "..", "outside.txt") })).rejects.toThrow(/outside_root/);
   });
 
   test("a task folder is the folder under workspaces/<name>; no project keeps the session folder", async () => {

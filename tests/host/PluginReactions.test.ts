@@ -75,7 +75,7 @@ test("a webhook reaction posts each matching change once, signed, with the event
 test("a wake binding becomes autonomous permissions with exactly its tools and access, and only the host can set them", () => {
   const cases = [
     { tools: [], access: PluginReactionAccess.Read },
-    { tools: ["read_file", "note_add"], access: PluginReactionAccess.Write },
+    { tools: ["file_read", "note_add"], access: PluginReactionAccess.Write },
   ] as const;
   for (const { tools, access } of cases) {
     const metadata = wakeMetadata({ kind: PluginReactionActionKind.AgentWake, session_id: "s", template: "t", tools, access });

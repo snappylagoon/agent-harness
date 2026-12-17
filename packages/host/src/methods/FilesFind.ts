@@ -1,7 +1,7 @@
 /**
  * `files.find` (docs/specs/2026-12-15-composer-mentions-plan.md, the composer's `@` mentions): files and folders by name under the folders granted to a session or
  * a project. The same roots as `files.tree` (a chat: its workspace and the shared folders; a project: its root and its repos, never another project's folders).
- * Read-only and never file content. The walk skips the folders `list_files` skips, never follows a link (a link is not listed either), proves each folder
+ * Read-only and never file content. The walk skips the folders `file_read` op `list` skips, never follows a link (a link is not listed either), proves each folder
  * inside its real root, and is bounded: entries visited and time. When a bound or the limit cuts the answer, `truncated` is true. No root is an empty list, never the disk.
  */
 

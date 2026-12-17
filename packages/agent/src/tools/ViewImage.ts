@@ -1,4 +1,4 @@
-// What `view_image` accepts: a PNG, JPEG, GIF or WebP, told by its first bytes (never by its name), and no larger than the ceiling.
+// What `file_read` op `image` accepts: a PNG, JPEG, GIF or WebP, told by its first bytes (never by its name), and no larger than the ceiling.
 
 /** The largest image the tool reads, in bytes: far below what a provider takes, and a model reads no more detail from more. */
 export const MAX_VIEW_IMAGE_BYTES = 5 * 1024 * 1024;

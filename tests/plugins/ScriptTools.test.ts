@@ -113,9 +113,9 @@ describe("tool_write and tool_run", () => {
 });
 
 describe("collisions", () => {
-  test.each([["tool-run"], ["tool-write"], ["read-file"], ["a".repeat(60)]])("create refuses the name %s", async (name) => {
+  test.each([["tool-run"], ["tool-write"], ["file-read"], ["a".repeat(60)]])("create refuses the name %s", async (name) => {
     await boot();
-    kernel!.root.tools.register("read_file", { description: "reads", handler: () => "" }, kernel!.root);
+    kernel!.root.tools.register("file_read", { description: "reads", handler: () => "" }, kernel!.root);
     await expect(create(name)).rejects.toThrow(/collides|too long/);
   });
 });

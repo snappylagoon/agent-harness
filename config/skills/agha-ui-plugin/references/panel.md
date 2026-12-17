@@ -1,5 +1,7 @@
 # A panel
 
+Context: the person wants a block of data or a form, with no code.
+
 A panel holds 1 to 10 blocks: `key_value` (rows of label and value), `table` (columns and rows), `markdown` (text), `form` (fields and a `submit` action).
 
 ```json

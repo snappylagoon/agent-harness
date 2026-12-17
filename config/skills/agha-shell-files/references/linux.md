@@ -1,5 +1,7 @@
 # Files on Linux (bash, sh; GNU tools)
 
+Context: you have only the shell, on Linux. Use these commands for the five file operations.
+
 | To do | Command |
 |---|---|
 | list | `ls -la dir` · tree: `find . -maxdepth 3 -not -path './node_modules/*' -not -path './.git/*'` |

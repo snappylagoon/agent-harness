@@ -1,5 +1,7 @@
 # Verification
 
+Context: you must prove a plugin works before you say it does. Run each step and read the answer.
+
 1. `ui_plugin_read` op `validate` answers `ok: true` for the folder.
 2. `ui_plugin_write` op `install` answers `application: "applied"` (the typed result, not a log).
 3. `ui_plugin_read` op `list` shows the plugin with the status you asked for and an empty `refusals`.

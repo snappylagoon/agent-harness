@@ -1,5 +1,7 @@
 # Files on Windows (PowerShell; cmd at the end)
 
+Context: you have only the shell, on Windows. Use these commands for the five file operations.
+
 | To do | PowerShell |
 |---|---|
 | list | `Get-ChildItem -Force dir` · tree: `Get-ChildItem -Recurse -Depth 2 -Exclude node_modules,.git` |

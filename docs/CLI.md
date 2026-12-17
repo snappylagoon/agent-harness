@@ -7,7 +7,7 @@ agha run "summarise the attached report" --attach report.pdf --url http://127.0.
 agha --local --plugins config/plugins.yaml --agent-model fake:scripted chat                    # no server: the host runs in this process
 ```
 
-It imports the SDK and the protocol package, and the API app and the host in exactly two places: `serve` and `--local` (`tests/cli/Guards.test.ts`). The SDK stays browser-safe.
+It imports the SDK and the protocol package, and the API app and the host in exactly two places: `serve` and `--local`. `acp` imports the ACP packages (`@agent-harness/acp`, `@agent-harness/acp-agent`) and nothing server-side (`tests/cli/Guards.test.ts`). The SDK stays browser-safe.
 
 ## Connecting
 
@@ -36,6 +36,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | Command | Does |
 |---|---|
 | `serve [flags]` | Start the API server (the same program as agent-harness-api; `agha serve --help` for its flags) |
+| `acp` | Run agha as an ACP agent on standard input and output (for editors) |
 | `run [prompt \| -]` | One turn: send a prompt, stream the answer, ask approvals in the terminal |
 | `chat` | An interactive session: type a line, read the streamed answer; /exit or the end of input leaves |
 | `sessions ls` | List your sessions, newest activity first |
@@ -320,6 +321,8 @@ A flag beats the environment, which beats the profile. For the token the order i
 <!-- commands-table:end -->
 
 **`ui plugins`.** The UI plugins of the engine's own machine (docs/PLUGINS.md "UI contributions", docs/specs/UI_PLUGINS_PLAN.md), over `ui.plugins.*`; it works with the engine alone, with no app, so a person who cannot open the app can still `ui plugins disable <id>`. A `<folder>` is read by the engine, so it must be reachable from where the engine runs (the CLI makes it absolute). `install` makes a preview unless `--active`; an incompatible plugin (a contract above the host's, an `engines.harness` range that excludes it, an unknown scope) is refused before anything is written, exit 1 with the reasons. `--accept-risk <host-version>` installs it anyway for exactly this plugin version on that host version, and not for a later one. `restore <id> <version>` copies an old `ui_plugin` version back as a new one and runs every check of an install again. Any `failed` answer exits 1; `--json` prints the typed answer (`application`, `next_step`, `problems`).
+
+**`acp`.** agha as an ACP agent (Agent Client Protocol) for an editor, on standard input and output: newline-delimited JSON-RPC frames, and nothing else on standard output (notes go to standard error). It takes no arguments. It works with `--local` and with `--url` (the token comes from `AGENT_HARNESS_TOKEN`, `--token-file` or the profile, never from the editor's argument list). It runs until the editor closes standard input or Ctrl+C, and exits 0; it exits 1 when `AGHA_ACP_DEPTH` is above 2. The protocol, the call behind each ACP message and the editor settings are in [ACP.md](ACP.md).
 
 **`serve`.** The rest of the line goes to the API program's own `serve` (`--plugins`, `--port`, `--host`, `--exit-on-stdin-close`, ...). It prints `{"event":"listening",...}` and runs until Ctrl+C, `POST /api/v1/harness/shutdown`, or (with `--exit-on-stdin-close`) the closing of standard input: Windows has no signal to stop a child with.
 

@@ -24,3 +24,15 @@ describe("harnesses.status", () => {
     expect(result.harnesses[0]).toMatchObject({ harnessId: "codex", canSignIn: true, loginCommand: "codex login", probedAt: "2026-12-17T10:00:00.000Z" });
   });
 });
+
+describe("harnesses.models", () => {
+  test("is GET /harnesses/models and the result is camelCase", async () => {
+    const row = { harness_id: "claude_code", state: "ready", source: "descriptor", probe_id: 1, models: [{ id: "sonnet", name: "Sonnet", is_default: true }] };
+    const stub = stubFetch(() => envelope({ harnesses: [row] }));
+    const sdk = createClient({ baseUrl: "http://host.test/", token: "tok", fetch: stub.fetch });
+    const result = await sdk.harnesses.models({ harnessId: "claude_code" } as never);
+    expect(stub.seen[0]!.url.pathname).toBe(`${HARNESS_PREFIX}/harnesses/models`);
+    expect(stub.seen[0]!.url.searchParams.toString()).toBe("harness_id=claude_code");
+    expect(result.harnesses[0]).toMatchObject({ harnessId: "claude_code", probeId: 1, models: [{ id: "sonnet", isDefault: true }] });
+  });
+});

@@ -64,3 +64,22 @@ describe("harnesses.status over REST", () => {
     expect([ran.status, ran.json.error.code]).toEqual([400, "invalid_params"]);
   });
 });
+
+describe("harnesses.models over REST", () => {
+  const M = `${H}/models`;
+
+  test("a ready harness lists its models, a signed out one is empty, and every row answers the schema", async () => {
+    const ran = await call(server, "GET", M);
+    expect(ran.status).toBe(200);
+    expect(METHODS["harnesses.models"].result.safeParse(ran.json.data).success).toBe(true);
+    const by = (id: string) => ran.json.data.harnesses.find((row: { harness_id: string }) => row.harness_id === id);
+    expect(by(HarnessId.ClaudeCode).models.map((m: { id: string }) => m.id)).toContain("sonnet");
+    expect(by(HarnessId.ClaudeCode)).toMatchObject({ state: "ready", source: "descriptor" });
+    expect(by(HarnessId.Codex)).toMatchObject({ state: "signed_out", models: [] });
+  });
+
+  test("harness_id limits the answer to one harness", async () => {
+    const one = await call(server, "GET", `${M}?harness_id=codex`);
+    expect(one.json.data.harnesses).toHaveLength(1);
+  });
+});

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the setting `delegation.review` (`off` or `reviewer`, default `off`; `DelegationReviewMode` and `DEFAULT_DELEGATION_REVIEW` in core, `SessionDelegationSettingsSchema`, `delegationReviewOf` in sessions): who reviews a finished task. It is free for a session (no widening), `config.explain` names it, and Settings > Sessions has a switch for it in the Automations section.
+
 - Removed the Input and Output titles of a tool row (the Error title of a failed call stays).
 
 - Changed the Archived banner of a session: one row (icon, Archived, "Read-only. Restore to continue.", Restore on the right); the sentence is cut with an ellipsis when the chat is narrow.

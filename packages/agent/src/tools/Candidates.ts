@@ -10,7 +10,7 @@ import { z } from "zod";
 import { HARNESS_NAME, newShortId, shown } from "@agent-harness/core";
 import { AiToolAccess, AiToolErrorKind } from "./Contract";
 import { BuiltinTool } from "./BuiltinNames";
-import { workdirOf } from "./Bash";
+import { workdirOfAsync } from "./Bash";
 import type { TaskCheckout } from "./Bash";
 import { resolveReal } from "./FilePaths";
 import type { Workspace } from "./FilePaths";
@@ -452,7 +452,7 @@ export function registerCandidateTools(runtime: LocalRuntime, workspaceOf: (cont
     access: AiToolAccess.Delete,
     timeoutSeconds: Math.ceil((candidates.listenTimeoutMs + candidates.healthTimeoutMs) / 1000) + 30,
     run: async ({ worktree, workdir }, context) => {
-      const folder = workdirOf(workspaceOf(context), worktree ?? workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
+      const folder = await workdirOfAsync(workspaceOf(context), worktree ?? workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
       return json(await candidates.start(context.conversationId, options.shell, folder));
     },
   });

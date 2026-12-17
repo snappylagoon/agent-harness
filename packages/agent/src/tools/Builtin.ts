@@ -1,4 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
 import { AiFileSchema } from "@agent-harness/core";
@@ -84,17 +83,6 @@ function inZone(date: Date, timeZone: string): { iso: string; weekday: string } 
   return { iso, weekday: get("weekday") };
 }
 
-function readHead(file: string, bytes: number): Buffer {
-  const handle = openSync(file, "r");
-  try {
-    const buffer = Buffer.alloc(bytes);
-    const read = readSync(handle, buffer, 0, bytes, 0);
-    return buffer.subarray(0, read);
-  } finally {
-    closeSync(handle);
-  }
-}
-
 export type BuiltinOptions = {
   clock?: IClock;
   hosts?: Iterable<string>;
@@ -168,14 +156,6 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
   const serve = <S extends z.ZodObject>(declaration: AiToolOptions<S>): void => {
     if (serving.has(declaration.name as BuiltinTool)) {
       runtime.tool(declaration);
-    }
-  };
-
-  const isDirectory = (path: string): boolean => {
-    try {
-      return statSync(path).isDirectory();
-    } catch {
-      return false;
     }
   };
 

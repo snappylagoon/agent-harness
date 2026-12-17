@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdir, open, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
 import { AiFileSchema } from "@agent-harness/core";
@@ -30,22 +30,30 @@ import type { WriteGate } from "./WriterGate";
 const READ_OPS = Object.values(FileReadOp) as [FileReadOp, ...FileReadOp[]];
 const WRITE_OPS = Object.values(FileWriteOp) as [FileWriteOp, ...FileWriteOp[]];
 
-const isDirectory = (path: string): boolean => {
-  try {
-    return statSync(path).isDirectory();
-  } catch {
-    return false;
-  }
-};
+const isDirectory = (path: string): Promise<boolean> =>
+  stat(path).then(
+    (found) => found.isDirectory(),
+    () => false,
+  );
 
-function readHead(file: string, bytes: number): Buffer {
-  const handle = openSync(file, "r");
+const exists = (path: string): Promise<boolean> =>
+  stat(path).then(
+    () => true,
+    () => false,
+  );
+
+/** The walk of a long listing gives the event loop a turn after this many entries. */
+export const LIST_YIELD_EVERY = 200;
+const yieldToLoop = (): Promise<void> => new Promise((done) => setImmediate(done));
+
+async function readHead(file: string, bytes: number): Promise<Buffer> {
+  const handle = await open(file, "r");
   try {
     const buffer = Buffer.alloc(bytes);
-    const read = readSync(handle, buffer, 0, bytes, 0);
-    return buffer.subarray(0, read);
+    const { bytesRead } = await handle.read(buffer, 0, bytes, 0);
+    return buffer.subarray(0, bytesRead);
   } finally {
-    closeSync(handle);
+    await handle.close();
   }
 }
 
@@ -72,25 +80,31 @@ function parsed<S extends z.ZodType>(op: string, schema: S, input: Record<string
   return asked.data;
 }
 
-function list(workspace: Workspace, { path, pattern, recursive, limit }: z.output<typeof ListSchema>): string {
+async function list(workspace: Workspace, { path, pattern, recursive, limit }: z.output<typeof ListSchema>): Promise<string> {
   const folder = workspace.inside(path);
-  if (!isDirectory(folder)) {
+  if (!(await isDirectory(folder))) {
     throw new AiToolFailure(AiToolErrorKind.Input, "not_a_folder", `'${path}' is not a folder`);
   }
   const entries: string[] = [];
-  const walk = (directory: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+  let sinceYield = 0;
+  const walk = async (directory: string): Promise<void> => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
       const full = join(directory, entry.name);
       if (SKIPPED.has(entry.name)) {
         continue;
       }
       entries.push(full);
+      sinceYield += 1;
+      if (sinceYield >= LIST_YIELD_EVERY) {
+        sinceYield = 0;
+        await yieldToLoop();
+      }
       if (recursive && entry.isDirectory()) {
-        walk(full);
+        await walk(full);
       }
     }
   };
-  walk(folder);
+  await walk(folder);
   // by relative path, ignoring case, so the listing is the same on every platform
   entries.sort((a, b) => {
     const left = posix(relative(folder, a)).toLowerCase();
@@ -102,7 +116,7 @@ function list(workspace: Workspace, { path, pattern, recursive, limit }: z.outpu
     if (!fnmatchCase(basename(entry), pattern)) {
       continue;
     }
-    found.push(workspace.relativePath(entry) + (isDirectory(entry) ? "/" : ""));
+    found.push(workspace.relativePath(entry) + ((await isDirectory(entry)) ? "/" : ""));
     if (found.length >= limit) {
       found.push(`... (stopped at ${limit})`);
       break;
@@ -111,16 +125,16 @@ function list(workspace: Workspace, { path, pattern, recursive, limit }: z.outpu
   return found.join("\n") || "(nothing matches)";
 }
 
-function read(workspace: Workspace, maxChars: number, { path, offset, max_characters: maxCharacters }: { path: string; offset: number; max_characters: number }): string {
+async function read(workspace: Workspace, maxChars: number, { path, offset, max_characters: maxCharacters }: { path: string; offset: number; max_characters: number }): Promise<string> {
   const file = workspace.inside(path);
   let isFile = false;
   try {
-    isFile = statSync(file).isFile();
+    isFile = (await stat(file)).isFile();
   } catch {
     isFile = false;
   }
   if (!isFile) {
-    const hint = isDirectory(file) ? "; it is a folder, use file_read op list to see what it holds" : "";
+    const hint = (await isDirectory(file)) ? "; it is a folder, use file_read op list to see what it holds" : "";
     throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `'${path}' is not a file${hint}`);
   }
   if (holdsSecrets(workspace.insideRoot(file))) {
@@ -132,7 +146,7 @@ function read(workspace: Workspace, maxChars: number, { path, offset, max_charac
   let text: string;
   try {
     // only as far as asked: a read never loads a whole large file (a character is at most four bytes)
-    const head = readHead(file, (start + wanted + 1) * 4);
+    const head = await readHead(file, (start + wanted + 1) * 4);
     text = new TextDecoder("utf-8", { fatal: true }).decode(head, { stream: true }).slice(0, start + wanted + 1);
   } catch {
     throw new AiToolFailure(AiToolErrorKind.Input, "not_text", `'${path}' is not UTF-8 text`);
@@ -142,39 +156,39 @@ function read(workspace: Workspace, maxChars: number, { path, offset, max_charac
   return chunk + (more ? `\n... (more; read on from offset ${start + chunk.length})` : "");
 }
 
-function image(workspace: Workspace, { path }: z.output<typeof ImageSchema>): AiToolFiles {
+async function image(workspace: Workspace, { path }: z.output<typeof ImageSchema>): Promise<AiToolFiles> {
   const file = workspace.inside(path);
   let size = -1;
   try {
-    const found = statSync(file);
+    const found = await stat(file);
     size = found.isFile() ? found.size : -1;
   } catch {
     size = -1;
   }
   if (size < 0) {
-    throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `[object Object] is not a file`);
+    throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `'${path}' is not a file`);
   }
   if (holdsSecrets(workspace.insideRoot(file))) {
-    throw new AiToolFailure(AiToolErrorKind.Denied, "secret_path", `[object Object] is not readable`);
+    throw new AiToolFailure(AiToolErrorKind.Denied, "secret_path", `'${path}' is not readable`);
   }
   if (size > MAX_VIEW_IMAGE_BYTES) {
-    throw new AiToolFailure(AiToolErrorKind.Input, "image_too_large", `[object Object] is ${size} bytes; the largest image is ${MAX_VIEW_IMAGE_BYTES} bytes`);
+    throw new AiToolFailure(AiToolErrorKind.Input, "image_too_large", `'${path}' is ${size} bytes; the largest image is ${MAX_VIEW_IMAGE_BYTES} bytes`);
   }
-  const data = new Uint8Array(readFileSync(file));
+  const data = new Uint8Array(await readFile(file));
   const mediaType = sniffImage(data);
   if (mediaType === null) {
-    throw new AiToolFailure(AiToolErrorKind.Input, "not_an_image", `[object Object] is not a PNG, JPEG, GIF or WebP image`);
+    throw new AiToolFailure(AiToolErrorKind.Input, "not_an_image", `'${path}' is not a PNG, JPEG, GIF or WebP image`);
   }
   return new AiToolFiles(`${workspace.relativePath(file)}: ${mediaType}, ${size} bytes (the image follows)`, [AiFileSchema.parse({ mediaType, source: { kind: "bytes", data } })]);
 }
 
-function write(workspace: Workspace, { path, content, overwrite }: z.output<typeof WriteSchema>): string {
+async function write(workspace: Workspace, { path, content, overwrite }: z.output<typeof WriteSchema>): Promise<string> {
   const file = workspace.inside(path);
-  if (existsSync(file) && !overwrite) {
+  if (!overwrite && (await exists(file))) {
     throw new AiToolFailure(AiToolErrorKind.Input, "exists", `'${path}' exists; pass overwrite=true to replace it`);
   }
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content, "utf-8");
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, content, "utf-8");
   return `wrote ${content.length} characters to ${workspace.relativePath(file)}`;
 }
 
@@ -198,15 +212,15 @@ export function registerFileRead(runtime: LocalRuntime, workspaceOf: (context: A
       max_characters: z.number().int().optional().describe("For `read`: the most characters returned."),
     }),
     access: AiToolAccess.Read,
-    run: (input, context) => {
+    run: async (input, context) => {
       const workspace = workspaceOf(context);
       switch (input.op) {
         case FileReadOp.List:
-          return list(workspace, parsed(input.op, ListSchema, input));
+          return await list(workspace, parsed(input.op, ListSchema, input));
         case FileReadOp.Read:
-          return read(workspace, maxChars, parsed(input.op, ReadSchema, input));
+          return await read(workspace, maxChars, parsed(input.op, ReadSchema, input));
         case FileReadOp.Image:
-          return image(workspace, parsed(input.op, ImageSchema, input));
+          return await image(workspace, parsed(input.op, ImageSchema, input));
       }
     },
   });
@@ -230,14 +244,14 @@ export function registerFileWrite(runtime: LocalRuntime, workspaceOf: (context: 
       replace_all: z.boolean().optional().describe("For `edit`: replace every occurrence (default false)."),
     }),
     access: AiToolAccess.Delete,
-    run: (input, context) => {
+    run: async (input, context) => {
       gate(context);
       const workspace = workspaceOf(context);
       switch (input.op) {
         case FileWriteOp.Write:
-          return write(workspace, parsed(input.op, WriteSchema, input));
+          return await write(workspace, parsed(input.op, WriteSchema, input));
         case FileWriteOp.Edit:
-          return runEdit(workspace, parsed(input.op, EditSchema, input));
+          return await runEdit(workspace, parsed(input.op, EditSchema, input));
       }
     },
   });

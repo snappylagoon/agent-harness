@@ -8,7 +8,7 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 import { RemoveWorkspaceDialog } from "./RemoveWorkspaceDialog";
-import { EXTERNAL_SECTION_HINT, EXTERNAL_SECTION_LABEL, externalRows, middleTruncate, workspaceRows, workspacesView } from "./WorkspaceRows";
+import { EXTERNAL_SECTION_HINT, EXTERNAL_SECTION_LABEL, externalRows, middleTruncate, warningLine, workspaceRows, workspacesView } from "./WorkspaceRows";
 import type { ExternalRow, ExternalWorktreeItem, WorkspaceListItem, WorkspaceRepoRow, WorkspaceRow, WorkspaceStatusItem } from "./WorkspaceRows";
 import { WorkspacesEventKind, WorkspacesStatus, initialWorkspaces, reduceWorkspaces } from "./WorkspacesState";
 
@@ -114,6 +114,12 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
 
   const external = useMemo(() => externalRows((list.data?.external ?? []) as readonly ExternalWorktreeItem[]), [list.data]);
   const view = workspacesView(rows, external);
+  const warning = warningLine((list.data as { readonly warnings?: readonly string[] } | undefined)?.warnings);
+  const warningRow = warning === null ? null : (
+    <p role="status" aria-label="Worktree list warnings" title={warning} className="px-2 py-1 text-xs text-muted-foreground break-words">
+      {warning}
+    </p>
+  );
 
   const items = state.status === WorkspacesStatus.Ready ? state.items : [];
   const removing = dialog?.kind === "remove" ? items.find((item) => item.name === dialog.name) : undefined;
@@ -183,8 +189,10 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
                   </ul>
                 </section>
               )}
+              {warningRow}
             </div>
           )}
+          {view.kind === "empty" ? warningRow : null}
           {dialogs}
         </>
       );

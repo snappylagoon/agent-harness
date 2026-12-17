@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
-import { externalRows, middleTruncate, workspaceRows, workspacesView } from "@agent-harness/app/features/workspaces/WorkspaceRows";
+import { externalRows, middleTruncate, warningLine, workspaceRows, workspacesView } from "@agent-harness/app/features/workspaces/WorkspaceRows";
 import type { ExternalWorktreeItem, WorkspaceListItem, WorkspaceStatusItem } from "@agent-harness/app/features/workspaces/WorkspaceRows";
 
 const item = (name: string, phase: TaskFolderPhase = TaskFolderPhase.Ready, sessions: string[] = []): WorkspaceListItem => ({
@@ -85,4 +85,13 @@ test.each([
   const m = Array.from({ length: managed }, (_, i) => workspaceRows([item(`w${i}`)], [])[0]!);
   const e = externalRows(Array.from({ length: external }, () => ext()));
   expect(workspacesView(m, e).kind).toBe(kind);
+});
+
+test.each([
+  [undefined, null],
+  [[], null],
+  [["  "], null],
+  [["repo a: x", " repo b: y "], "repo a: x repo b: y"],
+] as const)("warningLine %p", (warnings, expected) => {
+  expect(warningLine(warnings)).toBe(expected);
 });

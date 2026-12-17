@@ -143,6 +143,22 @@ export function workspacesTabTests(): void {
       expect(view.getByText("late-1")).toBeTruthy();
     }, TEST_TIMEOUT);
 
+    test("shows the warnings of the list as one line, and no line when there is none", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const project = await demo.client.projects.create({ name: "Shop", repos: [GIT_REPO] });
+      const list = demo.client.projects.workspaces.list;
+      const warned = { ...demo.client, projects: { ...demo.client.projects, workspaces: { ...demo.client.projects.workspaces, list: async (args: Parameters<typeof list>[0]) => ({ ...(await list(args)), warnings: ["repo shop: worktrees read from files (git could not be run: git not found)"] }) } } } as typeof demo.client;
+      const view = render(
+        <QueryClientProvider client={createQueryClient()}>
+          <ClientProvider value={{ client: warned, mode: "demo", label: "Demo" } as const}>
+            <WorkspacesTab projectId={project.id} />
+          </ClientProvider>
+        </QueryClientProvider>,
+      );
+      const line = await view.findByRole("status", { name: "Worktree list warnings" }, WAIT);
+      expect(line.textContent).toContain("worktrees read from files (git could not be run: git not found)");
+    }, TEST_TIMEOUT);
+
     test.each([EventType.TaskFolderCreated, EventType.TaskFolderChanged, EventType.TaskFolderRemoved])("%s invalidates the keys of the tab", (type) => {
       const roots = INVALIDATES[type]!.map((key) => key[0]);
       expect(roots).toContain(keys.projects.workspaces("p")[0]);

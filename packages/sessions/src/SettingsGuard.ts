@@ -15,7 +15,7 @@ import type { MemoryLabelsMode, MemoryVisibility, RecallSources, SessionConfig }
  * strictest: nothing auto-approved, manual mode, no wider sharing). The operations (`operations.*`) are guarded for what they
  * share (memory visibility, recall sources, the label mode) and what they may spend (an operation's `budget.max_tokens`).
  * Everything else (the agent's budget, the model and its knobs, titles, the other options, executors and prompts, wait,
- * summaries, queue) is the session's to set freely; `files` only ever
+ * summaries, queue, `delegation.review`: who reviews a finished task, off or the reviewer) is the session's to set freely; `files` only ever
  * narrows (`effectiveSessionConfig`), so a larger value there reads as the type's.
  */
 

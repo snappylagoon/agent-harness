@@ -39,7 +39,7 @@ export { StaticAgentSource, builtAgent, isBuiltAgent } from "./Agents";
 export type { AgentForOptions, IAgentSource } from "./Agents";
 export type { TurnServices } from "./TurnServices";
 export type { ReadingSink } from "./Spec";
-export { agentLayerOf, effectiveConfig, narrowedAgentLayer } from "./SettingsLadder";
+export { agentLayerOf, delegationReviewOf, effectiveConfig, narrowedAgentLayer } from "./SettingsLadder";
 export { BrowserProfileLayer, browserProfileNames, resolveBrowserRestriction } from "./BrowserProfileResolution";
 export type { BrowserProfileName, BrowserProfileStatus } from "./BrowserProfileResolution";
 export { withLayerPermissions, withTypeLimits } from "./Runtime";

@@ -1761,7 +1761,7 @@ class Host implements IHost {
     const service = this.storage;
     if (this.kept === undefined || this.kept.service !== service) {
       // the storage plugin was replaced: a unit of the closed store is not used again
-      this.kept = { service, unit: await service.unitOfWork() };
+      this.kept = { service, unit: await service.unitOfWork("host.kept") };
     }
     return this.kept.unit;
   }
@@ -1799,7 +1799,7 @@ class Host implements IHost {
   async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}): Promise<T> {
     this.assertOpen("work");
     const service = this.storage;
-    const unit = await service.unitOfWork();
+    const unit = await service.unitOfWork("host.withEnv");
     let result: T;
     try {
       // under project roles the policy is synchronous: it reads the roles this unit has just read (kept for ROLE_INDEX_TTL_MS)
@@ -3361,7 +3361,7 @@ class Host implements IHost {
   /** An env for a stream, with its own logical unit; `release` settles and disposes it. */
   private async streamEnv(): Promise<{ readonly env: SessionEnv; release(): Promise<void> }> {
     const service = this.storage;
-    const unit = await service.unitOfWork();
+    const unit = await service.unitOfWork("host.stream");
     return {
       env: liveSessionEnv(this.kernel.root, unit, this.fixed(), {}),
       release: async () => {

@@ -15,8 +15,8 @@ const wait = <T,>(find: () => T): Promise<T> => waitFor(find, { timeout: 5000 })
 
 const MODELS = "#/settings?tab=models";
 
-function open(hash: string) {
-  const demo = createDemoBackend({ validate: true });
+function open(hash: string, existing?: ReturnType<typeof createDemoBackend>) {
+  const demo = existing ?? createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
   window.location.hash = hash;
   return { ...render(<App connection={connection} />), demo };
@@ -73,6 +73,30 @@ export function modelsTests(): void {
       const grid = await wait(() => view.container.querySelector<HTMLElement>(`ul[aria-label="${label} grid"]`)!);
       expect(grid.closest("[data-slot=scroll-pages]")).not.toBeNull();
       expect((await row(view, id)).tagName).toBe("LI");
+    });
+
+    // one known lab and provider next to the demo's unknown ones (acme, northwind, demo-cloud, local)
+    const SEED = [
+      { kind: "lab", op: "upsert", id: "anthropic", patch: { name: "Anthropic" } },
+      { kind: "model", op: "upsert", id: "anthropic/claude-x", patch: { name: "Claude X", context_length: 200000, architecture: { input_modalities: ["text"], output_modalities: ["text"] } } },
+      { kind: "provider", op: "upsert", id: "openrouter", patch: { protocol: "openrouter", connection: { base_url: "https://openrouter.ai/api/v1" } } },
+      { kind: "link", op: "upsert", id: "openrouter:anthropic/claude-x", patch: { provider: "openrouter", model: "anthropic/claude-x" } },
+    ] as const;
+    const keysIn = (element: HTMLElement): string[] => [...element.querySelectorAll("[data-ai-mark]")].map((mark) => mark.querySelector("img")?.getAttribute("data-ai-icon") ?? "");
+
+    test.each([
+      ["a model shows its lab, in the name and the Lab column", MODELS, "anthropic/claude-x", ["anthropic", "anthropic"]],
+      ["a model of an unknown lab keeps the letter", MODELS, "acme/swift", ["", ""]],
+      ["a provider shows its own icon", `${MODELS}&view=providers`, "openrouter", ["openrouter"]],
+      ["a provider of no icon keeps the letter", `${MODELS}&view=providers`, "demo-cloud", [""]],
+      ["a provider model shows the lab of its model and the icon of its provider", `${MODELS}&view=provider_models`, "openrouter:anthropic/claude-x", ["anthropic", "openrouter"]],
+      ["a provider model of unknown ids keeps the letters", `${MODELS}&view=provider_models`, "demo-cloud:acme.swift-v1", ["", ""]],
+    ])("icons: %s", async (_label, hash, id, expected) => {
+      const demo = createDemoBackend({ validate: true });
+      await demo.client.modelCatalogue.apply({ ops: [...SEED] });
+      const view = open(hash, demo);
+      await inMode(view, "List view");
+      expect(keysIn(await row(view, id))).toEqual(expected);
     });
 
     test("the Models view names the lab in a column and in a badge, and searches", async () => {

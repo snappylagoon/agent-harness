@@ -13,9 +13,10 @@ import { assertNever } from "@agent-harness/client-sdk";
 import { ALL_CHIP, FAVORITES_CHIP, SHORTCUT_COUNT, carryEffort, chipGroups, displayOrder, effortLabel, entryOf, loadChip, loadFavorites, saveChip, saveFavorites, shortName, shortcutIndex, startChip, toggleFavorite, visibleGroups } from "../chat/Models";
 import type { ModelEntry } from "../chat/Models";
 import { ReasoningChoiceKind } from "../chat/Models";
+import type { ModelGroup } from "../chat/Models";
 import { ModelKey, modelKeyOf } from "../chat/ModelKeys";
-import { AiIcon } from "./AiIcon";
-import { iconOf } from "./AiIcons";
+import { AiMark, AiMarkSize } from "./AiIcon";
+import { AiIconScope, iconOf } from "./AiIcons";
 import type { AiIconQuery } from "./AiIcons";
 import { useOfferings } from "./Offerings";
 
@@ -45,13 +46,9 @@ export type ModelListProps = {
   readonly storageKey?: string;
 };
 
-/** The mark of a maker: its icon when one is known (`icon`, docs/AI_ICONS.md), else a letter, in the same square. */
+/** The mark of a model: its maker's icon when one is known (`icon`, docs/AI_ICONS.md), else a letter, in the same square. */
 export function Mark({ name, icon, className }: { readonly name: string; readonly icon?: AiIconQuery; readonly className?: string }) {
-  return (
-    <span aria-hidden className={cn("flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[0.65rem] font-semibold text-foreground uppercase", className)}>
-      <AiIcon {...icon} className="size-3.5" fallback={name.trim().charAt(0)} />
-    </span>
-  );
+  return <AiMark name={name} {...icon} {...(className === undefined ? {} : { className })} />;
 }
 
 /**
@@ -270,6 +267,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
         </ToggleGroupItem>
         {groups.map((one) => (
           <ToggleGroupItem key={one.id} value={one.id} data-chip className={CHIP}>
+            {field ? null : <AiMark name={one.name} size={AiMarkSize.Sm} provider={providerOfGroup(one)} scope={AiIconScope.Provider} />}
             {one.name}
           </ToggleGroupItem>
         ))}
@@ -297,6 +295,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
               <section key={group.id} aria-label={group.name}>
                 {headings ? (
                   <h3 className="sticky top-0 z-10 flex items-baseline gap-1.5 bg-popover px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+                    <AiMark name={group.name} size={AiMarkSize.Sm} provider={providerOfGroup(group)} scope={AiIconScope.Provider} className="self-center" />
                     {group.name}
                     <span className="font-normal">{group.entries.length}</span>
                   </h3>
@@ -317,6 +316,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
                           onClick={() => pick(entry)}
                           className="flex w-full items-center gap-2 rounded-md py-1.5 pr-24 pl-2 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-muted/60"
                         >
+                          <AiMark name={entry.name} {...iconOf(entry, entry.address)} scope={AiIconScope.Lab} />
                           <span className="truncate">{entry.name}</span>
                           {field ? <span className="truncate text-xs text-muted-foreground">{entry.address}</span> : null}
                           {chosen ? <CheckIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}
@@ -375,6 +375,10 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
   );
 }
 
+/** The provider that serves a group: every entry of a group has the same one. */
+const providerOfGroup = (group: ModelGroup): string | null => group.entries[0]?.providerId ?? null;
+
+/** The chip row of an inline list (`field`) sizes the panel in a form, so its chips carry no mark: the group headings below do. */
 const CHIP = "rounded-full border border-input px-2.5 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 
 

@@ -9,7 +9,9 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
 import { DetailDialog } from "../inspect/DetailDialog";
-import { KIND, nameOf, originBadge } from "./Catalogue";
+import { AiMark } from "./AiIcon";
+import { AiIconScope } from "./AiIcons";
+import { KIND, linkModelId, nameOf, originBadge } from "./Catalogue";
 import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
 import { useApplyOps } from "./Hooks";
 import type { CatalogueOp } from "./Hooks";
@@ -51,6 +53,7 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
         open={viewed !== null}
         onOpenChange={(open) => (open ? undefined : dispatch({ type: DialogEvent.Close }))}
         title={detail?.title ?? ""}
+        {...(viewed === null || viewedRow === undefined ? {} : { icon: viewMark(catalogue, viewed.kind, viewedRow, detail?.title ?? "") })}
         badges={origin === null ? undefined : <Badge variant={origin === "Patched" ? "secondary" : "outline"}>{origin}</Badge>}
         fields={detail?.fields ?? []}
         blocks={detail?.blocks}
@@ -96,6 +99,11 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
       </AlertDialog>
     </>
   );
+}
+
+/** The mark in front of a viewed row: a provider has its own, a card or a provider model has its maker's. */
+function viewMark(catalogue: ModelCatalogue, kind: RowKind, row: CatalogueRow, name: string) {
+  return kind === KIND.Provider ? <AiMark name={name} provider={row.id} scope={AiIconScope.Provider} /> : <AiMark name={name} modelId={kind === KIND.Link ? linkModelId(catalogue, row) : row.id} scope={AiIconScope.Lab} />;
 }
 
 function nameOfTarget(catalogue: ModelCatalogue, target: RowTarget): string {

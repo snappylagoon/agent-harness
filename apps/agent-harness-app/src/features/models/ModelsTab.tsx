@@ -15,7 +15,9 @@ import { matchesSearch } from "../settings/Collection";
 import { CollectionCard, CollectionGrid } from "../settings/CollectionGrid";
 import { CollectionToolbar, useCollectionView } from "../settings/CollectionToolbar";
 import { ScrollPages } from "../settings/ScrollPages";
-import { KIND, connectionText, fieldsOf, groupByLab, linksOfProvider, modalitiesOf, modelOfLink, nameOf, originBadge, providerOfLink, servedBy, windowOf, wireIdOf } from "./Catalogue";
+import { AiLabelled, AiMark } from "./AiIcon";
+import { AiIconScope } from "./AiIcons";
+import { KIND, connectionText, fieldsOf, groupByLab, labOf, linkModelId, linksOfProvider, modalitiesOf, modelOfLink, nameOf, originBadge, providerOfLink, servedBy, windowOf, wireIdOf } from "./Catalogue";
 import type { CatalogueRow, ModelCatalogue } from "./Catalogue";
 import { useApplyOps, useModelCatalogue, useTestConnection } from "./Hooks";
 import { CLOSED, DialogEvent, isEditable, reduceRowDialog } from "./RowDialog";
@@ -198,6 +200,14 @@ const Cell = ({ children }: { children: ReactNode }) => <TableCell className="al
 
 type ModelItem = { readonly row: CatalogueRow; readonly lab: string };
 
+/** A card or a provider model: the maker's icon in front of its name and id, aligned to the top of a cell. */
+const Lead = ({ id, name, children }: { id: string; name: string; children: ReactNode }) => (
+  <div className="flex items-start gap-2">
+    <AiMark name={name} scope={AiIconScope.Lab} modelId={id} className="mt-0.5" />
+    <div className="min-w-0">{children}</div>
+  </div>
+);
+
 function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
   const facts = (row: CatalogueRow): string => {
     const serving = servedBy(catalogue, row.id);
@@ -211,18 +221,22 @@ function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
     cells: ({ row, lab }) => (
       <>
         <Cell>
-          <NameButton row={row} kind={KIND.Model} show={show}>{nameOf(row)}</NameButton>
-          <p className="font-mono text-xs text-muted-foreground">{row.id}</p>
+          <Lead id={row.id} name={nameOf(row)}>
+            <NameButton row={row} kind={KIND.Model} show={show}>{nameOf(row)}</NameButton>
+            <p className="font-mono text-xs text-muted-foreground">{row.id}</p>
+          </Lead>
         </Cell>
-        <Cell>{lab}</Cell>
+        <Cell><AiLabelled name={lab} lab={labOf(row.id)} scope={AiIconScope.Lab} wrap>{lab}</AiLabelled></Cell>
         <Cell><Muted>{facts(row)}</Muted><Refused row={row} /></Cell>
         <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
       </>
     ),
     card: ({ row, lab }) => (
       <>
-        <NameButton row={row} kind={KIND.Model} show={show}>{nameOf(row)}</NameButton>
-        <p className="font-mono text-xs text-muted-foreground">{row.id}</p>
+        <Lead id={row.id} name={nameOf(row)}>
+          <NameButton row={row} kind={KIND.Model} show={show}>{nameOf(row)}</NameButton>
+          <p className="font-mono text-xs text-muted-foreground">{row.id}</p>
+        </Lead>
         <div className="flex flex-wrap gap-1"><Badge variant="outline">{lab}</Badge><Badges row={row} /></div>
         <Muted>{facts(row)}</Muted>
         <Refused row={row} />
@@ -254,7 +268,7 @@ function providersShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueR
     rowOf: (row) => row,
     cells: (row) => (
       <>
-        <Cell><NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton></Cell>
+        <Cell><AiLabelled name={row.id} provider={row.id} scope={AiIconScope.Provider} wrap><NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton></AiLabelled></Cell>
         <Cell><Muted>{how(row)}</Muted><Refused row={row} /></Cell>
         <Cell><span className="text-xs text-muted-foreground" aria-label={`Provider models of ${row.id}`}>{links(row)}</span></Cell>
         <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
@@ -262,7 +276,7 @@ function providersShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueR
     ),
     card: (row) => (
       <>
-        <NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton>
+        <AiLabelled name={row.id} provider={row.id} scope={AiIconScope.Provider} wrap><NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton></AiLabelled>
         <div className="flex flex-wrap gap-1"><Badges row={row} /></div>
         <Muted>{how(row)}</Muted>
         <Refused row={row} />
@@ -294,18 +308,23 @@ function linksShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> 
     cells: (row) => (
       <>
         <Cell>
-          <NameButton row={row} kind={KIND.Link} show={show} mono>{row.id}</NameButton>
-          <Refused row={row} />
+          <Lead id={linkModelId(catalogue, row)} name={wireIdOf(row.id)}>
+            <NameButton row={row} kind={KIND.Link} show={show} mono>{row.id}</NameButton>
+            <Refused row={row} />
+          </Lead>
         </Cell>
-        <Cell>{providerOfLink(row.id)}</Cell>
+        <Cell><AiLabelled name={providerOfLink(row.id)} provider={providerOfLink(row.id)} scope={AiIconScope.Provider} wrap /></Cell>
         <Cell><Muted>{joined([serves(row), key(row)])}</Muted></Cell>
         <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
       </>
     ),
     card: (row) => (
       <>
-        <NameButton row={row} kind={KIND.Link} show={show} mono>{row.id}</NameButton>
+        <Lead id={linkModelId(catalogue, row)} name={wireIdOf(row.id)}>
+          <NameButton row={row} kind={KIND.Link} show={show} mono>{row.id}</NameButton>
+        </Lead>
         <div className="flex flex-wrap gap-1"><Badges row={row} /></div>
+        <AiLabelled name={providerOfLink(row.id)} provider={providerOfLink(row.id)} scope={AiIconScope.Provider} className="text-sm text-muted-foreground" />
         <Muted>{joined([`provider ${providerOfLink(row.id)}`, serves(row), key(row)])}</Muted>
         <Refused row={row} />
       </>

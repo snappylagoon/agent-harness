@@ -10,6 +10,8 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { Dialog, DialogContent, DialogTitle } from "@agent-harness/app/components/ui/dialog";
 import { FAVORITES_KEY, FILTER_KEY, chipKey } from "@agent-harness/app/features/chat/Models";
 import { FIELD_STORAGE_KEY, ModelPicker } from "@agent-harness/app/features/models/ModelPicker";
+import { ModelText } from "@agent-harness/app/features/models/AiIcon";
+import { PickOne } from "@agent-harness/app/features/settings/ExecutorChain";
 import type { ModelPickerProps } from "@agent-harness/app/features/models/ModelPicker";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
@@ -469,6 +471,57 @@ export function modelSelectorTests(): void {
       expect(globalThis.localStorage.getItem(chipKey(FIELD_STORAGE_KEY))).toBe("provider:northwind");
       expect(globalThis.localStorage.getItem(FILTER_KEY)).toBeNull();
       expect(JSON.parse(globalThis.localStorage.getItem(FAVORITES_KEY) ?? "[]")).toHaveLength(1);
+    });
+
+    /** The icon key a mark shows (the manifest key), "" for the letter fallback, or null when the element has no mark. */
+    const markOf = (scope: Element | null): string | null => {
+      const mark = scope?.querySelector("[data-ai-mark]") ?? null;
+      return mark === null ? null : (mark.querySelector("img")?.getAttribute("data-ai-icon") ?? "");
+    };
+
+    test.each([
+      ["a Claude row shows the lab icon, not Amazon Bedrock", "Claude Haiku 5.5", "anthropic"],
+      ["a row of an unknown lab keeps the neutral letter", "Atlas 5", ""],
+    ])("%s", async (_label, name, key) => {
+      const { body } = await open({ initial: "" });
+      const row = await waitFor(() => body.getByRole("button", { name: new RegExp(`^${name}`) }));
+      expect(markOf(row)).toBe(key);
+    });
+
+    test.each([
+      ["a provider heading shows the provider icon", "bedrock-eu", "amazon-bedrock"],
+      ["an unknown provider heading keeps the letter", "northwind", ""],
+    ])("%s", async (_label, group, key) => {
+      const { body } = await open({ initial: "" });
+      const heading = await waitFor(() => body.getByRole("region", { name: group }).querySelector("h3"));
+      expect(markOf(heading)).toBe(key);
+    });
+  });
+
+  describe("model icons outside the picker", () => {
+    const iconKey = (container: HTMLElement): string | null => container.querySelector("img[data-ai-icon]")?.getAttribute("data-ai-icon") ?? null;
+
+    test.each([
+      ["a provider model shows its maker", "bedrock-eu:eu.anthropic.claude-haiku-5-5", "anthropic"],
+      ["an OpenRouter id shows its lab", "openrouter:openai/gpt-6", "openai"],
+      ["an unknown address shows no icon but still its text", "demo:careful", null],
+    ])("a model address as text: %s", (_label, address, key) => {
+      const { container } = render(<ModelText address={address} />);
+      expect(iconKey(container)).toBe(key);
+      expect(container.textContent).toBe(address);
+    });
+
+    test("no address shows the empty text and no mark", () => {
+      const { container } = render(<ModelText address={null} empty="none" />);
+      expect(container.textContent).toBe("none");
+      expect(container.querySelector("[data-ai-mark]")).toBeNull();
+    });
+
+    test("a select choice with an icon shows it in the closed trigger", async () => {
+      const choices = [{ value: "bedrock-eu:eu.anthropic.claude-haiku-5-5", label: "Haiku", icon: { modelId: "bedrock-eu:eu.anthropic.claude-haiku-5-5", scope: "lab" as const } }, { value: "none", label: "Plain" }];
+      const { container } = render(<PickOne label="Model" value={choices[0]!.value} choices={choices} onChange={() => undefined} />);
+      await waitFor(() => expect(iconKey(container)).toBe("anthropic"));
+      expect(container.textContent).toContain("Haiku");
     });
   });
 }

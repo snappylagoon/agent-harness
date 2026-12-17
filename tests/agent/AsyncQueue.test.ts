@@ -34,7 +34,7 @@ describe("AsyncQueue high water", () => {
     configureHostLog({ dir, minLevel: "debug" });
     const queue = new AsyncQueue<number>({ name: "t", highWater: 3, overflow });
     for (const n of [1, 2, 3, 4, 5]) queue.put(n);
-    expect(await drain(queue, kept.length)).toEqual(kept);
+    expect(await drain(queue, kept.length)).toEqual([...kept]);
     expect([queue.droppedCount, warnings()]).toEqual([dropped, 1]);
   });
 

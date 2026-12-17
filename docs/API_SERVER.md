@@ -36,7 +36,7 @@ A call never throws; a refusal is a value. In order it:
 3. answers `not_implemented` (501) when the method has no row in `HOST_BINDINGS` (below); every method of the catalogue has one, and a test fails for one that has not (`UNBOUND_EXCEPTIONS` in `tests/api/Dispatcher.test.ts`, empty), so the code is a guard and not a state;
 4. parses the params with the method's strict schema (`invalid_params`, 400, `details.issues`) and spells them in camelCase;
 5. runs the host call (at most `requestTimeoutSeconds`, default 120: `request_timeout`, 408; the host call is not cancelled);
-6. dates to ISO strings, keys to snake_case, and checks the result against the method's schema. A result the schema refuses is the binding's bug: `internal_error`, 500, logged.
+6. dates to ISO strings, keys to snake_case (an open `z.record` or `z.unknown`, such as the `data` of a plugin record, is left as it is), and checks the result against the method's schema. A result the schema refuses is the binding's bug: `internal_error`, 500, logged.
 
 Errors come out as `{ code, message, details }` whatever raised them: a service refusal keeps its code and `detail`, a zod error is `invalid_params`, `UnknownSettingError` is `unknown_setting`, and anything else is `internal_error` with no text (it is logged, never the request body). The HTTP status is the one of the protocol's `ERROR_TABLE` (which lists the server's own codes too, `not_implemented` among them).
 
@@ -103,6 +103,8 @@ Routes are generated from the catalogue: every method's `rest` binding, its alte
 | CORS | closed: no header is ever sent unless `corsOrigins` names the origin |
 | Log | `log(entry)` gets the time, request id, method, status, milliseconds and caller id: never a body or a token |
 | Bind | `127.0.0.1`, a free port by default |
+
+The plugin data routes (`/api/v1/harness/plugin-data/{plugin}/{collection}/...`, docs/PLUGIN_DATA.md) are catalogue routes like the rest. The API layer holds no rule of its own: the binding in `Bindings.ts` calls the host, which calls the same `PluginCollection` service plugin code uses. `ETag` and `If-Match` are not read yet: send `version` in the body.
 
 ## Terminals
 

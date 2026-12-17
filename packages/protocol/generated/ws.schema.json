@@ -114,6 +114,60 @@
       "params": "approvals.answer.params",
       "result": "approvals.answer.result"
     },
+    "plugin_data.collections": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:read",
+      "params": "plugin_data.collections.params",
+      "result": "plugin_data.collections.result"
+    },
+    "plugin_data.schema": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:read",
+      "params": "plugin_data.schema.params",
+      "result": "plugin_data.schema.result"
+    },
+    "plugin_data.list": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:read",
+      "params": "plugin_data.list.params",
+      "result": "plugin_data.list.result"
+    },
+    "plugin_data.query": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:read",
+      "params": "plugin_data.query.params",
+      "result": "plugin_data.query.result"
+    },
+    "plugin_data.get": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:read",
+      "params": "plugin_data.get.params",
+      "result": "plugin_data.get.result"
+    },
+    "plugin_data.create": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:write",
+      "params": "plugin_data.create.params",
+      "result": "plugin_data.create.result"
+    },
+    "plugin_data.update": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:write",
+      "params": "plugin_data.update.params",
+      "result": "plugin_data.update.result"
+    },
+    "plugin_data.delete": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:write",
+      "params": "plugin_data.delete.params",
+      "result": "plugin_data.delete.result"
+    },
+    "plugin_data.batch": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:write",
+      "params": "plugin_data.batch.params",
+      "result": "plugin_data.batch.result"
+    },
     "terminals.create": {
       "transport": "rest+ws",
       "scope": "terminals:run",
@@ -4261,6 +4315,933 @@
       "required": [
         "ask",
         "answer"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.collections.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        }
+      },
+      "additionalProperties": false
+    },
+    "plugin_data.collections.result": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "plugin": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The plugin that declared the collection"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The collection's name"
+              },
+              "tier": {
+                "type": "string"
+              },
+              "scopes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "schema_version": {
+                "type": "integer"
+              },
+              "api": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "read",
+                  "read_write"
+                ],
+                "description": "What the plugin asked of the public API"
+              }
+            },
+            "required": [
+              "plugin",
+              "name",
+              "tier",
+              "scopes",
+              "schema_version",
+              "api"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.schema.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        }
+      },
+      "required": [
+        "plugin",
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.schema.result": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "tier": {
+          "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "schema_version": {
+          "type": "integer"
+        },
+        "api": {
+          "type": "string",
+          "enum": [
+            "none",
+            "read",
+            "read_write"
+          ],
+          "description": "What the plugin asked of the public API"
+        },
+        "schema": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "description": "The collection's JSON Schema for `data`"
+        },
+        "fields": {
+          "description": "The declared field types (what a filter may name)",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "plugin",
+        "name",
+        "tier",
+        "scopes",
+        "schema_version",
+        "api",
+        "schema"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.list.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        },
+        "filter": {
+          "description": "A structured filter as a JSON string",
+          "type": "string"
+        },
+        "order": {
+          "description": "The order as a JSON string",
+          "type": "string"
+        },
+        "after": {
+          "description": "Opaque cursor from a previous page",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "plugin",
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.list.result": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "data": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {},
+                "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+              },
+              "created_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "updated_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scope_kind": {
+                "type": "string"
+              },
+              "scope_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "data",
+              "created_at",
+              "updated_at",
+              "scope_kind",
+              "scope_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.query.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        },
+        "filter": {
+          "description": "A structured filter: `{ field, op, value }`, or `{ and: [...] }`, `{ or: [...] }`, `{ not: ... }`",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "order": {
+          "description": "The order: `[{ field, dir }]` (the filter language of docs/PLUGIN_DATA.md)"
+        },
+        "after": {
+          "description": "Opaque cursor from a previous page",
+          "type": "string"
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "plugin",
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.query.result": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "data": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {},
+                "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+              },
+              "created_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "updated_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scope_kind": {
+                "type": "string"
+              },
+              "scope_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "version",
+              "data",
+              "created_at",
+              "updated_at",
+              "scope_kind",
+              "scope_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.get.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The record's id"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "plugin",
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.get.result": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "data": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope_kind": {
+          "type": "string"
+        },
+        "scope_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "data",
+        "created_at",
+        "updated_at",
+        "scope_kind",
+        "scope_id"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.create.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "data": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The record's id"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "plugin",
+        "collection",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.create.result": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "data": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope_kind": {
+          "type": "string"
+        },
+        "scope_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "data",
+        "created_at",
+        "updated_at",
+        "scope_kind",
+        "scope_id"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.update.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The record's id"
+        },
+        "data": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+        },
+        "version": {
+          "description": "The version the caller read (REST: the `If-Match` header is not read yet, send it here). Left out: last writer wins",
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "merge": {
+          "type": "boolean"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "plugin",
+        "collection",
+        "id",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.update.result": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "data": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+        },
+        "created_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updated_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope_kind": {
+          "type": "string"
+        },
+        "scope_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "data",
+        "created_at",
+        "updated_at",
+        "scope_kind",
+        "scope_id"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.delete.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The record's id"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "plugin",
+        "collection",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.delete.result": {
+      "type": "object",
+      "properties": {
+        "deleted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "deleted"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.batch.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "ops": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "create",
+                  "update",
+                  "upsert",
+                  "delete"
+                ]
+              },
+              "id": {
+                "description": "A create may name its id; the others need it",
+                "type": "string",
+                "minLength": 1
+              },
+              "data": {
+                "description": "Needed by create, update and upsert",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "version": {
+                "description": "An update's expected version",
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              "merge": {
+                "description": "An update merges the top-level keys of `data` into the stored data",
+                "type": "boolean"
+              },
+              "scope_kind": {
+                "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+                "type": "string",
+                "minLength": 1
+              },
+              "scope_id": {
+                "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "op"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "plugin",
+        "collection",
+        "ops"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.batch.result": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "data": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+                  },
+                  "created_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "updated_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "scope_kind": {
+                    "type": "string"
+                  },
+                  "scope_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "data",
+                  "created_at",
+                  "updated_at",
+                  "scope_kind",
+                  "scope_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "deleted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "deleted"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "results"
       ],
       "additionalProperties": false
     },

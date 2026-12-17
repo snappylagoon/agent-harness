@@ -11,6 +11,7 @@ export type { DiffChange, DiffHunk, DiffLine, DocumentDiff, DocumentKind, TextDi
 export * from "./AgentError";
 export { createLocalClient } from "./Local";
 export type { Dispatch, DispatchRequest, LocalClientOptions, LocalSubscribe, LocalSubscribeRequest } from "./Local";
+export type { PluginBatchOp, PluginBatchResult, PluginCollection, PluginListOptions, PluginPage, PluginRecord, PluginScope } from "./PluginData";
 export { createEndpointRef } from "./Endpoint";
 export type { Endpoint, EndpointRef } from "./Endpoint";
 export { createClient } from "./Rest";

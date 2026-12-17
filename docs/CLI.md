@@ -56,7 +56,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions agent show <session-id>` | The catalogue agent a session is bound to |
 | `sessions agent bind <session-id> <agent>` | Bind a session to a catalogue agent from its next turn (the agent is its slug, or <bundle>:<slug>) |
 | `sessions agent unbind <session-id>` | End the binding: the session runs as the host's agent from its next turn |
-| `sessions project unbind <session-id>` | Clear the workspace of a session: it stays in its project and works in the project root from its next turn |
+| `sessions project unbind <session-id>` | Clear the task folder of a session: it stays in its project and works in the project root from its next turn |
 | `sessions agent history <session-id>` | Every agent binding of a session, newest first |
 | `sessions children <session-id>` | The sub-agent sessions a session started, oldest first, with the state of their work |
 | `sessions delegates [<session-id>]` | The delegates of a chat or of a whole project, oldest first, with the state of their work and their task |
@@ -66,7 +66,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions context <session-id>` | How much of the model's window the context of a timeline takes now, part by part (an estimate) |
 | `sessions usage <session-id>` | Turns, tokens and cost over every turn on every branch of a session |
 | `sessions workspace <session-id>` | The working folder of a session: where its file tools work |
-| `sessions project <session-id>` | The project a session works in and its workspace; the writer is shown when it is another session |
+| `sessions project <session-id>` | The project a session works in and its task folder |
 | `sessions timelines <session-id>` | The root timeline and each branch of a session, oldest first; * marks the active one |
 | `sessions regenerate <session-id> [turn-id]` | Run a turn again on a new timeline (the last turn by default) and follow it |
 | `sessions edit <session-id> <turn-id> <message\|->` | Replace the user message of a turn and run it again on a new timeline (the message is - for standard input) |
@@ -151,13 +151,13 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `projects people ls <project>` | The people with a role on a project (the owner is implicit and not listed) |
 | `projects people add <project> <person>` | Give a person a role on a project, or change theirs (owner, editor, viewer; default viewer) |
 | `projects people rm <project> <person>` | Take a person off a project (the owner cannot be removed) |
-| `projects workspaces create <project> <name>` | Make a workspace: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
+| `projects workspaces create <project> <name>` | Make a task folder: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
 | `projects workspaces setup approve <project> <repo> <command...>` | Approve a setup command for one repo of a project: its hash is stored, and a create with the same text reports it approved |
-| `projects workspaces recreate <project> <name>` | Bring back a workspace whose folder is gone: its worktrees are added again on their recorded branches |
-| `projects workspaces ls <project>` | The workspaces of a project, with their repos and whether they are dirty |
-| `projects workspaces lineage <project>` | The lineage rows of a project: which parent made which workspace, how, and who asked |
-| `projects workspaces status <project> [name]` | The git state of the workspaces of a project: branch, head, dirty count, and commits ahead of and behind the base |
-| `projects workspaces rm <project> <name>` | Remove a workspace and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
+| `projects workspaces recreate <project> <name>` | Bring back a task folder whose folder is gone: its worktrees are added again on their recorded branches |
+| `projects workspaces ls <project>` | The task folders of a project, with their repos and whether they are dirty, then the other worktrees git lists |
+| `projects workspaces lineage <project>` | The lineage rows of a project: which parent made which task folder, how, and who asked |
+| `projects workspaces status <project> [name]` | The git state of the task folders of a project: branch, head, dirty count, and commits ahead of and behind the base |
+| `projects workspaces rm <project> <name>` | Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
 | `marketplace ls` | The marketplaces added, their plugins, what is installed and the skill repositories imported |
 | `marketplace inspect <ref>` | What a plugin or skill repository would bring in, without bringing it in |
 | `marketplace add <ref>` | Add a marketplace, install a plugin (plugin@marketplace), or import a skill repository |
@@ -178,6 +178,14 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `models catalogue apply` | Edit the catalogue's user layer with a batch of ops (upsert, unset, hide, reset), all or none; a JSON array from --in or standard input |
 | `models catalogue test` | Test a provider's or a link's connection (reachable, credentials, model listed): no model is called, no tokens spent |
 | `plugins ls` | The plugins mounted: module, the registries they fill, version and status |
+| `plugin-data collections [plugin]` | The collections the public API serves, of every plugin or of one |
+| `plugin-data schema <plugin> <collection>` | The manifest of one collection: scopes, version, JSON Schema and fields |
+| `plugin-data list <plugin> <collection>` | The records of a collection, filtered and ordered, one page |
+| `plugin-data get <plugin> <collection> <id>` | One record |
+| `plugin-data create <plugin> <collection>` | Make a record, version 1; the data is JSON from --data or standard input |
+| `plugin-data update <plugin> <collection> <id>` | Replace the data of a record (--merge: its top-level keys); --version is the version you read, a stale one is version_conflict |
+| `plugin-data delete <plugin> <collection> <id>` | Delete a record (soft: the id is free again) |
+| `plugin-data batch <plugin> <collection> <file\|->` | Up to 100 writes in one transaction from a JSON file (an array of operations, or {"ops":[...]}); - is standard input |
 | `prompts ls` | The operation prompts you may replace, and whether a file replaces each (or is refused) |
 | `prompts show <name>` | One prompt: what runs now and the file text; with --text or --out only the file text, to edit and send back with `prompts set` |
 | `prompts set <name>` | Replace a prompt with a file (the whole text, front matter and body); a refused text writes nothing and says why |
@@ -222,6 +230,8 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions turn-changes ls <session-id>` | What each turn changed in the session's working folder (files, lines added and removed) |
 | `sessions turn-changes diff <session-id> <turn-id>` | The unified diff of one turn, of one file or all of them |
 | `sessions turn-changes undo <session-id> <turn-id>` | Put the files of a turn back (all or nothing; refused when a file changed since) |
+| `sessions branch-changes <session-id>` | What the branch of each repo of the session's task folder changed since its base (files, lines added and removed) |
+| `sessions branch-changes diff <session-id> <path>` | The unified diff of one file of the branch against its base |
 | `session-types ls` | The session types (configuration shared by every tenant) |
 | `session-types show <code>` | One session type |
 | `session-types settings show <code>` | The stored settings of a type, the latest or one version |
@@ -250,12 +260,12 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `notifications list` | The inbox: unseen notifications of the sessions you can view (--all adds the seen ones), newest first, with the unseen count |
 | `notifications seen [id...]` | Mark notifications seen: the ids given, or --all (every window clears its badge) |
 | `notifications dismiss <id...>` | Dismiss notifications: they leave the inbox |
-| `speech status` (see [DICTATION.md](DICTATION.md)) | Whether this device has the local engine (platform, engine, why not), the backend it runs on, the table of local models (quality, size, languages, download state, licence), and where the audio of a model goes (`--model <address>`, default local:parakeet-tdt-v3) |
-| `speech download [<model-id>]` | Download a local speech model (default parakeet-tdt-v3; needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state |
-| `speech download-cancel [<model-id>]` | Cancel a running model download (the partial file is removed) |
-| `speech remove <model-id>` | Delete a downloaded local speech model (a running download of it is cancelled instead) |
-| `speech consent <address>` | Agree to send dictation audio to a remote transcription model (--revoke withdraws it); a local address always answers granted |
 | `notifications settings` | Show the preferences per kind and channel; --set <kind>.<channel>=on\|off (repeatable) changes them |
+| `speech status` | Whether this device has the local engine (platform, engine, why not), the local models with quality, size, languages, licence and download state, and where the audio of a model goes |
+| `speech download [<model-id>]` | Download a local speech model (default parakeet-tdt-v3; needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state |
+| `speech download-cancel [<model-id>]` | Cancel a running model download (default parakeet-tdt-v3; the partial file is removed) |
+| `speech remove <model-id>` | Delete a downloaded local speech model (a running download of it is cancelled instead) |
+| `speech consent <address>` | Agree (or with --revoke no longer agree) to send dictation audio to a remote transcription model; a local address always answers granted |
 | `webhooks ls` | The webhook subscriptions (id, url, patterns, state). Needs the scope webhooks:read |
 | `webhooks add <url>` | Subscribe a URL to the events whose type matches a pattern; the signing secret is shown once. Needs the scope webhooks:write |
 | `webhooks rm <id>` | Remove a subscription with its secret and delivery history. Needs the scope webhooks:write |

@@ -133,8 +133,6 @@ Every write of a record leaves one change event. The event is a row of `plugin_e
 
 Not part of step p3: reactions that wake an agent (p3b) and the SSE stream (p3c).
 
-The public REST, SSE and WebSocket API (step p2b) is still proposed.
-
 ## Files (step p5)
 
 Context: a record can carry files. The bytes go to the `files` seam. The metadata goes to the table `plugin_files` (docs/STORAGE.md).
@@ -156,3 +154,62 @@ Rules:
 - **Presign.** `presign` returns `{ url, token, expiresAt }`. `url` is the store's own URL when it has one (S3). For the local and memory stores it is null. `token` is a signed value (HMAC-SHA256 over tenant, plugin, collection, record, field, hash, scope and expiry; a random secret for each process). `DataService.verifyPresign(token)` returns the target, or null when the token is forged or expired. A token does not survive a restart. A non-private field returns the same shape.
 - **No REST route yet.** The routes that serve a token wait for step p2b.
 - **Capability notes.** The adapters are local, memory and S3. The S3 adapter has no tagging and no ACLs. The packaged app bundles only the libSQL driver, and the code also works on SQLite and PostgreSQL. There is no new agent tool.
+## Public API: plugin_data.* (step p2b)
+
+Plugin collections have a public API: ten fixed methods over REST and WebSocket (`packages/protocol/src/methods/PluginData.ts`, bound in `apps/agent-harness-api/src/Bindings.ts`, host calls in `packages/host/src/methods/PluginData.ts`). The collection is a path segment, so a hot-loaded plugin needs no new route. Every method calls the same `PluginCollection` service as plugin code: the API adds no rule of its own.
+
+| Method | REST | Scope |
+|---|---|---|
+| `plugin_data.collections` | `GET /api/v1/harness/plugin-data` and `.../plugin-data/{plugin}` | `plugin_data:read` |
+| `plugin_data.schema` | `GET .../plugin-data/{plugin}/{collection}/schema` | `plugin_data:read` |
+| `plugin_data.list` | `GET .../{plugin}/{collection}/records` (`scope_kind`, `scope_id`, `filter` and `order` as JSON text, `after`, `limit` 1 to 200, default 50) | `plugin_data:read` |
+| `plugin_data.query` | `POST .../records/query` (the filter in the body; a safe `POST`) | `plugin_data:read` |
+| `plugin_data.get` | `GET .../records/{id}` | `plugin_data:read` |
+| `plugin_data.create` | `POST .../records` (201) | `plugin_data:write` |
+| `plugin_data.update` | `PATCH .../records/{id}` (`version` = the version read; stale: `version_conflict`, 409) | `plugin_data:write` |
+| `plugin_data.delete` | `DELETE .../records/{id}` | `plugin_data:write` |
+| `plugin_data.batch` | `POST .../records/batch` (1 to 100 ops, one transaction) | `plugin_data:write` |
+| `plugin_data.openapi` | `GET .../plugin-data/openapi.json` (REST only; see "Per-collection OpenAPI") | `plugin_data:read` |
+
+- **Record envelope.** `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `data` is the plugin's own JSON. The case mapping never touches it (an open `z.record` is skipped in both directions), so a plugin may use any key spelling.
+- **Closed by default.** A collection is served only when its manifest says `api: "read"` or `"read_write"` (default `none`) AND the user allowed it: the `data` row option `apiAllow` is a list of `"<plugin>/<collection>"` entries, or `"*"` (plain data; default empty). A write needs `read_write` (a read-only collection answers `forbidden_scope`). A closed or unknown collection, and a missing record, answer `plugin_data_not_found` (404): a closed collection is not revealed. Unmounting a plugin removes its collections from the list at once.
+- **Scopes of a call.** `scope_kind` and `scope_id` name where the record lives. `user` is the caller (another id: `forbidden_scope`), `global` is `global`, `project` and `session` go through the access policy (a project needs view for a read and admin for a write; a session `canView` and `canRun`). A read with no `scope_kind` takes every scope of the collection that needs no id, the later one winning on an id; a write takes the first scope of the manifest.
+- **Errors.** `invalid_input` (422: schema, filter, scope), `version_conflict` (409), `plugin_data_quota` (429), `plugin_data_not_found` (404), `forbidden_scope` (403). `plugin_data_not_found` is new. The `Retry-After` header on a 429 is not sent yet: `details.retryAfterSeconds` carries it.
+- **Tokens.** `plugin_data:read`, `plugin_data:write` and `plugin_data:admin` (reserved, no method yet). Narrowing a token to one collection (`plugin_data:read:<plugin>/<collection>`) is open: the dispatcher checks only whole scopes today.
+- **Version checks and retries.** `version` is the read version in the params; the REST layer reads no `If-Match` header and sends no `ETag` yet (the envelope's `version` is the same number). `Idempotency-Key` is read only where a method has an `idempotency_key` param; create and batch have none yet, so a retry of a create with a fixed `id` answers `version_conflict`.
+- **Runtime OpenAPI.** The generated OpenAPI document lists the nine generic methods. A per-collection document at `.../plugin-data/openapi.json` (the JSON Schema of each opened collection) is not built.
+- **Full trust.** Plugins are not sandboxed, and the API is not a second wall: it serves only what the manifest opened and the user allowed.
+
+### SDK: collection<T>()
+
+`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. `T` types `data`, which keeps its own key spelling.
+
+| Call | Does |
+|---|---|
+| `schema()` | `plugin_data.schema` |
+| `get(id, scope?)` | `plugin_data.get` |
+| `list({ filter, order, limit, after })` | `plugin_data.list` (filter and order sent as JSON text) |
+| `query({ ... })` | `plugin_data.query` (the filter in the body) |
+| `all({ ... })` | an async iterator over every record: it follows `nextCursor` through `query` |
+| `create(data, { id, scopeKind, scopeId, idempotencyKey })` | `plugin_data.create` |
+| `update(id, patch, { version, merge })` | `plugin_data.update` |
+| `delete(id)` | `plugin_data.delete` |
+| `batch(ops)` | `plugin_data.batch` |
+
+### CLI
+
+The group `plugin-data` (`apps/agent-harness-cli/src/commands/PluginData.ts`, docs/CLI.md): `collections [plugin]`, `schema <plugin> <collection>`, `list` (`--filter` and `--order` as JSON, `--limit`, `--after`), `get <plugin> <collection> <id>`, `create` (JSON from `--data` or standard input), `update` (`--version`, `--merge`), `delete` and `batch <plugin> <collection> <file|->`. `--scope-kind` and `--scope-id` pick the scope. `--json` prints the envelope.
+
+### Not built yet
+
+`plugin_data.subscribe` and SSE (step p3c), `plugin_data.vector_search` (p4), files (p5), reactions (p3b), `ETag` and `If-Match`, `Idempotency-Key` on create and batch, and a token narrowed to one collection.
+
+SSE (`plugin_data.subscribe`) and the generic stream adaptor are still proposed.
+
+## Per-collection OpenAPI
+
+`GET /api/v1/harness/plugin-data/openapi.json` (method `plugin_data.openapi`, scope `plugin_data:read`) answers the OpenAPI 3.1 document of the fixed `plugin_data.*` routes plus one entry per served collection. The binding reads the live registry through the host (`pluginDataCollections`, `pluginDataSchema`) and calls the pure function `pluginDataOpenApi(base, collections)` (`packages/protocol/src/generate/PluginData.ts`), so a collection a plugin adds appears at once. For each served collection the document has:
+
+- `components.schemas["<plugin>.<collection>"]`: the record envelope, with `data` set to the collection's JSON Schema.
+- Concrete paths (`/plugin-data/<plugin>/<collection>/records`, ...) with an `x-collection` and an `x-record-schema` extension on each operation.
+- Only the read operations when the collection's served level is `read`. A collection that is not served (`api` is `none`, or the user did not allow it) is left out.

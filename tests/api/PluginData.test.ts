@@ -7,7 +7,7 @@ import { HARNESS_PREFIX } from "@agent-harness/protocol";
 import { dataOf } from "@agent-harness/plugin-data";
 import type { Context } from "@agent-harness/kernel";
 
-import { Frames, call, cleanup, startServer } from "./Support";
+import { Frames, bearer, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
 // The plugin_data.* methods over a real server: one table of operations run on REST and on a WebSocket with identical results, and the
@@ -36,10 +36,15 @@ beforeAll(async () => {
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hi"], cycle: true } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
-      { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["notes/rest", "notes/socket", "notes/ro", "notes/unasked"] } },
+      { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["notes/rest", "notes/socket", "notes/ro", "notes/unasked", "notes/doc", "notes/docro", "notes/vec"] } },
     ] as never,
   });
   const data = dataOf(running.host.kernel.root as unknown as Context);
+  const fileRule = { max_size: 5, mime_types: ["text/*"] };
+  const withFile = (name: string, api: string) => manifest(name, { api, fields: { title: { type: "text" }, att: { type: "file" } }, file: fileRule });
+  await data.collection("notes", withFile("doc", "read_write"));
+  await data.collection("notes", withFile("docro", "read"));
+  await data.collection("notes", manifest("vec", { api: "read_write", fields: { title: { type: "text" }, vec: { type: "vector" } }, vector: { field: "vec", from: "title", model: "m1", dimension: 4, metric: "cosine" } }));
   for (const [name, api] of [["rest", "read_write"], ["socket", "read_write"], ["ro", "read"], ["unasked", "none"], ["unallowed", "read_write"]] as const) {
     await data.collection("notes", manifest(name, { api }));
   }
@@ -95,7 +100,7 @@ describe("plugin_data over REST and WebSocket", () => {
 describe("the collections the API keeps closed", () => {
   test("only an opened and allowed collection is listed, and the others look like they do not exist", async () => {
     const listed = (await call(running, "GET", P)).json.data.items.map((one: { name: string }) => one.name).sort();
-    expect(listed).toEqual(["ro", "rest", "socket"].sort());
+    expect(listed).toEqual(["doc", "docro", "ro", "rest", "socket", "vec"].sort());
     for (const name of ["unasked", "unallowed", "missing"]) {
       const schema = await call(running, "GET", `${P}/notes/${name}/schema`);
       expect({ name, status: schema.status, code: schema.json.error.code }).toEqual({ name, status: 404, code: "plugin_data_not_found" });
@@ -108,5 +113,54 @@ describe("the collections the API keeps closed", () => {
     expect({ status: write.status, code: write.json.error.code }).toEqual({ status: 403, code: "forbidden_scope" });
     const reader = await call(running, "POST", `${P}/notes/rest/records`, { token: "agha_reader_secret", body: { data: { title: "x" } } });
     expect({ status: reader.status, code: reader.json.error.code }).toEqual({ status: 403, code: "forbidden_scope" });
+  });
+});
+
+// Files and vector search: one table, one behaviour per row (the rules of the service are in tests/plugin-data).
+const file = (verb: string, path: string, options: { body?: string; type?: string; range?: string } = {}) =>
+  fetch(`${running.url}${P}/notes/${path}`, {
+    method: verb,
+    headers: { ...bearer("agha_ann_secret"), ...(options.type === undefined ? {} : { "Content-Type": options.type }), ...(options.range === undefined ? {} : { Range: options.range }) },
+    ...(options.body === undefined ? {} : { body: options.body }),
+  });
+const FILE = "doc/records/d1/files/att";
+
+describe("plugin files and vector search over REST", () => {
+  test("a record gets a file, serves it whole and in part, and drops it", async () => {
+    await call(running, "POST", `${P}/notes/doc/records`, { body: { id: "d1", data: { title: "t" } } });
+    const rows: readonly { name: string; run: () => Promise<Response>; status: number; body?: string; header?: [string, string]; code?: string }[] = [
+      { name: "put", run: () => file("PUT", `${FILE}?name=a.txt`, { body: "hello", type: "text/plain" }), status: 201 },
+      { name: "get", run: () => file("GET", FILE), status: 200, body: "hello" },
+      { name: "range", run: () => file("GET", FILE, { range: "bytes=1-3" }), status: 206, body: "ell", header: ["content-range", "bytes 1-3/5"] },
+      { name: "too large", run: () => file("PUT", FILE, { body: "hello!", type: "text/plain" }), status: 413, code: "file_too_large" },
+      { name: "wrong media type", run: () => file("PUT", FILE, { body: "hi", type: "image/png" }), status: 415, code: "file_unsupported" },
+      { name: "read-only collection", run: () => file("PUT", "docro/records/d1/files/att", { body: "hi", type: "text/plain" }), status: 403, code: "forbidden_scope" },
+      { name: "delete", run: () => file("DELETE", FILE), status: 200 },
+      { name: "gone", run: () => file("GET", FILE), status: 404, code: "plugin_data_not_found" },
+    ];
+    for (const row of rows) {
+      const response = await row.run();
+      const text = await response.text();
+      expect({ name: row.name, status: response.status, code: row.code === undefined ? undefined : JSON.parse(text).error.code }).toEqual({ name: row.name, status: row.status, code: row.code });
+      if (row.body !== undefined) {
+        expect({ name: row.name, text }).toEqual({ name: row.name, text: row.body });
+      }
+      if (row.header !== undefined) {
+        expect(response.headers.get(row.header[0])).toBe(row.header[1]);
+      }
+    }
+  });
+
+  test("a text search finds the closest record first; a mode without its input is refused", async () => {
+    for (const [id, title] of [["v1", "apple pie"], ["v2", "banana split"]]) {
+      await call(running, "POST", `${P}/notes/vec/records`, { body: { id, data: { title } } });
+    }
+    const hit = await call(running, "POST", `${P}/notes/vec/records/search`, { body: { mode: "text", text: "banana" } });
+    expect(hit.json.data.items.map((one: { id: string }) => one.id)[0]).toBe("v2");
+    expect(hit.json.data.items[0].record).toMatchObject({ id: "v2", data: { title: "banana split" } });
+    for (const body of [{ mode: "text" }, { mode: "vector" }, { mode: "bogus", text: "x" }]) {
+      const bad = await call(running, "POST", `${P}/notes/vec/records/search`, { body });
+      expect({ body, status: bad.status }).toEqual({ body, status: 400 });
+    }
   });
 });

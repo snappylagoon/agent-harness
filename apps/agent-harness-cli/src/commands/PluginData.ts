@@ -1,8 +1,12 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+
 import { UsageError } from "../Args";
 import { flag } from "../Command";
 import type { Command, Context } from "../Command";
-import { orNone, renderPairs, renderTable, inline } from "../Format";
+import { bytesLabel, orNone, renderPairs, renderTable, inline } from "../Format";
 import { readJsonInput } from "../Input";
+import { mediaTypeOf } from "./Files";
 
 // The data plugins keep, through the public API (docs/PLUGIN_DATA.md, "Public API"). The group is `plugin-data`; the wire says `plugin_data`.
 
@@ -212,4 +216,103 @@ const batch: Command = {
   },
 };
 
-export const PLUGIN_DATA_COMMANDS: readonly Command[] = [collections, schema, list, get, create, update, del, batch];
+const FILE_USAGE = "<plugin> <collection> <id> <field>";
+
+const filePut: Command = {
+  path: ["plugin-data", "file", "put"],
+  summary: "Store a local file in the file field of a record (a single-file field replaces its file); the bytes go raw",
+  usage: `${FILE_USAGE} <path>`,
+  min: 5,
+  max: 5,
+  client: true,
+  flags: [...SCOPE_FLAGS, flag("name", "string", "The name to store (default: the file's name)", { value: "<name>" })],
+  examples: ["agha plugin-data file put notes note rec_1 photo ./cat.png"],
+  async run(ctx) {
+    const path = ctx.args[4]!;
+    let bytes: Uint8Array;
+    try {
+      bytes = readFileSync(path);
+    } catch {
+      throw new UsageError(`cannot read ${path}`);
+    }
+    const file = await ctx.client.pluginData.files.put(
+      { plugin: ctx.args[0]!, collection: ctx.args[1]!, id: ctx.args[2]!, field: ctx.args[3]!, name: ctx.flags.string("name") ?? basename(path), ...scopeOf(ctx) },
+      bytes,
+      { contentType: mediaTypeOf(path) },
+    );
+    ctx.print(file, () => `stored ${file.name} (${bytesLabel(file.bytes)})`);
+  },
+};
+
+const fileGet: Command = {
+  path: ["plugin-data", "file", "get"],
+  summary: "Print the newest file of a field (or save it with --out)",
+  usage: FILE_USAGE,
+  min: 4,
+  max: 4,
+  client: true,
+  flags: [...SCOPE_FLAGS, flag("out", "string", "Write the bytes to this file instead of standard output", { value: "<path>" }), flag("range", "string", "A byte range such as bytes=0-99", { value: "<range>" })],
+  examples: ["agha plugin-data file get notes note rec_1 photo --out cat.png"],
+  async run(ctx) {
+    const range = ctx.flags.string("range");
+    const download = await ctx.client.pluginData.files.get({ plugin: ctx.args[0]!, collection: ctx.args[1]!, id: ctx.args[2]!, field: ctx.args[3]!, ...scopeOf(ctx) }, range === undefined ? {} : { range });
+    const out = ctx.flags.string("out");
+    if (out !== undefined) {
+      const bytes = await download.bytes();
+      writeFileSync(out, bytes);
+      ctx.note(`wrote ${bytesLabel(bytes.byteLength)} to ${out}`);
+      if (ctx.json) {
+        ctx.print({ path: out, bytes: bytes.byteLength, contentType: download.contentType }, () => "");
+      }
+      return;
+    }
+    ctx.io.stdout(await download.text());
+  },
+};
+
+const fileRm: Command = {
+  path: ["plugin-data", "file", "rm"],
+  summary: "Remove the files of a field of a record",
+  usage: FILE_USAGE,
+  min: 4,
+  max: 4,
+  client: true,
+  flags: [...SCOPE_FLAGS],
+  examples: ["agha plugin-data file rm notes note rec_1 photo"],
+  async run(ctx) {
+    const result = await ctx.client.pluginData.files.delete({ plugin: ctx.args[0]!, collection: ctx.args[1]!, id: ctx.args[2]!, field: ctx.args[3]!, ...scopeOf(ctx) });
+    ctx.print(result, () => (result.deleted ? "removed" : "no file"));
+  },
+};
+
+const search: Command = {
+  path: ["plugin-data", "search"],
+  summary: "Search the vector field of a collection by words, by a vector or both (the closest first)",
+  usage: "<plugin> <collection>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [
+    ...SCOPE_FLAGS,
+    flag("mode", "string", "text, vector or hybrid (default hybrid)", { value: "<mode>" }),
+    flag("text", "string", "The words to look for", { value: "<text>" }),
+    flag("limit", "number", "The most results (1 to 200)", { value: "<n>" }),
+  ],
+  examples: ["agha plugin-data search notes note --mode text --text fox --limit 5"],
+  async run(ctx) {
+    const mode = ctx.flags.string("mode");
+    const text = ctx.flags.string("text");
+    const limit = ctx.flags.number("limit");
+    const found = await ctx.client.pluginData.vectorSearch({
+      plugin: ctx.args[0]!,
+      collection: ctx.args[1]!,
+      ...(mode === undefined ? {} : { mode: mode as never }),
+      ...(text === undefined ? {} : { text }),
+      ...(limit === undefined ? {} : { limit }),
+      ...scopeOf(ctx),
+    });
+    ctx.print(found, () => orNone(renderTable(["id", "score", "data"], found.items.map((r) => [r.id, r.score.toFixed(3), inline((r.record as RecordRow).data, 80)])), found.items.length, "results"));
+  },
+};
+
+export const PLUGIN_DATA_COMMANDS: readonly Command[] = [collections, schema, list, get, create, update, del, batch, filePut, fileGet, fileRm, search];

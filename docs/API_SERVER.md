@@ -99,6 +99,7 @@ Routes are generated from the catalogue: every method's `rest` binding, its alte
 | `Idempotency-Key` | becomes `idempotency_key` for a method that has one (`sessions.create`: 200 and `created: false` for a key seen before); a body that disagrees is `invalid_params` |
 | Upload | `POST /api/v1/harness/sessions/{id}/files?name=...`: the raw body, `Content-Type` is the media type; streamed, never buffered by the server |
 | Download | `GET /api/v1/harness/files/{id}/content`: streamed, with `Range` (`a-b`, `a-`, `-n`; 206 and `Content-Range`, or 416 with `Content-Range: bytes */size`); `attachment`, `nosniff` and a sandbox CSP, because an upload is untrusted |
+| Plugin files | `PUT /api/v1/harness/plugin-data/{plugin}/{collection}/records/{id}/files/{field}?name=...` (`plugin_data.files.put`, raw body) and `GET` of the same route (`plugin_data.files.get`, with `Range`): the same raw body and `Range` handling; the field's `max_size` and `mime_types` answer 413 and 415 (docs/PLUGIN_DATA.md, "Public API") |
 | Limits | JSON bodies 1 MiB (`payload_too_large`, 413; `limits.jsonBytes`), uploads 64 MiB (`limits.uploadBytes`; the session type's `files.maxBytes` may only lower it), wrong `Content-Type` is 415 |
 | CORS | closed: no header is ever sent unless `corsOrigins` names the origin |
 | Log | `log(entry)` gets the time, request id, method, status, milliseconds and caller id: never a body or a token |

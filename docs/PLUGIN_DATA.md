@@ -183,7 +183,7 @@ A file field is a field of type `file`. The collection key `file` sets its rules
 
 Rules:
 
-- **Field rules.** `max_size` is the most bytes of one file. `mime_types` lists exact types or `type/*`. A file outside the rules raises `invalid_input`. A field without `multiple: true` keeps one file: a new file replaces the old metadata row.
+- **Field rules.** `max_size` is the most bytes of one file. `mime_types` lists exact types or `type/*`. A file of a type outside `mime_types` raises `file_unsupported`; one over `max_size` raises `file_too_large`. A field without `multiple: true` keeps one file: a new file replaces the old metadata row.
 - **Seam.** The service reads `ctx.files.store` at each use. With no `files` row, a file call raises `invalid_input` ("no files seam mounted"). The desktop plugins file has a row `files` of kind `local` in `./files`, under the app data folder.
 - **Store tenant.** A blob lives under the store tenant `<tenant>~<plugin>~<collection>`. A key names the plugin and the collection, so one plugin cannot read the key of another. The store hashes the bytes into a temporary file and then renames it, and it keeps identical bytes once (the second put says `existed`).
 - **Quota.** The data row option `maxFileBytes` (a plain number) limits the distinct blobs of one collection (all scopes). The service reserves the file size (or the largest size allowed) in memory, stores the blob, writes the row in one unit of work, then releases the reservation. A refusal raises `plugin_data_quota` with `what: "bytes"` and writes nothing. `limits.max_bytes` of the manifest counts the JSON text of records, not files.
@@ -194,7 +194,7 @@ Rules:
 - **Capability notes.** The adapters are local, memory and S3. The S3 adapter has no tagging and no ACLs. The packaged app bundles only the libSQL driver, and the code also works on SQLite and PostgreSQL. There is no new agent tool.
 ## Public API: plugin_data.* (step p2b)
 
-Plugin collections have a public API: ten fixed methods over REST and WebSocket (`packages/protocol/src/methods/PluginData.ts`, bound in `apps/agent-harness-api/src/Bindings.ts`, host calls in `packages/host/src/methods/PluginData.ts`). The collection is a path segment, so a hot-loaded plugin needs no new route. Every method calls the same `PluginCollection` service as plugin code: the API adds no rule of its own.
+Plugin collections have a public API: fourteen fixed methods over REST and WebSocket (`packages/protocol/src/methods/PluginData.ts`, bound in `apps/agent-harness-api/src/Bindings.ts`, host calls in `packages/host/src/methods/PluginData.ts`). The collection is a path segment, so a hot-loaded plugin needs no new route. Every method calls the same `PluginCollection` service as plugin code: the API adds no rule of its own.
 
 | Method | REST | Scope |
 |---|---|---|
@@ -207,22 +207,28 @@ Plugin collections have a public API: ten fixed methods over REST and WebSocket 
 | `plugin_data.update` | `PATCH .../records/{id}` (`version` = the version read; stale: `version_conflict`, 409) | `plugin_data:write` |
 | `plugin_data.delete` | `DELETE .../records/{id}` | `plugin_data:write` |
 | `plugin_data.batch` | `POST .../records/batch` (1 to 100 ops, one transaction) | `plugin_data:write` |
+| `plugin_data.files.put` | `PUT .../records/{id}/files/{field}?name=` (REST only; the raw bytes are the body, `Content-Type` is the media type, 201; `name` left out: the field name) | `plugin_data:write` |
+| `plugin_data.files.get` | `GET .../records/{id}/files/{field}` (the bytes; 200, or 206 for a `Range` request) | `plugin_data:read` |
+| `plugin_data.files.delete` | `DELETE .../records/{id}/files/{field}` (`{ deleted }`) | `plugin_data:write` |
+| `plugin_data.vector_search` | `POST .../records/search` (a safe `POST`; `mode` `vector`, `text` or `hybrid` (default), `text`, `vector`, `limit` 1 to 200, default 10) | `plugin_data:read` |
 | `plugin_data.subscribe` | WebSocket, and SSE: `GET .../{plugin}/{collection}/events` (`/api/v1/harness/plugin-data/{plugin}/{collection}/events`) | `plugin_data:read` |
 | `plugin_data.openapi` | `GET .../plugin-data/openapi.json` (REST only; see "Per-collection OpenAPI") | `plugin_data:read` |
 
+- **Files over REST.** The scope of a file is the scope of its record (one scope; the rules of "Scopes of a call"). `put` needs `read_write`; the size and media-type rules are those of the field and answer `file_too_large` (413) and `file_unsupported` (415); the quota answers `plugin_data_quota`. A private file is served only to a caller with `plugin_data:read`: the bytes always stream through the API, and `get` answers 200, or 206 with `Content-Range` for a `Range` request. The short-lived presign URL of a store (S3) and its token are for in-process callers (`PluginFiles.presign`) only: no route returns them. `delete` removes the metadata rows of the field; the blob goes with the sweep.
+- **Vector search.** `plugin_data.vector_search` answers `{ items: [{ id, score, record }] }`, the closest first. Mode `text` needs `text` (words, no embedding), `vector` needs `vector` (or `text`, embedded), `hybrid` needs one of them and fuses the lists; a call without what its mode needs, and a collection with no `vector` block, answer `invalid_input`. A text in mode `vector` or `hybrid` needs the embedding seam.
 - **Record envelope.** `{ id, version, data, created_at, updated_at, scope_kind, scope_id }`. `data` is the plugin's own JSON. The case mapping never touches it (an open `z.record` is skipped in both directions), so a plugin may use any key spelling.
 - **Closed by default.** A collection is served only when its manifest says `api: "read"` or `"read_write"` (default `none`) AND the user allowed it: the `data` row option `apiAllow` is a list of `"<plugin>/<collection>"` entries, or `"*"` (plain data; default empty). A write needs `read_write` (a read-only collection answers `forbidden_scope`). A closed or unknown collection, and a missing record, answer `plugin_data_not_found` (404): a closed collection is not revealed. Unmounting a plugin removes its collections from the list at once.
 - **Scopes of a call.** `scope_kind` and `scope_id` name where the record lives. `user` is the caller (another id: `forbidden_scope`), `global` is `global`, `project` and `session` go through the access policy (a project needs view for a read and admin for a write; a session `canView` and `canRun`). A read with no `scope_kind` takes every scope of the collection that needs no id, the later one winning on an id; a write takes the first scope of the manifest.
 - **Errors.** `invalid_input` (422: schema, filter, scope), `version_conflict` (409), `plugin_data_quota` (429), `plugin_data_not_found` (404), `forbidden_scope` (403). `plugin_data_not_found` is new. The `Retry-After` header on a 429 is not sent yet: `details.retryAfterSeconds` carries it.
 - **Tokens.** `plugin_data:read`, `plugin_data:write` and `plugin_data:admin` (reserved, no method yet). Narrowing a token to one collection (`plugin_data:read:<plugin>/<collection>`) is open: the dispatcher checks only whole scopes today.
 - **Version checks and retries.** `version` is the read version in the params; the REST layer reads no `If-Match` header and sends no `ETag` yet (the envelope's `version` is the same number). `Idempotency-Key` is read only where a method has an `idempotency_key` param; create and batch have none yet, so a retry of a create with a fixed `id` answers `version_conflict`.
-- **Runtime OpenAPI.** The generated OpenAPI document lists the nine generic methods. A per-collection document at `.../plugin-data/openapi.json` (the JSON Schema of each opened collection) is not built.
+- **Runtime OpenAPI.** The generated OpenAPI document lists the fourteen generic methods. A per-collection document at `.../plugin-data/openapi.json` (the JSON Schema of each opened collection) is not built.
 - **Change stream (step p3c).** `plugin_data.subscribe` params: `plugin`, `collection`, `scope_kind`, `scope_id`, `ops` (a list of `create`, `update`, `delete`; default all), `include` (`ids`, the default, or `full`), `filter` (the grammar of `plugin_data.list`) and `after`. The event is a `PluginChangeEvent`; with `include: "ids"` its `before` and `after` are null and the client reads the record by id. The cursor is the `seq` as a string. With `after` the stream replays the matching events from that `seq` (`PluginCollection.events`), then goes live through the bus wake. An `after` older than the log keeps (`cursor_expired`) becomes one gap event `{ kind: "gap", floor, head }`; the client reads the list again and continues after `head`. Without `after` the stream is live only. Each subscriber is checked per event with `mayReceive`. A closed collection, an `apiAllow` refusal and a scope refusal are errors of the request, before the first event. The SSE form (docs/API_SERVER.md, "Server-Sent Events") needs a stream ticket in a browser.
 - **Full trust.** Plugins are not sandboxed, and the API is not a second wall: it serves only what the manifest opened and the user allowed.
 
 ### SDK: collection<T>()
 
-`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. `T` types `data`, which keeps its own key spelling.
+`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. It also has `putFile(id, field, bytes, { name, mediaType })`, `getFile(id, field, { range })` (a `FileDownload`), `deleteFile(id, field)` and `search({ mode, text, vector, limit })`. The CLI has `agha plugin-data file put|get|rm` and `agha plugin-data search`. `T` types `data`, which keeps its own key spelling.
 
 | Call | Does |
 |---|---|
@@ -242,7 +248,7 @@ The group `plugin-data` (`apps/agent-harness-cli/src/commands/PluginData.ts`, do
 
 ### Not built yet
 
-`plugin_data.vector_search` (p4), files (p5), reactions (p3b), `ETag` and `If-Match`, `Idempotency-Key` on create and batch, and a token narrowed to one collection.
+Reactions (p3b), `ETag` and `If-Match`, `Idempotency-Key` on create and batch, and a token narrowed to one collection.
 
 
 ## Per-collection OpenAPI
@@ -334,7 +340,7 @@ Status: written (step p7), not run yet. The orchestrator runs it after the merge
 | 1 | `notes-data/notes` is in the served collections (`api: read_write`) |
 | 2 | REST create, GET, PATCH at the version read, PATCH at a stale version is 409 `version_conflict` |
 | 3 | SSE through the generic adaptor (`POST <route>/ticket`, then `GET <route>?ticket=`) and WebSocket `plugin_data.subscribe` see the create and the update; an SSE reconnect with `Last-Event-ID` replays the update and not the create |
-| 4 | a file on a note (`plugin_files` row) and a vector search that finds the note first |
+| 4 | a file on a note over REST (`plugin_files` row, GET, Range 206, DELETE) and a text and a vector search that find the note first (the vector part only where an embedding seam exists) |
 | 5 | an `agent_wake` reaction on notes create: the woken agent writes only a derived note, no `session_approval_asks` row exists for its session, and the create event of the derived note arrives on the stream |
 | 6 (live) | in Edge, a browser `EventSource` (with a ticket, over CORS) sees a change made through REST; with `--ui-path` the text of the note must appear in that page |
 
@@ -345,7 +351,7 @@ Status: written (step p7), not run yet. The orchestrator runs it after the merge
 **Gaps at the tip it was written on.** The routes come from the protocol catalogue at run time, never from a guess. Where the tree has no route, the step prints `SKIP` with the reason (a skip is not a failure):
 
 - `ETag` and `If-Match` are not read yet. Step 2 uses the `version` of the body, and says so. It switches to `If-Match` when the GET answers an `ETag` header.
-- Files and vector search have no REST route. `--fake` calls `PluginCollection.files` and `.search` in process. The live mode skips both. A route that appears in the catalogue is named in the skip text: its body must then be coded in the script.
+- Files and vector search use the REST routes (`plugin_data.files.*`, `plugin_data.vector_search`) in both modes: a raw PUT, a GET, a Range GET (206), a DELETE and a text search. The vector part needs an embedding seam: `--fake` has one (`fake:hash`, no network); the live host has none, so there it is a `SKIP` that says so.
 - Reactions are host methods only. `--fake` calls `createPluginReaction`. Live mode uses the REST route `plugin_data.reactions.create` when the catalogue has it, with the binding as body, and skips otherwise. The live agent has no note tool: the binding gives it `bash`, and the template tells it one `bun -e` fetch that creates the derived note over REST with the launch token.
 - The app has no page that lists notes: step 6 proves the browser path and prints the gap unless `--ui-path` names a page.
 - Finding: a wake lays `approvals.autoApprove = <binding access>` over the session config, but a turn request may not raise the level of the agent (`auto_approve_not_allowed`, `packages/agent/src/Turn.ts`). A default agent (level none) refuses every wake. `--fake` sets the agent default to `write` so the proof goes on; the live host has no such default, so live step 5 fails until the wake stops raising the level.

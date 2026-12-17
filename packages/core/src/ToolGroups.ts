@@ -52,7 +52,7 @@ export type ToolTopicRow = {
 
 /** The one table of the semantic groups: every built-in tool is named here (or by a prefix); the tools of an MCP server are not (each server has its own group). */
 export const TOOL_TOPICS: readonly ToolTopicRow[] = [
-  { topic: ToolTopic.Files, name: "Files", description: "Read, search, write and move files", tools: ["file_read", "file_write", "move_file", "grep", "glob", "file_list"], prefixes: ["file_"] },
+  { topic: ToolTopic.Files, name: "Files", description: "Read, search, write and move files", tools: ["file_read", "file_write", "move_file", "grep", "glob", "attachment_list", "attachment_read"], prefixes: ["file_"] },
   { topic: ToolTopic.Shell, name: "Shell", description: "Run commands, terminals and background processes, and read their logs", tools: ["bash", "log_read"], prefixes: ["terminal_", "process_"] },
   { topic: ToolTopic.Candidates, name: "Candidates", description: "Run a candidate copy of the program, look at it and call it", tools: [], prefixes: ["candidate_"] },
   { topic: ToolTopic.Browser, name: "Browser", description: "Browse pages and fetch web content", tools: ["http_get"], prefixes: ["browser_"] },

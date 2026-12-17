@@ -67,7 +67,7 @@ describe.skipIf(!live)(goldenLabel("G13"), () => {
     }
     const requested = lines.find((line) => line.e["kind"] === K.ModelRequested);
     const messages = (requested?.e["context"] as { messages: unknown[] }).messages.map((one) => AiMessageSchema.parse(one));
-    // the attachment is the part of the person's message: the model may read the file with a tool of its own (file_read), and that result is
+    // the attachment is the part of the person's message: the model may read the file with a tool of its own (attachment_read), and that result is
     // a tool message, not the attachment, so the check is on the messages that carry a file part
     const attaching = messages.filter((one) => one.content.some((part) => part.kind === "file"));
     expect(attaching).toHaveLength(1);

@@ -33,6 +33,9 @@ export type ModelEntry = {
   /** The tab it is listed under: the provider that serves it, independently of its creator. */
   readonly groupId: string;
   readonly groupName: string;
+  /** The ids the icon of the model is found by (`aiIconFor`); unset when the row does not say. */
+  readonly providerId?: string;
+  readonly labId?: string;
   readonly creatorName?: string;
   /** The efforts it honours, in scale order; empty unless `reasoning` is "levels". */
   readonly efforts: readonly Effort[];
@@ -61,6 +64,8 @@ export function entryOf(offering: OfferingLike): ModelEntry {
     name: offering.name ?? offering.address,
     groupId: `provider:${offering.providerId}`,
     groupName: providerDisplayName(offering.providerId),
+    providerId: offering.providerId,
+    ...(lab === null ? {} : { labId: lab.id }),
     ...(lab === null ? {} : { creatorName: lab.name }),
     efforts,
     defaultEffort,

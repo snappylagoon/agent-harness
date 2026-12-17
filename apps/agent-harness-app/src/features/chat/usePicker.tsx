@@ -59,6 +59,8 @@ export type UsePickerOptions = {
 };
 
 export type UsePicker = {
+  /** The paths picked in this box (`@file` and `@folder` rows), with whether each is a folder: what the pills validate a path token against. */
+  readonly picked: ReadonlyMap<string, boolean>;
   /** Props for the message box: the combobox attributes while a picker is open. */
   readonly boxProps: Record<string, string | boolean | undefined>;
   readonly onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
@@ -78,6 +80,7 @@ export type UsePicker = {
 
 export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UsePickerOptions): UsePicker {
   const [state, dispatch] = useReducer(reducePicker, CLOSED);
+  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [active, setActive] = useState<{ readonly item: string; readonly list: string } | null>(null);
   const popupId = useId();
   const client = useClient();
@@ -172,6 +175,11 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       dispatch({ type: PickerEventType.Chosen });
       switch (choice.kind) {
         case ChoiceKind.Insert: {
+          if (row.path !== "" && (row.kind === RowKind.File || row.kind === RowKind.Folder)) {
+            const path = row.path;
+            const folder = row.kind === RowKind.Folder;
+            setPicked((before) => (before.get(path) === folder ? before : new Map(before).set(path, folder)));
+          }
           const next = insertToken(draft, open.anchor, caret, choice.token);
           after.current = next.caret;
           setDraft(next.text);
@@ -295,5 +303,5 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       </Suspense>
     );
 
-  return { boxProps, onChange, onText, onCaret, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
+  return { picked, boxProps, onChange, onText, onCaret, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BotIcon, ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { InputGroupButton } from "@/components/ui/input-group";
@@ -74,7 +74,7 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
     <Popover>
       <Tip label={tip}>
         <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
-          {modelAddress === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? modelAddress} icon={iconOf(entry, modelAddress)} />}
+          {modelAddress === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? modelAddress} icon={iconOf(entry, modelAddress)} />}
           <span className={`max-w-[min(10rem,30cqw)] truncate ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</span>
           {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort)}</span>}
           <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />

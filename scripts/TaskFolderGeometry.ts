@@ -8,7 +8,7 @@
 //   bun scripts/TaskFolderGeometry.ts --url http://localhost:14893 --shots <folder>
 //
 // Every measurement prints one line. Rules (`problemsOf`): a list row or toolbar row is `--chrome-height` tall, an icon button or control is `--chrome-control-height` tall, a row
-// does not overflow (scrollWidth - clientWidth <= 1); the composer footer is one row at every chat column width (no child on another line, no overflow), the chip is inside the
+// does not overflow (scrollWidth - clientWidth <= 1); the composer status row (under the card) is one row at every chat column width (no child on another line, no overflow), the chip is inside the
 // row and its text is one line. The width is set on the chat column (the container the labels answer to), not on the window.
 // Exit 0 when every check holds, 1 otherwise; the run has a 3 minute limit (`STALE: ...`) and always closes its browser.
 import { existsSync, mkdirSync } from "node:fs";
@@ -125,7 +125,7 @@ const EXTERNAL_PROBE = `((width) => {
 const CHIP_PROBE = `((width, wanted) => {
   const chip = [...document.querySelectorAll("[data-slot=task-folder-chip]")].reverse().find((one) => one.getClientRects().length > 0 && one.dataset.state === wanted);
   if (!chip) return null;
-  const row = chip.closest("[data-align=block-end]") || chip.parentElement;
+  const row = chip.closest("[data-slot=composer-status-row]") || chip.parentElement;
   let column = row;
   while (column && getComputedStyle(column).containerType !== "inline-size") column = column.parentElement;
   if (column) { column.style.width = width + "px"; column.style.maxWidth = width + "px"; column.style.flex = "none"; }

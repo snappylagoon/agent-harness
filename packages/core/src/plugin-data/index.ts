@@ -1,0 +1,30 @@
+export {
+  PLUGIN_DATA_DEFAULT_SCOPE,
+  PLUGIN_TABLE_NAME_MAX_BYTES,
+  PLUGIN_TABLE_PREFIX,
+  PLUGIN_TABLE_SEPARATOR,
+  PluginDataApi,
+  PluginDataEventKind,
+  PluginDataFieldType,
+  PluginDataScope,
+  PluginDataState,
+  PluginDataTier,
+  PluginDataVectorMetric,
+  isKnownScope,
+} from "./Names";
+export {
+  PluginCollectionManifestSchema,
+  PluginDataFieldSchema,
+  PluginDataFileSchema,
+  PluginDataLimitsSchema,
+  PluginDataVectorSchema,
+} from "./Manifest";
+export type { PluginCollectionManifest, PluginDataField, PluginDataFile, PluginDataLimits, PluginDataVector } from "./Manifest";
+export { PLUGIN_DATA_NAME, checkTableName, isValidCollectionName, isValidPluginName, pluginTableName } from "./NameRules";
+export type { TableNameCheck } from "./NameRules";
+export { parsePluginCollection } from "./Parse";
+export type { PluginDataManifestError, PluginDataParseResult } from "./Parse";
+export { compileSchema, createSchemaValidator } from "./Validate";
+export type { PluginDataRecordError, PluginDataValidation, SchemaValidator } from "./Validate";
+export { PLUGIN_DATA_TRANSITIONS, servingVersion, transitionCollection } from "./Lifecycle";
+export type { PluginDataLifecycle, PluginDataLifecycleEvent, PluginDataTransition } from "./Lifecycle";

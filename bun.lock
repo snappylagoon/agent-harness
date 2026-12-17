@@ -217,6 +217,14 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/acp": {
+      "name": "@agent-harness/acp",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/agent": {
       "name": "@agent-harness/agent",
       "version": "0.1.0",
@@ -830,6 +838,8 @@
     },
   },
   "packages": {
+    "@agent-harness/acp": ["@agent-harness/acp@workspace:packages/acp"],
+
     "@agent-harness/agent": ["@agent-harness/agent@workspace:packages/agent"],
 
     "@agent-harness/api": ["@agent-harness/api@workspace:apps/agent-harness-api"],

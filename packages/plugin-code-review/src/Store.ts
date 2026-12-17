@@ -384,17 +384,28 @@ export interface GateOptions {
   readonly currentHeadSha?: string;
 }
 
-export interface GateAnswer {
+/** Who waived, why and when (ISO time). */
+export interface GateWaiverRecord {
+  readonly actor: string;
+  readonly reason: string;
+  readonly at: string;
+}
+
+interface GateAnswerBase {
   readonly review_id: string;
   readonly head_sha: string;
-  readonly gate: GateState;
   readonly reasons: readonly BlockingReason[];
   readonly counts: GateCounts | null;
   readonly blocking_findings: readonly string[];
-  /** Who waived, why and when (ISO time); null unless the gate is waived. */
-  readonly waiver: { readonly actor: string; readonly reason: string; readonly at: string } | null;
   readonly status: CommitStatusPayload;
 }
+
+/** A waived gate carries its waiver; every other gate state has none. */
+export type GateAnswer = GateAnswerBase &
+  (
+    | { readonly gate: typeof GateState.Waived; readonly waiver: GateWaiverRecord }
+    | { readonly gate: Exclude<GateState, typeof GateState.Waived>; readonly waiver: null }
+  );
 
 const gateId = (reviewId: string, head: string): string => `gt-${reviewId}-${pathHash(head)}`;
 const memberContext: GateContext = { isProjectMember: true };
@@ -475,16 +486,19 @@ async function saveGate(c: Collections, scope: PluginScope, reviewId: string, ma
   else await c.gates.update(id, data, { scope, merge: true });
 }
 
-const answerOf = (reviewId: string, machine: GateMachine, status: CommitStatusPayload, blocking: readonly string[]): GateAnswer => ({
-  review_id: reviewId,
-  head_sha: machine.headSha,
-  gate: machine.state,
-  reasons: machine.state === GateState.Blocked ? machine.reasons : [],
-  counts: machine.state === GateState.Blocked ? machine.counts : null,
-  blocking_findings: blocking,
-  waiver: machine.state === GateState.Waived ? { actor: machine.waiver.actor, reason: machine.waiver.reason, at: machine.waiver.at } : null,
-  status,
-});
+const answerOf = (reviewId: string, machine: GateMachine, status: CommitStatusPayload, blocking: readonly string[]): GateAnswer => {
+  const base = {
+    review_id: reviewId,
+    head_sha: machine.headSha,
+    reasons: machine.state === GateState.Blocked ? machine.reasons : [],
+    counts: machine.state === GateState.Blocked ? machine.counts : null,
+    blocking_findings: blocking,
+    status,
+  };
+  return machine.state === GateState.Waived
+    ? { ...base, gate: machine.state, waiver: { actor: machine.waiver.actor, reason: machine.waiver.reason, at: machine.waiver.at } }
+    : { ...base, gate: machine.state, waiver: null };
+};
 
 /** The changed lines of the selected files: the added and removed lines of their diffs. */
 const changedLinesOf = (diffs: readonly string[]): number => diffs.reduce((sum, d) => sum + d.split("\n").filter((l) => (l.startsWith("+") && !l.startsWith("+++")) || (l.startsWith("-") && !l.startsWith("---"))).length, 0);

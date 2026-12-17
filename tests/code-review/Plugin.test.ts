@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { createHost } from "@agent-harness/host";
 import { parsePluginCollection } from "@agent-harness/core";
-import { findingsManifest, itemsManifest, reviewsManifest, CODE_REVIEW_PLUGIN, REVIEW_TOOL } from "@agent-harness/plugin-code-review";
+import { findingsManifest, itemsManifest, reviewsManifest, CODE_REVIEW_PLUGIN, GATE_STATUS_CONTEXT, REVIEW_TOOL } from "@agent-harness/plugin-code-review";
 import { gatesManifest } from "../../packages/plugin-code-review/src/Manifest";
 import type { Context } from "@agent-harness/kernel";
 
@@ -158,7 +158,7 @@ test("the gate fails closed on a cancelled review and on one that is not final",
   const running = (await call({ op: "start", base: "pr-e", head: "e1", files: FILES })).review_id as string;
   expect(await call({ op: "gate", review_id: running })).toMatchObject({ gate: "error", status: { state: "error" } });
   await call({ op: "cancel", review_id: running });
-  expect(await call({ op: "gate", review_id: running })).toMatchObject({ gate: "error", status: { state: "error", context: "agent-harness/code-review" } });
+  expect(await call({ op: "gate", review_id: running })).toMatchObject({ gate: "error", status: { state: "error", context: GATE_STATUS_CONTEXT } });
   expect(await call({ op: "gate", review_id: "rv-missing" })).toMatchObject({ error: expect.stringContaining("no review") });
 });
 

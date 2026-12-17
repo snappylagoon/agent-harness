@@ -36,6 +36,7 @@ The monitors are in `apps/agent-harness-api/src/Vitals.ts`; their timers are unr
 | `error`, `unhandled_rejection` | The window `error` and `unhandledrejection` events (a short message, no content) |
 | `slow_fetch` | A call that took 1 s or more to its headers |
 | `failed_fetch` | A call that threw (an abort is not reported) or answered 500 or more |
+| `resize_probe` | One report of `window.__resizeProbe.run` (docs/APP.md, "Resize probe"), at level info |
 
 Events are batched (2 s), rate limited to 20 a minute (the rest are dropped), clipped to 200 characters, and sent through the connection of `ClientProvider`. The wrapper never reports the `client-log` call itself. The event kinds are `ClientEventKind` in `@agent-harness/protocol`.
 

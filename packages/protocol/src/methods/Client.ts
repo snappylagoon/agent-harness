@@ -14,6 +14,7 @@ export const ClientEventKind = {
   UnhandledRejection: "unhandled_rejection",
   SlowFetch: "slow_fetch",
   FailedFetch: "failed_fetch",
+  ResizeProbe: "resize_probe",
 } as const;
 export type ClientEventKind = (typeof ClientEventKind)[keyof typeof ClientEventKind];
 

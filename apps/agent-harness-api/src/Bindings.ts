@@ -6,7 +6,7 @@ import { Scope, SearchMode, WireErrorCode, pluginDataOpenApi, protocolRange, toO
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
-import { batchView, jsonParam, recordPage, recordView, subscribePluginData } from "./PluginData";
+import { batchView, jsonParam, reactionInput, reactionOf, recordPage, recordView, subscribePluginData } from "./PluginData";
 import { lineageView, projectView } from "./Projects";
 import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
 import { scopeAllows } from "./Auth";
@@ -517,6 +517,13 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "plugin_data.update": async (c, p) =>
     recordView(await c.host.pluginDataUpdate({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, data: p.data, version: p.version, merge: p.merge, scopeKind: p.scopeKind, scopeId: p.scopeId })),
   "plugin_data.delete": async (c, p) => ({ deleted: await c.host.pluginDataDelete({ caller: who(c), plugin: p.plugin, collection: p.collection, id: p.id, scopeKind: p.scopeKind, scopeId: p.scopeId }) }),
+  "plugin_data.reactions.create": (c, p) => c.host.createPluginReaction(reactionInput(p), { caller: who(c) }),
+  "plugin_data.reactions.list": (c, p) => c.host.listPluginReactions({ plugin: p.plugin, collection: p.collection, enabled: p.enabled }),
+  "plugin_data.reactions.get": async (c, p) => reactionOf(await c.host.getPluginReaction({ id: p.id }), p),
+  "plugin_data.reactions.delete": async (c, p) => {
+    reactionOf(await c.host.getPluginReaction({ id: p.id }), p);
+    return c.host.deletePluginReaction({ id: p.id });
+  },
   "plugin_data.batch": async (c, p) => batchView(await c.host.pluginDataBatch({ caller: who(c), plugin: p.plugin, collection: p.collection, ops: p.ops })),
 
   // projects (the host returns a project and its repos apart; the wire view has the repos inside)

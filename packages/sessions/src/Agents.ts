@@ -18,6 +18,7 @@ import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
 import type { Session } from "./records/Session";
 import type { SessionAgent } from "./records/SessionAgent";
 import type { SessionConfig, SessionRuntime } from "./records/Settings";
+import type { TrustedWake } from "./services/TrustedWake";
 import type { TurnServices } from "./TurnServices";
 
 /**
@@ -45,6 +46,8 @@ export function isBuiltAgent(value: AiAgent | BuiltAgent): value is BuiltAgent {
 }
 
 export type AgentForOptions = {
+  /** Set only for a turn a plugin reaction woke (`trustedWakeOf` of the request's metadata): the agent's own approvals default is then the binding's access, so the turn is not refused for it. A static source ignores it. */
+  readonly wake?: TrustedWake;
   /** Short current-turn service callbacks, serialized with the journal; absent outside generation. */
   readonly services?: TurnServices;
   readonly runtime: SessionRuntime | null;

@@ -5,3 +5,5 @@ export { PluginCollection, PLUGIN_DATA_BATCH_MAX, PLUGIN_DATA_LIST_MAX } from ".
 export type { PluginBatchOp, PluginListOptions, PluginListPage, PluginScope, PluginUpdateOptions, PluginWriteOptions } from "./PluginCollection";
 export { WriteRate, checkSize, effectiveLimits, quotaError, recordBytes } from "./Budget";
 export type { BudgetLimits, BudgetRefusal, BudgetUsage } from "./Budget";
+export { PluginFiles, scopedTenant, sweepFiles } from "./PluginFiles";
+export type { PluginFileInput, PluginFileMeta, PluginFilePresign, PluginFileTarget } from "./PluginFiles";

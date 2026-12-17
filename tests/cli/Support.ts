@@ -25,6 +25,10 @@ export type RunOptions = {
   readonly stdoutIsTty?: boolean;
   /** Ctrl+C as `processIo` gets it: the current signal, and a fresh one after `rearm` (what `chat` calls once it canceled a turn). */
   readonly interrupt?: { readonly signal: AbortSignal; rearm(): void };
+  /** Standard input as a byte stream (`acp`). */
+  readonly stdinStream?: AsyncIterable<Uint8Array>;
+  /** Sees every write to standard output as it happens (`acp`: the editor reads frames live). */
+  readonly onStdout?: (text: string) => void;
   /** Standard input is a terminal (the default is not: a script). */
   readonly interactive?: boolean;
 };
@@ -41,7 +45,11 @@ export async function cli(argv: readonly string[], options: RunOptions = {}): Pr
   let out = "";
   let err = "";
   const io: Io = {
-    stdout: (text) => void (out += text),
+    stdout: (text) => {
+      out += text;
+      options.onStdout?.(text);
+    },
+    ...(options.stdinStream === undefined ? {} : { stdin: options.stdinStream }),
     stderr: (text) => void (err += text),
     readLine: async (prompt) => {
       if (prompt !== undefined) {

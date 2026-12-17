@@ -12,7 +12,7 @@
  * messages kept, the summary always) so a long session cannot outgrow the CLI's window by replay alone.
  */
 
-import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageSentText, aiMessageText } from "@agent-harness/core/Messages";
 import type { AiAgentContext } from "../../records/Context";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
 import { aiAgentContextSentMessages } from "../../records/Context";
@@ -34,10 +34,10 @@ export function conversationPrompt(context: AiAgentContext): string {
   const summaries = new Set(summariesOf(context.messages).keys());
   const before = aiAgentContextSentMessages(context).filter((m) => m.id === null || !inTurn.has(m.id));
   const said = before
-    .filter((m) => aiMessageText(m) && SPOKEN.has(m.role))
+    .filter((m) => aiMessageSentText(m) && SPOKEN.has(m.role))
     .map((m) => {
       const summary = m.id !== null && summaries.has(m.id);
-      return { summary, line: summary ? aiMessageText(m) : `${m.role === AiRole.USER ? "User" : "Assistant"}: ${aiMessageText(m)}` };
+      return { summary, line: summary ? aiMessageSentText(m) : `${m.role === AiRole.USER ? "User" : "Assistant"}: ${aiMessageSentText(m)}` };
     });
   const kept: string[] = [];
   let room = REPLAY_TOKENS;
@@ -60,6 +60,6 @@ export function conversationPrompt(context: AiAgentContext): string {
     parts.push(recalledText(recalled.facts));
   }
   const first = context.turn.messages[0];
-  parts.push(first !== undefined ? aiMessageText(first) : "");
+  parts.push(first !== undefined ? aiMessageSentText(first) : "");
   return parts.join("\n\n");
 }

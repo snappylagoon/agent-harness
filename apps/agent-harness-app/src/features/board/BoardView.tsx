@@ -249,11 +249,10 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
             const cards = groups[column.id].filter((one) => one.id !== dragging?.cardId);
             const slotAt = slotColumn === column.id ? Math.min(slotIndex, cards.length) : -1;
             const allowed = dragging === null || dragging.allowed.includes(column.id);
+            // One ghost for every column: a faded dashed copy of the card, as tall as the card will be where it lands.
             const slot =
-              lifted === null || dragging === null ? null : column.id === dragging.from ? (
+              lifted === null || dragging === null ? null : (
                 <li key="slot" data-slot="board-ghost" data-issue={lifted.id} className={`${CARD_SURFACE} board-slot-in border-dashed opacity-40`}><CardFace issue={lifted} /></li>
-              ) : (
-                <li key="slot"><DropPlaceholder height={cardSize.height} /></li>
               );
             return (
               <section
@@ -265,7 +264,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
               >
                 <ColumnHeader state={column.id} label={column.label} count={groups[column.id].length} {...(readOnly || column.id !== ISSUE_STATE.Open ? {} : { onAdd: () => setCreating(true) })} />
                 <div data-slot="board-cards" className="flex min-h-24 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
-                  {cards.length === 0 && slotAt < 0 ? <DropPlaceholder>{dragging !== null && allowed ? "Drop tasks here" : "No tasks"}</DropPlaceholder> : null}
+                  {cards.length === 0 && slotAt < 0 ? <DropPlaceholder>{dragging === null ? "No tasks" : allowed ? "Drop tasks here" : "Cannot move here"}</DropPlaceholder> : null}
                   <ul className="flex flex-col gap-2">
                     {cards.map((issue, at) => (
                       <Fragment key={issue.id}>

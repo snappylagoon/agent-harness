@@ -1,6 +1,6 @@
 # AI icons
 
-The SVG files in this folder and `manifest.json` are written by `bun run icons:sync` (`scripts/SyncAiIcons.ts`). Do not edit them by hand: run the sync again.
+The SVG files in this folder and `manifest.json` are written by `bun run icons:sync` (`scripts/SyncAiIcons.ts`). Do not edit them by hand: run the sync again. One exception: `antigravity.svg` (source `hand-made` in `manifest.json`) was drawn by hand because the agents that built it had no network (docs/AI_ICONS.md, "Harnesses"); replace it with a downloaded icon when one exists.
 How it works: [docs/AI_ICONS.md](../../../../../docs/AI_ICONS.md).
 
 ## Sources

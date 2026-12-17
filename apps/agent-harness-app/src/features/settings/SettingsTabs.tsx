@@ -12,6 +12,7 @@ import { BrowserProfilesTab } from "./BrowserProfilesTab";
 import { ExtensionsTab } from "./ExtensionsTab";
 import { FoldersTab } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
+import { HarnessesTab } from "./HarnessesTab";
 import { McpServers } from "./McpServers";
 import { PluginsTab } from "./PluginsTab";
 import { ProjectsTab } from "./ProjectsTab";
@@ -50,6 +51,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   projects: () => <ProjectsTab />,
   webhooks: () => <WebhooksTab />,
   files: (ctx) => (ctx.report === null ? null : <FilesAndEmbedding report={ctx.report} />),
+  harnesses: () => <HarnessesTab />,
   voice: () => <VoiceTab />,
   experimental: (ctx) => <Experimental warnings={ctx.report === null ? null : splitWarnings(ctx.report.warnings).experimental} />,
 };

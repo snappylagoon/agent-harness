@@ -27,3 +27,20 @@ export function fadeMask(edges: ScrollEdges, size = 24, inset = 0): string | und
   const to = edges.bottom ? `#000 calc(100% - ${size}px), transparent` : "#000, #000";
   return `linear-gradient(to bottom, ${from}, ${to})`;
 }
+
+/**
+ * The mask style of a scroll box that feathers its edges (`fadeMask`) but keeps its scrollbar clear: the feather covers the content, and one more layer, a solid strip `gutter` pixels wide at the
+ * right edge, is added to it (`mask-composite: add`), so the scrollbar is not faded with the rows. `gutter` is the width of the scrollbar (0 when it takes no room). Undefined when nothing fades.
+ */
+export function fadeMaskStyle(mask: string | undefined, gutter: number): Record<string, string> | undefined {
+  if (mask === undefined) {
+    return undefined;
+  }
+  if (gutter <= 0) {
+    return { maskImage: mask, WebkitMaskImage: mask };
+  }
+  const image = `${mask}, linear-gradient(#000, #000)`;
+  const size = `100% 100%, ${gutter}px 100%`;
+  const position = "0 0, 100% 0";
+  return { maskImage: image, WebkitMaskImage: image, maskSize: size, WebkitMaskSize: size, maskPosition: position, WebkitMaskPosition: position, maskRepeat: "no-repeat", WebkitMaskRepeat: "no-repeat", maskComposite: "add", WebkitMaskComposite: "source-over" };
+}

@@ -2,7 +2,7 @@ import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "cn"
 
-import { fadeMask } from "../../lib/ScrollEdges"
+import { fadeMask, fadeMaskStyle } from "../../lib/ScrollEdges"
 import { useScrollEdges } from "../../lib/useScrollEdges"
 
 import {
@@ -124,15 +124,18 @@ function CommandList({
     }
   }, [ref, forwardedRef])
   const [inset, setInset] = React.useState(0)
+  // the width of the scrollbar: the feather leaves that strip clear (a state set to the same value renders nothing)
+  const [gutter, setGutter] = React.useState(0)
   const refresh = React.useCallback((): void => {
     update()
     if (ref.current !== null) {
       setInset(stuckHeadingHeight(ref.current))
+      setGutter(ref.current.offsetWidth - ref.current.clientWidth)
     }
   }, [ref, update])
   // the stuck heading changes with the scroll position and with the rows that match: measure again after each render (a state set to the same value renders nothing)
   React.useEffect(refresh)
-  const mask = fadeMask(edges, undefined, edges.top ? inset : 0)
+  const mask = fadeMaskStyle(fadeMask(edges, undefined, edges.top ? inset : 0), gutter)
   return (
     <CommandPrimitive.List
       data-slot="command-list"
@@ -143,7 +146,7 @@ function CommandList({
         onScroll?.(event)
         refresh()
       }}
-      style={mask === undefined ? style : { ...style, maskImage: mask, WebkitMaskImage: mask }}
+      style={mask === undefined ? style : { ...style, ...mask }}
       className={cn(
         "no-scrollbar max-h-72 scroll-py-1 scroll-pt-(--command-heading-height) scroll-pb-6 [--command-heading-height:calc(var(--spacing)*7)] overflow-x-hidden overflow-y-auto outline-none",
         className

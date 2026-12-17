@@ -490,13 +490,13 @@ export type CliTurn = { answer: string; outcome: string; route: string | null; v
 
 steps.step("the real codex CLI runs a turn on {string}: {string}", async (world: GatewayWorld, address: string, prompt: string) => {
   const { AiAgent } = await import("@agent-harness/agent/Agent");
-  const { CliHarness } = await import("@agent-harness/agent/harness/cli/index");
+  const { CodexAppServerHarness } = await import("@agent-harness/harnesses");
   const { aiAgentResponseOutputText } = await import("@agent-harness/agent/Response");
   const { mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const work = mkdtempSync(join(tmpdir(), "codex-live-"));
   world.model = new GatewayModel(world.replies);
-  const harness = new CliHarness(new CodexBinding(), { cwd: work, model: address });
+  const harness = new CodexAppServerHarness({ cwd: work, model: address });
   try {
     const agent = new AiAgent("worker", { model: address, client: world.model, harness, instructions: "Be brief.", approver: async () => true } as never);
     const response = await agent.request(prompt);

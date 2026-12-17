@@ -130,6 +130,11 @@ export interface AcpConnectionOptions {
   onDiagnostic?: (d: AcpDiagnostic) => void;
   /** Called once when the connection reaches `closed`. */
   onClosed?: (reason: string) => void;
+  /**
+   * The peer's dialect has no `"jsonrpc": "2.0"` member (Codex's app-server): none is sent, and frames without it are read.
+   * Default false: the header is sent and required.
+   */
+  omitJsonRpcHeader?: boolean;
 }
 
 export interface AcpRequestOptions {
@@ -153,12 +158,13 @@ export class AcpConnection {
   private readonly inbound = new Map<JsonRpcId, AbortController>();
   private readonly requestHandlers = new Map<string, AcpRequestHandler>();
   private readonly notificationHandlers = new Map<string, AcpNotificationHandler>();
-  private readonly framer = new NdjsonFramer();
+  private readonly framer: NdjsonFramer;
 
   constructor(
     private readonly duplex: AcpDuplex,
     private readonly options: AcpConnectionOptions = {},
   ) {
+    this.framer = new NdjsonFramer({ headerOptional: options.omitJsonRpcHeader === true });
     duplex.onData((chunk) => this.receive(chunk));
     duplex.onClose(() => this.dispatch({ kind: AcpConnectionEventKind.TransportClosed, reason: "transport closed" }));
   }
@@ -240,6 +246,11 @@ export class AcpConnection {
   }
 
   private send(message: JsonRpcMessage): void {
+    if (this.options.omitJsonRpcHeader === true) {
+      const { jsonrpc: _header, ...bare } = message;
+      this.duplex.write(serializeMessage(bare as unknown as JsonRpcMessage));
+      return;
+    }
     this.duplex.write(serializeMessage(message));
   }
 

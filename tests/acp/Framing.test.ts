@@ -48,3 +48,15 @@ describe("ndjson framer", () => {
     expect(f.pending()).toBe('{"jsonrpc"');
   });
 });
+
+describe("ndjson framer: a peer that omits the jsonrpc member", () => {
+  const table: [string, string, boolean, string][] = [
+    ["strict: missing header refused", `{"id":1,"method":"m"}\n`, false, FrameErrorKind.InvalidMessage],
+    ["lenient: missing header read", `{"id":1,"method":"m"}\n`, true, "ok"],
+    ["lenient: a response without it", `{"id":1,"result":{}}\n`, true, "ok"],
+    ["lenient: a wrong version is still refused", `{"jsonrpc":"1.0","id":1,"method":"m"}\n`, true, FrameErrorKind.InvalidMessage],
+  ];
+  for (const [name, line, headerOptional, expected] of table) {
+    it(name, () => expect(kinds(new NdjsonFramer({ headerOptional }).push(line))).toEqual([expected]));
+  }
+});

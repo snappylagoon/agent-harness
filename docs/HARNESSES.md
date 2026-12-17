@@ -2,7 +2,7 @@
 
 > **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi`, `codex` and `grok` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi`, `codex` and `grok` are opt in (`config/plugins.experimental.yaml`).
 
-`grok` runs over ACP (section "The grok harness"). Planned: an ACP client for `antigravity` and `codex app-server` for `codex`. See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
+`grok` runs over ACP (section "The grok harness") and `codex` over `codex app-server` (below). Planned: an ACP client for `antigravity`. See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
 
 A harness is whatever runs the loop of one turn. This page covers the four we have (`agent-harness`, `claude_code`, `pi`,
 `codex`), the port they sit behind, how a request reaches one, and how to add another. Everything here was read in the code
@@ -13,7 +13,8 @@ named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so
 - A harness is an `IAiHarness` (`packages/agent/src/harness/Port.ts`): `run(context, step, { closer })` returns how the turn ended.
 - `agent-harness` is our own graph; every other harness is an `AiSignalHarness` that **yields signals** and `drive` (`Drive.ts`)
   turns them into the same events, records and spend, so subscribers cannot tell which one ran.
-- `claude_code`, `pi` and `codex` are all one class, `CliHarness`, plus a small per-CLI **binding** (`packages/harnesses/src/bindings/`).
+- `claude_code` and `pi` are one class, `CliHarness` (spawn per turn, stdout read line by line), plus a small per-CLI **binding** (`packages/harnesses/src/bindings/`).
+  `codex` is a `CliHarness` subclass, `CodexAppServerHarness` (`packages/harnesses/src/codex/`): a two-way JSON-RPC conversation with `codex app-server`.
 - Claude Code and Codex can run on any model through a local **model gateway** (`packages/harnesses/src/model-gateway/`) that
   translates their vendor API into a call of our own client.
 - Each harness is mounted as a plugin (`packages/plugin-harnesses`); `HarnessRouter` picks one by id and fails loudly, never
@@ -30,7 +31,7 @@ named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so
 | `packages/agent/src/harness/Registry.ts` | `AiHarnessRegistry` (name to entry); `namedEntry` for name-only entries |
 | `packages/agent/src/harness/Host.ts`, `cli/Host.ts` | what we give a harness (our tools over MCP) and how we answer its approvals and `ask_user_question` |
 | `packages/agent/src/harness/cli/` | `Process`, `Lines`, `Normaliser`, `Prompt`, `Environment`, `Route`, `Harness` (`CliHarness`), `WindowsShim` |
-| `packages/harnesses/src/bindings/` | `ClaudeCode.ts`, `Pi.ts` (+ `assets/pi_atlas_mcp.ts`), `Codex.ts` |
+| `packages/harnesses/src/bindings/` | `ClaudeCode.ts`, `Pi.ts` (+ `assets/pi_atlas_mcp.ts`); Codex is in `packages/harnesses/src/codex/` |
 | `packages/harnesses/src/model-gateway/` | `Gateway.ts`, `Codec.ts`, `codecs/{Anthropic,OpenAiChat,OpenAiResponses,OpenAiCommon}.ts` |
 | `packages/plugin-harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
 
@@ -190,22 +191,41 @@ Facts behind it:
   the deadline is what counts, and the turn ends `exhausted` (seconds) if no result was printed.
 - **One turn at a time per instance**: it keeps `unrecognised`, `routeDescription` and the version check on itself.
 
+## Codex app-server protocol
+
+`codex app-server` speaks JSON-RPC 2.0 as one JSON object per line on stdin and stdout, **without** the `"jsonrpc":"2.0"` member (the connection of `packages/acp` is opened with `omitJsonRpcHeader`). Method names live in `packages/harnesses/src/codex/Protocol.ts` (`CodexMethod`, `CodexApprovalRequest`, `CodexNotification`); the table below was verified against `codex-cli 0.178.0` (OpenAI's app-server page, the schema `codex app-server generate-json-schema` writes, and a run of the real binary against a scripted model). The recorded version is `codex-cli 0.178.`; another is refused (`cli_version_unsupported`) until recorded. The run with a person's own login is pending.
+
+| Direction | Method | Use |
+|---|---|---|
+| client request | `initialize` (then the notification `initialized`) | handshake: `clientInfo`, `capabilities` |
+| client request | `thread/start`, `thread/resume` | new thread, or the one in `options.resume`; `cwd`, `approvalPolicy`, `sandbox` |
+| client request | `turn/start` | `input: [{ type: "text", text }]` |
+| client request | `turn/interrupt` | the turn's time is out; the turn ends `interrupted` |
+| server request | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` | reply `{ decision }`: `accept`, `decline`, `cancel` (`acceptForSession` is never sent) |
+| server request | `item/permissions/requestApproval` | reply `{ permissions, scope }`; a refusal is `{ permissions: {} }` |
+| notification | `turn/started`, `turn/completed` | the turn's status: `completed`, `interrupted`, `failed` |
+| notification | `item/started`, `item/completed` | `agentMessage`, `reasoning`, `commandExecution` (tool `shell`), `fileChange` (`apply_patch`), `mcpToolCall` |
+| notification | `item/agentMessage/delta`, `item/reasoning/*Delta` | text and reasoning deltas |
+| notification | `thread/tokenUsage/updated`, `error` | usage; `error` with `willRetry: true` keeps the turn active |
+
+A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The offline stub is `tests/bdd/plugins/Harnesses/StubCodex.ts`: `bun StubCodex.ts <text> <delay ms> <mode>` with the modes `tools`, `approve`, `fail`, `crash`; the harness appends `app-server`.
+
 ## The four harnesses compared
 
 | | `agent-harness` | `claude_code` | `pi` | `codex` |
 |---|---|---|---|---|
-| Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex exec --json` process |
-| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__atlas__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_atlas_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP, only those needing no approval |
-| Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay capped at 60,000 rough tokens). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay; **no resume** (`--ephemeral`, throw-away `CODEX_HOME`) |
-| Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | the parser emits no text deltas (none in `Codex.ts`); items arrive as whole messages |
-| Approvals | `hold` | `hold`: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules | `hold`: the extension blocks any tool the person did not approve, fails closed | **none in practice**: `approval_policy=never`, sandbox `read-only` (or `workspace-write` for a coding turn); a tool needing approval is withheld |
+| Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex app-server` process: JSON-RPC both ways on stdio |
+| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__atlas__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_atlas_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: only those needing no approval of ours) |
+| Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay capped at 60,000 rough tokens). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay for a new thread; **resume supported**: `options.resume` is sent as `thread/resume` (the thread id is the session id the turn records) |
+| Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | `item/agentMessage/delta` and the reasoning deltas become text and reasoning deltas |
+| Approvals | `hold` | `hold`: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules | `hold`: the extension blocks any tool the person did not approve, fails closed | `hold`: the thread starts with `approvalPolicy: on-request`; a server request to run a command, change a file or widen permissions goes to `AiCliHost.approve` (a yes is `accept`, a refusal cancels the turn); sandbox `read-only` (or `workspace-write` for a coding turn) |
 | Model route | any model, our client | Anthropic on Bedrock natively; other Bedrock via gateway (`anthropic` codec); Ollama directly | Bedrock natively; Ollama via `models.json` | always the gateway (`openai-responses` codec) |
-| Recorded versions | n/a | `2.1.` | `0.73.`, `1.3.` | `codex-cli 0.161.` |
-| Verified live | `tests/bdd/features/live/*` rows `own` on bedrock, ollama (and `scripted`) | same live features, rows `claude_code` on bedrock, ollama | same live features, rows `pi` on bedrock, ollama | the real binary against a **scripted** local model only (`CodexBinary.feature`); no paid API, Bedrock/Ollama never called |
-| Stubbed offline | scripted `fake` provider | `StubCli.ts` stub executable (`FullLoop/CliHarnesses.feature`) | `StubPi.ts` stub | `StubCodex.ts` stub (`FullLoop/CodexHarness.feature`) |
+| Recorded versions | n/a | `2.1.` | `0.73.`, `1.3.` | `codex-cli 0.178.` |
+| Verified live | `tests/bdd/features/live/*` rows `own` on bedrock, ollama (and `scripted`) | same live features, rows `claude_code` on bedrock, ollama | same live features, rows `pi` on bedrock, ollama | the real `codex app-server` against a **scripted** local model only (`CodexBinary.feature`; skipped where `codex` is not installed); no paid API, Bedrock/Ollama never called. **Pending**: a run with a person's own `codex login` |
+| Stubbed offline | scripted `fake` provider | `StubCli.ts` stub executable (`FullLoop/CliHarnesses.feature`) | `StubPi.ts` stub | `StubCodex.ts` app-server stub (`FullLoop/CodexHarness.feature`) |
 
 How the sources back the table: capabilities in `Internal.ts` and `harnesses/src/index.ts`; session flags in `ClaudeCode.ts`,
-`Pi.ts`, `Codex.ts`; live rows were grepped from `tests/bdd/features/live/*.feature` (the suite runs only with `LIVE=1`, per
+`Pi.ts`, `codex/`; live rows were grepped from `tests/bdd/features/live/*.feature` (the suite runs only with `LIVE=1`, per
 `tests/bdd/Live.bdd.test.ts`, and needs AWS credentials and Ollama).
 
 The default built-in tool of ours is `bash` (docs/PLUGINS.md): a CLI harness is served it over the local MCP endpoint like any tool of ours, so it needs a yes in `call` every time (the read-only pass of the in-process loop does not apply there); a coding turn keeps the CLI's own shell as well, and the command rules screen both.
@@ -352,12 +372,8 @@ All from code or `docs/MODEL_GATEWAY.md`.
 - **Results are text**: an image or blob a CLI returns becomes a string; a failed turn keeps the error message, not stderr.
 - **Context**: the CLI compacts its own history; the next turn replays only what was said, bounded at 60,000 rough tokens.
 - **Safe use**: give CLI harnesses only agents with someone to approve; a CLI that could write is not started without one.
-- **Capabilities are shared** (except `claude_code`, which has `CLAUDE_CODE_CAPABILITIES`). The other CLI harnesses report `approvals: "hold"` via `CLI_CAPABILITIES`, yet the Codex binding
-  has no approvals channel and withholds tools that need approval. Treat Codex as `none` in practice.
-- **Codex**: no session resume; only `codex-cli 0.161.` is recorded; the turn's usage is attached to its last message; our tools
-  over MCP (`enabled_tools`) were accepted by `--strict-config` but never called by a real Codex; on the Windows machine used
-  for recording, `read-only` and `workspace-write` sandboxes rejected `exec_command` (doc). Do not give Codex a coding turn
-  where a person's approval is the control.
+- **Capabilities.** `claude_code` has `CLAUDE_CODE_CAPABILITIES` and `pi` has `CLI_CAPABILITIES` (both `approvals: "hold"`); Codex has its own, `CODEX_CAPABILITIES` (approvals `hold`, over its app-server requests).
+- **Codex**: only `codex-cli 0.178.` is recorded; the turn's usage is attached to its last message; one app-server process serves one turn (it is started and stopped per turn, the thread lives on disk under the person's or the throw-away `CODEX_HOME`); a call of our tools over MCP by a real Codex was run once against a scripted model (`tests/agent/CodexMcpTools.test.ts`); the run with a person's own `codex login` is a **pending** gate; the `item/tool/call`, `item/tool/requestUserInput`, `mcpServer/elicitation/request`, token refresh and legacy approval requests are answered "method not found". `turn/interrupt` is sent when the turn's time is out; a cancel kills the process tree.
 - **Gateway**: reasoning from a model is sent to Codex as a summary and dropped when Codex sends it back, so a model that needs
   its own reasoning replayed loses it on that route; `store`, `previous_response_id`, `background` and WebSocket transport
   are not served; some OpenAI error and Chat streaming shapes were not run against a real client (doc, "Not verified").

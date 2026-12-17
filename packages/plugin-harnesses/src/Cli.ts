@@ -1,5 +1,5 @@
 import { CliHarness } from "@agent-harness/agent/harness/cli/index";
-import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
+import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
 import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import type { IHarnessPluginOptions } from "./Support";
@@ -35,6 +35,16 @@ export function cliHarness(
   plugin: IHarnessPluginOptions,
   extras: ICliHarnessExtras = {},
 ): CliHarness {
+  return new CliHarness(binding, cliHarnessConfig(binding, options, plugin, extras));
+}
+
+/** The `CliHarness` configuration `cliHarness` builds from (also read by the Codex app-server harness, a `CliHarness` too). */
+export function cliHarnessConfig(
+  binding: IAiCliBinding & { readonly codingTools: readonly string[] },
+  options: Readonly<Record<string, unknown>>,
+  plugin: IHarnessPluginOptions,
+  extras: ICliHarnessExtras = {},
+): CliHarnessOptions {
   const own: Record<string, unknown> = {};
   if (options.coding) {
     own.tools = binding.codingTools;
@@ -61,7 +71,7 @@ export function cliHarness(
     );
   }
   const given = (options.options ?? {}) as Readonly<Record<string, unknown>>;
-  return new CliHarness(binding, {
+  return {
     cwd: String(options.cwd ?? "."),
     model,
     env: (options.env as Readonly<Record<string, string>> | null | undefined) ?? null,
@@ -72,5 +82,5 @@ export function cliHarness(
       model === null && extras.signedOut !== undefined
         ? async () => ((await extras.signedOut?.()) ? { code: AiErrorCode.CliSignedOut, message: SIGNED_OUT_MESSAGE(binding.name) } : null)
         : null,
-  });
+  };
 }

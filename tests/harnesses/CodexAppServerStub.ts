@@ -1,0 +1,78 @@
+// A stand-in for `codex app-server`: newline-delimited JSON-RPC without the `jsonrpc` member, as the real one speaks it.
+// Arguments: the mode (`text`, `approve`, `die`), then a file to write the decision it was answered with. `--version` prints
+// a version the binding was recorded against. Shapes follow packages/harnesses/src/codex/Protocol.ts.
+import { writeFileSync } from "node:fs";
+
+const argv = process.argv.slice(2);
+if (argv.includes("--version")) {
+  console.log("codex-cli 0.178.0");
+  process.exit(0);
+}
+const mode = argv[0] ?? "text";
+const decisionFile = argv[1] ?? "";
+
+const send = (message: Record<string, unknown>): void => {
+  process.stdout.write(`${JSON.stringify(message)}\n`);
+};
+const notify = (method: string, params: Record<string, unknown>): void => send({ method, params });
+const turn = (status: string): Record<string, unknown> => ({ id: "turn_1", status });
+
+let buffer = "";
+const answers = new Map<number, (message: Record<string, unknown>) => void>();
+
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk: string) => {
+  buffer += chunk;
+  for (let nl = buffer.indexOf("\n"); nl !== -1; nl = buffer.indexOf("\n")) {
+    const line = buffer.slice(0, nl);
+    buffer = buffer.slice(nl + 1);
+    if (line.trim() !== "") void handle(JSON.parse(line) as Record<string, unknown>);
+  }
+});
+
+async function handle(message: Record<string, unknown>): Promise<void> {
+  const id = message.id as number | undefined;
+  if (typeof message.method !== "string") {
+    answers.get(id as number)?.(message);
+    return;
+  }
+  switch (message.method) {
+    case "initialize":
+      return send({ id, result: { userAgent: "stub" } });
+    case "thread/start":
+      return send({ id, result: { thread: { id: "thr_1" } } });
+    case "turn/start":
+      send({ id, result: { turn: turn("inProgress") } });
+      return await run();
+    default:
+      return;
+  }
+}
+
+async function run(): Promise<void> {
+  notify("turn/started", { threadId: "thr_1", turn: turn("inProgress") });
+  if (mode === "die") {
+    process.stderr.write("stub: fatal\n");
+    process.exit(3);
+  }
+  if (mode === "approve") {
+    const command = { id: "cmd_1", type: "commandExecution", command: "rm notes.txt", cwd: ".", status: "inProgress" };
+    notify("item/started", { threadId: "thr_1", turnId: "turn_1", item: command });
+    const reply = new Promise<Record<string, unknown>>((resolve) => answers.set(100, resolve));
+    send({ id: 100, method: "item/commandExecution/requestApproval", params: { itemId: "cmd_1", threadId: "thr_1", turnId: "turn_1", command: "rm notes.txt" } });
+    const answered = await reply;
+    const decision = (answered.result as { decision?: string } | undefined)?.decision ?? "none";
+    writeFileSync(decisionFile, decision);
+    const status = decision === "accept" ? "completed" : "declined";
+    notify("item/completed", { threadId: "thr_1", turnId: "turn_1", item: { ...command, status, aggregatedOutput: "", exitCode: status === "completed" ? 0 : null } });
+  }
+  notify("item/agentMessage/delta", { threadId: "thr_1", turnId: "turn_1", itemId: "msg_1", delta: "all " });
+  notify("item/agentMessage/delta", { threadId: "thr_1", turnId: "turn_1", itemId: "msg_1", delta: "done" });
+  notify("item/completed", { threadId: "thr_1", turnId: "turn_1", item: { id: "msg_1", type: "agentMessage", text: "all done" } });
+  notify("thread/tokenUsage/updated", {
+    threadId: "thr_1",
+    turnId: "turn_1",
+    tokenUsage: { last: { totalTokens: 30, inputTokens: 24, cachedInputTokens: 8, outputTokens: 5, reasoningOutputTokens: 0 }, total: {} },
+  });
+  notify("turn/completed", { threadId: "thr_1", turn: turn("completed") });
+}

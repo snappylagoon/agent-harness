@@ -4,6 +4,7 @@ import {
   AcpAgentNotification,
   AcpClientMethod,
   AcpClientNotification,
+  AcpSessionUpdateKind,
   AcpConnection,
   AcpContentBlockType,
   AcpPermissionOutcome,
@@ -14,6 +15,9 @@ import {
   type AcpContentBlock,
   type AcpDuplex,
   type AcpInitializeResult,
+  type AcpLoadSessionResult,
+  type AcpSessionModeState,
+  type AcpSessionUpdate,
   type AcpNewSessionResult,
   type AcpPromptResult,
   type AcpRequestPermissionOutcome,
@@ -34,8 +38,12 @@ import {
   ACP_MAX_DEPTH,
   AcpExitCode,
   PERMISSION_OPTIONS,
+  acpModeState,
   acpToolKindOf,
+  AcpModeId,
+  isAcpModeId,
 } from "./Constants.ts";
+import { commandsToAvailable, modeOfSettings, transcriptToUpdates } from "./Replay.ts";
 import {
   AcpAgentPhase,
   IDLE_STATE,
@@ -60,6 +68,9 @@ import { newTranslateContext, translateFeedEvent, type FeedEvent, type Translate
  * |---|---|
  * | `initialize` | `meta.info` (the version; the options version when it fails) |
  * | `session/new` | `projects.add` (the cwd), `sessions.create` |
+ * | `session/load` | `sessions.get`, `sessions.transcript` (every page), `sessions.settings.get`, then the commands (below) |
+ * | `session/set_mode` | `sessions.settings.update` (`agent.permissions.mode`) |
+ * | commands after `session/new` and `session/load` | `commands.list`, `skills.list` |
  * | `session/prompt` | `turns.start`, `turns.follow` (and `turns.get` when the feed ends without `turn.ended`) |
  * | `session/cancel` | `turns.cancel` |
  * | permission for a turn's own ask (`tool.approval_requested` in the feed) | `turns.answer` |
@@ -90,6 +101,7 @@ export const AGENT_NAME = "agha";
 export const START_FAILED_TURN = "start_failed";
 
 const FOLLOW_RETRY_MS = 250;
+const TRANSCRIPT_PAGE = 200;
 
 type RequestId = string | number;
 
@@ -473,6 +485,51 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
 
   // ---- ACP requests ----
 
+  const newLive = (id: string): Live => ({ id, state: IDLE_STATE, tctx: newTranslateContext(id), prompts: new Map(), turn: null, routes: new Map(), seen: new Set(), held: [], permissions: new Map() });
+
+  /** The modes of a session: the current one is read from its settings; a failed read is a note and the default. */
+  async function modesOf(sessionId: string): Promise<AcpSessionModeState> {
+    const view = await client.sessions.settings.get({ sessionId }).catch((error: unknown) => {
+      note(`sessions.settings.get failed: ${messageOf(error)} (mode shown as manual)`);
+      return null;
+    });
+    return acpModeState(view === null ? AcpModeId.Manual : modeOfSettings(view));
+  }
+
+  /** Runs `send` on the next macrotask: the response of the request being answered is written before it. Shutdown waits for it. */
+  function afterResponse(send: () => Promise<void> | void, what: string): void {
+    track(new Promise<void>((resolve) => setTimeout(resolve, 0)).then(send), what);
+  }
+
+  function sendUpdateAfterResponse(sessionId: string, update: AcpSessionUpdate): void {
+    afterResponse(() => {
+      if (!finished) {
+        connection.notify(AcpClientNotification.SessionUpdate, { sessionId, update });
+      }
+    }, "session/update");
+  }
+
+  /** The one `available_commands_update`: a list that fails is a note and an empty part, never a failed request. */
+  function sendCommandsAfterResponse(sessionId: string): void {
+    afterResponse(async () => {
+      const items = async (what: string, call: () => Promise<{ readonly items: readonly unknown[] }>): Promise<readonly unknown[]> => {
+        try {
+          return (await call()).items;
+        } catch (error) {
+          note(`${what} failed: ${messageOf(error)} (not in the command list)`);
+          return [];
+        }
+      };
+      const [commands, skills] = await Promise.all([items("commands.list", () => client.commands.list({ sessionId })), items("skills.list", () => client.skills.list({ sessionId }))]);
+      if (!finished) {
+        connection.notify(AcpClientNotification.SessionUpdate, {
+          sessionId,
+          update: { sessionUpdate: AcpSessionUpdateKind.AvailableCommandsUpdate, availableCommands: commandsToAvailable(commands, skills) },
+        });
+      }
+    }, "available_commands_update");
+  }
+
   const sessionOf = (params: unknown): Live => {
     const id = isRecord(params) ? textOf(params.sessionId) : null;
     const live = id === null ? undefined : sessions.get(id);
@@ -490,8 +547,9 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     return {
       protocolVersion: ACP_PROTOCOL_VERSION,
       agentInfo: { name: AGENT_NAME, title: "agha", version: info?.serverVersion ?? options.version },
-      // only what is true: no loadSession (step a4), text prompts only, no client MCP servers, no use of the client's files or terminals
+      // only what is true: loadSession (the stored transcript is replayed), text prompts only, no client MCP servers, no use of the client's files or terminals
       agentCapabilities: {
+        loadSession: true,
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
         mcpCapabilities: { http: false, sse: false },
       },
@@ -525,11 +583,79 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
       });
       const created = await client.sessions.create({ sessionType: "chat", ...(project === null ? {} : { project: project.id }) });
       const id = created.session.id;
-      sessions.set(id, { id, state: IDLE_STATE, tctx: newTranslateContext(id), prompts: new Map(), turn: null, routes: new Map(), seen: new Set(), held: [], permissions: new Map() });
-      return { sessionId: id };
+      sessions.set(id, newLive(id));
+      const modes = await modesOf(id);
+      sendCommandsAfterResponse(id);
+      return { sessionId: id, modes };
     } catch (error) {
       throw rpcErrorOf(error);
     }
+  });
+
+  connection.onRequest(AcpAgentMethod.SessionLoad, async (params): Promise<AcpLoadSessionResult> => {
+    const id = isRecord(params) ? textOf(params.sessionId) : null;
+    const cwd = isRecord(params) ? textOf(params.cwd) : null;
+    if (id === null || id === "") {
+      throw invalidParams("session/load needs a sessionId");
+    }
+    if (cwd === null || cwd === "") {
+      throw invalidParams("session/load needs a cwd");
+    }
+    const mcpServers = isRecord(params) && Array.isArray(params.mcpServers) ? params.mcpServers.length : 0;
+    if (mcpServers > 0) {
+      note(`session/load: ${mcpServers} client MCP server(s) ignored (not supported yet)`);
+    }
+    const existing = sessions.get(id);
+    // the replay would interleave with the live updates of the open turn: refused (the editor loads again when the prompt ends)
+    if (existing !== undefined && existing.state.phase !== AcpAgentPhase.Idle) {
+      throw new AcpRpcError(JsonRpcErrorCode.InvalidRequest, `session ${id} has a prompt open: load it when the prompt ends`);
+    }
+    try {
+      await client.sessions.get({ sessionId: id }).catch((error: unknown) => {
+        if (isAgentError(error) && error.code === "session_not_found") {
+          throw invalidParams(`unknown session ${id}`);
+        }
+        throw error;
+      });
+      const turns: unknown[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await client.sessions.transcript({ sessionId: id, limit: TRANSCRIPT_PAGE, ...(cursor === undefined ? {} : { cursor }) });
+        turns.push(...page.items);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor !== undefined);
+      const modes = await modesOf(id);
+      // the fetches took time: a prompt may have opened meanwhile (the same refusal)
+      if (sessions.get(id) !== undefined && sessions.get(id)!.state.phase !== AcpAgentPhase.Idle) {
+        throw new AcpRpcError(JsonRpcErrorCode.InvalidRequest, `session ${id} has a prompt open: load it when the prompt ends`);
+      }
+      for (const update of transcriptToUpdates(turns, id)) {
+        connection.notify(AcpClientNotification.SessionUpdate, { sessionId: id, update });
+      }
+      if (!sessions.has(id)) {
+        sessions.set(id, newLive(id));
+      }
+      sendCommandsAfterResponse(id);
+      return { modes };
+    } catch (error) {
+      throw rpcErrorOf(error);
+    }
+  });
+
+  connection.onRequest(AcpAgentMethod.SessionSetMode, async (params) => {
+    const live = sessionOf(params);
+    const modeId = isRecord(params) ? textOf(params.modeId) : null;
+    if (!isAcpModeId(modeId)) {
+      throw invalidParams(`unknown mode ${modeId ?? "(no modeId)"}`);
+    }
+    try {
+      // the permission mode of the session's own settings layer: the next turn runs with it (the open turn keeps the one it started with)
+      await client.sessions.settings.update({ sessionId: live.id, config: { agent: { permissions: { mode: modeId } } } });
+    } catch (error) {
+      throw rpcErrorOf(error);
+    }
+    sendUpdateAfterResponse(live.id, { sessionUpdate: AcpSessionUpdateKind.CurrentModeUpdate, currentModeId: modeId });
+    return {};
   });
 
   connection.onRequest(AcpAgentMethod.SessionPrompt, (params, ctx): Promise<AcpPromptResult> => {

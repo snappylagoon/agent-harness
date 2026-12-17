@@ -142,12 +142,12 @@ The other direction. Zed, JetBrains, Orca or another agha start `agha acp` and t
 | `initialize` | `meta.info`; advertise only true capabilities |
 | `authenticate` | the token or profile the CLI already resolves; answer only an auth method of type `agent` (the `initialize` result lists them) |
 | `session/new` | `sessions.create`; `project` and `workspace` from the client's `cwd` and MCP servers |
-| `session/load` | `sessions.get` and `transcript`, replayed as `session/update` |
+| `session/load` | `sessions.get`, then every page of `sessions.transcript`, replayed as `session/update` before the answer `{ modes }` (a4 built; the spec check is in docs/ACP.md) |
 | `session/prompt` | `turns.start`, then `turns.follow` until the turn ends |
 | `session/update` (a notification the agent sends) | feed events (`model.delta`, `tool.*`, plan) mapped to the kinds `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan` |
 | `session/request_permission` (a request the agent sends to the client) | `approvals.watch` and `approvals.answer`; options use kinds `allow_once`, `allow_always`, `reject_once`, `reject_always` |
 | `session/cancel` (a notification, no reply; the open `session/prompt` answers with stop reason `cancelled`) | `turns.cancel` |
-| `session/set_mode` (`sessionId`, `modeId`; modes are advertised in the `session/new` result, changes back arrive as `current_mode_update`) | permission modes `manual`, `auto`, `bypass_permissions`, `autonomous` |
+| `session/set_mode` (`sessionId`, `modeId`; modes are advertised in the `session/new` result, changes back arrive as `current_mode_update`) | permission modes `manual`, `auto`, `bypass_permissions`, `autonomous`, read and written as `agent.permissions.mode` of the session settings |
 | available commands (no method: the `available_commands_update` session update) | `commands.*` and `skills.list` (`/skill:`, `/cmd:`) |
 
 ### State machine

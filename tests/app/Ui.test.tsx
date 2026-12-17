@@ -8,6 +8,7 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
+import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 
 import { agentTests } from "./AgentUi";
 import { agentsSettingsTests } from "./AgentsSettingsUi";
@@ -119,6 +120,7 @@ beforeEach(() => {
   window.location.hash = "";
   resetPluginState(); // the options and the saved dock layouts, in the storage and in memory
   resetLayouts(); // and the dock layouts in memory: a pane one test opened must not be open in the next
+  resetDrawers(); // and the "Worked for" drawers: the demo repeats turn ids from one test to the next
 });
 afterEach(() => cleanup());
 
@@ -167,6 +169,8 @@ describe("chat", () => {
 
     ui.fireEvent.click(ui.within(card).getByText("Approve"));
     await ui.waitFor(() => ui.view.getByText("Done: the note is saved."), { timeout: 3000 });
+    // the ended turn folds its steps into the "Worked for" row: the person opens it to see the call
+    ui.fireEvent.click(await ui.waitFor(() => ui.view.getByText(/^Worked/), { timeout: 3000 }));
     const tool = ui.view.container.querySelector("[data-tool=write_note]")!;
     expect(tool.getAttribute("data-status")).toBe("succeeded");
     expect(ui.view.queryByText(/saved note 1/)).toBeNull(); // collapsed: the output is not in the page until the line is opened
@@ -182,6 +186,7 @@ describe("chat", () => {
     const card = await ui.waitFor(() => ui.view.getByRole("region", { name: "Approval for write_note" }), { timeout: 3000 });
     ui.fireEvent.click(ui.within(card).getByText("Deny"));
     await ui.waitFor(() => ui.view.getByText("Understood, I did not save the note."), { timeout: 3000 });
+    ui.fireEvent.click(await ui.waitFor(() => ui.view.getByText(/^Worked/), { timeout: 3000 }));
     expect(ui.view.container.querySelector("[data-tool=write_note][data-status=denied]")).not.toBeNull();
   });
 

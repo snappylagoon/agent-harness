@@ -15,7 +15,9 @@ import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { BrainIcon } from "lucide-react";
+import { CommandIcon } from "../kinds/KindIcons";
+import { Trace, TraceCollapsible, TraceIcon, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
 import { show } from "../../lib/Json";
@@ -34,6 +36,8 @@ import { entriesOfDelegations, entriesOfResults, SubAgentGroup } from "./SubAgen
 import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
+import { workOf } from "../../feed/TurnWork";
+import { WorkLayout } from "./WorkDrawer";
 import { TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
 import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
 import type { MessageAttachment } from "../attachments/MessageAttachments";
@@ -123,6 +127,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
       <TraceCollapsible open={open} onOpenChange={(open) => setDisclosure({ callId: tool.callId, open })}>
         <TraceCollapsibleTrigger>
           <TraceLine status={line.status}>
+            {shell === null ? null : <TraceIcon><CommandIcon /></TraceIcon>}
             <TraceTitle>{title}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
@@ -262,6 +267,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
           <TraceCollapsible>
             <TraceCollapsibleTrigger>
               <TraceLine status={line.status}>
+                <TraceIcon><BrainIcon /></TraceIcon>
                 <TraceTitle>{line.title}</TraceTitle>
               </TraceLine>
             </TraceCollapsibleTrigger>
@@ -286,7 +292,11 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
           <MessageAttachments attachments={view.attachments} align="start" />
-          {view.parts.map((part, index) => {
+          <WorkLayout
+            view={view}
+            work={workOf(view)}
+            tail={view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
+            nodes={view.parts.map((part, index) => {
             switch (part.kind) {
               case "text":
                 return <Markdown key={`p${index}`}>{part.text}</Markdown>;
@@ -311,7 +321,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
                 return assertNever(part, "turn part");
             }
           })}
-          {view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
+          />
           {view.streaming === "" ? null : <Markdown>{view.streaming}</Markdown>}
           {view.retrying === null ? null : <p className="text-sm text-muted-foreground">Retrying: {view.retrying}</p>}
           {children}

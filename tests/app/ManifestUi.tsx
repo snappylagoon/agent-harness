@@ -71,6 +71,7 @@ export function manifestTests(): void {
       expect(chat.assistant().getByRole("button", { name: "Remember this answer" })).toBeTruthy();
       expect(chat.user().getByRole("button", { name: "Open memory" })).toBeTruthy();
       await waitFor(() => expect(chat.view.container.querySelector("[data-ui-badge=Skills]")?.getAttribute("aria-label")).toMatch(/^Skills: \d+$/), WAIT);
+      fireEvent.click(chat.view.getByText(/^Worked/)); // the ended turn folds its steps
       fireEvent.click(within(chat.view.container.querySelector<HTMLElement>("[data-tool=lookup]")!).getByText("Ran lookup"));
       const tool = within(chat.view.container.querySelector<HTMLElement>("[data-tool=lookup]")!);
       await waitFor(() => tool.getByText("use the tool for cats"), WAIT);

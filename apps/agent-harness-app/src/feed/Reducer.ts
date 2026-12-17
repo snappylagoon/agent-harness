@@ -110,6 +110,9 @@ export type LiveTurn = {
   readonly skillLoads: readonly SkillLoad[];
   /** The `skill.tools_checked` rows of the turn, in order. Live only. */
   readonly skillChecks: readonly SkillToolsCheck[];
+  /** When the turn began and ended, in epoch ms, from the `at` of the feed lines (null until a line carries one): the clock of the "Working for" row. */
+  readonly startedAt: number | null;
+  readonly endedAt: number | null;
   readonly lastSeq: number;
 };
 
@@ -137,6 +140,8 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   separators: [],
   skillLoads: [],
   skillChecks: [],
+  startedAt: null,
+  endedAt: null,
   lastSeq: 0,
 });
 
@@ -242,8 +247,17 @@ export function reduceFeed(state: LiveTurn, line: FeedLine): LiveTurn {
   if (seq !== null && seq <= state.lastSeq) {
     return state;
   }
-  const next = reduceKind(state, asString(event["kind"]), event);
+  const kind = asString(event["kind"]);
+  const next = withClock(reduceKind(state, kind, event), kind, event);
   return seq === null ? next : { ...next, lastSeq: seq };
+}
+
+/** The turn's clock from a line's `at`: the first line starts it, the line that ends the turn ends it. */
+function withClock(state: LiveTurn, kind: string, event: Dict): LiveTurn {
+  const at = typeof event["at"] === "string" ? Date.parse(event["at"]) : Number.NaN;
+  if (Number.isNaN(at)) return state;
+  const ends = kind === FeedKind.turnEnded || kind === FeedKind.feedEnd;
+  return { ...state, startedAt: state.startedAt ?? at, endedAt: ends ? (state.endedAt ?? at) : state.endedAt };
 }
 
 function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {

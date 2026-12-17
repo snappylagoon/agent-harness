@@ -9,6 +9,7 @@ import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
 import { openSessionPane } from "@agent-harness/app/features/layout/Layout";
 import { resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
+import { IssueLinkRole } from "@agent-harness/core/Issues";
 
 import { cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
 
@@ -315,6 +316,27 @@ export function axeTests(): void {
         window.localStorage.clear();
         resetLayouts();
         resetSessionFeeds();
+      }
+    });
+
+    test("the task dialog with a Links section has no violation", async () => {
+      const world = await seeded();
+      try {
+        const project = await world.demo.client.projects.create({ name: "Axe shop", repos: [String.raw`C:\Work\axe-git`] });
+        window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+        const task = await world.demo.client.issues.create({ title: "Linked task", projectId: project.id });
+        world.demo.linkIssue(task.id, { role: IssueLinkRole.Origin, sessionId: world.sessionId, turnId: world.turnId, jobId: null, agentRef: null });
+        world.demo.linkIssue(task.id, { role: IssueLinkRole.Worker, sessionId: world.sessionId, turnId: world.turnId, jobId: null, agentRef: "builder" });
+        window.location.hash = `#/projects/${project.id}`;
+        render(<App connection={world.connection} />);
+        fireEvent.click(await within(document.body).findByRole("button", { name: /Linked task/ }));
+        const dialog = await waitFor(() => within(document.body).getByRole("dialog"));
+        await within(dialog).findByRole("button", { name: "Worked by builder" });
+        const results = await runAxe(document.body);
+        expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
+      } finally {
+        cleanup();
+        window.localStorage.clear();
       }
     });
 

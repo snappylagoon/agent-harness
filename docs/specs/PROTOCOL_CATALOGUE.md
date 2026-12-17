@@ -872,6 +872,7 @@ A subscription is a request frame whose method has transport `ws`; its response 
 | `turn.claimed` | `worker`, `queuedMs`, `attempt` (2 and on: taken up again after waiting for a person) |
 | `turn.prepared` | `sessionType`, `graph`, `harness`, `typeSettingsVersion`, `agentRevision`, `model`, `historyTurns`, `memories`, `settings` |
 | `turn.separator` | `separator` (`settings_changed`, `day_gap` or `branched`; 0 to 3 per turn, on its first run only) |
+| `skill.loaded` | `skills` (`[{ name, size }]`, the skills whose body was appended), `unresolved` (skill names a client sent as references that the host could not resolve: a warning, the turn ran), `tools` (none yet); 0 or 1 per turn, on its first run only, after the separators |
 | `turn.persisted` | `state`, `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `steps`, `toolCalls`, `durationMs`, `waitedMs`, `costUsd`, `errorCode`, `errorMessage`, `cause` |
 
 Reading a feed for a UI: `model.delta` for the typing effect (drop it with `include_deltas: false`), `message.appended` for each stored message, `tool.started`, `tool.result` and `tool.approval_requested` for the tool cards, `turn.suspended` and `feed.end` for the state. What a UI must know about the payloads that are large or sensitive is in open point 7.

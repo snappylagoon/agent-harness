@@ -153,7 +153,23 @@ A Linux build needs the ALSA development libraries for native capture; Windows n
 
 ## App
 
-Settings > Voice shows whether the local engine can run, the Transcription model picker (fed by `ai.transcriptions.models`), the line that says where the audio goes, the consent button for a remote address, the model download (the table of `speech.status` `models`), the language, the microphone and the shortcut. The composer button is one named state (`features/dictation/ButtonState.ts`, a pure decision with a table). Hidden: the host has not answered yet, the capability is not resolved or is unavailable for a microphone reason, or this OS and architecture have no engine build. Ready: the local engine and model are ready, or the address is remote and the person consented; the button records. Setup: the engine is missing from this install, the local model is not downloaded, is downloading or failed, or a remote address needs consent; the button is drawn quiet (a muted microphone with a tooltip that says what is missing, with the progress while downloading) and a click opens Settings > Voice and records nothing. The chord is Ctrl+Alt+V (a tap toggles, a hold is push to talk). See [APP.md](APP.md).
+Settings > Voice shows whether the local engine can run, the Transcription model picker (fed by `ai.transcriptions.models`), the line that says where the audio goes, the consent button for a remote address, the model download (the table of `speech.status` `models`), the language, the microphone, the switch "Insert text while speaking" and the shortcut. The composer button is one named state (`features/dictation/ButtonState.ts`, a pure decision with a table). Hidden: the host has not answered yet, the capability is not resolved or is unavailable for a microphone reason, or this OS and architecture have no engine build. Ready: the local engine and model are ready, or the address is remote and the person consented; the button records. Setup: the engine is missing from this install, the local model is not downloaded, is downloading or failed, or a remote address needs consent; the button is drawn quiet (a muted microphone with a tooltip that says what is missing, with the progress while downloading) and a click opens Settings > Voice and records nothing. The chord is Ctrl+Alt+V (a tap toggles, a hold is push to talk). See [APP.md](APP.md).
+
+### Live insertion in the composer
+
+A recording has one capture mode (`LiveMode` in `DictationState.ts`, kept in the Listening and Stopping states): Live or Buffer. The setting `dictation.live_text` (default `true`) picks it. It is stored in the voice preferences of the app (`liveText`, `VoicePrefs.ts`), is read when a recording starts (`voice()` of the controller), and a change applies to the next recording. The switch is in Settings > Voice.
+
+| | Live (`dictation.live_text` on) | Buffer (off) |
+|---|---|---|
+| A phrase arrives | inserted into the draft at once, at the end of the text this recording inserted (the first one at the caret of the start) | queued |
+| Stop | the draft already holds the phrases; the final adds only the rest the engine heard after them (nothing when there is none) | the whole final text is inserted at the mapped caret |
+| Cancel | the inserted text stays (no undo) | nothing was inserted |
+| Edit by the person | the inserted range follows the edit; the next phrase still goes after it | the edit is logged for the caret |
+| Draft cleared, or another session open | falls back to Buffer: later phrases wait, and at the end the text goes to the clipboard | same: the clipboard |
+
+The controller (`DictationController.ts`) runs the reducer effect `InsertPhrase` through `onInsert(text, at)` and answers with the real range (`PhraseInserted`). The commit target (`CommitTarget.ts`, `insertLive`) inserts with the same space rules as a commit and does not count its own insert as an edit of the person. A phrase `onInsert` cannot place (session changed, draft cleared) goes to `onCommit` (the clipboard) and the recording continues as Buffer. The hook feeds the machine: `draftEdited`, `draftCleared` and `sessionChanged`.
+
+The view of the controller has `interim`, the open phrase of a Live recording that is not in the draft. Nothing sets it yet and the composer does not draw it: the pending pill comes with the partial results (a later step of the faster dictation plan).
 
 ## Not yet proven (device gates)
 

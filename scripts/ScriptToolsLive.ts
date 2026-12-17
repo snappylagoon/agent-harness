@@ -242,9 +242,9 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
 
     // 3 the agent calls the tool two ways
     step = "3 call script___proof-greet and tool_run";
-    await idle(step);
     await page.evaluate(`location.hash = ${JSON.stringify(`#/sessions/${user}`)}`);
     await page.getByRole("textbox", { name: "Message", exact: true }).first().waitFor({ state: "visible", timeout: 30_000 });
+    await idle(step);
     await sendMessage(page, "Call the native tool script___proof-greet with name Ada. Then call tool_run for proof-greet with name Grace. Then answer with both results.");
     await driveUntil(page, app, liveCtx, step, async () => {
       const names3 = (await toolRecords(app)).map((record) => `${record.name}:${record.state}`);

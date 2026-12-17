@@ -17,3 +17,9 @@ test("harnesses.status is a safe read of any caller on REST and the socket", () 
   const method = METHOD_LIST.find((one) => one.method === "harnesses.status")!;
   expect([method.transport, method.scope, method.rest?.verb, method.rest?.route]).toEqual(["rest+ws", Scope.Any, "GET", "/api/v1/harness/harnesses"]);
 });
+
+test("harnesses.models is a safe read of any caller on REST and the socket, and its sources are the descriptor and acp", () => {
+  const method = METHOD_LIST.find((one) => one.method === "harnesses.models")!;
+  expect([method.transport, method.scope, method.rest?.verb, method.rest?.route]).toEqual(["rest+ws", Scope.Any, "GET", "/api/v1/harness/harnesses/models"]);
+  expect([...wire.HARNESS_MODEL_SOURCES]).toEqual(["descriptor", "acp"]);
+});

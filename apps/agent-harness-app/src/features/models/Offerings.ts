@@ -20,3 +20,6 @@ export function useOfferings() {
 
 /** The choice for a session that does not exist yet (the new-session landing): held by the caller, used when the session is created. */
 export type DraftModel = { readonly value: ModelChoice; readonly onChange: (choice: ModelChoice) => void };
+
+/** The harness for a session that does not exist yet ("" is the default loop): held by the caller, written into the session layer when the session is created. */
+export type DraftHarness = { readonly value: string; readonly onChange: (harness: string) => void };

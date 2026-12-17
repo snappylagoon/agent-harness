@@ -4,7 +4,7 @@ import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Id } from "../wire/Primitives";
-import { HARNESS_AVAILABILITIES, HARNESS_IDS } from "../wire/Harnesses";
+import { HARNESS_AVAILABILITIES, HARNESS_IDS, HARNESS_MODEL_SOURCES } from "../wire/Harnesses";
 
 // The harnesses domain (docs/specs/2026-12-17-subscription-harnesses-plan.md, step h1): which vendor coding CLIs (Claude Code, Codex, Grok,
 // Antigravity) this host can start. `harnesses.status` probes the executables on the host (version, then login status) and answers one row
@@ -37,6 +37,22 @@ export const HarnessSignInResult = z.object({
   command: str.meta({ description: "The login command line the terminal runs, for display" }),
 });
 
+export const HarnessModel = z.object({
+  id: str.meta({ description: "The name the CLI takes, for example sonnet" }),
+  name: str.meta({ description: "The display name" }),
+  is_default: z.boolean().meta({ description: "True for the model the CLI picks when none is named" }),
+});
+
+export const HarnessModels = z.object({
+  harness_id: z.enum(HARNESS_IDS),
+  state: z.enum(HARNESS_AVAILABILITIES).meta({ description: "The availability the list was answered for; only a ready harness lists models" }),
+  source: z.enum(HARNESS_MODEL_SOURCES).meta({ description: "descriptor (the fixed list) or acp (discovered from the agent)" }),
+  probe_id: z.number().int().min(0).meta({ description: "The probe the list belongs to; a new probe drops the cached list" }),
+  models: z.array(HarnessModel),
+});
+
+export const HarnessesModelsResult = z.object({ harnesses: z.array(HarnessModels) });
+
 export const harnesses = methodsOf([
   defineMethod({
     method: "harnesses.status",
@@ -65,6 +81,22 @@ export const harnesses = methodsOf([
     result: HarnessSignInResult,
     errors: ["terminals_not_configured", "harness_not_signed_out", "harness_no_login_command", "terminal_limit_reached", "terminal_shell_not_found", "session_forbidden"],
     scope: Scope.TerminalsRun,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "harnesses.models",
+    transport: "rest+ws",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/harnesses/models`, status: 200 },
+    summary: "The models each subscription harness offers (the names its CLI takes), so a composer can group them under the harness. Only a ready harness lists models; another state answers an empty list with its state. The list is cached per probe",
+    params: z.strictObject({
+      refresh: z.boolean().optional().meta({ description: "True: probe again now. Default false: answer the cached state (probing on the first call)" }),
+      harness_id: z.enum(HARNESS_IDS).optional().meta({ description: "Only this harness; default all four" }),
+    }),
+    result: HarnessesModelsResult,
+    errors: [],
+    scope: Scope.Any,
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,

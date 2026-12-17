@@ -44,7 +44,7 @@ export const keys = {
   /** The host's dictation (`speech.status`, asked per model address): the composer's button and the Voice settings read it; invalidate `speech.all` to read it again. */
   speech: { all: ["speech"] as const, status: (model: string) => ["speech", "status", model] as const },
   /** The subscription harnesses of the host (`harnesses.status`): the Harnesses settings; a Refresh writes the answer here. */
-  harnesses: { status: ["harnesses", "status"] as const },
+  harnesses: { status: ["harnesses", "status"] as const, models: ["harnesses", "models"] as const },
   /** The transcription models the host serves (`ai.transcriptions.models`): the Voice settings' picker. */
   transcriptionModels: ["ai", "transcriptions", "models"] as const,
   models: ["models"] as const,

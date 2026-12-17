@@ -38,6 +38,13 @@
     height: calc(var(--spacing) * 8);
     background: linear-gradient(to bottom, transparent, var(--background));
     pointer-events: none;
+    transition: opacity 150ms ease-out;
+  }
+  /* The apron answers to the history's own scroll state: it shows only while content is hidden below the history (the viewport carries `data-fade-bottom`, the
+     measured result of the one feather rule in `useFadeScroll`). At the very end it is off, so nothing dims the last message or its action row; as soon as the
+     history scrolls away from the end, content that moves under the composer feathers. */
+  .chat-transcript-column:has([data-slot="message-scroller-viewport"]:not([data-fade-bottom])) > [data-slot="composer-dock"] > div::before {
+    opacity: 0;
   }
 }
 

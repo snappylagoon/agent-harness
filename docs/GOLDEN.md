@@ -14,6 +14,8 @@ The gate is green when every step has one green result on the same commit. A re-
 | live | the golden tests under `tests/golden` (operations G02 to G08, embeddings G09a to G09c, files G10 to G13, harness G20, G20b, G21 to G23 and G26, MCP and skills G30 and the flagship G01, host G40, G41 and G64, projects G60a to G60c, notes G61, orchestrator issues G62, read-only agents G63) on Bedrock | SSO login, `LIVE=1`, `AWS_PROFILE=apex-dev`, `AWS_REGION=eu-west-1` (the runner sets them) |
 | app | G50 (compiled sidecar smoke) and G51 (clean `app:desktop` start, [scripts/golden/DesktopCheck.ts](../scripts/golden/DesktopCheck.ts)) | `cargo`, tauri, a free dev port |
 
+Pending gate (not a golden step): `tests/e2e/ComposerPills.webview2.ts` proves the composer pills and skill loading on a real desktop with a live model. The golden runner finds only `tests/golden`, so it does not run it; a person runs it from the main session with the live tier's login and variables plus `AGH_E2E_MODEL` (see [WEBVIEW2_TESTS.md](WEBVIEW2_TESTS.md)).
+
 A failed fast tier stops the live and app tiers. The app tier needs no SSO and runs even when a live step failed. Live test files load and report as skipped when `LIVE` is unset. G25 (versions) is not scheduled: it is added with the versions feature.
 
 ## How to run

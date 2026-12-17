@@ -14,6 +14,8 @@ The normal profile mounts the existing env-only secrets resolver and live redact
 
 Before replacing an existing local app, quit its exact managed owner and confirm both jobs stopped and registration retired. Retain the prior executable and its complete resources. Copy the complete backend data directory, including SQLite WAL/SHM, while writers are stopped; verify the copy before new writes. If custody or copy integrity is unknown, stop the upgrade. The disposable rollback proof restores an old-main-created backup into a fresh directory and reopens it with the old Host; it does not prove that the old Host accepts a newly modified database or that WebView profiles can be rolled back. No live user data was used.
 
+The sidecar always writes its logs to `<data>/logs/` (`host.log`, `sidecar.log`, and from the Tauri shell `sidecar-stderr.log`): see [LOGGING.md](LOGGING.md).
+
 ## What a bundle cannot do, and the options that replace it
 
 A bundler follows `import` statements it can read. The harness imports some things by name or location at run time, so a program that is bundled hands them over as values.

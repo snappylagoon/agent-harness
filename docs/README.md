@@ -48,6 +48,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [ISSUES.md](ISSUES.md) | Issues (the app's tasks): the tables, the states and the transition table, boards as queries, compare-and-set, access, and the `issues.*` methods |
 | [HOST.md](HOST.md) | `createHost`, the seams, the supervised loops |
 | [PROTOCOL.md](PROTOCOL.md) | The protocol package: the 301 methods as zod schemas, the wire rules and the error table, the WebSocket messages and the feed, the case mapping, scopes, the generated OpenAPI and JSON Schema, how to add a method |
+| [LOGGING.md](LOGGING.md) | The host log (`<data>/logs/host.log`): the kinds and thresholds, the vitals (loop lag, memory, slow requests), crash handlers, the sidecar console and stderr files, the app's `client.log` reports |
 | [COMPILED_BUILD.md](COMPILED_BUILD.md) | The host in one executable (`bun build --compile`): the `modules` and `workerUrl` options, the extractor worker entry, `scripts/BuildSidecar.ts`, the check |
 | [BUNDLE_CONTRACT.md](BUNDLE_CONTRACT.md) | The rules for code that runs in the packaged app (executable or script bundle): module map, loader-safe options, the worker registry, child processes, how to prove it in a bundle; the guards |
 | [SCRIPT_RUNNER.md](SCRIPT_RUNNER.md) | The script runner (`@agent-harness/script-runner`): the three runtimes and how each is found, `runtime_missing`, the stdin/stdout contract, limits, the environment allow-list, the run states |

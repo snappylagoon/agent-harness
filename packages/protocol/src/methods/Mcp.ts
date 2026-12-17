@@ -22,7 +22,7 @@ export const McpServerView = z.object({
   id: str,
   transport: z.enum(["http", "stdio"]),
   target: str.meta({ description: "The URL without credentials or query, or the command" }),
-  origin: str.meta({ description: "`config` (the plugins file), `user` (connected by a person) or `bundle:<name>`" }),
+  origin: str.meta({ description: "`config` (the plugins file), `user` (connected by a person), `bundle:<name>` or `session:<id>` (given by a client for one session)" }),
   status: z.enum(["disabled", "idle", "connecting", "connected", "failed"]),
   enabled: z.boolean(),
   loading: Loading.meta({ description: "How its tools reach the model: `always` in every request, `on_demand` (the default) only once the model loaded them with `load_tools`" }),
@@ -32,6 +32,17 @@ export const McpServerView = z.object({
 });
 
 const serverId = str.regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, "lowercase words joined by single hyphens").meta({ description: "The server's id: its tools are `<id>___<tool>`" });
+
+/** One server a client attaches to a session. Values the client gives (headers, env) are held for the session and never shown: a view carries only the target. */
+const SessionServer = z.strictObject({
+  name: str.min(1).meta({ description: "The client's name for it; the id becomes `acp-<short session id>-<name>`" }),
+  url: str.optional().meta({ description: "An http server" }),
+  headers: z.record(str, str).optional().meta({ description: "Header name to value, held for this session only" }),
+  command: str.optional().meta({ description: "A stdio server: the executable" }),
+  args: z.array(str).optional(),
+  env: z.record(str, str).optional().meta({ description: "Environment name to value, held for this session only" }),
+  cwd: str.optional(),
+});
 
 export const mcp = methodsOf([
   defineMethod({
@@ -100,6 +111,35 @@ export const mcp = methodsOf([
     result: z.object({ version: z.number().int().nullable().meta({ description: "The tombstone version that makes the server restorable; null when no history is kept" }) }),
     errors: ["mcp_not_configured", "mcp_server_not_found", "mcp_server_refused", "version_record_failed"],
     scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "mcp.session_servers.attach",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/sessions/{session_id}/mcp-servers`, status: 200 },
+    summary: "Attach MCP servers to one session (a client's own, an editor over ACP): declared and connected for that session only, never kept, removed on detach or when the session is deleted",
+    params: z.strictObject({
+      session_id: str,
+      servers: z.array(SessionServer).max(16).meta({ description: "Each server has exactly one transport: `url` (http) or `command` (stdio)" }),
+    }),
+    result: page(McpServerView),
+    errors: ["mcp_not_configured", "mcp_server_invalid", "mcp_server_exists", "session_not_found"],
+    scope: Scope.SessionsWrite,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "mcp.session_servers.detach",
+    transport: "rest",
+    rest: { verb: "DELETE", route: `${HARNESS_PREFIX}/sessions/{session_id}/mcp-servers`, status: 200 },
+    summary: "Disconnect and forget every MCP server attached to one session",
+    params: z.strictObject({ session_id: str }),
+    result: z.object({ removed: z.array(str).meta({ description: "The ids of the servers removed; none when the session had none" }) }),
+    errors: ["mcp_not_configured", "session_not_found"],
+    scope: Scope.SessionsWrite,
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,

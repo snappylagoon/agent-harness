@@ -1051,6 +1051,8 @@ The MCP servers the `mcp-servers` plugin declares and connects (docs/MCP.md): th
 | `mcp.servers.connect` | rest | `POST /api/v1/harness/mcp/servers` | NEW over the `mcp` service | NEW | tenant admin (configuration) |
 | `mcp.servers.disconnect` | rest | `POST /api/v1/harness/mcp/servers/{server_id}/disconnect` | NEW over the `mcp` service | NEW | tenant admin (configuration) |
 | `mcp.servers.remove` | rest | `DELETE /api/v1/harness/mcp/servers/{server_id}` | NEW over the `mcp` service | NEW | tenant admin (configuration) |
+| `mcp.session_servers.attach` | rest | `POST /api/v1/harness/sessions/{session_id}/mcp-servers` | NEW over the `mcp` service | NEW | session write (`sessions:write`) |
+| `mcp.session_servers.detach` | rest | `DELETE /api/v1/harness/sessions/{session_id}/mcp-servers` | NEW over the `mcp` service | NEW | session write (`sessions:write`) |
 | `mcp.servers.set_loading` | rest | `PATCH /api/v1/harness/mcp/servers/{server_id}` | NEW over the `mcp` service | NEW | tenant admin (configuration) |
 
 | Method | Params | Result | Errors | Notes |
@@ -1060,6 +1062,8 @@ The MCP servers the `mcp-servers` plugin declares and connects (docs/MCP.md): th
 | `mcp.servers.disconnect` | `server_id` *req* | `McpServer` | `mcp_not_configured`, `mcp_server_not_found` | its tools leave the `tools` registry; the server stays declared |
 | `mcp.servers.remove` | `server_id` *req* | `{ version }`: the tombstone version, null when no history is kept | `mcp_not_configured`, `mcp_server_not_found`, `mcp_server_refused`, `version_record_failed` | the tombstone is recorded before the server is removed; only a server a person connected; one of the plugins file or a bundle is refused (disconnect it) |
 | `mcp.servers.set_loading` | `server_id` *req*; `loading` *req* (`always` or `on_demand`) | `McpServer` | `mcp_not_configured`, `mcp_server_not_found` | how the server's tools reach the model: always sent, or loaded on demand; kept across restarts and in force from the next turn |
+| `mcp.session_servers.attach` | `session_id` *req*; `servers` *req* (at most 16): `{ name, url, headers, command, args, env, cwd }`, exactly one of `url` or `command` | `{ items: McpServer[], next_cursor: null }`, one per server, `origin` `session:<id>` | `mcp_not_configured`, `mcp_server_invalid`, `mcp_server_exists`, `session_not_found` | the client's own servers (an editor over ACP), connected for this session only: not kept, no history, no URL policy; ids are `acp-<short session id>-<name>`; header and env values are held for the session and never shown. A server that does not connect comes back `failed`, the attach still succeeds |
+| `mcp.session_servers.detach` | `session_id` *req* | `{ removed: string[] }`: the ids | `mcp_not_configured`, `session_not_found` | disconnects and forgets every server of the session; deleting the session does the same |
 
 **Gaps.** None: thin over the host (`listMcpServers`, `connectMcpServer`, `disconnectMcpServer`, `removeMcpServer`).
 

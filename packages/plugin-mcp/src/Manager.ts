@@ -20,9 +20,15 @@ import { runtimeToolEntry } from "@agent-harness/plugin-tools";
 export const McpStatus = { Disabled: "disabled", Idle: "idle", Connecting: "connecting", Connected: "connected", Failed: "failed" } as const;
 export type McpStatus = (typeof McpStatus)[keyof typeof McpStatus];
 
-/** Where a server was declared: the plugin's options, a person (the settings screen, `/mcp:connect`), or a bundle that ships it. */
-export const McpOrigin = { Config: "config", User: "user" } as const;
+/** Where a server was declared: the plugin's options, a person (the settings screen, `/mcp:connect`), a bundle that ships it, or one session (`session:<id>`). */
+export const McpOrigin = { Config: "config", User: "user", Session: "session" } as const;
 export type McpOrigin = string;
+
+/** The origin of a server declared for one session only (a client's own servers, docs/MCP.md "Session servers"): not kept, not in the history. */
+export const sessionOrigin = (sessionId: string): McpOrigin => `${McpOrigin.Session}:${sessionId}`;
+
+/** Whether `origin` is a session's (`session:<id>`). */
+export const isSessionOrigin = (origin: McpOrigin): boolean => origin.startsWith(`${McpOrigin.Session}:`);
 
 export type McpTransportSpec =
   | { readonly kind: "http"; readonly url: string; readonly headers: Readonly<Record<string, string>> }
@@ -157,12 +163,17 @@ export function checkSpec(spec: McpServerSpec): void {
     if (url.username !== "" || url.password !== "") {
       throw new McpServerError(McpErrorCode.Invalid, "a URL carries no credentials: use a header with a secret reference");
     }
-    checkSecrets("header", spec.transport.headers);
+    // a session's server is the client's own (an editor gives its headers for its own session): the value is held, never shown or logged
+    if (!isSessionOrigin(spec.origin)) {
+      checkSecrets("header", spec.transport.headers);
+    }
   } else {
     if (spec.transport.command.length === 0 || spec.transport.command[0] === "") {
       throw new McpServerError(McpErrorCode.Invalid, "a command server needs a command");
     }
-    checkSecrets("environment variable", spec.transport.env);
+    if (!isSessionOrigin(spec.origin)) {
+      checkSecrets("environment variable", spec.transport.env);
+    }
   }
 }
 

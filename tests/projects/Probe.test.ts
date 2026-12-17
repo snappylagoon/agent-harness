@@ -83,7 +83,7 @@ describe("probeGit on a fake runner", () => {
     expect(probeGit(marked, { runGit: failing("timed out", true) })).toMatchObject({ kind: "indeterminate" });
     const result = probeGit(marked, { runGit: failing("timed out", true) });
     expect(result.kind === "indeterminate" && result.marker !== null && normalizePath(result.marker)).toBe(normalizePath(at("repo")));
-    expect(probeGit(at("plain"), { runGit: failing("timed out", true) })).toEqual({ kind: "indeterminate", marker: null });
+    expect(probeGit(at("plain"), { runGit: failing("timed out", true) })).toEqual({ kind: "indeterminate", marker: null, why: "timed_out" });
   });
 
   test("a clean not-a-repo answer does not scan", () => {

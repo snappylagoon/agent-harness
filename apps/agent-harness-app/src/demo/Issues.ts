@@ -26,7 +26,13 @@ export const DEMO_ISSUE_TRANSITIONS: Readonly<Record<State, readonly State[]>> =
 const ACTOR = { kind: "person", ref: "demo-user" } as const;
 type Actor = { kind: Issue["createdByKind"]; ref: string };
 
-export function createIssues(context: DemoContext, projects: DemoProjects): Script {
+/** An issue link as the wire view has it. */
+export type DemoIssueLink = Issue["links"][number];
+
+/** The scripted methods and `link`: a hook for tests to record a link, as the host does when a turn creates or delegates an issue (the wire has no write for it). */
+export type DemoIssues = { readonly script: Script; readonly link: (issueId: string, link: Omit<DemoIssueLink, "createdAt">) => void };
+
+export function createIssues(context: DemoContext, projects: DemoProjects): DemoIssues {
   const issues: Issue[] = [];
   const events = new Map<string, Event[]>();
   const sessionProject = (sessionId: string): string | undefined => {
@@ -70,7 +76,7 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Scri
     return labels;
   };
 
-  return {
+  const script: Script = {
     "issues.create": (params) => {
       const p = params as { title: string; body?: string; projectId?: string; sessionId?: string; parentId?: string; assignee?: Actor; labels?: string[]; position?: number; externalRef?: string };
       const projectId = projectIdOf(p.projectId, p.sessionId);
@@ -181,4 +187,9 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Scri
     },
     "issues.events": (params) => ({ items: [...(events.get(find((params as { issueId: string }).issueId).id) ?? [])], nextCursor: null }),
   };
+  const link = (issueId: string, one: Omit<DemoIssueLink, "createdAt">): void => {
+    const issue = find(issueId);
+    issue.links = [...issue.links, { ...one, createdAt: context.now() }];
+  };
+  return { script, link };
 }

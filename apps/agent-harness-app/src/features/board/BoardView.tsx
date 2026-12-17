@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { messageOf } from "../../lib/Errors";
 import { formatRelative } from "../../lib/Format";
 import { CollectionToolbar, FilterGroup } from "../settings/CollectionToolbar";
-import { BOARD_COLUMNS, TASKS_VIEWS, assigneeLabel, assigneesOf, canMove, filterIssues, groupIssues, isSetAside, parseAssignee, readTasksView, stateLabel, targetsOf, writeTasksView } from "./Board";
+import { BOARD_COLUMNS, TASKS_VIEWS, assigneeLabel, assigneesOf, canMove, filterIssues, groupIssues, isSetAside, parseAssignee, readTasksView, stateLabel, targetsOf, workerOf, writeTasksView } from "./Board";
 import type { BoardColumn, BoardIssue, BoardScope, IssueStateId, TasksView } from "./Board";
 import { IssueDialog } from "./IssueDialog";
 import { useCreateIssue, useIssues, useMoveIssue } from "./useBoard";
@@ -77,6 +77,8 @@ function CreateDialog({ open, onClose, scope, assignees }: { open: boolean; onCl
 
 function Card({ issue, onOpen, onMove, onDragStart, readOnly }: { issue: BoardIssue; onOpen: () => void; onMove: (to: BoardColumn) => void; onDragStart: () => void; readOnly: boolean }) {
   const owner = assigneeLabel(issue);
+  const worker = workerOf(issue);
+  const showWorker = worker !== null && worker !== owner;
   return (
     <li
       data-slot="board-card"
@@ -89,9 +91,10 @@ function Card({ issue, onOpen, onMove, onDragStart, readOnly }: { issue: BoardIs
         <span className="text-xs text-muted-foreground">#{issue.number}</span>
         <span className="font-medium" style={PLAIN}>{issue.title}</span>
       </button>
-      {owner === "" && issue.labels.length === 0 && !isSetAside(issue) ? null : (
+      {owner === "" && !showWorker && issue.labels.length === 0 && !isSetAside(issue) ? null : (
         <div className="flex flex-wrap items-center gap-1">
           {owner === "" ? null : <span className="text-xs text-muted-foreground">{owner}</span>}
+          {showWorker ? <span className="text-xs text-muted-foreground">{worker}</span> : null}
           {isSetAside(issue) ? <Badge variant="outline">{(issue.closeReason ?? "").replace("_", " ")}</Badge> : null}
           {issue.labels.map((label) => (
             <Badge key={label} variant="secondary">{label}</Badge>

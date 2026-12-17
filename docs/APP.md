@@ -483,6 +483,10 @@ The rule (pure, in `lib/ScrollEdges.ts`, `feather` and `fadeMaskFor`): an edge f
 
 The hook measures in one pass (scroll metrics, inset, scrollbar width), on scroll (one update per animation frame), on resize and when the content changes (a resize observer on the box and its children, a mutation observer), so a chat that streams text while it follows the end shows no bottom feather. It keeps the scrollbar clear (a solid strip of the scrollbar's width is added to the mask), applies `scrollbar-gutter: stable` to a vertical box (`gutter="auto"` turns it off) and sets `data-fade-top` and `data-fade-bottom`. Tests: `tests/app/ScrollEdges.test.ts` (the rule as tables), `tests/app/FadeScroll.test.tsx` (the element), `tests/app/SettingsCollections.test.tsx`. happy-dom has no layout, so the pixels were checked in Edge with the demo-only page `apps/agent-harness-app/fade-fixture.html` (`bun x vite` in the app, then `/fade-fixture.html?theme=dark`; it is not part of the build).
 
+## Focus rings
+
+Focus rings: inset for inputs; none on the chat history panel. The input primitives (`input`, `textarea`, `native-select`, `select`, `input-group`, which also draws the composer card) carry `ring-inset`, so the `--ring` ring is drawn inside the border box and an `overflow: hidden` parent cannot clip it. Do not add `ring-offset` to an input. The chat history viewport (`MessageScrollerViewport`) stays keyboard-scrollable (`tabindex=0`) but has `outline-none`: the browser outline no longer draws on Tab. Buttons and other controls keep their outward ring. `tests/app/FocusRing.test.ts` guards both rules.
+
 ## Kind icons
 
 The icon of a kind of thing has one home, `features/kinds/KindIcons.ts`. A place that names the thing imports the icon from there and does not pick a lucide icon.

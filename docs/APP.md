@@ -877,6 +877,20 @@ Needs, to build: Rust 1.94 or later (the shell plugin), the Tauri v2 prerequisit
 
 The DOM files import `tests/app/Dom.ts`, which installs happy-dom for that file only and removes it after (`Ui.test.tsx` imports it first and registers the others: React DOM and Base UI read `document` when they load): happy-dom replaces `fetch`, `WebSocket` and the timers, which the other suites must not see. The testing library is imported after, because it reads `document` when it loads. Playwright is not used.
 
+## Resize hold
+
+While a panel is drag-resized, the layers below the drag wait and do their work once when it ends. `lib/ResizeHold.ts` is the one fact "a drag is in progress" (the drag handles set it). `lib/ResizeHoldGate.ts` is the consumer side: a gate with three states, **Idle** (the work runs per request), **Holding** with a dirty flag (a request only marks it) and **Flushing** (the end of a hold with a dirty flag runs the work once; a request in that run is not lost). A duplicate begin, an end in Idle and a flushed outside Flushing are ignored. The transition table is in `tests/app/ResizeHoldGate.test.ts`.
+
+| Layer | During the hold | After the hold |
+|---|---|---|
+| Dock size (`SyncResize.ts`) | no `api.layout`, no `updateAllPositions` | one layout to the final size, in the next frame |
+| Dock layout events (`DockviewView.tsx`) | no revision bump, no `toJSON`, no `onLayoutChange` | one pass with the final layout (a change during the hold is never lost) |
+| Native browser (`Surface.ts`, `NativeBrowserPane.tsx`) | the native views are hidden once (one occlusion lease, one geometry message per surface); no measure, no geometry | in the next frame each pane measures once, then the lease is released |
+| Overlay box (`useBrowserOverlayBox.ts`) | not measured | measured once |
+| Terminal (`TerminalPane.tsx`) | the screen is refitted locally (debounced); the PTY size is not sent | the PTY size is sent once |
+
+Outside a drag nothing changes, except that the native browser's measure is coalesced to one per animation frame, and its style observer ignores a change that only moves a width (`--sidebar-width`, `width`, `flex`): the pane's own size observer covers it. While the native view is hidden in a drag, the pane shows its placeholder text. A drag of a dock divider (Dockview's own sash) is not held: the library does not expose its start and end. Check it with the resize probe: during a drag the counters `dock_layout`, `layout_changed`, `native_measure`, `native_geometry_ipc` and `pty_resize` stay near zero, then show one burst at release.
+
 ## Resize probe
 
 A frame-time probe for drag-resizing (the left sidebar, the right sidebar and the dock dividers). It is diagnostic: it changes no resize behaviour. `lib/ResizeProbe.ts`; the tests are `tests/app/ResizeProbe.test.ts` and `tests/scripts/ResizeProbeRun.test.ts`.

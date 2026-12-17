@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { beginResizeHold, resetResizeHoldForTests } from "../../apps/agent-harness-app/src/lib/ResizeHold";
-import { createHoldGate, HoldGateEvent, holdGateTransition, HoldGateKind, IDLE_GATE } from "../../apps/agent-harness-app/src/lib/ResizeHoldGate";
-import type { HoldGateState } from "../../apps/agent-harness-app/src/lib/ResizeHoldGate";
-import { followSize } from "../../apps/agent-harness-app/src/features/layout/SyncResize";
+import { beginResizeHold, resetResizeHoldForTests } from "@agent-harness/app/lib/ResizeHold";
+import { createHoldGate, HoldGateEvent, holdGateTransition, HoldGateKind, IDLE_GATE } from "@agent-harness/app/lib/ResizeHoldGate";
+import type { HoldGateState } from "@agent-harness/app/lib/ResizeHoldGate";
+import { followSize } from "@agent-harness/app/features/layout/SyncResize";
 
 afterEach(resetResizeHoldForTests);
 

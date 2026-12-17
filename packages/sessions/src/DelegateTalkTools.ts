@@ -1,6 +1,6 @@
 /**
- * The three tools a lead and its delegates talk with (docs/specs/SUBAGENT_UX_PLAN.md, S8): `send_message` (a lead writes to one
- * of its own delegates), `delegate_output` (a lead reads a delegate's latest result, optionally waiting) and `ask_parent` (a
+ * The three tools a lead and its delegates talk with (docs/specs/SUBAGENT_UX_PLAN.md, S8): `agent_message` (a lead writes to one
+ * of its own delegates), `agent_output` (a lead reads a delegate's latest result, optionally waiting) and `agent_ask_parent` (a
  * delegate asks its lead). Built once, registered once (`packages/plugin-tools/src/DelegateTalk.ts`), on the pattern of the issue tools.
  *
  * What a call never says: the tenant, the person, the policy, the calling session (the conversation the call runs in). A lead
@@ -48,13 +48,13 @@ export type DelegateTalkToolsInit = {
   readonly open: () => Promise<LookupUnit>;
   /** Who may do what; default: owner-only. */
   readonly policy?: IAccessPolicy;
-  /** What each tool waits for its host, in seconds (`delegate_output` adds its wait). */
+  /** What each tool waits for its host, in seconds (`agent_output` adds its wait). */
   readonly timeoutSeconds?: number;
   /** Applied to every text that crosses (look-alike secrets become `[secret:detected:<kind>]`); default: none. */
   readonly scrub?: (text: string) => string;
   /** The environment a call delivers in (the host's: its agent source, and its `onTurnPending` that runs a pending turn at once). Absent: the host's, set by `setHostEnv`, else a bare one. */
   readonly envOf?: (uow: ISessionUnitOfWork) => SessionEnv;
-  /** How often `delegate_output` looks again while it waits, in milliseconds (1000 by default). */
+  /** How often `agent_output` looks again while it waits, in milliseconds (1000 by default). */
   readonly pollMilliseconds?: number;
 };
 

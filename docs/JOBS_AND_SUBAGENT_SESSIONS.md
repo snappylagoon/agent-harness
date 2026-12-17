@@ -109,12 +109,12 @@ Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agent
 
 | Tool | Who | What it does |
 |---|---|---|
-| `send_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
-| `delegate_output(job, wait?)` | the lead | `job` is a job id or a child session id. Returns the child's latest result as the `<delegate_result>` block (for a resumed child, the text of its last finished turn). `wait` is seconds to wait for a running child (default 0, capped); without it a running child answers "still running". |
-| `ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
+| `agent_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
+| `agent_output(job, wait?)` | the lead | `job` is a job id or a child session id. Returns the child's latest result as the `<delegate_result>` block (for a resumed child, the text of its last finished turn). `wait` is seconds to wait for a running child (default 0, capped); without it a running child answers "still running". |
+| `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
 
-- **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<delegate_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `send_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
-- **Stopped by the person.** `send_message` is refused, with a clear error, for a child the person stopped: stopping is the person's decision and the lead may not undo it.
+- **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<delegate_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `agent_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
+- **Stopped by the person.** `agent_message` is refused, with a clear error, for a child the person stopped: stopping is the person's decision and the lead may not undo it.
 - **Resuming.** A finished or failed child keeps its session, so a follow-up runs a new turn in it with the whole history; the lead need not repeat the brief.
 - **No limit is added.** Talking does not change the number of delegates running.
 
@@ -181,7 +181,7 @@ splits them by `state`).
 - **Restart and duplicates.** The clock is the ended time of the latest turn, which is stored. A host that restarts, or two sweepers,
   neither lose an archive nor make a second one (the move refuses a session that is not `active`).
 - **Opening does not extend the lifetime** (the sweeper has no caller; an archived conversation is still one click away). **A new turn
-  does:** `send_message` to a sub-agent starts a turn, so it is active again and its lifetime starts over when that turn ends. A message to
+  does:** `agent_message` to a sub-agent starts a turn, so it is active again and its lifetime starts over when that turn ends. A message to
   an already archived sub-agent first restores it (`reopenArchivedSubAgent`), then resumes it.
 - **Restore** is `sessions.update` `state: "active"` (Restore in the app). The conversation keeps its lead.
 - **Setting.** `loops.recovery.subAgentTtlSeconds` of the host options (default `DEFAULT_SUBAGENT_TTL_SECONDS` = 120; 0 keeps every

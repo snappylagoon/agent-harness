@@ -1063,7 +1063,7 @@ export interface IHost {
   /** The output of a terminal as items (cursor = byte offset after the event); see `TerminalRegistry.attach`. */
   attachTerminal(input: { readonly caller: AiCaller; readonly id: string; readonly after?: number; readonly restore?: "tail" | "none"; readonly signal?: AbortSignal }): AsyncGenerator<TerminalStreamItem, void, undefined>;
   watchTerminals(input: { readonly caller: AiCaller; readonly sessionId?: string; readonly after?: number; readonly signal?: AbortSignal }): AsyncGenerator<TerminalChangeItem, void, undefined>;
-  terminalShells(input: { readonly caller: AiCaller }): readonly DetectedShell[];
+  terminalShells(input: { readonly caller: AiCaller }): Promise<readonly DetectedShell[]>;
   /** Kill the tree of every terminal and close every pty, telling the attached clients first (host stop, `host.drain`). Returns how many were closed. */
   closeAllTerminals(notice?: string): Promise<number>;
   /** The host's event bus (docs/EVENT_BUS.md), over its storage: opened at first use, closed on dispose, reopened when the storage plugin is replaced. `host_disposed` once closed. */
@@ -3299,7 +3299,7 @@ class Host implements IHost {
     return hostWatchTerminals(this, this.terminals(), input);
   }
 
-  terminalShells(input: { readonly caller: AiCaller }): readonly DetectedShell[] {
+  terminalShells(input: { readonly caller: AiCaller }): Promise<readonly DetectedShell[]> {
     return hostTerminalShells(this, this.terminals(), input);
   }
 

@@ -1,4 +1,5 @@
 import type { GitRunner } from "./Git";
+import type { GitRunnerLike } from "./GitAsync";
 
 /** Where the start of a new branch came from. */
 export type WorktreeBaseSource = "explicit" | "default" | "head";
@@ -28,6 +29,25 @@ function commitOf(repoPath: string, ref: string, git: GitRunner): string | null 
   } catch {
     return null;
   }
+}
+
+async function commitOfAsync(repoPath: string, ref: string, git: GitRunnerLike): Promise<string | null> {
+  try {
+    const out = (await git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], repoPath)).trim();
+    return out === "" ? null : out;
+  } catch {
+    return null;
+  }
+}
+
+/** `resolveRef` for a runner that may be async (`runGitAsync`). */
+export async function resolveRefAsync(repoPath: string, ref: string, git: GitRunnerLike): Promise<string | null> {
+  if (FULL_COMMIT_ID.test(ref) || ref === "HEAD" || ref.startsWith("refs/")) return await commitOfAsync(repoPath, ref, git);
+  for (const prefix of ["refs/heads/", "refs/remotes/", "refs/tags/"]) {
+    const commit = await commitOfAsync(repoPath, `${prefix}${ref}`, git);
+    if (commit !== null) return commit;
+  }
+  return null;
 }
 
 /**

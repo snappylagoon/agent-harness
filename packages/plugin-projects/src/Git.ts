@@ -105,6 +105,8 @@ export function resolveGit(reset = false): string | null {
 
 /** Test seam: the resolver `runGit` uses. */
 let resolver: () => string | null = () => resolveGit();
+/** The resolver `runGit` and `runGitAsync` use. */
+export const gitResolver = (): (() => string | null) => resolver;
 export function setGitResolver(next: (() => string | null) | null): void {
   resolver = next ?? (() => resolveGit());
 }
@@ -119,7 +121,7 @@ export const GIT_OUTPUT_LIMIT_BYTES = 32 * 1024 * 1024;
  * The environment of a git child. The inherited process environment loses the repository variables; an environment a caller passes is used
  * as given (the checkpoint code sets `GIT_INDEX_FILE` on purpose).
  */
-function childEnvironment(options: IGitOptions | undefined, exe: string): Record<string, string | undefined> {
+export function gitChildEnvironment(options: IGitOptions | undefined, exe: string): Record<string, string | undefined> {
   const env: Record<string, string | undefined> =
     options?.environment !== undefined ? { ...options.environment, GIT_TERMINAL_PROMPT: "0" } : { ...process.env, GIT_TERMINAL_PROMPT: "0" };
   if (options?.environment === undefined) for (const name of INHERITED_GIT_VARIABLES) delete env[name];
@@ -145,7 +147,7 @@ export const runGit: GitRunner = (args, cwd, options) => {
       ...(cwd === undefined ? {} : { cwd }),
       stdout: "pipe",
       stderr: "pipe",
-      env: childEnvironment(options, exe),
+      env: gitChildEnvironment(options, exe),
       timeout: options?.timeoutMs ?? 120_000,
       maxBuffer: GIT_OUTPUT_LIMIT_BYTES,
       windowsHide: true,

@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { processWindowsEnvironment } from "@agent-harness/agent";
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -48,6 +47,34 @@ export function parseWslList(output: Uint8Array | string): string[] {
     .filter((line) => line !== "");
 }
 
+let wslCache: readonly string[] | null = null;
+let wslLoading: Promise<readonly string[]> | null = null;
+
+/** Reads the WSL distro list once (`wsl.exe -l -q`, async, hidden window, 5 s limit) and keeps it. Never rejects; empty off Windows or when WSL fails. */
+export function loadWslDistros(): Promise<readonly string[]> {
+  if (wslCache !== null) return Promise.resolve(wslCache);
+  wslLoading ??= (async (): Promise<readonly string[]> => {
+    let list: readonly string[] = [];
+    if (process.platform === "win32") {
+      try {
+        const proc = Bun.spawn(["wsl.exe", "-l", "-q"], { stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true });
+        const timer = setTimeout(() => proc.kill(), 5000);
+        try {
+          const [bytes, code] = await Promise.all([new Response(proc.stdout).arrayBuffer(), proc.exited]);
+          if (code === 0) list = parseWslList(new Uint8Array(bytes));
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch {
+        // no wsl.exe: no distros
+      }
+    }
+    wslCache = list;
+    return list;
+  })();
+  return wslLoading;
+}
+
 /** The machine this process runs on. */
 export function processShellProbe(): ShellProbe {
   return {
@@ -55,13 +82,8 @@ export function processShellProbe(): ShellProbe {
     env: processWindowsEnvironment(),
     which: (program) => Bun.which(program),
     exists: (path) => existsSync(path),
-    wslDistros: () => {
-      if (process.platform !== "win32") {
-        return [];
-      }
-      const listed = spawnSync("wsl.exe", ["-l", "-q"], { windowsHide: true, timeout: 5000 });
-      return listed.status === 0 && listed.stdout !== null ? parseWslList(listed.stdout) : [];
-    },
+    // the answer of `loadWslDistros` (called before the probe is used); empty until it has run
+    wslDistros: () => wslCache ?? [],
   };
 }
 

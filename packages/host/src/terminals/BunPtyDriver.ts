@@ -1,5 +1,3 @@
-import { spawnSync } from "node:child_process";
-
 import { killTree } from "@agent-harness/agent";
 
 import { PausableSink } from "./PtyDriver";
@@ -13,13 +11,26 @@ const KILL_WAIT_MS = 3000;
 type BunProc = ReturnType<typeof Bun.spawn>;
 
 /** The pids of the direct children of `pid` on Windows (one `Get-CimInstance` call). Empty when none, or when the query fails. */
-export function childPids(pid: number): number[] {
-  const found = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}').ProcessId`], {
-    windowsHide: true,
-    encoding: "utf8",
-    timeout: 8000,
-  });
-  return String(found.stdout ?? "")
+export async function childPids(pid: number): Promise<number[]> {
+  let text = "";
+  try {
+    const proc = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}').ProcessId`], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      windowsHide: true,
+    });
+    const timer = setTimeout(() => proc.kill(), 8000);
+    try {
+      text = (await new Response(proc.stdout).text());
+      await proc.exited;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return [];
+  }
+  return text
     .split(/\s+/)
     .map(Number)
     .filter((value) => Number.isInteger(value) && value > 0);
@@ -100,9 +111,11 @@ class BunPty implements PtyHandle {
       if (this.closed || this.proc.exitCode !== null || this.lastDataAt >= sent) {
         return;
       }
-      for (const child of childPids(shell)) {
-        killTree(child);
-      }
+      void childPids(shell).then((children) => {
+        for (const child of children) {
+          killTree(child);
+        }
+      });
     }, INTERRUPT_GRACE_MS).unref();
   }
 

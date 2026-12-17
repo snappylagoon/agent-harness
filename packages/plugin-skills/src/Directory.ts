@@ -37,7 +37,7 @@ const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Front matter this loader reads. */
 const READ_FIELDS = new Set([
   "name", "description", "parameters", "loading", "disable-model-invocation", "license", "allowed-tools",
-  "compatibility", "metadata", "user-invocable", "when_to_use", "argument-hint", "context", "agent", "paths",
+  "compatibility", "metadata", "user-invocable", "when_to_use", "argument-hint", "context", "agent", "paths", "tools",
 ]);
 
 /**
@@ -306,6 +306,9 @@ export function readSkillText(markdown: string, path: string, folder: string, fi
   if (unknown.length > 0) {
     warn(`front matter ${unknown.map((key) => `"${key}"`).join(", ")} ${unknown.length === 1 ? "is not a skill field and is" : "are not skill fields and are"} ignored`);
   }
+  if (data["tools"] !== undefined && (!Array.isArray(data["tools"]) || data["tools"].some((tool) => typeof tool !== "string" || !SKILL_NAME.test(tool)))) {
+    warn(`front matter "tools" is not a list of tool names and is ignored`);
+  }
   const name = text("name") ?? basename(folder);
   if (!SKILL_NAME.test(name) || name !== basename(folder)) {
     warn(`the name "${name}" is not the folder's name in lowercase words joined by hyphens`);
@@ -338,6 +341,12 @@ export function readSkillText(markdown: string, path: string, folder: string, fi
     throw new SkillRefused(path, `the front matter is not a skill: ${reason(made.error)}`);
   }
   return { skill: made.data, warnings };
+}
+
+/** The script tools a skill lists in its front matter (`tools:`, names in the skill-name grammar); anything that is not such a list is empty. */
+export function skillToolsOf(markdown: string): string[] {
+  const tools = parseSkillMarkdown(markdown).data["tools"];
+  return Array.isArray(tools) ? tools.filter((tool): tool is string => typeof tool === "string" && SKILL_NAME.test(tool)) : [];
 }
 
 /** Read one skill folder into an `AiSkill` (`readSkillFolder` without the warnings). */

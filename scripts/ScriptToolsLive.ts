@@ -225,7 +225,7 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     const user = (await client.sessions.create({ labels: { model } })).session.id as string;
     await open(user);
     await shot(page, "chat-opened");
-    await sendMessage(page, "Read your skill agha-add-tool. Then create a user-scope TypeScript script tool named proof-greet with tool_write. It takes one string argument name and answers 'Hello, <name>' in the text of the envelope. Create its paired skill (also named proof-greet) in the same tool_write call. Then answer DONE.");
+    await sendMessage(page, "Delegate this to a builder sub-agent, you have no tool_write yourself. Tell it: read the skill agha-add-tool, then create a user-scope TypeScript script tool named proof-greet with tool_write. It takes one string argument name and answers 'Hello, <name>' in the text of the envelope. Create its paired skill (also named proof-greet) in the same tool_write call. Then answer DONE.");
     await page.waitForTimeout(10_000);
     await shot(page, "first-message-sent");
     const made = await driveUntil(page, app, liveCtx, step, async () => (existsSync(join(data, "tools", "proof-greet", "tool.json")) ? true : false));

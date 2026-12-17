@@ -30,6 +30,7 @@
         "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
+        "@agent-harness/plugin-script-tools": "workspace:*",
         "@agent-harness/plugin-seams": "workspace:*",
         "@agent-harness/plugin-secrets": "workspace:*",
         "@agent-harness/plugin-skills": "workspace:*",
@@ -530,6 +531,19 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/plugin-script-tools": {
+      "name": "@agent-harness/plugin-script-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/plugin-seams": {
       "name": "@agent-harness/plugin-seams",
       "version": "0.1.0",
@@ -789,6 +803,8 @@
     "@agent-harness/plugin-prompts": ["@agent-harness/plugin-prompts@workspace:packages/plugin-prompts"],
 
     "@agent-harness/plugin-providers": ["@agent-harness/plugin-providers@workspace:packages/plugin-providers"],
+
+    "@agent-harness/plugin-script-tools": ["@agent-harness/plugin-script-tools@workspace:packages/plugin-script-tools"],
 
     "@agent-harness/plugin-seams": ["@agent-harness/plugin-seams@workspace:packages/plugin-seams"],
 

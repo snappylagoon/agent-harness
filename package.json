@@ -93,6 +93,7 @@
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/ui-sdk": "workspace:*",
     "@agent-harness/plugin-prompts": "workspace:*",
+    "@agent-harness/plugin-script-tools": "workspace:*",
     "@agent-harness/plugin-secrets": "workspace:*",
     "@agent-harness/host": "workspace:*",
     "@agent-harness/plugin-seams": "workspace:*",

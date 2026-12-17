@@ -1,7 +1,11 @@
 import { WireErrorCode } from "@agent-harness/protocol";
 import type { PluginRecord } from "@agent-harness/sessions";
 
+import type { Params } from "./Bindings";
+import type { CallContext } from "./Context";
 import { ApiError } from "./Errors";
+import { parseAfter, wireEvent } from "./Streams";
+import type { StreamItem } from "./Streams";
 
 // The bindings of `plugin_data.*` (docs/PLUGIN_DATA.md, "Public API"): the host returns a stored record; the wire's envelope drops what
 // is internal (tenant, plugin, collection, deletedAt) and keeps the plugin's own `data` as it is.
@@ -38,5 +42,33 @@ export function jsonParam(name: string, text: string | undefined): unknown {
     return JSON.parse(text);
   } catch {
     throw new ApiError(WireErrorCode.InvalidParams, `${name} must be JSON text`, { param: name });
+  }
+}
+
+const SUBSCRIBE = "plugin_data.subscribe";
+
+/**
+ * `plugin_data.subscribe`: the change events of a collection. The host does the work (access, replay, live, filter); this maps each item to
+ * the wire (`before` and `after` are already null for `include: ids`). The cursor is the event's seq; a gap marker carries the head.
+ */
+export async function* subscribePluginData(c: CallContext, p: Params): AsyncGenerator<StreamItem, void, undefined> {
+  const after = parseAfter(p["after"], { zero: true });
+  const items = c.host.pluginDataSubscribe({
+    caller: c.caller.caller,
+    plugin: p["plugin"] as string,
+    collection: p["collection"] as string,
+    scopeKind: p["scopeKind"] as string | undefined,
+    scopeId: p["scopeId"] as string | undefined,
+    ops: p["ops"] as string[] | undefined,
+    include: p["include"] as "ids" | "full" | undefined,
+    filter: p["filter"],
+    after,
+    signal: c.signal,
+  });
+  for await (const item of items) {
+    const wire = wireEvent(SUBSCRIBE, item.event);
+    if (wire !== null) {
+      yield { cursor: item.cursor, event: wire };
+    }
   }
 }

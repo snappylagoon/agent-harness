@@ -6,6 +6,7 @@ export * from "./BrowserAutomation";
 export * from "./BrowserDriverScript";
 export * from "./HostLoop";
 export * from "./Method";
+export * from "./Sse";
 export * from "./Scopes";
 export * from "./case/index";
 export * from "./generate/index";

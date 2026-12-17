@@ -226,6 +226,7 @@ export const speech = methodsOf([
     errors: ["speech_session_not_found"],
     scope: Scope.SpeechWrite,
     stream: {
+      sse: { route: `${HARNESS_PREFIX}/speech/sessions/{session_id}/events` },
       event: SpeechStreamEvent,
       cursor: "the event's seq (a positive integer as a string)",
       replay: "from `after`; a session keeps only its own short backlog. A gap marker says events were lost",

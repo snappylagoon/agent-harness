@@ -12,12 +12,12 @@ import { Scope } from "@agent-harness/protocol/Scopes";
 const methods = METHOD_LIST.filter((method) => method.method.startsWith("plugin_data."));
 
 describe("the plugin_data methods", () => {
-  test("a read is plugin_data:read, a write plugin_data:write, and every method is a REST and a WebSocket one", () => {
+  test("a read is plugin_data:read, a write plugin_data:write, and every method is a REST and a WebSocket one (subscribe: WebSocket and SSE)", () => {
     const writes = ["create", "update", "delete", "batch"].map((name) => `plugin_data.${name}`);
-    expect(methods.map((method) => method.method).sort()).toEqual(["collections", "schema", "list", "query", "get", ...["create", "update", "delete", "batch"]].map((name) => `plugin_data.${name}`).sort());
+    expect(methods.map((method) => method.method).sort()).toEqual(["openapi", "collections", "schema", "list", "query", "get", "subscribe", ...["create", "update", "delete", "batch"]].map((name) => `plugin_data.${name}`).sort());
     for (const method of methods) {
       expect(method.scope).toBe(writes.includes(method.method) ? Scope.PluginDataWrite : Scope.PluginDataRead);
-      expect(method.transport).toBe("rest+ws");
+      expect(method.transport).toBe(method.method === "plugin_data.subscribe" ? "ws" : method.method === "plugin_data.openapi" ? "rest" : "rest+ws");
     }
   });
 

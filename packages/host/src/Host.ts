@@ -929,6 +929,8 @@ export interface IHost {
   /** Records in the scopes the caller names; the same `PluginCollection` service plugin code uses. */
   pluginDataList(input: Parameters<typeof pluginData.hostPluginDataList>[1]): ReturnType<typeof pluginData.hostPluginDataList>;
   pluginDataGet(input: Parameters<typeof pluginData.hostPluginDataGet>[1]): Promise<PluginRecord>;
+  /** The change events of a collection from `after` (a gap marker when it is too old), then live; refusals come before the first item. Ends on `signal` or when the host is disposed. */
+  pluginDataSubscribe(input: pluginData.PluginDataSubscribeInput): AsyncGenerator<pluginData.PluginDataStreamItem, void, undefined>;
   pluginDataCreate(input: Parameters<typeof pluginData.hostPluginDataCreate>[1]): Promise<PluginRecord>;
   /** `version` is the version the caller read: a stale one is `version_conflict`. */
   pluginDataUpdate(input: Parameters<typeof pluginData.hostPluginDataUpdate>[1]): Promise<PluginRecord>;
@@ -2580,6 +2582,11 @@ class Host implements IHost {
 
   pluginDataGet(input: Parameters<typeof pluginData.hostPluginDataGet>[1]): Promise<PluginRecord> {
     return pluginData.hostPluginDataGet(this, input);
+  }
+
+  pluginDataSubscribe(input: pluginData.PluginDataSubscribeInput): AsyncGenerator<pluginData.PluginDataStreamItem, void, undefined> {
+    this.assertOpen("subscribe");
+    return pluginData.hostPluginDataSubscribe(this, input);
   }
 
   pluginDataCreate(input: Parameters<typeof pluginData.hostPluginDataCreate>[1]): Promise<PluginRecord> {

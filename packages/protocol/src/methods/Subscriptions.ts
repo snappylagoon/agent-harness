@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HOST_LOOPS } from "../HostLoop";
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
+import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { SubscriptionResult } from "../ws/Messages";
 import { Id, OpenMap, Timestamp } from "../wire/Primitives";
 import { UiChangedEvent } from "../wire/UiPlugin";
@@ -80,6 +81,7 @@ export const subscriptions = methodsOf([
     errors: [],
     scope: Scope.SessionsRead,
     stream: {
+      sse: { route: `${HARNESS_PREFIX}/streams/sessions` },
       event: withGap(sessionChange),
       cursor: "the event's seq (a positive integer as a string)",
       replay: "from `after`: every matching event after that seq, deleted included; without `after` live only",
@@ -96,7 +98,7 @@ export const subscriptions = methodsOf([
     result: SubscriptionResult,
     errors: [],
     scope: Scope.Any,
-    stream: { event: withGap(UiChangedEvent), cursor: "the event's seq (a positive integer as a string)", replay: "from `after`" },
+    stream: { sse: { route: `${HARNESS_PREFIX}/streams/ui` }, event: withGap(UiChangedEvent), cursor: "the event's seq (a positive integer as a string)", replay: "from `after`" },
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,
@@ -110,6 +112,7 @@ export const subscriptions = methodsOf([
     errors: [],
     scope: Scope.ApprovalsRead,
     stream: {
+      sse: { route: `${HARNESS_PREFIX}/streams/approvals` },
       event: withGap(approvalChange),
       cursor: "the event's seq (a positive integer as a string)",
       replay: "from `after`: the matching events after that seq. Without `after` the server sends the current waiting items first (result.replayed: true), then live",
@@ -126,7 +129,7 @@ export const subscriptions = methodsOf([
     result: SubscriptionResult,
     errors: [],
     scope: Scope.JobsRead,
-    stream: { event: withGap(jobChange), cursor: "the event's seq (a positive integer as a string)", replay: "from `after`. Without `after` the current running jobs first, then live" },
+    stream: { sse: { route: `${HARNESS_PREFIX}/streams/jobs` }, event: withGap(jobChange), cursor: "the event's seq (a positive integer as a string)", replay: "from `after`. Without `after` the current running jobs first, then live" },
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,
@@ -139,7 +142,7 @@ export const subscriptions = methodsOf([
     result: SubscriptionResult,
     errors: [],
     scope: Scope.MemoryRead,
-    stream: { event: withGap(memoryChange), cursor: "the event's seq (a positive integer as a string)", replay: "from `after`" },
+    stream: { sse: { route: `${HARNESS_PREFIX}/streams/memory` }, event: withGap(memoryChange), cursor: "the event's seq (a positive integer as a string)", replay: "from `after`" },
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,
@@ -152,7 +155,7 @@ export const subscriptions = methodsOf([
     result: SubscriptionResult,
     errors: [],
     scope: Scope.AdminOperator,
-    stream: { event: hostEvent, cursor: "the bus head when the tick was seen: not replayable (ticks are not stored)", replay: "none" },
+    stream: { sse: { route: `${HARNESS_PREFIX}/streams/host` }, event: hostEvent, cursor: "the bus head when the tick was seen: not replayable (ticks are not stored)", replay: "none" },
     host: "onEvent",
     hostStatus: "EXISTS",
     idempotent: true,

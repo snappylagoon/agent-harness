@@ -30,6 +30,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [Orchestrator: skill_create](reports/2026-12-16-orchestrator-skill-create.md) | Built: `skill_create` added to the orchestrator tool list; no benchmark run, instructions unchanged |
 | [Agent tools: `agent_message`, `agent_output`, `agent_ask_parent`](reports/2026-12-17-agent-tools-rename.md) | Built: `send_message`, `delegate_output` and `ask_parent` renamed; no benchmark run, only tool names changed |
 | [Orchestrator review run: built, not benchmarked](reports/2026-12-17-orchestrator-review-built-not-benchmarked.md) | Built: reviewer agent reports with `issue_review`, the `review="requested"` attribute and three gate rows; not benchmarked |
+| [issue_read project scope: built, not benchmarked](reports/2026-12-17-issue-read-project-scope-built-not-benchmarked.md) | Built: `scope` (`project` default, `session`) on `issue_read` and one gate row; not benchmarked |
 | [Orchestrator: word budget](reports/2026-12-17-orchestrator-word-budget.md) | Built: five words cut from the orchestrator instructions to meet the 200 word budget; no benchmark run |
 | [Issue tools: issue_read and issue_write](reports/2026-12-16-issue-tools-merge.md) | Built: the four issue tools are two, each with an `op`; no benchmark run, only tool names changed |
 | [UI plugin tools: ui_plugin_read and ui_plugin_write](reports/2026-12-16-ui-plugin-tools-merge.md) | Built: the eight `ui_plugin_*` tools are two, each with an `op`; no benchmark run, only tool names changed |

@@ -93,6 +93,22 @@ export const PluginDataChangeEvent = z.object({
   depth: z.number().int(),
 });
 
+const field = str.min(1).meta({ description: "The name of a field of type `file` in the collection's manifest" });
+const bytes = str.meta({ format: "binary", description: "The bytes of the file, as the response body" });
+
+/** What a stored file is: the hash and size are the store's, the rest is what the put named. */
+export const PluginDataFileMeta = z.object({
+  record_id: str,
+  field: str,
+  sha256: str,
+  bytes: z.number().int().min(0),
+  media_type: str,
+  name: str,
+});
+
+/** The search modes: the same strings as `VectorQueryMode` in `packages/plugin-data` (a test keeps them equal). */
+export const PLUGIN_DATA_SEARCH_MODES = ["vector", "text", "hybrid"] as const;
+
 const readErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope"] as const;
 const writeErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope", "version_conflict", "plugin_data_quota"] as const;
 
@@ -244,6 +260,67 @@ export const pluginData = methodsOf([
     scope: Scope.PluginDataWrite,
     ...NEW,
     idempotent: false,
+  }),
+  defineMethod({
+    method: "plugin_data.files.put",
+    transport: "rest",
+    rest: { verb: "PUT", route: `${one}/records/{id}/files/{field}`, status: 201, body: "raw", query: ["name"] },
+    summary: "Store the file of a field of a record: the raw bytes are the body, Content-Type is the media type; a single-file field replaces its file",
+    params: z.strictObject({ plugin, collection, id: recordId, field, name: str.min(1).optional().meta({ description: "The file name (query). Left out: the field's name" }), scope_kind: scopeKind, scope_id: scopeId }),
+    result: PluginDataFileMeta,
+    errors: [...writeErrors, "file_too_large", "file_unsupported"],
+    scope: Scope.PluginDataWrite,
+    ...NEW,
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugin_data.files.get",
+    transport: "rest",
+    rest: { verb: "GET", route: `${one}/records/{id}/files/{field}`, status: 200, response: "binary", headers: ["Range"] },
+    summary: "Download the newest file of a field (200, or 206 for a Range request); the bytes stream through the API, also for a private field",
+    params: z.strictObject({ plugin, collection, id: recordId, field, scope_kind: scopeKind, scope_id: scopeId }),
+    result: bytes,
+    errors: [...readErrors, "range_not_satisfiable"],
+    scope: Scope.PluginDataRead,
+    ...NEW,
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugin_data.files.delete",
+    transport: "rest",
+    rest: { verb: "DELETE", route: `${one}/records/{id}/files/{field}`, status: 200 },
+    summary: "Remove the files of a field of a record (the metadata; the blob goes with the sweep); whether one was there",
+    params: z.strictObject({ plugin, collection, id: recordId, field, scope_kind: scopeKind, scope_id: scopeId }),
+    result: z.object({ deleted: z.boolean() }),
+    errors: writeErrors,
+    scope: Scope.PluginDataWrite,
+    ...NEW,
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugin_data.vector_search",
+    transport: "rest+ws",
+    rest: { verb: "POST", route: `${one}/records/search`, status: 200, safe: true },
+    summary: "Search the vector field of a collection: by words, by a vector, or both fused; the closest first",
+    params: z
+      .strictObject({
+        plugin,
+        collection,
+        scope_kind: scopeKind,
+        scope_id: scopeId,
+        mode: z.enum(PLUGIN_DATA_SEARCH_MODES).default("hybrid"),
+        text: str.min(1).optional().meta({ description: "The words to look for (mode `text`, `hybrid`; a text in mode `vector` is embedded)" }),
+        vector: z.array(z.number()).min(1).optional().meta({ description: "The query vector (mode `vector`, `hybrid`)" }),
+        limit: limitParam(1, 200, 10),
+      })
+      .refine((one) => (one.mode === "text" ? one.text !== undefined : one.text !== undefined || one.vector !== undefined), {
+        error: "mode text needs `text`, mode vector needs `vector` (or `text`), mode hybrid needs one of them",
+      }),
+    result: z.object({ items: z.array(z.object({ id: str, score: z.number(), record: PluginDataRecord })) }),
+    errors: readErrors,
+    scope: Scope.PluginDataRead,
+    ...NEW,
+    idempotent: true,
   }),
   defineMethod({
     method: "plugin_data.subscribe",

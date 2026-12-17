@@ -168,6 +168,19 @@
       "params": "plugin_data.batch.params",
       "result": "plugin_data.batch.result"
     },
+    "plugin_data.vector_search": {
+      "transport": "rest+ws",
+      "scope": "plugin_data:read",
+      "params": "plugin_data.vector_search.params",
+      "result": "plugin_data.vector_search.result"
+    },
+    "plugin_data.subscribe": {
+      "transport": "ws",
+      "scope": "plugin_data:read",
+      "params": "plugin_data.subscribe.params",
+      "result": "plugin_data.subscribe.result",
+      "event": "plugin_data.subscribe.event"
+    },
     "terminals.create": {
       "transport": "rest+ws",
       "scope": "terminals:run",
@@ -5244,6 +5257,393 @@
         "results"
       ],
       "additionalProperties": false
+    },
+    "plugin_data.vector_search.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "default": "hybrid",
+          "type": "string",
+          "enum": [
+            "vector",
+            "text",
+            "hybrid"
+          ]
+        },
+        "text": {
+          "description": "The words to look for (mode `text`, `hybrid`; a text in mode `vector` is embedded)",
+          "type": "string",
+          "minLength": 1
+        },
+        "vector": {
+          "description": "The query vector (mode `vector`, `hybrid`)",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "limit": {
+          "default": 10,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "plugin",
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.vector_search.result": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number"
+              },
+              "record": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "data": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {},
+                    "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
+                  },
+                  "created_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "updated_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "scope_kind": {
+                    "type": "string"
+                  },
+                  "scope_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "data",
+                  "created_at",
+                  "updated_at",
+                  "scope_kind",
+                  "scope_id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "score",
+              "record"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.subscribe.params": {
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The plugin that declared the collection"
+        },
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The collection's name"
+        },
+        "scope_kind": {
+          "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope_id": {
+          "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+          "type": "string",
+          "minLength": 1
+        },
+        "ops": {
+          "description": "Only these ops. Left out: all three",
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ]
+          }
+        },
+        "include": {
+          "default": "ids",
+          "description": "`ids`: `before` and `after` are null (refetch the record); `full`: the record data too",
+          "type": "string",
+          "enum": [
+            "ids",
+            "full"
+          ]
+        },
+        "filter": {
+          "description": "A structured filter: `{ field, op, value }`, or `{ and: [...] }`, `{ or: [...] }`, `{ not: ... }`",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "after": {
+          "description": "The last seq the client has",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "collection"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.subscribe.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "plugin_data.subscribe.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer"
+            },
+            "plugin": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The plugin that declared the collection"
+            },
+            "collection": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The collection's name"
+            },
+            "record_id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "create",
+                "update",
+                "delete"
+              ]
+            },
+            "before": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "after": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "changed": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "version": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "schema_version": {
+              "type": "integer"
+            },
+            "scope_kind": {
+              "type": "string"
+            },
+            "scope_id": {
+              "type": "string"
+            },
+            "occurred_at": {
+              "type": "string"
+            },
+            "caused_by": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "correlation_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "depth": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "seq",
+            "plugin",
+            "collection",
+            "record_id",
+            "op",
+            "before",
+            "after",
+            "changed",
+            "version",
+            "schema_version",
+            "scope_kind",
+            "scope_id",
+            "occurred_at",
+            "caused_by",
+            "correlation_id",
+            "depth"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "terminals.create.params": {
       "type": "object",

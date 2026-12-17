@@ -85,8 +85,8 @@ describe("plugin files", () => {
   });
 
   test.each([
-    ["a type outside mime_types", { mime_types: ["image/*"] }, "text/plain", "hello", AiErrorCode.InvalidInput],
-    ["a file over max_size", { max_size: 3 }, "text/plain", "hello", AiErrorCode.InvalidInput],
+    ["a type outside mime_types", { mime_types: ["image/*"] }, "text/plain", "hello", AiErrorCode.FileUnsupported],
+    ["a file over max_size", { max_size: 3 }, "text/plain", "hello", AiErrorCode.FileTooLarge],
     ["a file over the collection quota", {}, "text/plain", "hello world", AiErrorCode.PluginDataQuota],
   ])("refuses %s and writes nothing", async (_name, file, mediaType, text, expected) => {
     const { data } = await open({ maxFileBytes: 8 });

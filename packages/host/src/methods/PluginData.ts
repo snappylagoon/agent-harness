@@ -1,7 +1,7 @@
 import { AiErrorCode, PluginDataApi, PluginDataScope, parsePluginFilter } from "@agent-harness/core";
 import type { AiCaller, PluginChangeEvent } from "@agent-harness/core";
 import { pluginDataEventType } from "@agent-harness/event-bus";
-import type { DataService, PluginBatchOp, PluginCollection, PluginCollectionSummary, PluginEventsPage, PluginScope } from "@agent-harness/plugin-data";
+import type { DataService, PluginBatchOp, PluginFileMeta, VectorQueryMode, PluginCollection, PluginCollectionSummary, PluginEventsPage, PluginScope } from "@agent-harness/plugin-data";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { ProjectAction, projectAllowed, withProjectPeople, type PluginRecord } from "@agent-harness/sessions";
 import { SessionConflict } from "@agent-harness/sessions/services";
@@ -224,6 +224,64 @@ export async function hostPluginDataBatch(host: PluginDataHost, input: Named & {
     }
   }
   return await handle.batch(ops);
+}
+
+// ── files and vector search ──────────────────────────────────────────────────────────────────────────────────────────
+
+export type PluginDataFileOpen = { readonly meta: PluginFileMeta; readonly stream: ReadableStream<Uint8Array> };
+
+/** Stores the bytes of a file field of a record (the record's scope is the file's scope); the field's size and media-type rules are the service's. */
+export async function hostPluginDataFilePut(
+  host: PluginDataHost,
+  input: Scoped & { readonly id: string; readonly field: string; readonly name?: string | undefined; readonly mediaType: string; readonly data: Uint8Array | ReadableStream<Uint8Array> },
+): Promise<PluginFileMeta> {
+  const handle = opened(host, input, true);
+  const [scope] = await scopesOf(host, handle, input, true);
+  return await handle.files.put(input.id, input.field, scope as PluginScope, { data: input.data, name: input.name ?? input.field, mediaType: input.mediaType });
+}
+
+/** The newest file of a field: a read with no scope named tries the later scope first (the rule of `get`). Always streamed by the API, also a private field. */
+export async function hostPluginDataFileGet(host: PluginDataHost, input: Scoped & { readonly id: string; readonly field: string }): Promise<PluginDataFileOpen> {
+  const handle = opened(host, input, false);
+  for (const scope of [...(await scopesOf(host, handle, input, false))].reverse()) {
+    const found = await handle.files.get(input.id, input.field, scope);
+    if (found !== null) {
+      return found;
+    }
+  }
+  throw refuse(AiErrorCode.PluginDataNotFound, `no file in '${input.field}' of record '${input.id}' in '${input.plugin}/${input.collection}'`, { id: input.id, field: input.field });
+}
+
+export async function hostPluginDataFileDelete(host: PluginDataHost, input: Scoped & { readonly id: string; readonly field: string }): Promise<boolean> {
+  const handle = opened(host, input, true);
+  const [scope] = await scopesOf(host, handle, input, true);
+  return (await handle.files.delete(input.id, input.field, scope as PluginScope)) > 0;
+}
+
+export type PluginDataSearchHit = { readonly id: string; readonly score: number; readonly record: PluginRecord };
+
+/** The closest records first; a hit whose record is gone is left out. */
+export async function hostPluginDataVectorSearch(
+  host: PluginDataHost,
+  input: Scoped & { readonly mode: VectorQueryMode; readonly text?: string | undefined; readonly vector?: readonly number[] | undefined; readonly limit?: number | undefined },
+): Promise<readonly PluginDataSearchHit[]> {
+  const handle = opened(host, input, false);
+  const scopes = await scopesOf(host, handle, input, false);
+  const found = await handle.search({
+    scopes,
+    mode: input.mode,
+    ...(input.text === undefined ? {} : { text: input.text }),
+    ...(input.vector === undefined ? {} : { vector: input.vector }),
+    ...(input.limit === undefined ? {} : { k: input.limit }),
+  });
+  const out: PluginDataSearchHit[] = [];
+  for (const hit of found.hits) {
+    const record = found.rows.find((row) => row.id === hit.id && row.scopeKind === hit.scope.kind && row.scopeId === hit.scope.id);
+    if (record !== undefined) {
+      out.push({ id: hit.id, score: hit.score, record });
+    }
+  }
+  return out;
 }
 
 // ── the change stream (`plugin_data.subscribe`) ─────────────────────────────────────────────────────────────────────

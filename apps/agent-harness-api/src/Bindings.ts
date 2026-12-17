@@ -639,6 +639,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   },
   "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings(who(c)) }),
   "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(who(c), p.preferences) }),
+  "client.log": (c, p) => ({ logged: c.host.logClientEvents({ caller: who(c), events: p.events }) }),
   "presence.set": async (c, p) => {
     try {
       c.host.setPresence({ caller: who(c), clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null, typing: p.typing ?? false });
@@ -676,7 +677,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "terminals.resize": (c, p) => c.host.resizeTerminal({ caller: who(c), id: p.id, cols: p.cols, rows: p.rows, intent: p.intent }),
   "terminals.input": (c, p) => c.host.terminalInput({ caller: who(c), id: p.id, dataB64: p.dataB64 }),
   "terminals.ack": (c, p) => c.host.ackTerminal({ caller: who(c), id: p.id, chars: p.chars }),
-  "terminals.shells": (c) => ({ items: c.host.terminalShells({ caller: who(c) }).map(shellView) }),
+  "terminals.shells": async (c) => ({ items: (await c.host.terminalShells({ caller: who(c) })).map(shellView) }),
   // speech (dictation: the host cuts the audio into phrases and sends each to a transcription model; `speech.audio` is a WebSocket request only)
   "speech.status": (c, p) => c.host.speechStatus({ caller: who(c), model: p.model }),
   "speech.download": (c, p) => c.host.speechDownload({ caller: who(c), consent: p.consent, modelId: p.modelId }),

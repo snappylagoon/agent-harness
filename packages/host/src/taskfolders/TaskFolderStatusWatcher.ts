@@ -1,7 +1,7 @@
 import { watch as fsWatch } from "node:fs";
 
-import { runGit } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { runGitAsync } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { TaskFolderPhase } from "@agent-harness/protocol";
 
 import { readRepoStatus, statusChanged, StatusFreshness } from "./TaskFolderStatus";
@@ -58,10 +58,10 @@ export interface IStatusChange {
 }
 
 export interface ITaskFolderStatusWatcherOptions {
-  readonly git?: GitRunner;
+  readonly git?: GitRunnerLike;
   readonly watch?: DirWatch;
   readonly clock?: IClock;
-  /** Trailing debounce of watcher bursts (default 100 ms). */
+  /** Trailing debounce of watcher bursts (default 750 ms: a git status is costly, so a burst of file events must settle first). */
   readonly debounceMs?: number;
   /** Own-write window (default 500 ms). */
   readonly suppressMs?: number;
@@ -94,7 +94,7 @@ const keyOf = (projectId: string, name: string): string => `${projectId}\0${name
  * (focus, turn end, own write, manual). Own writes call `suppress`: the watcher is muted for a short window, then one refresh runs.
  */
 export class TaskFolderStatusWatcher {
-  private readonly git: GitRunner;
+  private readonly git: GitRunnerLike;
   private readonly watchDir: DirWatch;
   private readonly clock: IClock;
   private readonly debounceMs: number;
@@ -104,10 +104,10 @@ export class TaskFolderStatusWatcher {
   private disposed = false;
 
   constructor(options: ITaskFolderStatusWatcherOptions = {}) {
-    this.git = options.git ?? runGit;
+    this.git = options.git ?? runGitAsync;
     this.watchDir = options.watch ?? fsDirWatch;
     this.clock = options.clock ?? systemClock;
-    this.debounceMs = options.debounceMs ?? 100;
+    this.debounceMs = options.debounceMs ?? 750;
     this.suppressMs = options.suppressMs ?? 500;
   }
 
@@ -188,14 +188,14 @@ export class TaskFolderStatusWatcher {
   private async read(entry: Entry, reason: RefreshReason): Promise<TaskFolderStatus> {
     const sleep = (ms: number): Promise<void> => new Promise((done) => this.clock.setTimer(done, ms));
     const previous = entry.snapshot;
-    const repos: TaskFolderRepoStatus[] = [];
     let freshness: StatusFreshness = StatusFreshness.Live;
-    for (const repo of entry.repos) {
+    // the repos of one folder are read together; the git limiter keeps the process count down
+    const reads = await Promise.all(entry.repos.map((repo) => {
       const cached = previous?.repos.find((known) => known.repo === repo.path);
-      const read = await readRepoStatus(repo.path, this.git, { sleep, ...(cached === undefined ? {} : { cached }) });
-      repos.push(read.status);
-      if (read.freshness === StatusFreshness.Cached) freshness = StatusFreshness.Cached;
-    }
+      return readRepoStatus(repo.path, this.git, { sleep, ...(cached === undefined ? {} : { cached }) });
+    }));
+    const repos: TaskFolderRepoStatus[] = reads.map((read) => read.status);
+    if (reads.some((read) => read.freshness === StatusFreshness.Cached)) freshness = StatusFreshness.Cached;
     const next: TaskFolderStatus = { projectId: entry.projectId, name: entry.name, phase: entry.phase, repos, freshness };
     const changed = statusChanged(previous, next);
     entry.snapshot = next;

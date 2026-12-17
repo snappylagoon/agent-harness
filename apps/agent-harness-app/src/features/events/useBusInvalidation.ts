@@ -22,7 +22,7 @@ import type {BrowserActionFeed} from "../browser/Automation";
 // pause, and resumes after the last seq it saw.
 
 /** The wait that joins a burst of events into one invalidation, and the pause before a stream is opened again. Tests shorten them. */
-export const busTiming = { debounceMs: 200, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
+export const busTiming = { debounceMs: 200, busyDebounceMs: 1_000, busyBurst: 20, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
 
 export { INVALIDATES };
 
@@ -55,6 +55,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
   const { swap,browser } = options;
   const abort = new AbortController();
   const pending = new Map<string, QueryKey>();
+  let burst = 0; // events marked since the last flush: a busy session (sub-agents) makes the next window longer
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let last = 0;
@@ -64,6 +65,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
 
   const flush = (): void => {
     flushTimer = undefined;
+    burst = 0;
     const list = [...pending.values()];
     pending.clear();
     if (list.length > 0 && !abort.signal.aborted) {
@@ -75,7 +77,9 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
     for (const key of list) {
       pending.set(keyId(key), key);
     }
+    burst += 1;
     flushTimer ??= setTimeout(flush, busTiming.debounceMs);
+    if (burst === busTiming.busyBurst) { clearTimeout(flushTimer); flushTimer = setTimeout(flush, busTiming.busyDebounceMs); }
   };
 
   const open = async (): Promise<void> => {
@@ -157,7 +161,8 @@ export function useBusInvalidation(): void {
       const browser=port?connectBrowserActions(client,port):undefined;
       return startBusInvalidation(client, (list) => {
         for (const queryKey of list) {
-          void queries.invalidateQueries({ queryKey });
+          // refetchType 'active': only what a screen shows is read again; the rest is marked stale and read when opened
+          void queries.invalidateQueries({ queryKey, refetchType: "active" });
         }
       }, { swap,browser });
     },

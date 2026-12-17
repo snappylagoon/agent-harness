@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { newShortId } from "@agent-harness/core";
@@ -106,6 +107,17 @@ export function workdirOf(workspace: Workspace, workdir: string | undefined, che
   } catch {
     isFolder = false;
   }
+  return checkedWorkdir(workspace, workdir, checkouts, folder, isFolder);
+}
+
+/** `workdirOf` without the blocking `stat`: what `bash` uses, so a slow disk does not stall the host. */
+export async function workdirOfAsync(workspace: Workspace, workdir: string | undefined, checkouts: readonly TaskCheckout[]): Promise<string> {
+  const folder = workdir === undefined || workdir === "" ? workspace.root : workspace.inside(workdir);
+  const isFolder = await stat(folder).then((found) => found.isDirectory(), () => false);
+  return checkedWorkdir(workspace, workdir, checkouts, folder, isFolder);
+}
+
+function checkedWorkdir(workspace: Workspace, workdir: string | undefined, checkouts: readonly TaskCheckout[], folder: string, isFolder: boolean): string {
   if (!isFolder) {
     throw new AiToolFailure(AiToolErrorKind.Input, "not_a_folder", `'${workdir ?? ""}' is not a folder`);
   }
@@ -151,7 +163,7 @@ export function registerBash(runtime: LocalRuntime, workspaceOf: (context: AiToo
       if (bashWrites(command)) {
         options.gate?.(context);
       }
-      const cwd = workdirOf(workspaceOf(context), workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
+      const cwd = await workdirOfAsync(workspaceOf(context), workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
       const spill = options.spillDir === undefined ? undefined : { path: join(options.spillDir, spillFolderOf(context.conversationId), `bash-${Date.now()}-${newShortId(8)}.txt`) };
       try {
         const result = await runShell({ shell: options.shell, command, cwd, timeoutMs: limit * 1000, maxBytes: BASH_OUTPUT_BYTES, ...(spill === undefined ? {} : { spill }), signal: context.signal, env: scrubbedEnvironment() });

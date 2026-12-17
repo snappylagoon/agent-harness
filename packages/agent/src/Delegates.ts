@@ -57,6 +57,7 @@ import {
 import type { AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, IAiToolRuntime } from "./tools/Contract";
 import { DELEGATE_BUDGET_MARK, jobHandleText } from "./tools/Jobs";
 import { aiPermissionSettingsInherited } from "./tools/Permissions";
+import { MAX_PENDING_DELEGATES } from "./Slots";
 import type { IAiJobHost } from "./tools/Jobs";
 
 /** How many agents may be stacked: a lead, its delegate, that delegate's delegate. */
@@ -100,8 +101,9 @@ export type AiDelegate = {
    */
   readonly background?: boolean;
   /**
-   * With `background`: the most delegates that may run at once for the lead's chat. A call past it is refused before any child
-   * session is made, and the lead is told to queue the issue instead. Left out, no cap.
+   * With `background`: the most delegates that run at once for the lead's chat. With a session host the extra ones wait (the child's turn is
+   * `pending`) and start as places free up, up to `MAX_PENDING_DELEGATES` more; a call past that is refused before any child
+   * session is made. Without one, a call past the cap is refused. Left out, no cap.
    */
   readonly maxRunning?: number;
   /**
@@ -329,12 +331,14 @@ export class AiDelegateRuntime implements IAiToolRuntime {
    */
   private async startJob(delegate: AiDelegate, task: string, call: AiToolInvocation, jobs: IAiJobHost): Promise<AiToolOutcome> {
     if (delegate.maxRunning !== undefined) {
+      // a session run queues the extra delegates (their turns wait `pending` for a place: Slots.ts) up to a bound; an in-memory run has no queue
+      const refuseAt = delegate.maxRunning + (call.delegates === undefined ? 0 : MAX_PENDING_DELEGATES);
       const running = await jobs.running({ subAgents: true });
-      if (running >= delegate.maxRunning) {
+      if (running >= refuseAt) {
         return aiToolFailedWith(
           AiToolErrorKind.Denied,
           DELEGATE_CAP_REACHED_CODE,
-          `${delegate.name} was not started: ${running} delegates are already running in this chat. Wait for a result, or queue the issue instead.`,
+          `${delegate.name} was not started: ${running} delegates are already running or waiting in this chat. Wait for a result, or queue the issue instead.`,
         );
       }
     }

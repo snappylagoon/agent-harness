@@ -11,11 +11,13 @@ import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 import { getLayout, observeLayouts, relocateSessionPanes, updateLayout } from "../layout/LayoutStore";
 import { rootScopeQuery } from "../sessions/RootSession";
-import { NavigationEventKind, NavigationPhase, navigationTransition } from "./State";
+import { NavigationEventKind, NavigationPhase, displayedNavigation, navigationTransition } from "./State";
 import type { NavigationState } from "./State";
 import { CHATS_PATH, GLOBAL_WORKSPACE, GRID_PARAM, PROJECTS_PATH, SessionPlacement, WorkspaceRouteKind, newSessionPath, panePath, parseWorkspaceRoute, sessionPath, workspacePath } from "./Routes";
 import type { ParsedWorkspaceRoute, WorkspaceScope } from "./Routes";
 
+/** Background refresh: the quiet time that joins a burst of invalidations, and the pauses before the (at most two) retries of a failed refresh. */
+export const refreshTiming = { debounceMs: 1_500, retryMs: [1_000, 3_000] as readonly number[] };
 const RESUME_KEY = "navigation.last_route";
 export type HistoryMode = "push" | "replace" | "observed";
 export const selectionPath = (doc: LayoutDoc): string => {
@@ -40,6 +42,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   let applying = false;
   let stopped = false;
   let resolution: AbortController | null = null;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   const activeResult = <T,>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Promise((resolve, reject) => {
     const aborted = (): void => reject(signal.reason ?? new Error("Navigation cancelled"));
     if (signal.aborted) { aborted(); return; }
@@ -63,8 +66,9 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     emit({ kind: NavigationEventKind.Resolved, requestId, target, route, rootId });
     if (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New || route.kind === WorkspaceRouteKind.Projects) writePluginState("app", RESUME_KEY, target);
   };
-  const request = async (target: string, mode: HistoryMode = "push", refresh = false): Promise<void> => {
+  const request = async (target: string, mode: HistoryMode = "push", refresh = false, attempt = 0): Promise<void> => {
     const requestId = ++serial;
+    clearTimeout(refreshTimer);
     // A refresh re-resolves the address the person is on: if they move on while it resolves (a hashchange is delivered after the write), its stale answer must not write the old address back.
     const hashNow = (): string => typeof window === "undefined" ? "" : window.location.hash;
     const hashAtStart = refresh ? hashNow() : null;
@@ -77,6 +81,8 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const deadline = setTimeout(() => requestResolution.abort(new Error("Workspace lookup timed out; retry to continue.")), 15_000);
     if (target === "/") { target = resumePath(); mode = "replace"; }
     const previous = state;
+    // A refresh with a view on screen is background work: it never replaces that view with an error.
+    const background = refresh && displayedNavigation(state) !== null;
     emit({ kind: NavigationEventKind.Requested, requestId, target });
     let route = parseWorkspaceRoute(target);
     const requestParams = new URLSearchParams(target.split("?")[1] ?? "");
@@ -194,6 +200,13 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
           return;
         }
       }
+      console.error(`[navigation] ${background ? "background refresh" : "route lookup"} failed (target ${target}, attempt ${attempt + 1}): ${error instanceof Error ? error.message : String(error)}`);
+      if (background && !missing) {
+        emit({ kind: NavigationEventKind.Stale, requestId });
+        const pause = refreshTiming.retryMs[attempt];
+        if (pause !== undefined) refreshTimer = setTimeout(() => { if (!stopped && state.phase === NavigationPhase.Ready) void request(state.target, "replace", true, attempt + 1); }, pause);
+        return;
+      }
       // Failed direct URLs remain addressable and retryable; never create a placeholder layout.
       commit(target, mode !== "push");
       emit(missing ? { kind: NavigationEventKind.Missing, requestId } : { kind: NavigationEventKind.Failed, requestId, error });
@@ -211,20 +224,29 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     // Same-owner synchronous focus/close; no bus round trip or async metadata lookup.
     accept(state.requestId, target, parseWorkspaceRoute(target), state.rootId, closed ? "replace" : "push");
   });
-  let invalidationPending = false;
+  // The route depends on these keys only; any other sessions/projects invalidation cannot change it.
+  const dependsOn = (queryKey: readonly unknown[]): boolean => {
+    if (state.phase !== NavigationPhase.Ready) return false;
+    const route = state.route;
+    if (route.kind !== WorkspaceRouteKind.Workspace && route.kind !== WorkspaceRouteKind.New) return false;
+    const wanted: (readonly unknown[])[] = [];
+    if (route.scope.kind === LayoutScopeKind.Project) wanted.push(keys.projects.get(route.scope.id));
+    if (route.kind === WorkspaceRouteKind.Workspace && route.selection.kind === "session") wanted.push(keys.sessions.get(route.selection.sessionId), keys.sessions.root(route.selection.sessionId));
+    const id = JSON.stringify(queryKey);
+    return wanted.some((key) => JSON.stringify(key) === id);
+  };
+  let debounce: ReturnType<typeof setTimeout> | undefined;
   const stopQueries = queries.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated" || event.action.type !== "invalidate" || !["sessions", "projects"].includes(String(event.query.queryKey[0])) || invalidationPending) return;
-    invalidationPending = true;
-    queueMicrotask(() => {
-      invalidationPending = false;
-      if (!stopped && state.phase === NavigationPhase.Ready) void request(state.target, "replace", true);
-    });
+    if (event.type !== "updated" || event.action.type !== "invalidate" || !dependsOn(event.query.queryKey)) return;
+    // Trailing debounce. A lookup in flight already reads fresh data, so the timer skips while one runs and the next invalidation re-arms it.
+    clearTimeout(debounce);
+    debounce = setTimeout(() => { if (!stopped && state.phase === NavigationPhase.Ready) void request(state.target, "replace", true); }, refreshTiming.debounceMs);
   });
   return {
     snapshot: (): NavigationState => state,
     subscribe: (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     request,
     retry: (): void => { void request(state.target, "replace", true); },
-    stop: (): void => { stopped = true; resolution?.abort(); stopLayouts(); stopQueries(); emit({ kind: NavigationEventKind.Stopped }); listeners.clear(); },
+    stop: (): void => { stopped = true; clearTimeout(refreshTimer); clearTimeout(debounce); resolution?.abort(); stopLayouts(); stopQueries(); emit({ kind: NavigationEventKind.Stopped }); listeners.clear(); },
   };
 }

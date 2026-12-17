@@ -62,3 +62,42 @@ export async function withTimeout<T>(
     clearTimeout(timer);
   }
 }
+
+/** A counting semaphore: at most `limit` `run` calls work at once; the rest wait in the order they asked. `queued` counts the waiters. */
+export class Semaphore {
+  private active = 0;
+  private readonly waiters: (() => void)[] = [];
+
+  constructor(private limit: number) {}
+
+  get queued(): number {
+    return this.waiters.length;
+  }
+
+  /** Change the limit (at least 1); a higher limit starts waiters at once. */
+  setLimit(limit: number): void {
+    this.limit = Math.max(1, Math.floor(limit));
+    while (this.active < this.limit && this.waiters.length > 0) {
+      this.active += 1;
+      this.waiters.shift()!();
+    }
+  }
+
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.active >= this.limit) {
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    } else {
+      this.active += 1;
+    }
+    try {
+      return await work();
+    } finally {
+      const next = this.waiters.shift();
+      if (next === undefined) {
+        this.active -= 1;
+      } else {
+        next();
+      }
+    }
+  }
+}

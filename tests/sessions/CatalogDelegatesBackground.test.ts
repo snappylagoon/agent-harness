@@ -38,17 +38,20 @@ describe("a background catalog delegate", () => {
 });
 
 describe("the running cap of background delegates", () => {
-  test("a call past maxRunning is refused with the cap code and makes no session", async () => {
+  test("a call past maxRunning gets a child session whose turn waits pending, and it runs when a place frees", async () => {
     const lead = new ScriptedGenerator(call("t1"), call("t2"), call("t3"), answer("three asked"));
     const world = await subAgentWorld([], () => [helper(2)], { lead });
     const first = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
     await world.uow.commit();
-    const calls = await world.uow.toolCalls.ofTurn(first.turn.id);
-    const results = calls.map((row) => JSON.stringify(row.call.result));
-    expect(results.filter((text) => text.includes(DELEGATE_CAP_REACHED_CODE))).toHaveLength(1);
-    expect(results[2]).toContain(DELEGATE_CAP_REACHED_CODE);
-    expect(await childrenOfLead(world)).toHaveLength(2);
-
+    const results = (await world.uow.toolCalls.ofTurn(first.turn.id)).map((row) => JSON.stringify(row.call.result));
+    expect(results.filter((text) => text.includes(DELEGATE_CAP_REACHED_CODE))).toHaveLength(0);
+    const children = await childrenOfLead(world);
+    expect(children).toHaveLength(3);
+    const states = async () => (await Promise.all(children.map(async (child) => (await world.uow.turns.current(child.id))?.state))).sort();
+    expect(await states()).toEqual([SessionTurnState.Pending, SessionTurnState.Running, SessionTurnState.Running].sort());
+    const jobs = async () => await listJobs(world.env, { caller: ann, sessionId: world.session.id });
+    await until(async () => (await jobs()).every((job) => job.state === "succeeded"), 30_000);
+    expect((await jobs()).length).toBe(3);
   });
 });
 
@@ -70,19 +73,17 @@ describe("SessionJobHost.running", () => {
 });
 
 describe("the cap of background delegates is off until it is set", () => {
-  test.each([
-    { cap: undefined, refused: 0 },
-    { cap: 2, refused: 1 },
-  ])("a cap of $cap refuses $refused of three calls", async ({ cap, refused }) => {
+  test("with no cap all three delegates run at once", async () => {
     const lead = new ScriptedGenerator(call("t1"), call("t2"), call("t3"), answer("three asked"));
-    const world = await subAgentWorld([], () => [helper(cap)], { lead });
-    const first = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
+    const world = await subAgentWorld([], () => [helper(undefined)], { lead });
+    await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
     await world.uow.commit();
-    const results = (await world.uow.toolCalls.ofTurn(first.turn.id)).map((row) => JSON.stringify(row.call.result));
-    expect(results.filter((text) => text.includes(DELEGATE_CAP_REACHED_CODE))).toHaveLength(refused);
+    const children = await childrenOfLead(world);
+    const states = await Promise.all(children.map(async (child) => (await world.uow.turns.current(child.id))?.state));
+    expect(states).not.toContain(SessionTurnState.Pending);
   });
 
-  test("an unset session limit parses to no cap", () => {
+  test("an unset session limit parses to no cap in the settings (the host applies the default of 3)", () => {
     expect(SessionConfigSchema.parse({ limits: {} }).limits?.maxRunningDelegates).toBeUndefined();
   });
 });

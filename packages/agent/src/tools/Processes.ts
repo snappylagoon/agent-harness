@@ -11,7 +11,7 @@ import { HARNESS_NAME } from "@agent-harness/core";
 
 import { AiToolAccess, AiToolErrorKind } from "./Contract";
 import { BuiltinTool } from "./BuiltinNames";
-import { workdirOf } from "./Bash";
+import { workdirOfAsync } from "./Bash";
 import type { TaskCheckout } from "./Bash";
 import { resolveReal } from "./FilePaths";
 import type { Workspace } from "./FilePaths";
@@ -281,7 +281,7 @@ export function registerProcessTools(runtime: LocalRuntime, workspaceOf: (contex
     run: async ({ command, name, workdir, env }, context) => {
       options.gate?.(context);
       const workspace = workspaceOf(context);
-      const cwd = workdirOf(workspace, workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
+      const cwd = await workdirOfAsync(workspace, workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
       const extra = allowedEnv(env);
       const stamp = newShortId(6);
       const logFile = join(workspace.root, "process-logs", `${name ?? "process"}-${stamp}.log`);

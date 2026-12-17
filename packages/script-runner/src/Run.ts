@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 
@@ -59,7 +59,10 @@ function killTree(pid: number, platform: NodeJS.Platform, parentEnv: Readonly<Re
   try {
     if (platform === "win32") {
       const root = parentEnv.SystemRoot ?? parentEnv.SYSTEMROOT ?? "C:\\Windows";
-      spawnSync(win32.join(root, "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 10_000 });
+      // async and not waited for: a sync taskkill froze the host event loop for as long as the tree took to die
+      const killer = spawn(win32.join(root, "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 10_000 });
+      killer.on("error", () => undefined);
+      killer.unref();
     } else {
       process.kill(-pid, "SIGKILL");
     }

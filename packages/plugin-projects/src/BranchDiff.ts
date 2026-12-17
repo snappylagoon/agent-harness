@@ -1,5 +1,5 @@
-import { runGit, type GitRunner } from "./Git";
-import { BaseMissingError, resolveRef } from "./WorktreeBase";
+import { runGitAsync, type GitRunnerLike } from "./GitAsync";
+import { BaseMissingError, resolveRefAsync } from "./WorktreeBase";
 
 /** At most this many files are listed; the rest is counted in `omitted`. */
 export const BRANCH_DIFF_MAX_FILES = 500;
@@ -36,7 +36,7 @@ interface IBranchOptions {
   readonly branch?: string;
   /** The default branch: the base when no base is recorded for the branch or it does not resolve. */
   readonly defaultBranch?: string | null;
-  readonly run?: GitRunner;
+  readonly run?: GitRunnerLike;
 }
 
 const STATUS: Record<string, BranchFileStatus> = { A: "added", M: "modified", D: "deleted" };
@@ -90,49 +90,53 @@ export function batchPathspecs(paths: readonly string[], maxChars: number = PATH
   return batches;
 }
 
-function tryGit(run: GitRunner, args: readonly string[], repo: string): string | null {
+async function tryGit(run: GitRunnerLike, args: readonly string[], repo: string): Promise<string | null> {
   try {
-    return run(args, repo).trim();
+    return (await run(args, repo)).trim();
   } catch {
     return null;
   }
 }
 
 /** The ref the branch started from: `branch.<name>.base`, then the default branch. Throws `BaseMissingError` when none resolves. */
-export function resolveBranchBase(options: IBranchOptions & { readonly base?: string }): { readonly ref: string; readonly commit: string } {
-  const run = options.run ?? runGit;
+export async function resolveBranchBase(options: IBranchOptions & { readonly base?: string }): Promise<{ readonly ref: string; readonly commit: string }> {
+  const run = options.run ?? runGitAsync;
   const { repo } = options;
-  const branch = options.branch ?? tryGit(run, ["symbolic-ref", "--short", "-q", "HEAD"], repo);
-  const recorded = options.base ?? (branch === null || branch === "" ? null : tryGit(run, ["config", "--get", `branch.${branch}.base`], repo));
+  const branch = options.branch ?? await tryGit(run, ["symbolic-ref", "--short", "-q", "HEAD"], repo);
+  const recorded = options.base ?? (branch === null || branch === "" ? null : await tryGit(run, ["config", "--get", `branch.${branch}.base`], repo));
   const targets = [recorded, options.defaultBranch ?? null].filter((ref): ref is string => ref !== null && ref !== "");
   for (const ref of targets) {
-    const commit = resolveRef(repo, ref, run);
+    const commit = await resolveRefAsync(repo, ref, run);
     if (commit !== null) return { ref, commit };
   }
   throw new BaseMissingError(targets[0] ?? "HEAD");
 }
 
-function mergeBaseOf(options: IBranchOptions & { readonly base?: string }): { ref: string; mergeBase: string; tip: string } {
-  const run = options.run ?? runGit;
-  const { ref, commit } = resolveBranchBase(options);
+async function mergeBaseOf(options: IBranchOptions & { readonly base?: string }): Promise<{ ref: string; mergeBase: string; tip: string }> {
+  const run = options.run ?? runGitAsync;
+  const { ref, commit } = await resolveBranchBase(options);
   const tip = options.branch === undefined ? "HEAD" : `refs/heads/${options.branch}`;
-  const mergeBase = tryGit(run, ["merge-base", commit, tip], options.repo);
+  const mergeBase = await tryGit(run, ["merge-base", commit, tip], options.repo);
   if (mergeBase === null || mergeBase === "") throw new BaseMissingError(ref);
   return { ref, mergeBase, tip };
 }
 
 /** The files the branch changed since its base: from the merge-base of the base and the branch tip. The list is capped. */
-export function branchDiff(
+export async function branchDiff(
   options: IBranchOptions & { readonly paths?: readonly string[]; readonly maxFiles?: number },
-): IBranchDiff {
-  const run = options.run ?? runGit;
-  const { ref, mergeBase, tip } = mergeBaseOf(options);
+): Promise<IBranchDiff> {
+  const run = options.run ?? runGitAsync;
+  const { ref, mergeBase, tip } = await mergeBaseOf(options);
   const batches = options.paths === undefined ? [[]] : batchPathspecs(options.paths);
   const files: IBranchDiffFile[] = [];
   for (const batch of batches) {
     const range = [mergeBase, tip, "--", ...batch];
-    const statuses = parseNameStatus(run([...GIT, ...DIFF, "--name-status", "-z", ...range], options.repo));
-    for (const row of parseNumstat(run([...GIT, ...DIFF, "--numstat", "-z", ...range], options.repo))) {
+    const [names, numbers] = await Promise.all([
+      Promise.resolve(run([...GIT, ...DIFF, "--name-status", "-z", ...range], options.repo)),
+      Promise.resolve(run([...GIT, ...DIFF, "--numstat", "-z", ...range], options.repo)),
+    ]);
+    const statuses = parseNameStatus(names);
+    for (const row of parseNumstat(numbers)) {
       files.push({ ...row, status: statuses.get(row.path) ?? "other" });
     }
   }
@@ -143,10 +147,10 @@ export function branchDiff(
 }
 
 /** The unified patch of one file against the merge-base. A patch beyond `maxBytes` is cut at a line boundary. */
-export function branchFileDiff(options: IBranchOptions & { readonly path: string; readonly base?: string; readonly maxBytes?: number }): IBranchFilePatch {
-  const run = options.run ?? runGit;
-  const { mergeBase, tip } = mergeBaseOf(options);
-  const text = run([...GIT, ...DIFF, mergeBase, tip, "--", options.path], options.repo);
+export async function branchFileDiff(options: IBranchOptions & { readonly path: string; readonly base?: string; readonly maxBytes?: number }): Promise<IBranchFilePatch> {
+  const run = options.run ?? runGitAsync;
+  const { mergeBase, tip } = await mergeBaseOf(options);
+  const text = await run([...GIT, ...DIFF, mergeBase, tip, "--", options.path], options.repo);
   const max = options.maxBytes ?? BRANCH_DIFF_MAX_BYTES;
   const bytes = new TextEncoder().encode(text);
   if (bytes.length <= max) return { patch: text, truncated: false };

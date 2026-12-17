@@ -52,6 +52,7 @@ import * as toolsDelegateTalk from "@agent-harness/plugin-tools/DelegateTalk";
 import * as toolsDelegates from "@agent-harness/plugin-tools/Delegates";
 import * as toolsFiles from "@agent-harness/plugin-tools/Files";
 import * as agentsDirectory from "@agent-harness/plugin-agents/Directory";
+import * as scriptTools from "@agent-harness/plugin-script-tools/Tools";
 import * as uiDirectory from "@agent-harness/plugin-ui/Directory";
 import * as uiPlugins from "@agent-harness/plugin-ui/Plugins";
 import * as uiTools from "@agent-harness/plugin-ui/Tools";
@@ -116,6 +117,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-tools/Delegates": toolsDelegates,
   "@agent-harness/plugin-tools/Files": toolsFiles,
   "@agent-harness/plugin-agents/Directory": agentsDirectory,
+  "@agent-harness/plugin-script-tools/Tools": scriptTools,
   "@agent-harness/plugin-ui/Directory": uiDirectory,
   "@agent-harness/plugin-ui/Plugins": uiPlugins,
   "@agent-harness/plugin-ui/Tools": uiTools,

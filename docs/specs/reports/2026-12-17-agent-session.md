@@ -1,12 +1,17 @@
 # agent_session: inspect any session
 
-Status: Built (steps a1 to a4); live proof: see its section. No benchmark was run for the instructions change, only a tool name changed.
+Status: Built (steps a1 to a4); live proof and two fixes after it: see the Live proof sections. No benchmark was run for the instructions change, only a tool name changed.
 
 ## Context
 
 The tool `agent_output` (earlier `delegate_output`) returned one line while a delegate worked, and only the final message when it was done. It worked for the caller's own delegates only. An orchestrator asked "how is the builder doing?" could not answer. Plan: [2026-12-17-agent-session-plan.md](../2026-12-17-agent-session-plan.md).
 
 ## What changed
+
+Two fixes after the first live proof (details in "Live proof"):
+
+- `last` counts the messages that show a line, not the stored rows. One predicate, `agentSessionLineOf(message, detail)` in `AgentSessionRender.ts`, says whether a message shows a line (no system message, and none without text, file or tool call: a `step` row, a tool-role result row, an extension row). The reader (`AgentSessionRead.ts`: the window, `hasOlder`, `olderCursor`) and the renderer both call it. The rows between shown messages (tool results) stay in the window, so at `full` a result still pairs with its call. The cursor is still `m:<depth>.<sequence>`; it now names the oldest shown message.
+- The tool description and the schema texts of `detail` and `last` in `DelegateTalkTools.ts` now name `messages` first (default: what it said and the tools it called, to say what a session is doing or how far it is) and say that `status` is only the state, to check if a session still runs. The level names and the default did not change. The orchestrator instructions and the agent files did not change.
 
 - The tool `agent_session` replaces `agent_output`. `AGENT_SESSION` replaces `DELEGATE_OUTPUT` in `packages/core/src/DelegateTalk.ts`. `agent_message` and `agent_ask_parent` keep their names.
 - It reads any session the person may view, by session id or job id, with the access check of the `session` tool (`view`, then the host tenant). A missing, hidden or foreign-tenant session gives the same `session_not_found`. It needs no approval.
@@ -70,7 +75,7 @@ What the model did (findings, not hidden).
 - For "Use agent_session with detail messages to show me what the builder has said and which tools it has called so far." it called `detail` `messages`; for "Show me exactly which commands it ran." it chose `detail` `full`, `last` 50, by itself, and its answer listed the real commands (`write_file` alpha.txt, `sleep 15 && echo tick-done` that failed on `&&` in PowerShell 5, then `sleep 15; echo tick-done`).
 - For "Has the builder finished? What did it report?" it did not call the tool: the result of the job had already been delivered to it as a `<delegate_result>`. For "Use agent_session to check on the builder." it called `status` and the result had `state="done"` and the `<result>` block.
 
-A bug in the reading code, with evidence (not fixed here). `last` counts stored messages, including the `step`, `tool` and extension messages that the block never shows. The builder had 17 stored messages and 4 shown ones. In run 3 the model called `messages` with the default `last` (10) and got `showing="2" truncated="true"`: only `#1.8` and `#1.14`, so the first file write was cut. With `last` 50 the same session showed 4. The cause is in `packages/sessions/src/AgentSessionRead.ts` (`collected.length <= want` counts raw rows). Impact: a default call sees about the last two assistant messages of a busy session. Suggested fix: count only the rows that the renderer shows (user and assistant roles) and keep the tool-result rows of the shown assistant messages. No test or fix was added.
+The reading bug found in run 3 (`last` counted raw rows: 17 stored messages, 4 shown, default `last` showed 2) is fixed, see "What changed" and the runs below.
 
 Numbers (run 3; run 1 and 2 are within a few seconds and a few cents of these).
 - Time: builder had a tool call at 20 s; the progress question took 20 s to 25 s (5 s) and the builder was still `running` after it; the builder finished at 76 s; the whole live run took 90 s.
@@ -83,3 +88,25 @@ What was not measured.
 - The compiled sidecar and the real desktop app were not used; the host ran from the sources.
 - A secret in a tool output (scrub) was not tried with the live model.
 - Every `PASS` on the messages-level fact excludes strings that also stand in a text message (the brief); unique tool outputs (`wrote 16 characters`, the PowerShell error, `[exit 0 in 15.5 s]`) are the real test of it.
+
+## Live proof after the two fixes
+
+Date: 2026-12-17. Same script, same model, same scenario. Logs: `work/agent-session-live/run4.log`, `run5.log`, `run6.log` (the `work/` folder is not tracked).
+
+The question "How is the builder doing right now?" had no tool name. What the model chose, unprompted:
+
+| Run | detail | last | Facts | Answer |
+|---|---|---|---|---|
+| 4 | messages | 5 | 18 facts, 0 failed, 1 skipped | "still working, on its first file" |
+| 5 | messages | 5 | 18 facts, 1 failed, 1 skipped | still working, one file created, the `&&` failure in Windows PowerShell 5 named |
+| 6 | messages | 10 | 18 facts, 1 failed, 1 skipped | the same, and it said it had not told the builder to change course |
+
+Before the fix the model chose `status` in 3 of 3 runs; after it, `messages` in 3 of 3 runs. The orchestrator instructions did not change, so the tool text alone moved the choice. The alternative (a `status` call that also returns the last line) was not needed and was not built.
+
+The one FAIL in runs 5 and 6 is the script's check "the answer names a file or a tool that is really in the builder's messages". It looks for a file or tool name in the answer text. The two answers say "at least one file" and describe the real `&&` error from the builder's messages, but name no file, so the check failed. The model read the messages. The check is a literal match and was not changed.
+
+Other facts: in run 4 the model also called `full` (`last` 10) on its own for a second question, and the result had the tool input and output lines. The default `last` (5 or 10) showed 3 to 4 lines of a working builder (run 4: `showing="3"`, run 5: `showing="4"`), not a cut at the first write. Step 4 (the model reads a finished builder through the tool) was SKIP in all three runs: the result was already delivered to it.
+
+Cost (run 4, 5, 6): orchestrator 22 model calls each, 0.0091, 0.0095 and 0.0082 USD; builder 5, 9 and 7 calls, 0.0020, 0.0027 and 0.0024 USD. The progress question took 8 s, 9 s and 10 s. Each run took 84 s to 97 s.
+
+Still not measured: more than three runs and one model; whether the model picks `status` after a wording the user gives; the `wait` path; the compiled sidecar; a long transcript above 50 shown messages in a live run (the unit test covers paging).

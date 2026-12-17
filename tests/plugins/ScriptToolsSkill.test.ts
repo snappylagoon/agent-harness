@@ -10,6 +10,10 @@ import type { IKernel } from "@agent-harness/kernel";
 import { skillToolsOf } from "@agent-harness/plugin-skills";
 import type { RunResult } from "@agent-harness/script-runner";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
+const STATE_FOLDER = `.${HARNESS_NAME}`;
+
 // `script-tools` and `skills-authored` mounted together: the tool half of "Skills and tools in sync" (docs/SCRIPT_TOOLS.md, "Skill link").
 
 let kernel: IKernel;
@@ -38,8 +42,8 @@ const schema = { type: "object", properties: {}, additionalProperties: false };
 const manifest = { description: "Says hi", interpreter: "bash", args_schema: schema, permissions: { access: "read", network: false } };
 const SKILL = { name: "greeter", description: "Greets.", body: "Say hi with the tool." };
 const pair = (scope = "user", skill: Record<string, unknown> = SKILL, name = "say-hi") => call("tool_write", { op: "create", name, scope, manifest, source: "echo hi\n", skill });
-const toolDir = (scope: string, name = "say-hi"): string => (scope === "user" ? join(work, "tools", name) : join(project, ".agent-harness", "tools", name));
-const skillDir = (scope: string): string => (scope === "user" ? join(work, "skills", "greeter") : join(project, ".agent-harness", "skills", "greeter"));
+const toolDir = (scope: string, name = "say-hi"): string => (scope === "user" ? join(work, "tools", name) : join(project, STATE_FOLDER, "tools", name));
+const skillDir = (scope: string): string => (scope === "user" ? join(work, "skills", "greeter") : join(project, STATE_FOLDER, "skills", "greeter"));
 const toolJson = (scope: string, name = "say-hi"): { skill?: string; version: number } => JSON.parse(readFileSync(join(toolDir(scope, name), "tool.json"), "utf8"));
 const service = (): IScriptToolsService => kernel.root.get("script-tools" as never) as unknown as IScriptToolsService;
 const offered = async (): Promise<string[]> => {

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the `codex` harness: it runs `codex app-server` (JSON-RPC on stdio) instead of `codex exec --json`: approvals are held and put to the person, a thread resumes (`thread/resume`), and text streams as deltas. `CodexBinding` moved to `packages/harnesses/src/codex/`; `CodexAppServerHarness` and `CODEX_CAPABILITIES` are exported from `@agent-harness/harnesses`; `codex-cli 0.178.` is the recorded version.
+
 - Added the protocol method `harnesses.status` (`GET /api/v1/harness/harnesses`, any caller, catalogue 4.31): the four subscription harnesses (`claude_code`, `codex`, `grok`, `antigravity`) with their availability state, version, install hint and sign-in command; the host option `harnesses.probe`, the wire lists `HARNESS_IDS` and `HARNESS_AVAILABILITIES`. The catalogue now lists `client.log`; the method count is 311.
 
 - Removed the Input and Output titles of a tool row (the Error title of a failed call stays).

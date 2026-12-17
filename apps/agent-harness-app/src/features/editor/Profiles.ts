@@ -7,7 +7,7 @@ import type { KeyBinding } from "@codemirror/view";
 import { LanguageId } from "../viewer/Registry";
 import { historyKeys, submitKeys } from "./Extensions";
 import type { Autosize, EditorCommands } from "./Extensions";
-import { attachmentPills } from "./Pills";
+import { attachmentPills, referencePills } from "./Pills";
 
 export const ProfileId = { Composer: "composer", Markdown: "markdown" } as const;
 export type ProfileId = (typeof ProfileId)[keyof typeof ProfileId];
@@ -32,7 +32,7 @@ export type EditorProfile = {
 
 export type ProfileOptions = { readonly placeholder?: string | null; readonly readOnly?: boolean };
 
-/** The message box of the chat: plain text, wrapping, Enter submits, Shift+Enter is a new line, grows from 4rem to 40% of the window, attachment pills. No gutters. */
+/** The message box of the chat: plain text, wrapping, Enter submits, Shift+Enter is a new line, grows from 4rem to 40% of the window, attachment and reference pills. No gutters. */
 export function composerProfile({ placeholder = null, readOnly = false }: ProfileOptions = {}): EditorProfile {
   return {
     id: ProfileId.Composer,
@@ -44,7 +44,7 @@ export function composerProfile({ placeholder = null, readOnly = false }: Profil
     undoHistory: true,
     autosize: { minHeight: "4rem", maxHeight: "40vh" },
     keymap: (commands) => [...submitKeys(commands), ...historyKeys(), ...defaultKeymap],
-    extensions: [attachmentPills],
+    extensions: [attachmentPills, referencePills],
   };
 }
 

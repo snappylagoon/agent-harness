@@ -35,7 +35,7 @@ const fake = (dim: number, skew = 0): TextEmbedder => ({
     texts.map((text) => {
       const v = new Array<number>(dim + skew).fill(0);
       for (const word of text.toLowerCase().split(/\W+/).filter(Boolean)) {
-        v[[...word].reduce((a, c) => a + c.charCodeAt(0), 0) % dim] += 1;
+        v[[...word].reduce((a, c) => a + c.charCodeAt(0), 0) % dim]! += 1;
       }
       return v;
     }),

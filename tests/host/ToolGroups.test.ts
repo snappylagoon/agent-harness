@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ToolGroupErrorCode, toolGroupSlug } from "@agent-harness/core";
+import { TokenCountMethod, ToolGroupErrorCode, toolGroupSlug } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { deleteToolGroup, deriveToolGroups, listToolGroups, putToolGroup, resolveGroupMembers, resolveToolGroup } from "@agent-harness/host/methods/ToolGroups";
 import type { GroupedTool } from "@agent-harness/host/methods/ToolGroups";
@@ -19,6 +19,7 @@ const tool = (name: string, access: "read" | "write", plugin: string | null, ser
   plugin,
   server,
   tokens,
+  tokensMethod: TokenCountMethod.Estimate,
   groups: [] as string[],
 });
 

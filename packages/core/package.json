@@ -15,6 +15,7 @@
     "./Speech": "./src/Speech.ts",
     "./Workers": "./src/Workers.ts",
     "./HostLog": "./src/HostLog.ts",
+    "./ProcessTree": "./src/ProcessTree.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {
       "repo": "./src/*.ts"

@@ -32,6 +32,10 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
 | jobs and delegates | `job.started`, `job.finished`, `job.failed`, `delegate.started`, `delegate.finished` |
 | approvals | `approval.asked`, `approval.settled` |
+| approval claims | `approval.claimed`, `approval.released` |
+| issues | `issue.created`, `issue.updated`, `issue.commented`, `issue.assigned` |
+| project people | `project.people_changed` |
+| turn queue and steer | `turn.cancel_requested`, `turn.steered`, `turn_queue.changed` |
 | memory | `memory.changed` |
 | script tools | `script_tools.changed` (a script tool or a skill linked to one changed; `name`, `scope`, `op`; host-wide, no session or tenant filter beyond the host tenant) |
 | tool groups | `tool_groups.changed` (a custom group was written or removed; `group_id`; host-wide, so no session or tenant, and delivered to every caller like the plugin events) |
@@ -40,6 +44,8 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | plugin data | `plugin.<plugin>.<collection>.<op>`, op `create`, `update` or `delete` (`pluginDataEventType`; four segments, so it never clashes with `plugin.enabled`). A wake for one change event: `data` is `tenant`, `plugin`, `collection`, `seq`, `scope_kind`, `scope_id`, ids only. Published after the commit of the write. Not host-wide: the host filter delivers it only in its tenant, and only to a caller that may read the scope. The record is read by `seq`: docs/PLUGIN_DATA.md, "Change events" |
 | notifications | `notification.created`, `notification.seen`, `webhook.delivery_failed` |
 | host | `host.restarting` (`data`: `{ reason, pending_swap? }`; published by `host.drain` with `restart`, before the host stops: [SELF_EDIT.md](SELF_EDIT.md)). The swap supervisor's drain call publishes it; delivery is at-least-once and the cursor continues across the swap: the new engine's `events.subscribe` with `after` = the last seq seen returns the next events, no gap. A rolled-back swap is told to the user by the supervisor's notification (reason and outcome) |
+
+The issue, project people, turn queue and steer, and approval claim types are reserved by the constants; nothing publishes them yet, later work items do. `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
 
 `data` carries ids and small state only: never message text, tool output or a secret. A subscriber that needs the content reads it by id.
 

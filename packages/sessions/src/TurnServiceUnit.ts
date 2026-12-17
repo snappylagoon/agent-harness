@@ -23,6 +23,7 @@ const REPOSITORIES = {
   memoryLabels: { list: true, get: true, getById: true, add: true, ensure: true, save: true, delete: true },
   toolGroups: { list: true, get: true, getByName: true, put: true, delete: true },
   pluginData: { getCollection: true, putCollection: true, listMigrations: true, recordMigration: true, create: true, get: true, list: true, update: true, delete: true, query: true, count: true, usage: true, upsert: true, putFile: true, listFiles: true, deleteFile: true, deleteFilesOfRecord: true, fileUsage: true, referencedHashes: true, purge: true },
+  pluginVectors: { capabilities: true, getState: true, putState: true, put: true, deleteRecord: true, deleteGeneration: true, countGeneration: true, nearest: true, listUnembedded: true, markEmbedded: true },
   lineage: { put: true, listByProject: true, listByChild: true, listByParent: true },
   browserProfiles: { list: true, get: true, getByName: true, put: true, delete: true },
   sessions: { get: true, holdKeys: true, list: true, countOfType: true, childrenOfMany: true, childrenOf: true, byIds: true, childCounts: true, byKey: true, addOnce: true, add: true, save: true, move: true, setTitle: true, teamsOf: true, fillTeam: true, delete: true },

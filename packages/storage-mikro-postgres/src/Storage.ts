@@ -18,6 +18,7 @@ import type { MikroORM as SqlMikroORM } from "@mikro-orm/sql";
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { installPgvector } from "@agent-harness/storage/orm/mikro/repositories/PgvectorIndex";
+import { installPluginVectorsPgvector } from "@agent-harness/storage/orm/mikro/repositories/PluginVectorsPgvector";
 
 const CAPABILITIES: StorageCapabilities = {
   rowLocks: true,
@@ -79,6 +80,7 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
         // the extension, the `embedding` column and the HNSW indexes asked for (idempotent): the opt-in index's own DDL
         const table = given.schema === undefined ? "" : `"${given.schema}".`;
         await installPgvector(async (statement) => await made.em.getConnection().execute(statement.replace("table session_vectors", `table ${table}session_vectors`).replace("on session_vectors", `on ${table}session_vectors`)), given.pgvectorDimensions);
+        await installPluginVectorsPgvector(async (statement) => await made.em.getConnection().execute(statement.replaceAll("plugin_vectors", `${table}plugin_vectors`)), given.pgvectorDimensions);
       }
     },
   });

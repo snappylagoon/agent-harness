@@ -84,7 +84,8 @@ import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 import { MikroBrowserProfileRepository } from "./repositories/BrowserProfiles";
 import { MikroLineageRepository } from "./repositories/Lineage";
 import { MikroToolGroupRepository } from "./repositories/ToolGroups";
-import type { IPluginDataRepository } from "@agent-harness/sessions/repositories/PluginData";
+import type { IPluginDataRepository, IPluginTableRepository, PluginTableSpec } from "@agent-harness/sessions/repositories/PluginData";
+import { MikroPluginTableRepository } from "./repositories/PluginTableData";
 import { MikroPluginDataRepository } from "./repositories/PluginData";
 import type { IPluginVectorRepository } from "@agent-harness/sessions/repositories/PluginVectors";
 import { MikroPluginVectorRepository } from "./repositories/PluginVectors";
@@ -119,6 +120,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly memoryLabels: ISessionMemoryLabelRepository;
   readonly toolGroups: IToolGroupRepository;
   readonly pluginData: IPluginDataRepository;
+  readonly pluginTable: (spec: PluginTableSpec) => IPluginTableRepository;
   readonly pluginVectors: IPluginVectorRepository;
   readonly pluginReactions: IPluginReactionRepository;
   readonly lineage: ILineageRepository;
@@ -204,6 +206,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
     this.toolGroups = new MikroToolGroupRepository(unit);
     this.pluginData = new MikroPluginDataRepository(unit);
+    this.pluginTable = (spec) => new MikroPluginTableRepository(unit, this.pluginData as MikroPluginDataRepository, spec);
     this.pluginVectors = indexes.pgvector === undefined ? new MikroPluginVectorRepository(unit) : new MikroPluginVectorsPgvector(unit, indexes.pgvector.approximate);
     this.pluginReactions = new MikroPluginReactionRepository(unit);
     this.lineage = new MikroLineageRepository(unit);

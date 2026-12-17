@@ -8,7 +8,7 @@ It is a **library**, not a server: it holds data and schemas. It depends on `zod
 
 | Where | Holds |
 |---|---|
-| `src/methods/` | One file per domain: `Meta`, `Sessions`, `Turns`, `Approvals`, `Files`, `Search`, `Memory`, `Models`, `ModelCatalogue` (`model_catalogue.read`, `apply`, `test`), `Tokens` (`tokens.count`), `Operations` (`operations.catalogue`; the runs are `sessions.operations.*` in `Sessions`), `Config`, `Commands` (`commands.*`, `skills.list`, `tools.list`, `plugins.list`), `Marketplace` (`marketplace.*`), `Traces`, `Jobs`, `Admin`, `Subscriptions`, `Terminals`, `Speech`; `index.ts` is the registry (`METHODS`, `METHOD_LIST`, `DOMAINS`) |
+| `src/methods/` | One file per domain: `Meta`, `Sessions`, `Turns`, `Approvals`, `Files`, `Search`, `Memory`, `Models`, `ModelCatalogue` (`model_catalogue.read`, `apply`, `test`), `Tokens` (`tokens.count`), `Operations` (`operations.catalogue`; the runs are `sessions.operations.*` in `Sessions`), `Config`, `Commands` (`commands.*`, `skills.list`, `tools.list`, `plugins.list`: its rows have an optional `data` field, the collections the plugin declared through `ctx.data`, docs/PLUGIN_DATA.md), `Marketplace` (`marketplace.*`), `Traces`, `Jobs`, `Admin`, `Subscriptions`, `Terminals`, `Speech`; `index.ts` is the registry (`METHODS`, `METHOD_LIST`, `DOMAINS`) |
 | `src/Method.ts` | `defineMethod`, `methodsOf` and the `MethodDef` type |
 | `src/Scopes.ts` | The scope names and the table that maps the catalogue's access rules to them |
 | `src/wire/` | Ids, ISO timestamps, money, pagination (`cursor`, `limit`, `next_cursor`), the REST envelope, the error table with the HTTP status of every code, the protocol version and range, the shared views (`Session`, `Turn`, `File`, ...) and `verbatim` |

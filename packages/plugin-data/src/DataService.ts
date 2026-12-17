@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import {
+  AiApprovalDuration,
   AiErrorCode,
   PluginDataEventKind as E,
   PluginDataState as S,
@@ -22,6 +23,8 @@ import { storageOf } from "@agent-harness/plugin-storage/Storage";
 import { WriteRate, effectiveLimits } from "./Budget";
 import type { BudgetLimits } from "./Budget";
 import { PluginCollection } from "./PluginCollection";
+import { needsAsk } from "./Consent";
+import type { ConsentAction, ConsentAsk } from "./Consent";
 import { FileRuntime, sweepFiles } from "./PluginFiles";
 import type { PluginFileTarget } from "./PluginFiles";
 import type { IFileStore } from "@agent-harness/sessions/FileStores";
@@ -48,6 +51,11 @@ export interface IDataOptions {
    * collection that asks for it. A collection is on the API only when its manifest `api` is `read` or `read_write` AND it is allowed here.
    */
   readonly apiAllow?: readonly string[];
+  /**
+   * Asks the person once before a create-collection or a purge (the answer is remembered per plugin and action). Left out: the
+   * action is allowed, as on an unattended path. Not plain data: a host supplies it as `{ source: () => value }`.
+   */
+  readonly consent?: ConsentAsk;
 }
 
 /** What a live collection is, as the registry and the public API list it. */
@@ -61,6 +69,8 @@ export interface PluginCollectionSummary {
   readonly api: PluginDataApi;
   /** What the public API serves after the user's switch: `none` when the collection is not allowed. */
   readonly apiLevel: PluginDataApi;
+  /** `write` when the manifest lets the API write the collection (`read_write`), else `read`: the flag plugin tools that write look at. */
+  readonly access: "read" | "write";
 }
 
 const DEFAULT_GRACE_SECONDS = 86_400;
@@ -118,6 +128,9 @@ export class DataService extends Service implements IDataService {
   /** The live collections by `<plugin>/<collection>`: a declaration adds one, an unmount or a purge removes it. */
   private readonly live = new Map<string, PluginCollection>();
   private readonly apiAllow: ReadonlySet<string>;
+  private readonly consent: ConsentAsk | undefined;
+  /** The actions the person granted, `<plugin>/<action>`. */
+  private readonly granted = new Set<string>();
 
   constructor(
     ctx: Context,
@@ -125,6 +138,7 @@ export class DataService extends Service implements IDataService {
   ) {
     super(ctx, "data");
     this.apiAllow = new Set(options.apiAllow ?? []);
+    this.consent = options.consent;
     const clock = liveClock(ctx);
     this.rate = new WriteRate(() => clock.now(), options.ratePerMinute);
     this.graceSeconds = options.graceSeconds ?? DEFAULT_GRACE_SECONDS;
@@ -182,7 +196,8 @@ export class DataService extends Service implements IDataService {
   /**
    * Declares the collection `raw.name` of the plugin `plugin` (the caller's own name, never read from the manifest). Raises
    * `invalid_input` with the paths of a bad manifest, `checksum_mismatch` when the schema changed under the same version (the
-   * ledger then says `failed` and the previous version stays served), and refuses the table tier until step p6.
+   * ledger then says `failed` and the previous version stays served). The table tier runs its DDL in the declaration; a failed one
+   * rolls back and the previous version stays served.
    */
   async collection(plugin: string, raw: unknown): Promise<PluginCollection> {
     const parsed = parsePluginCollection(raw, plugin);
@@ -191,8 +206,12 @@ export class DataService extends Service implements IDataService {
       throw new SessionConflict(AiErrorCode.InvalidInput, `invalid collection manifest: ${text}`, { errors: parsed.errors });
     }
     const manifest = parsed.manifest;
-    if (manifest.tier === PluginDataTier.Table) {
-      throw new SessionConflict(AiErrorCode.InvalidInput, "the table tier is not served yet (plan step p6): declare the document tier", { tier: manifest.tier });
+    if (manifest.tier === PluginDataTier.Table && manifest.vector !== undefined) {
+      // the vector port and drain read the document rows: a table with vectors is a later step
+      throw new SessionConflict(AiErrorCode.InvalidInput, "a vector field is not served on the table tier yet: declare the document tier", { tier: manifest.tier });
+    }
+    if (!(await this.stored(plugin, manifest.name))) {
+      await this.consentTo(plugin, "create_collection", manifest.name);
     }
     await this.declare(plugin, manifest);
     const vectors = manifest.vector === undefined ? undefined : await this.vectorsOf(plugin, manifest);
@@ -240,7 +259,43 @@ export class DataService extends Service implements IDataService {
       schemaVersion: manifest.schema_version,
       api: manifest.api,
       apiLevel: this.apiLevel(handle.plugin, manifest.name),
+      access: manifest.api === PluginDataApi.ReadWrite ? "write" : "read",
     };
+  }
+
+  /** What a plugin declared and has live: its collections, and whether any has a file or a vector. */
+  declaredData(plugin: string): { readonly collections: readonly { name: string; tier: string; scopes: readonly string[]; api: string }[]; readonly files: boolean; readonly vectors: boolean } {
+    const handles = [...this.live.values()].filter((handle) => handle.plugin === plugin);
+    const fieldTypes = handles.flatMap((handle) => Object.values(handle.manifest.fields ?? {}).map((field) => field.type as string));
+    return {
+      collections: handles.map(({ manifest }) => ({ name: manifest.name, tier: manifest.tier, scopes: manifest.scopes, api: manifest.api })).sort((a, b) => a.name.localeCompare(b.name)),
+      files: handles.some(({ manifest }) => manifest.file !== undefined) || fieldTypes.includes("file"),
+      vectors: handles.some(({ manifest }) => manifest.vector !== undefined) || fieldTypes.includes("vector"),
+    };
+  }
+
+  private async stored(plugin: string, collection: string): Promise<boolean> {
+    const uow = await this.open();
+    try {
+      return (await uow.pluginData.getCollection(this.tenant, plugin, collection)) !== null;
+    } finally {
+      await uow[Symbol.asyncDispose]();
+    }
+  }
+
+  /** A person-initiated action asks once per plugin and action; no callback allows it (an unattended path never asks). */
+  private async consentTo(plugin: string, action: ConsentAction, collection: string): Promise<void> {
+    const key = `${plugin}/${action}`;
+    if (this.consent === undefined || !needsAsk({ action, initiator: "person", alreadyGranted: this.granted.has(key) })) {
+      return;
+    }
+    const duration = await this.consent({ plugin, action, collection });
+    if (duration === null) {
+      throw new SessionConflict(AiErrorCode.ApprovalDenied, `${action} was not allowed for ${plugin}`, { plugin, action });
+    }
+    if (duration !== AiApprovalDuration.Once) {
+      this.granted.add(key);
+    }
   }
 
   /** Deletes the blobs of dropped files that no record names and that are older than the grace period (the only deleter of plugin blobs). */
@@ -291,14 +346,27 @@ export class DataService extends Service implements IDataService {
       state = step(state, { kind: E.MigrationStarted, to_version: manifest.schema_version });
       const serving = stored?.schemaVersion ?? 0;
       try {
+        if (stored?.tier === PluginDataTier.Table && manifest.tier !== PluginDataTier.Table) {
+          throw new SessionConflict(AiErrorCode.InvalidInput, "a table collection cannot move back to the document tier", { tier: manifest.tier });
+        }
         await uow.pluginData.recordMigration(newPluginMigration({ tenant, plugin, collection: manifest.name, version: manifest.schema_version, checksum }));
+        if (manifest.tier === PluginDataTier.Table) {
+          await this.migrateTable(uow, plugin, manifest, stored, serving);
+        }
       } catch (error) {
+        // the DDL and the ledger row of this attempt are undone as one: only the failed state is written, in a fresh unit
+        await uow.rollback();
         const reason = error instanceof Error ? error.message : String(error);
         const failed = step(state, { kind: E.MigrationFailed, version: manifest.schema_version, reason });
-        await uow.pluginData.putCollection(
-          newPluginCollection({ ...base, schemaVersion: serving, state: stateName(failed), checksum: stored?.checksum ?? checksum }),
-        );
-        await uow.commit();
+        const again = await this.open();
+        try {
+          await again.pluginData.putCollection(
+            newPluginCollection({ ...base, schemaVersion: serving, state: stateName(failed), checksum: stored?.checksum ?? checksum }),
+          );
+          await again.commit();
+        } finally {
+          await again[Symbol.asyncDispose]();
+        }
         throw error;
       }
       state = step(state, { kind: E.MigrationSucceeded, version: manifest.schema_version });
@@ -312,6 +380,23 @@ export class DataService extends Service implements IDataService {
     }
   }
 
+  /**
+   * The table tier of a declaration: the DDL runs when the ledger does not hold this version yet (the guard on SQLite), or when the
+   * collection was removed (its table is gone). A collection that comes from the document tier moves its rows in the same unit.
+   */
+  private async migrateTable(uow: ISessionUnitOfWork, plugin: string, manifest: PluginCollectionManifest, stored: PluginCollectionRecord | null, serving: number): Promise<void> {
+    const fresh = stored === null || stored.tier !== PluginDataTier.Table || stored.state === S.Removed;
+    if (!fresh && serving >= manifest.schema_version) {
+      return;
+    }
+    const table = uow.pluginTable({ plugin, manifest });
+    const steps = (manifest.migrations ?? []).filter((m) => m.version > serving && m.version <= manifest.schema_version);
+    await table.migrate(steps);
+    if (stored !== null && stored.tier === PluginDataTier.Document && stored.state !== S.Removed) {
+      await table.adopt(await uow.pluginData.takeRecords({ tenant: this.tenant, plugin, collection: manifest.name }));
+    }
+  }
+
   /** The plugin is unmounted or disabled: the state says so, the rows stay. A collection never declared is left alone. */
   async disable(plugin: string, collection: string): Promise<void> {
     this.live.delete(`${plugin}/${collection}`);
@@ -321,6 +406,7 @@ export class DataService extends Service implements IDataService {
   /** The one way to remove data: state removing, every row hard-deleted, state removed. Returns how many rows went. */
   async purge(plugin: string, collection: string): Promise<number> {
     let removed = 0;
+    await this.consentTo(plugin, "purge", collection);
     this.live.delete(`${plugin}/${collection}`);
     const tenant = this.tenant;
     const uow = await this.open();
@@ -335,6 +421,12 @@ export class DataService extends Service implements IDataService {
         this.files.drop({ tenant, plugin, collection }, sha256);
       }
       removed = await uow.pluginData.purge({ tenant, plugin, collection });
+      if (stored.tier === PluginDataTier.Table) {
+        // the one explicit op that drops a table; the manifest is not needed to name it
+        const table = uow.pluginTable({ plugin, manifest: { name: collection } as PluginCollectionManifest });
+        removed = await table.purge({ tenant, plugin, collection });
+        await table.dropTable();
+      }
       await new PluginVectorPort({ plugin, collection, from: "", open: () => this.open(), tenant: () => tenant, embedder: () => null }).purge(uow);
       const done = step(removing, { kind: E.RemoveCompleted });
       await uow.pluginData.putCollection({ ...stored, state: stateName(done) });

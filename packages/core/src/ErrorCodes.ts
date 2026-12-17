@@ -12,6 +12,8 @@ export const AiErrorCode = {
   SelfEditInvalid: "self_edit_invalid",
   SelfEditNotFound: "self_edit_not_found",
   SelfEditConflict: "self_edit_conflict",
+  /** `plugin_migrations`: a version was applied with another checksum (docs/PLUGIN_DATA.md). */
+  ChecksumMismatch: "checksum_mismatch",
   AutomationScriptNotFound: "automation_script_not_found",
   AutomationResourceNotFound: "automation_resource_not_found",
   BrowserResourceNotFound: "browser_resource_not_found",

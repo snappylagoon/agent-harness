@@ -105,6 +105,30 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
       ],
       tools: { a: command("a", "git status"), d: tool("d", { name: "agent_builder", input: { task: "Hide prompt command expansion like skills" }, output: HANDLE }) },
     }),
+  // one row of each kind of tool icon, then a failed and a cancelled row (the turn is live, so the rows are listed, not folded)
+  icons: () => {
+    const named = (callId: string, name: string, change: Partial<ToolView> = {}): ToolView => tool(callId, { name, input: {}, output: "ok", ...change });
+    const rows: ToolView[] = [
+      command("shell", "git status"),
+      named("read", "file_read"),
+      named("edit", "file_write"),
+      named("search", "grep"),
+      named("web", "http_get"),
+      named("agent", "agent_message"),
+      named("ask", "ask_user_question"),
+      named("todo", "issue_create"),
+      named("other", "lookup"),
+      named("failed", "file_read", { status: "failed", isError: true, output: "no such file" }),
+      named("denied", "file_write", { status: "denied" }),
+      tool("cancelled", { input: { command: "sleep 100" }, output: "[aborted after 3.0 s: the turn was cancelled and the command killed]" }),
+      named("approval", "file_write", { status: "awaiting_approval", output: null, askId: "approve:approval" }),
+    ];
+    return base("icons", { state: TurnStage.Running, live: true, startedAt: NOW - 30_000, endedAt: null, parts: rows.map((row) => ({ kind: "tool" as const, callId: row.callId })), tools: Object.fromEntries(rows.map((row) => [row.callId, row])) });
+  },
+  iconsDone: () => {
+    const view = SCENARIOS["icons"]!();
+    return { ...view, turnId: "iconsDone", state: TurnStage.FinalAnswer, live: false, endedAt: NOW - 600_000 + 76_000, startedAt: NOW - 600_000, answerMessageId: "m1", parts: [...view.parts, { kind: "text" as const, text: "Done." }] };
+  },
   failed: () => base("failed", { state: TurnStage.Failed, error: "The model call failed: 503 overloaded", parts: [{ kind: "tool", callId: "a" }], tools: { a: command("a", "git fetch") } }),
   failedEarly: () => base("failedEarly", { state: TurnStage.Failed, error: "The model call failed: 503 overloaded" }),
   none: () => base("none", { answerMessageId: "m1", parts: [{ kind: "text", text: "Prompts and commands are stored as files; skills are loaded by name." }] }),

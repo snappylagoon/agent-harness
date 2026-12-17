@@ -214,6 +214,38 @@ ask first, and the ask becomes an approval signal. A tool of ours that needs a y
 does, so the gate does not depend on a vendor default. On an **ambient** route (no `model`/`profile`) the CLI reads the person's own
 settings, so a tool pre-allowed there runs without asking; only a route keeps the CLI to our approvals (`CliHarness` constructor doc).
 
+## Availability and probe
+
+Which subscription harnesses can run on this machine: `claude_code`, `codex`, `grok`, `antigravity` (`HarnessId` in `core/src/Harnesses.ts`).
+Code: `packages/harnesses/src/availability/`. This is detection only; grok and antigravity have no turns yet (docs/EXPERIMENTAL.md).
+
+One state per harness (`HarnessAvailability`, a discriminated union on `kind` with `probeId` and the data of that state):
+
+| State | Data | Means | Derived flag |
+|---|---|---|---|
+| `missing` | `installHint` | the executable is not on PATH, or its version command failed or timed out | `canInstall` |
+| `outdated` | `found`, `minimum` | the version is below `minimumVersion`, or has no readable version | `canInstall` |
+| `unsupported_version` | `found`, `recorded` | newer than `recordedVersion` and the row says `unsupported` | none |
+| `signed_out` | `version` | the auth-status command exited nonzero | `canSignIn` |
+| `ready` | `version` | version ok and not signed out | `canStart` |
+
+Before the first probe the state is `unprobed` (the app shows "checking"). `reduceAvailability(state, event)` is the only place a state
+changes. Events: `probe_result` (any state to the finding), `login_finished` (only from `signed_out`), `install_finished` (only from
+`missing`). A result whose `probeId` is older than the newest applied is ignored (the same object comes back). `canStart`, `canSignIn`
+and `canInstall` come from `availabilityFlags(state)`; they are never stored.
+
+The descriptor table `HARNESS_DESCRIPTORS` has one row per harness: `id`, `displayName`, `executable` and `windowsNames` (the `.cmd`
+shims), `versionArgv`, `minimumVersion`, `recordedVersion` (newest known good), `newerVersion` (`allowed` or `unsupported`), `loginArgv`,
+`installHint`, `authStatusArgv` and `docsUrl`. `claude` uses `auth status` and `codex` uses `login status`. `grok` and `agy` have
+`authStatusArgv: null`: the status command is not known, so the probe cannot tell and treats a working version as `ready`. Their
+versions are placeholders (no vendor login was available); a live check settles them.
+
+`HarnessProbe.probe(id)` follows bundle-safety rules: it finds the executable on PATH (with `.cmd` shims on Windows), runs the version
+argv and then the auth-status argv with `Bun.spawn`, `windowsHide`, captured stdout and stderr, a 10 s timeout and a kill of the whole
+tree on timeout (`taskkill /T /F /PID` on Windows). The child env is an allow list (PATH, system root, home and app-data folders,
+temp, locale): never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. A timeout in the auth command says nothing about the login, so it counts
+as `ready`. The probe id grows per harness and the last state is cached. Tests pass `path`, `resolve` and `spawn` to use stub executables.
+
 ## Adding a harness as a plugin
 
 For another **coding CLI** (extends `docs/MODEL_GATEWAY.md` "How to add another CLI"):

@@ -8,6 +8,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 ## [Unreleased]
 
 - Fixed `issue_read` showing only the board of the calling chat: it takes the optional `scope` (`IssueReadScope`: `project`, the default, or `session`), and a plain call lists every task of the project the chat is bound to, including tasks of other chats and never those of another project. `issue_write` is unchanged. The description of `issue_read` changed (gate row `issue_read_description`, a "built, not benchmarked" report).
+- Changed the task board look and drag (app only, no wire change): Kanban columns with a status icon, count pill, add button and a "New task" row, cards with a key line, title and chips (the priority chip and the label chip with a hue taken from the label text; no card shows a priority yet, the model has none), tokens `--board-*`. A card is dragged with pointer events (`BoardDrag.ts` state machine, `useBoardDrag.ts`): it is lifted in a portal, a slot opens where it would land, Escape or a drop outside cancels, and a drop sends the state and a `position` through the existing `issues.update` (`positionPlan`), so the order in a column is kept.
 
 - Added the Links section to the task dialog and the worker name on the board card (step s5 of the orchestrator review plan): rows "Created in turn", "Worked by" and "Reviewed by" from the issue `links`, plain text when the viewer cannot open the session; the origin opens the chat at that turn; the demo backend gains the test hook `linkIssue`.
 

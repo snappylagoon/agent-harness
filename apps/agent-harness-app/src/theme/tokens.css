@@ -95,6 +95,14 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+    /* The task board look (features/board/BoardParts.tsx): status, priority and type colours, and the drop slot. */
+    --board-open: var(--muted-foreground);
+    --board-progress: oklch(0.7 0.17 55);
+    --board-done: oklch(0.62 0.16 150);
+    --board-priority: oklch(0.72 0.15 85);
+    --board-type: oklch(0.6 0.17 255);
+    --board-slot: oklch(0.556 0 0 / 45%);
+    --board-slot-fill: oklch(0.556 0 0 / 8%);
 }
 
 .dark {
@@ -129,4 +137,12 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+    /* The task board look (features/board/BoardParts.tsx): status, priority and type colours, and the drop slot. */
+    --board-open: var(--muted-foreground);
+    --board-progress: oklch(0.76 0.16 60);
+    --board-done: oklch(0.72 0.17 150);
+    --board-priority: oklch(0.82 0.14 90);
+    --board-type: oklch(0.72 0.14 255);
+    --board-slot: oklch(0.708 0 0 / 45%);
+    --board-slot-fill: oklch(0.708 0 0 / 10%);
 }

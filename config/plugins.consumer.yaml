@@ -27,7 +27,7 @@ plugins:
     module: "@agent-harness/plugin-projects/Detect"
   - id: builtin
     module: "@agent-harness/plugin-tools/Builtin"
-    options: { root: ., tools: [current_time, bash, list_files, read_file, view_image, write_file, edit_file] }
+    options: { root: ., tools: [current_time, bash, file_read, file_write] }
   # the four issue tools the shipped builder, reviewer and orchestrator use (docs/ISSUES.md)
   - id: issues
     module: "@agent-harness/plugin-tools/Issues"

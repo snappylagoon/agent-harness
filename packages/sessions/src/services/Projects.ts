@@ -208,7 +208,32 @@ export class ProjectService {
 
   async get(caller: AiCaller, id: string): Promise<ProjectView> {
     const project = await this.load(caller, id, ProjectAction.View);
-    return { project, repos: await this.projects.listRepos(project.id) };
+    return { project, repos: await this.reposOf(project) };
+  }
+
+  /** The ids of the repos whose marker answer was probed again in this run: each is probed once. */
+  private readonly reprobed = new Set<string>();
+
+  /**
+   * The repos of a project. A repo stored from the `.git` files only (`probe: "marker"`, git could not be run then) is probed with git once
+   * per run; when git answers now the row is stored again through `updateRepo` and the old warning is gone. Nothing else is changed.
+   */
+  private async reposOf(project: Project): Promise<ProjectRepo[]> {
+    const repos = [...(await this.projects.listRepos(project.id))];
+    for (const [index, repo] of repos.entries()) {
+      if (repo.detected?.probe !== ProjectRepoProbe.Marker || this.reprobed.has(repo.id)) continue;
+      this.reprobed.add(repo.id);
+      try {
+        const one = this.inspect(repo.path);
+        if (one.detected === null || one.detected.probe === ProjectRepoProbe.Marker) continue;
+        const next: ProjectRepo = { ...repo, kind: one.kind, detected: one.detected };
+        await this.projects.updateRepo(next);
+        repos[index] = next;
+      } catch {
+        // best effort: the stored row stays and the next run probes again
+      }
+    }
+    return repos;
   }
 
   /** The tenant's projects the caller may view, oldest first. */
@@ -277,7 +302,7 @@ export class ProjectService {
 
   async listRepos(caller: AiCaller, projectId: string): Promise<readonly ProjectRepo[]> {
     const project = await this.load(caller, projectId, ProjectAction.View);
-    return await this.projects.listRepos(project.id);
+    return await this.reposOf(project);
   }
 
   /** Link a folder (`path`) or clone a url (`url`) into the project. The name defaults to the folder's or the url's; a default that is taken gets a number, a given one is refused. */

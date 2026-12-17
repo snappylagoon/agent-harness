@@ -749,15 +749,27 @@ pub mod windows_owner {
         pub identity: ProcessIdentity,
     }
     impl OwnedEngine {
-        pub fn spawn(program: &Path, args: &[&str]) -> io::Result<Self> {
+        /// `stderr_log`: a file the child's standard error is appended to (moved to `<file>.1` first when it is over 5 MB); none discards it.
+        pub fn spawn(program: &Path, args: &[&str], stderr_log: Option<&Path>) -> io::Result<Self> {
             let system_root = trusted_system_root()?;
+            let stderr = match stderr_log {
+                Some(path) => {
+                    if std::fs::metadata(path).map(|meta| meta.len() > 5 * 1024 * 1024).unwrap_or(false) {
+                        let older = std::path::PathBuf::from(format!("{}.1", path.display()));
+                        let _ = std::fs::remove_file(&older);
+                        let _ = std::fs::rename(path, &older);
+                    }
+                    OpenOptions::new().create(true).append(true).open(path).map(Stdio::from).unwrap_or_else(|_| Stdio::null())
+                }
+                None => Stdio::null(),
+            };
             let mut child = Command::new(program)
                 .args(args)
                 .env_clear()
                 .env("SystemRoot", system_root)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stderr(stderr)
                 .creation_flags(0x08000000)
                 .spawn()?;
             let identity = match process_identity(child.id(), child.as_raw_handle()) {
@@ -1194,9 +1206,9 @@ pub mod windows_owner {
                         intent.write_all(request.as_bytes())?;
                         intent.sync_all()?;
                         child = Some(if let Some(program) = args.get(4) {
-                            OwnedEngine::spawn(Path::new(program), &[&root.to_string_lossy()])?
+                            OwnedEngine::spawn(Path::new(program), &[&root.to_string_lossy()], Some(&root.join("engine-stderr.log")))?
                         } else {
-                            OwnedEngine::spawn(&std::env::current_exe()?, &["--fixture-engine"])?
+                            OwnedEngine::spawn(&std::env::current_exe()?, &["--fixture-engine"], None)?
                         });
                         let identity = &child.as_ref().unwrap().identity;
                         let mut receipt = OpenOptions::new()

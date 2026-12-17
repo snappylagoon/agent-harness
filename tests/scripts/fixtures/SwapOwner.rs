@@ -84,7 +84,7 @@ fn main() -> io::Result<()> {
                 let result = (|| -> io::Result<OwnedEngine> {
                     let mut intent = OpenOptions::new().create(true).truncate(true).write(true).open(marker)?;
                     intent.write_all(launch_id.as_bytes())?; intent.sync_all()?;
-                    OwnedEngine::spawn(&program, &parts[4..])
+                    OwnedEngine::spawn(&program, &parts[4..], None)
                 })();
                 match result { Ok(engine) => { *slot = Slot::Running { engine, launch_id: launch_id.into(), admitted: false }; status(slot) }, Err(_) => { *slot = Slot::Pending; "UNKNOWN\n".into() } }
             } else { "REFUSED\n".into() }

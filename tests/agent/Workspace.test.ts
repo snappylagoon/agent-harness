@@ -271,6 +271,18 @@ describe("glob and grep", () => {
     expect(turns).toBeGreaterThanOrEqual(1);
   });
 
+  test("file_read list of 650 entries gives the event loop a turn", async () => {
+    for (let i = 0; i < 650; i += 1) {
+      put(`listing/f${i}.txt`, "x");
+    }
+    let turns = 0;
+    const beat = setInterval(() => void (turns += 1), 0);
+    const outcome = await call(runtime, "file_read", { op: "list", path: "listing", limit: 1000 });
+    clearInterval(beat);
+    expect(outcome.kind).toBe("completed");
+    expect(turns).toBeGreaterThanOrEqual(1);
+  });
+
   test("glob and grep refuse a bad pattern with the history search's codes", async () => {
     expect(codeOf(await call(runtime, "glob", { pattern: "{a" }))).toBe("bad_pattern");
     expect(codeOf(await call(runtime, "glob", { pattern: "a".repeat(201) }))).toBe("pattern_too_long");

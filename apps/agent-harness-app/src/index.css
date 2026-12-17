@@ -123,10 +123,9 @@
   scrollbar-gutter: stable;
 }
 
-/* The slot a dragged card will take on the task board: it opens from nothing, so the cards below are pushed down smoothly. */
-@keyframes board-slot-in {
-  from { opacity: 0; transform: scaleY(0.2); max-height: 0; }
-  to { opacity: 1; transform: scaleY(1); max-height: 24rem; }
+/* The ghost of a dragged card: its space is there at once (the cards below move at once); it only fades and grows from 0.97 to 1 around its center. Transform and opacity only, so the compositor runs it. */
+@keyframes board-ghost-in {
+  from { opacity: 0; transform: scale(0.97); }
 }
-.board-slot-in { animation: board-slot-in 140ms ease-out; transform-origin: top; }
-@media (prefers-reduced-motion: reduce) { .board-slot-in { animation: none; } }
+.board-ghost-in { animation: board-ghost-in 140ms ease-out backwards; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .board-ghost-in { animation: none; } }

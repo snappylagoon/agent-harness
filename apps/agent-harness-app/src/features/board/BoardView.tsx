@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -180,7 +180,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
     setPending({ id: cardId, to, index });
     move.mutate({ issue, to, position: plan.position, shifts }, { onSettled: () => setPending(null) });
   };
-  const { drag, settle, press, cardSize } = useBoardDrag({ root: columnsRef, enabled: !readOnly, onDrop: drop });
+  const { drag, settle, press, overlayRef, cardSize } = useBoardDrag({ root: columnsRef, enabled: !readOnly, onDrop: drop });
   const dragging = drag.phase === DragPhase.Dragging ? drag : null;
   const flat = useMemo(() => Object.values(groups).flat(), [groups]);
   const lifted = dragging === null ? (settle === null ? null : (flat.find((one) => one.id === settle.cardId) ?? null)) : (flat.find((one) => one.id === dragging.cardId) ?? null);
@@ -252,8 +252,13 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
             // One ghost for every column: a faded dashed copy of the card, as tall as the card will be where it lands.
             const slot =
               lifted === null || dragging === null ? null : (
-                <li key="slot" data-slot="board-ghost" data-issue={lifted.id} className={`${CARD_SURFACE} board-slot-in border-dashed opacity-40`}><CardFace issue={lifted} /></li>
+                <li key="slot" data-slot="board-ghost" data-issue={lifted.id} className={`${CARD_SURFACE} board-ghost-in border-dashed opacity-40`}><CardFace issue={lifted} /></li>
               );
+            // One flat keyed list: the ghost keeps its element when its place changes, so its entry animation plays once.
+            const items = cards.map((issue, at) => <Card key={issue.id} issue={issue} onOpen={() => setOpenId(issue.id)} onMove={(to) => moveTo(issue, to)} onPress={(event) => press(event, issue, column.id, at)} hidden={settle?.cardId === issue.id} readOnly={readOnly} />);
+            if (slot !== null && slotAt >= 0) {
+              items.splice(slotAt, 0, slot);
+            }
             return (
               <section
                 key={column.id}
@@ -266,13 +271,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
                 <div data-slot="board-cards" className="flex min-h-24 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
                   {cards.length === 0 && slotAt < 0 ? <DropPlaceholder>{dragging === null ? "No tasks" : allowed ? "Drop tasks here" : "Cannot move here"}</DropPlaceholder> : null}
                   <ul className="flex flex-col gap-2">
-                    {cards.map((issue, at) => (
-                      <Fragment key={issue.id}>
-                        {slotAt === at ? slot : null}
-                        <Card issue={issue} onOpen={() => setOpenId(issue.id)} onMove={(to) => moveTo(issue, to)} onPress={(event) => press(event, issue, column.id, at)} hidden={settle?.cardId === issue.id} readOnly={readOnly} />
-                      </Fragment>
-                    ))}
-                    {slotAt >= cards.length ? slot : null}
+                    {items}
                   </ul>
                   {readOnly || column.id !== ISSUE_STATE.Open ? null : <NewTaskRow onClick={() => setCreating(true)} />}
                 </div>
@@ -283,12 +282,14 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
       )}
       {lifted === null ? null : createPortal(
         <div
+          ref={overlayRef}
           data-slot="board-drag-overlay"
           aria-hidden="true"
+          // Only the compositor moves it: while held, the hook sets the transform on each pointer move; on a drop it flies to its place with a CSS transition on transform.
           style={
             dragging !== null
-              ? { position: "fixed", left: dragging.pointer.x - dragging.offset.x, top: dragging.pointer.y - dragging.offset.y, width: cardSize.width, pointerEvents: "none", zIndex: 60, transform: "rotate(2.5deg) scale(1.03)" }
-              : { position: "fixed", left: settle?.x ?? 0, top: settle?.y ?? 0, width: settle?.width ?? cardSize.width, pointerEvents: "none", zIndex: 60, transitionProperty: settle?.flying === true ? "left, top, transform" : "none", transitionDuration: "180ms", transitionTimingFunction: "ease-out", transform: settle?.flying === true ? "none" : "rotate(2.5deg) scale(1.03)" }
+              ? { position: "fixed", left: 0, top: 0, width: cardSize.width, pointerEvents: "none", zIndex: 60, willChange: "transform" }
+              : { position: "fixed", left: 0, top: 0, width: settle?.width ?? cardSize.width, pointerEvents: "none", zIndex: 60, willChange: "transform", transitionProperty: settle?.flying === true ? "transform" : "none", transitionDuration: "180ms", transitionTimingFunction: "ease-out", transform: settle?.flying === true ? `translate3d(${settle.x}px, ${settle.y}px, 0)` : `translate3d(${settle?.x ?? 0}px, ${settle?.y ?? 0}px, 0) rotate(2.5deg) scale(1.03)` }
           }
           className={`${CARD_SURFACE} cursor-grabbing shadow-xl ring-1 ring-foreground/10`}
         >

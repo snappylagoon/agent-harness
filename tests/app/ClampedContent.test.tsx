@@ -62,3 +62,15 @@ test("a tool text past the cap draws the first part and says so when expanded", 
   fireEvent.click(view.getByRole("button", { name: "Show full message" }));
   expect(view.container.querySelector("[data-slot=clamped-note]")?.textContent).toContain("Showing the first 100,000 of 100,050 characters");
 });
+
+test.each([
+  ["the person's message is the default: the button is on the right", undefined, "end", "self-end"],
+  ["an agent message or tool text puts it on the left", "start", "start", "self-start"],
+] as const)("%s", (_name, side, dataSide, className) => {
+  const view = render(<ClampedContent messageKey="side" toggleSide={side} measure={lines(40)}>{text(40)}</ClampedContent>);
+  const button = view.getByRole("button", { name: "Show full message" });
+  expect(button.getAttribute("data-side")).toBe(dataSide);
+  expect(button.className).toContain(className);
+  fireEvent.click(button);
+  expect(view.getByRole("button", { name: "Show less" }).className).toContain(className);
+});

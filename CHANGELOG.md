@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the long-message button: Show full message and Show less are on the left for agent messages and tool text, and stay on the right for the person's bubble.
+
 - Changed the sub-agent strip of the sidebar: one full-width row of the same height open and closed, the chevron at the far right, and a press on any blank part of the row toggles it.
 
 - Changed archiving a session: its chat tabs close in every layout (the Tasks tab of the chat with them); restoring it does not reopen them (`closeSessionPanes` in `LayoutStore.ts`, called by `useSessionActions`).

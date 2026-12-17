@@ -502,7 +502,7 @@ In a sent message of the person, `$skill`, `@file` and `@folder` tokens are draw
 
 ## Long messages
 
-A message longer than 15 lines is cut, not scrolled. The person's bubble, a tool call's request (its input) and result (its output, a shell call's command and output too), and a sub-agent's Input and Output bubbles show their first 15 lines with a feather over the last two and a "Show full message" button at the bottom right. The button turns into "Show less". The assistant's own answer and its streaming text are not cut.
+A message longer than 15 lines is cut, not scrolled. The person's bubble, a tool call's request (its input) and result (its output, a shell call's command and output too), and a sub-agent's Input and Output bubbles show their first 15 lines with a feather over the last two and a "Show full message" button at the bottom right for the person's bubble, and at the bottom left for an agent message and for tool text (`toggleSide`). The button turns into "Show less". The assistant's own answer and its streaming text are not cut.
 
 - One component, `components/ui/clamped-content.tsx` (`ClampedContent`), and one rule file, `lib/Clamp.ts`. `CLAMP_LINES` is 15.
 - The cut is CSS: `max-height: 15lh` on a box with `overflow: hidden` and no scrollbar, so the first paint is already cut. The button shows only while the content is taller than 15 lines (`overflowsLines`, read with a ResizeObserver, so streaming text that grows past 15 lines is cut when it does).

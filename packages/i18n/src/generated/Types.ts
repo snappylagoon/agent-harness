@@ -171,6 +171,10 @@ export interface MessageValues {
   "app.voice.destinationRemote": { "address": string | number };
   "app.voice.destinationRemoteNeedsConsent": { "address": string | number };
   "app.voice.download": { "size": string | number };
+  "app.voice.early": {  };
+  "app.voice.earlyAuto": {  };
+  "app.voice.earlyHelp": {  };
+  "app.voice.earlyOff": {  };
   "app.voice.failedChecksum": {  };
   "app.voice.failedDiskFull": {  };
   "app.voice.failedNetwork": {  };
@@ -211,6 +215,10 @@ export interface MessageValues {
   "app.voice.transcriptionModelsNone": {  };
   "app.voice.transcriptionTitle": {  };
   "app.voice.transcriptionUnavailable": { "name": string | number };
+  "app.voice.vad": {  };
+  "app.voice.vadAdaptive": {  };
+  "app.voice.vadEnergy": {  };
+  "app.voice.vadHelp": {  };
   "app.voice.withdraw": {  };
   "common.actions.cancel": {  };
   "common.greeting.hello": { "name": string | number };

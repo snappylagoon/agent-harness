@@ -41,6 +41,7 @@ export function NewSessionScreen() {
   const createSession = useCreateSession();
   const pickedFolder = useTaskFolderPick();
   const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
+  const [harness, setHarness] = useState("");
   const dock = useDock();
   const list = useScopedSessions(useSidebarProject());
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
@@ -62,7 +63,7 @@ export function NewSessionScreen() {
       const sessionId = await runSend<File>(
         submit,
         {
-          create: async (idempotencyKey) => (await createSession({ ...choice, workspace: pickedFolder, idempotencyKey })).session.id,
+          create: async (idempotencyKey) => (await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey })).session.id,
           attach: async (id, file, signal) => {
             return await client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal });
           },
@@ -140,7 +141,7 @@ export function NewSessionScreen() {
         </div>
       </div>
       <ComposerDock dockRef={dock.ref}>
-        <ComposerSlot sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} onSend={send} />
+        <ComposerSlot sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} />
       </ComposerDock>
     </section>
   );

@@ -46,7 +46,8 @@ import { useFolderPaths } from "./useFolderPaths";
 import { PermissionSelector } from "./PermissionSelector";
 import { ComposerModal, ComposerModalKind } from "./ComposerModals";
 import { ModelSelector } from "./ModelSelector";
-import type { DraftModel } from "../models/Offerings";
+import type { DraftHarness, DraftModel } from "../models/Offerings";
+import { HarnessSelector } from "./HarnessSelector";
 import { RowKind } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 import { boxKey, boxLifetime, boxSendStore, readBox, readBoxEdit, sameBox, sendBox, updateBoxEdit, useBox, useBoxEdit, useBoxSend, writeBox } from "../../modules/ComposerApi";
@@ -113,6 +114,8 @@ export type ComposerProps = {
   readonly lastTurnId?: string | null;
   readonly onEditLast?: () => void;
   readonly draftModel?: DraftModel;
+  /** The harness for the session the landing will create ("" is the default loop); held by the caller like `draftModel`. */
+  readonly draftHarness?: DraftHarness;
   /** Likewise the agent chosen on the new-session landing (null: no agent). */
   /** Put the cursor in the message box when it appears. */
   readonly autoFocus?: boolean;
@@ -127,7 +130,7 @@ export type ComposerProps = {
 /** The note of a composer that cannot send because another pane has the same session. */
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
-export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onEditLast, draftModel, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
+export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
   // The draft is the host's (modules/ComposerApi), per session: a replacement composer shares it, so it is still here when the plugin goes away.
@@ -626,7 +629,8 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           </div>
           <div className={FOOTER_END}>
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}
-            <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} />
+            <HarnessSelector sessionId={sessionId} labels={labels} {...(draftHarness === undefined ? {} : { draft: draftHarness })} {...(draftModel === undefined ? {} : { draftModel })} />
+            <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />
             <DictationButton dictation={dictation} />
             {controls.cancelEdit === "hidden" ? null : (
               <Tip label={engine.t("app.composer.cancelEditTip")}>

@@ -11,6 +11,7 @@ import { DOCUMENT_KINDS, VERSION_SOURCES } from "../Versions";
 import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_STATES } from "./Issues";
 import { FORGE_IDS, PROJECT_KINDS, PROJECT_REPO_KINDS, PROJECT_REPO_PROBES, PROJECT_REPO_SOURCES, PROJECT_ROLES } from "./Projects";
 import { verbatim } from "./Verbatim";
+import { TEXT_SOURCE_KINDS } from "../TextSourceKind";
 import { TERMINAL_CWD_SOURCES, TERMINAL_OPENERS, TERMINAL_SHELL_KINDS, TERMINAL_STATUSES } from "./Terminals";
 
 // The shared wire views (docs/specs/PROTOCOL_CATALOGUE.md, section 3): a record's fields in snake_case, minus the fields the view
@@ -201,8 +202,11 @@ const FileSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stored_file"), file_id: Id, sha256: str }),
 ]);
 
-/** Where a text part that is not the person's words came from: a skill, by name. Absent for typed text; a client hides a part that has it and shows a badge. */
-const TextSource = z.object({ kind: ContextReferenceKind, name: str });
+/**
+ * Where a text part that is not the person's plain words came from, by name. Absent for typed text. `skill` (a skill body) and `command` (a prompt
+ * command's expansion) are read by the model and hidden by a client; `command_line` (the line typed for that command) is shown and never read by the model.
+ */
+const TextSource = z.object({ kind: z.enum(TEXT_SOURCE_KINDS), name: str });
 
 /** The parts a client sees; `embedding`, `cache_point` and `extension` are internal and are not sent. */
 export const AiMessagePart = z.discriminatedUnion("kind", [

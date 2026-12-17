@@ -28,11 +28,11 @@ import type { AiCaller } from "@agent-harness/core/Caller";
 import { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "@agent-harness/core";
 import { newId } from "@agent-harness/core/Ids";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
-import { type AiMessage, AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
+import { type AiMessage, AiRole, aiMessageFromText, aiMessageModelText, aiMessageText, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
 import { takesSteers } from "../Coding";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
-import { emitCommandExpansion, emitSkillExpansion, expandCommandMessage, expandSkillMessage } from "../Commands";
+import { emitCommandExpansion, emitSkillExpansion, expandCommandMessage, expandSkillMessage, withCommandParts } from "../Commands";
 import type { SkillExpansionNote } from "../Commands";
 import type { CommandExpansionNote } from "../Commands";
 import { gateUserPrompt } from "../Hooks";
@@ -110,6 +110,8 @@ export type SendMessageInput = {
   readonly mentionText?: string;
   /** The message already is the expansion of this command (`commands.run` made it): the expansion is recorded like a gate's. */
   readonly expansion?: CommandExpansionNote;
+  /** With `expansion`: the line the person typed for the command (`/name arguments`). It is stored as the shown text next to the expansion, as the gate stores it. */
+  readonly commandLine?: string;
   /**
    * The pills of the message, typed next to its text (`turns.start` `references`). A `skill` is loaded like a `$name` mention (and
    * even when `expandCommands` is off: a reference is an explicit request); `file`, `folder` and `image` are recorded and the text
@@ -201,6 +203,8 @@ async function requestFor(
     const expanded = await expandCommandMessage(env, session, content, input.caller);
     content = expanded.message;
     expansion = expanded.note ?? expansion;
+  } else if (input.expansion !== undefined && input.commandLine !== undefined) {
+    content = withCommandParts(content, input.commandLine, input.expansion.name, aiMessageModelText(content));
   }
   if (input.expandCommands === true || input.mentionText !== undefined || typedSkills.length > 0) {
     // the text is read for `$name` mentions only when the client asked (`expandCommands`, `mentionText`); typed skills always load
@@ -213,7 +217,7 @@ async function requestFor(
   // the deployment's `user_prompt_submit` gate: before anything is stored
   content = await gateUserPrompt(env, session, content);
   if (expansion !== null) {
-    emitCommandExpansion(env, session, expansion, aiMessageText(content).length);
+    emitCommandExpansion(env, session, expansion, aiMessageModelText(content).length);
   }
   for (const note of mentioned) {
     emitSkillExpansion(env, session, note);

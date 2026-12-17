@@ -6,7 +6,7 @@ import {
   type IAiGenerator,
   AiRole,
   aiMessageExtensions,
-  aiMessageText,
+  aiMessageModelText,
   aiMessageFromText,
   aiMessageSkills,
   type AiMessage,
@@ -357,12 +357,12 @@ export function summaryMessages(input: {
   const leftOut = result.leftOut ? `\n\nLeft out: ${result.leftOut}` : "";
   // the user messages the summary keeps, word for word: copied from the span, never retyped by the model
   const byId = new Map([...input.carried, ...input.fresh].map((message) => [message.id, message]));
-  const keptTexts = result.keepMessages.map((id) => ({ id, text: aiMessageText(byId.get(id) as AiMessage) }));
-  const said = result.keepMessages.map((id) => saidBlock(id, aiMessageText(byId.get(id) as AiMessage)));
+  const keptTexts = result.keepMessages.map((id) => ({ id, text: aiMessageModelText(byId.get(id) as AiMessage) }));
+  const said = result.keepMessages.map((id) => saidBlock(id, aiMessageModelText(byId.get(id) as AiMessage)));
   const kept = said.length > 0 ? `\n\n${KEPT_LEAD}\n\n${said.join("\n\n")}` : "";
   const text = `${SUMMARY_LEAD}\n\n${result.text}${leftOut}${kept}`;
   const made = aiMessageFromText(AiRole.USER, text, { id: input.ids() });
-  // the newest skill bodies stay visible to the model, after the text (aiMessageText skips them, so the stored body is unchanged)
+  // the newest skill bodies stay visible to the model, after the text (aiMessageModelText skips them, so the stored body is unchanged)
   const summary: AiMessage = { ...made, content: [...made.content, ...keptSkillParts(input.covered)] };
   const summaryId = summary.id as string;
   const covers = input.covered.map((message) => message.id).filter((id): id is string => id !== null);

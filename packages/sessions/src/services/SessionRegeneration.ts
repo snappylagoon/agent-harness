@@ -13,9 +13,11 @@
 
 import type { AiAgentConfig, AiAgentResponse } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core/Caller";
-import { AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
+import { TextSourceKind } from "@agent-harness/core";
+import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
+import { expandCommandMessage } from "../Commands";
 import { SessionNotFound, SessionRefused } from "../Errors";
 import { BranchReason, type Session, type SessionTimeline, type SessionTurn } from "../records";
 import { SessionRun } from "./Run";
@@ -55,12 +57,17 @@ export type RegenerateInput = Omit<AnswerAgainInput, "message">;
 export type RegenerateOutput = AnswerAgainOutput;
 
 /** The user message answered again: the one supplied (an edit), or the turn's own, copied afresh (a regenerate). */
-async function againMessage(env: SessionEnv, input: AnswerAgainInput): Promise<string | AiMessage> {
-  if (input.message !== undefined) {
-    return input.message;
-  }
+async function againMessage(env: SessionEnv, session: Session, input: AnswerAgainInput): Promise<string | AiMessage> {
   const stored = await env.uow.messages.ofTurns([input.turnId]);
   const asked = stored.map((item) => item.message).find((message) => message.role === AiRole.USER) ?? null;
+  if (input.message !== undefined) {
+    // an edit of a prompt command's message: the edit box held the typed line, so the new line is expanded as the first one was
+    const wasCommand = asked?.content.some((part) => part.kind === "text" && part.source?.kind === TextSourceKind.CommandLine) === true;
+    if (wasCommand && typeof input.message === "string") {
+      return (await expandCommandMessage(env, session, aiMessageFromText(AiRole.USER, input.message, { caller: input.caller }), input.caller)).message;
+    }
+    return input.message;
+  }
   if (asked === null) {
     throw new SessionNotFound("user_message_not_found", "that turn has no user message to answer again");
   }
@@ -89,7 +96,7 @@ export async function startAnswerAgain(env: SessionEnv, input: AnswerAgainInput)
   const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Run });
   await ensureCanRun(env, session);
   const source = await timelineOf(env, session, input.timelineId);
-  const again = await againMessage(env, input);
+  const again = await againMessage(env, session, input);
   const branched = await branchIn(env, session, input.caller, {
     source,
     targetTurnId: input.turnId,
@@ -113,7 +120,7 @@ export function answerAgain(env: SessionEnv, input: AnswerAgainInput): SessionRu
     // before the branch is made: a refused turn leaves nothing behind
     await ensureCanRun(env, session);
     const source = await timelineOf(env, session, input.timelineId);
-    const again = await againMessage(env, input);
+    const again = await againMessage(env, session, input);
     const branched = await branchIn(env, session, input.caller, {
       source,
       targetTurnId: input.turnId,

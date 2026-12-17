@@ -21,6 +21,9 @@ import { storageOf } from "@agent-harness/plugin-storage/Storage";
 import { WriteRate, effectiveLimits } from "./Budget";
 import type { BudgetLimits } from "./Budget";
 import { PluginCollection } from "./PluginCollection";
+import { FileRuntime, sweepFiles } from "./PluginFiles";
+import type { PluginFileTarget } from "./PluginFiles";
+import type { IFileStore } from "@agent-harness/sessions/FileStores";
 
 /** Plain data only (docs/BUNDLE_CONTRACT.md): the default ceilings of a collection whose manifest sets none. */
 export interface IDataOptions {
@@ -28,7 +31,16 @@ export interface IDataOptions {
   readonly maxBytes?: number;
   /** Writes per plugin in any minute. */
   readonly ratePerMinute?: number;
+  /** The most bytes the files of one collection may hold (distinct blobs, all scopes). No ceiling when left out. */
+  readonly maxFileBytes?: number;
+  /** How old a dropped blob must be before the sweep may delete it (default 86400). */
+  readonly graceSeconds?: number;
+  /** Seconds between two sweeps (default 3600; 0 turns the timer off). */
+  readonly gcIntervalSeconds?: number;
 }
+
+const DEFAULT_GRACE_SECONDS = 86_400;
+const DEFAULT_GC_INTERVAL_SECONDS = 3_600;
 
 const DEFAULT_TENANT = "default";
 
@@ -75,6 +87,8 @@ export class DataService extends Service implements IDataService {
   private readonly validator = createSchemaValidator();
   private readonly rate: WriteRate;
   private readonly defaults: BudgetLimits;
+  private readonly files: FileRuntime;
+  private readonly graceSeconds: number;
 
   constructor(
     ctx: Context,
@@ -83,6 +97,21 @@ export class DataService extends Service implements IDataService {
     super(ctx, "data");
     const clock = liveClock(ctx);
     this.rate = new WriteRate(() => clock.now(), options.ratePerMinute);
+    this.graceSeconds = options.graceSeconds ?? DEFAULT_GRACE_SECONDS;
+    // the files seam is optional and read at each use
+    this.files = new FileRuntime(
+      () => ((ctx as Context).get("files")?.store as IFileStore | undefined) ?? null,
+      () => clock.now().getTime(),
+      options.maxFileBytes,
+    );
+    const every = options.gcIntervalSeconds ?? DEFAULT_GC_INTERVAL_SECONDS;
+    if (every > 0) {
+      ctx.effect(() => {
+        const timer = setInterval(() => void this.sweepFiles().catch(() => undefined), every * 1000);
+        timer.unref?.();
+        return () => clearInterval(timer);
+      });
+    }
     this.defaults = {
       ...(options.maxRows === undefined ? {} : { maxRows: options.maxRows }),
       ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
@@ -119,8 +148,20 @@ export class DataService extends Service implements IDataService {
       validator: this.validator,
       limits: effectiveLimits(manifest.limits, this.defaults),
       rate: this.rate,
+      files: this.files,
     };
     return new PluginCollection(plugin, manifest, deps);
+  }
+
+  /** Deletes the blobs of dropped files that no record names and that are older than the grace period (the only deleter of plugin blobs). */
+  async sweepFiles(options: { readonly graceSeconds?: number } = {}): Promise<number> {
+    return await sweepFiles(this.files, () => this.open(), { graceSeconds: options.graceSeconds ?? this.graceSeconds });
+  }
+
+  /** The target a presign token names, or null when it is forged, malformed or expired (or for another tenant). */
+  verifyPresign(token: string): PluginFileTarget | null {
+    const target = this.files.verify(token);
+    return target !== null && target.tenant === this.tenant ? target : null;
   }
 
   private async declare(plugin: string, manifest: PluginCollectionManifest): Promise<void> {
@@ -183,6 +224,9 @@ export class DataService extends Service implements IDataService {
       }
       const removing = step(lifecycleOf(stored), { kind: E.RemoveRequested });
       await uow.pluginData.putCollection({ ...stored, state: stateName(removing) });
+      for (const sha256 of await uow.pluginData.referencedHashes({ tenant, plugin, collection })) {
+        this.files.drop({ tenant, plugin, collection }, sha256);
+      }
       removed = await uow.pluginData.purge({ tenant, plugin, collection });
       const done = step(removing, { kind: E.RemoveCompleted });
       await uow.pluginData.putCollection({ ...stored, state: stateName(done) });

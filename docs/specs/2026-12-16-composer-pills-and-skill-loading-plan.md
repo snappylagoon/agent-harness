@@ -227,4 +227,4 @@ This is not a swarm step. It runs after the swarm, from the main session, becaus
 | Id | Step | Needs | Gate |
 |---|---|---|---|
 | pl9 | Skill roots, section 12.1 | none (host only) | `tests/seams/SkillRoots.test.ts` scoped |
-| pl10 | The spec file `ComposerPills.webview2.ts` and its golden registration | pl3, pl4, pl5, pl1, pl9 | G00-typecheck; the live run is outside the swarm |
+| pl10 | The spec file `ComposerPills.webview2.ts` and its golden registration | pl3, pl4, pl5, pl1, pl9 | G00-typecheck; the spec file is written (`tests/e2e/ComposerPills.webview2.ts`, documented in docs/WEBVIEW2_TESTS.md as a pending gate, not in the golden live tier); the live run is pending, outside the swarm |

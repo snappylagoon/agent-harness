@@ -75,7 +75,7 @@ export type { LinesRead, TerminalChangeItem, TerminalStreamItem, TerminalView, W
 export { countNewlines, logicalLines, readLineWindow, renderLine, stripEscapes } from "./terminals/Lines";
 export { ScreenEmulator } from "./terminals/Screen";
 export type { ScreenRead } from "./terminals/Screen";
-export { detectShells, parseWslList, pickShell, processShellProbe, shellLaunch, wslPath } from "./terminals/Shells";
+export { detectShells, parseWslList, pickShell, loadWslDistros, processShellProbe, shellLaunch, wslPath } from "./terminals/Shells";
 export type { DetectedShell, ShellProbe } from "./terminals/Shells";
 export { resolveTerminalCwd } from "./terminals/Cwd";
 export type { CwdDeps, TerminalCwd } from "./terminals/Cwd";

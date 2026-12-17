@@ -482,7 +482,8 @@ export function skillShell(dynamic: IDynamicContext): SkillShell {
     if (words.length === 0) {
       throw new Error("the command is empty");
     }
-    const done = Bun.spawnSync(words, { cwd, stdout: "pipe", stderr: "pipe", timeout: limits.timeoutMs });
+    // sync because `SkillShell` is a sync seam (the skill body is built in one pass); the 10 s limit bounds the block
+    const done = Bun.spawnSync(words, { cwd, stdout: "pipe", stderr: "pipe", timeout: limits.timeoutMs, windowsHide: true });
     if (done.exitCode !== 0) {
       const why = done.exitCode === null ? `it did not end in ${limits.timeoutMs} ms` : `it exited with ${done.exitCode}: ${done.stderr.toString().trim().slice(0, 200)}`;
       throw new Error(`"${command}": ${why}`);

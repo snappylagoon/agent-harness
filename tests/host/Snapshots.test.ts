@@ -212,3 +212,27 @@ describe("stat, diff and restore between two snapshots", () => {
     expect(await w.snaps.turns("s1")).toEqual([{ turnId: "tb", ended: true }, { turnId: "ta", ended: true }, { turnId: "tc", ended: false }]);
   });
 });
+
+describe("the file listing", () => {
+  test("a walk of many files lets the event loop run", async () => {
+    const w = world({ useGitList: false });
+    for (let i = 0; i < 1000; i++) w.put(`d${i % 10}/f${i}.txt`, "x");
+    let ticks = 0;
+    const timer = setInterval(() => { ticks += 1; }, 1);
+    const out = await w.snaps.checkpoint("s1", w.folder, "t1");
+    clearInterval(timer);
+    expect(out).toMatchObject({ files: 1000 });
+    expect(ticks).toBeGreaterThan(3);
+  }, 60_000);
+
+  test("a git repository is listed by git: ignored files are not snapshotted, others are", async () => {
+    const w = world();
+    runGit(["init", "-q"], w.folder);
+    w.put(".gitignore", "ignored.txt\n");
+    w.put("ignored.txt", "i");
+    w.put("kept.txt", "k");
+    const out = await w.snaps.checkpoint("s1", w.folder, "t1");
+    expect(out).toMatchObject({ files: 2 });
+    expect(w.git("ls-tree", "-r", "--name-only", "refs/turns/t1").split("\n").sort()).toEqual([".gitignore", "kept.txt"]);
+  }, 60_000);
+});

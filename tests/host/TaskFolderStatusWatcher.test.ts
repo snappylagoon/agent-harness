@@ -19,6 +19,7 @@ class FakeClock implements IClock {
   clearTimer(handle: unknown): void { this.timers.delete(handle as number); }
   /** Moves time forward and runs due timers in order; lets pending promises settle after each. */
   async advance(ms: number): Promise<void> {
+    await settle();
     const end = this.time + ms;
     for (;;) {
       const due = [...this.timers.entries()].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
@@ -33,7 +34,7 @@ class FakeClock implements IClock {
 }
 
 const settle = async (): Promise<void> => {
-  for (let at = 0; at < 20; at++) await Promise.resolve();
+  for (let at = 0; at < 100; at++) await Promise.resolve();
 };
 
 function setup(over: { dirty?: () => string; statusError?: () => Error | null } = {}) {
@@ -54,7 +55,7 @@ function setup(over: { dirty?: () => string; statusError?: () => Error | null } 
     throw new Error("no base");
   };
   const watcher = new TaskFolderStatusWatcher({
-    git, clock,
+    git, clock, debounceMs: 100,
     watch: (dir, listener) => {
       listeners.set(dir, listener);
       return () => void closed.push(dir);

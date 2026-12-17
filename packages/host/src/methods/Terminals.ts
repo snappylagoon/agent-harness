@@ -14,7 +14,7 @@ import { TerminalError } from "../terminals/Errors";
 import type { PtyDriver } from "../terminals/PtyDriver";
 import { TerminalRegistry } from "../terminals/Registry";
 import type { TerminalChangeItem, TerminalRegistryOptions, TerminalStreamItem, TerminalView } from "../terminals/Registry";
-import { detectShells, pickShell, processShellProbe } from "../terminals/Shells";
+import { detectShells, loadWslDistros, pickShell, processShellProbe } from "../terminals/Shells";
 import type { DetectedShell, ShellProbe } from "../terminals/Shells";
 import { isOperator } from "./Admin";
 
@@ -48,8 +48,12 @@ export class TerminalsState {
     this.registry = new TerminalRegistry({ driver: options.driver ?? new BunPtyDriver(), ...options.registry });
   }
 
-  shells(): readonly DetectedShell[] {
-    this.found ??= detectShells(this.options.probe ?? processShellProbe());
+  async shells(): Promise<readonly DetectedShell[]> {
+    if (this.found === null) {
+      // the WSL list is one `wsl.exe` call: it is read once, without blocking the event loop, before the probe is used
+      if (this.options.probe === undefined) await loadWslDistros();
+      this.found = detectShells(this.options.probe ?? processShellProbe());
+    }
     return this.found;
   }
 }
@@ -103,7 +107,7 @@ export async function hostCreateTerminal(host: TerminalsHost, state: TerminalsSt
     await host.getSession({ caller, sessionId: input.sessionId });
   }
   const project = input.projectId === undefined ? null : (await host.getProject({ caller, projectId: input.projectId })).project;
-  const shell = pickShell(ready.shells(), input.shell);
+  const shell = pickShell(await ready.shells(), input.shell);
   const where = await resolveTerminalCwd(
     { ...(input.cwd === undefined ? {} : { cwd: input.cwd }), ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }), ...(input.projectId === undefined ? {} : { projectId: input.projectId }) },
     {
@@ -194,7 +198,7 @@ export function hostWatchTerminals(
   });
 }
 
-export function hostTerminalShells(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput): readonly DetectedShell[] {
+export function hostTerminalShells(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput): Promise<readonly DetectedShell[]> {
   return admit(host, state, input.caller).shells();
 }
 

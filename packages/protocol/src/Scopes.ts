@@ -101,7 +101,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "view (the records of a plugin collection that its plugin opened to the API and the user allowed)", scope: Scope.PluginDataRead, methods: "plugin_data.collections, schema, list, query, get, vector_search, files.get, subscribe" },
   { access: "run (write the records of a collection opened with `api: read_write`)", scope: Scope.PluginDataWrite, methods: "plugin_data.create, update, delete, batch, files.put, files.delete" },
   { access: "admin (bind, list, read and delete the reactions of a collection)", scope: Scope.PluginDataAdmin, methods: "plugin_data.reactions.create, list, get, delete" },
-  { access: "operator (a terminal is a shell: create, close, resize, type, attach, ack)", scope: Scope.TerminalsRun, methods: "terminals.create, update, close, resize, input, attach, ack" },
+  { access: "operator (a terminal is a shell: create, close, resize, type, attach, ack)", scope: Scope.TerminalsRun, methods: "terminals.create, update, close, resize, input, attach, ack; harnesses.sign_in" },
   { access: "operator (list and watch the terminals, the shells to pick from)", scope: Scope.TerminalsRead, methods: "terminals.list, get, watch, shells" },
   { access: "none (the status of the dictation engine and model of the host)", scope: Scope.SpeechRead, methods: "speech.status" },
   { access: "none (the caller dictates: download a local model with consent, remove one, consent to a remote model, start, audio, stop, follow)", scope: Scope.SpeechWrite, methods: "speech.download, download_cancel, model_remove, consent, start, audio, stop, follow" },
@@ -133,6 +133,7 @@ export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly sc
   { pattern: "browser.*", scope: Scope.BrowserRead },
   { pattern: "self_edit.*", scope: Scope.AdminOperator },
   { pattern: "host.*", scope: Scope.AdminOperator },
+  { pattern: "harness.*", scope: Scope.EventsRead },
 ];
 
 /** The scope an event type (or a literal type name) needs besides `events:read`. */

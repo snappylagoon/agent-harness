@@ -3,6 +3,7 @@ import { z } from "zod";
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
+import { Id } from "../wire/Primitives";
 import { HARNESS_AVAILABILITIES, HARNESS_IDS } from "../wire/Harnesses";
 
 // The harnesses domain (docs/specs/2026-12-17-subscription-harnesses-plan.md, step h1): which vendor coding CLIs (Claude Code, Codex, Grok,
@@ -30,6 +31,12 @@ export const HarnessStatus = z.object({
 
 export const HarnessesStatusResult = z.object({ harnesses: z.array(HarnessStatus) });
 
+export const HarnessSignInResult = z.object({
+  harness_id: z.enum(HARNESS_IDS),
+  terminal_id: Id.meta({ description: "The terminal that runs the login (the app shows it with `terminals.attach`)" }),
+  command: str.meta({ description: "The login command line the terminal runs, for display" }),
+});
+
 export const harnesses = methodsOf([
   defineMethod({
     method: "harnesses.status",
@@ -43,6 +50,21 @@ export const harnesses = methodsOf([
     result: HarnessesStatusResult,
     errors: [],
     scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "harnesses.sign_in",
+    transport: "rest+ws",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/harnesses/{harness_id}/sign_in`, status: 200 },
+    summary: "Sign in to a subscription harness: open a terminal that runs its login command. When that terminal ends the host probes again and publishes harness.availability_changed if the state changed. Only for a harness whose state is signed_out; a second call while the login terminal is open answers the same terminal",
+    params: z.strictObject({
+      harness_id: z.enum(HARNESS_IDS),
+    }),
+    result: HarnessSignInResult,
+    errors: ["terminals_not_configured", "harness_not_signed_out", "harness_no_login_command", "terminal_limit_reached", "terminal_shell_not_found", "session_forbidden"],
+    scope: Scope.TerminalsRun,
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,

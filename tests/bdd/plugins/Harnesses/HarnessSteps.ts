@@ -1,4 +1,7 @@
 import { expect } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { bootHarness, parsePluginsYaml } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
@@ -6,11 +9,19 @@ import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
 import type { HarnessRouter } from "@agent-harness/plugin-harnesses/Router";
 import type { IHarnessLifecycle } from "@agent-harness/plugin-harnesses/Support";
 import { AiAgent } from "@agent-harness/agent/Agent";
+import { AiCallerSchema } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Caller";
+import { EventType } from "@agent-harness/event-bus";
+import { HarnessProbe, bunSpawn } from "@agent-harness/harnesses";
+import { FakePtyDriver, createHost } from "@agent-harness/host";
+import type { IHost } from "@agent-harness/host";
+import { OwnerOnly } from "@agent-harness/sessions/Access";
 import type { IAiHarness } from "@agent-harness/agent/harness/index";
 import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { ScriptedGenerator, answer } from "../../../agent/EngineSupport";
 import { StepRegistry } from "../../Gherkin";
+import { removeWorkDir } from "../../RemoveWorkDir";
 
 /** A feature says `<own>` for our own loop, whatever it is currently called. */
 function named(text: string): string {
@@ -33,6 +44,9 @@ export class HarnessWorld {
 
   outcome: Outcome | undefined;
 
+  /** The sign in scenario: a host with terminals on a scripted pty, a probe over the stub login CLI, and the folder they use. */
+  signIn: { readonly host: IHost; readonly driver: FakePtyDriver; readonly dir: string; readonly marker: string } | undefined;
+
   get live(): IKernel {
     if (this.kernel === undefined) {
       throw new Error("no kernel booted yet");
@@ -46,6 +60,10 @@ export class HarnessWorld {
 
   async dispose(): Promise<void> {
     await this.kernel?.dispose();
+    await this.signIn?.host.dispose();
+    if (this.signIn !== undefined) {
+      await removeWorkDir(this.signIn.dir);
+    }
   }
 }
 
@@ -178,3 +196,99 @@ harnessSteps.step("the old registry builds {string} as {string}", (world: Harnes
 harnessSteps.step("the registry id {string} is owned by the plugin {string}", (world: HarnessWorld, id: string, owner: string) => {
   expect(world.live.root.harnesses.list().find((row) => row.id === id)?.owner).toBe(owner);
 });
+
+// Sign in (docs/HARNESSES.md, "Sign in"): a host with terminals over a scripted pty and a probe over a stub CLI that is signed out until it ran `login`.
+
+const STUB_LOGIN = `${import.meta.dir}/StubLogin.ts`.replaceAll("\\", "/");
+const ANN: AiCaller = AiCallerSchema.parse({ id: "ann" });
+
+class Operators extends OwnerOnly {
+  override canConfigureTypes(caller: AiCaller): boolean {
+    return caller.id === "ann";
+  }
+}
+
+function signInOf(world: HarnessWorld): NonNullable<HarnessWorld["signIn"]> {
+  if (world.signIn === undefined) {
+    throw new Error("no sign in host yet");
+  }
+  return world.signIn;
+}
+
+/** Runs the stub CLI with the marker as its first argument, through the probe's own spawn (a minimal env, no window). */
+const stubSpawn = (marker: string) => (argv: readonly string[], options: Parameters<typeof bunSpawn>[1]) => bunSpawn(["bun", STUB_LOGIN, marker, ...argv.slice(1)], options);
+
+async function until(check: () => Promise<boolean>, what: string): Promise<void> {
+  for (let waited = 0; waited < 5000; waited += 25) {
+    if (await check()) {
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  throw new Error(`STALE: ${what} did not happen in 5 seconds`);
+}
+
+harnessSteps.step("a host with terminals and a stub codex that is signed out", async (world: HarnessWorld) => {
+  const dir = mkdtempSync(join(tmpdir(), "bdd-signin-"));
+  const slash = dir.replaceAll("\\", "/");
+  const marker = `${slash}/signed-in`;
+  const driver = new FakePtyDriver();
+  const probe = new HarnessProbe({ resolve: (descriptor) => descriptor.executable, spawn: stubSpawn(marker) });
+  const host = await createHost({
+    plugins: [
+      { id: "clock", module: "@agent-harness/plugin-clock/System" },
+      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${slash}/signin.db` } },
+      { id: "models", module: "@agent-harness/plugin-models/Inline" },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hello"], cycle: true } },
+      { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
+      { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+    ] as never,
+    agent: { model: "fake:scripted" },
+    files: { kind: "local", directory: `${slash}/files` },
+    trace: { directory: `${slash}/trace`, flushSeconds: 0 },
+    polling: { heartbeatSeconds: 0 },
+    loops: { recovery: false, embedding: false, files: false },
+    workspaces: `${slash}/ws`,
+    access: new Operators(),
+    harnesses: { probe },
+    terminals: { enabled: true, driver, registry: { coalesceMs: 1, env: () => ({ PATH: "/bin" }) }, probe: { platform: "linux", env: { SHELL: "/bin/bash" }, which: () => null, exists: (path: string) => path === "/bin/bash", wslDistros: () => [] } },
+  });
+  world.signIn = { host, driver, dir, marker };
+});
+
+async function stateOf(world: HarnessWorld, id: string): Promise<string | undefined> {
+  const rows = (await signInOf(world).host.harnessesStatus({ caller: ANN, harnessId: id as never })).harnesses;
+  return rows[0]?.state;
+}
+
+harnessSteps.step("the host reports the harness {string} as {string}", async (world: HarnessWorld, id: string, state: string) => {
+  await until(async () => (await stateOf(world, id)) === state, `${id} to be ${state}`);
+});
+
+harnessSteps.step("I sign in to the harness {string}", async (world: HarnessWorld, id: string) => {
+  await signInOf(world).host.harnessesSignIn({ caller: ANN, harnessId: id as never });
+});
+
+harnessSteps.step("the sign in terminal typed {string}", (world: HarnessWorld, line: string) => {
+  expect(signInOf(world).driver.last.typed).toBe(`${line}\r`);
+});
+
+harnessSteps.step("the stub login runs and its terminal ends", async (world: HarnessWorld) => {
+  const { driver, marker } = signInOf(world);
+  // the same login the typed line runs: the stub writes the marker that its status check reads
+  const ran = Bun.spawn(["bun", STUB_LOGIN, marker, "login"], { stdout: "ignore", stderr: "ignore", windowsHide: true });
+  expect(await ran.exited).toBe(0);
+  driver.last.end(0);
+});
+
+harnessSteps.step("the bus holds one availability event of {string} from {string} to {string}", async (world: HarnessWorld, id: string, from: string, to: string) => {
+  const { host } = signInOf(world);
+  const hasEvent = async (): Promise<boolean> => (await changes(host, id)).some(([previous, state]) => previous === from && state === to);
+  await until(hasEvent, `the event ${from} to ${to}`);
+  expect((await changes(host, id)).filter(([previous, state]) => previous === from && state === to)).toHaveLength(1);
+});
+
+async function changes(host: IHost, id: string): Promise<[unknown, unknown][]> {
+  const page = await (await host.bus()).read([EventType.HarnessAvailabilityChanged], 0, 100);
+  return page.events.filter((entry) => entry.data["harness_id"] === id).map((entry) => [entry.data["previous_state"], entry.data["state"]]);
+}

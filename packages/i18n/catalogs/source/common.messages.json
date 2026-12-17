@@ -1,5 +1,7 @@
 [
   { "id": "common.actions.cancel", "message": "Cancel", "comment": "Cancel the current action." },
   { "id": "common.items.count", "message": "{count, plural, one {# item} other {# items}}", "comment": "Item count; count is numeric." },
-  { "id": "common.greeting.hello", "message": "Hello, {name}", "comment": "Greeting; name is a display name, never translated." }
+  { "id": "common.greeting.hello", "message": "Hello, {name}", "comment": "Greeting; name is a display name, never translated." },
+  { "id": "app.approvals.claimedBy", "message": "Claimed by {name}", "comment": "Label on a pending approval another person has claimed (advisory); name is a person id, never translated." },
+  { "id": "app.approvals.claimedByMe", "message": "Claimed by you", "comment": "Label on a pending approval the current person has claimed." }
 ]

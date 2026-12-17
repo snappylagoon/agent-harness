@@ -50,7 +50,9 @@ import {
   SessionState,
   type SessionTurn,
   SessionTurnState,
+  TurnActionKind,
   requestTakenBy,
+  newSessionTurnAction,
   newSessionRequest,
   sessionTurnStateSuspended,
   sessionTurnStateTerminal,
@@ -60,8 +62,9 @@ import { agentSpecDump } from "../Spec";
 import { drainQueue } from "./QueueDrain";
 import { requireTaskFolder } from "./TaskFolderGuard";
 import { LeaseKind, leaseState } from "./QueueLeases";
-import { type SessionEnv, loadSession, requireState, timelineOf } from "./Support";
+import { type SessionEnv, loadSession, sessionAccess, requireState, timelineOf } from "./Support";
 import { loadRunSettings } from "./TurnRunner";
+import { actorOfCaller } from "./TurnStart";
 
 /** What a queued request is waiting for: the turn that holds the session, its state and since when, and how many wait. */
 export type QueueWaitingOn = {
@@ -352,6 +355,11 @@ export async function steerMessage(env: SessionEnv, input: SteerInput): Promise<
     busy: true,
     whenIdle: input.whenIdle ?? "next_turn",
   });
+  // the steer is accepted for this turn: who steered it is the host's caller, and `turn.steered` is emitted with the row
+  const steerer = actorOfCaller(input.caller);
+  await uow.turnActions.append(
+    newSessionTurnAction({ sessionId: session.id, turnId: turn.id, requestId: request.id, kind: TurnActionKind.Steer, actorId: steerer.id, actorKind: steerer.kind }),
+  );
   if (!(waiting && mode === SessionRequestDisposition.Redirect)) {
     // delivered to the running turn by its process, or after the wait
     return await outputOf(env, request, true);
@@ -443,7 +451,7 @@ export async function withdrawRequest(env: SessionEnv, input: WithdrawRequestInp
   if (request === null || request.sessionId !== session.id) {
     throw new SessionNotFound("request_not_found", `no request ${input.requestId} in this session`);
   }
-  if (request.authorId !== input.caller.id && !env.access.canAdmin(input.caller, session)) {
+  if (request.authorId !== input.caller.id && !(await sessionAccess(env, input.caller, session, SessionAction.Admin))) {
     throw new SessionNotFound("request_not_found", `no request ${input.requestId} in this session`);
   }
   if (request.state !== SessionRequestState.Queued) {

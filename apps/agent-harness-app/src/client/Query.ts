@@ -40,7 +40,7 @@ export const keys = {
     grants: (sessionId: string) => ["automation", "grants", sessionId] as const,
   },
   /** What the host says about itself (`meta.info`): the features a client reads (terminals). */
-  meta: { info: ["meta", "info"] as const },
+  meta: { info: ["meta", "info"] as const, whoami: ["meta", "whoami"] as const },
   /** The host's dictation (`speech.status`, asked per model address): the composer's button and the Voice settings read it; invalidate `speech.all` to read it again. */
   speech: { all: ["speech"] as const, status: (model: string) => ["speech", "status", model] as const },
   /** The transcription models the host serves (`ai.transcriptions.models`): the Voice settings' picker. */
@@ -99,6 +99,8 @@ export const keys = {
   approvals: {
     all: ["approvals"] as const,
     waiting: ["approvals", "waiting"] as const,
+    /** `approvals.inbox`: the asks the caller may run, with their live claims; the four `approval.*` events invalidate `all`. */
+    inbox: ["approvals", "inbox"] as const,
     list: (sessionId: string) => ["approvals", "list", sessionId] as const,
   },
   files: {

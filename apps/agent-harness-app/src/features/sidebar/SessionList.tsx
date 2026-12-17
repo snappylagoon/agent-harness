@@ -22,7 +22,8 @@ import { useFlag } from "../settings/Flags";
 import { ARCHIVED_SESSIONS_ADDRESS } from "../settings/SessionsView";
 import type { SessionRow } from "./Grouping";
 import type { AttentionItem } from "./Grouping";
-import { SortMode, groupSessions, rowTierLabel, sessionTitle } from "./Grouping";
+import { SortMode, groupSessions, ownerLabel, rowTierLabel, sessionTitle } from "./Grouping";
+import { useWhoami } from "./Whoami";
 import { useRowModel } from "../chat/SessionModel";
 import { useAttentionTiers } from "./AttentionTiers";
 import { setSortMode, toggleSort, useSortMode } from "./SortPref";
@@ -83,8 +84,10 @@ const SESSION_ROW = `${REVEAL_ROW} rounded-lg px-1 hover:bg-sidebar-accent has-[
 /** The second line of every row: the model (truncating) and the time. */
 function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
   const model = useRowModel(row);
+  const owner = ownerLabel(row, useWhoami());
   return (
     <span className="flex items-baseline gap-2">
+      {owner === null ? null : <span data-owner-label className="shrink-0 text-xs opacity-70">{owner}</span>}
       <span className="min-w-0 flex-1 truncate text-xs opacity-70">{model ?? ""}</span>
       {tier === undefined ? null : (
         <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[50%] shrink-0 truncate text-xs">

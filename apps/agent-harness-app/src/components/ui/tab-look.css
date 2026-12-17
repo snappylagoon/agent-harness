@@ -65,6 +65,9 @@
 .app-tab:hover {
   color: var(--tab-foreground-selected);
 }
+.app-tab:hover:not([aria-selected="true"]) {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
 .app-tab[aria-selected="true"] {
   color: var(--tab-foreground-selected);
   background: var(--tab-background-selected);
@@ -174,11 +177,34 @@
   border-color: var(--ring);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
 }
-/* the library's own focus outline and the divider between tabs are replaced by the ring and the gap */
+/* the library's own focus outline is replaced by the ring */
 .dock-theme .dv-tab:focus-visible::after,
-.dock-theme .dv-tab:has(:focus-visible)::after,
-.dock-theme .dv-tabs-container.dv-horizontal .dv-tab:not(:first-child)::before {
+.dock-theme .dv-tab:has(:focus-visible)::after {
   display: none;
+}
+
+/* A soft hover on a tab that is not the selected one. */
+.dock-theme .dv-tabs-container .dv-tab:not(.dv-active-tab):hover {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+/* A divider between tabs: the left edge of every tab but the first. It is hidden at both sides of the selected tab and of the hovered tab (its own left edge,
+   and the left edge of the tab after it), so a lit tab has no line against it. */
+.dock-theme .dv-tabs-container.dv-horizontal .dv-tab:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 25%;
+  bottom: 25%;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.dock-theme .dv-tabs-container.dv-horizontal .dv-tab.dv-active-tab::before,
+.dock-theme .dv-tabs-container.dv-horizontal .dv-tab:hover::before,
+.dock-theme .dv-tabs-container.dv-horizontal :is(.dv-active-tab, :hover) + .dv-tab::before {
+  opacity: 0;
 }
 
 /* ---- the resize bars between groups: one pixel in the border colour, three in the ring colour while hovered or dragged (the shell's own handles) */

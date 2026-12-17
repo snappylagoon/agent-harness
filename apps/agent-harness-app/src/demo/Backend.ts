@@ -64,6 +64,8 @@ export type DemoOptions = {
   readonly timeZone?: string;
   /** Whether the demo host runs terminals (default true): with false the terminal methods are not scripted and `meta.info` says so. */
   readonly terminals?: boolean;
+  /** The event types `meta.info` lists in `features.event_types` (default: all of `EventType`); null omits the field, like an old host. */
+  readonly eventTypes?: readonly string[] | null;
   /** How much of the event log the demo's bus keeps (default: all of it): a test sets a small one to force a gap. */
   readonly retention?: Retention;
 };
@@ -689,6 +691,17 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     expiresAt: null,
   });
 
+  /** The demo's advisory claims: ask id to its holder (the demo has one person). */
+  const claims = new Map<string, string>();
+  const claimOf = (askId: string) => claims.get(askId) ?? null;
+  const pendingItem = (approvalId: string) => {
+    const item = waitingItems().find((one) => one.askId === approvalId);
+    if (item === undefined) {
+      throw fail(WireErrorCode.AskNotFound, `No pending ask ${approvalId}`);
+    }
+    return item;
+  };
+
   const start = (session: DemoSession, timelineId: string, text: string, settings?: unknown) => {
     const turn = newTurn(session, timelineId, text, settings);
     return turn;
@@ -949,7 +962,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       protocol: { min: 1, max: 1 },
       serverVersion: "demo",
       buildId: "demo",
-      features: { embedding: "none", files: "none", extractors: "none", searchModes: [], trace: false, feed: false, terminals: options.terminals !== false },
+      features: { embedding: "none", files: "none", extractors: "none", searchModes: [], trace: false, feed: false, terminals: options.terminals !== false, ...(options.eventTypes === null ? {} : { eventTypes: options.eventTypes ?? Object.values(EventType) }) },
       describe: { storage: "memory", concurrentUnits: false, embedding: "none", tenant: "demo", files: "none", extractors: "none", loops: [] },
       doctor: { warnings: [], missing: [] },
     },
@@ -1158,6 +1171,22 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         .map(approvalView),
       nextCursor: null,
     }),
+    "approvals.inbox": () => ({
+      items: waitingItems().map((item) => {
+        const holder = claimOf(item.askId);
+        return { ...approvalView(item), claimedBy: holder, claimExpiresAt: holder === null ? null : new Date(Date.now() + 300_000).toISOString() };
+      }),
+      nextCursor: null,
+    }),
+    "approvals.claim": (params) => {
+      pendingItem(params.approvalId);
+      claims.set(params.approvalId, "demo-user");
+      return { approvalId: params.approvalId, claimedBy: "demo-user", expiresAt: new Date(Date.now() + 300_000).toISOString() };
+    },
+    "approvals.release": (params) => {
+      pendingItem(params.approvalId);
+      return { released: claims.delete(params.approvalId) };
+    },
     "approvals.answer": (params) => {
       const turn = [...turns.values()].find((candidate) => candidate.sessionId === params.sessionId && candidate.askId === params.askId);
       if (turn === undefined) {
@@ -1218,6 +1247,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...speech.streams,
     "ui.watch": (params, request) => demoBus.watch([EventType.UiPluginChanged], afterOf(params), request.signal, (event) => ({ revision: event.data.revision })),
     "events.subscribe": (params, request) => demoBus.watch(params.types as string[], afterOf(params), request.signal, (event) => toWire(event) as unknown as Record<string, unknown>),
+    "presence.watch": (params, request) => notifications.watchPresence(String(params.sessionId), request.signal),
     "sessions.watch": (params, request) =>
       demoBus.watch(["session.*"], afterOf(params), request.signal, (event) => {
         if (typeof params.sessionId === "string" && params.sessionId !== event.subject) {

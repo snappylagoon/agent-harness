@@ -5,6 +5,7 @@ import {
   type ConsumerFactory,
   type ConsumerHandle,
   type ConsumerOptions,
+  type GapRange,
   EventType,
 } from "@agent-harness/event-bus";
 import {
@@ -48,7 +49,7 @@ export type WebhookServiceOptions = {
   now?: () => number;
   random?: Random;
   /** Passed through to every consumer (tests inject `sleep`). */
-  consumerOptions?: Pick<ConsumerOptions, "sleep" | "now" | "leaseMs" | "renewMs">;
+  consumerOptions?: Pick<ConsumerOptions, "sleep" | "now" | "leaseMs" | "renewMs" | "onGap">;
 };
 
 export type CreateWebhook = { url: string; eventTypes: string[]; enabled?: boolean; tenant?: string };
@@ -59,6 +60,7 @@ export class WebhookService {
   private readonly now: () => number;
   private readonly send: FetchLike;
   private readonly random: Random;
+  private gapWork: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: WebhookServiceOptions) {
     this.now = options.now ?? Date.now;
@@ -202,9 +204,39 @@ export class WebhookService {
       `webhook:${subscription.id}`,
       subscription.eventTypes,
       (event) => this.handle(subscription.id, event, attempts, delays),
-      { ...this.options.consumerOptions, retryDelaysMs: delays, maxAttempts: WEBHOOK_MAX_ATTEMPTS },
+      {
+        ...this.options.consumerOptions,
+        retryDelaysMs: delays,
+        maxAttempts: WEBHOOK_MAX_ATTEMPTS,
+        onGap: (range) => {
+          this.options.consumerOptions?.onGap?.(range);
+          this.gapWork = this.recordGap(subscription.id, range).catch(() => {}); // the hook is synchronous: a failed log write must not stop the consumer
+        },
+      },
     );
     this.consumers.set(subscription.id, handle);
+  }
+
+  /** Resolves when the last gap record has been written (tests wait on it). */
+  async gapRecorded(): Promise<void> {
+    await this.gapWork;
+  }
+
+  /** Events were lost to retention: the delivery log of the subscription says which range. */
+  private async recordGap(subscriptionId: string, range: GapRange): Promise<void> {
+    await this.options.store.addDelivery({
+      id: newId(),
+      subscriptionId,
+      eventSeq: range.from,
+      eventId: `gap:${range.from}..${range.to}`,
+      attempt: 1,
+      status: WebhookDeliveryStatus.Dead,
+      statusCode: null,
+      durationMs: 0,
+      error: `events lost: ${range.from}..${range.to}`,
+      nextAttemptAt: null,
+      createdAt: this.iso(),
+    });
   }
 
   private deliveryRecord(

@@ -13,6 +13,18 @@
  *   (`sessionTurnCancelling`);
  * - a turn that has ended is not changed, and a second cancel is not a second cancel.
  *
+ * Who asked is recorded: the host decides it from the authenticated caller (`actor`, never a param) and the service writes ONE
+ * `cancel` row of `turn_actions` in the same unit, before the write that emits the event, so `turn.cancel_requested` and
+ * `turn.cancelled` read the actor from it. A system cancel (`by: "system"`, a sweep, a sub-agent's end) records no row: its
+ * events carry a null actor. A cancel of an ended turn, or a second cancel of a marked one, records nothing.
+ *
+ * | State                              | Event  | Next                                              | Recorded                                          |
+ * | ---------------------------------- | ------ | ------------------------------------------------- | ------------------------------------------------- |
+ * | `pending`                          | cancel | `canceled`                                        | `cancel` action; `turn.cancelled` with the actor    |
+ * | `awaiting_input`, `awaiting_tool`  | cancel | `canceled`                                        | same                                              |
+ * | `running`, `awaiting_approval`     | cancel | mark, then `canceled` at the worker               | `turn.cancel_requested` now, `turn.cancelled` later |
+ * | terminal                           | cancel | unchanged (`changed: false`)                      | nothing                                           |
+ *
  * If the process that was running the turn has died, the sweeper (`recoverStaleTurns`) closes it `canceled` and not
  * `failed`, because the cancel was asked for. **It does not commit**: the caller does, and until then no process can see the
  * mark.
@@ -22,11 +34,12 @@ import { AiCauseCode, type AiTurnCause, missingCause, safeCause, turnCause } fro
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
-import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionTurnState, sessionTurnResuming, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records";
+import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionTurnState, TurnActionKind, newSessionTurnAction, sessionTurnResuming, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records";
 import { causeColumns } from "../TurnCause";
 import { afterTurnEnded, dropQueue } from "./QueueDrain";
 import { closeOpenCalls, sayCanceled } from "./SessionRecovery";
 import { type SessionEnv, loadSession } from "./Support";
+import { type TurnActor, actorOfCaller } from "./TurnStart";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 export type RequestCancelInput = {
@@ -44,6 +57,11 @@ export type RequestCancelInput = {
    * Defaults to `user`.
    */
   readonly by?: "user" | "session" | "system";
+  /**
+   * Who is recorded as having canceled: set by the host from the authenticated caller. Left out, it is the caller when `by` is
+   * `user`; a `session` or `system` cancel has no actor (null).
+   */
+  readonly actor?: TurnActor | null;
 };
 
 export type RequestCancelOutput = {
@@ -82,8 +100,15 @@ export async function requestCancel(env: SessionEnv, input: RequestCancelInput):
     await dropQueue(env, session.id, "the queue was cleared with a cancel");
   }
   const by = input.by ?? "user";
+  const actor = input.actor !== undefined ? input.actor : by === "user" ? actorOfCaller(input.caller) : null;
+  if (actor !== null && (await env.uow.turnActions.latest(turn.id, TurnActionKind.Cancel)) === null) {
+    // before the write whose event reads it; a second cancel finds the row and writes none
+    await env.uow.turnActions.append(
+      newSessionTurnAction({ sessionId: session.id, turnId: turn.id, kind: TurnActionKind.Cancel, actorId: actor.id, actorKind: actor.kind, reason, at: now }),
+    );
+  }
   const columns = causeColumns(
-    safeCause(() => canceledCause(by, reason), { where: "session_cancel" }) ?? missingCause("session_cancel"),
+    safeCause(() => canceledCause(by, reason, actor?.id ?? null), { where: "session_cancel" }) ?? missingCause("session_cancel"),
     env.screen,
   );
   if (sessionTurnStateSuspended(turn.state) && (await turns.cancelWaiting(turn.id, now, reason, { cause: columns }))) {
@@ -111,9 +136,9 @@ export async function requestCancel(env: SessionEnv, input: RequestCancelInput):
 }
 
 /** The cause of a turn canceled before a process held it: who asked, and why. */
-export function canceledCause(by: "user" | "session" | "system", reason: string): AiTurnCause {
+export function canceledCause(by: "user" | "session" | "system", reason: string, actorId: string | null = null): AiTurnCause {
   const said = reason && reason !== "canceled" ? `The turn was canceled: ${reason}` : null;
-  return turnCause(CANCELED_BY[by], said, { source: "session_cancel", detail: { reason, by } });
+  return turnCause(CANCELED_BY[by], said, { source: "session_cancel", detail: { reason, by, actor_id: actorId } });
 }
 
 /**

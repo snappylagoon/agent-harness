@@ -46,6 +46,8 @@ A static row is `{ id, hash, caller: { id, name?, kind }, tenant, scopes, expire
 
 Scopes are returned as the token carries them (`sessions:read`, `turns:run`, `files:write`, `tokens:admin`, `*`, ...). The plan is that each protocol method declares the scope it needs and the effective permission is the **intersection** of scopes and the caller's access policy (a token only narrows). **Enforcement per method is a later track**: nothing checks a scope yet.
 
+**Events by type.** `events.subscribe` and `events.read` need `events:read` and, for each event type a pattern can match, the scope of that type (`EVENT_TYPE_SCOPES` in `packages/protocol/src/Scopes.ts`; the table is in [PROTOCOL.md](PROTOCOL.md), "Scopes"). A token with only `events:read` therefore gets only the types that need no other scope (`host.restarting`, the plugin metadata); a token with `*` keeps everything. This narrows tokens that used to hold `events:read` alone and asked for `**`: they now ask for the types their scopes cover. Besides the scope, the host fails closed on an event with no session and no project: only the deployment-wide types (plugin metadata, `host.restarting`), the `owner_id` named in the event and an operator are told of it.
+
 ## Failure counting and lockout
 
 In memory, per source address and per token id, over a sliding window (default 10 failures in 5 minutes; the row option `lockout: { failures, windowSeconds }`). A key that used its failures is refused `auth_invalid` for the rest of the window **without running any authenticator** (no lookup, no hashing). Only `auth_invalid` counts: an expired or revoked token had the right secret. Time is the clock seam, so a test moves it by hand. The counts are per process and a restart forgets them. A consequence to know: ten wrong secrets against one token id lock that id out for the window, whoever sends them.
@@ -128,3 +130,12 @@ The checks run in that order before any call, so a refused call sends nothing to
 Scopes enforcement on the protocol methods, the `tokens.*` and `whoami` methods, the CLI (`agha tokens create|ls|revoke|hash`), the tokens screen, the `jwt`/`oidc` authenticators, and closing a connected WebSocket on revocation. They need the API server ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
 
 The model API seam keeps its records in memory (a restart forgets them and the daily spend), has no durable ledger table yet, and has no CLI or screen to set a token's limits. The routes are served ([API_SERVER.md](API_SERVER.md), "The model API").
+
+## Session access by project role
+
+The shipped policy, `OwnerOnly`, lets a caller see and run only their own sessions of their tenant. `ProjectTeam` (`packages/sessions/src/Access.ts`) adds the project role for a session bound to a project, through `canViewIn`, `canRunIn` and `canAdminIn` (the action x role table is in `docs/PROJECTS.md`, "Session access by project role"). It is off by default: the host mounts it only with `HostOptions.projectRoles` (the setting `access.project_roles`); a policy given as `access` wins. No schema change.
+
+- **One resolver.** `sessionAccess(env, caller, session, action)` (`sessions/services/Support.ts`) is the single place that answers. It reads the session's project binding and the caller's role once, asks the policy's `...In` check (or the plain `canView`/`canRun`/`canAdmin` when the policy has none), and lets a sub-agent follow its root for View. Direct `env.access.canView(` calls elsewhere are a guard failure (`tests/guards/SessionAccessResolver.test.ts`).
+- **The host door.** The doors that are not a session service (watches, streams, the event log, notifications) ask `canViewSession(host, env, caller, session)` (`host/methods/SessionAccess.ts`): the host's tenant plus `sessionAccess`. A watch therefore cannot disagree with a read.
+- **404, not 403.** A session the caller may not view is `session_not_found`, so existence is not leaked; only a viewer who lacks Run or Admin gets `session_forbidden`.
+- **Listing.** `visibility(caller)` has a `projects` axis (project id to role) that the listing puts in its query (docs/AGENT_SESSIONS.md, section 9).

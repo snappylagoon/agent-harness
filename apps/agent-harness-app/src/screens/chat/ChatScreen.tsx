@@ -40,6 +40,7 @@ import { cyclesOf } from "../../features/chat/Versions";
 import { isArchived } from "../../features/sessions/Edit";
 import { useSessionActions } from "../../features/sessions/Actions";
 import { SessionSettingsDialog } from "../../features/sessions/SessionSettingsDialog";
+import { PresenceBar } from "../../features/notifications/PresenceBar";
 import { BackButton } from "../../features/sessions/BackButton";
 import { SessionPicker } from "../../features/sessions/SessionPicker";
 import { useFlag } from "../../features/settings/Flags";
@@ -277,6 +278,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
         <TooltipGroup>
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} keys={shortcut} />
           <SessionPicker currentId={sessionId} title={session.data?.session.title ?? "Untitled session"} />
+          <PresenceBar sessionId={sessionId} />
           <div className="chat-header-actions ml-auto flex shrink-0 items-center gap-2">
             <Slot
               slot={UiSlot.ChatHeaderActions}

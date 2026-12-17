@@ -8,6 +8,7 @@ import { TurnStage, badgeOf, isTerminal } from "../../feed/TurnStage";
 import type { TurnView } from "../../feed/TurnView";
 import { TooltipGroup } from "../sidebar/Tip";
 import { RevealActions } from "./MessageReveal";
+import { MessageStop } from "./StopButton";
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycles } from "./Versions";
@@ -95,8 +96,8 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   const row = { view, cycles, isLast, terminal, busy, answerText, traceTo, contextWindow, actions, edit: setEditing, near };
   const slotContext = { ...turnContext, row };
 
-  // The answer's row, from the left: the built-in actions (versions, copy, rating, regenerate, branch, options, retry, stop: features/chat/TurnActionEntries.tsx)
-  // and a plugin's after them, then what the turn is doing. The plain "answered" state says nothing the answer does not, so only the other states keep
+  // The answer's row, from the left: the stop button, the state pill (and a plugin's badge), then the built-in actions (versions, copy, rating, regenerate,
+  // branch, options, retry: features/chat/TurnActionEntries.tsx) and a plugin's after them, then the chip. The plain "answered" state says nothing the answer does not, so only the other states keep
   // their Badge (a running one has none). Tokens, cost and the trace are in the options.
   // A running turn says nothing in words: until the first thing (text, reasoning or a tool call) shows, a spinner turns in the message body, where the
   // content will appear (not in this row); then the content is the sign.
@@ -110,11 +111,12 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
     );
   const footer = (
     <TooltipGroup>
+      {!terminal && isLast ? <MessageStop onStop={actions.onCancel} /> : null}
+      {state}
+      <Slot slot={UiSlot.TurnStateBadge} ctx={turnContext} />
       <RevealActions>
         <Slot slot={UiSlot.TurnAssistantActions} ctx={slotContext} />
       </RevealActions>
-      {state}
-      <Slot slot={UiSlot.TurnStateBadge} ctx={turnContext} />
       {terminal ? <TurnChip sessionId={sessionId} turnId={view.turnId} /> : null}
     </TooltipGroup>
   );

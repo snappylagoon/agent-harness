@@ -1,0 +1,112 @@
+{
+  "silent": [
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/ApiTokens.ts",
+      "reason": "token bookkeeping, no domain subscriber"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/DocumentVersions.ts",
+      "reason": "version history rows, read through their document"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Embeddings.ts",
+      "reason": "derived search index, rebuilt from its sources"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/EventLog.ts",
+      "reason": "the log itself: an event about writing events would recurse"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Events.ts",
+      "reason": "the event table written by the event bus append path"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Feedback.ts",
+      "reason": "write-only evaluation record, nothing subscribes"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/FileUnits.ts",
+      "reason": "derived file chunks, rebuilt from the file"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Files.ts",
+      "reason": "file bookkeeping, no domain subscriber yet"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Lineage.ts",
+      "reason": "task folder lineage rows, announced by the task_folder.* events of the workspace service"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/MemoryLabels.ts",
+      "reason": "label rows follow their memory, which emits"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Messages.ts",
+      "reason": "message rows follow the turn and session events"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Notifications.ts",
+      "reason": "emits from the service, not transactionally"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/OperationRuns.ts",
+      "reason": "operation bookkeeping, observed through traces"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/PluginReactions.ts",
+      "reason": "plugin data reaction bindings; a change of a record is announced by the plugin change events"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/PluginVectors.ts",
+      "reason": "plugin data vector index rows; a change of a record is announced by the plugin change events"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/QueueLeases.ts",
+      "reason": "lease bookkeeping, internal to the queue worker"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Secrets.ts",
+      "reason": "secret storage must not publish, even ids"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/SessionAgents.ts",
+      "reason": "sub-agent bookkeeping, covered by session and turn events"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/SessionSettings.ts",
+      "reason": "settings rows read on demand, no live view"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/SessionTypes.ts",
+      "reason": "configuration rows, no live view"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/SessionViews.ts",
+      "reason": "per-person view state, private"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Summaries.ts",
+      "reason": "derived text, rebuilt from the turns"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Timelines.ts",
+      "reason": "derived view of events, rebuilt"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/ToolCalls.ts",
+      "reason": "tool call rows follow the turn events"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Traces.ts",
+      "reason": "diagnostic records, no subscriber"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Usage.ts",
+      "reason": "metering rows, no live view"
+    },
+    {
+      "file": "packages/storage/src/orm/mikro/repositories/Webhooks.ts",
+      "reason": "subscriptions are silent; deliveries notify elsewhere"
+    }
+  ]
+}

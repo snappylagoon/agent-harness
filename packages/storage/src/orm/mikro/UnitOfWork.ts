@@ -13,6 +13,7 @@ import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
 import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
+import type { IApprovalClaimRepository } from "@agent-harness/sessions";
 import type {
   IEmbeddingJobRepository,
   ISessionTurnEdgeRepository,
@@ -34,6 +35,7 @@ import type {
   ILineageRepository,
   IToolGroupRepository,
   ISessionQueueLeaseRepository,
+  ITurnActionRepository,
   ISessionSettingsRepository,
   IPluginDataRepository,
   IPluginTableRepository,
@@ -59,6 +61,7 @@ import type { IVectorIndex } from "@agent-harness/sessions/repositories/VectorIn
 import { MikroApiTokens } from "./repositories/ApiTokens";
 import { MikroSelfEditJobs } from "./repositories/SelfEditJobs";
 import { MikroSessionApprovalAskRepository } from "./repositories/ApprovalAsks";
+import { MikroApprovalClaimRepository } from "./repositories/ApprovalClaims";
 import { MikroEventLog } from "./repositories/EventLog";
 import { MikroNotificationRepository } from "./repositories/Notifications";
 import { MikroWebhookStore } from "./repositories/Webhooks";
@@ -95,6 +98,7 @@ import { MikroPluginVectorRepository } from "./repositories/PluginVectors";
 import { MikroPluginVectorsPgvector } from "./repositories/PluginVectorsPgvector";
 import { MikroPluginReactionRepository } from "./repositories/PluginReactions";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
+import { MikroTurnActionRepository } from "./repositories/TurnActions";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
 import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
 import { MikroSessionRepository } from "./repositories/Sessions";
@@ -118,6 +122,8 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly sessionSettings: ISessionSettingsRepository;
   /** The edit leases of the sessions' queues. */
   readonly queueLeases: ISessionQueueLeaseRepository;
+  /** The actions on turns and who did them. */
+  readonly turnActions: ITurnActionRepository;
   /** The tenant's memory label registry. */
   readonly memoryLabels: ISessionMemoryLabelRepository;
   readonly toolGroups: IToolGroupRepository;
@@ -184,6 +190,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly jobs: ISessionJobRepository;
 
   readonly approvalAsks: ISessionApprovalAskRepository;
+  readonly approvalClaims: IApprovalClaimRepository;
 
   readonly sessionFiles: ISessionUnitOfWork["sessionFiles"];
   readonly sessionFileUnits: ISessionUnitOfWork["sessionFileUnits"];
@@ -224,6 +231,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.notifications = new MikroNotificationRepository(unit);
     this.webhooks = new MikroWebhookStore(unit);
     this.queueLeases = new MikroSessionQueueLeaseRepository(unit);
+    this.turnActions = new MikroTurnActionRepository(unit);
     this.sessions = new MikroSessionRepository(unit);
     this.timelines = new MikroSessionTimelineRepository(unit);
     this.turns = new MikroSessionTurnRepository(unit);
@@ -245,6 +253,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.requests = new MikroSessionRequestRepository(unit);
     this.jobs = new MikroSessionJobRepository(unit);
     this.approvalAsks = new MikroSessionApprovalAskRepository(unit);
+    this.approvalClaims = new MikroApprovalClaimRepository(unit);
     this.sessionFiles = new MikroSessionFiles(unit);
     this.sessionFileUnits = new MikroSessionFileUnits(unit);
     this.secrets = new MikroSecrets(unit);

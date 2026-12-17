@@ -69,6 +69,8 @@ export { cosine } from "./search/Rank";
 export type { IPluginVectorRepository, PluginUnembedded, PluginVectorCapabilities, PluginVectorHit, PluginVectorNearest, PluginVectorQuery, PluginVectorScope } from "./repositories/PluginVectors";
 export type { ILineageRepository } from "./repositories/Lineage";
 export type { ISessionQueueLeaseRepository } from "./repositories/QueueLeases";
+export type { ITurnActionRepository } from "./repositories/TurnActions";
+export type { ApprovalClaimOutcome, IApprovalClaimRepository } from "./repositories/ApprovalClaims";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./repositories/DocumentVersions";
 export type { ISessionAgentRepository } from "./repositories/SessionAgents";
 export type { ISessionViewRepository } from "./repositories/SessionViews";

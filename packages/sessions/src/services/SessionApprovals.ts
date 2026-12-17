@@ -270,7 +270,8 @@ export type PendingApproval = {
   readonly expiresAt: Date | null;
 };
 
-function pendingOf(record: SessionApprovalAsk): PendingApproval {
+/** The ask as a person sees it. */
+export function pendingApprovalOf(record: SessionApprovalAsk): PendingApproval {
   return {
     id: record.id,
     askId: record.askId,
@@ -297,7 +298,7 @@ export async function listPendingApprovals(env: SessionEnv, input: ListPendingAp
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const root = (await chainOf(env, session.id))[0] ?? session.id;
   const asks = await env.uow.approvalAsks.ofRoot(root, { states: [SessionApprovalState.Pending] });
-  return asks.filter((ask) => ask.path.includes(session.id)).map(pendingOf);
+  return asks.filter((ask) => ask.path.includes(session.id)).map(pendingApprovalOf);
 }
 
 export type AnswerApprovalInput = {

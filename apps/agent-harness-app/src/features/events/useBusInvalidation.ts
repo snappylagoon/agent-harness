@@ -6,8 +6,9 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { EventType, PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
 
 import { useConnection } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
 import type { SwapChannel } from "../../connection/Swap";
-import { EVERYTHING, INVALIDATES } from "./invalidation";
+import { EVERYTHING, INVALIDATES, intersectTypes } from "./invalidation";
 import {native} from "../../native/Native";
 import {connectBrowserActions} from "../browser/Automation";
 import type {BrowserActionFeed} from "../browser/Automation";
@@ -59,6 +60,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
   let last = 0;
   let attempt = 0;
   let first = true;
+  let types: string[] | undefined; // TYPES narrowed to what the host publishes, read once (`meta.info`); a failure or a missing field keeps all of TYPES
 
   const flush = (): void => {
     flushTimer = undefined;
@@ -79,12 +81,16 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
   const open = async (): Promise<void> => {
     let stream: ReturnType<AgentClient["events"]["subscribe"]> | undefined;
     try {
+      if (types === undefined) {
+        const hostTypes = await client.meta.info().then((info) => info.features.eventTypes, () => undefined);
+        types = intersectTypes(TYPES, hostTypes);
+      }
       if (first) {
         // the head first, then resume after it: an event committed between this read and going live is replayed, not lost
-        last = (await client.events.read({ types: TYPES, limit: 1 })).head;
+        last = (await client.events.read({ types, limit: 1 })).head;
       }
       if (abort.signal.aborted) return;
-      stream = client.events.subscribe({ types: TYPES, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);browser?.disconnect();browser?.reconcile();}} });
+      stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);browser?.disconnect();browser?.reconcile();}} });
       browser?.reconcile();
       if (first) {
         first = false;

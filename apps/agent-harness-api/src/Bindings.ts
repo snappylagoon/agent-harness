@@ -1,6 +1,8 @@
 import type { CommandHolds } from "@agent-harness/host";
 import { AiErrorCode } from "@agent-harness/core";
+import { EventType } from "@agent-harness/event-bus";
 import { selfEditJobStatus } from "@agent-harness/host";
+import { PresenceClientBound } from "@agent-harness/notifications";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
 import { Scope, SearchMode, WireErrorCode, pluginDataOpenApi, protocolRange, toOpenApi } from "@agent-harness/protocol";
 
@@ -13,7 +15,8 @@ import { scopeAllows } from "./Auth";
 import { Download, Lines } from "./Context";
 import type { ByteRange, CallContext } from "./Context";
 import { ApiError } from "./Errors";
-import { subscribeEvents } from "./EventsStream";
+import { requireEventScopes, subscribeEvents } from "./EventsStream";
+import { watchPresence } from "./PresenceWatch";
 import { hostEvents } from "./Streams";
 import type { StreamItem } from "./Streams";
 import { followSpeech } from "./Speech";
@@ -278,6 +281,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
         trace: env.trace !== null,
         feed: env.feed !== null,
         terminals: description.terminals,
+        eventTypes: Object.values(EventType),
       },
       describe: descriptionView(description, scopeAllows(c.caller.scopes, Scope.ConfigAdmin)),
       doctor: { warnings: report.warnings, missing: report.missing },
@@ -455,6 +459,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "approvals.list": async (c, p) => pageOf(await c.host.listPendingApprovals({ caller: who(c), sessionId: p.sessionId })),
   "approvals.answer": (c, p) => c.host.answerApproval({ ...p, caller: who(c) } as never),
   "approvals.waiting": (c, p) => c.host.listWaiting({ caller: who(c), cursor: p.cursor, limit: p.limit }),
+  "approvals.inbox": (c, p) => c.host.listApprovalInbox({ caller: who(c), cursor: p.cursor, limit: p.limit }),
+  "approvals.claim": async (c, p) => {
+    const claimed = await c.host.claimApproval({ caller: who(c), approvalId: p.approvalId });
+    return { approvalId: claimed.approvalId, claimedBy: claimed.claimedBy, expiresAt: claimed.claimExpiresAt };
+  },
+  "approvals.release": (c, p) => c.host.releaseApproval({ caller: who(c), approvalId: p.approvalId }),
 
   // files
   "files.attach": (c, p) =>
@@ -612,7 +622,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "jobs.cancel": (c, p) => c.host.cancelJob({ caller: who(c), jobId: p.jobId }),
 
   // events
-  "events.read": (c, p) => c.host.readEvents({ caller: who(c), types: p.types, after: p.after, limit: p.limit }).then((page) => ({ events: page.events, floor: page.floor, head: page.head })),
+  "events.read": (c, p) => (requireEventScopes(c, p.types), c.host.readEvents({ caller: who(c), types: p.types, after: p.after, limit: p.limit }).then((page) => ({ events: page.events, floor: page.floor, head: page.head }))),
 
   // notifications and presence
   "notifications.list": (c, p) => c.host.listNotifications({ caller: who(c), includeSeen: p.includeSeen, limit: p.limit }),
@@ -627,10 +637,17 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     await c.host.answerSelfEditApproval({ caller: who(c), approvalId: p.approvalId, decision: p.decision });
     return { ok: true };
   },
-  "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings() }),
-  "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(p.preferences) }),
+  "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings(who(c)) }),
+  "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(who(c), p.preferences) }),
   "presence.set": async (c, p) => {
-    c.host.setPresence({ clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null });
+    try {
+      c.host.setPresence({ caller: who(c), clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null, typing: p.typing ?? false });
+    } catch (error) {
+      if (error instanceof PresenceClientBound) {
+        throw new ApiError(AiErrorCode.PresenceClientBound as WireErrorCode, error.message);
+      }
+      throw error;
+    }
     return { ok: true };
   },
   // webhooks (scopes webhooks:read and webhooks:write are checked by the dispatcher from the method table)
@@ -691,6 +708,7 @@ export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {
   "memory.watch": watchMemory,
   "events.subscribe": subscribeEvents,
   "host.events": (c) => hostEvents(c.host, c.signal),
+  "presence.watch": watchPresence,
   "terminals.attach": attachTerminal,
   "terminals.watch": watchTerminals,
   "speech.follow": followSpeech,

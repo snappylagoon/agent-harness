@@ -5,7 +5,6 @@ import type { TurnView } from "../../feed/TurnView";
 import { UiSlot } from "../../slots/Slots";
 import type { SlotRegistry } from "../../slots/Slots";
 import { CopyAction, FeedbackActions, MessageAction, OptionsAction, VersionCycle } from "./MessageActions";
-import { MessageStop } from "./StopButton";
 import type { TurnActions } from "./TurnCard";
 import type { Cycles } from "./Versions";
 
@@ -75,7 +74,6 @@ export function registerTurnActions(registry: SlotRegistry): () => void {
       order: -20,
       render: (ctx) => (ctx.row?.terminal && ctx.row.isLast && isRetryable(ctx.row.view.state) ? <MessageAction label="Retry" icon={<RotateCcwIcon />} disabled={ctx.row.busy} onClick={ctx.row.actions.onRetry} /> : null),
     }),
-    registry.register({ slot: assistant, id: "app/assistant-stop", order: -10, render: (ctx) => (ctx.row !== undefined && !ctx.row.terminal && ctx.row.isLast ? <MessageStop onStop={ctx.row.actions.onCancel} /> : null) }),
     registry.register({ slot: user, id: "app/user-copy", order: -40, render: (ctx) => (ctx.row === undefined || ctx.row.view.userText === "" || !fromPerson(ctx.row) ? null : <CopyAction text={ctx.row.view.userText} />) }),
     registry.register({
       slot: user,

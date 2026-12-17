@@ -1,13 +1,13 @@
 import { AgentRole, AiErrorCode, DEFAULT_PROJECT_AGENT, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { ProjectAction, projectAllowed } from "../Access";
+import { ProjectAction, projectAllowed, SessionAction } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound } from "../Errors";
 import { SessionState } from "../records";
 import type { Session } from "../records";
 import { createSession } from "./Sessions";
 import { catalogEntryOf } from "./SessionAgentBinding";
 import { resolveSessionProject } from "./SessionProjectBinding";
-import type { SessionEnv } from "./Support";
+import { sessionAccess, type SessionEnv } from "./Support";
 
 export type EnsureProjectOrchestratorInput = { readonly caller: AiCaller; readonly tenant: string; readonly projectId: string; readonly agentRef: string };
 export type EnsureProjectOrchestratorOutput = { readonly session: Session; readonly created: boolean };
@@ -24,7 +24,7 @@ export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsurePr
   for (const membership of memberships) {
     if (membership.workspace !== null) continue;
     const session = await env.uow.sessions.get(membership.sessionId, { lock: true });
-    if (session === null || session.tenant !== input.tenant || session.sessionType !== "chat" || session.parentSessionId !== null || session.state !== SessionState.Active || !env.access.canView(input.caller, session) || !env.access.canRun(input.caller, session)) continue;
+    if (session === null || session.tenant !== input.tenant || session.sessionType !== "chat" || session.parentSessionId !== null || session.state !== SessionState.Active || !(await sessionAccess(env, input.caller, session, SessionAction.View)) || !(await sessionAccess(env, input.caller, session, SessionAction.Run))) continue;
     const currentProject = await env.uow.sessionProjects.get(session.id);
     if (currentProject?.projectId !== project.id || currentProject.workspace !== null) continue;
     const binding = await env.uow.sessionAgents.active(session.id, AgentRole.Primary);

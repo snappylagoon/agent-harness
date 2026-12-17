@@ -4,16 +4,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { useHostPublishes } from "../events/useHostPublishes";
 import { notifyError, notifyInfo } from "../../lib/Toast";
 import { ISSUE_ERROR, moveTarget, scopeParams } from "./Board";
 import type { BoardColumn, BoardIssue, BoardScope } from "./Board";
 
 // The data hooks of the board: the calls of `issues.*` over React Query. A write carries the card's `updatedAt` as `expectedUpdatedAt`; a lost
-// race (`issue_conflict`) reads the board again and says so instead of showing the raw error.
+// race (`issue_conflict`) reads the board again and says so instead of showing the raw error. The board polls only against a host that does not
+// publish `issue.*` (`features.event_types` of `meta.info`; an unknown host, one without the field, polls): otherwise the `issue.*` events of
+// the bus invalidate `keys.issues.all` (features/events/invalidation/issues.ts).
 
-/** How often the board is read again while it is on screen (the feed has no issue event yet). Tests shorten it. */
-export const boardTiming = { pollMs: 10_000 };
-
+const EventDomain = { Issue: "issue" } as const;
+/** The slow poll of the issues query against a host that does not publish the issue events. */
+export const ISSUES_FALLBACK_POLL_MS = 60_000;
+/** The refetch interval of the issues query: none against a host that publishes `issue.*`, the slow poll otherwise (also when unknown). */
+export const issuesPollInterval = (hostPublishesIssues: boolean): number | false => (hostPublishesIssues ? false : ISSUES_FALLBACK_POLL_MS);
 const PAGE_SIZE = 200;
 const MAX_PAGES = 5;
 export const CONFLICT_MESSAGE = "This task changed, the board was refreshed";
@@ -25,6 +30,7 @@ export type UpdateIssueInput = Omit<MethodParams<"issues.update">, "issueId" | "
 export function useIssues(scope: BoardScope) {
   const client = useClient();
   const params = scopeParams(scope);
+  const publishes = useHostPublishes(EventDomain.Issue);
   return useQuery({
     queryKey: keys.issues.list(params),
     queryFn: async (): Promise<BoardIssue[]> => {
@@ -40,8 +46,8 @@ export function useIssues(scope: BoardScope) {
       }
       return all;
     },
-    refetchInterval: boardTiming.pollMs,
     retry: false,
+    refetchInterval: issuesPollInterval(publishes),
   });
 }
 

@@ -141,5 +141,6 @@
   },
   "spawnWindowsHide": {
     "packages/host/src/terminals/BunPtyDriver.ts": 1
-  }
+  },
+  "sessionAccess": {}
 }

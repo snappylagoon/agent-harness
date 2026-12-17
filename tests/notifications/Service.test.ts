@@ -1,13 +1,32 @@
 import { describe, expect, test } from "bun:test";
 import { NotificationKind } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
-import { defaultPreferences, NotificationService, memoryPreferences, normalizePreferences } from "@agent-harness/notifications";
-import { ended, published, RecordingChannel, setup, waiting } from "./Support";
+import { defaultPreferences, NotificationService, memoryPreferences, normalizePreferences, type RecipientContext, repositoryPreferences } from "@agent-harness/notifications";
+import { ended, issueEvent, published, RecordingChannel, setup, waiting } from "./Support";
 
 describe("the notification service", () => {
+  test("a consumer that fell below the floor reports the lost range", async () => {
+    const { bus, repository, service } = setup();
+    for (let i = 0; i < 5; i += 1) {
+      await bus.publish({ type: "x.n", source: "host", subject: null, data: {} });
+    }
+    await bus.consumerStore.saveOffset("notifications", 1);
+    bus.trimTo(4);
+    const handle = await service.start();
+    await handle.settled();
+    await service.gapReported();
+    await service.stop();
+    expect([...repository.rows.values()].map((row) => [row.id, row.kind, row.sessionId, row.subject])).toEqual([["ntf_gap_notifications_2", NotificationKind.EventsLost, null, "2..3"]]);
+    expect((await published(bus)).map((event) => event.type)).toEqual([EventType.NotificationCreated]);
+    const again = await service.start();
+    await again.settled();
+    await service.stop();
+    expect(repository.rows.size).toBe(1);
+  });
+
   test("through the bus: one inbox row and one created event with ids only", async () => {
     const { bus, repository, service } = setup();
-    service.presence.set({ clientId: "w1", visible: true, focusedSessionId: null });
+    service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: null });
     const handle = await service.start();
     await bus.publish({ type: EventType.TurnWaiting, source: "host", subject: "s1", data: { session_id: "s1", turn_id: "t1", reason: "approval", ask_id: "a1", text: "secret" } });
     await handle.settled();
@@ -17,7 +36,7 @@ describe("the notification service", () => {
     expect(events.map((event) => event.type)).toEqual([EventType.NotificationCreated]);
     const id = [...repository.rows.keys()][0];
     expect(events[0]?.subject).toBe(id);
-    expect(events[0]?.data).toEqual({ notification_id: id, kind: NotificationKind.ApprovalNeeded, session_id: "s1", os_client_id: "w1" });
+    expect(events[0]?.data).toEqual({ notification_id: id, kind: NotificationKind.ApprovalNeeded, session_id: "s1", recipient_id: "local", os_client_id: "w1" });
   });
 
   test("a replayed event id creates and delivers nothing twice", async () => {
@@ -56,7 +75,7 @@ describe("the notification service", () => {
     await service.handleEvent(waiting("approval", "a1"));
     await service.handleEvent(waiting("approval", "a1"));
     expect(repository.rows.size).toBe(1);
-    await service.markSeen(null);
+    await service.markSeen("local", null);
     await service.handleEvent(waiting("approval", "a1"));
     expect(repository.rows.size).toBe(2);
   });
@@ -77,7 +96,7 @@ describe("the notification service", () => {
 
   test("a client with that session focused suppresses it; another session does not", async () => {
     const { repository, service } = setup();
-    service.presence.set({ clientId: "w1", visible: true, focusedSessionId: "s1" });
+    service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: "s1" });
     await service.handleEvent(waiting("approval", "a1", "s1"));
     expect(repository.rows.size).toBe(0);
     await service.handleEvent(waiting("approval", "a2", "s2"));
@@ -94,7 +113,7 @@ describe("the notification service", () => {
   test.each(preferenceCases)("preferences: %s", async (_name, stored, rows, hooks, osClient) => {
     const hook = new RecordingChannel();
     const { bus, repository, service } = setup({ channels: [hook], preferences: memoryPreferences(stored) });
-    service.presence.set({ clientId: "w1", visible: true, focusedSessionId: null });
+    service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: null });
     await service.handleEvent(waiting("approval", "a1"));
     expect(repository.rows.size).toBe(rows);
     expect(hook.delivered).toHaveLength(hooks);
@@ -112,14 +131,97 @@ describe("the notification service", () => {
     await service.handleEvent(waiting("approval", "a1"));
     await service.handleEvent(waiting("question", "q1"));
     const [first, second] = [...repository.rows.keys()];
-    expect(await service.markSeen([first as string])).toHaveLength(1);
-    expect(await service.markSeen([first as string])).toHaveLength(0);
-    expect(await service.dismiss(second as string)).not.toBeNull();
-    expect(await service.inbox.unseenCount()).toBe(0);
+    expect(await service.markSeen("local", [first as string])).toHaveLength(1);
+    expect(await service.markSeen("local", [first as string])).toHaveLength(0);
+    expect(await service.dismiss("local", second as string)).not.toBeNull();
+    expect(await service.inbox.unseenCount("local")).toBe(0);
     const seen = (await published(bus)).filter((event) => event.type === EventType.NotificationSeen);
     expect(seen.map((event) => event.data)).toEqual([
-      { notification_id: first, kind: NotificationKind.ApprovalNeeded, session_id: "s1" },
-      { notification_id: second, kind: NotificationKind.QuestionWaiting, session_id: "s1" },
+      { notification_id: first, kind: NotificationKind.ApprovalNeeded, session_id: "s1", recipient_id: "local" },
+      { notification_id: second, kind: NotificationKind.QuestionWaiting, session_id: "s1", recipient_id: "local" },
     ]);
+  });
+
+  describe("per person", () => {
+    const ctx: RecipientContext = {
+      ownerOf: async () => "alice",
+      eligibleApproversOf: async () => ["alice", "bob"],
+      issueOf: async () => ({ assigneeKind: "person", assigneeRef: "bob", createdBy: "alice" }),
+    };
+    const assigned = (id: string, actor = "alice") =>
+      issueEvent(EventType.IssueAssigned, { issue_id: "i1", project_id: "p1", assignee_kind: "person", assignee_ref: "bob", actor_id: actor }, id);
+
+    test("a created event per recipient carries recipient_id, one row, a recipient row each", async () => {
+      const { bus, repository, service } = setup({ recipients: ctx });
+      await service.handleEvent(waiting("approval", "a1"));
+      expect(repository.rows.size).toBe(1);
+      expect([...repository.recipients.values()][0]?.size).toBe(2);
+      const events = await published(bus);
+      expect(events.map((event) => event.data["recipient_id"])).toEqual(["alice", "bob"]);
+      expect(events.every((event) => !("recipients" in event.data))).toBe(true);
+    });
+
+    test("marking seen clears only the caller's row", async () => {
+      const { repository, service } = setup({ recipients: ctx });
+      await service.handleEvent(waiting("approval", "a1"));
+      expect(await service.markSeen("alice", null)).toHaveLength(1);
+      expect(await service.inbox.unseenCount("alice")).toBe(0);
+      expect(await service.inbox.unseenCount("bob")).toBe(1);
+      expect(repository.rows.size).toBe(1);
+    });
+
+    test("a person's preferences do not change another's delivery", async () => {
+      const { bus, repository, service } = setup({ recipients: ctx });
+      await service.setPreferences({ [NotificationKind.ApprovalNeeded]: { inbox: false, os: false } }, "alice");
+      await service.handleEvent(waiting("approval", "a1"));
+      expect((await published(bus)).map((event) => event.data["recipient_id"])).toEqual(["bob"]);
+      expect([...repository.recipients.values()][0]?.has("alice")).toBe(false);
+    });
+
+    test("a person with no stored rows reads the legacy setting, then their own", async () => {
+      const repository = new (await import("./Support")).MemoryNotifications();
+      const store = repositoryPreferences(repository, memoryPreferences({ turn_failed: { os: false } }));
+      expect(normalizePreferences(await store.get("bob")).turn_failed.os).toBe(false);
+      await store.set("bob", defaultPreferences());
+      expect(normalizePreferences(await store.get("bob")).turn_failed.os).toBe(true);
+      expect(normalizePreferences(await store.get("carol")).turn_failed.os).toBe(false);
+    });
+
+    test("issue.assigned notifies the assignee and not the actor", async () => {
+      const { bus, repository, service } = setup({ recipients: ctx });
+      await service.handleEvent(assigned("evI1", "bob"));
+      expect(repository.rows.size).toBe(0);
+      expect(await published(bus)).toHaveLength(0);
+      await service.handleEvent(assigned("evI2", "alice"));
+      const events = await published(bus);
+      expect(events.map((event) => [event.data["kind"], event.data["recipient_id"], event.data["session_id"]])).toEqual([[NotificationKind.IssueAssigned, "bob", null]]);
+      expect([...repository.rows.values()].map((row) => row.subject)).toEqual(["i1"]);
+    });
+
+    test("a replay creates no second row per person", async () => {
+      const { bus, repository, service } = setup({ recipients: ctx });
+      const event = waiting("approval", "a1", "s1", "evP");
+      await service.handleEvent(event);
+      await service.handleEvent(event);
+      const again = new NotificationService({ bus, repository, recipients: ctx });
+      await again.handleEvent(event);
+      expect(repository.rows.size).toBe(1);
+      expect([...repository.recipients.values()][0]?.size).toBe(2);
+      expect(await published(bus)).toHaveLength(2);
+    });
+
+    test("os_client_id names a client of that person only", async () => {
+      const { bus, service } = setup({ recipients: ctx });
+      service.presence.set("bob", { clientId: "wb", visible: true, focusedSessionId: null });
+      await service.handleEvent(waiting("approval", "a1"));
+      expect((await published(bus)).map((event) => [event.data["recipient_id"], event.data["os_client_id"]])).toEqual([["alice", null], ["bob", "wb"]]);
+    });
+
+    test("another person looking at the session does not suppress this one", async () => {
+      const { bus, service } = setup({ recipients: ctx });
+      service.presence.set("alice", { clientId: "wa", visible: true, focusedSessionId: "s1" });
+      await service.handleEvent(waiting("approval", "a1"));
+      expect((await published(bus)).map((event) => event.data["recipient_id"])).toEqual(["bob"]);
+    });
   });
 });

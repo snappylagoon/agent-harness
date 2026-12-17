@@ -56,7 +56,7 @@ const NOT_FOUND = [
 ] as const;
 
 const FORBIDDEN = [
-  "automation_authorization_required",
+  "automation_authorization_required", "presence_client_bound",
   "session_forbidden", "attribution_rejected", "rater_not_a_person", "answer_not_by_caller", "history_search_forbidden",
   "memory_search_forbidden", "read_full_forbidden", "memory_admin_forbidden", "memory_remove_forbidden", "command_forbidden", "tombstone_lift_forbidden", "type_settings_forbidden", "session_settings_forbidden", "marketplace_source_not_allowed", "workspace_folder_forbidden", "path_not_granted", "project_forbidden", "agent_read_only", "command_read_only",
 ] as const;
@@ -65,7 +65,7 @@ const CONFLICT = [
   "self_edit_conflict",
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
   "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
-  "not_awaiting", "not_pending", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
+  "not_awaiting", "not_pending", "approval_claimed", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
   "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required",
   "checksum_mismatch", "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy",
 ] as const;
@@ -165,7 +165,7 @@ export const AI_ERROR_CODES = [
   "daily_spend_reached", "generation_not_found", "kind_not_implemented", "model_not_allowed", "output_limit_exceeded", "rate_limited",
   "issue_conflict", "issue_invalid", "issue_not_found", "issue_transition_invalid",
   "webhook_not_found", "webhook_url_invalid", "inbound_hook_not_found", "inbound_hook_exists", "inbound_hook_invalid",
-  "terminal_not_found", "terminal_not_shared", "terminal_cwd_invalid", "terminal_shell_not_found", "terminal_limit_reached", "terminal_input_too_large", "terminals_not_configured", "turn_changes_conflict",
+  "terminal_not_found", "terminal_not_shared", "terminal_cwd_invalid", "terminal_shell_not_found", "terminal_limit_reached", "terminal_input_too_large", "terminals_not_configured", "turn_changes_conflict", "presence_client_bound", "approval_claimed",
   "speech_not_available", "speech_consent_required", "speech_model_missing", "speech_engine_failed", "speech_session_busy", "speech_session_not_found", "speech_download_failed", "speech_backpressure", "unsupported_audio_format",
 ] as const;
 

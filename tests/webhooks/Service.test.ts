@@ -59,6 +59,21 @@ describe("WebhookService", () => {
   const publish = (): Promise<void> => bus.publish({ type: "session.created", source: "host", subject: "s1", data: { session_id: "s1" } });
   const failedEvents = async (): Promise<BusEvent[]> => (await bus.read([EventType.WebhookDeliveryFailed], 0, 10)).events;
 
+  it("a consumer that fell below the floor reports the lost range", async () => {
+    const { subscription } = await service.create({ url: "https://hooks.example/in", eventTypes: ["session.*"] });
+    await service.stop();
+    for (let i = 0; i < 5; i += 1) {
+      await bus.publish({ type: "x.n", source: "host", subject: null, data: {} });
+    }
+    await bus.consumerStore.saveOffset(`webhook:${subscription.id}`, 1);
+    bus.trimTo(4);
+    await service.start();
+    await waitFor(() => store.rows.length === 1);
+    await service.gapRecorded();
+    await service.stop();
+    expect(store.rows[0]).toMatchObject({ subscriptionId: subscription.id, eventSeq: 2, status: "dead", error: "events lost: 2..3" });
+  });
+
   it("sends a signed delivery with the Standard Webhooks headers", async () => {
     const { subscription, secret } = await service.create({ url: "https://hooks.example/in", eventTypes: ["session.*"] });
     await publish();

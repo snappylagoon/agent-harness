@@ -12,6 +12,8 @@ import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host"
 import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, readDeploymentWitness, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
 import { startApiServer } from "./Server";
 import { SERVER_VERSION } from "./Version";
+import { RequestTracker } from "./Requests";
+import { installCrashHandlers, startVitals } from "./Vitals";
 import type { ApiServer } from "./Server";
 import { DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentPurpose } from "./DeploymentAdmission";
 import { createDeploymentControl, installDeploymentControl } from "./DeploymentControl";
@@ -179,6 +181,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   // the host log: always on, in the data folder, before anything else can fail
   const logsDir = resolve(dataDir ?? "data", "logs");
   configureHostLog({ dir: logsDir });
+  const removeCrashHandlers = installCrashHandlers();
   if (!allowDowngrade) {
     await refuseSchemaTooNew(storageUrlOf(plugins));
   }
@@ -261,8 +264,10 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   }
   nativeStartup("browser_ready");
   nativeStartup("listen_pending");
+  const requests = new RequestTracker();
   const server = await startApiServer({
     host,
+    requests,
     ...(deploymentAdmission ? { deploymentAdmission } : {}),
     ...(browserBridge&&browser ? { browserController: {...browserBridge,closeInputs:browser.closeInputs,prepareStop:browser.prepareStop} } : {}),
     ...(one("host", "AGENT_HARNESS_HOST") === undefined ? {} : { hostname: one("host", "AGENT_HARNESS_HOST")! }),
@@ -283,10 +288,13 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     if (!ended) {
       ended = true;
       hostLog(HostLogLevel.Info, HostLogKind.HostStop, { version: SERVER_VERSION, pid: process.pid });
+      stopVitals();
+      removeCrashHandlers();
       flushHostLog();
       tee.restore();
     }
   };
+  const stopVitals = startVitals({ requests });
   void server.closed.then(end);
   const stop = server.stop.bind(server);
   (server as { stop: () => Promise<void> }).stop = async () => {

@@ -9,6 +9,7 @@ import type { StreamItem } from "./Streams";
 import { ApiError, describeError } from "./Errors";
 import { WS_START, wsRoute, wsStep } from "./WsConnection";
 import type { WsConn, WsConnEvent } from "./WsConnection";
+import type { RequestTracker } from "./Requests";
 
 import type { IHost } from "@agent-harness/host";
 
@@ -61,6 +62,8 @@ export type WsDeps = {
   readonly dispatch: Dispatcher;
   readonly options: WsOptions;
   readonly closing: () => boolean;
+  /** The requests in flight: a method call is registered while it runs, and logged as `slow_request` above the threshold. */
+  readonly requests?: RequestTracker;
 };
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -240,7 +243,8 @@ export function createWebSocketHandlers(deps: WsDeps) {
       send(ws, { id: frame.id, error: errorFrame(new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is a REST method`, { method: method.method })) });
       return;
     }
-    const output = await deps.dispatch({ method: frame.method, params: frame.params, caller });
+    const end = deps.requests?.begin(`ws ${frame.method}`, true);
+    const output = await deps.dispatch({ method: frame.method, params: frame.params, caller }).finally(() => end?.());
     const clientId = output.ok && frame.method === "presence.set" ? (frame.params as { client_id?: unknown }).client_id : undefined;
     if (typeof clientId === "string") {
       if (ws.data.conn.kind === "authenticated") {

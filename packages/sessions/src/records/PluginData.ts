@@ -1,4 +1,4 @@
-import { PluginDataState, PluginDataTier } from "@agent-harness/core";
+import { type PluginChangeOp, PluginDataState, PluginDataTier } from "@agent-harness/core";
 import type { Init } from "./Init";
 
 /** A plugin collection's ledger row (docs/PLUGIN_DATA.md): its tier, applied schema version and lifecycle state (`PluginDataState`). */
@@ -51,3 +51,28 @@ export type PluginRecord = {
 export function newPluginRecord(init: Init<PluginRecord, "tenant" | "plugin" | "collection" | "scopeKind" | "scopeId" | "id">): PluginRecord {
   return { version: 1, data: {}, createdAt: null, updatedAt: null, deletedAt: null, ...init };
 }
+
+/** One change of a document (`plugin_events`), written with the row in one unit. `before` and `after` have the `secret` fields redacted; both are null past the size cap. */
+export type PluginEventRecord = {
+  /** The order, and the replay cursor. Given by the store on insert. */
+  seq: number;
+  /** A id (a UUID, newId): the dedupe key of a consumer. */
+  id: string;
+  tenant: string;
+  plugin: string;
+  collection: string;
+  recordId: string;
+  op: PluginChangeOp;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  /** The names of the fields that differ (secret ones included, no values). */
+  changed: string[] | null;
+  version: number;
+  schemaVersion: number;
+  scopeKind: string;
+  scopeId: string;
+  occurredAt: Date;
+  causedBy: Record<string, unknown> | null;
+  correlationId: string | null;
+  depth: number;
+};

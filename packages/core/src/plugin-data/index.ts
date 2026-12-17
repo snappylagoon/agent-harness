@@ -49,3 +49,5 @@ export type {
   PluginDataOrder,
   PluginDataScalar,
 } from "./Filter";
+export { PLUGIN_EVENT_REDACTED, PLUGIN_EVENT_RETENTION, PluginChangeOp } from "./Events";
+export type { PluginChangeEvent } from "./Events";

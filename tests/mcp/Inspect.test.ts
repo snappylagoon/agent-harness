@@ -89,9 +89,9 @@ describe("skills.get", () => {
 describe("tools.get", () => {
   test("gives a built-in tool's input schema, and no output schema (it returns text)", async () => {
     const host = await open();
-    const tool = await host.getTool("read_file");
-    expect(tool).toMatchObject({ name: "read_file", access: "read", server: null, outputSchema: null, workspace: null, groups: ["topic:files"] });
-    expect(tool.inputSchema).toMatchObject({ type: "object", properties: { path: { type: "string" } }, required: ["path"] });
+    const tool = await host.getTool("file_read");
+    expect(tool).toMatchObject({ name: "file_read", access: "read", server: null, outputSchema: null, workspace: null, groups: ["topic:files"] });
+    expect(tool.inputSchema).toMatchObject({ type: "object", properties: { op: { type: "string" }, path: { type: "string" } }, required: ["op"] });
   });
 
   test("a tool of an MCP server names its server, and a write is a write", async () => {

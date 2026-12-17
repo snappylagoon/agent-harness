@@ -27,36 +27,36 @@ describe("the secret path guard asks about a command that names a place of secre
 const MAIN = `C:/work/${HARNESS_NAME}`;
 const ask = HookDecisionKind.Ask;
 const protectedRows: [string, string, unknown, typeof HookDecisionKind.Ask | typeof HookDecisionKind.Block | null][] = [
-  ["protocol scopes", "write_file", { path: "packages/protocol/src/Scopes.ts" }, ask],
-  ["tool permissions", "edit_file", { path: "packages/agent/src/tools/Permissions.ts" }, ask],
-  ["file paths", "write_file", { path: "packages/agent/src/tools/FilePaths.ts" }, ask],
-  ["shell risk", "write_file", { path: "packages/agent/src/tools/ShellRisk.ts" }, ask],
-  ["builtin hooks", "write_file", { path: "packages/host/src/BuiltinHooks.ts" }, ask],
-  ["guards folder", "write_file", { path: "tests/guards/Ratchet.ts" }, ask],
-  ["golden manifest", "edit_file", { path: "tests/golden/support/Manifest.ts" }, ask],
-  ["golden manifests test", "edit_file", { path: "tests/golden/harness/HarnessManifests.test.ts" }, ask],
-  ["golden script", "write_file", { path: "scripts/Golden.ts" }, ask],
-  ["shipped agents", "write_file", { path: "config/agents/builder.agent.yaml" }, ask],
-  ["CI", "write_file", { path: ".github/workflows/ci.yml" }, ask],
-  ["auth plugin", "write_file", { path: "packages/plugin-auth/src/Launch.ts" }, ask],
-  ["api auth", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Auth.ts` }, ask],
-  ["agent auth tool", "write_file", { path: "packages/agent/src/tools/Auth.ts" }, ask],
-  ["secrets plugin", "write_file", { path: "packages/plugin-secrets/src/Store.ts" }, ask],
-  ["api sidecar", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Sidecar.ts` }, ask],
-  ["app sidecar folder", "write_file", { path: `apps/${HARNESS_NAME}-app/src/sidecar/Manager.ts` }, ask],
-  ["sidecar prepare script", "write_file", { path: `apps/${HARNESS_NAME}-app/scripts/PrepareSidecar.ts` }, ask],
-  ["self-edit policy", "write_file", { path: "config/self-edit.policy.yaml" }, ask],
-  ["pty and terminal code", "write_file", { path: "packages/host/src/terminals/BunPtyDriver.ts" }, ask],
-  ["terminal methods", "write_file", { path: "packages/host/src/methods/Terminals.ts" }, ask],
-  ["api terminals", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Terminals.ts` }, ask],
-  ["websocket origin check", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Origin.ts` }, ask],
-  ["a windows path", "write_file", { path: "C:\\w\\wt\\Tests\\Guards\\x.ts" }, ask],
-  ["a harmless path", "write_file", { path: "packages/core/src/Other.ts" }, null],
+  ["protocol scopes", "file_write", { op: "write", path: "packages/protocol/src/Scopes.ts" }, ask],
+  ["tool permissions", "file_write", { op: "edit", path: "packages/agent/src/tools/Permissions.ts" }, ask],
+  ["file paths", "file_write", { op: "write", path: "packages/agent/src/tools/FilePaths.ts" }, ask],
+  ["shell risk", "file_write", { op: "write", path: "packages/agent/src/tools/ShellRisk.ts" }, ask],
+  ["builtin hooks", "file_write", { op: "write", path: "packages/host/src/BuiltinHooks.ts" }, ask],
+  ["guards folder", "file_write", { op: "write", path: "tests/guards/Ratchet.ts" }, ask],
+  ["golden manifest", "file_write", { op: "edit", path: "tests/golden/support/Manifest.ts" }, ask],
+  ["golden manifests test", "file_write", { op: "edit", path: "tests/golden/harness/HarnessManifests.test.ts" }, ask],
+  ["golden script", "file_write", { op: "write", path: "scripts/Golden.ts" }, ask],
+  ["shipped agents", "file_write", { op: "write", path: "config/agents/builder.agent.yaml" }, ask],
+  ["CI", "file_write", { op: "write", path: ".github/workflows/ci.yml" }, ask],
+  ["auth plugin", "file_write", { op: "write", path: "packages/plugin-auth/src/Launch.ts" }, ask],
+  ["api auth", "file_write", { op: "write", path: `apps/${HARNESS_NAME}-api/src/Auth.ts` }, ask],
+  ["agent auth tool", "file_write", { op: "write", path: "packages/agent/src/tools/Auth.ts" }, ask],
+  ["secrets plugin", "file_write", { op: "write", path: "packages/plugin-secrets/src/Store.ts" }, ask],
+  ["api sidecar", "file_write", { op: "write", path: `apps/${HARNESS_NAME}-api/src/Sidecar.ts` }, ask],
+  ["app sidecar folder", "file_write", { op: "write", path: `apps/${HARNESS_NAME}-app/src/sidecar/Manager.ts` }, ask],
+  ["sidecar prepare script", "file_write", { op: "write", path: `apps/${HARNESS_NAME}-app/scripts/PrepareSidecar.ts` }, ask],
+  ["self-edit policy", "file_write", { op: "write", path: "config/self-edit.policy.yaml" }, ask],
+  ["pty and terminal code", "file_write", { op: "write", path: "packages/host/src/terminals/BunPtyDriver.ts" }, ask],
+  ["terminal methods", "file_write", { op: "write", path: "packages/host/src/methods/Terminals.ts" }, ask],
+  ["api terminals", "file_write", { op: "write", path: `apps/${HARNESS_NAME}-api/src/Terminals.ts` }, ask],
+  ["websocket origin check", "file_write", { op: "write", path: `apps/${HARNESS_NAME}-api/src/Origin.ts` }, ask],
+  ["a windows path", "file_write", { op: "write", path: "C:\\w\\wt\\Tests\\Guards\\x.ts" }, ask],
+  ["a harmless path", "file_write", { op: "write", path: "packages/core/src/Other.ts" }, null],
   ["a shell command naming one", "bash", { command: "echo x >> packages/host/src/BuiltinHooks.ts" }, ask],
   ["a shell cwd", "bash", { command: "ls", cwd: "config/agents" }, ask],
   ["a harmless shell command", "bash", { command: "git status" }, null],
   ["the main checkout", "bash", { command: "ls", cwd: `${MAIN}/packages` }, HookDecisionKind.Block],
-  ["a worktree beside the main checkout", "write_file", { path: `C:/work/${HARNESS_NAME}-worktrees/x/a.ts` }, null],
+  ["a worktree beside the main checkout", "file_write", { op: "write", path: `C:/work/${HARNESS_NAME}-worktrees/x/a.ts` }, null],
 ];
 
 describe("the protected paths hook", () => {
@@ -67,7 +67,7 @@ describe("the protected paths hook", () => {
     ["bypass_permissions", "x/.github/a.yml", null],
     ["bypass_permissions", `${MAIN}/.github/a.yml`, HookDecisionKind.Block],
   ] as const)("effective %s permission on %s", (mode, path, expected) => {
-    expect(protectedPathDecision({ toolName: "write_file", toolInput: { path }, mainCheckout: MAIN, permissions: { mode } })?.decision ?? null).toBe(expected);
+    expect(protectedPathDecision({ toolName: "file_write", toolInput: { path }, mainCheckout: MAIN, permissions: { mode } })?.decision ?? null).toBe(expected);
   });
 
   test.each(protectedRows)("%s", (_name, toolName, toolInput, expected) => {
@@ -75,7 +75,7 @@ describe("the protected paths hook", () => {
   });
 
   test("the reason names the matched path; without the env nothing blocks", () => {
-    expect(protectedPathDecision({ toolName: "write_file", toolInput: { path: "x/.github/a.yml" }, mainCheckout: null })?.reason).toContain(".github/");
+    expect(protectedPathDecision({ toolName: "file_write", toolInput: { path: "x/.github/a.yml" }, mainCheckout: null })?.reason).toContain(".github/");
     expect(protectedPathDecision({ toolName: "bash", toolInput: { command: `ls ${MAIN}` }, mainCheckout: null })).toBeNull();
     expect(PROTECTED_PATHS.every((entry) => entry === entry.toLowerCase())).toBe(true);
   });
@@ -83,11 +83,11 @@ describe("the protected paths hook", () => {
   test("it is registered for the shell tools and the writing file tools, and reads the main checkout from the env", async () => {
     const hook = BUILTIN_HOOKS.find((one) => one.id === BUILTIN_HOOK_IDS.ProtectedPaths);
     expect([hook?.event, hook?.kind, hook?.builtin]).toEqual([HookEvent.PreToolUse, "gate", true]);
-    expect(hook?.matcher).toEqual(expect.arrayContaining(["bash", "write_file", "edit_file", "move_file"]));
+    expect(hook?.matcher).toEqual(expect.arrayContaining(["bash", "file_write", "move_file"]));
     const earlier = process.env[MAIN_CHECKOUT_ENV];
     process.env[MAIN_CHECKOUT_ENV] = MAIN;
     try {
-      const verdict = await hook?.handler({ tool_name: "write_file", tool_input: { path: `${MAIN}/a.ts` } } as never, {} as never);
+      const verdict = await hook?.handler({ tool_name: "file_write", tool_input: { path: `${MAIN}/a.ts` } } as never, {} as never);
       expect((verdict as { decision?: string } | undefined)?.decision).toBe(HookDecisionKind.Block);
     } finally {
       if (earlier === undefined) {
@@ -116,13 +116,13 @@ describe("the UI install gate", () => {
 describe("the UI protected paths guard blocks a write into the live plugins folder", () => {
   const live = "C:\\Users\\ann\\AppData\\app\\ui-plugins";
   test.each<[string, string, unknown, boolean]>([
-    ["write_file into the folder", "write_file", { path: `${live}\\demo\\ui.plugin.json`, content: "{}" }, true],
-    ["edit_file with a ui-plugins segment", "edit_file", { path: "/data/ui-plugins/demo/ui.plugin.json" }, true],
+    ["file_write into the folder", "file_write", { op: "write", path: `${live}\\demo\\ui.plugin.json`, content: "{}" }, true],
+    ["file_write with a ui-plugins segment", "file_write", { op: "edit", path: "/data/ui-plugins/demo/ui.plugin.json" }, true],
     ["a shell command naming the folder", "bash", { command: `cp x.json "${live}/demo/"` }, true],
     ["a shell command run in the folder", "bash", { command: "ls", cwd: "/data/ui-plugins/demo" }, true],
     ["the scaffold aimed at the folder", "ui_plugin_write", { op: "scaffold", path: `${live}/new` }, true],
-    ["write_file in a workspace", "write_file", { path: "work/demo/ui.plugin.json" }, false],
-    ["file content that mentions the folder", "write_file", { path: "notes.md", content: `see ${live}/demo` }, false],
+    ["file_write in a workspace", "file_write", { op: "write", path: "work/demo/ui.plugin.json" }, false],
+    ["file content that mentions the folder", "file_write", { op: "write", path: "notes.md", content: `see ${live}/demo` }, false],
     ["a shell command elsewhere", "bash", { command: "ls work" }, false],
   ])("%s", (_name, toolName, toolInput, blocks) => {
     expect(uiProtectedPathDecision({ toolName, toolInput, folder: live })?.decision ?? null).toBe(blocks ? HookDecisionKind.Block : null);
@@ -153,7 +153,7 @@ describe("registered on a dispatcher", () => {
     expect(shell.decision).toBe(HookDecisionKind.Ask);
     // the secret guard and both protected-paths guards match a shell tool
     expect(shell.ran).toBe(3);
-    const other = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "read_file", tool_input: { command: "cat .env" } } as never);
+    const other = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "file_read", tool_input: { command: "cat .env" } } as never);
     expect(other.ran).toBe(0);
   });
 
@@ -175,7 +175,7 @@ describe("registered on a dispatcher", () => {
     const earlier = process.env[UI_PLUGINS_DIR_ENV];
     process.env[UI_PLUGINS_DIR_ENV] = "/srv/live-folder";
     try {
-      const write = (path: string) => dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "write_file", tool_input: { path } } as never);
+      const write = (path: string) => dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "file_write", tool_input: { path } } as never);
       expect((await write("/srv/live-folder/demo/ui.plugin.json")).decision).toBe(HookDecisionKind.Block);
       expect((await write("work/demo.json")).decision).not.toBe(HookDecisionKind.Block);
     } finally {

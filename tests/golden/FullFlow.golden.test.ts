@@ -148,7 +148,7 @@ async function openRig(): Promise<Rig> {
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { cycle: false, replies: SCRIPT } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
-      { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { workspaces: join(dir, "workspaces"), tools: ["current_time", "read_file", "write_file", "edit_file", "list_files", "grep", "glob"] } },
+      { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { workspaces: join(dir, "workspaces"), tools: ["current_time", "file_read", "file_write", "grep", "glob"] } },
       { id: "golden-risky", module: slash(join(REPO, "tests", "golden", "mcp", "fixtures", "RiskyTool.ts")) },
       { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { user: agentsDir } },
       { id: "mcp", module: "@agent-harness/plugin-mcp/Servers", options: { stateDir: mcpDir } },

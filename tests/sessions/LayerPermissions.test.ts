@@ -18,7 +18,7 @@ describe("withLayerPermissions", () => {
   test.each([
     ["Full access over a manual agent", { mode: "bypass_permissions", allow: [] }, { mode: "bypass_permissions", allow: [] }],
     ["Auto decide over a manual agent", { mode: "auto", allow: [] }, { mode: "auto", allow: [] }],
-    ["edit-tool allow rules over a manual agent", { mode: "manual", allow: ["write_file", "edit_file", "move_file"] }, { mode: "manual", allow: ["write_file", "edit_file", "move_file"] }],
+    ["edit-tool allow rules over a manual agent", { mode: "manual", allow: ["file_write", "move_file"] }, { mode: "manual", allow: ["file_write", "move_file"] }],
   ])("%s", (_name, chosen, expected) => {
     expect(permissionsOf({}, layer(chosen))).toEqual(expected);
   });
@@ -36,7 +36,7 @@ describe("withLayerPermissions", () => {
   test.each([
     ["bypass_permissions", []],
     ["auto", []],
-    ["manual", ["write_file", "edit_file", "move_file"]],
+    ["manual", ["file_write", "move_file"]],
   ])("the turn's own check accepts the session's choice (%s, allow %j) as a request against the result", (mode, allow) => {
     const config = layer({ mode, allow });
     const defaults = withLayerPermissions({}, config).permissions!;

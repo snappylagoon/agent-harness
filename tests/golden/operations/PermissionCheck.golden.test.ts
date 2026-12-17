@@ -36,7 +36,7 @@ const { Chat, Decision } = ENDPOINT_KINDS;
 // the agent mounts its one tool group as `local`, so the model (the script) names a tool `local___<name>`. A shell command that names a secret is not a case here: the pre-classifier asks the person for it without any model (tests/agent/ShellRisk.test.ts)
 const GROUP = "local";
 const DELETE_NAME = "delete_file";
-const READ_NAME = "read_file";
+const READ_NAME = "file_read";
 const DELETE = `${GROUP}${SEPARATOR}${DELETE_NAME}`;
 const READ = `${GROUP}${SEPARATOR}${READ_NAME}`;
 

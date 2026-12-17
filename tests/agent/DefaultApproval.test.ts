@@ -291,7 +291,7 @@ describe("every failure kind reaches the model as text", () => {
     local.tool({ name: "probe", description: "a probe", input: z.object({ n: z.number() }), access: AiToolAccess.Read, run });
     return local;
   };
-  const files = (): LocalRuntime => builtinTools(root, { tools: [BuiltinTool.ReadFile] });
+  const files = (): LocalRuntime => builtinTools(root, { tools: [BuiltinTool.FileRead] });
   const throws = (kind: AiToolErrorKind, code: string) => (): LocalRuntime =>
     probe(async () => {
       throw new AiToolFailure(kind, code, `the ${kind} message`);
@@ -306,8 +306,8 @@ describe("every failure kind reaches the model as text", () => {
   const rows: Row[] = [
     { name: "input refused by the schema", kind: AiToolErrorKind.Input, make: fine, tool: "probe", input: {} },
     { name: "a tool that throws", kind: AiToolErrorKind.Target, make: broken, tool: "probe", input: { n: 1 } },
-    { name: "a path outside the root", kind: AiToolErrorKind.Denied, make: files, tool: "read_file", input: { path: "../elsewhere.txt" } },
-    { name: "a secret path", kind: AiToolErrorKind.Input, make: files, tool: "read_file", input: { path: ".env" } },
+    { name: "a path outside the root", kind: AiToolErrorKind.Denied, make: files, tool: "file_read", input: { op: "read", path: "../elsewhere.txt" } },
+    { name: "a secret path", kind: AiToolErrorKind.Input, make: files, tool: "file_read", input: { op: "read", path: ".env" } },
     { name: "it could not be reached", kind: AiToolErrorKind.Transport, make: throws(AiToolErrorKind.Transport, "unreachable"), tool: "probe", input: { n: 1 } },
     { name: "it did not answer in time", kind: AiToolErrorKind.Timeout, make: throws(AiToolErrorKind.Timeout, "timeout"), tool: "probe", input: { n: 1 } },
     { name: "a deny rule", kind: AiToolErrorKind.Denied, make: fine, tool: "probe", input: { n: 1 }, options: { permissions: AiPermissionSettingsSchema.parse({ deny: ["probe"] }), caller } },
@@ -332,8 +332,8 @@ describe("every failure kind reaches the model as text", () => {
   });
 
   test("a tool the agent never enabled is denied, as text, and the loop goes on", async () => {
-    const generator = new ScriptedGenerator(toolCall("list_files"), answer("Understood."));
-    const ran = await runDefault(builtinTools(root, { tools: [BuiltinTool.ReadFile, BuiltinTool.ListFiles] }), generator, {}, false, { grant: ["read_file"] });
+    const generator = new ScriptedGenerator(toolCall(BuiltinTool.FileWrite), answer("Understood."));
+    const ran = await runDefault(builtinTools(root, { tools: [BuiltinTool.FileRead] }), generator, {}, false, { grant: [BuiltinTool.FileRead] });
 
     expect(ran.result.status).toBe(AiTurnOutcome.Completed);
     expect(generator.calls).toBe(2);

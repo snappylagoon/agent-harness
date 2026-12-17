@@ -235,7 +235,7 @@ export class FullLoopWorld extends EndToEndWorld {
       })),
       { id: "own", module: `${REPO_PLUGINS}/plugin-harnesses/src/AgentHarness.ts` },
       { id: "router", module: `${REPO_PLUGINS}/plugin-harnesses/src/Router.ts` },
-      { id: "builtin", module: `${REPO_PLUGINS}/plugin-tools/src/Builtin.ts`, options: { root: `${this.dir}/box`, tools: [BuiltinTool.CurrentTime, BuiltinTool.HttpGet, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.WriteFile] } },
+      { id: "builtin", module: `${REPO_PLUGINS}/plugin-tools/src/Builtin.ts`, options: { root: `${this.dir}/box`, tools: [BuiltinTool.CurrentTime, BuiltinTool.HttpGet, BuiltinTool.FileRead, BuiltinTool.FileWrite] } },
       { id: "greet", module: `${this.dir}/plugins/Tools.ts` },
       { id: "skills", module: `${REPO_PLUGINS}/plugin-skills/src/Directory.ts`, options: { directory: `${this.dir}/skills` } },
       { id: "archive", module: `${REPO_PLUGINS}/plugin-trace/src/Archive.ts`, options: { dir: this.archiveDir } },

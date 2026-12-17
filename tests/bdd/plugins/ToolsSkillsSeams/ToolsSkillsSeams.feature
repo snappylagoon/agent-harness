@@ -9,60 +9,60 @@ Feature: Tool, skill, storage and clock plugins
       """
       hello from a file
       """
-    When I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
-    Then the "tools" registry lists "current_time, http_get, list_files, read_file, write_file"
-    And the tool "read_file" is described as "text file"
-    When I call the tool "read_file" with '{"path": "notes/a.txt"}'
+    When I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
+    Then the "tools" registry lists "current_time, file_read, file_write, http_get"
+    And the tool "file_read" is described as "text file"
+    When I call the tool "file_read" with '{"op": "read", "path": "notes/a.txt"}'
     Then the call answers containing "hello from a file"
-    When I call the tool "list_files" with '{"path": "notes"}'
+    When I call the tool "file_read" with '{"op": "list", "path": "notes"}'
     Then the call answers containing "a.txt"
 
   Scenario: by default the only built-in tool is bash, and the file tools, http_get and current_time only when listed
     Given a kernel
     When I mount "tools-builtin" as "builtin" with options '{"root": "{dir}"}'
     Then the "tools" registry lists "bash"
-    When I mount "tools-builtin" as "files" with options '{"root": "{dir}", "prefix": "f_", "tools": ["edit_file", "glob", "grep", "http_get", "list_files", "move_file", "read_file", "write_file"]}'
-    Then the "tools" registry lists "bash, f_edit_file, f_glob, f_grep, f_http_get, f_list_files, f_move_file, f_read_file, f_write_file"
+    When I mount "tools-builtin" as "files" with options '{"root": "{dir}", "prefix": "f_", "tools": ["file_write", "glob", "grep", "http_get", "file_read", "move_file"]}'
+    Then the "tools" registry lists "bash, f_file_read, f_file_write, f_glob, f_grep, f_http_get, f_move_file"
 
   Scenario: a tool that fails reports the runtime's own error, and a path outside the root is refused
     Given a kernel
-    When I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
-    And I call the tool "read_file" with '{"path": "../outside.txt"}'
+    When I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
+    And I call the tool "file_read" with '{"op": "read", "path": "../outside.txt"}'
     Then the call fails mentioning "outside_root"
-    When I call the tool "read_file" with '{"path": 5}'
+    When I call the tool "file_read" with '{"op": "read", "path": 5}'
     Then the call fails mentioning "invalid_input"
 
   Scenario: unmounting a tool plugin removes its tools
     Given a kernel
-    When I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
+    When I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
     And I mount "tools-shout" as "shout"
-    Then the "tools" registry lists "current_time, http_get, list_files, read_file, shout, write_file"
+    Then the "tools" registry lists "current_time, file_read, file_write, http_get, shout"
     When I call the tool "shout" with '{"text": "quiet"}'
     Then the call answers containing "QUIET"
     When I unmount "builtin"
     Then the "tools" registry lists "shout"
-    And calling the tool "read_file" is refused mentioning "not registered"
+    And calling the tool "file_read" is refused mentioning "not registered"
     When I unmount "shout"
     Then the "tools" registry lists nothing
 
   Scenario: a prefix keeps two mounts of one tool plugin apart
     Given a kernel
-    When I mount "tools-builtin" as "one" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"], "prefix": "a_"}'
-    And I mount "tools-builtin" as "two" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"], "prefix": "b_"}'
-    Then the "tools" registry lists "a_current_time, a_http_get, a_list_files, a_read_file, a_write_file, b_current_time, b_http_get, b_list_files, b_read_file, b_write_file"
+    When I mount "tools-builtin" as "one" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"], "prefix": "a_"}'
+    And I mount "tools-builtin" as "two" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"], "prefix": "b_"}'
+    Then the "tools" registry lists "a_current_time, a_file_read, a_file_write, a_http_get, b_current_time, b_file_read, b_file_write, b_http_get"
 
   Scenario: the same tools mounted twice without a prefix fail the second plugin and keep the first
     Given a kernel
-    When I mount "tools-builtin" as "one" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
-    And I mount "tools-builtin" as "two" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
+    When I mount "tools-builtin" as "one" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
+    And I mount "tools-builtin" as "two" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
     Then the plugin "one" is "active"
     And the plugin "two" is "failed" with an error mentioning "duplicate id"
-    And the "tools" registry lists "current_time, http_get, list_files, read_file, write_file"
+    And the "tools" registry lists "current_time, file_read, file_write, http_get"
 
   Scenario: current_time follows the clock seam
     Given a kernel
     When I mount "clock-manual" as "clock" with options '{"start": "2031-05-06T07:08:09Z"}'
-    And I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
+    And I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
     And I call the tool "current_time" with '{"timezone": "UTC"}'
     Then the call answers containing "2031-05-06T07:08:09"
 
@@ -143,7 +143,7 @@ Feature: Tool, skill, storage and clock plugins
   Scenario: a missing skills directory fails that plugin only
     Given a kernel
     When I mount "skills-directory" as "skills" with options '{"directory": "{dir}/nowhere"}'
-    And I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
+    And I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
     Then the plugin "skills" is "failed" with an error mentioning "does not exist"
     And the plugin "builtin" is "active"
 
@@ -201,8 +201,8 @@ Feature: Tool, skill, storage and clock plugins
     Given a kernel
     When I mount "bad" as "broken"
     And I mount "clock-manual" as "clock"
-    And I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "list_files", "read_file", "write_file"]}'
+    And I mount "tools-builtin" as "builtin" with options '{"root": "{dir}", "tools": ["current_time", "http_get", "file_read", "file_write"]}'
     Then the plugin "broken" is "failed" with an error mentioning "boom"
     And the plugin "clock" is "active"
     And the plugin "builtin" is "active"
-    And the "tools" registry lists "current_time, http_get, list_files, read_file, write_file"
+    And the "tools" registry lists "current_time, file_read, file_write, http_get"

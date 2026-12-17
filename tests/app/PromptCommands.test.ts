@@ -44,7 +44,7 @@ describe("the file and the form read each other", () => {
     ["an unknown argument type", "---\nname: a\narguments:\n  - name: b\n    type: color\n---\nx", "type is one of"],
     ["choices that are not a list", "---\nname: a\narguments:\n  - name: b\n    choices: red\n---\nx", "choices is a list"],
     ["a model", "---\nname: a\nmodel: x\n---\nx", "model is not allowed"],
-    ["allowed tools", "---\nname: a\nallowed-tools: read_file\n---\nx", "allowed-tools is not allowed"],
+    ["allowed tools", "---\nname: a\nallowed-tools: file_read\n---\nx", "allowed-tools is not allowed"],
     ["override on", "---\nname: a\noverride: true\n---\nx", "override is not allowed"],
     ["confirm on", "---\nname: a\nconfirm: true\n---\nx", "confirm is not allowed"],
   ])("a file with %s is refused", (_what, text, message) => {

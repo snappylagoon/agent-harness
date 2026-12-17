@@ -115,11 +115,11 @@ describe("contextMeter", () => {
   });
 
   test("the tool definitions group shows the servers as its parts, with their tool count; without a rollup it shows the tools", () => {
-    const tools = [part("tool_definition", 30, "docs___search"), part("tool_definition", 20, "read_file")];
+    const tools = [part("tool_definition", 30, "docs___search"), part("tool_definition", 20, "file_read")];
     const byServer = [{ server: "docs", tools: 1, tokens: 30, costUsd: null }, { server: null, tools: 1, tokens: 20, costUsd: null }];
     const parts = (extra: Partial<ContextMeasure>) => contextMeter({ ...measure(50, tools), ...extra }, 1000).rows.find((row) => row.kind === "tool_definition")!.parts.map((one) => [one.name, one.tokens]);
     expect(parts({ byServer })).toEqual([["docs (1)", 30], ["Built-in tools (1)", 20]]);
-    expect(parts({})).toEqual([["docs___search", 30], ["read_file", 20]]);
+    expect(parts({})).toEqual([["docs___search", 30], ["file_read", 20]]);
   });
 
   test("by size puts the largest group first", () => {
@@ -200,7 +200,7 @@ describe("a shell call in the chat", () => {
   });
 
   test("another tool has no shell view, and a long command is cut in the title", () => {
-    expect(bashView({ ...call({}, ""), name: "read_file" })).toBeNull();
+    expect(bashView({ ...call({}, ""), name: "file_read" })).toBeNull();
     expect(bashTitle("x".repeat(200))).toHaveLength(80);
     expect(bashTitle("first\nsecond")).toBe("first");
   });

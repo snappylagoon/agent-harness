@@ -46,8 +46,8 @@ Feature: A full agent loop over plugins
     Given the provider "fake" replies:
       """
       - { tools: [{ name: current_time, input: { timezone: UTC } }], usage: { input: 11, output: 3 } }
-      - { tools: [{ name: write_file, input: { path: notes/out.txt, content: "written by the loop" } }], usage: { input: 12, output: 4 } }
-      - { tools: [{ name: read_file, input: { path: notes/out.txt } }], usage: { input: 13, output: 5 } }
+      - { tools: [{ name: file_write, input: { op: "write", path: notes/out.txt, content: "written by the loop" } }], usage: { input: 12, output: 4 } }
+      - { tools: [{ name: file_read, input: { op: "read", path: notes/out.txt } }], usage: { input: 13, output: 5 } }
       - { tools: [{ name: skills, input: { skill_name: review } }], usage: { input: 14, output: 6 } }
       - { tools: [{ name: greet, input: { name: Ada } }], usage: { input: 15, output: 7 } }
       - { text: "All done.", usage: { input: 16, output: 8 } }
@@ -60,9 +60,9 @@ Feature: A full agent loop over plugins
       """
       assistant: tool_use current_time {"timezone":"UTC"}
       tool: tool_result ok "2031-05-06T07:08:09*"
-      assistant: tool_use write_file {"path":"notes/out.txt","content":"written by the loop"}
+      assistant: tool_use file_write {"op":"write","path":"notes/out.txt","content":"written by the loop"}
       tool: tool_result ok "*"
-      assistant: tool_use read_file {"path":"notes/out.txt"}
+      assistant: tool_use file_read {"op":"read","path":"notes/out.txt"}
       tool: tool_result ok "*written by the loop*"
       assistant: tool_use skills {"skill_name":"review"}
       tool: tool_result ok "Review the change, version one."
@@ -70,23 +70,23 @@ Feature: A full agent loop over plugins
       tool: tool_result ok "hello Ada (v1)"
       assistant: text "All done."
       """
-    And the turn's tool results were "current_time:succeeded, write_file:succeeded, read_file:succeeded, skills:succeeded, greet:succeeded"
+    And the turn's tool results were "current_time:succeeded, file_write:succeeded, file_read:succeeded, skills:succeeded, greet:succeeded"
     And the turn spent 81 tokens in and 33 tokens out over 6 model calls
     And the file "box/notes/out.txt" holds "written by the loop"
 
   Scenario: a write nobody approves is not offered, so the model's call to it fails and nothing is written
     Given the provider "fake" replies:
       """
-      - { tools: [{ name: write_file, input: { path: notes/out.txt, content: "never" } }] }
+      - { tools: [{ name: file_write, input: { op: "write", path: notes/out.txt, content: "never" } }] }
       - { text: "could not write" }
       """
     And the agent has nobody to approve its writes
-    And the agent may use only the tools "current_time, write_file"
+    And the agent may use only the tools "current_time, file_write"
     And a kernel booted from the standard plugins
     When I run the agent: "write it"
     Then the agent's answer is "could not write"
     And the file "box/notes/out.txt" does not exist
-    And the turn's tool results were "write_file:failed"
+    And the turn's tool results were "file_write:failed"
 
   Scenario: unmounting a tool plugin between two iterations gives the next call a tool error
     Given the provider "fake" replies:
@@ -109,7 +109,7 @@ Feature: A full agent loop over plugins
       assistant: text "greeting failed the second time"
       """
     And the turn's tool results were "greet:succeeded, greet:failed"
-    And the "tools" registry lists "current_time, http_get, list_files, read_file, write_file"
+    And the "tools" registry lists "current_time, file_read, file_write, http_get"
 
   Scenario: editing a tool plugin's source between two iterations changes the next call
     Given the provider "fake" replies:
@@ -154,12 +154,12 @@ Feature: A full agent loop over plugins
       """
     And the provider "scribe" replies:
       """
-      - { tools: [{ name: write_file, input: { path: scribe/note.txt, content: "ship it" } }] }
+      - { tools: [{ name: file_write, input: { op: "write", path: scribe/note.txt, content: "ship it" } }] }
       - { text: "saved" }
       """
     And the agent is on the harness "<own>" with the model "lead:scripted"
     And the agent may use only the tools ""
-    And the agent has a sub-agent "scribe" on the model "scribe:scripted" that may use only the tools "write_file"
+    And the agent has a sub-agent "scribe" on the model "scribe:scripted" that may use only the tools "file_write"
     And a kernel booted from the standard plugins
     When I run the agent: "have the scribe do it"
     Then the agent's turn ended as "completed"

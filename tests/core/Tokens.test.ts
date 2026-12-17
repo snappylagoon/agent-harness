@@ -48,7 +48,7 @@ describe("the rough count of messages", () => {
       role: AiRole.ASSISTANT,
       content: [
         { kind: "reasoning", text: "thinking about it for a while ".repeat(40) },
-        { kind: "tool_use", toolUseId: "t1", name: "read_file", input: { path: "a/b/c.txt" } },
+        { kind: "tool_use", toolUseId: "t1", name: "file_read", input: { op: "read", path: "a/b/c.txt" } },
       ],
     });
     expect(roughMessageTokens(message)).toBeGreaterThan(200);

@@ -161,7 +161,7 @@ export type HarnessOptions = {
   readonly files?: Readonly<Record<string, string>>;
   /** Use this existing folder as the working folder (`box`) instead of a new empty one; the test owns it and removes it. */
   readonly boxRoot?: string;
-  /** The built-in tools to serve (default: read_file, write_file, list_files). */
+  /** The built-in tools to serve (default: file_read, file_write). */
   readonly builtinTools?: readonly string[];
   /** Run terminals (the real pty driver): the built-in tools row then has no fixed `root`, so the host gives it the session hooks and the terminal port; files go to each session's own folder. */
   readonly terminals?: boolean;
@@ -242,7 +242,7 @@ export async function openHarness(options: HarnessOptions): Promise<Harness> {
     { id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock" },
     { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
     { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
-    { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { ...(options.terminals === true ? {} : { root: box }), tools: [...(options.builtinTools ?? ["read_file", "write_file", "list_files"])] } },
+    { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { ...(options.terminals === true ? {} : { root: box }), tools: [...(options.builtinTools ?? ["file_read", "file_write"])] } },
   ];
   if (options.gatedTool === true) {
     modules["held:golden_tools"] = { default: gatedToolPlugin(gate, options.gatedForeground !== true) };

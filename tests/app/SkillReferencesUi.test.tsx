@@ -40,15 +40,15 @@ describe("the Skills tab", () => {
     fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Inspect pdf-report" })));
     const references = await waitFor(() => body().getByRole("region", { name: "References" }));
     const chip = (id: string) => references.querySelector<HTMLElement>(`[data-reference="${id}"]`)!;
-    expect(["write_note", "write_file", "bash", "search", "docs", "files"].map((id) => [id, chip(id).dataset.status, chip(id).dataset.source])).toEqual([
+    expect(["write_note", "file_write", "bash", "search", "docs", "files"].map((id) => [id, chip(id).dataset.status, chip(id).dataset.source])).toEqual([
       ["write_note", SkillReferenceStatus.Found, SkillReferenceSource.Declared],
-      ["write_file", SkillReferenceStatus.Missing, SkillReferenceSource.Declared],
+      ["file_write", SkillReferenceStatus.Missing, SkillReferenceSource.Declared],
       ["bash", SkillReferenceStatus.Found, SkillReferenceSource.Detected],
       ["search", SkillReferenceStatus.Ambiguous, SkillReferenceSource.Declared],
       ["docs", SkillReferenceStatus.Found, SkillReferenceSource.Declared],
       ["files", SkillReferenceStatus.Disabled, SkillReferenceSource.Detected],
     ]);
-    expect(chip("write_file").querySelector("a")!.getAttribute("href")).toBe("#/settings?tab=tools&search=write_file");
+    expect(chip("file_write").querySelector("a")!.getAttribute("href")).toBe("#/settings?tab=tools&search=file_write");
     expect(chip("docs").querySelector("a")!.getAttribute("href")).toBe("#/settings?tab=mcp");
     expect(chip("search").textContent).toContain("docs___search or web___search");
   });

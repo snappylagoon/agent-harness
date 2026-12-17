@@ -72,7 +72,7 @@ describe("what a session reaches of the folders", () => {
     ["a project session", PROJECT, false, true, false],
   ])("%s", async (_name, conversationId, chatReach, repoReach, writeUnasked) => {
     const { host, chat, repo, other } = await open();
-    const tool = host.kernel.root.tools.get(BuiltinTool.WriteFile);
+    const tool = host.kernel.root.tools.get(BuiltinTool.FileWrite);
     const paths = (tool?.folders?.({ conversationId }) ?? []).map((folder) => folder.path);
     expect([paths.includes(chat), paths.includes(repo), paths.includes(other)]).toEqual([chatReach, repoReach, false]);
     expect(tool?.unasked?.({ path: join(chat, "a.txt") }, { allow: [], conversationId })).toBe(writeUnasked);

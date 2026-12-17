@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
 
+import { issueView } from "../../apps/agent-harness-api/src/Issues";
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
@@ -27,7 +28,7 @@ describe("an issue over REST", () => {
     const project = (await call(running, "POST", `${HARNESS_PREFIX}/projects`, { body: { name: "Board" } })).json.data;
     const made = await call(running, "POST", I, { body: { project_id: project.id, title: "First", labels: ["Bug"] } });
     expect(made.status).toBe(200);
-    expect(made.json.data).toMatchObject({ project_id: project.id, number: 1, state: "open", labels: ["bug"], close_reason: null });
+    expect(made.json.data).toMatchObject({ project_id: project.id, number: 1, state: "open", labels: ["bug"], close_reason: null, links: [] });
     await call(running, "POST", I, { body: { project_id: project.id, title: "Second" } });
 
     const first = await call(running, "GET", `${I}?project_id=${project.id}&limit=1`);
@@ -45,4 +46,11 @@ describe("an issue over REST", () => {
     expect((await call(running, "GET", `${I}/${id}/events`)).json.data.items.map((one: { kind: string }) => one.kind)).toEqual(["created", "state_changed", "commented"]);
     expect((await call(running, "GET", `${I}/nope`)).status).toBe(404);
   });
+});
+
+test("the issue view maps a link to the snake_case wire shape without its own id", () => {
+  const at = new Date(0);
+  const link = { id: "l", issueId: "i", role: "worker", sessionId: "ses", turnId: "trn", jobId: null, agentRef: "builder", createdAt: at } as const;
+  const view = issueView({ issue: { id: "i" } as never, labels: [], links: [link] });
+  expect(view.links).toEqual([{ role: "worker", sessionId: "ses", turnId: "trn", jobId: null, agentRef: "builder", createdAt: at }]);
 });

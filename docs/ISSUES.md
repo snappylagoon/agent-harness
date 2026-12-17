@@ -4,13 +4,14 @@ An issue is a unit of work on a project: a title, a text, a state, an assignee, 
 
 ## Tables
 
-Three tables of their own in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (no foreign keys, no new columns on an old table, so `createSchema` adds them to an existing store; `docs/STORAGE.md`):
+Four tables of their own in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (no foreign keys, no new columns on an old table, so `createSchema` adds them to an existing store; `docs/STORAGE.md`):
 
 - `issues`: `id`, `tenant`, `project_id`, `session_id` (nullable), `parent_id` (nullable), `number`, `title`, `body`, `state`, `close_reason`, `assignee_kind`, `assignee_ref`, `created_by_kind`, `created_by_ref`, `external_ref`, `position`, `created_at`, `updated_at`, `closed_at`. Unique `(tenant, project_id, number)`: the number is per project, counted from 1.
 - `issue_labels`: `issue_id`, `label` (primary key of both), index on `label`.
+- `issue_links`: `id`, `issue_id`, `role`, `session_id`, `turn_id`, `job_id` (nullable), `agent_ref` (nullable), `created_at`. Unique `(issue_id, role, session_id, turn_id)`. See Links below.
 - `issue_events`: `id`, `issue_id`, `seq`, `kind`, `actor_kind`, `actor_ref`, `data` (JSON), `created_at`. Unique `(issue_id, seq)`. The log is append-only.
 
-The vocabularies are shared constants in `packages/core/src/Issues.ts` (`IssueState`, `IssueCloseReason`, `IssueActorKind`, `IssueEventKind`, `ISSUE_TRANSITIONS`, `ISSUE_LIMITS`); the error codes are `AiErrorCode` members. Import them; do not write the literal.
+The vocabularies are shared constants in `packages/core/src/Issues.ts` (`IssueState`, `IssueCloseReason`, `IssueActorKind`, `IssueEventKind`, `IssueLinkRole`, `ISSUE_TRANSITIONS`, `ISSUE_LIMITS`); the error codes are `AiErrorCode` members. Import them; do not write the literal.
 
 ## States
 
@@ -25,7 +26,13 @@ The vocabularies are shared constants in `packages/core/src/Issues.ts` (`IssueSt
 
 Any other move, and a move to the same state, is `issue_transition_invalid`. `closed` needs a `close_reason` (`completed`, `not_planned`, `duplicate`) and a close reason is refused (`issue_invalid`) in any other state; `closed_at` is set on a close. Moving out of `closed` is a reopen: it clears the reason and the log gets a `reopened` event, not a `state_changed`.
 
-The log kinds are `created`, `state_changed`, `reopened`, `assigned`, `labeled`, `unlabeled`, `commented` and `updated`; each change of an `issues.update` writes its own event with `data` such as `from` and `to`. An assignee is a person (a caller id) or an agent (an agent name or session id), as `{ kind, ref }`.
+The log kinds are `created`, `state_changed`, `reopened`, `assigned`, `labeled`, `unlabeled`, `commented`, `updated` and `linked`; each change of an `issues.update` writes its own event with `data` such as `from` and `to`. An assignee is a person (a caller id) or an agent (an agent name or session id), as `{ kind, ref }`.
+
+## Links
+
+A link ties an issue to a turn: `origin` is the turn that created the issue, `worker` the sub-agent turn (with its `job_id` and `agent_ref`) that picked it up, `reviewer` the turn that reviewed it. The service writes them (`IssueService.link`; delegation writes `origin` and `worker`), never the wire: there is no method to add or remove one. A link is idempotent on `(issue, role, session, turn)`: a duplicate delivery writes nothing and logs nothing. A new link appends a `linked` log event. An issue made before links existed has none: `links` is an empty array.
+
+Every method that returns an issue (`issues.create`, `get`, `list`, `update`) carries `links`, oldest first, as `{ role, session_id, turn_id, job_id, agent_ref, created_at }`. `issues.list` reads the links of the whole page in one query. The `CLI` command `issues get` prints one `link:` line per link.
 
 ## Boards are queries
 
@@ -42,7 +49,7 @@ There is no board table. A project board is the issues with a `project_id`; a ch
 | Method | Scope | Does | Errors |
 |---|---|---|---|
 | `issues.create` | `issues:write` | Make an `open` issue (`title`, `body`, `project_id` or `session_id`, `parent_id`, `assignee`, `labels`, `position`, `external_ref`) | `issue_invalid`, `project_not_found`, `project_forbidden` |
-| `issues.get` | `issues:read` | One issue with its labels | `issue_not_found` |
+| `issues.get` | `issues:read` | One issue with its labels and links | `issue_not_found` |
 | `issues.list` | `issues:read` | A board, paged | `issue_invalid`, `project_not_found`, `invalid_cursor`, `invalid_input` |
 | `issues.update` | `issues:write` | State, `close_reason`, assignee (null removes), the whole label set, title, body, position | `issue_not_found`, `issue_invalid`, `issue_transition_invalid`, `issue_conflict`, `project_forbidden` |
 | `issues.comment` | `issues:write` | Add a `commented` event | `issue_not_found`, `issue_invalid`, `project_forbidden` |
@@ -80,9 +87,9 @@ Every row `IssueService` appends to the log is also a bus event, written in the 
 | `created` | `issue.created` |
 | `commented` | `issue.commented` |
 | `assigned` | `issue.assigned` (adds `assignee_kind`, `assignee_ref`; both `null` for an unassign) |
-| `state_changed`, `reopened`, `updated`, `labeled`, `unlabeled` | `issue.updated` (adds `change`, the log kind) |
+| `state_changed`, `reopened`, `updated`, `labeled`, `unlabeled`, `linked` | `issue.updated` (adds `change`, the log kind) |
 
-- Payload: `issue_id`, `project_id`, `tenant`, `number`, `issue_event_seq`, `kind`, `actor_id`, `actor_kind`. Ids and small state only: never the title, body or comment text, and no `session_id`, so a subscriber sees an event when it may view the project (the same rule as reading the issue).
+- Payload: `issue_id`, `project_id`, `tenant`, `number`, `issue_event_seq`, `kind`, `actor_id`, `actor_kind`. Ids and small state only: never the title, body or comment text, and no `session_id` (a `linked` event too: the session id of a link is in the log row and in `links`, not on the bus), so a subscriber sees an event when it may view the project (the same rule as reading the issue).
 - One `update` that changes several things writes several log rows and so publishes several events; a consumer joins them (the app debounces its refresh).
 - There is no `issues.watch`: use `events.subscribe` with `types: ["issue.*"]`.
 - Notifications: `issue.assigned` (to a person assignee) and `issue.commented` (to the assignee and creator), never to the actor ([NOTIFICATIONS.md](NOTIFICATIONS.md#recipients)).

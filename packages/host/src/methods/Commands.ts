@@ -8,8 +8,9 @@
  * may hold secrets).
  */
 
-import { AiErrorCode, CommandErrorCode, InspectErrorCode, SkillReferenceSource, assertNever, commandInvocation, roughTextTokens } from "@agent-harness/core";
+import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SkillReferenceSource, assertNever, commandInvocation, roughTextTokens } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
+import type { IScriptToolsService, ScriptToolListing } from "@agent-harness/agent";
 import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandEntry, IVersionApplier, RegistryKey } from "@agent-harness/kernel";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
@@ -353,6 +354,10 @@ export type SkillListed = {
   /** How many tools and MCP servers the skill refers to, and how many of those are not `found`. */
   readonly referenceCount: number;
   readonly brokenCount: number;
+  /** The scope of the script tools linked to the skill; null when none is linked. */
+  readonly scope: "user" | "project" | null;
+  /** The script tools whose manifest names the skill. */
+  readonly linkedTools: readonly string[];
 };
 
 const INTERNAL_SKILLS_MODULE = "@agent-harness/plugin-skills/Internal";
@@ -430,10 +435,26 @@ function referencesOf(host: IHost, rows: readonly { readonly id: string; readonl
   return result;
 }
 
+type SkillLinks = { readonly scope: "user" | "project" | null; readonly linkedTools: readonly string[] };
+const NO_LINKS: SkillLinks = { scope: null, linkedTools: [] };
+
+/** For each skill name the script tools that name it and their scope (the first tool's: the skill and its tools are written into one scope). */
+function linksOf(scripts: readonly ScriptToolListing[]): Map<string, SkillLinks> {
+  const links = new Map<string, SkillLinks>();
+  for (const one of scripts) {
+    if (one.skill !== null) {
+      const known = links.get(one.skill);
+      links.set(one.skill, { scope: known?.scope ?? one.scope, linkedTools: [...(known?.linkedTools ?? []), one.name] });
+    }
+  }
+  return links;
+}
+
 /** `skills.list`: the skills mounted now, with how many tools each refers to (in the session, when one is given). */
 export async function listSkills(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
   const rows = host.kernel.root.skills.list();
   const references = referencesOf(host, rows, await referenceScopeOf(host, input));
+  const links = linksOf(await scriptToolsOf(host, input.sessionId));
   return {
     items: rows.map(({ id, entry, owner }) => {
       const origin = originOf(host, id, entry, owner);
@@ -448,6 +469,7 @@ export async function listSkills(host: IHost, input: { readonly caller: AiCaller
         editable: origin === SkillOrigin.User,
         referenceCount: found.tools.length + found.mcp_servers.length,
         brokenCount: countBroken(found),
+        ...(links.get(id) ?? NO_LINKS),
       };
     }),
   };
@@ -462,7 +484,9 @@ export type SkillDetailed = SkillListed & {
 
 /** `skills.get`: one skill in full, with what the model reads of it and what it refers to (in the session, when one is given). */
 export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
-  return skillDetailed(host, name, await referenceScopeOf(host, input));
+  const scoped = await referenceScopeOf(host, input);
+  const detailed = skillDetailed(host, name, scoped);
+  return { ...detailed, ...(linksOf(await scriptToolsOf(host, input.sessionId)).get(name) ?? NO_LINKS) };
 }
 
 function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): SkillDetailed {
@@ -483,6 +507,7 @@ function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): Skill
     editable: origin === SkillOrigin.User,
     referenceCount: references.tools.length + references.mcp_servers.length,
     brokenCount: countBroken(references),
+    ...NO_LINKS,
     body: entry.render(),
     userInvocable: entry.userInvocable !== false,
     allowedTools: [...(entry.allowedTools ?? [])],
@@ -613,6 +638,8 @@ export function skillsApplier(host: IHost): IVersionApplier {
 }
 
 export type ToolDetailed = {
+  readonly scope: "user" | "project" | null;
+  readonly linkedSkill: string | null;
   readonly name: string;
   readonly description: string;
   readonly access: "read" | "write";
@@ -655,6 +682,8 @@ export async function getTool(host: IHost, name: string): Promise<ToolDetailed> 
     tokens: definitionTokens(name, entry),
     usedBySkills: usedBySkills(host, name),
     groups,
+    scope: null,
+    linkedSkill: null,
   };
 }
 
@@ -680,18 +709,44 @@ export type ToolListed = {
   readonly tokens: number;
   /** The ids of the tool groups it belongs to: the derived ones (topic, MCP server) and the custom ones, sorted. */
   readonly groups: readonly string[];
+  /** For a script tool: where it lives; null for any other tool. */
+  readonly scope: "user" | "project" | null;
+  /** For a script tool: the skill it is linked to; null otherwise. */
+  readonly linkedSkill: string | null;
 };
 
 /** The group ids of every mounted tool, by tool name: derived groups of the registry plus the host-wide custom ones. */
-async function toolGroupIds(host: IHost): Promise<Map<string, string[]>> {
+async function toolGroupIds(host: IHost, scripts: readonly ScriptToolListing[] = []): Promise<Map<string, string[]>> {
   const custom = await host.withEnv((env) => env.uow.toolGroups.list());
   const tools = host.kernel.root.tools.list().map(({ id, entry, owner }) => ({ name: id, access: entry.access ?? "write", plugin: owner ?? null, server: toolServerOf(id) }));
-  return groupIdsByTool(tools, custom);
+  // a script tool has no MCP server: its `___` is the prefix of the script tools, not a server separator
+  const turn = scripts.map((one) => ({ name: `${SCRIPT_TOOL_PREFIX}${one.name}`, access: one.access, plugin: SCRIPT_TOOLS_PLUGIN, server: null }));
+  return groupIdsByTool([...tools, ...turn], custom);
+}
+
+const SCRIPT_TOOLS_PLUGIN = "script-tools";
+
+/**
+ * The script tools of the `script-tools` service for a session (its project root; none: the user scope only). Not in the tool registry: they are turn tools.
+ * No service, no `list` or a failing read: none (a list never fails because of them).
+ */
+async function scriptToolsOf(host: IHost, sessionId: string | null | undefined): Promise<readonly ScriptToolListing[]> {
+  const service = host.kernel.root.get("script-tools" as never) as IScriptToolsService | undefined;
+  if (service?.list === undefined) {
+    return [];
+  }
+  try {
+    const root = sessionId === undefined || sessionId === null ? null : ((await service.projectRootOf?.(sessionId)) ?? null);
+    return await service.list(root);
+  } catch {
+    return [];
+  }
 }
 
 /** `tools.list`: the tools mounted, and for a session whether each is enabled in it. */
 export async function listTools(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
-  const groups = await toolGroupIds(host);
+  const scripts = await scriptToolsOf(host, input.sessionId);
+  const groups = await toolGroupIds(host, scripts);
   return await host.withEnv(async (env) => {
     const session = input.sessionId === undefined || input.sessionId === null ? null : await loadSession(env, input.sessionId, input.caller);
     const enabled = session === null ? null : ((await sessionConfigOf(env, session)).agent?.tools?.enabled ?? null);
@@ -701,8 +756,16 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
     const names = new Set(registered.map(({ id }) => id));
     // the visible-browser tools are turn tools (built per turn with the native controller): the registry does not hold them, so they are listed here, never twice
     const turnTools = browserToolCatalogue().filter(({ name }) => !names.has(name)).map(({ name, description, access }) => ({
-      name, description, access, enabled: enabled === null || enabled.includes(name), workspace: null, plugin: null, server: null, tokens: definitionTokens(name, { description }), groups: groups.get(name) ?? [],
+      name, description, access, enabled: enabled === null || enabled.includes(name), workspace: null, plugin: null, server: null, tokens: definitionTokens(name, { description }), groups: groups.get(name) ?? [], scope: null, linkedSkill: null,
     }));
+    // the script tools are turn tools too (built each turn from their folders): the one `tools.list` shows is the one the model is offered, a disabled one is off
+    const scriptTurnTools: ToolListed[] = scripts
+      .map((one) => ({ one, name: `${SCRIPT_TOOL_PREFIX}${one.name}` }))
+      .filter(({ name }) => !names.has(name))
+      .map(({ one, name }) => ({
+        name, description: one.description, access: one.access, enabled: one.state === "active" && (enabled === null || enabled.includes(name)), workspace: null, plugin: SCRIPT_TOOLS_PLUGIN, server: null,
+        tokens: definitionTokens(name, { description: one.description }), groups: groups.get(name) ?? [], scope: one.scope, linkedSkill: one.skill,
+      }));
     return {
       items: [...registered.map(({ id, entry, owner: plugin }) => ({
         name: id,
@@ -714,7 +777,9 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         server: toolServerOf(id),
         tokens: definitionTokens(id, entry),
         groups: groups.get(id) ?? [],
-      })), ...turnTools],
+        scope: null,
+        linkedSkill: null,
+      })), ...turnTools, ...scriptTurnTools],
     };
   });
 }

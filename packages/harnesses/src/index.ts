@@ -159,3 +159,7 @@ export const CLAUDE_CODE_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabili
   needs: new Set(["cli", "filesystem"]),
 });
 export * from "./availability/index";
+
+export * from "./acp";
+
+export * from "./acp";

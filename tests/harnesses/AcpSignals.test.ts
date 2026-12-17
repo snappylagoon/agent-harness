@@ -1,0 +1,114 @@
+/** ACP to harness signals: updates, stop reasons and permission options. */
+import { describe, expect, test } from "bun:test";
+import {
+  AcpPermissionOptionKind as OK,
+  AcpSessionUpdateKind as U,
+  AcpStopReason as S,
+  AcpToolCallStatus,
+  AcpToolKind,
+  type AcpPermissionOption,
+  type AcpSessionUpdate,
+} from "../../packages/acp/src";
+import { AiApprovalDuration } from "@agent-harness/core/ask/index";
+import { AcpTurnSignals, endOfStopReason, permissionOutcome, toolNameOfKind } from "@agent-harness/harnesses";
+
+const text = (t: string): AcpSessionUpdate => ({ sessionUpdate: U.AgentMessageChunk, content: { type: "text", text: t } });
+const mapper = () => new AcpTurnSignals({ turnId: "t1", address: "grok-test" });
+const kinds = (signals: readonly { signal: string }[]) => signals.map((s) => s.signal);
+
+describe("session/update to signals", () => {
+  test("text chunks: one model_started, a delta each, one model_finished at the end", () => {
+    const m = mapper();
+    const out = [...m.update(text("Hel")), ...m.update(text("lo")), ...m.finish(endOfStopReason(S.EndTurn))];
+    expect(kinds(out)).toEqual(["model_started", "model_delta", "model_delta", "model_finished", "harness_reported", "harness_end"]);
+  });
+
+  test("a call nobody asked about: finished message, tool_started, tool_ended", () => {
+    const m = mapper();
+    const call = { toolCallId: "c1", title: "Read a.ts", kind: AcpToolKind.Read };
+    const out = [
+      ...m.update({ sessionUpdate: U.ToolCall, ...call, status: AcpToolCallStatus.Pending }),
+      ...m.update({ sessionUpdate: U.ToolCallUpdate, toolCallId: "c1", status: AcpToolCallStatus.InProgress }),
+      ...m.update({
+        sessionUpdate: U.ToolCallUpdate,
+        toolCallId: "c1",
+        status: AcpToolCallStatus.Completed,
+        content: [{ type: "content", content: { type: "text", text: "file body" } }],
+      }),
+    ];
+    expect(kinds(out)).toEqual(["model_started", "model_finished", "tool_started", "tool_ended"]);
+    const ended = out[3] as { outcome: { kind: string } };
+    expect(ended.outcome.kind).toBe("completed");
+  });
+
+  test("a failed call ends failed", () => {
+    const m = mapper();
+    const out = [
+      ...m.update({ sessionUpdate: U.ToolCall, toolCallId: "c1", title: "x", kind: AcpToolKind.Edit, status: AcpToolCallStatus.InProgress }),
+      ...m.update({ sessionUpdate: U.ToolCallUpdate, toolCallId: "c1", status: AcpToolCallStatus.Failed }),
+    ];
+    expect((out.at(-1) as { outcome: { kind: string } }).outcome.kind).toBe("failed");
+  });
+
+  test("a call that waits for a person is not started by an in-progress update", () => {
+    const m = mapper();
+    m.waitsForPerson.add("c1");
+    const out = [
+      ...m.update({ sessionUpdate: U.ToolCall, toolCallId: "c1", title: "x", kind: AcpToolKind.Execute }),
+      ...m.update({ sessionUpdate: U.ToolCallUpdate, toolCallId: "c1", status: AcpToolCallStatus.InProgress }),
+    ];
+    expect(kinds(out)).not.toContain("tool_started");
+  });
+
+  test("plan and usage updates give no signal and are counted", () => {
+    const m = mapper();
+    expect(m.update({ sessionUpdate: U.Plan, entries: [] })).toEqual([]);
+    expect(m.update({ sessionUpdate: U.UsageUpdate })).toEqual([]);
+    expect(m.update({ sessionUpdate: U.UsageUpdate })).toEqual([]);
+    expect(Object.fromEntries(m.ignored)).toEqual({ plan: 1, usage_update: 2 });
+  });
+});
+
+describe("stop reason to end", () => {
+  test.each([
+    [S.EndTurn, "completed"],
+    [S.MaxTokens, "exhausted"],
+    [S.MaxTurnRequests, "exhausted"],
+    [S.Refusal, "failed"],
+    [S.Cancelled, "canceled"],
+  ])("%s ends %s", (reason, status) => {
+    expect(endOfStopReason(reason).status).toBe(status);
+  });
+});
+
+describe("tool kind names", () => {
+  test.each([
+    [AcpToolKind.Read, "read"],
+    [AcpToolKind.Search, "grep"],
+    [AcpToolKind.Edit, "edit"],
+    [undefined, "other"],
+  ])("%s is %s", (kind, name) => {
+    expect(toolNameOfKind(kind)).toBe(name);
+  });
+});
+
+describe("permission answers", () => {
+  const all: AcpPermissionOption[] = [
+    { optionId: "aa", name: "Always", kind: OK.AllowAlways },
+    { optionId: "ao", name: "Once", kind: OK.AllowOnce },
+    { optionId: "ro", name: "No", kind: OK.RejectOnce },
+    { optionId: "ra", name: "Never", kind: OK.RejectAlways },
+  ];
+  const picked = (r: ReturnType<typeof permissionOutcome>) => (r.outcome.outcome === "selected" ? r.outcome.optionId : r.outcome.outcome);
+  test.each([
+    ["yes picks allow_once", all, true, null, "ao"],
+    ["yes for the turn picks allow_always", all, true, AiApprovalDuration.Turn, "aa"],
+    ["no picks reject_once", all, false, null, "ro"],
+    ["yes with only allow_always falls back to it", [all[0]!], true, null, "aa"],
+    ["no with only reject_always falls back to it", [all[3]!], false, null, "ra"],
+    ["yes with no allow option is cancelled", [all[2]!], true, null, "cancelled"],
+    ["no with no reject option is cancelled", [all[1]!], false, null, "cancelled"],
+  ])("%s", (_n, options, approved, duration, expected) => {
+    expect(picked(permissionOutcome(options as AcpPermissionOption[], approved as boolean, duration as AiApprovalDuration | null))).toBe(expected);
+  });
+});

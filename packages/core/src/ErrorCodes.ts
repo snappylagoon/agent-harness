@@ -41,6 +41,8 @@ export const AiErrorCode = {
   Canceled: "canceled",
   CatalogueUnavailable: "catalogue_unavailable",
   CliApiError: "cli_api_error",
+  CliApprovalUnavailable: "cli_approval_unavailable",
+  CliNotFound: "cli_not_found",
   CliExitCode: "cli_exit_code",
   CliNoResult: "cli_no_result",
   /** A CLI on the person's own login that is signed out: sign in under Settings > Harnesses. */

@@ -1,8 +1,8 @@
 # Harnesses
 
-> **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi` and `codex` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi` and `codex` are opt in (`config/plugins.experimental.yaml`).
+> **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi`, `codex` and `grok` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi`, `codex` and `grok` are opt in (`config/plugins.experimental.yaml`).
 
-Planned: an ACP client for `grok` and `antigravity` and `codex app-server` for `codex`. See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
+`grok` runs over ACP (section "The grok harness"). Planned: an ACP client for `antigravity` and `codex app-server` for `codex`. See [ACP.md](ACP.md) and the [plan](specs/2026-12-17-subscription-harnesses-plan.md).
 
 A harness is whatever runs the loop of one turn. This page covers the four we have (`agent-harness`, `claude_code`, `pi`,
 `codex`), the port they sit behind, how a request reaches one, and how to add another. Everything here was read in the code
@@ -239,7 +239,7 @@ harness still refuses; `pi` and `codex` keep the old rule). The router stays pic
 ## Availability and probe
 
 Which subscription harnesses can run on this machine: `claude_code`, `codex`, `grok`, `antigravity` (`HarnessId` in `core/src/Harnesses.ts`).
-Code: `packages/harnesses/src/availability/`. This is detection only; grok and antigravity have no turns yet (docs/EXPERIMENTAL.md).
+Code: `packages/harnesses/src/availability/`. This is detection only; grok runs turns (section "The grok harness"), antigravity has none yet (docs/EXPERIMENTAL.md).
 
 One state per harness (`HarnessAvailability`, a discriminated union on `kind` with `probeId` and the data of that state):
 
@@ -283,6 +283,32 @@ It runs a shell, so it has the gate of `terminals.create`: the host option `term
 | the host stops | any | no change | the watchers end without a probe |
 
 A closed login terminal with the state still `signed_out` changes nothing and publishes nothing: the row stays `signed_out` and the button stays (retry is the same call). A first probe of a harness whose state kind differs from the last one announced (a harness never announced counts as `previous_state: null`), from `harnesses.status` or from the re-probe after a login, publishes one fact event `harness.availability_changed` (`EventType.HarnessAvailabilityChanged`, docs/EVENT_BUS.md) with `harness_id`, `state`, `previous_state` and `probe_id`; the Settings page refreshes from it. The login runs the vendor CLI in the person's own shell: the host copies no token, and no `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` is given to it by this feature. Tests: `tests/api/HarnessSignIn.test.ts` (a scripted pty and a fake-spawn probe), the scenario in `tests/bdd/plugins/Harnesses/HarnessSignIn.feature` (a stub CLI that is signed out until its `login` ran).
+
+## The grok harness
+
+`grok` is an ACP agent, not a `CliHarness`: the plugin `plugin-harnesses/Grok` builds an `AcpHarness` (`packages/harnesses/src/acp/`) with
+`GROK_DIALECT`. It starts `grok agent stdio` and speaks ACP to it (docs/ACP.md): `initialize`, `authenticate`, `session/new` (or
+`session/load` to resume), `session/prompt`, and `session/cancel` (a notification). The loop is Grok's; we report what it does as
+signals, and a `session/request_permission` is held for a person (`approvals: "hold"`, `needs` `cli` and `filesystem`; not
+`CLI_CAPABILITIES`). When nobody can approve and the agent could write, the turn fails with `cli_approval_unavailable` before the process starts.
+
+- **Login.** The person's own: `grok login` (device auth), cached by the CLI. The row needs `allowAmbientLogin: true` for it, because
+  that login is the ambient route. Without it, and without `apiKeySecret`, the harness refuses to be built. The agent's model is not
+  forwarded: Grok picks its own. One login per harness.
+- **API key.** Only by reference: `apiKeySecret: "secret:env:XAI_API_KEY"` on the row. It is resolved through the secrets service
+  (or the process environment for `secret:env:`) when a turn starts, set as `XAI_API_KEY` in the child's environment only, never in
+  argv, never logged, and forgotten when the turn ends. A reference that names nothing ends the turn `secret_not_found`.
+- **Environment.** The child gets an allow list (runtime variables plus the folders that hold the login cache). `ANTHROPIC_API_KEY` and
+  `OPENAI_API_KEY` are never copied. The process runs with `windowsHide`, captured stderr and a `taskkill /T /F` tree kill; a `.cmd`
+  shim is found through `WindowsShim`. `command` on the row replaces the executable (the BDD stub).
+- **v1 uses no client file or terminal methods.** `initialize` advertises neither capability and a call of one is answered "method
+  not found". The agent works on the folder itself.
+- **UNCONFIRMED until the live gate** (`tests/live/GrokLive.test.ts`, a pending gate, run by a person with `AGH_LIVE_GROK=1` and a real login):
+  the version to record (the descriptor's is a placeholder), that `initialize` offers the auth method `cached_token`, that a write is asked
+  with `session/request_permission` first, and that `session/load` resumes.
+
+The plugin is bundled (`BUNDLED_MODULES`) and has a row in `config/plugins.desktop.yaml`, off (`enabled: false`) because it is experimental and needs
+the person's own `grok` install. Turn it on there, or add the row of `config/plugins.experimental.yaml` to your own file.
 
 ## Adding a harness as a plugin
 

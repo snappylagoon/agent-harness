@@ -33,6 +33,11 @@ export interface IHarnessPluginOptions {
    * Off by default: a CLI that was not told a model refuses to be built.
    */
   readonly allowAmbientLogin?: boolean;
+  /**
+   * A `secret:` reference (for example `secret:env:XAI_API_KEY`) to an API key, for a harness that has an API-key route (Grok). It is
+   * resolved through the secrets service when a turn starts, handed to the child's environment only, and never put in argv or logged.
+   */
+  readonly apiKeySecret?: string;
 }
 
 /** The plain-data capabilities a registry entry carries (`needs` as a list: an entry is data, not a Set). */
@@ -138,6 +143,9 @@ export function harnessPlugin(spec: IHarnessSpec) {
             tools: ctx.get("tools"),
             skills: ctx.get("skills"),
             storage: ctx.get("storage"),
+            // a harness that takes a secret reference (Grok's `apiKeySecret`) resolves it when its turn starts
+            secrets: ctx.get("secrets"),
+            tenant: ctx.get("tenant")?.tenant ?? "default",
           };
           // an ambient row decides its model itself (its defaults): the agent's is not forwarded to a CLI on its own login
           const { model: _agentModel, ...withoutModel } = call;

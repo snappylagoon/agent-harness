@@ -19,7 +19,8 @@ in offline CI, and they are about 4,000 lines.
 |---|---|---|
 | The `pi` CLI harness | `harnesses/bindings/Pi.ts`, `plugin-harnesses/Pi` (harness id `pi`) | Stub-tested only: no real Pi run in offline CI |
 | The `codex` CLI harness | `harnesses/bindings/Codex.ts`, `plugin-harnesses/Codex` (harness id `codex`) | The real binary is run only against a scripted model; it always needs the gateway |
-| The `grok` and `antigravity` harnesses | `harnesses/availability/` (harness ids `grok`, `antigravity`) | Descriptor, probe and sign in from Settings only, no turns yet; versions are placeholders and no status command is known, so no live check was run |
+| The `grok` harness | `harnesses/acp/`, `plugin-harnesses/Grok` (harness id `grok`) | Tested against a stub ACP agent and scripted peers only; the auth method, the permission request, resume and the version to record are unconfirmed until the live gate (`tests/live/GrokLive.test.ts`). Bundled, but its desktop row is off |
+| The `antigravity` harness | `harnesses/availability/` (harness id `antigravity`) | Descriptor, probe and sign in from Settings only, no turns yet; the version is a placeholder and no status command is known, so no live check was run |
 | The model gateway and its three codecs (`anthropic`, `openai-chat`, `openai-responses`) | `harnesses/model-gateway/` | The only path to Claude Code or Codex on a model that is not the vendor's; some error and chat-streaming shapes were never run against a real client, and Bedrock and Ollama were never called behind it (docs/MODEL_GATEWAY.md, "Not verified") |
 
 Not experimental, although they appear in the same investigation: the own loop (`agent-harness`) and the Claude Code binding
@@ -35,6 +36,9 @@ approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consoli
      module: "@agent-harness/plugin-harnesses/Pi"
    - id: codex
      module: "@agent-harness/plugin-harnesses/Codex"
+   - id: grok
+     module: "@agent-harness/plugin-harnesses/Grok"
+     options: { allowAmbientLogin: true }   # the person's own `grok login`; or apiKeySecret: "secret:env:XAI_API_KEY"
    ```
 
 2. The CLI must be installed and its version recorded (docs/HARNESSES.md). A row is `allowAmbientLogin: false` unless you set it: the

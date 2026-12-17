@@ -17,6 +17,9 @@
  *     catalogLoaded(toolset)                    the names offered now (always-on and loaded) among the catalog's
  *     selectTools(toolset, names, by)           validate against the catalog, add to the loaded set now (the next pass offers
  *                                               them), and return the step message that stores it: `{ added, refused, message }`
+ *     skillToolsFor(toolset, skills, known)     what each skill's `allowed-tools` come to: names to load (in the catalog, not offered yet) and
+ *                                               names that cannot be, each with a `SkillToolWhy`; never widens anything
+ *     loadSkillTools(toolset, skills, known)    loads those names with `selectTools` (by `skill`) and returns the step message and the per-skill result
  *     catalogMessageFor(toolset, messages)      the step message to append when the catalog text changed since the transcript
  *                                               last stored one, else `null`
  *
@@ -28,11 +31,12 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { CATALOG_TOOLS, MCP_LOADING, type AiMessage, type McpLoading } from "@agent-harness/core";
-import { AiCatalogShownSchema, AiToolsLoadedSchema, catalogShownIn } from "./records/Catalog";
+import { CATALOG_TOOLS, MCP_LOADING, SKILL_TURN_TOOLS, type AiMessage, type McpLoading } from "@agent-harness/core";
+import { AiCatalogShownSchema, AiToolsLoadedSchema, SKILL_LOADED_BY, SkillToolWhy, catalogShownIn } from "./records/Catalog";
 import { stepMessage } from "./records/Messages";
 import { AiToolAccess, AiToolErrorKind } from "./tools/Contract";
 import type { AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, IAiToolRuntime } from "./tools/Contract";
+import { fnmatchCase } from "./tools/Fnmatch";
 import { AiToolFailure, LocalRuntime } from "./tools/Local";
 import type { AiServerOf, AiToolSet } from "./tools/Toolset";
 
@@ -187,6 +191,106 @@ export function selectTools(toolset: AiToolSet, names: Iterable<string>, by: str
   const added = wanted.filter((name) => !toolset.specs.has(name));
   toolset.load(added);
   return { added, refused, message: added.length === 0 ? null : stepMessage([AiToolsLoadedSchema.parse({ tools: added, by })]) };
+}
+
+/** A skill, as the load of its tools needs it: its name and its `allowed-tools` (`null`: none named). */
+export type SkillNeeds = { readonly name: string; readonly allowedTools: readonly string[] | null };
+
+/** What one skill's named tools came to: registry names to load, and those that cannot be, with why. */
+export type SkillToolsResult = {
+  readonly skill: string;
+  readonly load: readonly string[];
+  readonly unavailable: readonly { readonly name: string; readonly why: SkillToolWhy }[];
+};
+
+const GLOB = /[*?[]/;
+
+/** `Bash(git *)` to `Bash`: an argument spec narrows a call, not which tool is named. */
+function bareEntry(entry: string): string {
+  const open = entry.indexOf("(");
+  return (open < 0 ? entry : entry.slice(0, open)).trim();
+}
+
+/** The registry names an `allowed-tools` entry means among `universe`: exact, a glob, or a bare MCP tool name that is unique. */
+function resolveEntry(entry: string, universe: ReadonlySet<string>): string[] {
+  const name = bareEntry(entry);
+  if (name === "") {
+    return [];
+  }
+  if (GLOB.test(name)) {
+    return [...universe].filter((one) => fnmatchCase(one, name));
+  }
+  if (universe.has(name)) {
+    return [name];
+  }
+  const bare = [...universe].filter((one) => one.endsWith(`${SEPARATOR}${name}`));
+  return bare.length === 1 ? bare : [];
+}
+
+/**
+ * What the tools the skills name come to, per skill. A name already offered needs nothing; a catalog tool not offered yet is
+ * to load; a denied or approval-gated one, one the session does not enable (`unserved`, or in `known`: every tool the servers
+ * have) and an unknown one are `unavailable`. The result only names; nothing widens (`toolset.enabled` is not touched). The
+ * tools a skill needs besides `allowed-tools` (`SKILL_TURN_TOOLS`) are named the same way.
+ */
+export function skillToolsFor(toolset: AiToolSet, skills: readonly SkillNeeds[], known: ReadonlySet<string> = new Set()): SkillToolsResult[] {
+  const universe = new Set<string>([...toolset.specs.keys(), ...toolset.catalog.keys(), ...Object.keys(toolset.withheld), ...toolset.unserved, ...known]);
+  return skills.map((skill) => {
+    const load = new Set<string>();
+    const unavailable = new Map<string, SkillToolWhy>();
+    const entries = [...(skill.allowedTools ?? []), ...(SKILL_TURN_TOOLS[skill.name] ?? [])];
+    for (const entry of entries) {
+      const names = resolveEntry(entry, universe);
+      if (names.length === 0) {
+        unavailable.set(bareEntry(entry), SkillToolWhy.Missing);
+      }
+      for (const name of names) {
+        if (toolset.specs.has(name)) {
+          continue;
+        }
+        if (toolset.catalog.has(name)) {
+          load.add(name);
+        } else {
+          unavailable.set(name, name in toolset.withheld ? SkillToolWhy.Denied : SkillToolWhy.Disabled);
+        }
+      }
+    }
+    return {
+      skill: skill.name,
+      load: [...load].sort(),
+      unavailable: [...unavailable].map(([name, why]) => ({ name, why })),
+    };
+  });
+}
+
+export type SkillToolsLoad = {
+  /** The step message that stores the load (`AiToolsLoaded`, by `skill`); `null` when nothing was added. */
+  readonly message: AiMessage | null;
+  /** Per skill: what it loaded (now offered) and what it could not. */
+  readonly results: readonly SkillToolsResult[];
+};
+
+/**
+ * Loads the deferred tools the skills name, for the turn: only names `skillToolsFor` found in the catalog go to
+ * `selectTools` (it is all or nothing, so it is never handed a name it would refuse). A skill's `load` in the result is what
+ * is offered now; a name the catalog refused anyway moves to its `unavailable` as `deferred_refused`.
+ */
+export function loadSkillTools(toolset: AiToolSet, skills: readonly SkillNeeds[], known: ReadonlySet<string> = new Set()): SkillToolsLoad {
+  const results = skillToolsFor(toolset, skills, known);
+  const wanted = [...new Set(results.flatMap((one) => one.load))];
+  const selected = selectTools(toolset, wanted, SKILL_LOADED_BY);
+  const refused = Object.keys(selected.refused);
+  if (refused.length === 0) {
+    return { message: selected.message, results };
+  }
+  return {
+    message: null,
+    results: results.map((one) => ({
+      ...one,
+      load: [],
+      unavailable: [...one.unavailable, ...one.load.map((name) => ({ name, why: SkillToolWhy.DeferredRefused }))],
+    })),
+  };
 }
 
 /** A runtime that offers its tools only while `isOpen()` says so, and answers a call as the runtime does. */

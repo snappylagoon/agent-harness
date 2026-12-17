@@ -44,6 +44,23 @@ export const AiToolsLoadedExtension = defineExtension("tools_loaded", {
 export const AiToolsLoadedSchema = AiToolsLoadedExtension.schema;
 export type AiToolsLoaded = z.infer<typeof AiToolsLoadedSchema>;
 
+/** The `by` of an `AiToolsLoaded` record a skill's `allowed-tools` made. */
+export const SKILL_LOADED_BY = "skill";
+
+/** Why a tool a skill names could not be loaded for the turn (the visible warning, never a grant). */
+export const SkillToolWhy = {
+  /** A permission rule denies it, or it needs an approval nobody here can give. */
+  Denied: "denied",
+  /** It exists, but the session does not enable it or no runtime serves it. */
+  Disabled: "disabled",
+  /** No tool of that name exists. */
+  Missing: "missing",
+  /** It is in the catalog, but the catalog refused to load it. */
+  DeferredRefused: "deferred_refused",
+} as const;
+export type SkillToolWhy = (typeof SkillToolWhy)[keyof typeof SkillToolWhy];
+export const SkillToolWhySchema = z.enum(SkillToolWhy);
+
 /**
  * The latest record of `definition` whose anchor is still in what the model is sent, or `null`. The anchor is the sent message
  * just before the record (the turn's first). A record whose anchor a summary hides or a window cut is treated as absent, because

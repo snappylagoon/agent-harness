@@ -112,3 +112,14 @@ A script tool and a skill can point at each other. The link is stored on both si
 | `createTools` (called by `skill_write` with `tools`) | Creates every tool with the `skill` field set; all or nothing: when one fails, the ones made before are deleted and their trust revoked. |
 
 The scope of the skill is the scope of the tool. A project pair is written under `<project>/.agent-harness/tools` and `<project>/.agent-harness/skills`. Each write emits `script-tools/changed`, and the skills plugin reads its folders again, so the tool is offered as `script___<name>` and the skill is listed from the next turn.
+
+## In the lists of the app (step w4)
+
+Context: the script tools are turn tools, not registry tools, so the app needs its own read path. The service `script-tools` has one more optional method, `list(projectRoot)`. It returns `ScriptToolListing` rows (`name`, `description`, `access`, `scope`, `skill`, `state`) for the tools that load. A project tool shadows a user tool of the same name. The host reads it with the project root of the session (`projectRootOf`), or the user scope alone when no session is given. No service, or a failing read, gives no rows.
+
+| Method | New fields |
+|---|---|
+| `tools.list` | One row per script tool, named `script___<name>`, plugin `script-tools`, no MCP server, in the `scripts` group (and in custom groups that match). `enabled` is false for a disabled tool. `scope` (`user` or `project`) and `linked_skill` are set for these rows and are `null` for every other tool. |
+| `skills.list`, `skills.get` | `linked_tools`: the names of the script tools whose manifest names the skill (empty for none). `scope`: the scope of the first linked tool, `null` for a skill with none. |
+
+Bus: the event `script_tools.changed` (`EventType.ScriptToolsChanged`, host-wide, `data`: `name`, `scope`, `op`) is published when the plugin emits `script-tools/changed`, and when the `skills` registry changes (a skill written by `skill_write` links a tool; `name` and `scope` are then `null`, `op` is `skills`). Changes in one tick give one event. The app reads `tools.list` and `skills.list` again after it. Tests: `tests/host/ScriptToolsLists.test.ts`, `tests/plugins/ScriptToolsSkill.test.ts`.

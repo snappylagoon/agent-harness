@@ -36,7 +36,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 
 The groups are listed in this order, then one per MCP server by name. Adding a tool: add its name (or prefix) to its row; the test names every registered tool.
 
-A group per scope (user, project) for the `script___` tools is not built: a derived group does not carry a scope, and adding one to `GroupedTool` is a wide change. The `scripts` group holds all of them.
+`tools.list` lists each `script___<name>` tool (with `scope` and `linked_skill`; docs/SCRIPT_TOOLS.md). A group per scope (user, project) for the `script___` tools is not built: a derived group does not carry a scope, and adding one to `GroupedTool` is a wide change. The `scripts` group holds all of them.
 
 Custom groups are **host-wide**: every person and project of the host sees the same ones. A name is unique (`tool_group_name_taken`).
 

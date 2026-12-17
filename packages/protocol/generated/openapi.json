@@ -36607,6 +36607,28 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "How many of them are not `found`: disabled, missing or ambiguous"
+                              },
+                              "scope": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "user",
+                                      "project"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The scope of the script tools the skill is linked to (a skill written with its tools has one); null when it has no linked tool"
+                              },
+                              "linked_tools": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The names of the script tools whose manifest names this skill (the `skill` link); empty for a skill with none"
                               }
                             },
                             "required": [
@@ -36618,7 +36640,9 @@
                               "origin",
                               "editable",
                               "reference_count",
-                              "broken_count"
+                              "broken_count",
+                              "scope",
+                              "linked_tools"
                             ],
                             "additionalProperties": false
                           }
@@ -36820,6 +36844,28 @@
                               "minimum": 0,
                               "description": "How many of them are not `found`: disabled, missing or ambiguous"
                             },
+                            "scope": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "user",
+                                    "project"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The scope of the script tools the skill is linked to (a skill written with its tools has one); null when it has no linked tool"
+                            },
+                            "linked_tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The names of the script tools whose manifest names this skill (the `skill` link); empty for a skill with none"
+                            },
                             "body": {
                               "type": "string",
                               "description": "What the skill tells the model to do: its instructions, as the model reads them (a skill with parameters is shown as its template)"
@@ -36950,6 +36996,8 @@
                             "editable",
                             "reference_count",
                             "broken_count",
+                            "scope",
+                            "linked_tools",
                             "body",
                             "user_invocable",
                             "allowed_tools",
@@ -37176,6 +37224,28 @@
                               "minimum": 0,
                               "description": "How many of them are not `found`: disabled, missing or ambiguous"
                             },
+                            "scope": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "user",
+                                    "project"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The scope of the script tools the skill is linked to (a skill written with its tools has one); null when it has no linked tool"
+                            },
+                            "linked_tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The names of the script tools whose manifest names this skill (the `skill` link); empty for a skill with none"
+                            },
                             "body": {
                               "type": "string",
                               "description": "What the skill tells the model to do: its instructions, as the model reads them (a skill with parameters is shown as its template)"
@@ -37306,6 +37376,8 @@
                             "editable",
                             "reference_count",
                             "broken_count",
+                            "scope",
+                            "linked_tools",
                             "body",
                             "user_invocable",
                             "allowed_tools",
@@ -37716,6 +37788,28 @@
                               },
                               "description": "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones"
                             },
+                            "scope": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "user",
+                                    "project"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "For a script tool (`script___<name>`): where it lives, in the person's workspace (project) or for the person (user); null for any other tool"
+                            },
+                            "linked_skill": {
+                              "description": "For a script tool: the skill it is linked to; null for a tool with none and for any other tool",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
                             "input_schema": {
                               "type": "object",
                               "propertyNames": {
@@ -37757,6 +37851,8 @@
                             "server",
                             "tokens",
                             "groups",
+                            "scope",
+                            "linked_skill",
                             "input_schema",
                             "output_schema",
                             "used_by_skills"
@@ -37941,6 +38037,28 @@
                                   "type": "string"
                                 },
                                 "description": "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones"
+                              },
+                              "scope": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "user",
+                                      "project"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "For a script tool (`script___<name>`): where it lives, in the person's workspace (project) or for the person (user); null for any other tool"
+                              },
+                              "linked_skill": {
+                                "description": "For a script tool: the skill it is linked to; null for a tool with none and for any other tool",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -37952,7 +38070,9 @@
                               "plugin",
                               "server",
                               "tokens",
-                              "groups"
+                              "groups",
+                              "scope",
+                              "linked_skill"
                             ],
                             "additionalProperties": false
                           }

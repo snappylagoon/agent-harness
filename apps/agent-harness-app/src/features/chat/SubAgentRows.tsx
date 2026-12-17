@@ -154,8 +154,8 @@ function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly en
   }
   return (
     <div className="flex flex-col gap-2">
-      <BlockBubble icon={ROLE_ICON[AgentRole.Orchestrator]} label="Input" text={prompt} meta={[]} open={body.input} onToggle={() => toggleBody(BodyPart.Input)} />
-      <BlockBubble icon={agentIconOf(item?.agentRef ?? entry.agentRef)} label={state === RowState.Failed ? "Error" : "Output"} variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} open={body.output} onToggle={() => toggleBody(BodyPart.Output)} />
+      <BlockBubble icon={ROLE_ICON[AgentRole.Orchestrator]} label="Input" text={prompt} meta={[]} open={body.input} onToggle={() => toggleBody(BodyPart.Input)} clampKey={`${entry.key}:input`} />
+      <BlockBubble icon={agentIconOf(item?.agentRef ?? entry.agentRef)} label={state === RowState.Failed ? "Error" : "Output"} variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} open={body.output} onToggle={() => toggleBody(BodyPart.Output)} clampKey={`${entry.key}:output`} />
       <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {mark}{[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
       </span>

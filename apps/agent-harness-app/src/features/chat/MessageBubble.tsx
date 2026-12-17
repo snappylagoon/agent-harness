@@ -1,11 +1,13 @@
 import { ChevronRightIcon } from "lucide-react";
+import { useId } from "react";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { ClampedContent } from "@/components/ui/clamped-content";
 
 // The ONE bubble of the chat: the person's message (right, no icon) and an agent's message (left: a header line with the agent's icon and label, the bubble under it)
-// are this component with another side, so they cannot drift. Long text wraps and stays inside the container; an agent's long text scrolls inside its bubble.
+// are this component with another side, so they cannot drift. Long text wraps and stays inside the container. A long message is cut by `ClampedContent` ("Show full message"), never scrolled.
 
 export const BubbleSide = { Left: "left", Right: "right" } as const;
 export type BubbleSide = (typeof BubbleSide)[keyof typeof BubbleSide];
@@ -49,7 +51,7 @@ export function MessageBubble({ side, icon, lead, variant = "muted", label, open
   const right = side === BubbleSide.Right;
   const bubble = (
     <Bubble align={right ? "end" : "start"} variant={variant} data-side={side}>
-      <BubbleContent className={`flex min-w-0 flex-col gap-2 whitespace-pre-wrap ${right ? "" : "max-h-96 overflow-y-auto rounded-2xl rounded-tl-sm"}`}>{children}</BubbleContent>
+      <BubbleContent className={`flex min-w-0 flex-col gap-2 whitespace-pre-wrap ${right ? "" : "rounded-2xl rounded-tl-sm"}`}>{children}</BubbleContent>
     </Bubble>
   );
   if (right) {
@@ -64,10 +66,11 @@ export function MessageBubble({ side, icon, lead, variant = "muted", label, open
 }
 
 /** A structured agent message: the words first, the ids small and muted under them. */
-export function BlockBubble({ icon, lead, label, text, meta, variant, open, onToggle }: { readonly icon: LucideIcon; readonly lead?: ReactNode; readonly label: string; readonly text: string; readonly meta: readonly string[]; readonly variant?: "muted" | "destructive"; readonly open?: boolean; readonly onToggle?: () => void }): ReactNode {
+export function BlockBubble({ icon, lead, label, text, meta, variant, open, onToggle, clampKey }: { readonly icon: LucideIcon; readonly lead?: ReactNode; readonly label: string; readonly text: string; readonly meta: readonly string[]; readonly variant?: "muted" | "destructive"; readonly open?: boolean; readonly onToggle?: () => void; /** Where the choice of "Show full message" is kept; without it the choice lasts only while this bubble is on screen. */ readonly clampKey?: string }): ReactNode {
+  const own = useId();
   return (
     <MessageBubble side={BubbleSide.Left} icon={icon} lead={lead} label={label} variant={variant} open={open} onToggle={onToggle}>
-      <span>{text}</span>
+      <ClampedContent messageKey={clampKey ?? own}><span>{text}</span></ClampedContent>
       {meta.length === 0 ? null : <span data-slot="agent-message-meta" className="text-xs text-muted-foreground">{meta.join(" · ")}</span>}
     </MessageBubble>
   );

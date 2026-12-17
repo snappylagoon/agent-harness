@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the chat of the app: a message longer than 15 lines (the person's bubble, a tool call's request and result, a sub-agent's Input and Output) is cut with a feather and a "Show full message" / "Show less" button instead of a scrollbar. The shell output's "Show N more lines" button and the scrolling (24rem) agent bubble are gone. New `ClampedContent` and `lib/Clamp.ts`. docs/APP.md, "Long messages".
+
 - Changed the chat of the app: every tool row has an icon for its kind (shell, read, edit, search, web, agent, ask, to-do, other), a failed or denied row has the red alert icon, a cancelled shell call is an orange warning row (new `warning` status of `TraceLine`),. New `features/chat/ToolIcons.ts` and `TOOL_ICONS` in `features/kinds/KindIcons.ts`; each icon has a `data-tool-icon` attribute. docs/APP.md, "Tool row icons".
 
 - Fixed the chat of the app: the fade above the composer (the apron) dimmed the last message and its action buttons at the bottom of the history. It now follows the history's scroll state (off at the very end, on while content is hidden below), and the composer dock pads its bottom by 8px (4px with the status row) instead of 16px, so the composer and its status row sit closer to the window edge.

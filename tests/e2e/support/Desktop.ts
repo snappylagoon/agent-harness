@@ -1,11 +1,15 @@
 // Launch the real desktop app (WebView2 on Windows) with a clean data folder and attach Playwright over CDP.
 //
-// How: the app exe is started with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<free port>; WebView2 then serves the DevTools
-// protocol on that port and `chromium.connectOverCDP` drives the app window like a page. The shell reads AGENT_HARNESS_DATA_DIR,
-// AGENT_HARNESS_PLUGINS and AGENT_HARNESS_WORKSPACES_DIR through its `launch_overrides` command (src-tauri/src/lib.rs), so the app never touches the
-// person's own app data folder; the other folders (ui, ui-plugins, traces...) are derived from the data folder by src/native/Tauri.ts.
+// STATUS: BLOCKED for every normal build. The app exe is started with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<free port>, but the
+// shell refuses WEBVIEW2 loader overrides in every normal start (release, debug and `tauri dev` alike): src-tauri/src/lib.rs exits with code 2 and
+// "Managed desktop browser environment refused" (browser/automation_profile.rs). That is by design; no bypass may be added. So `startDesktop` throws
+// a clear error when the app exits before the CDP endpoint answers. The specs written for UI Automation (PluginData, scripts/BrowserLive.ts) are the
+// supported way to drive the managed app: see `managedDesktopExe` and docs/WEBVIEW2_TESTS.md.
 //
-// Fallback, not implemented: tauri-driver + msedgedriver (WebDriver) when CDP attach is not available. It cannot run addInitScript or the
+// The shell reads AGENT_HARNESS_DATA_DIR, AGENT_HARNESS_PLUGINS and AGENT_HARNESS_WORKSPACES_DIR through its `launch_overrides` command
+// (src-tauri/src/lib.rs); the other folders (ui, ui-plugins, traces...) are derived from the data folder by src/native/Tauri.ts.
+//
+// Fallback, not implemented: tauri-driver + msedgedriver (WebDriver). It cannot run addInitScript or the
 // Playwright locators, so the specs would need a thin WebDriver adapter.
 import { mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,11 +24,13 @@ import { cleanupAll, killTree, startProcess, waitFor } from "./Process";
 
 const REPO = resolve(import.meta.dir, "..", "..", "..");
 const TARGET = join(REPO, "apps", `${HARNESS_NAME}-app`, "src-tauri", "target");
-export const BUILD_HINT = `the desktop app is not built: run \`bun run app:sidecar\` then \`bun run app:desktop:build\` (a release build of apps/${HARNESS_NAME}-app/src-tauri)`;
+export const BUILD_HINT = `the desktop app is not built: run \`bun run app:sidecar\` then \`bun run app:desktop:build\` (a release build of apps/${HARNESS_NAME}-app/src-tauri); note that the shell refuses the CDP attach in every normal build, see docs/WEBVIEW2_TESTS.md`;
+export const MANAGED_BUILD_HINT = `the managed desktop app is not built: run \`bun run app:desktop:local:build\` (a debug --no-bundle build of apps/${HARNESS_NAME}-app/src-tauri)`;
 
 /**
- * The built app exe (release first, then debug), or null when neither exists. Release first: `tauri build` embeds the UI, while the debug exe that
- * `tauri dev` leaves in `target/debug` loads `devUrl` (http://localhost:1420) and shows "localhost refused to connect" when no dev server runs.
+ * The built app exe (release first, then debug), or null when neither exists. Release first: the debug exe that `tauri dev` leaves in
+ * `target/debug` loads `devUrl` (http://localhost:1420) and shows "localhost refused to connect" when no dev server runs.
+ * Finding an exe does not mean the CDP attach works: the shell refuses the WEBVIEW2 overrides in every normal build (see the header).
  */
 export function desktopExe(target: string = TARGET): string | null {
   for (const kind of ["release", "debug"]) {
@@ -34,6 +40,12 @@ export function desktopExe(target: string = TARGET): string | null {
     }
   }
   return null;
+}
+
+/** The exe of `bun run app:desktop:local:build` (target/debug), or null when it is not built. The UI Automation specs drive this one. */
+export function managedDesktopExe(target: string = TARGET): string | null {
+  const path = join(target, "debug", `${HARNESS_NAME}-app.exe`);
+  return existsSync(path) ? path : null;
 }
 
 export type DesktopOptions = {
@@ -91,7 +103,19 @@ export async function startDesktop(options: DesktopOptions): Promise<Desktop> {
   let browser: Browser | null = null;
   try {
     const timeout = options.startTimeoutMs ?? 90_000;
-    await waitFor(async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok, timeout, `cdp endpoint of ${options.scenario} on port ${port}`);
+    let exitCode: number | null = null;
+    app.child.once("exit", (code) => {
+      exitCode = code ?? -1;
+    });
+    // the wait ends early (true) when the app exits: the shell refuses the WEBVIEW2 overrides and exits 2
+    await waitFor(async () => exitCode !== null || (await fetch(`http://127.0.0.1:${port}/json/version`)).ok, timeout, `cdp endpoint of ${options.scenario} on port ${port}`);
+    if (exitCode !== null) {
+      throw new Error(
+        `the desktop app of ${options.scenario} exited (code ${exitCode}) before its CDP endpoint answered. The shell refuses WEBVIEW2 loader overrides in every normal start ` +
+          `(exit 2, "Managed desktop browser environment refused"), so no CDP route into the managed app exists. The specs written for UI Automation ` +
+          `(PluginData) are the supported way: see docs/WEBVIEW2_TESTS.md. App log: ${app.logFile}`,
+      );
+    }
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 30_000 });
     const browserContext = browser.contexts()[0];
     if (browserContext === undefined) {

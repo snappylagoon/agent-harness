@@ -22,6 +22,9 @@
       "repo"
     ],
     "paths": {
+      "@agent-harness/script-runner/*": [
+        "./packages/script-runner/src/*"
+      ],
       "@agent-harness/playwright-runner/*": [
         "./packages/playwright-runner/src/*"
       ],

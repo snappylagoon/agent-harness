@@ -1,0 +1,9 @@
+{
+  "name": "@agent-harness/script-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs one script (typescript, bash or python) with a JSON input under limits: runtime resolver, env allow-list, timeout, output cap, tree kill, run lifecycle reducer",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit" }
+}

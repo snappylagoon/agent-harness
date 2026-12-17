@@ -18,7 +18,7 @@ import { createAgents } from "./Agents";
 import { createSessionAgents } from "./SessionAgents";
 import { demoCache } from "./Composition";
 import { createMarketplace } from "./Marketplace";
-import { SKILLS, createCommands, withSkillMentions } from "./Commands";
+import { SKILLS, createCommands, userContent, withSkillMentions } from "./Commands";
 import type { DemoContext } from "./Context";
 import { createFiles, createHistorySearch } from "./Files";
 import { createFileTree } from "./FileTree";
@@ -284,7 +284,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const transcriptTurn = (turn: DemoTurn) => {
     const messages: { id: string; turnId: string; sequence: number; message: Record<string, unknown>; createdAt: string }[] = [
-      { id: turn.userMessageId, turnId: turn.id, sequence: 1, message: { role: "user", content: [{ kind: "text", text: turn.userText }] }, createdAt: turn.createdAt },
+      { id: turn.userMessageId, turnId: turn.id, sequence: 1, message: { role: "user", content: userContent(turn.userText) }, createdAt: turn.createdAt },
     ];
     if (turn.delegations.length > 0) {
       messages.push({
@@ -491,7 +491,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     }
     emit(turn, "commit", FeedKind.turnStarted, { step: 1 });
     emit(turn, "commit", FeedKind.modelRequested, { step: 1, purpose: "agent", address: turn.model, messageId: `${turn.id}-live` });
-    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "user", content: [{ kind: "text", text: turn.userText }] }, index: 0 });
+    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "user", content: userContent(turn.userText) }, index: 0 });
     await sleep();
     await announceDelegations(turn);
     if (turn.scripted !== undefined) {

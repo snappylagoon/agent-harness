@@ -3,7 +3,7 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
-import { inlineParts, readResult, reasoningOf, textOf, toolStatusOf } from "./Reducer";
+import { inlineParts, readResult, reasoningOf, skillsOf, textOf, toolStatusOf } from "./Reducer";
 import { parseDelegateResults } from "@agent-harness/client-sdk";
 import type { DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
@@ -116,7 +116,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     if (role === "user") {
       const { results, rest } = parseDelegateResults(textOf(message));
       delegateResults.push(...results);
-      const said = { messageId: stored.id, text: rest, attachments: attachmentsOf(message) };
+      const said = { messageId: stored.id, text: rest, attachments: attachmentsOf(message), skills: skillsOf(message) };
       userMessages.push(said);
       if (userSeen) {
         parts.push(...inlineParts(said, results));

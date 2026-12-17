@@ -221,3 +221,7 @@ The swarm that built this had no credentials, so these have not been done:
 - the real bench run (`LIVE=1 bun run bench -- --arms=A0,A1 --n=5 --max-usd=<cap>`, Haiku only, N >= 5): the bench is built and dry-run only, no live report exists;
 - the live tests written for the project workspace and never run: G62 (orchestrator issue flow) and G63 (read-only agents refuse a push). A third, "Agents pane states through the sidecar" (a done delegate turns idle after `sessions.mark_seen`), was not written: a delegate in `done` needs a model turn, so it is covered by the offline tests of `delegateState` and the sessions service.
 - the live G64 run of the self-edit core test on Haiku (being fixed on branch `fix/g64-live`) and its calibration with the rest of the live tier (see "Calibrating the self-edit tests"); until then it is advisory.
+
+## Plugin data live proof (opt-in, outside the golden tiers)
+
+`scripts/PluginDataLive.ts` (`bun run test:plugin-data-live`) proves the plugin data API end to end: REST, SSE through a stream ticket, WebSocket, files, vector search and an `agent_wake` reaction. It is not in the manifest and no gate runs it. `--fake` needs no AWS and no browser (the small test `tests/e2e/PluginDataLive.test.ts` runs it); the default live mode uses a real Bedrock model and Edge. See [PLUGIN_DATA.md](PLUGIN_DATA.md#live-proof).

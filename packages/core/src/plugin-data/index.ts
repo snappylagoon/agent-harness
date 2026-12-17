@@ -80,6 +80,7 @@ export type {
   PluginReactionParse,
   PluginReactionPolicy,
 } from "./Reactions";
+export {
   DdlDialect,
   PLUGIN_FIELD_NAME,
   PLUGIN_TABLE_FIXED_COLUMNS,

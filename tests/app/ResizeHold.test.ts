@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { ResizeHoldState, beginResizeHold, isResizeHolding, resetResizeHoldForTests, resizeHoldState, subscribeResizeHold } from "../../apps/agent-harness-app/src/lib/ResizeHold";
+import { ResizeHoldState, beginResizeHold, isResizeHolding, resetResizeHoldForTests, resizeHoldState, subscribeResizeHold } from "@agent-harness/app/lib/ResizeHold";
 
 afterEach(resetResizeHoldForTests);
 

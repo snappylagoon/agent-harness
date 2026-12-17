@@ -18301,6 +18301,36 @@
                   "traceparent": {
                     "type": "string"
                   },
+                  "references": {
+                    "description": "The pills of the message, typed {kind, id, label?} next to the text",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "skill",
+                            "file",
+                            "folder",
+                            "image"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "expand_commands": {
                     "default": false,
                     "description": "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)",
@@ -18737,6 +18767,36 @@
                   },
                   "traceparent": {
                     "type": "string"
+                  },
+                  "references": {
+                    "description": "The pills of the message, typed {kind, id, label?} next to the text",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "skill",
+                            "file",
+                            "folder",
+                            "image"
+                          ]
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    }
                   },
                   "expand_commands": {
                     "default": false,

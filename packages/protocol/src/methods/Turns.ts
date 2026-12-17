@@ -9,6 +9,7 @@ import { limitParam, page } from "../wire/Pagination";
 import { Count, Id, OpenMap, StringMap, Timestamp } from "../wire/Primitives";
 import {
   AnswerDuration,
+  ContextReference,
   Feedback,
   MessageInput,
   Rating,
@@ -41,6 +42,7 @@ const startParams = {
   external_ref: str.optional(),
   client_data: OpenMap.optional().meta({ description: "Stored, never read" }),
   traceparent: str.optional(),
+  references: z.array(ContextReference).optional().meta({ description: "The pills of the message, typed {kind, id, label?} next to the text" }),
   expand_commands: z.boolean().default(false).meta({ description: "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)" }),
 };
 

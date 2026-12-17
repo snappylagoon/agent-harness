@@ -276,6 +276,7 @@ as `ready`. The probe id grows per harness and the last state is cached. Tests p
 - `harnessModels(id, state, discovered)` is pure. Only a `ready` harness lists models; any other state answers `[]` with its state.
 - `HarnessModelCache` keeps one answer per harness for one probe id. A new probe id drops the entry; a result for an older probe id than the newest seen is returned but not stored.
 - The `discover` seam (`HarnessModelDiscover`, host option `harnesses.discover`) is where steps h4 and h5 plug ACP discovery (`session/new` models) for the ACP harnesses. Default: it returns `null`. `null` or a throw falls back to the descriptor list; `source` says which one answered.
+- The composer lists these models under the harness in the Model Selector: see [APP.md](APP.md#the-composers-harness-selector-and-models-per-harness).
 
 ## Adding a harness as a plugin
 

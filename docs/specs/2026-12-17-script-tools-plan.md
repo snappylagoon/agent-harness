@@ -1,6 +1,6 @@
 # Script tools: the agent creates tools and skills as runnable scripts
 
-Status: Proposed, 2026-12-17 (written against `dev` at `ec1f6681`). Step s0 (the shared script runner) is built in `packages/script-runner` (docs/SCRIPT_RUNNER.md); automation has a port adapter to it (step w4), and its execution stays refused. The other steps are not built.
+Status: Built, 2026-12-17 (written against `dev` at `ec1f6681`). Steps s0, s1, w2, w3 and w4 are built (runner, store, plugin, skill link, app lists, automation adapter; automation execution stays refused). Step w5 adds the docs ([SCRIPT_TOOLS.md](../SCRIPT_TOOLS.md)), the internal skill `agha-add-tool` and the descriptions report. Live WebView2 proof: see [the report](reports/2026-12-17-script-tools-descriptions.md) (not run when this line was written).
 
 ## Goal
 

@@ -5,7 +5,7 @@
  * plugins or the templates: only this port and its answer, a union.
  */
 
-import { AiMessageSchema, SKILL_MENTION_LIMITS, aiMessageText, assertNever, commandInvocation, skillMentionsWithArguments } from "@agent-harness/core";
+import { AiMessageSchema, ContextReferenceKind, SKILL_MENTION_LIMITS, aiMessageText, assertNever, commandInvocation, skillMentionsWithArguments } from "@agent-harness/core";
 import type { AiCaller, AiMessage } from "@agent-harness/core";
 import { HookEvent, HookExpansionKind, TurnHooks } from "@agent-harness/agent";
 import type { SessionConfig } from "./records/Settings";
@@ -73,6 +73,13 @@ function withText(message: AiMessage, text: string): AiMessage {
   return AiMessageSchema.parse({ ...message, content: at < 0 ? [{ kind: "text", text }, ...kept] : kept });
 }
 
+/** The message with one text part per skill block right after its last text part (the typed text), each with its typed source: the typed text stays as it was. */
+function withSkillParts(message: AiMessage, blocks: readonly SkillBlock[]): AiMessage {
+  const parts = blocks.map((block) => ({ kind: "text" as const, text: block.text, source: { kind: ContextReferenceKind.Skill, name: block.name } }));
+  const at = message.content.findLastIndex((part) => part.kind === "text") + 1;
+  return AiMessageSchema.parse({ ...message, content: [...message.content.slice(0, at), ...parts, ...message.content.slice(at)] });
+}
+
 /** The message after the gate, and what it expanded (null: nothing). Without a gate, or without a slash, the message is returned as it is. */
 export async function expandCommandMessage(
   env: SessionEnv,
@@ -123,12 +130,16 @@ export const SkillExpansionKind = {
 /** What a recorded skill expansion says of itself: the name and the size of what was appended (never more). */
 export type SkillExpansionNote = { readonly name: string; readonly size: number };
 
+/** One skill's block as appended: the wrapper text, whole (the limit note of a truncated expansion ends the last one). */
+export type SkillBlock = { readonly name: string; readonly text: string };
+
 export type SkillExpansion =
   | { readonly kind: typeof SkillExpansionKind.Unchanged; readonly unresolved: readonly string[] }
-  | { readonly kind: typeof SkillExpansionKind.Expanded; readonly appendix: string; readonly skills: readonly SkillExpansionNote[]; readonly unresolved: readonly string[] }
+  | { readonly kind: typeof SkillExpansionKind.Expanded; readonly appendix: string; readonly blocks: readonly SkillBlock[]; readonly skills: readonly SkillExpansionNote[]; readonly unresolved: readonly string[] }
   | {
       readonly kind: typeof SkillExpansionKind.Truncated;
       readonly appendix: string;
+      readonly blocks: readonly SkillBlock[];
       readonly skills: readonly SkillExpansionNote[];
       readonly omitted: readonly string[];
       readonly cut: readonly string[];
@@ -168,6 +179,7 @@ export function expandSkillMentions(text: string, bodyOf: (name: string, args: s
   const omitted: string[] = known.slice(SKILL_MENTION_LIMITS.skills).map((one) => one.name);
   const cut: string[] = [];
   const skills: SkillExpansionNote[] = [];
+  const blocks: SkillBlock[] = [];
   let appendix = "";
   let room = SKILL_MENTION_LIMITS.chars;
   for (const { name, body } of known.slice(0, SKILL_MENTION_LIMITS.skills)) {
@@ -182,14 +194,19 @@ export function expandSkillMentions(text: string, bodyOf: (name: string, args: s
       cut.push(name);
     }
     appendix += block;
+    blocks.push({ name, text: block });
     room -= block.length;
     skills.push({ name, size: block.length });
   }
   if (omitted.length === 0 && cut.length === 0) {
-    return { kind: SkillExpansionKind.Expanded, appendix, skills, unresolved };
+    return { kind: SkillExpansionKind.Expanded, appendix, blocks, skills, unresolved };
   }
   const said = [...(omitted.length > 0 ? [`left out: ${omitted.join(", ")}`] : []), ...(cut.length > 0 ? [`cut: ${cut.join(", ")}`] : [])];
-  return { kind: SkillExpansionKind.Truncated, appendix: `${appendix}\n\n[Skill mentions were limited (${said.join("; ")})]`, skills, omitted, cut, unresolved };
+  const limited = `\n\n[Skill mentions were limited (${said.join("; ")})]`;
+  // the note ends the last block; with no block at all (every skill left out) it stands for the first name left out
+  const last = blocks.pop();
+  blocks.push(last === undefined ? { name: omitted[0] ?? "", text: limited } : { name: last.name, text: last.text + limited });
+  return { kind: SkillExpansionKind.Truncated, appendix: `${appendix}${limited}`, blocks, skills, omitted, cut, unresolved };
 }
 
 /** What expanding the skills of a message made: the message, the skills appended, and the typed skills nothing resolved. */
@@ -210,7 +227,7 @@ export function expandSkillMessage(env: SessionEnv, message: AiMessage, scan: st
       return { message, notes: [], unresolved: expansion.unresolved };
     case SkillExpansionKind.Expanded:
     case SkillExpansionKind.Truncated:
-      return { message: withText(message, `${aiMessageText(message)}${expansion.appendix}`), notes: expansion.skills, unresolved: expansion.unresolved };
+      return { message: withSkillParts(message, expansion.blocks), notes: expansion.skills, unresolved: expansion.unresolved };
     default:
       return assertNever(expansion, "skill expansion");
   }

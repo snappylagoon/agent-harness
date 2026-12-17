@@ -26,5 +26,5 @@ export { abortableSleep } from "./Sleep";
 export type { Sleep } from "./Sleep";
 export { matchesAny, matchTopic } from "./Topic";
 export type { TopicFilter } from "./Topic";
-export { EventType, externalEventType } from "./Types";
+export { EventType, PLUGIN_DATA_EVENT_PREFIX, externalEventType, pluginDataEventType } from "./Types";
 export type { EventTypeName } from "./Types";

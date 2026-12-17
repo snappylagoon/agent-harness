@@ -210,6 +210,11 @@
       "sourceId": "anthropic",
       "monochrome": true
     },
+    "antigravity": {
+      "file": "antigravity.svg",
+      "source": "hand-made",
+      "sourceId": "antigravity"
+    },
     "anyapi": {
       "file": "anyapi.svg",
       "source": "models.dev",

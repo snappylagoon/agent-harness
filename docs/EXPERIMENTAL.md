@@ -24,7 +24,11 @@ in offline CI, and they are about 4,000 lines.
 | The model gateway and its three codecs (`anthropic`, `openai-chat`, `openai-responses`) | `harnesses/model-gateway/` | The only path to Claude Code or Codex on a model that is not the vendor's; some error and chat-streaming shapes were never run against a real client, and Bedrock and Ollama were never called behind it (docs/MODEL_GATEWAY.md, "Not verified") |
 
 Not experimental, although they appear in the same investigation: the own loop (`agent-harness`) and the Claude Code binding
-(`claude_code`, a plugin row in the default file; it uses the gateway only when the agent's model is not Anthropic's), feedback,
+(`claude_code`, a plugin row in the default file; it uses the gateway only when the agent's model is not Anthropic's; its run on the person's own login is
+covered by stubs and a pending live gate), the **availability probe**, **Sign in** and the **harness choice** (Settings > Harnesses, the composer's Harness
+selector, the session `harness` field: `harnesses.status`, `harnesses.models`, `harnesses.sign_in`; docs/SUBSCRIPTION_HARNESSES.md) which are part of the stable
+Settings page and work for all four subscription harnesses whether or not a row is mounted (a harness that is not mounted is refused by the router at the turn),
+feedback,
 approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consolidation cut, docs/specs/CONSOLIDATION_PLAN.md, "Kept although"), and branching and regenerate (services, nothing to opt out of; not marked).
 
 ## How to opt in
@@ -46,6 +50,8 @@ approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consoli
 
 2. The CLI must be installed and its version recorded (docs/HARNESSES.md). A row is `allowAmbientLogin: false` unless you set it: the
    agent names the model the CLI runs on. (`claude_code` is the exception: naming it with no model is the own-login route, docs/HARNESSES.md.)
+   The packaged desktop app has `grok` and `antigravity` rows in `config/plugins.desktop.yaml`, both `enabled: false`: set `enabled: true` to offer one
+   (the modules are in `BUNDLED_MODULES`). `pi` and `codex` are not bundled in the desktop file.
 3. `host.doctor()` now warns `plugin pi is experimental ...`. That is expected.
 
 `tests/host/Experimental.test.ts` keeps this honest: the default files mount none of them, and the opt-in file boots beside the consumer

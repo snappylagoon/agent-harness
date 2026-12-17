@@ -23,7 +23,8 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [LOCALIZATION.md](LOCALIZATION.md) | Shared Lingui engine, typed ICU catalogs, language preferences, formatting and migration boundaries |
 | [AGENT_LOOP.md](AGENT_LOOP.md) | How one turn runs: graph, nodes, tools, approvals |
 | [COMPACTION.md](COMPACTION.md) | The summarize node: what is kept, what is summarised |
-| [HARNESSES.md](HARNESSES.md) | Who runs the loop: the own loop, `claude_code`, and the experimental ones |
+| [HARNESSES.md](HARNESSES.md) | Who runs the loop: the own loop and the five CLI and ACP harnesses (`claude_code`, `pi`, `codex`, `grok`, `antigravity`), the probe, how to add one |
+| [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) | The four subscription harnesses on the person's own login: ids, login commands, Sign in from Settings, the policy rules, picking a harness, models, troubleshooting, pending live gates |
 | [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, the shared `packages/acp` (framing, types, fake peer), how to test with it (draft) |
 | [AGENT_SESSIONS.md](AGENT_SESSIONS.md) | Sessions, timelines, turns, branching, regenerate, feedback, tenancy |
 | [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md) | Background jobs, and sub-agents that run in sessions of their own |

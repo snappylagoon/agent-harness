@@ -177,9 +177,10 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
   const projectId = String((project as Loose)["id"] ?? (project as Loose)["project"]?.["id"]);
   const app = { client, baseUrl: apiUrl } as never;
   const liveCtx: Live = { model, started: Date.now(), dumpTo: base };
-  const browser = await chromium.launch({ channel: "msedge", headless: false });
+  // The page follows the real window (no emulated viewport), sized like the desktop window (src-tauri/tauri.conf.json: 1100 x 760) plus the browser bar, so the layout is the app's and nothing is cut off.
+  const browser = await chromium.launch({ channel: "msedge", headless: false, args: ["--window-size=1100,890", "--window-position=0,0"] });
   try {
-    const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+    const context = await browser.newContext({ viewport: null });
     const page = await context.newPage();
     page.on("response", async (response) => {
       if (response.status() >= 400) log(`http ${response.status()} ${response.request().method()} ${response.url().slice(0, 160)}: ${(await response.text().catch(() => "")).slice(0, 500)}`);

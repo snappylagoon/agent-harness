@@ -29,9 +29,10 @@ function named(text: string): string {
 }
 
 const STUB = `${import.meta.dir}/StubCli.ts`.replaceAll("\\", "/");
+const STUB_GROK = `${import.meta.dir}/StubGrok.ts`.replaceAll("\\", "/");
 
 /** What a request answered, or the error it ended in. */
-type Outcome = { readonly text: string } | { readonly error: Error };
+type Outcome = { readonly text: string; readonly status: string; readonly code: string | null; readonly message: string | null } | { readonly error: Error };
 
 /** The world: one kernel with harness plugins, the lifecycle events they announced, and the turns asked. */
 export class HarnessWorld {
@@ -49,6 +50,9 @@ export class HarnessWorld {
 
   /** The sign in scenario: a host with terminals on a scripted pty, a probe over the stub login CLI, and the folder they use. */
   signIn: { readonly host: IHost; readonly driver: FakePtyDriver; readonly dir: string; readonly marker: string } | undefined;
+
+  /** Who answers the harness's asks: yes, no, or nobody. */
+  approver: "allow" | "deny" | "none" = "allow";
 
   get live(): IKernel {
     if (this.kernel === undefined) {
@@ -77,9 +81,9 @@ export const harnessSteps = new StepRegistry<HarnessWorld>();
 
 const PLUGINS = `${import.meta.dir}/../../../../packages`.replaceAll("\\", "/");
 
-/** `$STUB` is the stub CLI; `./packages/` is the packages folder, absolute (a module is imported from a path). */
+/** `$STUB_GROK` is the stub grok ACP agent, `$STUB` the stub CLI; `./packages/` is the packages folder, absolute (a module is imported from a path). */
 function withStub(yaml: string): string {
-  return yaml.replaceAll("$STUB", STUB).replaceAll("./packages/", `${PLUGINS}/`);
+  return yaml.replaceAll("$STUB_GROK", STUB_GROK).replaceAll("$STUB", STUB).replaceAll("./packages/", `${PLUGINS}/`);
 }
 
 async function boot(world: HarnessWorld, yaml: string): Promise<void> {
@@ -93,7 +97,7 @@ async function boot(world: HarnessWorld, yaml: string): Promise<void> {
 }
 
 /** A turn on an agent whose model says "own says hi" (what our own graph answers), over the harness from the router. */
-async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null): Promise<void> {
+async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null, cancelOnSpeech = false): Promise<void> {
   try {
     const chosen = harness === undefined ? await world.router.harnessFor(named(id), { cwd: process.cwd() }) : harness;
     const agent = new AiAgent("worker", {
@@ -101,10 +105,20 @@ async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null)
       client: new ScriptedGenerator(answer("own says hi")),
       harness: chosen,
       instructions: "Be brief.",
-      approver: async () => true,
+      approver: world.approver === "none" ? null : async () => world.approver === "allow",
     } as never);
-    const response = await agent.request("hello");
-    world.outcome = { text: aiAgentResponseOutputText(response) ?? "" };
+    const run = agent.request("hello", { caller: { id: "bdd-person", name: null, kind: "user" } });
+    if (cancelOnSpeech) {
+      const stop = (): void => void run.cancel("the person stopped it");
+      run.onEvent((event) => {
+        if (String((event as { kind?: unknown }).kind).includes("delta")) {
+          stop();
+        }
+      });
+      setTimeout(stop, 20_000).unref();
+    }
+    const response = await run;
+    world.outcome = { text: aiAgentResponseOutputText(response) ?? "", status: String(response.status), code: response.error?.code ?? null, message: response.error?.message ?? null };
   } catch (error) {
     world.outcome = { error: error instanceof Error ? error : new Error(String(error)) };
   }
@@ -310,3 +324,31 @@ async function changes(host: IHost, id: string): Promise<[unknown, unknown][]> {
   const page = await (await host.bus()).read([EventType.HarnessAvailabilityChanged], 0, 100);
   return page.events.filter((entry) => entry.data["harness_id"] === id).map((entry) => [entry.data["previous_state"], entry.data["state"]]);
 }
+
+harnessSteps.step("the approver says {string}", (world: HarnessWorld, who: string) => {
+  world.approver = who as HarnessWorld["approver"];
+});
+
+harnessSteps.step("I ask through the router for {string} and cancel it once it speaks", async (world: HarnessWorld, id: string) => {
+  await ask(world, named(id), undefined, true);
+});
+
+harnessSteps.step("the turn ends {string} saying {string}", (world: HarnessWorld, status: string, text: string) => {
+  const outcome = world.outcome;
+  if (outcome === undefined || "error" in outcome) {
+    throw new Error(`no turn ended: ${outcome === undefined ? "nothing was asked" : outcome.error.message}`);
+  }
+  const got = `${outcome.status} ${outcome.text}`.trim();
+  if (got !== `${status} ${text}`.trim()) {
+    throw new Error(`expected "${status} ${text}", got "${got}" (${outcome.message ?? "no error"})`);
+  }
+});
+
+harnessSteps.step("the turn fails with the code {string}", (world: HarnessWorld, code: string) => {
+  const outcome = world.outcome;
+  if (outcome === undefined || "error" in outcome) {
+    throw new Error("expected a failed turn, not a thrown error");
+  }
+  expect(outcome.status).toBe("failed");
+  expect(outcome.code).toBe(code);
+});

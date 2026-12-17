@@ -5,6 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { cursorParam, limitParam, page } from "../wire/Pagination";
 import { Timestamp } from "../wire/Primitives";
+import { verbatim } from "../wire/Verbatim";
 import { SubscriptionResult } from "../ws/Messages";
 import { WatchGap } from "./Subscriptions";
 
@@ -91,6 +92,49 @@ export const PluginDataChangeEvent = z.object({
   caused_by: z.record(z.string(), z.unknown()).nullable(),
   correlation_id: str.nullable(),
   depth: z.number().int(),
+});
+
+/** The kinds of a reaction action and the access levels of a woken agent: the same words as `PluginReactionActionKind` and `PluginReactionAccess` in `packages/core` (a test keeps them equal; the core imports this package, so it cannot be imported here). */
+export const PLUGIN_REACTION_ACTION_KINDS = ["automation", "webhook", "agent_wake"] as const;
+export const PLUGIN_REACTION_ACCESS_LEVELS = ["read", "write", "delete"] as const;
+
+const reactionId = str.min(1).meta({ description: "The reaction's id" });
+// The action keeps its snake_case names at every depth (the binding parser of the host reads them as written).
+const ReactionActionInput = verbatim(
+  z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("automation"), grant_id: str.min(1), script_id: str.min(1).optional() }),
+    z.strictObject({ kind: z.literal("webhook"), url: str.min(1).meta({ description: "An http or https URL; the host makes the signing secret" }) }),
+    z.strictObject({
+      kind: z.literal("agent_wake"),
+      session_id: str.min(1),
+      template: str.min(1),
+      tools: z.array(str.min(1)).meta({ description: "Exact tool names the woken turn may use (it may be empty): a tool outside the list is not offered" }),
+      access: z.enum(PLUGIN_REACTION_ACCESS_LEVELS).meta({ description: "The most the woken turn may do" }),
+    }),
+  ]),
+  "The action keeps its snake_case field names (the host's binding parser reads them as written)",
+);
+const PluginReaction = z.object({
+  id: str,
+  plugin,
+  collection,
+  scope_kind: str.nullable(),
+  scope_id: str.nullable(),
+  ops: z.array(str),
+  filter: z.record(z.string(), z.unknown()).nullable(),
+  action: verbatim(z.record(z.string(), z.unknown()), "The stored action, snake_case (a webhook shows its `secret_ref`, never the secret)"),
+  enabled: z.boolean(),
+  max_attempts: z.number().int(),
+  backoff_seconds: z.array(z.number()),
+  created_by: str,
+  created_at: str.nullable(),
+  cursor_seq: z.number().int(),
+});
+const ReactionApproval = z.object({
+  session_id: str,
+  tools: z.array(str),
+  access: z.enum(PLUGIN_REACTION_ACCESS_LEVELS),
+  asks_permission: z.literal(false).meta({ description: "A woken turn never asks for a permission: the binding is the approval" }),
 });
 
 const readErrors = ["plugin_data_not_found", "invalid_input", "forbidden_scope"] as const;
@@ -210,7 +254,7 @@ export const pluginData = methodsOf([
       collection,
       id: recordId,
       data,
-      version: version.optional().meta({ description: "The version the caller read (REST: the `If-Match` header is not read yet, send it here). Left out: last writer wins" }),
+      version: version.optional().meta({ description: "The version the caller read (REST: the `If-Match` header, the `ETag` of the record, is the same; if both are sent they must agree). Left out: last writer wins" }),
       merge: z.boolean().optional(),
       scope_kind: scopeKind,
       scope_id: scopeId,
@@ -244,6 +288,65 @@ export const pluginData = methodsOf([
     scope: Scope.PluginDataWrite,
     ...NEW,
     idempotent: false,
+  }),
+  defineMethod({
+    method: "plugin_data.reactions.create",
+    transport: "rest+ws",
+    rest: { verb: "POST", route: `${one}/reactions`, status: 201 },
+    summary: "Bind a change of this collection to an action; for an `agent_wake` the answer echoes `approval`: the one approval, by the user, of the tools and the access level the woken turns get (they never ask again)",
+    params: z.strictObject({
+      plugin,
+      collection,
+      ops: z.array(z.enum(PLUGIN_DATA_SUBSCRIBE_OPS)).min(1).meta({ description: "The change ops that fire the reaction" }),
+      filter: filterBody,
+      scope_kind: scopeKind,
+      scope_id: scopeId,
+      enabled: z.boolean().optional(),
+      max_attempts: z.number().int().positive().optional(),
+      backoff_seconds: z.array(z.number().int().nonnegative()).optional(),
+      action: ReactionActionInput,
+    }),
+    result: z.object({ reaction: PluginReaction, secret: str.optional().meta({ description: "A webhook's signing secret, answered once" }), approval: ReactionApproval.optional() }),
+    errors: ["plugin_data_not_found", "invalid_input", "forbidden_scope", "reaction_invalid", "webhook_url_invalid"],
+    scope: Scope.PluginDataAdmin,
+    ...NEW,
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "plugin_data.reactions.list",
+    transport: "rest+ws",
+    rest: { verb: "GET", route: `${one}/reactions`, status: 200 },
+    summary: "The reactions bound to this collection",
+    params: z.strictObject({ plugin, collection, enabled: z.boolean().optional() }),
+    result: z.object({ reactions: z.array(PluginReaction) }),
+    errors: ["plugin_data_not_found", "forbidden_scope"],
+    scope: Scope.PluginDataAdmin,
+    ...NEW,
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugin_data.reactions.get",
+    transport: "rest+ws",
+    rest: { verb: "GET", route: `${one}/reactions/{id}`, status: 200 },
+    summary: "One reaction of this collection",
+    params: z.strictObject({ plugin, collection, id: reactionId }),
+    result: z.object({ reaction: PluginReaction }),
+    errors: ["reaction_not_found", "forbidden_scope"],
+    scope: Scope.PluginDataAdmin,
+    ...NEW,
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugin_data.reactions.delete",
+    transport: "rest+ws",
+    rest: { verb: "DELETE", route: `${one}/reactions/{id}`, status: 200 },
+    summary: "Delete a reaction of this collection (a webhook's secret goes with it)",
+    params: z.strictObject({ plugin, collection, id: reactionId }),
+    result: z.strictObject({}),
+    errors: ["reaction_not_found", "forbidden_scope"],
+    scope: Scope.PluginDataAdmin,
+    ...NEW,
+    idempotent: true,
   }),
   defineMethod({
     method: "plugin_data.subscribe",

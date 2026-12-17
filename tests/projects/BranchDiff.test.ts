@@ -58,11 +58,11 @@ describe("batchPathspecs", () => {
 });
 
 describe("branchDiff", () => {
-  test("uses the recorded base and lists status and counts", () => {
+  test("uses the recorded base and lists status and counts", async () => {
     const dir = repo();
     commitOnBranch(dir);
     runGit(["config", "branch.feat.base", "main"], dir);
-    const diff = branchDiff({ repo: dir });
+    const diff = await branchDiff({ repo: dir });
     expect(diff).toMatchObject({ base: "main", truncated: false, omitted: 0 });
     expect(diff.files).toEqual([
       { path: "a.txt", status: "modified", added: 1, removed: 0 },
@@ -72,44 +72,44 @@ describe("branchDiff", () => {
     ]);
   });
 
-  test("marks the cut at the cap", () => {
+  test("marks the cut at the cap", async () => {
     const dir = repo();
     commitOnBranch(dir);
     runGit(["config", "branch.feat.base", "main"], dir);
-    const diff = branchDiff({ repo: dir, maxFiles: 3 });
+    const diff = await branchDiff({ repo: dir, maxFiles: 3 });
     expect(diff.files.map((f) => f.path)).toEqual(["a.txt", "bin.dat", "gone.txt"]);
     expect(diff).toMatchObject({ truncated: true, omitted: 1 });
   });
 
-  test("explicit paths are batched and merged", () => {
+  test("explicit paths are batched and merged", async () => {
     const dir = repo();
     commitOnBranch(dir);
     runGit(["config", "branch.feat.base", "main"], dir);
-    expect(branchDiff({ repo: dir, paths: ["new.txt", "a.txt"] }).files.map((f) => f.path)).toEqual(["a.txt", "new.txt"]);
+    expect((await branchDiff({ repo: dir, paths: ["new.txt", "a.txt"] })).files.map((f) => f.path)).toEqual(["a.txt", "new.txt"]);
   });
 
-  test("falls back to the default branch, then fails typed", () => {
+  test("falls back to the default branch, then fails typed", async () => {
     const dir = repo();
     commitOnBranch(dir);
     runGit(["config", "branch.feat.base", "nope"], dir);
-    expect(branchDiff({ repo: dir, defaultBranch: "main" }).base).toBe("main");
-    expect(() => branchDiff({ repo: dir })).toThrow(BaseMissingError);
+    expect((await branchDiff({ repo: dir, defaultBranch: "main" })).base).toBe("main");
+    await expect(branchDiff({ repo: dir })).rejects.toBeInstanceOf(BaseMissingError);
   });
 });
 
 describe("branchFileDiff", () => {
-  test("returns the patch of one file", () => {
+  test("returns the patch of one file", async () => {
     const dir = repo();
     commitOnBranch(dir);
-    const out = branchFileDiff({ repo: dir, path: "a.txt", defaultBranch: "main" });
+    const out = await branchFileDiff({ repo: dir, path: "a.txt", defaultBranch: "main" });
     expect(out.truncated).toBe(false);
     expect(out.patch).toContain("+two");
   });
 
-  test("cuts a long patch at a line boundary", () => {
+  test("cuts a long patch at a line boundary", async () => {
     const dir = repo();
     commitOnBranch(dir);
-    const out = branchFileDiff({ repo: dir, path: "a.txt", defaultBranch: "main", maxBytes: 80 });
+    const out = await branchFileDiff({ repo: dir, path: "a.txt", defaultBranch: "main", maxBytes: 80 });
     expect(out.truncated).toBe(true);
     expect(out.patch.endsWith("\n")).toBe(true);
     expect(out.patch.length).toBeLessThanOrEqual(80);

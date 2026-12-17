@@ -1,0 +1,2474 @@
+{
+  "icons": {
+    "302ai": {
+      "file": "302ai.svg",
+      "source": "models.dev",
+      "sourceId": "302ai"
+    },
+    "abacus": {
+      "file": "abacus.svg",
+      "source": "models.dev",
+      "sourceId": "abacus",
+      "monochrome": true
+    },
+    "abliteratedllm": {
+      "file": "abliteratedllm.svg",
+      "source": "models.dev",
+      "sourceId": "abliteratedllm",
+      "monochrome": true
+    },
+    "abliteration-ai": {
+      "file": "abliteration-ai.svg",
+      "source": "models.dev",
+      "sourceId": "abliteration-ai",
+      "monochrome": true
+    },
+    "above": {
+      "file": "above.svg",
+      "source": "models.dev",
+      "sourceId": "above",
+      "monochrome": true
+    },
+    "adaption": {
+      "file": "adaption.svg",
+      "source": "models.dev",
+      "sourceId": "adaption",
+      "monochrome": true
+    },
+    "adzuki": {
+      "file": "adzuki.svg",
+      "source": "models.dev",
+      "sourceId": "adzuki",
+      "monochrome": true
+    },
+    "agentrouter": {
+      "file": "agentrouter.svg",
+      "source": "models.dev",
+      "sourceId": "agentrouter",
+      "monochrome": true
+    },
+    "agnes": {
+      "file": "agnes.svg",
+      "source": "models.dev",
+      "sourceId": "agnes",
+      "monochrome": true
+    },
+    "ai-router": {
+      "file": "ai-router.svg",
+      "source": "models.dev",
+      "sourceId": "ai-router",
+      "monochrome": true
+    },
+    "ai21": {
+      "file": "ai21.svg",
+      "source": "openrouter",
+      "sourceId": "ai21",
+      "monochrome": true
+    },
+    "aiand": {
+      "file": "aiand.svg",
+      "source": "models.dev",
+      "sourceId": "aiand",
+      "monochrome": true
+    },
+    "aigrow": {
+      "file": "aigrow.svg",
+      "source": "models.dev",
+      "sourceId": "aigrow",
+      "monochrome": true
+    },
+    "aihubmix": {
+      "file": "aihubmix.svg",
+      "source": "models.dev",
+      "sourceId": "aihubmix",
+      "monochrome": true
+    },
+    "aimlapi": {
+      "file": "aimlapi.svg",
+      "source": "models.dev",
+      "sourceId": "aimlapi",
+      "monochrome": true
+    },
+    "ainetcafe": {
+      "file": "ainetcafe.svg",
+      "source": "models.dev",
+      "sourceId": "ainetcafe",
+      "monochrome": true
+    },
+    "aipg": {
+      "file": "aipg.svg",
+      "source": "models.dev",
+      "sourceId": "aipg",
+      "monochrome": true
+    },
+    "aistupidlevel": {
+      "file": "aistupidlevel.svg",
+      "source": "models.dev",
+      "sourceId": "aistupidlevel",
+      "monochrome": true
+    },
+    "aixy": {
+      "file": "aixy.svg",
+      "source": "models.dev",
+      "sourceId": "aixy",
+      "monochrome": true
+    },
+    "akashml": {
+      "file": "akashml.svg",
+      "source": "openrouter",
+      "sourceId": "akashml",
+      "monochrome": true
+    },
+    "aki-io": {
+      "file": "aki-io.svg",
+      "source": "models.dev",
+      "sourceId": "aki-io",
+      "monochrome": true
+    },
+    "alibaba": {
+      "file": "alibaba.svg",
+      "source": "models.dev",
+      "sourceId": "alibaba",
+      "monochrome": true,
+      "mono": "alibaba.mono.svg"
+    },
+    "alibaba-cn": {
+      "file": "alibaba-cn.svg",
+      "source": "models.dev",
+      "sourceId": "alibaba-cn",
+      "monochrome": true
+    },
+    "alibaba-coding-plan": {
+      "file": "alibaba-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "alibaba-coding-plan",
+      "monochrome": true
+    },
+    "alibaba-coding-plan-cn": {
+      "file": "alibaba-coding-plan-cn.svg",
+      "source": "models.dev",
+      "sourceId": "alibaba-coding-plan-cn",
+      "monochrome": true
+    },
+    "alibaba-token-plan": {
+      "file": "alibaba-token-plan.svg",
+      "source": "models.dev",
+      "sourceId": "alibaba-token-plan",
+      "monochrome": true
+    },
+    "alibaba-token-plan-cn": {
+      "file": "alibaba-token-plan-cn.svg",
+      "source": "models.dev",
+      "sourceId": "alibaba-token-plan-cn",
+      "monochrome": true
+    },
+    "amazon": {
+      "file": "amazon.svg",
+      "source": "openrouter",
+      "sourceId": "amazon",
+      "mono": "amazon.mono.svg"
+    },
+    "amazon-bedrock": {
+      "file": "amazon-bedrock.svg",
+      "source": "models.dev",
+      "sourceId": "amazon-bedrock",
+      "monochrome": true,
+      "mono": "amazon-bedrock.mono.svg"
+    },
+    "amazon-nova": {
+      "file": "amazon-nova.svg",
+      "source": "openrouter",
+      "sourceId": "amazon-nova",
+      "mono": "amazon-nova.mono.svg"
+    },
+    "ambient": {
+      "file": "ambient.svg",
+      "source": "models.dev",
+      "sourceId": "ambient",
+      "monochrome": true
+    },
+    "amd": {
+      "file": "amd.svg",
+      "source": "models.dev",
+      "sourceId": "amd",
+      "monochrome": true
+    },
+    "amd-tokenlab": {
+      "file": "amd-tokenlab.svg",
+      "source": "models.dev",
+      "sourceId": "amd-tokenlab"
+    },
+    "anonrouter": {
+      "file": "anonrouter.svg",
+      "source": "models.dev",
+      "sourceId": "anonrouter",
+      "monochrome": true
+    },
+    "anthropic": {
+      "file": "anthropic.svg",
+      "source": "models.dev",
+      "sourceId": "anthropic",
+      "monochrome": true
+    },
+    "anyapi": {
+      "file": "anyapi.svg",
+      "source": "models.dev",
+      "sourceId": "anyapi",
+      "monochrome": true
+    },
+    "anyscale": {
+      "file": "anyscale.svg",
+      "source": "openrouter",
+      "sourceId": "anyscale",
+      "mono": "anyscale.mono.svg"
+    },
+    "apiko": {
+      "file": "apiko.svg",
+      "source": "models.dev",
+      "sourceId": "apiko",
+      "monochrome": true
+    },
+    "arcee": {
+      "file": "arcee.svg",
+      "source": "models.dev",
+      "sourceId": "arcee",
+      "monochrome": true
+    },
+    "arcee-ai": {
+      "file": "arcee-ai.svg",
+      "source": "openrouter",
+      "sourceId": "arcee-ai",
+      "mono": "arcee-ai.mono.svg"
+    },
+    "assemblyai": {
+      "file": "assemblyai.svg",
+      "source": "openrouter",
+      "sourceId": "assemblyai",
+      "mono": "assemblyai.mono.svg"
+    },
+    "atlas-cloud": {
+      "file": "atlas-cloud.svg",
+      "source": "openrouter",
+      "sourceId": "atlas-cloud",
+      "monochrome": true
+    },
+    "atomic-chat": {
+      "file": "atomic-chat.svg",
+      "source": "models.dev",
+      "sourceId": "atomic-chat"
+    },
+    "augure": {
+      "file": "augure.svg",
+      "source": "models.dev",
+      "sourceId": "augure",
+      "monochrome": true
+    },
+    "auriko": {
+      "file": "auriko.svg",
+      "source": "models.dev",
+      "sourceId": "auriko",
+      "monochrome": true
+    },
+    "autarcho": {
+      "file": "autarcho.svg",
+      "source": "models.dev",
+      "sourceId": "autarcho",
+      "monochrome": true
+    },
+    "avian": {
+      "file": "avian.svg",
+      "source": "openrouter",
+      "sourceId": "avian",
+      "mono": "avian.mono.svg"
+    },
+    "azure": {
+      "file": "azure.svg",
+      "source": "models.dev",
+      "sourceId": "azure",
+      "monochrome": true,
+      "mono": "azure.mono.svg"
+    },
+    "azure-cognitive-services": {
+      "file": "azure-cognitive-services.svg",
+      "source": "models.dev",
+      "sourceId": "azure-cognitive-services",
+      "monochrome": true
+    },
+    "baidu": {
+      "file": "baidu.svg",
+      "source": "openrouter",
+      "sourceId": "baidu",
+      "mono": "baidu.mono.svg"
+    },
+    "bailing": {
+      "file": "bailing.svg",
+      "source": "models.dev",
+      "sourceId": "bailing",
+      "monochrome": true
+    },
+    "baseten": {
+      "file": "baseten.svg",
+      "source": "models.dev",
+      "sourceId": "baseten",
+      "monochrome": true
+    },
+    "bee": {
+      "file": "bee.svg",
+      "source": "models.dev",
+      "sourceId": "bee",
+      "monochrome": true
+    },
+    "berget": {
+      "file": "berget.svg",
+      "source": "models.dev",
+      "sourceId": "berget",
+      "monochrome": true
+    },
+    "black-forest-labs": {
+      "file": "black-forest-labs.svg",
+      "source": "openrouter",
+      "sourceId": "black-forest-labs",
+      "monochrome": true
+    },
+    "blueclaw": {
+      "file": "blueclaw.svg",
+      "source": "models.dev",
+      "sourceId": "blueclaw",
+      "monochrome": true
+    },
+    "bothub": {
+      "file": "bothub.svg",
+      "source": "models.dev",
+      "sourceId": "bothub",
+      "monochrome": true
+    },
+    "boundless": {
+      "file": "boundless.svg",
+      "source": "models.dev",
+      "sourceId": "boundless",
+      "monochrome": true
+    },
+    "bumo": {
+      "file": "bumo.svg",
+      "source": "models.dev",
+      "sourceId": "bumo",
+      "monochrome": true
+    },
+    "bytedance": {
+      "file": "bytedance.svg",
+      "source": "openrouter",
+      "sourceId": "bytedance",
+      "mono": "bytedance.mono.svg"
+    },
+    "byteplus": {
+      "file": "byteplus.svg",
+      "source": "models.dev",
+      "sourceId": "byteplus",
+      "monochrome": true
+    },
+    "cedarllm": {
+      "file": "cedarllm.svg",
+      "source": "models.dev",
+      "sourceId": "cedarllm",
+      "monochrome": true
+    },
+    "cerebras": {
+      "file": "cerebras.svg",
+      "source": "models.dev",
+      "sourceId": "cerebras",
+      "monochrome": true,
+      "mono": "cerebras.mono.svg"
+    },
+    "cheapaimodel": {
+      "file": "cheapaimodel.svg",
+      "source": "models.dev",
+      "sourceId": "cheapaimodel",
+      "monochrome": true
+    },
+    "cheapest-token": {
+      "file": "cheapest-token.svg",
+      "source": "models.dev",
+      "sourceId": "cheapest-token",
+      "monochrome": true
+    },
+    "cheapllm": {
+      "file": "cheapllm.svg",
+      "source": "models.dev",
+      "sourceId": "cheapllm",
+      "monochrome": true
+    },
+    "chutes": {
+      "file": "chutes.svg",
+      "source": "openrouter",
+      "sourceId": "chutes",
+      "monochrome": true
+    },
+    "cirrascale": {
+      "file": "cirrascale.svg",
+      "source": "openrouter",
+      "sourceId": "cirrascale",
+      "monochrome": true
+    },
+    "clarifai": {
+      "file": "clarifai.svg",
+      "source": "openrouter",
+      "sourceId": "clarifai",
+      "mono": "clarifai.mono.svg"
+    },
+    "claudinio": {
+      "file": "claudinio.svg",
+      "source": "models.dev",
+      "sourceId": "claudinio",
+      "monochrome": true
+    },
+    "cloudcode": {
+      "file": "cloudcode.svg",
+      "source": "models.dev",
+      "sourceId": "cloudcode",
+      "monochrome": true
+    },
+    "cloudferro-sherlock": {
+      "file": "cloudferro-sherlock.svg",
+      "source": "models.dev",
+      "sourceId": "cloudferro-sherlock",
+      "monochrome": true
+    },
+    "cloudflare": {
+      "file": "cloudflare.svg",
+      "source": "openrouter",
+      "sourceId": "cloudflare",
+      "mono": "cloudflare.mono.svg"
+    },
+    "cloudflare-ai-gateway": {
+      "file": "cloudflare-ai-gateway.svg",
+      "source": "models.dev",
+      "sourceId": "cloudflare-ai-gateway",
+      "monochrome": true
+    },
+    "cloudflare-workers-ai": {
+      "file": "cloudflare-workers-ai.svg",
+      "source": "models.dev",
+      "sourceId": "cloudflare-workers-ai",
+      "monochrome": true
+    },
+    "cohere": {
+      "file": "cohere.svg",
+      "source": "models.dev",
+      "sourceId": "cohere",
+      "monochrome": true,
+      "mono": "cohere.mono.svg"
+    },
+    "commandcode": {
+      "file": "commandcode.svg",
+      "source": "models.dev",
+      "sourceId": "commandcode",
+      "monochrome": true
+    },
+    "concentrate": {
+      "file": "concentrate.svg",
+      "source": "models.dev",
+      "sourceId": "concentrate",
+      "monochrome": true
+    },
+    "confidential-ai": {
+      "file": "confidential-ai.svg",
+      "source": "models.dev",
+      "sourceId": "confidential-ai",
+      "monochrome": true
+    },
+    "coralbricks": {
+      "file": "coralbricks.svg",
+      "source": "models.dev",
+      "sourceId": "coralbricks",
+      "monochrome": true
+    },
+    "coreweave": {
+      "file": "coreweave.svg",
+      "source": "openrouter",
+      "sourceId": "coreweave",
+      "mono": "coreweave.mono.svg"
+    },
+    "cosine": {
+      "file": "cosine.svg",
+      "source": "openrouter",
+      "sourceId": "cosine",
+      "monochrome": true
+    },
+    "crossmodel": {
+      "file": "crossmodel.svg",
+      "source": "models.dev",
+      "sourceId": "crossmodel",
+      "monochrome": true
+    },
+    "crusoe": {
+      "file": "crusoe.svg",
+      "source": "models.dev",
+      "sourceId": "crusoe",
+      "monochrome": true
+    },
+    "daoxe": {
+      "file": "daoxe.svg",
+      "source": "models.dev",
+      "sourceId": "daoxe",
+      "monochrome": true
+    },
+    "darkbloom": {
+      "file": "darkbloom.svg",
+      "source": "openrouter",
+      "sourceId": "darkbloom",
+      "mono": "darkbloom.mono.svg"
+    },
+    "databricks": {
+      "file": "databricks.svg",
+      "source": "models.dev",
+      "sourceId": "databricks",
+      "monochrome": true,
+      "mono": "databricks.mono.svg"
+    },
+    "decart": {
+      "file": "decart.svg",
+      "source": "openrouter",
+      "sourceId": "decart",
+      "mono": "decart.mono.svg"
+    },
+    "deepgram": {
+      "file": "deepgram.svg",
+      "source": "openrouter",
+      "sourceId": "deepgram",
+      "monochrome": true
+    },
+    "deepinfra": {
+      "file": "deepinfra.svg",
+      "source": "models.dev",
+      "sourceId": "deepinfra",
+      "monochrome": true,
+      "mono": "deepinfra.mono.svg"
+    },
+    "deepseek": {
+      "file": "deepseek.svg",
+      "source": "models.dev",
+      "sourceId": "deepseek",
+      "monochrome": true,
+      "mono": "deepseek.mono.svg"
+    },
+    "dekallm": {
+      "file": "dekallm.svg",
+      "source": "openrouter",
+      "sourceId": "dekallm",
+      "mono": "dekallm.mono.svg"
+    },
+    "digitalocean": {
+      "file": "digitalocean.svg",
+      "source": "models.dev",
+      "sourceId": "digitalocean",
+      "monochrome": true,
+      "mono": "digitalocean.mono.svg"
+    },
+    "dinference": {
+      "file": "dinference.svg",
+      "source": "models.dev",
+      "sourceId": "dinference",
+      "monochrome": true
+    },
+    "dothoosh": {
+      "file": "dothoosh.svg",
+      "source": "models.dev",
+      "sourceId": "dothoosh",
+      "monochrome": true
+    },
+    "doubleword": {
+      "file": "doubleword.svg",
+      "source": "models.dev",
+      "sourceId": "doubleword",
+      "monochrome": true,
+      "mono": "doubleword.mono.svg"
+    },
+    "drun": {
+      "file": "drun.svg",
+      "source": "models.dev",
+      "sourceId": "drun",
+      "monochrome": true
+    },
+    "ebcloud": {
+      "file": "ebcloud.svg",
+      "source": "models.dev",
+      "sourceId": "ebcloud",
+      "monochrome": true
+    },
+    "echo": {
+      "file": "echo.svg",
+      "source": "models.dev",
+      "sourceId": "echo",
+      "monochrome": true
+    },
+    "edenai": {
+      "file": "edenai.svg",
+      "source": "models.dev",
+      "sourceId": "edenai",
+      "monochrome": true
+    },
+    "elevenlabs": {
+      "file": "elevenlabs.svg",
+      "source": "openrouter",
+      "sourceId": "elevenlabs",
+      "monochrome": true
+    },
+    "elorian": {
+      "file": "elorian.svg",
+      "source": "openrouter",
+      "sourceId": "elorian",
+      "monochrome": true,
+      "mono": "elorian.mono.svg"
+    },
+    "empiriolabs": {
+      "file": "empiriolabs.svg",
+      "source": "models.dev",
+      "sourceId": "empiriolabs",
+      "monochrome": true
+    },
+    "engy": {
+      "file": "engy.svg",
+      "source": "models.dev",
+      "sourceId": "engy",
+      "monochrome": true
+    },
+    "entrim": {
+      "file": "entrim.svg",
+      "source": "models.dev",
+      "sourceId": "entrim",
+      "monochrome": true
+    },
+    "evroc": {
+      "file": "evroc.svg",
+      "source": "models.dev",
+      "sourceId": "evroc",
+      "monochrome": true
+    },
+    "ezkielyna": {
+      "file": "ezkielyna.svg",
+      "source": "models.dev",
+      "sourceId": "ezkielyna",
+      "monochrome": true
+    },
+    "fastrouter": {
+      "file": "fastrouter.svg",
+      "source": "models.dev",
+      "sourceId": "fastrouter",
+      "monochrome": true
+    },
+    "featherless": {
+      "file": "featherless.svg",
+      "source": "openrouter",
+      "sourceId": "featherless",
+      "mono": "featherless.mono.svg"
+    },
+    "fiftyx": {
+      "file": "fiftyx.svg",
+      "source": "models.dev",
+      "sourceId": "fiftyx",
+      "monochrome": true
+    },
+    "fireworks-ai": {
+      "file": "fireworks-ai.svg",
+      "source": "models.dev",
+      "sourceId": "fireworks-ai",
+      "monochrome": true,
+      "mono": "fireworks-ai.mono.svg"
+    },
+    "fish-audio": {
+      "file": "fish-audio.svg",
+      "source": "openrouter",
+      "sourceId": "fish-audio",
+      "monochrome": true
+    },
+    "fortytwo": {
+      "file": "fortytwo.svg",
+      "source": "models.dev",
+      "sourceId": "fortytwo",
+      "monochrome": true
+    },
+    "freemodel": {
+      "file": "freemodel.svg",
+      "source": "models.dev",
+      "sourceId": "freemodel",
+      "monochrome": true
+    },
+    "frequency": {
+      "file": "frequency.svg",
+      "source": "models.dev",
+      "sourceId": "frequency",
+      "monochrome": true
+    },
+    "friendli": {
+      "file": "friendli.svg",
+      "source": "models.dev",
+      "sourceId": "friendli",
+      "monochrome": true
+    },
+    "frogbot": {
+      "file": "frogbot.svg",
+      "source": "models.dev",
+      "sourceId": "frogbot",
+      "monochrome": true
+    },
+    "gisoo": {
+      "file": "gisoo.svg",
+      "source": "models.dev",
+      "sourceId": "gisoo",
+      "monochrome": true
+    },
+    "github-copilot": {
+      "file": "github-copilot.svg",
+      "source": "models.dev",
+      "sourceId": "github-copilot",
+      "monochrome": true
+    },
+    "gitlab": {
+      "file": "gitlab.svg",
+      "source": "models.dev",
+      "sourceId": "gitlab",
+      "monochrome": true
+    },
+    "gmicloud": {
+      "file": "gmicloud.svg",
+      "source": "openrouter",
+      "sourceId": "gmicloud",
+      "monochrome": true
+    },
+    "gnani": {
+      "file": "gnani.svg",
+      "source": "models.dev",
+      "sourceId": "gnani",
+      "monochrome": true
+    },
+    "google": {
+      "file": "google.svg",
+      "source": "models.dev",
+      "sourceId": "google",
+      "monochrome": true,
+      "mono": "google.mono.svg"
+    },
+    "google-vertex": {
+      "file": "google-vertex.svg",
+      "source": "models.dev",
+      "sourceId": "google-vertex",
+      "monochrome": true,
+      "mono": "google-vertex.mono.svg"
+    },
+    "google-vertex-anthropic": {
+      "file": "google-vertex-anthropic.svg",
+      "source": "models.dev",
+      "sourceId": "google-vertex-anthropic",
+      "monochrome": true
+    },
+    "graphn": {
+      "file": "graphn.svg",
+      "source": "models.dev",
+      "sourceId": "graphn",
+      "monochrome": true
+    },
+    "greenpt": {
+      "file": "greenpt.svg",
+      "source": "models.dev",
+      "sourceId": "greenpt",
+      "monochrome": true
+    },
+    "groq": {
+      "file": "groq.svg",
+      "source": "models.dev",
+      "sourceId": "groq",
+      "monochrome": true,
+      "mono": "groq.mono.svg"
+    },
+    "helicone": {
+      "file": "helicone.svg",
+      "source": "models.dev",
+      "sourceId": "helicone",
+      "monochrome": true
+    },
+    "hetzner": {
+      "file": "hetzner.svg",
+      "source": "models.dev",
+      "sourceId": "hetzner",
+      "monochrome": true
+    },
+    "heygen": {
+      "file": "heygen.svg",
+      "source": "openrouter",
+      "sourceId": "heygen",
+      "mono": "heygen.mono.svg"
+    },
+    "hopper": {
+      "file": "hopper.svg",
+      "source": "models.dev",
+      "sourceId": "hopper",
+      "monochrome": true
+    },
+    "hostinger-router": {
+      "file": "hostinger-router.svg",
+      "source": "models.dev",
+      "sourceId": "hostinger-router",
+      "monochrome": true
+    },
+    "hpc-ai": {
+      "file": "hpc-ai.svg",
+      "source": "models.dev",
+      "sourceId": "hpc-ai"
+    },
+    "huawei-maas": {
+      "file": "huawei-maas.svg",
+      "source": "models.dev",
+      "sourceId": "huawei-maas",
+      "monochrome": true
+    },
+    "hubris": {
+      "file": "hubris.svg",
+      "source": "models.dev",
+      "sourceId": "hubris",
+      "monochrome": true
+    },
+    "huggingface": {
+      "file": "huggingface.svg",
+      "source": "models.dev",
+      "sourceId": "huggingface",
+      "monochrome": true
+    },
+    "humain": {
+      "file": "humain.svg",
+      "source": "models.dev",
+      "sourceId": "humain",
+      "monochrome": true
+    },
+    "hyper": {
+      "file": "hyper.svg",
+      "source": "models.dev",
+      "sourceId": "hyper",
+      "monochrome": true
+    },
+    "hyperbolic": {
+      "file": "hyperbolic.svg",
+      "source": "openrouter",
+      "sourceId": "hyperbolic",
+      "mono": "hyperbolic.mono.svg"
+    },
+    "ibm-granite": {
+      "file": "ibm-granite.svg",
+      "source": "openrouter",
+      "sourceId": "ibm-granite",
+      "monochrome": true
+    },
+    "impossibl": {
+      "file": "impossibl.svg",
+      "source": "models.dev",
+      "sourceId": "impossibl",
+      "monochrome": true
+    },
+    "inception": {
+      "file": "inception.svg",
+      "source": "models.dev",
+      "sourceId": "inception",
+      "monochrome": true
+    },
+    "inceptron": {
+      "file": "inceptron.svg",
+      "source": "models.dev",
+      "sourceId": "inceptron",
+      "monochrome": true
+    },
+    "inclusionai": {
+      "file": "inclusionai.svg",
+      "source": "openrouter",
+      "sourceId": "inclusionai",
+      "monochrome": true
+    },
+    "inco": {
+      "file": "inco.svg",
+      "source": "models.dev",
+      "sourceId": "inco",
+      "monochrome": true
+    },
+    "infer": {
+      "file": "infer.svg",
+      "source": "models.dev",
+      "sourceId": "infer",
+      "monochrome": true
+    },
+    "inferact-vllm": {
+      "file": "inferact-vllm.svg",
+      "source": "openrouter",
+      "sourceId": "inferact-vllm",
+      "monochrome": true
+    },
+    "inferall": {
+      "file": "inferall.svg",
+      "source": "models.dev",
+      "sourceId": "inferall",
+      "monochrome": true
+    },
+    "inference": {
+      "file": "inference.svg",
+      "source": "models.dev",
+      "sourceId": "inference",
+      "monochrome": true
+    },
+    "inference-coop": {
+      "file": "inference-coop.svg",
+      "source": "models.dev",
+      "sourceId": "inference-coop",
+      "monochrome": true
+    },
+    "inference-net": {
+      "file": "inference-net.svg",
+      "source": "openrouter",
+      "sourceId": "inference-net",
+      "monochrome": true
+    },
+    "inferenceapis": {
+      "file": "inferenceapis.svg",
+      "source": "models.dev",
+      "sourceId": "inferenceapis",
+      "monochrome": true
+    },
+    "infermatic": {
+      "file": "infermatic.svg",
+      "source": "openrouter",
+      "sourceId": "infermatic",
+      "mono": "infermatic.mono.svg"
+    },
+    "inferris": {
+      "file": "inferris.svg",
+      "source": "models.dev",
+      "sourceId": "inferris",
+      "monochrome": true
+    },
+    "infersia": {
+      "file": "infersia.svg",
+      "source": "models.dev",
+      "sourceId": "infersia",
+      "monochrome": true
+    },
+    "inferx": {
+      "file": "inferx.svg",
+      "source": "models.dev",
+      "sourceId": "inferx",
+      "monochrome": true
+    },
+    "inflection": {
+      "file": "inflection.svg",
+      "source": "openrouter",
+      "sourceId": "inflection",
+      "monochrome": true
+    },
+    "infomaniak": {
+      "file": "infomaniak.svg",
+      "source": "models.dev",
+      "sourceId": "infomaniak",
+      "monochrome": true
+    },
+    "io-net": {
+      "file": "io-net.svg",
+      "source": "models.dev",
+      "sourceId": "io-net",
+      "monochrome": true
+    },
+    "ionstream": {
+      "file": "ionstream.svg",
+      "source": "openrouter",
+      "sourceId": "ionstream",
+      "mono": "ionstream.mono.svg"
+    },
+    "isoquant": {
+      "file": "isoquant.svg",
+      "source": "models.dev",
+      "sourceId": "isoquant",
+      "monochrome": true
+    },
+    "iteracompute": {
+      "file": "iteracompute.svg",
+      "source": "models.dev",
+      "sourceId": "iteracompute",
+      "monochrome": true
+    },
+    "jalapeno": {
+      "file": "jalapeno.svg",
+      "source": "models.dev",
+      "sourceId": "jalapeno",
+      "monochrome": true
+    },
+    "jiekou": {
+      "file": "jiekou.svg",
+      "source": "models.dev",
+      "sourceId": "jiekou",
+      "monochrome": true
+    },
+    "joingonka": {
+      "file": "joingonka.svg",
+      "source": "models.dev",
+      "sourceId": "joingonka",
+      "monochrome": true
+    },
+    "juice": {
+      "file": "juice.svg",
+      "source": "openrouter",
+      "sourceId": "juice",
+      "mono": "juice.mono.svg"
+    },
+    "jzstoken": {
+      "file": "jzstoken.svg",
+      "source": "models.dev",
+      "sourceId": "jzstoken",
+      "monochrome": true
+    },
+    "keln": {
+      "file": "keln.svg",
+      "source": "models.dev",
+      "sourceId": "keln",
+      "monochrome": true
+    },
+    "kenari": {
+      "file": "kenari.svg",
+      "source": "models.dev",
+      "sourceId": "kenari",
+      "monochrome": true
+    },
+    "kilo": {
+      "file": "kilo.svg",
+      "source": "models.dev",
+      "sourceId": "kilo",
+      "monochrome": true
+    },
+    "kimchi": {
+      "file": "kimchi.svg",
+      "source": "models.dev",
+      "sourceId": "kimchi",
+      "monochrome": true
+    },
+    "kimi-code-plan-cn": {
+      "file": "kimi-code-plan-cn.svg",
+      "source": "models.dev",
+      "sourceId": "kimi-code-plan-cn",
+      "monochrome": true
+    },
+    "kimi-code-plan-global": {
+      "file": "kimi-code-plan-global.svg",
+      "source": "models.dev",
+      "sourceId": "kimi-code-plan-global",
+      "monochrome": true
+    },
+    "kitani": {
+      "file": "kitani.svg",
+      "source": "models.dev",
+      "sourceId": "kitani",
+      "monochrome": true
+    },
+    "klavo": {
+      "file": "klavo.svg",
+      "source": "models.dev",
+      "sourceId": "klavo",
+      "monochrome": true
+    },
+    "klokintegration": {
+      "file": "klokintegration.svg",
+      "source": "models.dev",
+      "sourceId": "klokintegration",
+      "monochrome": true
+    },
+    "korouter": {
+      "file": "korouter.svg",
+      "source": "models.dev",
+      "sourceId": "korouter",
+      "monochrome": true
+    },
+    "kosmik": {
+      "file": "kosmik.svg",
+      "source": "models.dev",
+      "sourceId": "kosmik",
+      "monochrome": true
+    },
+    "krea": {
+      "file": "krea.svg",
+      "source": "openrouter",
+      "sourceId": "krea",
+      "monochrome": true
+    },
+    "kt": {
+      "file": "kt.svg",
+      "source": "openrouter",
+      "sourceId": "kt",
+      "mono": "kt.mono.svg"
+    },
+    "kuae-cloud-coding-plan": {
+      "file": "kuae-cloud-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "kuae-cloud-coding-plan",
+      "monochrome": true
+    },
+    "kunavo": {
+      "file": "kunavo.svg",
+      "source": "models.dev",
+      "sourceId": "kunavo",
+      "monochrome": true
+    },
+    "liquid": {
+      "file": "liquid.svg",
+      "source": "models.dev",
+      "sourceId": "liquid",
+      "monochrome": true
+    },
+    "lithosai": {
+      "file": "lithosai.svg",
+      "source": "models.dev",
+      "sourceId": "lithosai",
+      "monochrome": true
+    },
+    "llmgateway": {
+      "file": "llmgateway.svg",
+      "source": "models.dev",
+      "sourceId": "llmgateway",
+      "monochrome": true
+    },
+    "llmgateway-providers": {
+      "file": "llmgateway-providers.svg",
+      "source": "models.dev",
+      "sourceId": "llmgateway-providers",
+      "monochrome": true
+    },
+    "llmtr": {
+      "file": "llmtr.svg",
+      "source": "models.dev",
+      "sourceId": "llmtr",
+      "monochrome": true
+    },
+    "lmstudio": {
+      "file": "lmstudio.svg",
+      "source": "models.dev",
+      "sourceId": "lmstudio",
+      "monochrome": true
+    },
+    "logits": {
+      "file": "logits.svg",
+      "source": "models.dev",
+      "sourceId": "logits",
+      "monochrome": true
+    },
+    "longcat": {
+      "file": "longcat.svg",
+      "source": "models.dev",
+      "sourceId": "longcat",
+      "monochrome": true
+    },
+    "lowrouter": {
+      "file": "lowrouter.svg",
+      "source": "models.dev",
+      "sourceId": "lowrouter",
+      "monochrome": true
+    },
+    "lyceum": {
+      "file": "lyceum.svg",
+      "source": "models.dev",
+      "sourceId": "lyceum",
+      "monochrome": true
+    },
+    "lynkr": {
+      "file": "lynkr.svg",
+      "source": "models.dev",
+      "sourceId": "lynkr",
+      "monochrome": true
+    },
+    "makora": {
+      "file": "makora.svg",
+      "source": "openrouter",
+      "sourceId": "makora",
+      "mono": "makora.mono.svg"
+    },
+    "mallard": {
+      "file": "mallard.svg",
+      "source": "models.dev",
+      "sourceId": "mallard"
+    },
+    "mancer": {
+      "file": "mancer.svg",
+      "source": "openrouter",
+      "sourceId": "mancer",
+      "mono": "mancer.mono.svg"
+    },
+    "mara": {
+      "file": "mara.svg",
+      "source": "openrouter",
+      "sourceId": "mara",
+      "monochrome": true
+    },
+    "meganova": {
+      "file": "meganova.svg",
+      "source": "models.dev",
+      "sourceId": "meganova",
+      "monochrome": true
+    },
+    "melious": {
+      "file": "melious.svg",
+      "source": "models.dev",
+      "sourceId": "melious",
+      "monochrome": true
+    },
+    "meragpt": {
+      "file": "meragpt.svg",
+      "source": "models.dev",
+      "sourceId": "meragpt",
+      "monochrome": true
+    },
+    "merge-gateway": {
+      "file": "merge-gateway.svg",
+      "source": "models.dev",
+      "sourceId": "merge-gateway",
+      "monochrome": true
+    },
+    "meta": {
+      "file": "meta.svg",
+      "source": "models.dev",
+      "sourceId": "meta",
+      "monochrome": true,
+      "mono": "meta.mono.svg"
+    },
+    "microsoft": {
+      "file": "microsoft.svg",
+      "source": "openrouter",
+      "sourceId": "microsoft",
+      "mono": "microsoft.mono.svg"
+    },
+    "minimax": {
+      "file": "minimax.svg",
+      "source": "models.dev",
+      "sourceId": "minimax",
+      "monochrome": true,
+      "mono": "minimax.mono.svg"
+    },
+    "minimax-cn": {
+      "file": "minimax-cn.svg",
+      "source": "models.dev",
+      "sourceId": "minimax-cn",
+      "monochrome": true
+    },
+    "minimax-cn-coding-plan": {
+      "file": "minimax-cn-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "minimax-cn-coding-plan",
+      "monochrome": true
+    },
+    "minimax-coding-plan": {
+      "file": "minimax-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "minimax-coding-plan",
+      "monochrome": true
+    },
+    "mistral": {
+      "file": "mistral.svg",
+      "source": "models.dev",
+      "sourceId": "mistral",
+      "monochrome": true,
+      "mono": "mistral.mono.svg"
+    },
+    "mixlayer": {
+      "file": "mixlayer.svg",
+      "source": "models.dev",
+      "sourceId": "mixlayer",
+      "monochrome": true
+    },
+    "moark": {
+      "file": "moark.svg",
+      "source": "models.dev",
+      "sourceId": "moark",
+      "monochrome": true
+    },
+    "modal": {
+      "file": "modal.svg",
+      "source": "models.dev",
+      "sourceId": "modal",
+      "monochrome": true,
+      "mono": "modal.mono.svg"
+    },
+    "model-oracle-ai": {
+      "file": "model-oracle-ai.svg",
+      "source": "models.dev",
+      "sourceId": "model-oracle-ai",
+      "monochrome": true
+    },
+    "modelis": {
+      "file": "modelis.svg",
+      "source": "models.dev",
+      "sourceId": "modelis",
+      "monochrome": true
+    },
+    "modelscope": {
+      "file": "modelscope.svg",
+      "source": "models.dev",
+      "sourceId": "modelscope",
+      "monochrome": true
+    },
+    "modular": {
+      "file": "modular.svg",
+      "source": "models.dev",
+      "sourceId": "modular",
+      "monochrome": true
+    },
+    "moneo": {
+      "file": "moneo.svg",
+      "source": "models.dev",
+      "sourceId": "moneo",
+      "monochrome": true
+    },
+    "moonshotai": {
+      "file": "moonshotai.svg",
+      "source": "models.dev",
+      "sourceId": "moonshotai",
+      "monochrome": true
+    },
+    "moonshotai-cn": {
+      "file": "moonshotai-cn.svg",
+      "source": "models.dev",
+      "sourceId": "moonshotai-cn",
+      "monochrome": true
+    },
+    "morph": {
+      "file": "morph.svg",
+      "source": "openrouter",
+      "sourceId": "morph",
+      "mono": "morph.mono.svg"
+    },
+    "motif-technologies": {
+      "file": "motif-technologies.svg",
+      "source": "openrouter",
+      "sourceId": "motif-technologies",
+      "monochrome": true
+    },
+    "munito": {
+      "file": "munito.svg",
+      "source": "models.dev",
+      "sourceId": "munito",
+      "monochrome": true
+    },
+    "munito-eu": {
+      "file": "munito-eu.svg",
+      "source": "models.dev",
+      "sourceId": "munito-eu",
+      "monochrome": true
+    },
+    "nan": {
+      "file": "nan.svg",
+      "source": "models.dev",
+      "sourceId": "nan",
+      "monochrome": true
+    },
+    "nano-gpt": {
+      "file": "nano-gpt.svg",
+      "source": "models.dev",
+      "sourceId": "nano-gpt",
+      "monochrome": true
+    },
+    "near-ai": {
+      "file": "near-ai.svg",
+      "source": "openrouter",
+      "sourceId": "near-ai",
+      "mono": "near-ai.mono.svg"
+    },
+    "nearai": {
+      "file": "nearai.svg",
+      "source": "models.dev",
+      "sourceId": "nearai",
+      "monochrome": true
+    },
+    "nebius": {
+      "file": "nebius.svg",
+      "source": "models.dev",
+      "sourceId": "nebius",
+      "monochrome": true
+    },
+    "neon": {
+      "file": "neon.svg",
+      "source": "models.dev",
+      "sourceId": "neon",
+      "monochrome": true
+    },
+    "neosmith": {
+      "file": "neosmith.svg",
+      "source": "models.dev",
+      "sourceId": "neosmith",
+      "monochrome": true
+    },
+    "neuralwatt": {
+      "file": "neuralwatt.svg",
+      "source": "models.dev",
+      "sourceId": "neuralwatt",
+      "monochrome": true
+    },
+    "nex-agi": {
+      "file": "nex-agi.svg",
+      "source": "openrouter",
+      "sourceId": "nex-agi"
+    },
+    "nextbit": {
+      "file": "nextbit.svg",
+      "source": "openrouter",
+      "sourceId": "nextbit",
+      "monochrome": true
+    },
+    "nodecode": {
+      "file": "nodecode.svg",
+      "source": "models.dev",
+      "sourceId": "nodecode",
+      "monochrome": true
+    },
+    "nokeep": {
+      "file": "nokeep.svg",
+      "source": "models.dev",
+      "sourceId": "nokeep",
+      "monochrome": true
+    },
+    "nousresearch": {
+      "file": "nousresearch.svg",
+      "source": "openrouter",
+      "sourceId": "nousresearch",
+      "monochrome": true
+    },
+    "nova": {
+      "file": "nova.svg",
+      "source": "models.dev",
+      "sourceId": "nova",
+      "monochrome": true
+    },
+    "novita-ai": {
+      "file": "novita-ai.svg",
+      "source": "models.dev",
+      "sourceId": "novita-ai",
+      "mono": "novita-ai.mono.svg"
+    },
+    "nscale": {
+      "file": "nscale.svg",
+      "source": "openrouter",
+      "sourceId": "nscale",
+      "mono": "nscale.mono.svg"
+    },
+    "nvidia": {
+      "file": "nvidia.svg",
+      "source": "models.dev",
+      "sourceId": "nvidia",
+      "monochrome": true,
+      "mono": "nvidia.mono.svg"
+    },
+    "oathbreaker": {
+      "file": "oathbreaker.svg",
+      "source": "models.dev",
+      "sourceId": "oathbreaker",
+      "monochrome": true
+    },
+    "obscurify": {
+      "file": "obscurify.svg",
+      "source": "models.dev",
+      "sourceId": "obscurify",
+      "monochrome": true
+    },
+    "oci": {
+      "file": "oci.svg",
+      "source": "models.dev",
+      "sourceId": "oci",
+      "monochrome": true
+    },
+    "ofox": {
+      "file": "ofox.svg",
+      "source": "models.dev",
+      "sourceId": "ofox",
+      "monochrome": true
+    },
+    "ollama": {
+      "file": "ollama.svg",
+      "source": "openrouter",
+      "sourceId": "ollama",
+      "monochrome": true
+    },
+    "ollama-cloud": {
+      "file": "ollama-cloud.svg",
+      "source": "models.dev",
+      "sourceId": "ollama-cloud",
+      "monochrome": true
+    },
+    "openai": {
+      "file": "openai.svg",
+      "source": "models.dev",
+      "sourceId": "openai",
+      "monochrome": true
+    },
+    "opencode": {
+      "file": "opencode.svg",
+      "source": "models.dev",
+      "sourceId": "opencode",
+      "monochrome": true
+    },
+    "opencode-go": {
+      "file": "opencode-go.svg",
+      "source": "models.dev",
+      "sourceId": "opencode-go",
+      "monochrome": true
+    },
+    "openreason": {
+      "file": "openreason.svg",
+      "source": "models.dev",
+      "sourceId": "openreason",
+      "monochrome": true
+    },
+    "openrouter": {
+      "file": "openrouter.svg",
+      "source": "models.dev",
+      "sourceId": "openrouter",
+      "monochrome": true,
+      "mono": "openrouter.mono.svg"
+    },
+    "opper": {
+      "file": "opper.svg",
+      "source": "models.dev",
+      "sourceId": "opper",
+      "monochrome": true
+    },
+    "orcarouter": {
+      "file": "orcarouter.svg",
+      "source": "models.dev",
+      "sourceId": "orcarouter"
+    },
+    "outerlabs": {
+      "file": "outerlabs.svg",
+      "source": "models.dev",
+      "sourceId": "outerlabs",
+      "monochrome": true
+    },
+    "ovhcloud": {
+      "file": "ovhcloud.svg",
+      "source": "models.dev",
+      "sourceId": "ovhcloud",
+      "monochrome": true
+    },
+    "parallel": {
+      "file": "parallel.svg",
+      "source": "openrouter",
+      "sourceId": "parallel",
+      "monochrome": true
+    },
+    "paraloncloud": {
+      "file": "paraloncloud.svg",
+      "source": "models.dev",
+      "sourceId": "paraloncloud",
+      "monochrome": true
+    },
+    "parasail": {
+      "file": "parasail.svg",
+      "source": "openrouter",
+      "sourceId": "parasail",
+      "monochrome": true
+    },
+    "pareto": {
+      "file": "pareto.svg",
+      "source": "models.dev",
+      "sourceId": "pareto",
+      "monochrome": true
+    },
+    "pareto-alpha": {
+      "file": "pareto-alpha.svg",
+      "source": "openrouter",
+      "sourceId": "pareto-alpha",
+      "monochrome": true
+    },
+    "pareto-inference": {
+      "file": "pareto-inference.svg",
+      "source": "openrouter",
+      "sourceId": "pareto-inference",
+      "mono": "pareto-inference.mono.svg"
+    },
+    "particle-ai": {
+      "file": "particle-ai.svg",
+      "source": "openrouter",
+      "sourceId": "particle-ai",
+      "monochrome": true
+    },
+    "pearl-research": {
+      "file": "pearl-research.svg",
+      "source": "openrouter",
+      "sourceId": "pearl-research",
+      "monochrome": true
+    },
+    "pendra": {
+      "file": "pendra.svg",
+      "source": "models.dev",
+      "sourceId": "pendra",
+      "monochrome": true
+    },
+    "perceptron": {
+      "file": "perceptron.svg",
+      "source": "openrouter",
+      "sourceId": "perceptron",
+      "monochrome": true
+    },
+    "perplexity": {
+      "file": "perplexity.svg",
+      "source": "models.dev",
+      "sourceId": "perplexity",
+      "monochrome": true,
+      "mono": "perplexity.mono.svg"
+    },
+    "perplexity-agent": {
+      "file": "perplexity-agent.svg",
+      "source": "models.dev",
+      "sourceId": "perplexity-agent",
+      "monochrome": true
+    },
+    "phala": {
+      "file": "phala.svg",
+      "source": "models.dev",
+      "sourceId": "phala",
+      "monochrome": true
+    },
+    "phase": {
+      "file": "phase.svg",
+      "source": "models.dev",
+      "sourceId": "phase",
+      "monochrome": true
+    },
+    "pioneer": {
+      "file": "pioneer.svg",
+      "source": "models.dev",
+      "sourceId": "pioneer",
+      "monochrome": true
+    },
+    "poe": {
+      "file": "poe.svg",
+      "source": "models.dev",
+      "sourceId": "poe",
+      "monochrome": true
+    },
+    "poolside": {
+      "file": "poolside.svg",
+      "source": "models.dev",
+      "sourceId": "poolside",
+      "monochrome": true,
+      "mono": "poolside.mono.svg"
+    },
+    "powerspring": {
+      "file": "powerspring.svg",
+      "source": "models.dev",
+      "sourceId": "powerspring",
+      "monochrome": true
+    },
+    "primalabs": {
+      "file": "primalabs.svg",
+      "source": "models.dev",
+      "sourceId": "primalabs",
+      "monochrome": true
+    },
+    "prime": {
+      "file": "prime.svg",
+      "source": "models.dev",
+      "sourceId": "prime",
+      "monochrome": true
+    },
+    "primeintellect": {
+      "file": "primeintellect.svg",
+      "source": "openrouter",
+      "sourceId": "primeintellect",
+      "monochrome": true
+    },
+    "prism-ml": {
+      "file": "prism-ml.svg",
+      "source": "openrouter",
+      "sourceId": "prism-ml",
+      "monochrome": true,
+      "mono": "prism-ml.mono.svg"
+    },
+    "privatemode-ai": {
+      "file": "privatemode-ai.svg",
+      "source": "models.dev",
+      "sourceId": "privatemode-ai",
+      "monochrome": true
+    },
+    "proxystacks": {
+      "file": "proxystacks.svg",
+      "source": "models.dev",
+      "sourceId": "proxystacks",
+      "monochrome": true
+    },
+    "qihang-ai": {
+      "file": "qihang-ai.svg",
+      "source": "models.dev",
+      "sourceId": "qihang-ai",
+      "monochrome": true
+    },
+    "qiniu-ai": {
+      "file": "qiniu-ai.svg",
+      "source": "models.dev",
+      "sourceId": "qiniu-ai",
+      "monochrome": true
+    },
+    "quiver": {
+      "file": "quiver.svg",
+      "source": "openrouter",
+      "sourceId": "quiver",
+      "monochrome": true
+    },
+    "qvac": {
+      "file": "qvac.svg",
+      "source": "models.dev",
+      "sourceId": "qvac",
+      "monochrome": true
+    },
+    "qwen": {
+      "file": "qwen.svg",
+      "source": "openrouter",
+      "sourceId": "qwen",
+      "mono": "qwen.mono.svg"
+    },
+    "radixark": {
+      "file": "radixark.svg",
+      "source": "openrouter",
+      "sourceId": "radixark",
+      "mono": "radixark.mono.svg"
+    },
+    "rayline": {
+      "file": "rayline.svg",
+      "source": "models.dev",
+      "sourceId": "rayline",
+      "monochrome": true
+    },
+    "recraft": {
+      "file": "recraft.svg",
+      "source": "openrouter",
+      "sourceId": "recraft",
+      "monochrome": true
+    },
+    "recursive": {
+      "file": "recursive.svg",
+      "source": "openrouter",
+      "sourceId": "recursive",
+      "monochrome": true
+    },
+    "reflection": {
+      "file": "reflection.svg",
+      "source": "models.dev",
+      "sourceId": "reflection",
+      "monochrome": true
+    },
+    "refuseless": {
+      "file": "refuseless.svg",
+      "source": "models.dev",
+      "sourceId": "refuseless",
+      "monochrome": true
+    },
+    "regolo-ai": {
+      "file": "regolo-ai.svg",
+      "source": "models.dev",
+      "sourceId": "regolo-ai"
+    },
+    "reka": {
+      "file": "reka.svg",
+      "source": "openrouter",
+      "sourceId": "reka",
+      "monochrome": true
+    },
+    "relace": {
+      "file": "relace.svg",
+      "source": "openrouter",
+      "sourceId": "relace",
+      "monochrome": true
+    },
+    "respan": {
+      "file": "respan.svg",
+      "source": "models.dev",
+      "sourceId": "respan",
+      "monochrome": true
+    },
+    "ricursiveai": {
+      "file": "ricursiveai.svg",
+      "source": "openrouter",
+      "sourceId": "ricursiveai",
+      "monochrome": true,
+      "mono": "ricursiveai.mono.svg"
+    },
+    "river": {
+      "file": "river.svg",
+      "source": "openrouter",
+      "sourceId": "river",
+      "monochrome": true
+    },
+    "routing-run": {
+      "file": "routing-run.svg",
+      "source": "models.dev",
+      "sourceId": "routing-run",
+      "monochrome": true
+    },
+    "ruapi": {
+      "file": "ruapi.svg",
+      "source": "models.dev",
+      "sourceId": "ruapi",
+      "monochrome": true
+    },
+    "runcrate": {
+      "file": "runcrate.svg",
+      "source": "models.dev",
+      "sourceId": "runcrate",
+      "monochrome": true
+    },
+    "runinfra": {
+      "file": "runinfra.svg",
+      "source": "models.dev",
+      "sourceId": "runinfra",
+      "monochrome": true
+    },
+    "runway": {
+      "file": "runway.svg",
+      "source": "openrouter",
+      "sourceId": "runway",
+      "monochrome": true
+    },
+    "sagg": {
+      "file": "sagg.svg",
+      "source": "models.dev",
+      "sourceId": "sagg",
+      "monochrome": true
+    },
+    "sail-research": {
+      "file": "sail-research.svg",
+      "source": "openrouter",
+      "sourceId": "sail-research",
+      "mono": "sail-research.mono.svg"
+    },
+    "sakana": {
+      "file": "sakana.svg",
+      "source": "openrouter",
+      "sourceId": "sakana",
+      "mono": "sakana.mono.svg"
+    },
+    "salad-cloud": {
+      "file": "salad-cloud.svg",
+      "source": "models.dev",
+      "sourceId": "salad-cloud",
+      "monochrome": true
+    },
+    "sambanova": {
+      "file": "sambanova.svg",
+      "source": "models.dev",
+      "sourceId": "sambanova",
+      "monochrome": true,
+      "mono": "sambanova.mono.svg"
+    },
+    "sandbase": {
+      "file": "sandbase.svg",
+      "source": "models.dev",
+      "sourceId": "sandbase",
+      "monochrome": true
+    },
+    "sarvam": {
+      "file": "sarvam.svg",
+      "source": "models.dev",
+      "sourceId": "sarvam",
+      "monochrome": true
+    },
+    "saygm": {
+      "file": "saygm.svg",
+      "source": "models.dev",
+      "sourceId": "saygm",
+      "monochrome": true
+    },
+    "scaleway": {
+      "file": "scaleway.svg",
+      "source": "models.dev",
+      "sourceId": "scaleway",
+      "monochrome": true
+    },
+    "scnet-token-plan": {
+      "file": "scnet-token-plan.svg",
+      "source": "models.dev",
+      "sourceId": "scnet-token-plan",
+      "monochrome": true
+    },
+    "scx-ai": {
+      "file": "scx-ai.svg",
+      "source": "models.dev",
+      "sourceId": "scx-ai",
+      "monochrome": true
+    },
+    "sensenova": {
+      "file": "sensenova.svg",
+      "source": "models.dev",
+      "sourceId": "sensenova",
+      "monochrome": true
+    },
+    "siliconflow": {
+      "file": "siliconflow.svg",
+      "source": "models.dev",
+      "sourceId": "siliconflow",
+      "monochrome": true,
+      "mono": "siliconflow.mono.svg"
+    },
+    "siliconflow-cn": {
+      "file": "siliconflow-cn.svg",
+      "source": "models.dev",
+      "sourceId": "siliconflow-cn",
+      "monochrome": true
+    },
+    "snowflake-cortex": {
+      "file": "snowflake-cortex.svg",
+      "source": "models.dev",
+      "sourceId": "snowflake-cortex",
+      "monochrome": true
+    },
+    "sokkan": {
+      "file": "sokkan.svg",
+      "source": "models.dev",
+      "sourceId": "sokkan",
+      "monochrome": true
+    },
+    "sourceful": {
+      "file": "sourceful.svg",
+      "source": "openrouter",
+      "sourceId": "sourceful",
+      "monochrome": true
+    },
+    "sparrowcodes": {
+      "file": "sparrowcodes.svg",
+      "source": "models.dev",
+      "sourceId": "sparrowcodes",
+      "monochrome": true
+    },
+    "speechify": {
+      "file": "speechify.svg",
+      "source": "openrouter",
+      "sourceId": "speechify",
+      "monochrome": true
+    },
+    "stackit": {
+      "file": "stackit.svg",
+      "source": "models.dev",
+      "sourceId": "stackit",
+      "monochrome": true
+    },
+    "standardcompute": {
+      "file": "standardcompute.svg",
+      "source": "models.dev",
+      "sourceId": "standardcompute",
+      "monochrome": true
+    },
+    "steadyrouter": {
+      "file": "steadyrouter.svg",
+      "source": "models.dev",
+      "sourceId": "steadyrouter",
+      "monochrome": true
+    },
+    "stealth": {
+      "file": "stealth.svg",
+      "source": "openrouter",
+      "sourceId": "stealth",
+      "mono": "stealth.mono.svg"
+    },
+    "stepfun": {
+      "file": "stepfun.svg",
+      "source": "models.dev",
+      "sourceId": "stepfun",
+      "monochrome": true,
+      "mono": "stepfun.mono.svg"
+    },
+    "stepfun-ai": {
+      "file": "stepfun-ai.svg",
+      "source": "models.dev",
+      "sourceId": "stepfun-ai",
+      "monochrome": true
+    },
+    "stepfun-ai-step-plan": {
+      "file": "stepfun-ai-step-plan.svg",
+      "source": "models.dev",
+      "sourceId": "stepfun-ai-step-plan",
+      "monochrome": true
+    },
+    "stepfun-step-plan": {
+      "file": "stepfun-step-plan.svg",
+      "source": "models.dev",
+      "sourceId": "stepfun-step-plan",
+      "monochrome": true
+    },
+    "stepping-stone": {
+      "file": "stepping-stone.svg",
+      "source": "models.dev",
+      "sourceId": "stepping-stone",
+      "monochrome": true
+    },
+    "streamlake": {
+      "file": "streamlake.svg",
+      "source": "openrouter",
+      "sourceId": "streamlake",
+      "monochrome": true
+    },
+    "subconscious": {
+      "file": "subconscious.svg",
+      "source": "models.dev",
+      "sourceId": "subconscious",
+      "monochrome": true
+    },
+    "submodel": {
+      "file": "submodel.svg",
+      "source": "models.dev",
+      "sourceId": "submodel",
+      "monochrome": true
+    },
+    "subq": {
+      "file": "subq.svg",
+      "source": "models.dev",
+      "sourceId": "subq",
+      "monochrome": true
+    },
+    "superbot-gg": {
+      "file": "superbot-gg.svg",
+      "source": "models.dev",
+      "sourceId": "superbot-gg",
+      "monochrome": true
+    },
+    "switchpoint": {
+      "file": "switchpoint.svg",
+      "source": "openrouter",
+      "sourceId": "switchpoint",
+      "mono": "switchpoint.mono.svg"
+    },
+    "synthorai": {
+      "file": "synthorai.svg",
+      "source": "models.dev",
+      "sourceId": "synthorai",
+      "monochrome": true
+    },
+    "teamorouter": {
+      "file": "teamorouter.svg",
+      "source": "models.dev",
+      "sourceId": "teamorouter",
+      "monochrome": true
+    },
+    "teapot-router": {
+      "file": "teapot-router.svg",
+      "source": "models.dev",
+      "sourceId": "teapot-router",
+      "monochrome": true
+    },
+    "tencent": {
+      "file": "tencent.svg",
+      "source": "openrouter",
+      "sourceId": "tencent",
+      "mono": "tencent.mono.svg"
+    },
+    "tencent-coding-plan": {
+      "file": "tencent-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "tencent-coding-plan",
+      "monochrome": true
+    },
+    "tencent-token-plan": {
+      "file": "tencent-token-plan.svg",
+      "source": "models.dev",
+      "sourceId": "tencent-token-plan",
+      "monochrome": true
+    },
+    "tencent-token-plan-intl": {
+      "file": "tencent-token-plan-intl.svg",
+      "source": "models.dev",
+      "sourceId": "tencent-token-plan-intl",
+      "monochrome": true
+    },
+    "tencent-tokenhub": {
+      "file": "tencent-tokenhub.svg",
+      "source": "models.dev",
+      "sourceId": "tencent-tokenhub",
+      "monochrome": true
+    },
+    "tensorx": {
+      "file": "tensorx.svg",
+      "source": "models.dev",
+      "sourceId": "tensorx",
+      "monochrome": true
+    },
+    "tenstorrent": {
+      "file": "tenstorrent.svg",
+      "source": "models.dev",
+      "sourceId": "tenstorrent",
+      "monochrome": true,
+      "mono": "tenstorrent.mono.svg"
+    },
+    "the-grid-ai": {
+      "file": "the-grid-ai.svg",
+      "source": "models.dev",
+      "sourceId": "the-grid-ai",
+      "monochrome": true
+    },
+    "therouter": {
+      "file": "therouter.svg",
+      "source": "models.dev",
+      "sourceId": "therouter",
+      "monochrome": true
+    },
+    "thinkingmachines": {
+      "file": "thinkingmachines.svg",
+      "source": "models.dev",
+      "sourceId": "thinkingmachines",
+      "monochrome": true
+    },
+    "tinfoil": {
+      "file": "tinfoil.svg",
+      "source": "models.dev",
+      "sourceId": "tinfoil",
+      "monochrome": true
+    },
+    "toapis": {
+      "file": "toapis.svg",
+      "source": "models.dev",
+      "sourceId": "toapis",
+      "monochrome": true
+    },
+    "togetherai": {
+      "file": "togetherai.svg",
+      "source": "models.dev",
+      "sourceId": "togetherai",
+      "monochrome": true,
+      "mono": "togetherai.mono.svg"
+    },
+    "tokengo": {
+      "file": "tokengo.svg",
+      "source": "models.dev",
+      "sourceId": "tokengo",
+      "monochrome": true
+    },
+    "tokenharbor": {
+      "file": "tokenharbor.svg",
+      "source": "models.dev",
+      "sourceId": "tokenharbor",
+      "monochrome": true
+    },
+    "tokenify": {
+      "file": "tokenify.svg",
+      "source": "models.dev",
+      "sourceId": "tokenify",
+      "monochrome": true
+    },
+    "tokenlab": {
+      "file": "tokenlab.svg",
+      "source": "models.dev",
+      "sourceId": "tokenlab",
+      "monochrome": true
+    },
+    "tokenrouter": {
+      "file": "tokenrouter.svg",
+      "source": "models.dev",
+      "sourceId": "tokenrouter",
+      "monochrome": true
+    },
+    "tokenwatt": {
+      "file": "tokenwatt.svg",
+      "source": "models.dev",
+      "sourceId": "tokenwatt",
+      "monochrome": true
+    },
+    "trustedrouter": {
+      "file": "trustedrouter.svg",
+      "source": "models.dev",
+      "sourceId": "trustedrouter",
+      "monochrome": true
+    },
+    "trustedtokens": {
+      "file": "trustedtokens.svg",
+      "source": "models.dev",
+      "sourceId": "trustedtokens",
+      "monochrome": true
+    },
+    "typesafe": {
+      "file": "typesafe.svg",
+      "source": "openrouter",
+      "sourceId": "typesafe",
+      "monochrome": true
+    },
+    "umans-ai": {
+      "file": "umans-ai.svg",
+      "source": "models.dev",
+      "sourceId": "umans-ai"
+    },
+    "umans-ai-coding-plan": {
+      "file": "umans-ai-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "umans-ai-coding-plan"
+    },
+    "unbiased": {
+      "file": "unbiased.svg",
+      "source": "models.dev",
+      "sourceId": "unbiased",
+      "monochrome": true,
+      "mono": "unbiased.mono.svg"
+    },
+    "uncensuredai": {
+      "file": "uncensuredai.svg",
+      "source": "models.dev",
+      "sourceId": "uncensuredai",
+      "monochrome": true
+    },
+    "unorouter": {
+      "file": "unorouter.svg",
+      "source": "models.dev",
+      "sourceId": "unorouter",
+      "monochrome": true
+    },
+    "unrestricted": {
+      "file": "unrestricted.svg",
+      "source": "models.dev",
+      "sourceId": "unrestricted",
+      "monochrome": true
+    },
+    "uplinkswitch": {
+      "file": "uplinkswitch.svg",
+      "source": "models.dev",
+      "sourceId": "uplinkswitch",
+      "monochrome": true
+    },
+    "upstage": {
+      "file": "upstage.svg",
+      "source": "openrouter",
+      "sourceId": "upstage",
+      "mono": "upstage.mono.svg"
+    },
+    "vancine": {
+      "file": "vancine.svg",
+      "source": "models.dev",
+      "sourceId": "vancine",
+      "monochrome": true
+    },
+    "venice": {
+      "file": "venice.svg",
+      "source": "models.dev",
+      "sourceId": "venice",
+      "monochrome": true
+    },
+    "vercel": {
+      "file": "vercel.svg",
+      "source": "models.dev",
+      "sourceId": "vercel",
+      "monochrome": true
+    },
+    "verda": {
+      "file": "verda.svg",
+      "source": "models.dev",
+      "sourceId": "verda",
+      "monochrome": true
+    },
+    "vispark": {
+      "file": "vispark.svg",
+      "source": "models.dev",
+      "sourceId": "vispark",
+      "monochrome": true
+    },
+    "vivgrid": {
+      "file": "vivgrid.svg",
+      "source": "models.dev",
+      "sourceId": "vivgrid",
+      "monochrome": true
+    },
+    "volcengine": {
+      "file": "volcengine.svg",
+      "source": "models.dev",
+      "sourceId": "volcengine",
+      "monochrome": true
+    },
+    "volcengine-coding-plan": {
+      "file": "volcengine-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "volcengine-coding-plan",
+      "monochrome": true
+    },
+    "vultr": {
+      "file": "vultr.svg",
+      "source": "models.dev",
+      "sourceId": "vultr",
+      "monochrome": true
+    },
+    "wafer": {
+      "file": "wafer.svg",
+      "source": "openrouter",
+      "sourceId": "wafer",
+      "monochrome": true
+    },
+    "wafer.ai": {
+      "file": "wafer.ai.svg",
+      "source": "models.dev",
+      "sourceId": "wafer.ai"
+    },
+    "wallaby": {
+      "file": "wallaby.svg",
+      "source": "models.dev",
+      "sourceId": "wallaby",
+      "monochrome": true
+    },
+    "wally": {
+      "file": "wally.svg",
+      "source": "models.dev",
+      "sourceId": "wally",
+      "monochrome": true
+    },
+    "wandb": {
+      "file": "wandb.svg",
+      "source": "models.dev",
+      "sourceId": "wandb",
+      "monochrome": true
+    },
+    "watsonx": {
+      "file": "watsonx.svg",
+      "source": "models.dev",
+      "sourceId": "watsonx",
+      "monochrome": true
+    },
+    "watt": {
+      "file": "watt.svg",
+      "source": "models.dev",
+      "sourceId": "watt",
+      "monochrome": true
+    },
+    "writer": {
+      "file": "writer.svg",
+      "source": "openrouter",
+      "sourceId": "writer",
+      "monochrome": true
+    },
+    "xai": {
+      "file": "xai.svg",
+      "source": "models.dev",
+      "sourceId": "xai",
+      "monochrome": true
+    },
+    "xiaomi": {
+      "file": "xiaomi.svg",
+      "source": "models.dev",
+      "sourceId": "xiaomi",
+      "monochrome": true,
+      "mono": "xiaomi.mono.svg"
+    },
+    "xiaomi-token-plan-ams": {
+      "file": "xiaomi-token-plan-ams.svg",
+      "source": "models.dev",
+      "sourceId": "xiaomi-token-plan-ams",
+      "monochrome": true
+    },
+    "xiaomi-token-plan-cn": {
+      "file": "xiaomi-token-plan-cn.svg",
+      "source": "models.dev",
+      "sourceId": "xiaomi-token-plan-cn",
+      "monochrome": true
+    },
+    "xiaomi-token-plan-sgp": {
+      "file": "xiaomi-token-plan-sgp.svg",
+      "source": "models.dev",
+      "sourceId": "xiaomi-token-plan-sgp",
+      "monochrome": true
+    },
+    "xpersona": {
+      "file": "xpersona.svg",
+      "source": "models.dev",
+      "sourceId": "xpersona",
+      "monochrome": true
+    },
+    "xxapi": {
+      "file": "xxapi.svg",
+      "source": "models.dev",
+      "sourceId": "xxapi",
+      "monochrome": true
+    },
+    "zai": {
+      "file": "zai.svg",
+      "source": "models.dev",
+      "sourceId": "zai",
+      "monochrome": true,
+      "mono": "zai.mono.svg"
+    },
+    "zai-coding-plan": {
+      "file": "zai-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "zai-coding-plan",
+      "monochrome": true
+    },
+    "zeldoc": {
+      "file": "zeldoc.svg",
+      "source": "models.dev",
+      "sourceId": "zeldoc",
+      "monochrome": true
+    },
+    "zenifra": {
+      "file": "zenifra.svg",
+      "source": "models.dev",
+      "sourceId": "zenifra",
+      "monochrome": true
+    },
+    "zenmux": {
+      "file": "zenmux.svg",
+      "source": "models.dev",
+      "sourceId": "zenmux"
+    },
+    "zerogpu": {
+      "file": "zerogpu.svg",
+      "source": "models.dev",
+      "sourceId": "zerogpu",
+      "monochrome": true
+    },
+    "zhipuai": {
+      "file": "zhipuai.svg",
+      "source": "models.dev",
+      "sourceId": "zhipuai",
+      "monochrome": true
+    },
+    "zhipuai-coding-plan": {
+      "file": "zhipuai-coding-plan.svg",
+      "source": "models.dev",
+      "sourceId": "zhipuai-coding-plan",
+      "monochrome": true
+    },
+    "zro": {
+      "file": "zro.svg",
+      "source": "models.dev",
+      "sourceId": "zro",
+      "monochrome": true
+    }
+  },
+  "aliases": {
+    "bedrock": "amazon-bedrock",
+    "bedrock-eu": "amazon-bedrock",
+    "bedrock-us": "amazon-bedrock",
+    "bytedance-seed": "bytedance",
+    "fireworks": "fireworks-ai",
+    "google-ai-studio": "google",
+    "meta-llama": "meta",
+    "mistralai": "mistral",
+    "novita": "novita-ai",
+    "rekaai": "reka",
+    "together": "togetherai",
+    "x-ai": "xai",
+    "z-ai": "zai"
+  },
+  "missing": [
+    "aion-labs",
+    "antdigital",
+    "celeris",
+    "claude-on-aws",
+    "cline-pass",
+    "cognitivecomputations",
+    "cortecs",
+    "crucible",
+    "fake-provider",
+    "gryphe",
+    "inworld",
+    "langchain",
+    "lucidquery",
+    "modelrun",
+    "open-inference",
+    "ornn",
+    "requesty",
+    "sao10k",
+    "sap-ai-core",
+    "scaledown",
+    "seed",
+    "subquadratic",
+    "synthetic",
+    "thedrummer",
+    "tngtech",
+    "voyageai"
+  ]
+}

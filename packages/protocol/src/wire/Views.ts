@@ -201,9 +201,12 @@ const FileSource = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stored_file"), file_id: Id, sha256: str }),
 ]);
 
+/** Where a text part that is not the person's words came from: a skill, by name. Absent for typed text; a client hides a part that has it and shows a badge. */
+const TextSource = z.object({ kind: ContextReferenceKind, name: str });
+
 /** The parts a client sees; `embedding`, `cache_point` and `extension` are internal and are not sent. */
 export const AiMessagePart = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("text"), text: str }),
+  z.object({ kind: z.literal("text"), text: str, source: TextSource.optional() }),
   z.object({ kind: z.literal("reasoning"), text: str, signature: nstr.optional(), redacted_data: nstr.optional() }),
   z.object({ kind: z.literal("tool_use"), tool_use_id: str, name: str, input: OpenMap }),
   z.object({ kind: z.literal("tool_result"), tool_use_id: str, output: str, is_error: z.boolean() }),

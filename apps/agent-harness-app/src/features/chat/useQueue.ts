@@ -3,6 +3,8 @@ import { useCallback, useReducer, useState } from "react";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 
+import { textOf } from "../../feed/Reducer";
+import type { Dict } from "../../lib/Json";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
@@ -19,9 +21,9 @@ export type QueueEntry = Awaited<ReturnType<AgentClient["turns"]["queue"]["list"
 /** How often a lease is renewed while a message is edited. Tests shorten it. */
 export const queueTiming = { renewMs: 30_000 };
 
-/** The text of a request's message: its text blocks. */
+/** The text of a request's message as typed: `textOf` of the feed, so a skill body and a turn note are not shown, nor handed back to the composer by an edit (the host keeps the skill parts on commit). */
 export function textOfEntry(entry: QueueEntry): string {
-  return entry.content.content.map((block) => (block.kind === "text" ? block.text : "")).join("");
+  return textOf(entry.content as unknown as Dict);
 }
 
 /** What the person asked of one item and is waiting for, with the words to show when it failed. */

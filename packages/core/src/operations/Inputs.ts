@@ -177,7 +177,10 @@ export function transcript(messages: readonly AiMessage[], options: TranscriptOp
   for (const message of messages) {
     const parts: string[] = [];
     for (const part of message.content) {
-      if (part.kind === "text") {
+      if (part.kind === "text" && part.source !== undefined) {
+        // a skill body the host added: named, not repeated (up to 20,000 characters a message would flood a summary or a fact list; a summary keeps the newest bodies itself)
+        parts.push(`(loaded the skill ${clean(part.source.name)})`);
+      } else if (part.kind === "text") {
         parts.push(clean(part.text));
       } else if (part.kind === "file") {
         // the name and the type, never the bytes: a summary may mention the attachment

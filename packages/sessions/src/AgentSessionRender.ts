@@ -66,6 +66,30 @@ function attr(value: string): string {
   return value.replace(/[^A-Za-z0-9_.:-]/g, "_");
 }
 
+/** What one message shows as a line: who said it, its text, its files, its tool calls. */
+export type AgentSessionLine = { readonly who: string; readonly text: string; readonly files: readonly string[]; readonly uses: ReturnType<typeof aiMessageToolUses> };
+
+/**
+ * The one predicate for "this message contributes a visible line": a line, or null. System messages, and messages with no text, no
+ * file and no tool call (a `step` row, a tool-role result row, an extension row), show none. The reader counts `last` with it and the
+ * renderer draws with it, so they cannot disagree. `status` shows no line.
+ */
+export function agentSessionLineOf(message: AiMessage, detail: AgentSessionDetail): AgentSessionLine | null {
+  if (detail === AgentSessionDetail.Status || message.role === AiRole.SYSTEM) {
+    return null;
+  }
+  let who: string = String(message.role);
+  let text = aiMessageText(message);
+  const lead = message.role === AiRole.USER ? PARENT_MESSAGE.exec(text) : null;
+  if (lead !== null) {
+    who = AGENT_SESSION_LEAD_ROLE;
+    text = lead[1] ?? "";
+  }
+  const files = message.content.flatMap((part) => (part.kind === "file" ? [`[file: ${part.name ?? part.mediaType}]`] : []));
+  const uses = aiMessageToolUses(message);
+  return text === "" && files.length === 0 && uses.length === 0 ? null : { who, text, files, uses };
+}
+
 export function renderAgentSession(view: AgentSessionView, options: AgentSessionRenderOptions): AgentSessionRendered {
   let truncated = false;
   /** Scrub, escape, cap: a text as data. */
@@ -85,22 +109,12 @@ export function renderAgentSession(view: AgentSessionView, options: AgentSession
 
   const blocks: string[] = [];
   if (options.detail !== AgentSessionDetail.Status) {
-    for (const { position, role, message } of view.messages) {
-      if (message.role === AiRole.SYSTEM) {
+    for (const { position, message } of view.messages) {
+      const line = agentSessionLineOf(message, options.detail);
+      if (line === null) {
         continue;
       }
-      let who = role;
-      let text = aiMessageText(message);
-      const lead = message.role === AiRole.USER ? PARENT_MESSAGE.exec(text) : null;
-      if (lead !== null) {
-        who = AGENT_SESSION_LEAD_ROLE;
-        text = lead[1] ?? "";
-      }
-      const files = message.content.flatMap((part) => (part.kind === "file" ? [`[file: ${part.name ?? part.mediaType}]`] : []));
-      const uses = aiMessageToolUses(message);
-      if (text === "" && files.length === 0 && uses.length === 0) {
-        continue;
-      }
+      const { who, text, files, uses } = line;
       const body = [text === "" ? "" : data(text, AGENT_SESSION_MESSAGE_CHARS), ...files.map((file) => data(file, AGENT_SESSION_TOOL_IO_CHARS))].filter((part) => part !== "").join(" ");
       let block = `#${position} ${who}: ${body}`;
       if (uses.length > 0) {

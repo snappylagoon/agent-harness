@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { AgentSessionDetail, ProjectRole } from "@agent-harness/core";
+import { z } from "zod";
+import { AgentSessionDetail, AiMessageSchema, ProjectRole } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { AiRole, aiMessageFromText, aiMessageText } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageFromText, aiMessageText, aiMessageWithId, defineExtension } from "@agent-harness/core/Messages";
+import { agentSessionLineOf, renderAgentSession } from "@agent-harness/sessions/AgentSessionRender";
 import { ProjectTeam } from "@agent-harness/sessions/Access";
 import { readAgentSession } from "@agent-harness/sessions/AgentSessionRead";
 import { AgentSessionState } from "@agent-harness/sessions/AgentSessionState";
@@ -128,5 +130,69 @@ describe("access", () => {
     await w.made.uow.commit();
     expect(texts(await w.read({ caller: member }))).toEqual(["m1.0"]);
     await expect(w.read({ caller: bob })).rejects.toMatchObject({ code: "session_not_found" });
+  });
+});
+
+describe("last counts the messages that show a line", () => {
+  const stepRole = AiRole.register("step");
+  const stepPart = defineExtension("agent_session_test_step", { note: z.string().default("") });
+  const step = () => AiMessageSchema.parse({ role: stepRole, content: [stepPart.schema.parse({})] });
+  const call = (id: string, text: string) => AiMessageSchema.parse({ role: AiRole.ASSISTANT, content: [{ kind: "text", text }, { kind: "tool_use", toolUseId: id, name: "write_file", input: { path: id } }].filter((part) => part.kind !== "text" || text !== "") });
+  const result = (id: string) => AiMessageSchema.parse({ role: AiRole.TOOL, content: [{ kind: "tool_result", toolUseId: id, output: `out-${id}` }] });
+
+  /** Like the live builder: one user message, then per step a step row, a call, its result row; 17 stored rows in one turn. */
+  async function builder(calls: number) {
+    const made = fresh();
+    const who = await seedSession(made.uow, { ownerId: ann.id, tenant: "default" });
+    const turn = await seedTurn(made.uow, who.session, who.timeline, 1, { state: SessionTurnState.FinalAnswer, startedAt: START, endedAt: START, lastEventAt: START });
+    const rows = [aiMessageFromText(AiRole.USER, "build it")];
+    for (let i = 0; i < calls; i += 1) {
+      rows.push(step(), call(`t${i}`, i % 2 === 0 ? `writing ${i}` : ""), result(`t${i}`));
+    }
+    for (const [seq, message] of rows.entries()) {
+      await made.uow.messages.append(sessionMessageOf(turn.id, seq, aiMessageWithId(message, `b-${seq}`)));
+    }
+    await made.uow.commit();
+    const env = createSessionEnv({ uow: made.uow, clock: made.clock, access: new ProjectTeam(null, () => new Map()) });
+    const read = async (input: Partial<Parameters<typeof readAgentSession>[1]> = {}) => await readAgentSession(env, { target: who.session.id, caller: ann, tenant: "default", ...input });
+    const shows = (view: Awaited<ReturnType<typeof readAgentSession>>) => view.messages.filter((one) => agentSessionLineOf(one.message, AgentSessionDetail.Messages) !== null).map((one) => one.position);
+    return { read, shows };
+  }
+
+  test("the default last shows 10 lines of a 28-row transcript, not a few", async () => {
+    const w = await builder(5); // 1 + 5 * 3 = 16 rows, 6 visible
+    expect(w.shows(await w.read({ last: 3 }))).toHaveLength(3);
+    const many = await builder(9); // 28 rows, 10 visible
+    const view = await many.read();
+    expect(many.shows(view)).toHaveLength(10);
+    expect(view).toMatchObject({ hasOlder: false, olderCursor: null });
+    const text = renderAgentSession(view, { detail: AgentSessionDetail.Messages, scrub: (one) => one }).text;
+    expect(text).toContain('showing="10" truncated="false"');
+  });
+
+  test("paging back walks the visible messages without a skip or a repeat", async () => {
+    const w = await builder(12); // 13 visible
+    const seen: string[] = [];
+    let before: string | null = null;
+    for (let page = 0; page < 10; page += 1) {
+      const view = await w.read({ last: 4, before });
+      expect(w.shows(view).length).toBeLessThanOrEqual(4);
+      seen.unshift(...w.shows(view));
+      if (!view.hasOlder) {
+        break;
+      }
+      before = view.olderCursor;
+    }
+    expect(seen).toHaveLength(13);
+    expect(new Set(seen).size).toBe(13);
+    expect(seen).toEqual([...seen].sort((a, b) => Number(a.split(".")[1]) - Number(b.split(".")[1])));
+  });
+
+  test("at full a result still pairs with its call, though the result row is not counted", async () => {
+    const w = await builder(4);
+    const view = await w.read({ last: 1, detail: AgentSessionDetail.Full });
+    expect(w.shows(view)).toHaveLength(1);
+    const text = renderAgentSession(view, { detail: AgentSessionDetail.Full, scrub: (one) => one }).text;
+    expect(text).toContain("write_file out: out-t3");
   });
 });

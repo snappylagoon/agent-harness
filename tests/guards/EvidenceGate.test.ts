@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { REVIEW_TOOL_DESCRIPTION } from "@agent-harness/plugin-code-review";
 import type { ShellSpec } from "@agent-harness/agent/tools/Shell";
 import { bashDescription } from "@agent-harness/agent/tools/Bash";
 import { environmentNote } from "@agent-harness/host/EnvironmentNote";
@@ -23,7 +24,7 @@ type Row = { readonly id: string; readonly kind: string; readonly sha256: string
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
 /** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
-const MIN_ROWS = 26;
+const MIN_ROWS = 27;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const fileText = (path: string): string | null => {
@@ -75,6 +76,7 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   note_git_render: () => renderGitNote([repo]),
   note_environment: () => environmentNote({ now: () => new Date("2026-01-02T03:04:05Z"), system }).text,
   note_user: async () => (await userNote(identityContext))?.text ?? null,
+  review_description: () => REVIEW_TOOL_DESCRIPTION,
   note_names: () => Object.values(NoteName).join("\n"),
 };
 

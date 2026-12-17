@@ -22,16 +22,16 @@ const rows: { name: string; parent: AiPermissionSettings; child?: AiPermissionSe
   { name: "manual", parent: { mode: AiPermissionMode.Manual }, expectedAsks: 1, expectedWrite: false },
   { name: "parent_cap", parent: { mode: AiPermissionMode.Manual }, child: full, expectedAsks: 1, expectedWrite: false },
   { name: "turn_narrowed", parent: full, request: { mode: AiPermissionMode.Manual }, expectedAsks: 1, expectedWrite: false },
-  { name: "explicit_deny", parent: { ...full, deny: [BuiltinTool.WriteFile] }, child: full, expectedAsks: 0, expectedWrite: false },
+  { name: "explicit_deny", parent: { ...full, deny: [BuiltinTool.FileWrite] }, child: full, expectedAsks: 0, expectedWrite: false },
 ];
 const writes = [];
 for (const row of rows) {
   const dir = mkdtempSync(join(tmpdir(), "permission-wording-bench-"));
-  const runtime = builtinTools(dir, { tools: [BuiltinTool.WriteFile] });
+  const runtime = builtinTools(dir, { tools: [BuiltinTool.FileWrite] });
   try {
     let asks = 0;
     const child = new AiAgent("child", {
-      model: "test:m", client: new ScriptedGenerator(toolCall(BuiltinTool.WriteFile, { input: { path: "out.txt", content: "written" } }), answer("done")),
+      model: "test:m", client: new ScriptedGenerator(toolCall(BuiltinTool.FileWrite, { input: { op: "write", path: "out.txt", content: "written" } }), answer("done")),
       tools: runtime, settings: { permissions: row.child ?? {} },
     });
     const parent = new AiAgent("parent", {

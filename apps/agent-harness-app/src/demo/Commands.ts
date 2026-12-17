@@ -198,7 +198,7 @@ type DemoReference = { readonly name: string; readonly status: SkillReferenceSta
 const SKILL_TOOL_REFERENCES: Readonly<Record<string, readonly DemoReference[]>> = {
   "pdf-report": [
     { name: "write_note", status: SkillReferenceStatus.Found },
-    { name: "write_file", status: SkillReferenceStatus.Missing },
+    { name: "file_write", status: SkillReferenceStatus.Missing },
     { name: "bash", status: SkillReferenceStatus.Found, source: SkillReferenceSource.Detected },
     { name: "search", status: SkillReferenceStatus.Ambiguous, candidates: ["docs___search", "web___search"] },
   ],

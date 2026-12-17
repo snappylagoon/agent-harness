@@ -78,7 +78,7 @@ export class SelfEditExecution implements IAiToolRuntime {
     if (execution.inheritEnvironment !== false || execution.dotenvLoaders !== "disabled" || execution.provider !== "fake" || execution.bunArgs.length !== 1 || execution.bunArgs[0] !== "--no-env-file" || execution.allowedHostEnvironmentNames.some(name => !["PATH", "SystemRoot", "TEMP", "TMP"].includes(name)) || resolve(execution.storagePath) !== resolve(dirname(options.receipt.rootPath), "storage", "candidate.db")) throw new Error("Execution manifest violates trusted isolation inputs");
     noLinks(options.receipt.rootPath);
     if (options.role === SelfEditRunRole.Builder && implicitDotenv(options.receipt.rootPath)) throw new Error("Implicit dotenv input must be removed before child launch");
-    this.files = builtinTools(options.receipt.rootPath, { tools: [BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash] });
+    this.files = builtinTools(options.receipt.rootPath, { tools: [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.Bash] });
     this.pluginsPath = join(dirname(options.receipt.execution.storagePath), "candidate-plugins.json");
     this.pluginsText = JSON.stringify({ plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${options.receipt.execution.storagePath}`, allowDowngrade: false } },
@@ -99,7 +99,7 @@ export class SelfEditExecution implements IAiToolRuntime {
   async tools(enabled: AiToolList): Promise<AiToolSpec[]> {
     await this.options.validate();
     const tools = await this.files.tools(enabled);
-    return this.options.role === SelfEditRunRole.Reviewer ? tools.filter(spec => spec.tool.name === BuiltinTool.ReadFile) : tools;
+    return this.options.role === SelfEditRunRole.Reviewer ? tools.filter(spec => spec.tool.name === BuiltinTool.FileRead) : tools;
   }
   invoke(call: AiToolInvocation): Promise<AiToolOutcome> {
     const operation = this.invokeOwned(call);
@@ -110,9 +110,9 @@ export class SelfEditExecution implements IAiToolRuntime {
     try {
       await this.options.validate();
       if (this.options.signal.aborted || this.childSessionId === null || call.conversationId !== this.childSessionId.replaceAll("-", "") || (!call.enabled.every && !call.enabled.names.has(call.tool))) throw new Error("Stale or foreign child operation");
-      if (this.options.role === SelfEditRunRole.Reviewer && call.tool !== BuiltinTool.ReadFile) throw new Error("Reviewer is read only");
+      if (this.options.role === SelfEditRunRole.Reviewer && call.tool !== BuiltinTool.FileRead) throw new Error("Reviewer is read only");
       if (call.tool === BuiltinTool.Bash) return await this.command(call);
-      if (![BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile].some(name => name === call.tool)) throw new Error("Tool is outside the job scope");
+      if (![BuiltinTool.FileRead, BuiltinTool.FileWrite].some(name => name === call.tool)) throw new Error("Tool is outside the job scope");
       const path = resolve(this.options.receipt.rootPath, String(call.input["path"] ?? ""));
       const rel = relative(this.options.receipt.rootPath, path).replaceAll("\\", "/");
       if (rel.split("/").some(name => name.toLowerCase() === ".git" || holdsSecrets(name))) return aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.SelfEditConflict, "Protected metadata and credential paths are outside the scoped file tools");

@@ -203,7 +203,7 @@ export const liveUiPluginsFolder = (): string | null => {
 
 const slashes = (text: string): string => text.replaceAll("\\", "/").replace(/\/+/g, "/").toLowerCase();
 const PROTECTED_SEGMENT = "/ui-plugins";
-const WRITING_FILE_TOOLS: readonly string[] = [BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.MoveFile];
+const WRITING_FILE_TOOLS: readonly string[] = [BuiltinTool.FileWrite, BuiltinTool.MoveFile];
 const PATH_INPUT_KEYS: ReadonlySet<string> = new Set(["path", "file_path", "filepath", "file", "files", "paths", "destination", "dest", "source", "src", "target", "from", "to", "old_path", "new_path", "cwd", "workdir", "dir", "directory"]);
 const COMMAND_INPUT_KEYS: ReadonlySet<string> = new Set(["command", "cmd", "script", "shell_command", "args", "argv"]);
 

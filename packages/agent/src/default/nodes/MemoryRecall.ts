@@ -1,4 +1,4 @@
-import { AiUsageSchema, aiMessageText, OPERATIONS, roughTextTokens } from "@agent-harness/core";
+import { AiUsageSchema, aiMessageModelText, OPERATIONS, roughTextTokens } from "@agent-harness/core";
 import type { AiRecallChoice } from "@agent-harness/core/operations/Results";
 import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
@@ -108,7 +108,7 @@ export class MemoryRecall extends AiNode {
     candidates: readonly AiRecallCandidate[],
   ): Promise<AiRecallChoice | null | "canceled"> {
     const first = context.turn.messages[0];
-    const incoming = first !== undefined ? aiMessageText(first) : "";
+    const incoming = first !== undefined ? aiMessageModelText(first) : "";
     const outcome = await runOperation<RecallInput, AiRecallChoice>(
       { id: OPERATIONS["memory.recall"].id },
       { incoming, candidates: candidates.map((c) => [c.id, c.kind, c.statement] as const) },

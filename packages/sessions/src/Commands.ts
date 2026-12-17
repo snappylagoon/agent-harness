@@ -5,8 +5,8 @@
  * plugins or the templates: only this port and its answer, a union.
  */
 
-import { AiMessageSchema, ContextReferenceKind, SKILL_MENTION_LIMITS, aiMessageText, assertNever, commandInvocation, skillMentionsWithArguments } from "@agent-harness/core";
-import type { AiCaller, AiMessage } from "@agent-harness/core";
+import { AiMessageSchema, TextSourceKind, SKILL_MENTION_LIMITS, aiMessageText, assertNever, commandInvocation, skillMentionsWithArguments } from "@agent-harness/core";
+import type { AiCaller, AiMessage, AiText } from "@agent-harness/core";
 import { HookEvent, HookExpansionKind, TurnHooks } from "@agent-harness/agent";
 import type { SessionConfig } from "./records/Settings";
 import { DEFAULT_COMMANDS_DISABLED, DEFAULT_COMMANDS_ENABLED, DEFAULT_COMMANDS_WORKSPACE } from "./records/Settings";
@@ -66,16 +66,28 @@ export async function effectiveCommandSettings(env: SessionEnv, session: Session
   };
 }
 
-/** The message with its first text part replaced by `text` (other text parts go; files stay). */
-function withText(message: AiMessage, text: string): AiMessage {
+/**
+ * The two text parts a prompt command is stored as, in this order: the line typed (`command_line`: shown, never sent) and the expansion
+ * (`command`: sent, never shown). The model reads the expansion only, so what it reads is what it read when the expansion replaced the line.
+ */
+export function commandParts(typed: string, name: string, expansion: string): readonly [AiText, AiText] {
+  return [
+    { kind: "text", text: typed, source: { kind: TextSourceKind.CommandLine, name } },
+    { kind: "text", text: expansion, source: { kind: TextSourceKind.Command, name } },
+  ];
+}
+
+/** The message with its first text part replaced by the two parts of a command (other text parts go; files stay where they were). */
+export function withCommandParts(message: AiMessage, typed: string, name: string, expansion: string): AiMessage {
   const at = message.content.findIndex((part) => part.kind === "text");
-  const kept = message.content.map((part, index) => (index === at ? { kind: "text" as const, text } : part)).filter((part, index) => part.kind !== "text" || index === at);
-  return AiMessageSchema.parse({ ...message, content: at < 0 ? [{ kind: "text", text }, ...kept] : kept });
+  const parts = commandParts(typed, name, expansion);
+  const kept = message.content.flatMap((part, index): AiMessage["content"] => (index === at ? [...parts] : part.kind !== "text" ? [part] : []));
+  return AiMessageSchema.parse({ ...message, content: at < 0 ? [...parts, ...kept] : kept });
 }
 
 /** The message with one text part per skill block right after its last text part (the typed text), each with its typed source: the typed text stays as it was. */
 function withSkillParts(message: AiMessage, blocks: readonly SkillBlock[]): AiMessage {
-  const parts = blocks.map((block) => ({ kind: "text" as const, text: block.text, source: { kind: ContextReferenceKind.Skill, name: block.name } }));
+  const parts = blocks.map((block) => ({ kind: "text" as const, text: block.text, source: { kind: TextSourceKind.Skill, name: block.name } }));
   const at = message.content.findLastIndex((part) => part.kind === "text") + 1;
   return AiMessageSchema.parse({ ...message, content: [...message.content.slice(0, at), ...parts, ...message.content.slice(at)] });
 }
@@ -96,7 +108,7 @@ export async function expandCommandMessage(
     case CommandExpansionKind.NotACommand:
       return { message, note: null };
     case CommandExpansionKind.Expanded:
-      return { message: withText(message, answer.text), note: { name: answer.name, source: answer.source, argumentKeys: answer.argumentKeys } };
+      return { message: withCommandParts(message, text, answer.name, answer.text), note: { name: answer.name, source: answer.source, argumentKeys: answer.argumentKeys } };
     default:
       return assertNever(answer, "command expansion");
   }

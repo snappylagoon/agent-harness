@@ -232,6 +232,7 @@ async function perform(host: IHost, input: RunCommandInput, resolution: Extract<
         message: plan.text,
         metadata: { command: command.name },
         mentionText: typedArguments(input.arguments),
+        commandLine: [`/${command.name}`, typedArguments(input.arguments)].filter((part) => part !== "").join(" "),
         expansion: { name: command.name, source: COMMANDS_SOURCE, argumentKeys: plan.argumentKeys },
       });
       return { kind: CommandKind.Prompt, command: command.name, text: plan.text, sent };

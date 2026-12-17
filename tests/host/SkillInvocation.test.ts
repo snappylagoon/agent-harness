@@ -68,7 +68,8 @@ async function sentText(host: IHost, sessionId: string, turnId: string): Promise
     const got = await host.getTurn({ caller: ann, sessionId, turnId });
     if (!["pending", "running"].includes(got.turn.state)) {
       const message = got.messages.find((stored) => stored.message.role.value === "user")?.message;
-      return (message?.content ?? []).flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("");
+      // the line typed for a prompt command is shown to the person, never sent: the model reads its expansion
+      return (message?.content ?? []).flatMap((part) => (part.kind === "text" && part.source?.kind !== "command_line" ? [part.text] : [])).join("");
     }
     if (Date.now() > stop) {
       throw new Error("STALE: the turn did not end");

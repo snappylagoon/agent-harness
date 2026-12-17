@@ -7,7 +7,7 @@
  * string goes through the secrets redactor and the host's screen, the same two the trace and the stored free text go through.
  */
 
-import { AiContentKind, aiIsNotePart, assertNever, aiMessageText } from "@agent-harness/core";
+import { AiContentKind, TextSourceKind, aiIsNotePart, assertNever, aiMessageText } from "@agent-harness/core";
 import type { AiCaller, AiMessage } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import type { SessionTurn } from "../records";
@@ -78,7 +78,9 @@ function exportedMessage(message: AiMessage, redact: (text: string) => string): 
   for (const [index, part] of message.content.entries()) {
     switch (part.kind) {
       case AiContentKind.Text:
-        if (part.source !== undefined) {
+        if (part.source?.kind === TextSourceKind.Command) {
+          // a command's expansion: the line typed for it, the part before, says it
+        } else if (part.source?.kind === TextSourceKind.Skill) {
           // a skill body the host added: named, never repeated
           parts.push(`[Skill: ${part.source.name}]`);
         } else if (!aiIsNotePart(message, index)) {

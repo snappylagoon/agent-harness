@@ -7,7 +7,7 @@ import { AiSkillSchema } from "@agent-harness/agent";
 import { SKILL_LISTING_LIMITS, availableSkills } from "@agent-harness/agent/SkillsTool";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
-import { claudeSkillRoots, shadowSkills, skillHash } from "@agent-harness/plugin-skills/Directory";
+import { claudeSkillRoots, externalSkillRoots, shadowSkills, skillHash } from "@agent-harness/plugin-skills/Directory";
 import type { INamedSkillRead } from "@agent-harness/plugin-skills/Directory";
 
 // Skill roots, precedence, the listing budget and the hash (docs/specs/SKILLS_AND_MARKETPLACE_PLAN.md, S3).
@@ -54,6 +54,48 @@ describe("Claude Code's skill folders", () => {
     ]);
     expect(claudeSkillRoots({ home, project })).toEqual([join(home, ".claude", "skills"), join(project, ".claude", "skills")]);
     expect(claudeSkillRoots({ home: join(home, "nowhere") })).toEqual([]);
+  });
+});
+
+describe("the skill folders of other harnesses", () => {
+  const sub = (base: string, path: string): string => join(base, ...path.split("/"));
+  // each row: the folders that exist (under project or home), what is asked for, and the origin each skill of the listing has (first wins)
+  const rows: { name: string; project?: string[]; home?: string[]; codexHome?: boolean; sources?: ("dsh" | "claude")[]; expected: Record<string, string>; shadowed?: number }[] = [
+    { name: "dsh alone", project: [".dsh/skills"], expected: { s: "dsh" } },
+    { name: "agents alone", home: [".agents/skills"], expected: { s: "agents" } },
+    { name: "codex alone, from CODEX_HOME", codexHome: true, expected: { s: "codex" } },
+    { name: "antigravity alone, the older folder", home: [".gemini/antigravity/skills"], expected: { s: "antigravity" } },
+    { name: "claude alone", project: [".claude/skills"], expected: { s: "claude" } },
+    { name: "a missing root is skipped", project: [".dsh/skills"], home: [], expected: { s: "dsh" } },
+    { name: "the project beats the person, dsh beats agents", project: [".agents/skills", ".dsh/skills"], home: [".claude/skills"], expected: { s: "dsh" } },
+    { name: "a collision names the loser", project: [".dsh/skills", ".codex/skills"], expected: { s: "dsh" }, shadowed: 1 },
+    { name: "sources limits the harnesses", project: [".dsh/skills", ".claude/skills"], sources: ["claude"], expected: { s: "claude" } },
+  ];
+  test.each(rows)("$name", async (row) => {
+    const project = temp();
+    const home = temp();
+    const codexHome = join(temp(), "codex-data");
+    mkdirSync(join(project, ".git"));
+    for (const folder of row.project ?? []) {
+      skillIn(sub(project, folder), "s", folder);
+    }
+    for (const folder of row.home ?? []) {
+      skillIn(sub(home, folder), "s", folder);
+    }
+    if (row.codexHome === true) {
+      skillIn(join(codexHome, "skills"), "s", "codex");
+    }
+    const external = { home, project, ...(row.codexHome === true ? { codexHome } : {}), ...(row.sources === undefined ? {} : { sources: row.sources }) };
+    const kernel = await bootHarness({ plugins: [{ id: "dir", module: "@agent-harness/plugin-skills/Directory", options: { external } }] as never });
+    kernels.push(kernel);
+    const listed = kernel.root.skills.list();
+    expect(Object.fromEntries(listed.map((one) => [one.id, (one.entry as { origin?: string }).origin]))).toEqual(row.expected);
+    expect(externalSkillRoots(external).every((root) => root.dir.startsWith(project) || root.dir.startsWith(home) || root.dir.startsWith(codexHome))).toBe(true);
+    if (row.shadowed !== undefined) {
+      const shadowed = shadowSkills(externalSkillRoots(external).map((root) => ({ folder: join(root.dir, "s"), skill: aSkill("s"), warnings: [] })));
+      expect(shadowed.shadowed).toHaveLength(row.shadowed);
+      expect(shadowed.shadowed[0]?.message).toContain(join(project, ".dsh", "skills", "s", "SKILL.md"));
+    }
   });
 });
 

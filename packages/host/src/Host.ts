@@ -396,7 +396,12 @@ import type { EventsOptions, ReadEventsInput, ReadEventsOutput } from "./methods
 import * as webhookMethods from "./methods/Webhooks";
 import type { CreateInboundHookInput, CreateInboundHookOutput, InboundHookWire, ReceiveWebhookInput, ReceiveWebhookOutput } from "./methods/Webhooks";
 import type { CreateWebhookInput, CreateWebhookOutput, UpdateWebhookInput, WebhookDeliveriesInput, WebhookDeliveriesOutput, WebhookSubscriptionWire, WebhookDeliveryWire } from "./methods/Webhooks";
-import { InboundWebhooks, WebhookService } from "@agent-harness/webhooks";
+import * as pluginReactionMethods from "./methods/PluginReactions";
+import type { CreatePluginReactionInput, CreatePluginReactionOutput, PluginReactionDeliveriesInput, PluginReactionDeliveryWire, PluginReactionWire, UpdatePluginReactionInput } from "./methods/PluginReactions";
+import { createPluginReactionActions } from "./PluginReactionActions";
+import { ReactionDispatcher } from "@agent-harness/plugin-data";
+import { PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
+import { InboundWebhooks, WebhookService, guardedFetch } from "@agent-harness/webhooks";
 import type { FetchLike, Resolver, WebhookServiceOptions } from "@agent-harness/webhooks";
 import type { IWebhookStore } from "@agent-harness/storage";
 import { EventType } from "@agent-harness/event-bus";
@@ -1086,6 +1091,19 @@ export interface IHost {
   receiveWebhook(input: ReceiveWebhookInput): Promise<ReceiveWebhookOutput>;
   /** The delivery attempts of a subscription, newest first. */
   webhookDeliveries(input: WebhookDeliveriesInput): Promise<WebhookDeliveriesOutput>;
+
+  // --- plugin reactions (methods/PluginReactions.ts; docs/PLUGIN_DATA.md, "Reactions"): host methods; the protocol rows wait for step p2b.
+  /** Bind a change of a plugin collection to an action. An `agent_wake` answer shows the exact tools and access the binding fixed (the approval); a webhook answers its secret once. `caller` is the person binding (default: the host). */
+  createPluginReaction(input: CreatePluginReactionInput, options?: { readonly caller?: AiCaller }): Promise<CreatePluginReactionOutput>;
+  listPluginReactions(input?: { readonly plugin?: string; readonly collection?: string; readonly enabled?: boolean }): Promise<{ reactions: PluginReactionWire[] }>;
+  getPluginReaction(input: { readonly id: string }): Promise<{ reaction: PluginReactionWire }>;
+  updatePluginReaction(input: UpdatePluginReactionInput): Promise<{ reaction: PluginReactionWire }>;
+  deletePluginReaction(input: { readonly id: string }): Promise<Record<string, never>>;
+  /** A dead delivery goes back to pending with its attempts reset. */
+  retryPluginReactionDelivery(input: { readonly id: string; readonly eventId: string }): Promise<{ retried: boolean }>;
+  listPluginReactionDeliveries(input: PluginReactionDeliveriesInput): Promise<{ deliveries: PluginReactionDeliveryWire[] }>;
+  /** One pass of the reaction dispatcher now (the wake and the 30 s sweep do the same). */
+  sweepPluginReactions(): Promise<void>;
   // --- turns and approvals (methods/Turns.ts, methods/Approvals.ts)
   /** Say something to a session without waiting for the turn: stored, queued or made a turn, and a `pending` turn runs in the host. */
   startTurn(input: turns.HostStartTurnInput): Promise<SendMessageOutput>;
@@ -2054,6 +2072,8 @@ class Host implements IHost {
     }
     // the subscriptions deliver while the host runs; a store without webhooks, or a failure here, never stops the host
     await this.webhooks().catch((error: unknown) => console.warn("webhooks did not start", error));
+    // the plugin reactions run while the host runs; a failure here never stops the host
+    await this.pluginReactions().catch((error: unknown) => console.warn("plugin reactions did not start", error));
     this.advance("started");
     this.announce("started");
   }
@@ -2285,6 +2305,12 @@ class Host implements IHost {
     await Promise.race([Promise.allSettled([...this.detached]), new Promise((resolve) => setTimeout(resolve, DETACHED_GRACE_MS).unref())]);
     // drained: from here every door refuses, and the store closes
     this.advance("drained");
+    // the reaction dispatcher reads the bus and the store: stop it before they close
+    if (this.reactionsOpening !== undefined) {
+      const opened = this.reactionsOpening;
+      this.reactionsOpening = undefined;
+      await opened.then(({ dispatcher }) => dispatcher.stop()).catch(() => undefined);
+    }
     // the webhook consumers read the bus: stop them before it closes
     if (this.webhooksOpening !== undefined) {
       const opened = this.webhooksOpening;
@@ -2904,6 +2930,88 @@ class Host implements IHost {
       this.webhooksOpening = undefined;
     });
     return this.webhooksOpening;
+  }
+
+  private reactionsOpening: Promise<{ readonly dispatcher: ReactionDispatcher; readonly ports: ReturnType<typeof pluginReactionMethods.hostReactionPorts> }> | undefined;
+
+  /** The one reaction dispatcher of this host: made at first use (or `start()`), woken by the `plugin.**` bus events and swept every 30 s, until `dispose`. */
+  private pluginReactions(): Promise<{ readonly dispatcher: ReactionDispatcher; readonly ports: ReturnType<typeof pluginReactionMethods.hostReactionPorts> }> {
+    this.assertOpen("work");
+    this.reactionsOpening ??= (async () => {
+      const bus = (await this.bus()) as StoredBus;
+      const ports = pluginReactionMethods.hostReactionPorts(this);
+      const given = this.options.webhooks ?? {};
+      const secrets = webhookMethods.webhookSecretPort(this, this.secretDeps().masterKey);
+      const send = guardedFetch(given.fetch ?? ((input, init) => fetch(input, init)), { allowHttpLoopback: given.allowHttpLoopback, resolver: given.resolver });
+      const actions = createPluginReactionActions({
+        secrets,
+        fetch: send,
+        now: given.now ?? Date.now,
+        getAutomationGrant: (input) => this.getAutomationGrant(input) as never,
+        startAutomationRun: (input) => this.startAutomationRun(input),
+        startWake: (input) => turns.startTurnTrusted(this.turnHost, input),
+      });
+      const dispatcher = new ReactionDispatcher({
+        tenant: this.tenant,
+        reactions: ports.reactions,
+        data: ports.data,
+        actions,
+        subscribe: (onWake) => bus.consumer("plugin-reactions", [`${PLUGIN_DATA_EVENT_PREFIX}**`], () => onWake()),
+        log: (line) => console.warn(line),
+      });
+      await dispatcher.start();
+      return { dispatcher, ports };
+    })();
+    this.reactionsOpening.catch(() => {
+      this.reactionsOpening = undefined;
+    });
+    return this.reactionsOpening;
+  }
+
+  private async reactionDeps(caller?: AiCaller): Promise<pluginReactionMethods.PluginReactionMethodsDeps> {
+    const { dispatcher, ports } = await this.pluginReactions();
+    const given = this.options.webhooks ?? {};
+    return {
+      tenant: this.tenant,
+      reactions: ports.reactions,
+      data: ports.data,
+      secrets: webhookMethods.webhookSecretPort(this, this.secretDeps().masterKey),
+      urlGuard: { allowHttpLoopback: given.allowHttpLoopback, resolver: given.resolver },
+      dispatcher,
+      caller: (caller ?? HOST_CALLER).id,
+    };
+  }
+
+  async createPluginReaction(input: CreatePluginReactionInput, options: { readonly caller?: AiCaller } = {}): Promise<CreatePluginReactionOutput> {
+    return await pluginReactionMethods.createPluginReactionOf(await this.reactionDeps(options.caller), input);
+  }
+
+  async listPluginReactions(input: { readonly plugin?: string; readonly collection?: string; readonly enabled?: boolean } = {}): Promise<{ reactions: PluginReactionWire[] }> {
+    return await pluginReactionMethods.listPluginReactionsOf(await this.reactionDeps(), input);
+  }
+
+  async getPluginReaction(input: { readonly id: string }): Promise<{ reaction: PluginReactionWire }> {
+    return await pluginReactionMethods.getPluginReactionOf(await this.reactionDeps(), input.id);
+  }
+
+  async updatePluginReaction(input: UpdatePluginReactionInput): Promise<{ reaction: PluginReactionWire }> {
+    return await pluginReactionMethods.updatePluginReactionOf(await this.reactionDeps(), input);
+  }
+
+  async deletePluginReaction(input: { readonly id: string }): Promise<Record<string, never>> {
+    return await pluginReactionMethods.deletePluginReactionOf(await this.reactionDeps(), input.id);
+  }
+
+  async retryPluginReactionDelivery(input: { readonly id: string; readonly eventId: string }): Promise<{ retried: boolean }> {
+    return await pluginReactionMethods.retryPluginReactionDeliveryOf(await this.reactionDeps(), input);
+  }
+
+  async listPluginReactionDeliveries(input: PluginReactionDeliveriesInput): Promise<{ deliveries: PluginReactionDeliveryWire[] }> {
+    return await pluginReactionMethods.listPluginReactionDeliveriesOf(await this.reactionDeps(), input);
+  }
+
+  async sweepPluginReactions(): Promise<void> {
+    await (await this.pluginReactions()).dispatcher.pass();
   }
 
   async createWebhook(input: CreateWebhookInput): Promise<CreateWebhookOutput> {

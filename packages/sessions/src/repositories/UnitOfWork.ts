@@ -20,6 +20,7 @@ import type { ILineageRepository } from "./Lineage";
 import type { IToolGroupRepository } from "./ToolGroups";
 import type { IPluginDataRepository } from "./PluginData";
 import type { IPluginVectorRepository } from "./PluginVectors";
+import type { IPluginReactionRepository } from "./PluginReactions";
 import type { IDocumentVersionRepository } from "./DocumentVersions";
 import type { ISessionAgentRepository } from "./SessionAgents";
 import type { ISessionViewRepository } from "./SessionViews";
@@ -83,6 +84,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly pluginData: IPluginDataRepository;
   /** The vectors of plugin collections and their lifecycle row (`plugin_vectors`, `plugin_vector_states`). */
   readonly pluginVectors: IPluginVectorRepository;
+  readonly pluginReactions: IPluginReactionRepository;
   /** The lineage of task folders (`task_lineage`). */
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;

@@ -40,6 +40,7 @@ export type { ILineageRepository } from "./Lineage";
 export type { IToolGroupRepository } from "./ToolGroups";
 export type { IPluginDataRepository, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery, PluginWriteMeta } from "./PluginData";
 export type { IPluginVectorRepository, PluginUnembedded, PluginVectorCapabilities, PluginVectorHit, PluginVectorNearest, PluginVectorQuery, PluginVectorScope } from "./PluginVectors";
+export type { IPluginReactionRepository } from "./PluginReactions";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./DocumentVersions";
 export type { ISessionAgentRepository } from "./SessionAgents";
 export type { ISessionViewRepository } from "./SessionViews";

@@ -16,6 +16,10 @@ export const AiErrorCode = {
   ChecksumMismatch: "checksum_mismatch",
   /** `plugin_events`: the `after_seq` cursor is older than the retained change events (docs/PLUGIN_DATA.md). */
   CursorExpired: "cursor_expired",
+  /** Plugin reactions (docs/PLUGIN_DATA.md, "Reactions"). */
+  ReactionNotFound: "reaction_not_found",
+  ReactionInvalid: "reaction_invalid",
+  ReactionDepthExceeded: "reaction_depth_exceeded",
   AutomationScriptNotFound: "automation_script_not_found",
   AutomationResourceNotFound: "automation_resource_not_found",
   BrowserResourceNotFound: "browser_resource_not_found",

@@ -13,6 +13,10 @@ export type DeliverInput = {
   /** Pass the `guardedFetch` of the service: it refuses private addresses and redirects. */
   fetch: FetchLike;
   timeoutMs?: number;
+  /** The body to send instead of the bus envelope (plugin reactions send the change event itself). */
+  payload?: unknown;
+  /** Sent as the `idempotency-key` header: a receiver drops a repeat of one delivery. */
+  idempotencyKey?: string;
 };
 
 export type DeliverResult = {
@@ -20,6 +24,8 @@ export type DeliverResult = {
   statusCode: number | null;
   durationMs: number;
   error: string | null;
+  /** The `retry-after` of a failure answer, in milliseconds (seconds form only); null when absent. */
+  retryAfterMs?: number | null;
 };
 
 /**
@@ -27,7 +33,7 @@ export type DeliverResult = {
  * (redirects are never followed), a timeout or a network error is a failure. The response body is discarded.
  */
 export async function deliverOnce(input: DeliverInput): Promise<DeliverResult> {
-  const body = JSON.stringify(toWire(input.event));
+  const body = JSON.stringify(input.payload ?? toWire(input.event));
   const timestamp = Math.floor(input.now() / 1000);
   const started = input.now();
   const elapsed = (): number => Math.max(0, input.now() - started);
@@ -42,6 +48,7 @@ export async function deliverOnce(input: DeliverInput): Promise<DeliverResult> {
         "webhook-id": input.event.id,
         "webhook-timestamp": String(timestamp),
         "webhook-signature": signature,
+        ...(input.idempotencyKey === undefined ? {} : { "idempotency-key": input.idempotencyKey }),
       },
       body,
     });
@@ -50,7 +57,9 @@ export async function deliverOnce(input: DeliverInput): Promise<DeliverResult> {
       return { ok: true, statusCode: response.status, durationMs: elapsed(), error: null };
     }
     const error = response.status >= 300 && response.status < 400 ? `redirect refused (${response.status})` : `http ${response.status}`;
-    return { ok: false, statusCode: response.status, durationMs: elapsed(), error };
+    const seconds = Number(response.headers.get("retry-after"));
+    const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 3600) * 1000 : null;
+    return { ok: false, statusCode: response.status, durationMs: elapsed(), error, retryAfterMs };
   } catch (error) {
     return { ok: false, statusCode: null, durationMs: elapsed(), error: error instanceof Error ? error.message : String(error) };
   }

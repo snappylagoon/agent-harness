@@ -44,6 +44,8 @@ export type { EventsOptions, ReadEventsInput, ReadEventsOutput } from "./methods
 export type { DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, NotificationView, PresenceInput } from "./methods/Notifications";
 export type { CreateInboundHookInput, CreateInboundHookOutput, InboundHookWire, ReceiveWebhookInput, ReceiveWebhookOutput } from "./methods/Webhooks";
 export type { CreateWebhookInput, CreateWebhookOutput, UpdateWebhookInput, WebhookDeliveriesInput, WebhookDeliveriesOutput, WebhookDeliveryWire, WebhookSubscriptionWire } from "./methods/Webhooks";
+export type { CreatePluginReactionInput, CreatePluginReactionOutput, PluginReactionDeliveriesInput, PluginReactionDeliveryWire, PluginReactionWire, UpdatePluginReactionInput } from "./methods/PluginReactions";
+export { REACTION_WAKES_PER_MINUTE, wakeGrantOf, wakeMetadata } from "./PluginReactionActions";
 export type { BuildSessionTraceInput } from "./methods/Traces";
 export type { CancelJobInput, CancelJobOutput, GetJobInput, GetTurnTraceInput, GetTurnTraceOutput, ListJobsInput, StreamTurnTraceInput, TraceLine, TraceSpan } from "@agent-harness/sessions/services";
 export type { ISessionTrace, ITraceNode } from "@agent-harness/plugin-trace";

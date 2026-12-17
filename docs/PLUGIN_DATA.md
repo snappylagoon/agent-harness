@@ -1,6 +1,6 @@
 # Plugin data
 
-Status: Partly built. Steps p0 to p5 exist except reactions (p3b) and the SSE stream (p3c): the pure module in `packages/core/src/plugin-data/`, the ledger and document tier storage, the in-process API `ctx.data` (`packages/plugin-data`), change events (p3), the file scope (p5) and vectors (p4: see "Vectors"). Reactions, the SSE stream and the table tier are planned: see `specs/2026-12-17-plugin-data-plan.md`.
+Status: Partly built. Steps p0 to p5 exist: the pure module in `packages/core/src/plugin-data/`, the ledger and document tier storage, the in-process API `ctx.data` (`packages/plugin-data`), change events (p3), reactions (p3b, as host methods), the SSE stream (p3c), the file scope (p5) and vectors (p4: see "Vectors"). The table tier is planned: see `specs/2026-12-17-plugin-data-plan.md`.
 
 A plugin can keep durable state in collections. This page says what a collection manifest holds and which rules the host checks. Plugins are full trust. The collection API is not a sandbox.
 
@@ -131,7 +131,45 @@ Every write of a record leaves one change event. The event is a row of `plugin_e
 
 **UI invalidation.** The app subscribes to the `plugin.**` topic in `useBusInvalidation`. A family row matches every `plugin.<plugin>.<collection>.<op>` type, so a view that lists a collection refreshes on a change.
 
-Not part of step p3: reactions that wake an agent (p3b). The change stream for clients is `plugin_data.subscribe` (step p3c, "Public API").
+## Reactions (step p3b)
+
+Context: a user binds a change of a collection to an action. The dispatcher turns each matching change event into one delivery and runs it. The binding types, the filter evaluator and the delivery state machine are in `packages/core/src/plugin-data/Reactions.ts`. The dispatcher is `ReactionDispatcher` in `packages/plugin-data/src/Reactions.ts`.
+
+**Ports.** The dispatcher gets plain functions: the reaction repository, the event reads (`events`, `eventHead`), a clock, an optional `subscribe` for the wake, and one function per action kind (`automation`, `webhook`, `agent_wake`). The host supplies the real actions. The dispatcher never calls a plugin or an agent itself. It uses no global event emitter.
+
+**Wake and sweep.** The host binds a bus consumer on the `plugin.**` topic to `subscribe`. A wake starts one pass. A timer also starts a pass every 30 seconds (`REACTION_SWEEP_INTERVAL_MS`). The timer is unref'd. A pass has a time limit: when it takes too long, the dispatcher logs `STALE: reaction sweep` and goes on. Two passes never run at the same time. A wake during a pass asks for one more pass.
+
+**A pass.** For each enabled reaction, the dispatcher reads the events after `cursor_seq` in pages of 100. It skips an event that does not match the ops, the scope or the filter. It skips an event whose depth fails `canReact`, and logs it. It enqueues one delivery for each matching event. A delivery is unique on reaction and event. Then it moves the cursor. If `events` raises `cursor_expired`, the cursor moves to the head and the dispatcher logs one line. It does not crash. Then the dispatcher runs the due deliveries.
+
+**Filter.** The filter uses the same leaf ops as the collection filter. The dispatcher evaluates it over `before`, `after` and `changed` of the event (`evaluateReactionFilter`). It does not use SQL.
+
+**Delivery states** (one owner: `reduceDelivery`):
+
+| State | attempt succeeded | attempt failed | retry requested |
+|---|---|---|---|
+| pending | delivered | pending with a backoff, or dead at `max_attempts` | no change |
+| delivered | no change | no change | no change |
+| dead | no change | no change | pending, attempts 0 |
+
+An action may return `retryAfterMs`. The next attempt then waits at least that long. `retry(reactionId, eventId)` moves a dead delivery back to pending. `listFailures(reactionId)` lists the dead deliveries.
+
+**At-least-once.** A crash between an action and the save of the delivery repeats the action. The dedupe key `reaction:event` is the same for every repeat. An action uses it to drop a repeat (an idempotency key, or the `idempotencyKey` of a turn).
+
+**Loop guard.** Each action gets `depth` (the event depth plus 1) and a `correlationId` (the event's chain id, or the event id). `reactionWriteMeta(event, reactionId)` returns the `PluginWriteMeta` for a write made by a reaction: `depth`, `correlationId` and `causedBy { kind: "reaction", id }`. An event at `MAX_REACTION_DEPTH` wakes nothing.
+
+### Reaction actions and host methods
+
+Context: the host supplies the real actions (`packages/host/src/PluginReactionActions.ts`) and the host methods (`packages/host/src/methods/PluginReactions.ts`). The methods are HOST methods only: `createPluginReaction`, `listPluginReactions`, `getPluginReaction`, `updatePluginReaction` (enable, ops, filter, the template of a wake), `deletePluginReaction`, `retryPluginReactionDelivery`, `listPluginReactionDeliveries` and `sweepPluginReactions`. The public protocol rows (`plugin_data.reactions.*`, scope `plugin_data:admin`) and the REST routes wait for step p2b. Records go out in snake_case. A binding checks that the collection exists. It does not check a caller's read right yet: that comes with the scope in p2b.
+
+**webhook.** The binding gives a `url`. The host makes a signing secret (`whsec_...`), stores it in the encrypted secret store, keeps only `secret_ref` in the record, and answers the value once. The URL passes the same guard as a webhook subscription (public addresses only, no redirects). The action sends one signed POST (`deliverOnce`) of the change event itself (the `PluginChangeEvent`, never a record read again). Headers: `webhook-id`, `webhook-timestamp`, `webhook-signature` (Standard Webhooks) and `idempotency-key`, all with the plugin event id. A 2xx is success. Any other status is a failure, and a `Retry-After` in seconds becomes `retryAfterMs`.
+
+**automation.** The binding holds the `grant_id` of an automation grant that a person approved earlier. The action starts a run with that grant: `request_id` is the dedupe key and `inputs` is the change event. A grant that is not approved, or was revoked, fails the delivery, and it ends dead with that error.
+
+**agent_wake.** The binding holds `session_id`, a `template`, the exact `tools` and the `access` level. The action starts a turn in that session. The message is the template plus a reference to the event (`collection`, `record_id`, `seq`, `op`): never record data, the agent reads it with its tools. `idempotencyKey` is the dedupe key, so a repeat wake is dropped. At most 10 wakes a minute start for one reaction (`REACTION_WAKES_PER_MINUTE`); more are failures with a delay.
+
+**No permission prompts.** A woken agent never asks. The binding is the approval: the answer of `createPluginReaction` for an `agent_wake` has `approval` with the exact tools and access level that the binding fixed, and the user sees it once. Creating a binding is the approval-asking step: the host method does not open a second prompt. A client that binds over the protocol (p2b) asks the user to confirm `approval` before it calls. The tools and the access of a binding cannot be changed: a different set is a new binding. The turn runs with these settings: the mode is autonomous (nothing is asked, ask rules are ignored, deny rules hold), `tools.enabled` is the exact list (a tool outside it is not offered), `allow` is the same list and `approvals.autoApprove` is the access level. A client request may not make a run autonomous, so the host sets the settings through the request metadata key `trusted_wake` (`TRUSTED_WAKE_METADATA`). `turns.start` and `turns.steer` refuse that key from a client, and `withTrustedWake` (`packages/sessions/src/services/TrustedWake.ts`) lays the settings over the session's config for that turn only.
+
+Limits: the exact tool list is what limits the turn. The access level is carried as `autoApprove`, but an autonomous run does not check a tool's access against it, so a tool in the list runs at its own access. A write made by a woken agent does not yet carry `depth + 1` and the correlation id: the turn has no channel for them. The loop guard holds for webhook and automation chains, and the rate limit bounds a wake loop.
 
 ## Files (step p5)
 

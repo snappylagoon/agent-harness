@@ -55,3 +55,28 @@ export type {
 } from "./Filter";
 export { PLUGIN_EVENT_REDACTED, PLUGIN_EVENT_RETENTION, PluginChangeOp } from "./Events";
 export type { PluginChangeEvent } from "./Events";
+export {
+  DEFAULT_REACTION_BACKOFF_SECONDS,
+  DEFAULT_REACTION_MAX_ATTEMPTS,
+  MAX_REACTION_DEPTH,
+  PluginReactionAccess,
+  PluginReactionActionKind,
+  PluginReactionDeliveryEventKind,
+  PluginReactionDeliveryState,
+  canReact,
+  evaluateReactionFilter,
+  nextDepth,
+  parseReactionBinding,
+  reduceDelivery,
+} from "./Reactions";
+export type {
+  PluginReactionAction,
+  PluginReactionBinding,
+  PluginReactionDelivery,
+  PluginReactionDeliveryEvent,
+  PluginReactionError,
+  PluginReactionFilter,
+  PluginReactionInput,
+  PluginReactionParse,
+  PluginReactionPolicy,
+} from "./Reactions";

@@ -8,7 +8,7 @@
  * pattern scrubber) before it reaches the child, and a result is scrubbed and capped before it is written.
  */
 
-import { ISSUE_LIMITS, IssueActorKind, IssueState } from "@agent-harness/core";
+import { ISSUE_LIMITS, IssueActorKind, IssueLinkRole, IssueState } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { AiTurnOutcome } from "@agent-harness/agent";
 
@@ -73,13 +73,13 @@ export function settleOf(delegate: string, status: AiTurnOutcome, said: string, 
 }
 
 /**
- * The issue assigned to the agent and `in_progress` (already in progress is tolerated), with a comment that links the child
- * session. The caller commits.
+ * The issue assigned to the agent and `in_progress` (already in progress is tolerated), with a comment that names the child
+ * session, and a `worker` link to the child turn (idempotent). The caller commits.
  */
 export async function startIssueFor(
   service: IssueService,
   caller: AiCaller,
-  input: { readonly issue: Pick<Issue, "id" | "state">; readonly delegate: string; readonly childSessionId: string },
+  input: { readonly issue: Pick<Issue, "id" | "state">; readonly delegate: string; readonly childSessionId: string; readonly childTurnId: string; readonly jobId: string | null; readonly agentRef: string | null },
 ): Promise<void> {
   const actor = delegateActor(input.delegate);
   await service.update(caller, input.issue.id, {
@@ -88,6 +88,12 @@ export async function startIssueFor(
     actor,
   });
   await service.comment(caller, input.issue.id, `${input.delegate} started in session ${input.childSessionId}.`, actor);
+  await service.link(
+    caller,
+    input.issue.id,
+    { role: IssueLinkRole.Worker, sessionId: input.childSessionId, turnId: input.childTurnId, jobId: input.jobId, agentRef: input.agentRef },
+    actor,
+  );
 }
 
 /** Apply a settle to the issue: the state when there is one, then the comment. The caller commits. */

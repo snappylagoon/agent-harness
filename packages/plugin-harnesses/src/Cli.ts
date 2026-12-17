@@ -1,5 +1,5 @@
 import { CliHarness } from "@agent-harness/agent/harness/cli/index";
-import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
+import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
 import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
 import type { IHarnessPluginOptions } from "./Support";
 
@@ -17,6 +17,15 @@ export function cliHarness(
   options: Readonly<Record<string, unknown>>,
   plugin: IHarnessPluginOptions,
 ): CliHarness {
+  return new CliHarness(binding, cliHarnessConfig(binding, options, plugin));
+}
+
+/** The `CliHarness` configuration `cliHarness` builds from (also read by the Codex app-server harness, a `CliHarness` too). */
+export function cliHarnessConfig(
+  binding: IAiCliBinding & { readonly codingTools: readonly string[] },
+  options: Readonly<Record<string, unknown>>,
+  plugin: IHarnessPluginOptions,
+): CliHarnessOptions {
   const own: Record<string, unknown> = {};
   if (options.coding) {
     own.tools = binding.codingTools;
@@ -43,12 +52,12 @@ export function cliHarness(
     );
   }
   const given = (options.options ?? {}) as Readonly<Record<string, unknown>>;
-  return new CliHarness(binding, {
+  return {
     cwd: String(options.cwd ?? "."),
     model,
     env: (options.env as Readonly<Record<string, string>> | null | undefined) ?? null,
     options: { ...own, ...given },
     stateDir: state ? String(state) : null,
     ...(plugin.command === undefined ? {} : { command: plugin.command }),
-  });
+  };
 }

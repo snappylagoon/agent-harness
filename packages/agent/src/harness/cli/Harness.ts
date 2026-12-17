@@ -89,6 +89,12 @@ export interface IAiCliBinding extends IAiCliNaming {
   prompt(context: AiAgentContext): string | null;
 
   parse(line: string): AiCliEvent[];
+
+  /**
+   * The environment of the ambient route, when it is not the default allowlist (`cliEnvironment()`, which also copies the
+   * model keys): a binding that must not pass a key to its child names its own.
+   */
+  environment?(): Record<string, string>;
 }
 
 export type CliHarnessOptions = {
@@ -141,7 +147,7 @@ export class CliHarness extends AiSignalHarness {
   /** The lines of the last run that the binding did not read. */
   unrecognised: string[] = [];
 
-  private host: AiCliHost | null = null;
+  protected host: AiCliHost | null = null;
 
   private halt: (() => void) | null = null;
 
@@ -172,7 +178,7 @@ export class CliHarness extends AiSignalHarness {
     this.command = config.command !== undefined && config.command !== null ? [...config.command] : null;
     this.address = profile !== null ? profile.model : model;
     this.baseEnv = config.env !== undefined && config.env !== null ? { ...config.env } : null;
-    this.env = this.baseEnv ?? cliEnvironment();
+    this.env = this.baseEnv ?? binding.environment?.() ?? cliEnvironment();
     this.options = { ...config.options };
     // a CLI keeps its session under the absolute cwd it was started in (Claude Code resumes only there): a stored session id
     // whose cwd (`resumeCwd`) is not this turn's cwd is not resumed, the CLI starts a fresh session
@@ -197,6 +203,11 @@ export class CliHarness extends AiSignalHarness {
     return this.host !== null ? this.host.held() : 0;
   }
 
+  /** The CLI's built-ins the host knows of this turn: `options.tools`; a harness whose CLI asks about more may add them. */
+  protected builtinsFor(_step: IAiHarnessServices): string[] {
+    return strings(this.options.tools);
+  }
+
   /** The seconds the CLI may run this turn: `deadline`, else what is left of the budget's `maxSeconds`. */
   deadlineFor(context: AiAgentContext, step: IAiHarnessServices): number | null {
     if (this.deadline !== null) {
@@ -212,7 +223,7 @@ export class CliHarness extends AiSignalHarness {
     context: AiAgentContext,
     step: IAiHarnessServices,
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
-    const host = new AiCliHost(this.binding, step, strings(this.options.tools), {
+    const host = new AiCliHost(this.binding, step, this.builtinsFor(step), {
       allowed: strings(this.options.allowed),
       context,
     });
@@ -469,7 +480,7 @@ export class CliHarness extends AiSignalHarness {
   }
 
   /** The process's lines, and then its exit, into the inbox. */
-  private async pump(
+  protected async pump(
     argv: readonly string[],
     env: Readonly<Record<string, string>>,
     prompt: string | null,

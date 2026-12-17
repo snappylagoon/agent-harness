@@ -43,7 +43,8 @@ describe("the module map of a compiled program", () => {
     ["ui-user", "@agent-harness/plugin-ui/Directory", { create: true, watch: true }],
     ["ui-plugins", "@agent-harness/plugin-ui/Plugins", { create: true, watch: true }],
     ["ui-tools", "@agent-harness/plugin-ui/Tools", undefined],
-  ])("the desktop engine mounts the UI row %s", (id, module, options) => {
+    ["script-tools", "@agent-harness/plugin-script-tools/Tools", { userDir: "./tools", trustFile: "./tool-trust.json", dataDir: "./tool-runs" }],
+  ])("the desktop engine mounts the row %s", (id, module, options) => {
     const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.desktop.yaml"), "utf8")) as { plugins: (Row & { options?: unknown })[] }).plugins;
     const row = desktop.find((r) => r.id === id);
     expect(row?.module).toBe(module);

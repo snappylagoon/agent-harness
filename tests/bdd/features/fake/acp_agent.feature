@@ -68,3 +68,14 @@ Feature: agha acp, an editor drives agha over standard input and output
       | ended | completed |
     When the editor opens a session
     Then the editor has seen the commands "cmd:review"
+
+  Scenario: the editor's MCP server is attached to the session and detached when standard input closes
+    Given an editor connected to agha acp over a fake server whose turn:
+      | ended | completed |
+    When the editor starts a session with the MCP server "files"
+    Then the server was told to attach the MCP server "files"
+    And closing standard input detached the MCP servers of the session
+
+  Scenario: agha acp refuses to start above depth 2
+    When agha acp is started with AGENT_HARNESS_ACP_DEPTH set to 3
+    Then agha acp exits with code 1 and writes nothing to standard output

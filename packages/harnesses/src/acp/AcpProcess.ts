@@ -5,7 +5,7 @@
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { acpDuplexFromNodeStreams, type AcpDuplex } from "@agent-harness/acp";
+import { acpDuplexFromNodeStreams, nextAcpDepthEnv, type AcpDuplex } from "@agent-harness/acp";
 import { launchable } from "@agent-harness/agent/harness/cli/WindowsShim";
 
 const REAP_MS = 10_000;
@@ -26,6 +26,15 @@ export interface AcpProcess {
   onExit(handler: (description: string) => void): void;
   /** Stop the whole tree and wait for it. */
   kill(): Promise<void>;
+}
+
+/**
+ * The env of a child ACP agent: the one the caller built, plus the loop-guard depth of the caller's own env + 1,
+ * so a loop agha -> harness -> `agha acp` -> harness ... is refused by `agha acp` above its limit.
+ * `parentEnv` is given by the caller: this file never reads the ambient environment.
+ */
+export function acpChildEnv(env: Readonly<Record<string, string>>, parentEnv: Readonly<Record<string, string | undefined>>): Record<string, string> {
+  return { ...env, ...nextAcpDepthEnv(parentEnv) };
 }
 
 export function spawnAcpProcess(options: AcpProcessOptions): AcpProcess {

@@ -236,14 +236,14 @@ The client gets the four options of `PERMISSION_OPTIONS`. The outcome maps with 
 
 ### Capabilities and decisions
 
-- `initialize` advertises `loadSession` (a4; see "Load, modes and commands"), no image, audio or embedded context in prompts (text, text resources and links are read), no MCP over http or sse. The prompt text is the text blocks, the text of embedded resources and the URIs of links, one per line.
+- `initialize` advertises `loadSession` (a4; see "Load, modes and commands"), no image, audio or embedded context in prompts (text, text resources and links are read), MCP over stdio and http but not sse (see "Client MCP servers and the depth guard"). The prompt text is the text blocks, the text of embedded resources and the URIs of links, one per line.
 - v1 does not call the client's `fs/*` or `terminal/*` methods. agha uses its own tools on the `cwd`.
-- Client MCP servers in `session/new` and `session/load` are recorded in a log line and ignored until the step that mounts them (a4, the MCP part).
+- Client MCP servers in `session/new` and `session/load` are attached to the session (a4; see "Client MCP servers and the depth guard").
 - The project of a session is the one `projects.add` makes for the request `cwd` (the same folder gives the same project). No workspace is derived in v1: the session works in the project root. When `projects.add` fails, the session is made with no project and the host logs why.
 - A second `session/prompt` while one is open is answered with an invalid request error (`a prompt is already open in this session`); the first goes on.
 - A `turns.start` that fails, or that queues the message behind a turn in flight, answers the prompt with a JSON-RPC error. It goes through the reducer as a synthetic turn (`START_FAILED_TURN`) that starts and fails at once.
 - An error of the client SDK is a JSON-RPC internal error with the `AgentError` message (and `data.code`). A handler never crashes the host.
-- Depth guard: the environment variable `AGHA_ACP_DEPTH` (`ACP_DEPTH_ENV`) counts the `agha acp` processes above this one. Above 2 (`ACP_MAX_DEPTH`) the host refuses to start: it logs a note and returns exit code 1. The host sets nothing in the environment: the process that starts a child `agha acp` adds 1.
+- Depth guard: the environment variable `AGENT_HARNESS_ACP_DEPTH` (`ACP_DEPTH_ENV`, defined in `packages/acp`) counts the `agha acp` processes above this one. Above 2 (`ACP_MAX_DEPTH`) the host refuses to start: it logs a note and returns exit code 1. The host sets nothing in the environment: the process that starts a child `agha acp` adds 1.
 - `$/cancel_request` on an open `session/prompt` acts like `session/cancel`.
 
 Tests: `tests/acp-agent/Host.test.ts` (a plain `AcpConnection` plays the editor, `createFakeLocal` plays the server).
@@ -282,7 +282,7 @@ Tests: `tests/cli/Acp.test.ts` (the command over a fake client, a scripted edito
 ## Not built yet
 
 - The ACP client for `antigravity` (plan step h5).
-- Client MCP servers (plan step a4, the MCP part) and the harness side (a5). The adapter core, the host, load, modes and commands exist (above).
+- The harness side (a5). The adapter core, the host, load, modes, commands, client MCP servers and the depth guard exist (above).
 - The client-side file and terminal methods. v1 of `agha acp` does not use them.
 - The newer update kinds in the list above.
 - Live checks against real vendor CLIs and a real editor.
@@ -291,3 +291,14 @@ Tests: `tests/cli/Acp.test.ts` (the command over a fake client, a scripted edito
 
 - [Plan: subscription harnesses and agha as an ACP agent](specs/2026-12-17-subscription-harnesses-plan.md)
 - [HARNESSES.md](HARNESSES.md)
+
+### Client MCP servers and the depth guard (plan step a4)
+
+Built: a4. The editor's `mcpServers` in `session/new` and `session/load` are mounted for that one session.
+
+- **What is mounted.** `mcpServersToAttach` (`packages/acp-agent/src/McpServers.ts`) turns the list into the params of `mcp.session_servers.attach` (scope `sessions:write`; see "Session servers" in [MCP.md](MCP.md)). A stdio server (no `type`, or `stdio`) keeps its command and args, and its `env` list becomes a name-to-value record. An http server keeps its url, and its `headers` list becomes a record. The host calls attach once per session, after `sessions.create` or after the replay of `session/load`, and only when the list holds a supported server.
+- **sse is not supported.** `initialize` answers `mcpCapabilities: { http: true, sse: false }`. An sse server is skipped, with a note on standard error that names it. A server with no name, command or url is skipped the same way.
+- **Failure is a note.** A failed attach, or a server that does not connect, is a line on standard error. `session/new` and `session/load` still answer. The notes carry the server id, the transport and the status, never an env or header value.
+- **When they are removed.** A second `session/load` of the same session first calls `mcp.session_servers.detach`, then attaches the new list. When standard input closes, or the signal aborts, the host calls detach for every session that attached, and waits for it before it exits. The server also removes them when the session is deleted.
+- **Files and terminals.** v1 does not use the editor's file or terminal methods: the servers are the only thing of the editor's machine that agha uses.
+- **Depth guard.** `AGENT_HARNESS_ACP_DEPTH` counts the `agha acp` processes above a process. The harness side gives every ACP child process the depth of its own environment plus 1 (`acpChildEnv` in `packages/harnesses/src/acp/AcpProcess.ts`, with `nextAcpDepthEnv` from `packages/acp`), so a loop agha, harness, `agha acp`, harness is refused by `agha acp` at depth 3 with exit code 1 and nothing on standard output.

@@ -10,6 +10,7 @@ import {
   AcpPermissionOutcome,
   AcpRpcError,
   AcpToolCallStatus,
+  acpDepthOf,
   JsonRpcErrorCode,
   invalidParams,
   type AcpContentBlock,
@@ -43,6 +44,7 @@ import {
   AcpModeId,
   isAcpModeId,
 } from "./Constants.ts";
+import { mcpServersToAttach } from "./McpServers.ts";
 import { commandsToAvailable, modeOfSettings, transcriptToUpdates } from "./Replay.ts";
 import {
   AcpAgentPhase,
@@ -197,12 +199,6 @@ function rpcErrorOf(error: unknown): AcpRpcError {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** The depth the environment carries; an unreadable value counts as 0. */
-export function acpDepthOf(env: Readonly<Record<string, string | undefined>>): number {
-  const depth = Number(env[ACP_DEPTH_ENV] ?? "0");
-  return Number.isInteger(depth) && depth > 0 ? depth : 0;
-}
-
 /** Runs the agent until the stream closes or the signal aborts. Resolves with the exit code; never rejects. */
 export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number> {
   const { client, duplex, note } = options;
@@ -215,6 +211,8 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
 
   const sessions = new Map<string, Live>();
   const work = new Set<Promise<unknown>>();
+  /** The sessions that have editor MCP servers attached (so they are detached on a second load and at shutdown). */
+  const attached = new Set<string>();
   let nextPermissionId = 1;
   let finished = false;
   let finish: (code: number) => void = () => undefined;
@@ -248,8 +246,46 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
       }
     }
     await Promise.allSettled([...work]);
+    // the editor's own MCP servers go with its sessions
+    await Promise.allSettled([...attached].map((id) => detachServers(id)));
     connection.close("agha acp is shutting down");
     finish(AcpExitCode.Ok);
+  }
+
+  // ---- the editor's MCP servers ----
+
+  /** Detaches what the session has (a failure is a note: the host goes on). */
+  async function detachServers(id: string): Promise<void> {
+    attached.delete(id);
+    try {
+      await client.mcp.sessionServers.detach({ sessionId: id });
+    } catch (error) {
+      note(`mcp: detaching the servers of session ${id} failed: ${messageOf(error)}`);
+    }
+  }
+
+  /** Mounts the servers of `session/new` and `session/load` for one session (a load replaces what the session had). Never throws: a failure is a note, not a failed session. */
+  async function attachServers(id: string, mcpServers: unknown): Promise<void> {
+    if (attached.has(id)) {
+      await detachServers(id);
+    }
+    const { servers, skipped } = mcpServersToAttach(mcpServers);
+    for (const line of skipped) {
+      note(`mcp: server skipped, ${line}`);
+    }
+    if (servers.length === 0) {
+      return;
+    }
+    attached.add(id);
+    try {
+      const page = await client.mcp.sessionServers.attach({ sessionId: id, servers: servers.map((server) => ({ ...server, ...(server.args === undefined ? {} : { args: [...server.args] }) })) });
+      // the view has the target, never the env or header values
+      for (const view of page.items) {
+        note(`mcp: ${view.id} (${view.transport}) ${view.status}${view.error === null ? "" : `: ${view.error}`}`);
+      }
+    } catch (error) {
+      note(`mcp: attaching the servers of session ${id} failed: ${messageOf(error)}`);
+    }
   }
 
   // ---- the one place that applies the reducer ----
@@ -547,11 +583,11 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     return {
       protocolVersion: ACP_PROTOCOL_VERSION,
       agentInfo: { name: AGENT_NAME, title: "agha", version: info?.serverVersion ?? options.version },
-      // only what is true: loadSession (the stored transcript is replayed), text prompts only, no client MCP servers, no use of the client's files or terminals
+      // only what is true: loadSession (the stored transcript is replayed), text prompts only, client MCP servers over stdio and http (not sse), no use of the client's files or terminals
       agentCapabilities: {
         loadSession: true,
         promptCapabilities: { image: false, audio: false, embeddedContext: false },
-        mcpCapabilities: { http: false, sse: false },
+        mcpCapabilities: { http: true, sse: false },
       },
       authMethods: [
         { id: ACP_AUTH_METHOD_ID, name: "agha connection", description: "The connection agha acp was started with (--local, or --url with the profile's token).", type: "agent" },
@@ -572,10 +608,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     if (cwd === null || cwd === "") {
       throw invalidParams("session/new needs a cwd");
     }
-    const mcpServers = isRecord(params) && Array.isArray(params.mcpServers) ? params.mcpServers.length : 0;
-    if (mcpServers > 0) {
-      note(`session/new: ${mcpServers} client MCP server(s) ignored (not supported yet)`);
-    }
     try {
       const project = await client.projects.add({ path: cwd }).catch((error: unknown) => {
         note(`session/new: no project for ${cwd}: ${messageOf(error)}`);
@@ -584,6 +616,7 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
       const created = await client.sessions.create({ sessionType: "chat", ...(project === null ? {} : { project: project.id }) });
       const id = created.session.id;
       sessions.set(id, newLive(id));
+      await attachServers(id, isRecord(params) ? params.mcpServers : undefined);
       const modes = await modesOf(id);
       sendCommandsAfterResponse(id);
       return { sessionId: id, modes };
@@ -600,10 +633,6 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }
     if (cwd === null || cwd === "") {
       throw invalidParams("session/load needs a cwd");
-    }
-    const mcpServers = isRecord(params) && Array.isArray(params.mcpServers) ? params.mcpServers.length : 0;
-    if (mcpServers > 0) {
-      note(`session/load: ${mcpServers} client MCP server(s) ignored (not supported yet)`);
     }
     const existing = sessions.get(id);
     // the replay would interleave with the live updates of the open turn: refused (the editor loads again when the prompt ends)
@@ -635,6 +664,7 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
       if (!sessions.has(id)) {
         sessions.set(id, newLive(id));
       }
+      await attachServers(id, isRecord(params) ? params.mcpServers : undefined);
       sendCommandsAfterResponse(id);
       return { modes };
     } catch (error) {

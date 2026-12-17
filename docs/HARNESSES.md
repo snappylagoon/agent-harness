@@ -268,6 +268,15 @@ tree on timeout (`taskkill /T /F /PID` on Windows). The child env is an allow li
 temp, locale): never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. A timeout in the auth command says nothing about the login, so it counts
 as `ready`. The probe id grows per harness and the last state is cached. Tests pass `path`, `resolve` and `spawn` to use stub executables.
 
+### Models per harness
+
+`harnesses.models` answers, per harness, the models its CLI takes by name (`--model`): `{ id, name, is_default }`. This is not `models.list` (gateway rows keyed `provider:model`). Code: `availability/Models.ts`.
+
+- The descriptor row has `models` (a fixed list) and `modelDiscovery` (`HarnessModelSource`: `descriptor` or `acp`). `claude_code` lists the `sonnet`, `opus` and `haiku` aliases and two full ids recorded in this repo; `codex` lists `gpt-5` (a placeholder: a live check settles the real list). `grok` and `antigravity` have an empty list: their models come from ACP discovery.
+- `harnessModels(id, state, discovered)` is pure. Only a `ready` harness lists models; any other state answers `[]` with its state.
+- `HarnessModelCache` keeps one answer per harness for one probe id. A new probe id drops the entry; a result for an older probe id than the newest seen is returned but not stored.
+- The `discover` seam (`HarnessModelDiscover`, host option `harnesses.discover`) is where steps h4 and h5 plug ACP discovery (`session/new` models) for the ACP harnesses. Default: it returns `null`. `null` or a throw falls back to the descriptor list; `source` says which one answered.
+
 ## Adding a harness as a plugin
 
 For another **coding CLI** (extends `docs/MODEL_GATEWAY.md` "How to add another CLI"):

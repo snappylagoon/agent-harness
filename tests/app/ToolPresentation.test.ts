@@ -29,7 +29,7 @@ test.each<[string, Partial<ToolView>, ToolStatus, string | null]>([
 ])("presentation: %s", (_label, over, status, detail) => {
   const tool = presentationTool(over);
   expect(toolPresentationOutcome(tool)).toEqual(status === "failed" ? { status, detail } : { status });
-  if (status === "failed" && detail !== null) expect(toolLine(tool)).toEqual({ status: "error", title: `Failed ${tool.name} (${detail})` });
+  if (status === "failed" && detail !== null) expect(toolLine(tool)).toEqual({ status: detail === "cancelled" ? "warning" : "error", title: `Failed ${tool.name} (${detail})` });
 });
 
 test("live and stored completed shell calls retain transport success and present the same failure", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { z } from "zod";
-import { AgentSessionDetail, AiMessageSchema, ProjectRole } from "@agent-harness/core";
+import { AGENT_SESSION_MAX_LAST, AGENT_SESSION_TOTAL_CHARS, AgentSessionDetail, AiMessageSchema, ProjectRole } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiRole, aiMessageFromText, aiMessageText, aiMessageWithId, defineExtension } from "@agent-harness/core/Messages";
 import { agentSessionLineOf, renderAgentSession } from "@agent-harness/sessions/AgentSessionRender";
@@ -17,13 +17,13 @@ const bob = AiCallerSchema.parse({ id: "bob" });
 const member = AiCallerSchema.parse({ id: "mia" });
 
 /** A session of ann with `turns` turns of `per` messages each; message `t.s` says "m<t>.<s>". */
-async function world(turns: number, per: number, state: SessionTurnState = SessionTurnState.FinalAnswer) {
+async function world(turns: number, per: number, state: SessionTurnState = SessionTurnState.FinalAnswer, pad = "") {
   const made = fresh();
   const who = await seedSession(made.uow, { ownerId: ann.id, tenant: "default" });
   for (let depth = 1; depth <= turns; depth += 1) {
     const turn = await seedTurn(made.uow, who.session, who.timeline, depth, { state: depth === turns ? state : SessionTurnState.FinalAnswer, startedAt: START, endedAt: START, lastEventAt: START });
     for (let seq = 0; seq < per; seq += 1) {
-      await made.uow.messages.append(sessionMessageOf(turn.id, seq, aiMessageFromText(seq === 0 ? AiRole.USER : AiRole.ASSISTANT, `m${depth}.${seq}`, { id: `x-${depth}-${seq}` })));
+      await made.uow.messages.append(sessionMessageOf(turn.id, seq, aiMessageFromText(seq === 0 ? AiRole.USER : AiRole.ASSISTANT, `m${depth}.${seq}${pad}`, { id: `x-${depth}-${seq}` })));
     }
   }
   await made.uow.commit();
@@ -63,6 +63,27 @@ describe("the tail window", () => {
     expect(await w.read({ detail: AgentSessionDetail.Status })).toMatchObject({ messages: [], hasOlder: false, turns: 2 });
   });
 
+  test.each([[0], [AGENT_SESSION_MAX_LAST + 1], [1.5]])("last %p is refused, and the text says 1 to 50", async (last) => {
+    const w = await world(1, 1);
+    await expect(w.read({ last })).rejects.toMatchObject({ code: "invalid_input", message: `last is a whole number from 1 to ${AGENT_SESSION_MAX_LAST}` });
+  });
+
+  test("the whole block stays in the cap, and paging with next_before reaches every message once", async () => {
+    const w = await world(1, 45, SessionTurnState.FinalAnswer, "z".repeat(1190));
+    const seen: string[] = [];
+    let before: string | null = null;
+    for (let page = 0; page < 40; page += 1) {
+      const out = renderAgentSession(await w.read({ last: 30, before }), { detail: AgentSessionDetail.Messages, scrub: (one) => one });
+      expect(out.text.length).toBeLessThanOrEqual(AGENT_SESSION_TOTAL_CHARS);
+      seen.unshift(...[...out.text.matchAll(/^#(\d+\.\d+) /gm)].map((one) => one[1] as string));
+      before = out.nextBefore;
+      if (before === null) {
+        break;
+      }
+    }
+    expect(seen).toEqual(Array.from({ length: 45 }, (_, i) => `1.${i}`));
+  });
+
   test.each([["garbage"], [Buffer.from("m:x").toString("base64url")]])("a bad cursor is invalid_input: %s", async (before) => {
     const w = await world(1, 1);
     await expect(w.read({ before })).rejects.toMatchObject({ code: "invalid_input" });
@@ -100,6 +121,41 @@ describe("view data", () => {
     const view = await w.read({ target: job.id });
     expect(view).toMatchObject({ sessionId: w.who.session.id, jobId: job.id, state: AgentSessionState.Done });
     expect(view.result).toContain("built");
+  });
+});
+
+describe("a job's child the caller may not view", () => {
+  /** ann's job over ann's child session: returns the ids. */
+  async function jobWorld() {
+    const w = await world(1, 1);
+    const parent = await seedSession(w.made.uow, { ownerId: ann.id, tenant: "default" });
+    await w.made.uow.sessions.save({ ...w.who.session, parentSessionId: parent.session.id });
+    const turn = await seedTurn(w.made.uow, parent.session, parent.timeline, 1, { state: SessionTurnState.FinalAnswer });
+    const job = newSessionJob({ sessionId: parent.session.id, turnId: turn.id, callId: "c", tool: "builder", startedAt: START, childSessionId: w.who.session.id, state: "succeeded", output: "built", finishedAt: START });
+    await w.made.uow.jobs.add(job);
+    await w.made.uow.commit();
+    return { w, job, child: w.who.session.id };
+  }
+
+  test.each([
+    ["another person", bob, "default"],
+    ["another tenant", ann, "other"],
+  ] as const)("%s: the refusal names the typed job id, not the child session", async (_name, caller, tenant) => {
+    const { w, job, child } = await jobWorld();
+    const error = (await w.read({ target: job.id, caller, tenant }).catch((one: unknown) => one)) as Error & { code?: string };
+    expect(error).toMatchObject({ code: "session_not_found", message: `no session ${job.id}` });
+    expect(error.message).not.toContain(child);
+    const random = (await w.read({ target: "no-such", caller, tenant }).catch((one: unknown) => one)) as Error;
+    expect(random.constructor).toBe(error.constructor);
+    expect(random.message).toBe("no session no-such");
+  });
+
+  test("the job of a child is the newest one", async () => {
+    const { w, job, child } = await jobWorld();
+    const later = newSessionJob({ sessionId: job.sessionId, turnId: job.turnId, callId: "c2", tool: "builder", startedAt: new Date(START.getTime() + 10_000), childSessionId: child, state: "succeeded", output: "again", finishedAt: START });
+    await w.made.uow.jobs.add(later);
+    await w.made.uow.commit();
+    expect((await w.read({ target: child })).jobId).toBe(later.id);
   });
 });
 

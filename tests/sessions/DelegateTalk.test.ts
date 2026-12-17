@@ -28,16 +28,18 @@ async function world() {
   const foreign = await seed({ agentRef: "builder", parentSessionId: other.session.id });
   await made.uow.commit();
   const started: string[] = [];
+  let released = 0;
+  let opened = made.uow;
   const runtimes = delegateTalkTools({
-    open: async () => ({ uow: made.uow, release: async () => undefined }),
+    open: async () => ({ uow: opened, release: async () => void (released += 1) }),
     scrub: (text) => text.replace(/sk-[a-z0-9]{12,}/g, "[secret:detected:openai_key]"),
     envOf: (uow) => createSessionEnv({ uow, clock: made.clock, agents: sourceOf(new ScriptedGenerator(answer("ok")), { clock: made.clock }), heartbeatSeconds: 0, onTurnPending: (turnId) => void started.push(turnId) }),
     pollMilliseconds: 10,
   });
-  const call = async (tool: string, input: Record<string, unknown>, from: { id: string } = lead.session): Promise<AiToolOutcome> => {
+  const call = async (tool: string, input: Record<string, unknown>, from: { id: string } = lead.session, signal?: AbortSignal): Promise<AiToolOutcome> => {
     const runtime = runtimes.find((one) => (one as unknown as { spec: { tool: { name: string } } }).spec.tool.name === tool);
     return await runtime!.invoke(
-      AiToolInvocationSchema.parse({ callId: "c1", tool, input, enabled: aiToolListEverything(), caller: ann, conversationId: from.id.replaceAll("-", "") }),
+      AiToolInvocationSchema.parse({ callId: "c1", tool, input, enabled: aiToolListEverything(), caller: ann, conversationId: from.id.replaceAll("-", ""), signal }),
     );
   };
   const text = (outcome: AiToolOutcome): string => {
@@ -63,7 +65,7 @@ async function world() {
     return job;
   };
   const leadTurn = async () => await turnOn(lead, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
-  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started };
+  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started, released: () => released, open: (uow: typeof made.uow) => void (opened = uow) };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -198,6 +200,55 @@ describe("agent_session", () => {
     const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id }));
     expect(out).toContain('state="working"');
     expect(out).not.toContain("still working");
+  });
+
+  test("a read that fails in the middle of a wait is a tool error, and the unit is given back", async () => {
+    const w = await world();
+    await w.jobFor(await w.leadTurn());
+    let reads = 0;
+    const real = w.made.uow;
+    w.open(
+      new Proxy(real, {
+        get(target, key) {
+          const value = Reflect.get(target, key, target);
+          if (key !== "turns") {
+            return typeof value === "function" ? value.bind(target) : value;
+          }
+          return new Proxy(value, {
+            get(repo, name) {
+              if (name === "current") {
+                return async (id: string) => {
+                  reads += 1;
+                  if (reads > 1) {
+                    throw new Error("store went away");
+                  }
+                  return await repo.current(id);
+                };
+              }
+              const member = Reflect.get(repo, name, repo);
+              return typeof member === "function" ? member.bind(repo) : member;
+            },
+          });
+        },
+      }),
+    );
+    const before = w.released();
+    const outcome = await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 5 });
+    expect(outcome).toMatchObject({ kind: "failed", error: { code: "agent_session_failed" } });
+    expect(w.released()).toBe(before + 1);
+  });
+
+  test("an aborted call stops waiting at once, and the unit is given back", async () => {
+    const w = await world();
+    await w.jobFor(await w.leadTurn());
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 50);
+    const began = Date.now();
+    const before = w.released();
+    const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 5 }, w.lead.session, stop.signal));
+    expect(Date.now() - began).toBeLessThan(2000);
+    expect(out).toContain('state="working"');
+    expect(w.released()).toBe(before + 1);
   });
 
   test("wait that resolves returns the finished state", async () => {

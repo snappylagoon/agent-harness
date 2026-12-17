@@ -6,7 +6,7 @@ import { handleSse } from "@agent-harness/api/SseStream";
 import type { SseDeps } from "@agent-harness/api/SseStream";
 import { createStreamTickets } from "@agent-harness/api/StreamTickets";
 import type { StreamItem } from "@agent-harness/api/Streams";
-import { SSE_PING_SECONDS, STREAM_TICKET_TTL_SECONDS, sseRoutes } from "@agent-harness/protocol";
+import { SSE_OPEN_COMMENT, SSE_PING_SECONDS, STREAM_TICKET_TTL_SECONDS, sseRoutes } from "@agent-harness/protocol";
 
 import { ANN } from "./Support";
 
@@ -117,6 +117,37 @@ describe("SSE streams, every stream method", () => {
     const response = await get(s, fill(ROUTES[0]!.route));
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(await readUntil(response, "lagged")).toContain('event: closed\ndata: {"reason":"lagged","cursor":"0"}');
+  });
+});
+
+describe("browser access from another origin", () => {
+  const ORIGIN = "http://localhost:1420";
+  const route = fill(ROUTES[0]!.route);
+  const listed = (): Setup => {
+    const s = setup([], { hang: true });
+    s.deps.options.corsOrigins = [ORIGIN];
+    return s;
+  };
+  const ask = (s: Setup, method: string, path: string, origin: string) => handleSse(new Request(`http://x${path}`, { method, headers: { Origin: origin, Authorization: "Bearer good" } }), s.deps) as Promise<Response>;
+
+  test.each([
+    ["the stream route", "GET", route],
+    ["the ticket route", "POST", `${route}/ticket`],
+  ])("the preflight of %s answers 204 for a listed origin only", async (_name, _verb, path) => {
+    const s = listed();
+    const yes = await ask(s, "OPTIONS", path, ORIGIN);
+    expect([yes.status, yes.headers.get("Access-Control-Allow-Origin")]).toEqual([204, ORIGIN]);
+    expect((await ask(s, "OPTIONS", path, "http://evil.example")).headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
+  test("the stream carries the origin header and opens at once, before any timer fires", async () => {
+    const s = listed();
+    const response = await ask(s, "GET", route, ORIGIN);
+    expect([response.headers.get("Access-Control-Allow-Origin"), response.headers.get("Content-Type")]).toEqual([ORIGIN, "text/event-stream; charset=utf-8"]);
+    const reader = response.body!.getReader();
+    const first = new TextDecoder().decode((await reader.read()).value);
+    expect(first.endsWith(SSE_OPEN_COMMENT)).toBe(true);
+    await reader.cancel();
   });
 });
 

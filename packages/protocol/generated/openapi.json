@@ -67949,9 +67949,8 @@
                     "type": "string",
                     "enum": [
                       "skill",
-                      "file",
-                      "folder",
-                      "image"
+                      "command",
+                      "command_line"
                     ]
                   },
                   "name": {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { repr } from "./Base";
-import { ContextReferenceKind } from "./ContextReferenceKind";
+import { TEXT_SOURCE_KINDS, TextSourceKind, isDisplayOnlyTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { AiCallerSchema, type AiCaller } from "./Caller";
 import {
   DOCUMENT_NAME,
@@ -127,11 +127,14 @@ export type AiContentKind = (typeof AiContentKind)[keyof typeof AiContentKind];
 
 // ── content parts ───────────────────────────────────────────────────────────────
 
-/** Where a text part that is not the person's words came from: a skill, by name. Omitted for typed text. */
-export const AiTextSourceSchema = z.strictObject({ kind: z.literal(ContextReferenceKind.Skill), name: z.string().min(1) }).readonly();
+/**
+ * Where a text part that is not the person's plain words came from, by name (the kinds are `TextSourceKind`): a skill body, a prompt command's expansion
+ * (both read by the model, hidden from the person), or the line typed for that command (read by the person, never by the model). Omitted for typed text.
+ */
+export const AiTextSourceSchema = z.strictObject({ kind: z.enum(TEXT_SOURCE_KINDS), name: z.string().min(1) }).readonly();
 export type AiTextSource = z.infer<typeof AiTextSourceSchema>;
 
-/** The words. A `source` marks text the host added (a skill body): it is sent to the model, but a person does not read it as typed. */
+/** The words. A `source` marks text the host added (a skill body, a command's expansion: sent to the model, not read as typed) or text for display only (a command's typed line: shown, never sent). */
 export const AiTextSchema = z
   .strictObject({
     kind: z.literal("text").default("text"),
@@ -637,22 +640,53 @@ export function aiIsNotePart(message: AiMessage, index: number): boolean {
   return message.content.slice(0, index + 1).every((part) => part.kind === "text" && part.text.startsWith('<note name="') && part.text.endsWith("</note>"));
 }
 
-/** The text parts a skill added (their `source` is set), in order. */
+/** The text parts a skill added (their `source` has kind `skill`), in order. */
 export function aiMessageSkills(message: AiMessage): readonly AiText[] {
-  return message.content.filter((part): part is AiText => part.kind === "text" && part.source !== undefined);
+  return message.content.filter((part): part is AiText => part.kind === "text" && part.source?.kind === TextSourceKind.Skill);
 }
 
-/** Every text part, joined, without a turn note or a sourced part (a skill body): what a person reads of this message, as typed. */
+/** A text part for display only: the line typed for a prompt command. The model never reads it (the command's expansion stands for it). */
+export function aiIsDisplayOnlyPart(part: AiContent): boolean {
+  return part.kind === "text" && isDisplayOnlyTextSource(part.source?.kind);
+}
+
+/**
+ * The message as the model reads it: without its display-only parts. The same object when it has none. Every path that turns a stored
+ * message into model input goes through this (or skips such a part itself, `aiIsDisplayOnlyPart`).
+ */
+export function aiMessageForModel(message: AiMessage): AiMessage {
+  if (!message.content.some(aiIsDisplayOnlyPart)) {
+    return message;
+  }
+  return AiMessageSchema.parse({ ...message, content: message.content.filter((part) => !aiIsDisplayOnlyPart(part)) });
+}
+
+/**
+ * What a person reads of this message, as typed: every text part, joined, without a turn note, a skill body or a command's expansion. A prompt
+ * command shows as the line typed for it.
+ */
 export function aiMessageText(message: AiMessage): string {
   return message.content
-    .filter((part, index): part is AiText => part.kind === "text" && part.source === undefined && !aiIsNotePart(message, index))
+    .filter((part, index): part is AiText => part.kind === "text" && (part.source === undefined || part.source.kind === TextSourceKind.CommandLine) && !aiIsNotePart(message, index))
     .map((part) => part.text)
     .join("\n");
 }
 
-/** What the model reads of the text: what was typed, then each skill body as the host added it (the text a skill used to be appended to). */
+/**
+ * What the model reads of the text, without a turn note or a skill body: the typed text, or a prompt command's expansion in its place (never the
+ * line typed for it). What an operation that reads a message (a title, a recall, a summary, a classification) is given; for a message that holds no
+ * command it is `aiMessageText`.
+ */
+export function aiMessageModelText(message: AiMessage): string {
+  return message.content
+    .filter((part, index): part is AiText => part.kind === "text" && (part.source === undefined || part.source.kind === TextSourceKind.Command) && !aiIsNotePart(message, index))
+    .map((part) => part.text)
+    .join("\n");
+}
+
+/** What the model reads of the text: `aiMessageModelText`, then each skill body as the host added it (the text a skill used to be appended to). */
 export function aiMessageSentText(message: AiMessage): string {
-  return aiMessageText(message) + aiMessageSkills(message).map((part) => part.text).join("");
+  return aiMessageModelText(message) + aiMessageSkills(message).map((part) => part.text).join("");
 }
 
 export function aiMessageToolUses(message: AiMessage): readonly AiToolUse[] {

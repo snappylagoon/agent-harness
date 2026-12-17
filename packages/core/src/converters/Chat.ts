@@ -8,7 +8,7 @@
  * `reasoning_details` entry that keeps its signature, so the replay survives the trip.
  */
 
-import { AiCacheTtl, AiContentKind, AiMessageSchema, AiRole, aiFileMedium } from "../Messages";
+import { AiCacheTtl, AiContentKind, AiMessageSchema, AiRole, aiFileMedium, aiIsDisplayOnlyPart } from "../Messages";
 import type { AiCachePoint, AiContent, AiFile, AiMessage, AiReasoning } from "../Messages";
 import { AiCallErrorKind } from "../Errors";
 import type { AiCallError } from "../Errors";
@@ -120,6 +120,10 @@ function cacheControl(point: AiCachePoint): { type: string; ttl?: string } {
 function contentParts(content: readonly AiContent[], field: string): Result<ChatPart[], ConversionRefusal> {
   const parts: ChatPart[] = [];
   for (const [i, part] of content.entries()) {
+    if (aiIsDisplayOnlyPart(part)) {
+      // the typed line of a prompt command is for the person: the model reads its expansion
+      continue;
+    }
     if (part.kind === AiContentKind.Text) {
       parts.push({ type: ChatPartType.Text, text: part.text });
     } else if (part.kind === AiContentKind.File) {

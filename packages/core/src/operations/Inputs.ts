@@ -1,6 +1,7 @@
 import type { AiCaller } from "../Caller";
 import type { AiInput } from "../Client";
-import { AiRole, aiMessageFromText, aiMessageWithId } from "../Messages";
+import { TextSourceKind } from "@agent-harness/protocol/TextSourceKind";
+import { AiRole, aiIsDisplayOnlyPart, aiMessageFromText, aiMessageWithId } from "../Messages";
 import type { AiMessage } from "../Messages";
 import { shown } from "../Truncate";
 
@@ -177,7 +178,11 @@ export function transcript(messages: readonly AiMessage[], options: TranscriptOp
   for (const message of messages) {
     const parts: string[] = [];
     for (const part of message.content) {
-      if (part.kind === "text" && part.source !== undefined) {
+      if (aiIsDisplayOnlyPart(part)) {
+        // the typed line of a prompt command: its expansion, the next part, is what was said
+        continue;
+      }
+      if (part.kind === "text" && part.source?.kind === TextSourceKind.Skill) {
         // a skill body the host added: named, not repeated (up to 20,000 characters a message would flood a summary or a fact list; a summary keeps the newest bodies itself)
         parts.push(`(loaded the skill ${clean(part.source.name)})`);
       } else if (part.kind === "text") {

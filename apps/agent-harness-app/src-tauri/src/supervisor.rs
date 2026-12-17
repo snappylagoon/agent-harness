@@ -1047,7 +1047,13 @@ pub mod windows_owner {
                 }
             };
             // The bounded client reads before closing. A nonblocking pipe must not discard an unread reply.
-            let ack_deadline = Instant::now() + Duration::from_secs(1);
+            // A client that never sent a frame has no reply to acknowledge; waiting would only delay the next client.
+            let ack_deadline = Instant::now()
+                + if matches!(&result, Err(error) if error.kind() == io::ErrorKind::TimedOut) {
+                    Duration::ZERO
+                } else {
+                    Duration::from_secs(1)
+                };
             while Instant::now() < ack_deadline {
                 match self.file.read(&mut bytes) {
                     Ok(count) if count > 0 => break,

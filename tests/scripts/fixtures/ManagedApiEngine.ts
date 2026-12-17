@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
+import { bundledOptions } from "@agent-harness/api/Modules";
 import { AiCallerSchema } from "@agent-harness/core";
 import { startApiServer, buildId, DeploymentAdmission, DeploymentPurpose, DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, createDeploymentControl, installDeploymentControl, readDeploymentWitness } from "@agent-harness/api";
 import { newSessionApprovalAsk, newSessionTurn, SessionTurnState } from "@agent-harness/sessions";
@@ -13,6 +14,7 @@ import type { BrowserControllerBootstrap } from "@agent-harness/protocol/Browser
 const root = process.argv[2]!; const url = `libsql:${join(root, "engine.db").replaceAll("\\", "/")}`;
 const caller = AiCallerSchema.parse({ id: "fixture" });
 const host = await createHost({
+  ...bundledOptions(),
   plugins: [
     { id: "clock", module: "@agent-harness/plugin-clock/System" },
     { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url } },

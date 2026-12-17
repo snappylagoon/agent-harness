@@ -8,7 +8,7 @@ import { browserTools, type BrowserToolsPort } from "./browser/Tools";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, SCRIPT_TOOL_TRUST, aiToolListEverything } from "@agent-harness/agent";
 import type { IScriptToolsService } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
-import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
+import { type AutomationScriptDocument, type AutomationScriptSummary, ProjectTeam } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 

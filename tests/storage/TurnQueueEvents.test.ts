@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import { EventType } from "@agent-harness/event-bus";
 import { newSessionRequest, RequestEventKind, SessionRequestKind } from "@agent-harness/sessions";
+import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import { seedSession } from "../db/support";
 import { inLog, openTestStore } from "../event-bus/StoreSupport";
 

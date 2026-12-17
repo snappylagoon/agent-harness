@@ -82,6 +82,9 @@
       "@agent-harness/plugin-prompts/*": [
         "./packages/plugin-prompts/src/*"
       ],
+      "@agent-harness/plugin-script-tools/*": [
+        "./packages/plugin-script-tools/src/*"
+      ],
       "@agent-harness/plugin-mcp/*": [
         "./packages/plugin-mcp/src/*"
       ],

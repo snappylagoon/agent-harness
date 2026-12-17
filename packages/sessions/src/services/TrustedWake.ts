@@ -5,7 +5,8 @@ import type { SessionConfig } from "../records/Settings";
  * A turn woken by a plugin reaction (docs/PLUGIN_DATA.md, "Reactions") runs unattended: nobody can answer, so it never asks. A client
  * may not make a run autonomous (`aiPermissionSettingsNarrowed`), so the host, and only the host, sets this metadata key on the
  * request it makes for a wake (`startTurn` of the host refuses it from a client). The value is the JSON `TrustedWake`: the exact
- * tools the binding fixed and the access level it fixed. The turn gets those tools and no other, and nothing in it is asked.
+ * tools the binding fixed and the access level it fixed. The turn gets those tools and no other, and nothing in it is asked. The access is also the agent's own
+ * `approvals.autoApprove` for that turn (`AgentForOptions.wake`), so a default agent does not refuse the request (`auto_approve_not_allowed`).
  */
 export const TRUSTED_WAKE_METADATA = "trusted_wake";
 

@@ -48,7 +48,7 @@ export function wakeGrantOf(action: Action<typeof PluginReactionActionKind.Agent
 
 /**
  * The permission settings a woken turn runs with: autonomous (nothing is asked), `allow` the exact tools, and `tools.enabled` the same list (a tool outside it
- * is not offered); the ceiling is `approvals.autoApprove`. The host sends it as metadata (`TRUSTED_WAKE_METADATA`); `withTrustedWake` of the sessions package lays it over the session's config.
+ * is not offered); the ceiling is `approvals.autoApprove` (the request's, and the agent's own default for that turn, so a default agent accepts it). The host sends it as metadata (`TRUSTED_WAKE_METADATA`); `withTrustedWake` of the sessions package lays it over the session's config.
  */
 export function wakeMetadata(action: Action<typeof PluginReactionActionKind.AgentWake>): Readonly<Record<string, string>> {
   return { [TRUSTED_WAKE_METADATA]: JSON.stringify(wakeGrantOf(action)) };

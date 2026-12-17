@@ -47,7 +47,7 @@ export const Scope = {
   /** Plugin data (docs/PLUGIN_DATA.md): read the records of the collections the public API serves. */
   PluginDataRead: "plugin_data:read",
   PluginDataWrite: "plugin_data:write",
-  /** Reserved for the reactions and the collection settings (later steps). */
+  /** The reactions of a collection (`plugin_data.reactions.*`); the collection settings come later. */
   PluginDataAdmin: "plugin_data:admin",
   /** A terminal is a shell: running one, typing into it and closing it. Never in an agent session token without a human approval. */
   TerminalsRun: "terminals:run",
@@ -100,7 +100,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "admin (the issue's project)", scope: Scope.IssuesWrite, methods: "issues.create, update, comment" },
   { access: "view (the records of a plugin collection that its plugin opened to the API and the user allowed)", scope: Scope.PluginDataRead, methods: "plugin_data.collections, schema, list, query, get, vector_search, files.get, subscribe" },
   { access: "run (write the records of a collection opened with `api: read_write`)", scope: Scope.PluginDataWrite, methods: "plugin_data.create, update, delete, batch, files.put, files.delete" },
-  { access: "admin (reactions and collection settings: no method yet)", scope: Scope.PluginDataAdmin, methods: "(none yet)" },
+  { access: "admin (bind, list, read and delete the reactions of a collection)", scope: Scope.PluginDataAdmin, methods: "plugin_data.reactions.create, list, get, delete" },
   { access: "operator (a terminal is a shell: create, close, resize, type, attach, ack)", scope: Scope.TerminalsRun, methods: "terminals.create, update, close, resize, input, attach, ack" },
   { access: "operator (list and watch the terminals, the shells to pick from)", scope: Scope.TerminalsRead, methods: "terminals.list, get, watch, shells" },
   { access: "none (the status of the dictation engine and model of the host)", scope: Scope.SpeechRead, methods: "speech.status" },

@@ -5,7 +5,7 @@ import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { browserTools, type BrowserToolsPort } from "./browser/Tools";
-import { AiToolUnion } from "@agent-harness/agent";
+import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
@@ -1372,7 +1372,7 @@ export function registryAgentSource(
         ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(notes.length === 0 ? {} : { note: notes }),
         // the type's and the session's limits and permissions are laid over the agent's own: a person's choice (Full access) widens, a request still only narrows
-        settings: withLayerPermissions(withTypeLimits(agent.settings, config), config),
+        settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), config), config),
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
       }).catch(async error => { await catalogue?.aclose(); throw error; });

@@ -20,7 +20,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Candidates (`candidates`) | `candidate_start`, `candidate_stop`, `candidate_status`, `candidate_logs`, `candidate_call`, `candidate_view` |
 | Browser (`browser`) | `browser_*` (open, navigate, snapshot, click, type, screenshot, capture_get, close), `http_get` |
 | Skills (`skills`) | `skills`, `skill_write` |
-| Agents (`agents`) | `send_message`, `delegate_output`, `ask_parent` |
+| Agents (`agents`) | `agent_message`, `agent_output`, `agent_ask_parent` |
 | Sessions (`sessions`) | `session` (ops `search`, `read`) |
 | Memory (`memory`) | `memory` (ops `search`, `read`) |
 | Issues (`issues`) | `issue_read`, `issue_write` |

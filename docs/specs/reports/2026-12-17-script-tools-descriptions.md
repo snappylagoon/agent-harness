@@ -30,4 +30,11 @@ Each tool offered as `script___<name>` has the description of its own manifest, 
 - The unit tests prove the schemas and the behavior, not that a model picks the right tool.
 - A live proof with a model profile is a separate step; its result is not stated here unless a line below says so.
 
-Live proof: not recorded in this report yet.
+## Live proof (2026-12-17)
+
+Script: `scripts/ScriptToolsLive.ts` (opt-in, in no test and no golden tier). Two modes.
+
+- **Bundle proof** (`bun scripts/ScriptToolsLive.ts --bundle-only`): PASSED, twice. The compiled host (`BuildSidecar --minify --registered-workers` of `Sidecar.ts`) started on a temp data folder and a free port, with a minimal environment and `config/plugins.desktop.yaml`. `plugins.list` held `script-tools`, and `tools.list` held `tool_read`, `tool_write` and `tool_run`. No model, no browser.
+- **Live scenario** (Edge through Playwright, model profile `pc-aws-sso`, AWS profile `apex-dev`, model `bedrock-eu:eu.anthropic.claude-haiku-5-5`): NOT COMPLETE. The AWS SSO access token was expired (`expiresAt` 2026-12-17T00:25:43Z). The first turn failed in the host log with `CredentialsProviderError: Token is expired`, so steps 1 to 5 (create tool and skill, next-turn exposure, both call paths, workspace approval, edit on disk) did not run. `aws sso login` was not run, as the rules say. The script now checks the token before the live part and prints `STALE: the AWS SSO token ... is expired` (exit 3).
+- What the partial run did show, with screenshots in the temp folders `stl-live-w5e/shots` (`01-chat-opened.png`, `02-first-message-sent.png`): the compiled host, the app dev server and Edge start together; the app opens a session on the host with the Bedrock model listed; a turn starts (`02-first-message-sent.png` shows "Retrying: retrying the model call"). A host with no `AGENT_HARNESS_AGENT_MODEL` answers the turn with `no_agent_source`; the script sets it.
+- Not run: no live model proof of script tools exists yet. Run `aws sso login --profile apex-dev`, then `bun scripts/ScriptToolsLive.ts`.

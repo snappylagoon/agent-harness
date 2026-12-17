@@ -243,7 +243,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
           tabIndex={0}
           data-slot="board-columns"
           data-dragging={dragging === null ? undefined : ""}
-          className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto data-dragging:snap-none rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {BOARD_COLUMNS.map((column) => {
             const cards = groups[column.id].filter((one) => one.id !== dragging?.cardId);

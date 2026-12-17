@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import type { BoardColumn, BoardIssue } from "@agent-harness/app/features/board/Board";
-import { DRAG_IDLE, DragEffectKind, DragEventKind, DragPhase, applyMove, dragStep, positionPlan, slotIndexAt } from "@agent-harness/app/features/board/BoardDrag";
+import { DRAG_IDLE, DragEffectKind, DragEventKind, DragPhase, applyMove, dragStep, edgeSpeed, positionPlan, slotIndexAt } from "@agent-harness/app/features/board/BoardDrag";
 import type { DragEvent, DragState } from "@agent-harness/app/features/board/BoardDrag";
 
 // The drag state machine, as a table: each row is a start state, an event, the phase and slot after it, and the effect.
@@ -93,5 +93,20 @@ describe("board drag slots", () => {
     const next = applyMove(groups, "a", "in_progress", 0);
     expect(next.open.map((one) => one.id)).toEqual(["b"]);
     expect(next.in_progress.map((one) => `${one.id}:${one.state}`)).toEqual(["a:in_progress", "c:in_progress"]);
+  });
+
+  test.each([
+    ["the middle", 300, 0],
+    ["inside the near edge zone", 28, -18 * (36 / 64)],
+    ["at the low edge", 0, -18],
+    ["beyond the low edge", -50, -18],
+    ["at the high edge", 600, 18],
+    ["beyond the high edge", 900, 18],
+  ])("edgeSpeed in a 0 to 600 strip: %s", (_name, pos, speed) => {
+    expect(edgeSpeed(pos as number, 0, 600)).toBeCloseTo(speed as number, 5);
+  });
+  test("edgeSpeed of a strip too small for two zones never exceeds the max", () => {
+    expect(Math.abs(edgeSpeed(10, 0, 40))).toBeLessThanOrEqual(18);
+    expect(edgeSpeed(5, 0, 0)).toBe(0);
   });
 });

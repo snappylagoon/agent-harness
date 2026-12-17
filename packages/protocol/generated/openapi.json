@@ -38249,6 +38249,57 @@
                               "can_disable": {
                                 "type": "boolean",
                                 "description": "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host"
+                              },
+                              "data": {
+                                "description": "The data the plugin declared (`ctx.data`); left out when it declared none",
+                                "type": "object",
+                                "properties": {
+                                  "collections": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "tier": {
+                                          "type": "string"
+                                        },
+                                        "scopes": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "api": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "tier",
+                                        "scopes",
+                                        "api"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "description": "The collections the plugin declared (never its options)"
+                                  },
+                                  "files": {
+                                    "type": "boolean",
+                                    "description": "Whether a declared collection has a file field"
+                                  },
+                                  "vectors": {
+                                    "type": "boolean",
+                                    "description": "Whether a declared collection has a vector"
+                                  }
+                                },
+                                "required": [
+                                  "collections",
+                                  "files",
+                                  "vectors"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -38444,6 +38495,57 @@
                         "can_disable": {
                           "type": "boolean",
                           "description": "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host"
+                        },
+                        "data": {
+                          "description": "The data the plugin declared (`ctx.data`); left out when it declared none",
+                          "type": "object",
+                          "properties": {
+                            "collections": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "string"
+                                  },
+                                  "scopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "api": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "tier",
+                                  "scopes",
+                                  "api"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "The collections the plugin declared (never its options)"
+                            },
+                            "files": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a file field"
+                            },
+                            "vectors": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a vector"
+                            }
+                          },
+                          "required": [
+                            "collections",
+                            "files",
+                            "vectors"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -38632,6 +38734,57 @@
                         "can_disable": {
                           "type": "boolean",
                           "description": "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host"
+                        },
+                        "data": {
+                          "description": "The data the plugin declared (`ctx.data`); left out when it declared none",
+                          "type": "object",
+                          "properties": {
+                            "collections": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "string"
+                                  },
+                                  "scopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "api": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "tier",
+                                  "scopes",
+                                  "api"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "The collections the plugin declared (never its options)"
+                            },
+                            "files": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a file field"
+                            },
+                            "vectors": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a vector"
+                            }
+                          },
+                          "required": [
+                            "collections",
+                            "files",
+                            "vectors"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -51952,7 +52105,7 @@
                     "description": "The record's own fields: open JSON, checked against the collection's JSON Schema, never case-mapped"
                   },
                   "version": {
-                    "description": "The version the caller read (REST: the `If-Match` header is not read yet, send it here). Left out: last writer wins",
+                    "description": "The version the caller read (REST: the `If-Match` header, the `ETag` of the record, is the same; if both are sent they must agree). Left out: last writer wins",
                     "type": "integer",
                     "exclusiveMinimum": 0
                   },
@@ -52672,6 +52825,1073 @@
             },
             "x-error-codes": [
               "plugin_data_quota"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugin-data/{plugin}/{collection}/reactions": {
+      "post": {
+        "operationId": "plugin_data_reactions_create",
+        "summary": "Bind a change of this collection to an action; for an `agent_wake` the answer echoes `approval`: the one approval, by the user, of the tools and the access level the woken turns get (they never ask again)",
+        "tags": [
+          "plugin_data"
+        ],
+        "x-method": "plugin_data.reactions.create",
+        "x-transport": "rest+ws",
+        "x-scope": "plugin_data:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The plugin that declared the collection"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The collection's name"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ops": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "create",
+                        "update",
+                        "delete"
+                      ]
+                    },
+                    "description": "The change ops that fire the reaction"
+                  },
+                  "filter": {
+                    "description": "A structured filter: `{ field, op, value }`, or `{ and: [...] }`, `{ or: [...] }`, `{ not: ... }`",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "scope_kind": {
+                    "description": "One of the collection's scopes (`user`, `project`, `session`, `global`). Left out: every scope of the collection the caller can name without an id (a read), or its first scope (a write)",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "scope_id": {
+                    "description": "Which user, project or session. Left out: the caller for `user`, `global` for `global`; a project or session needs it",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "max_attempts": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  },
+                  "backoff_seconds": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "action": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "automation"
+                          },
+                          "grant_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "script_id": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "grant_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "webhook"
+                          },
+                          "url": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "An http or https URL; the host makes the signing secret"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "url"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "agent_wake"
+                          },
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "template": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "tools": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "description": "Exact tool names the woken turn may use (it may be empty): a tool outside the list is not offered"
+                          },
+                          "access": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write",
+                              "delete"
+                            ],
+                            "description": "The most the woken turn may do"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "session_id",
+                          "template",
+                          "tools",
+                          "access"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "x-wire-case": "verbatim",
+                    "description": "The action keeps its snake_case field names (the host's binding parser reads them as written)"
+                  }
+                },
+                "required": [
+                  "ops",
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "reaction": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "plugin": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The plugin that declared the collection"
+                            },
+                            "collection": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The collection's name"
+                            },
+                            "scope_kind": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "scope_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ops": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "filter": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "action": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {},
+                              "x-wire-case": "verbatim",
+                              "description": "The stored action, snake_case (a webhook shows its `secret_ref`, never the secret)"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "max_attempts": {
+                              "type": "integer"
+                            },
+                            "backoff_seconds": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            },
+                            "created_by": {
+                              "type": "string"
+                            },
+                            "created_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "cursor_seq": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "plugin",
+                            "collection",
+                            "scope_kind",
+                            "scope_id",
+                            "ops",
+                            "filter",
+                            "action",
+                            "enabled",
+                            "max_attempts",
+                            "backoff_seconds",
+                            "created_by",
+                            "created_at",
+                            "cursor_seq"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "secret": {
+                          "description": "A webhook's signing secret, answered once",
+                          "type": "string"
+                        },
+                        "approval": {
+                          "type": "object",
+                          "properties": {
+                            "session_id": {
+                              "type": "string"
+                            },
+                            "tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "access": {
+                              "type": "string",
+                              "enum": [
+                                "read",
+                                "write",
+                                "delete"
+                              ]
+                            },
+                            "asks_permission": {
+                              "type": "boolean",
+                              "const": false,
+                              "description": "A woken turn never asks for a permission: the binding is the approval"
+                            }
+                          },
+                          "required": [
+                            "session_id",
+                            "tools",
+                            "access",
+                            "asks_permission"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "reaction"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: plugin_data_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "plugin_data_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, reaction_invalid, webhook_url_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "reaction_invalid",
+              "webhook_url_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "get": {
+        "operationId": "plugin_data_reactions_list",
+        "summary": "The reactions bound to this collection",
+        "tags": [
+          "plugin_data"
+        ],
+        "x-method": "plugin_data.reactions.list",
+        "x-transport": "rest+ws",
+        "x-scope": "plugin_data:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The plugin that declared the collection"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The collection's name"
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "reactions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "plugin": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The plugin that declared the collection"
+                              },
+                              "collection": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The collection's name"
+                              },
+                              "scope_kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "scope_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "ops": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "filter": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {}
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "action": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {},
+                                "x-wire-case": "verbatim",
+                                "description": "The stored action, snake_case (a webhook shows its `secret_ref`, never the secret)"
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "max_attempts": {
+                                "type": "integer"
+                              },
+                              "backoff_seconds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                }
+                              },
+                              "created_by": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "cursor_seq": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "plugin",
+                              "collection",
+                              "scope_kind",
+                              "scope_id",
+                              "ops",
+                              "filter",
+                              "action",
+                              "enabled",
+                              "max_attempts",
+                              "backoff_seconds",
+                              "created_by",
+                              "created_at",
+                              "cursor_seq"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "reactions"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: plugin_data_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "plugin_data_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugin-data/{plugin}/{collection}/reactions/{id}": {
+      "get": {
+        "operationId": "plugin_data_reactions_get",
+        "summary": "One reaction of this collection",
+        "tags": [
+          "plugin_data"
+        ],
+        "x-method": "plugin_data.reactions.get",
+        "x-transport": "rest+ws",
+        "x-scope": "plugin_data:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The plugin that declared the collection"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The collection's name"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The reaction's id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "reaction": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "plugin": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The plugin that declared the collection"
+                            },
+                            "collection": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The collection's name"
+                            },
+                            "scope_kind": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "scope_id": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "ops": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "filter": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "action": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {},
+                              "x-wire-case": "verbatim",
+                              "description": "The stored action, snake_case (a webhook shows its `secret_ref`, never the secret)"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "max_attempts": {
+                              "type": "integer"
+                            },
+                            "backoff_seconds": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            },
+                            "created_by": {
+                              "type": "string"
+                            },
+                            "created_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "cursor_seq": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "plugin",
+                            "collection",
+                            "scope_kind",
+                            "scope_id",
+                            "ops",
+                            "filter",
+                            "action",
+                            "enabled",
+                            "max_attempts",
+                            "backoff_seconds",
+                            "created_by",
+                            "created_at",
+                            "cursor_seq"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "reaction"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: reaction_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "reaction_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "plugin_data_reactions_delete",
+        "summary": "Delete a reaction of this collection (a webhook's secret goes with it)",
+        "tags": [
+          "plugin_data"
+        ],
+        "x-method": "plugin_data.reactions.delete",
+        "x-transport": "rest+ws",
+        "x-scope": "plugin_data:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The plugin that declared the collection"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The collection's name"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The reaction's id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: reaction_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "reaction_not_found"
             ]
           },
           "500": {
@@ -63463,6 +64683,8 @@
           "range_not_satisfiable",
           "rate_limited",
           "rater_not_a_person",
+          "reaction_invalid",
+          "reaction_not_found",
           "read_full_forbidden",
           "redirect_is_a_steer",
           "request_not_found",

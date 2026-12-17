@@ -50,7 +50,7 @@ Errors come out as `{ code, message, details }` whatever raised them: a service 
 
 Where the host's record and the wire's view differ in more than spelling, `Adapters.ts` holds the difference (`doctorView`, `memoryHitsView`, `fileUnitsView`, `pageOf`). A method with no row answers `not_implemented`; `dispatch.unbound()` lists them.
 
-All 182 methods are bound: one row each (a method is not a screenful of code), and an adapter in `Adapters.ts` where the host's record and the wire's view differ:
+All 301 methods are bound: one row each (a method is not a screenful of code), and an adapter in `Adapters.ts` where the host's record and the wire's view differ:
 
 - `ISO strings -> Date` for what the services take as dates (`since`, `created_from`, an imported fact's `created_at`); `AiRole` (a class) `-> its word`, a `Map` `-> an object`, and a turn's derived `cancelling`, in `jsonable`;
 - a wire `message` becomes an `AiMessage` (`caller` is never the client's); a transcript shows the messages a model was sent and the parts a client may see (the `step` marks between messages stay in the store);
@@ -104,7 +104,7 @@ Routes are generated from the catalogue: every method's `rest` binding, its alte
 | Log | `log(entry)` gets the time, request id, method, status, milliseconds and caller id: never a body or a token |
 | Bind | `127.0.0.1`, a free port by default |
 
-The plugin data routes (`/api/v1/harness/plugin-data/{plugin}/{collection}/...`, docs/PLUGIN_DATA.md) are catalogue routes like the rest. The API layer holds no rule of its own: the binding in `Bindings.ts` calls the host, which calls the same `PluginCollection` service plugin code uses. `ETag` and `If-Match` are not read yet: send `version` in the body.
+The plugin data routes (`/api/v1/harness/plugin-data/{plugin}/{collection}/...`, docs/PLUGIN_DATA.md) are catalogue routes like the rest. The API layer holds no rule of its own: the binding in `Bindings.ts` calls the host, which calls the same `PluginCollection` service plugin code uses. A record answer (`plugin_data.get`, `create`, `update`) carries `ETag: "<version>"`, and `PATCH` reads `If-Match` as the `version` (one helper in `Rest.ts`); the body `version` still works, and a different one is `invalid_params`. CORS allows `If-Match` and exposes `ETag`. The reaction routes (`plugin_data.reactions.*`, scope `plugin_data:admin`) are bound to the host's reaction methods; the binding refuses a reaction of another collection than the path's.
 
 ## Terminals
 

@@ -19,11 +19,12 @@ export function useDock() {
 /** Padding under the history, and the same scroll padding so a message scrolled into view stops above the composer. */
 export const dockPadding = (height: number): CSSProperties => ({ paddingBottom: height + 16, scrollPaddingBottom: height + 16 });
 
-/** The outer box ignores the pointer (the history stays scrollable around the composer); the inner one is solid and takes it. */
+/** The composer sits 8px above the bottom edge; with the status row (its chips have 32px of room around them) 4px, so the chips sit about 8px from it. The apron above the card (`chat-chrome.css`) answers to the history's scroll state and is off at the very end.
+ * The outer box ignores the pointer (the history stays scrollable around the composer); the inner one is solid and takes it. */
 export function ComposerDock({ dockRef, children }: { dockRef: (element: HTMLDivElement | null) => void; children: ReactNode }) {
   return (
     <div ref={dockRef} data-slot="composer-dock" className={`pointer-events-none absolute inset-x-0 bottom-0 ${CHAT_GUTTERS}`}>
-      <div className="bg-background pb-4 [&>*]:pointer-events-auto">{children}</div>
+      <div className="bg-background pb-2 has-[[data-slot=composer-status-row]_button]:pb-1 [&>*]:pointer-events-auto">{children}</div>
     </div>
   );
 }

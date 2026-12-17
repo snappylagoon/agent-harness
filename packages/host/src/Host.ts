@@ -396,6 +396,8 @@ import type { HostDoor, HostEvent as HostPhaseEvent, HostPhase } from "./HostPha
 import { changesView, publishHostEvent } from "./methods/Changes";
 import type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes";
 import { eventsView, readEventsOf } from "./methods/Events";
+import { logClientEvents } from "./methods/ClientLog";
+import type { ClientLogInput } from "./methods/ClientLog";
 import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService, watchPresenceFor } from "./methods/Notifications";
 import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput, PresenceWatchItem, WatchPresenceInput } from "./methods/Notifications";
 import { Presence } from "@agent-harness/notifications";
@@ -1090,6 +1092,8 @@ export interface IHost {
   setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
   /** A client reports what it shows (in memory, forgotten after 45 s). */
   setPresence(report: PresenceInput): void;
+  /** The app reports slow and failed events; they go to the host log (docs/LOGGING.md). The number written. */
+  logClientEvents(input: ClientLogInput): number;
   /** Who looks at or types in a session the caller may view: a snapshot, then the list after each change (in memory, one process). `session_not_found` when hidden. */
   watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined>;
   /** Forgets a client (its socket closed). */
@@ -2949,6 +2953,10 @@ class Host implements IHost {
   async setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences> {
     const service = await this.notifications();
     return await service.setPreferences(mergePreferences(await service.getPreferences(caller.id), change), caller.id);
+  }
+
+  logClientEvents(input: ClientLogInput): number {
+    return logClientEvents(input);
   }
 
   setPresence({ caller, ...report }: PresenceInput): void {

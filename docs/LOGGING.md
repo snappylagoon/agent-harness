@@ -1,0 +1,44 @@
+# Logging: the host log
+
+The host writes one rotating JSON-lines file, `<data>/logs/host.log`, so a freeze or a slow call can be read after the fact. On Windows the desktop app's data folder is `%APPDATA%\com.agentharness.desktop`. The API is `packages/core/src/HostLog.ts` (`configureHostLog`, `hostLog`, `hostLogSpan`, `flushHostLog`). A log call never throws and never blocks; lines are buffered and written in one batch. A line is `{"t":"<ISO>","level":"warn","kind":"loop_lag","pid":1,...fields}`.
+
+Rules: a kind is a row of `HostLogKind`, never a string at the call site; thresholds are rows of `HostLogThresholdMs`; fields hold ids, names and numbers, never a request body, a prompt, a tool argument or a secret. The file rotates at 5 MB and keeps 5 files.
+
+## The files in `<data>/logs/`
+
+| File | Written by | What it holds |
+|---|---|---|
+| `host.log` (and `.1` to `.4`) | `hostLog` | The events below |
+| `sidecar.log` (and `.1`) | `serve` in `apps/agent-harness-api/src/Serve.ts` | Everything the sidecar writes to standard output and standard error (`console.log`, `console.error`, `process.stderr.write`). Default path; `--log-file <path>` or `AGENT_HARNESS_LOG_FILE` moves it. Rotated once at 5 MB |
+| `sidecar-stderr.log` (and `.1`) | The Tauri shell, `src-tauri/src/managed_engine.rs` | The raw standard error of the managed engine process, also when the engine dies before it can write its own log. Rotated once at 5 MB. The stdout reader of the shell skips a line over 16 KB and keeps draining |
+
+## What is logged
+
+| Kind | Level | When | Fields |
+|---|---|---|---|
+| `host_start` | info | The server listens | `version`, `dataDir`, `port` |
+| `host_stop` | info | The server has stopped (`stop()` or `POST /api/v1/harness/shutdown`) | `version` |
+| `crash` | error | `unhandledRejection` or `uncaughtException` (the log is flushed; after an exception the process exits with code 1) | `source`, `error` with its stack |
+| `loop_lag` | warn | The event loop was late by more than `HostLogThresholdMs.LoopLag` (checked every 100 ms) | `driftMs`, `inFlight`, `ops` (the oldest in-flight requests: `op`, `ms`) |
+| `memory` | info | Every 30 s | `rssMb`, `heapUsedMb`, `inFlight` |
+| `slow_request` | warn | A REST call (by its logical method, for example `sessions.list`), a model API route (`METHOD /path`) or a WebSocket call (`ws <method>`) took `HostLogThresholdMs.SlowRequest` or more | `op`, `ms`, `status`, `requestId` |
+| `client_event` | warn or error | The app reported something (see below) | `source: "app"`, `callerId`, `event`, `name`, `message`, `ms`, `status` |
+
+The monitors are in `apps/agent-harness-api/src/Vitals.ts`; their timers are unref'd. The in-flight table is `Requests.ts` (`RequestTracker`): one entry per request with its operation name and start time. Streams (SSE) and the WebSocket upgrade are not timed as requests.
+
+## The client log
+
+`client.log` is a method of the protocol (`POST /api/v1/harness/client-log`, scope `notifications:write`, at most 20 events a call). The app (`apps/agent-harness-app/src/lib/ClientReport.ts`) reports:
+
+| `event` | Source |
+|---|---|
+| `longtask` | A `PerformanceObserver` entry of more than 200 ms |
+| `error`, `unhandled_rejection` | The window `error` and `unhandledrejection` events (a short message, no content) |
+| `slow_fetch` | A call that took 1 s or more to its headers |
+| `failed_fetch` | A call that threw (an abort is not reported) or answered 500 or more |
+
+Events are batched (2 s), rate limited to 20 a minute (the rest are dropped), clipped to 200 characters, and sent through the connection of `ClientProvider`. The wrapper never reports the `client-log` call itself. The event kinds are `ClientEventKind` in `@agent-harness/protocol`.
+
+## Tests
+
+`tests/api/Vitals.test.ts`, `tests/api/ServeLogFile.test.ts`, `tests/api/ClientLog.test.ts`, `tests/app/ClientReport.test.ts`; the stderr file and its rotation: `cargo test --lib stderr_log` in `apps/agent-harness-app/src-tauri`.

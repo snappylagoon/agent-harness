@@ -22,3 +22,8 @@ test("normal profile mounts one existing env-only resolver and redactor without 
   const rows=desktopRows(resolve("work/profile-data"),resolve("work/profile-resources")).filter(row=>row.module==="@agent-harness/plugin-secrets");
   expect(rows).toEqual([{id:"managed-normal-secrets",module:"@agent-harness/plugin-secrets",options:{providers:["env"]}}]);
 });
+test("normal profile has no file store row: the engine mounts it, and a second one stops the host",()=>{
+  const rows=desktopRows(resolve("work/profile-data"),resolve("work/profile-resources"));
+  expect(rows.some(row=>row.module==="@agent-harness/plugin-seams/Files")).toBe(false);
+  expect(desktopArguments(["--data",resolve("work/profile-data")],resolve("work/r")).args).not.toContain("--files");
+});

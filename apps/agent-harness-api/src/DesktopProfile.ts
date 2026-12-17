@@ -2,12 +2,16 @@
 import { join, resolve } from "node:path";
 import profileText from "../../../config/plugins.desktop.yaml" with { type: "text" };
 
+const FILES_MODULE = "@agent-harness/plugin-seams/Files";
+
 export function desktopRows(dataDirectory: string, resourceDirectory: string): readonly Record<string, unknown>[] {
   const data = resolve(dataDirectory), resources = resolve(resourceDirectory);
   const profile = Bun.YAML.parse(profileText) as { plugins: Record<string, unknown>[] };
   if (!Array.isArray(profile.plugins)) throw new Error("desktop_profile_unavailable");
   // Materialize the existing engine-env resolver with its live redactor. No file/DB provider or supplied env map.
-  const rows=profile.plugins.some(row=>row.module==="@agent-harness/plugin-secrets")?profile.plugins:[{id:"managed-normal-secrets",module:"@agent-harness/plugin-secrets",options:{providers:["env"]}},...profile.plugins];
+  // The engine mounts the file store itself (`serve` hands the host `<data>/files` when it uses this built-in profile); a `files` row would set the seam twice and the host refuses to start.
+  const own=profile.plugins.filter(row=>row.module!==FILES_MODULE);
+  const rows=own.some(row=>row.module==="@agent-harness/plugin-secrets")?own:[{id:"managed-normal-secrets",module:"@agent-harness/plugin-secrets",options:{providers:["env"]}},...own];
   return rows.map(row => {
     const options = { ...(row.options as Record<string, unknown> | undefined) };
     switch (row.id) {

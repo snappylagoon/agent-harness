@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Fixed a skill body showing in the user's message bubble: the wire text part (`AiMessagePart` in `@agent-harness/protocol`) had no `source`, so `sessions.transcript`, `turns.get` and `turns.queue.list` dropped the tag the app reads to hide the body and show the `$name` badge. The wire text part now has an optional `source` `{ kind, name }` (`kind` is a `ContextReferenceKind`). The queued message of the app also hides skill parts and turn notes (`textOfEntry`), so editing it gives only the typed text. docs/COMMANDS.md, "Skill mentions".
+
 - Changed the model picker of the app: the filter chips are one row that never wraps and scrolls sideways with a feather and no scrollbar (`ChipRow`, `ChipFit`), with a count button at its right end that lists every chip once some are cut off; the empty model choice and a sub-agent's model with no icon show the sparkle, not a robot or a blank.
 
 - Changed the scroll feather of the app: one component `FadeScroll` and hook `useFadeScroll` (replacing `useScrollEdges`) for the chat history, the pickers, `ScrollArea`, `DetailDialog` and the attachment row. The feather at an edge is `min(24 px, distance to that edge)`: none at the very top or end, easing in between. docs/APP.md, "Scroll feather".

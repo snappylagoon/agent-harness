@@ -121,6 +121,13 @@ plugins:
     module: "@agent-harness/plugin-skills/Authored"
     options: { directory: ./skills }
 
+  # --- the skill folders of the person's other harnesses, read-only (config/skills/README.md): ~/.dsh/skills, ~/.agents/skills, ~/.gemini/config/skills, ~/.gemini/antigravity/skills, ~/.claude/skills and $CODEX_HOME/skills (default ~/.codex/skills) ---
+  # `home: "~"` is the OS home. No `project`: a config file does not know the open project, so the project roots (.dsh/.agents/.agent/.claude/.codex under it) are not read here; give `project` to read them.
+  # The harness shows as the skill's origin in the Skills tab and the pickers; `skills.put` never writes there.
+  - id: skills-directory
+    module: "@agent-harness/plugin-skills/Directory"
+    options: { external: { home: "~" } }
+
   # --- skills from marketplaces and repositories (docs/MARKETPLACE.md): the Skills tab of the app's settings adds, installs and imports through these two rows ---
   # `stateDir` is relative to the sidecar's working folder (the app data folder): marketplaces and their cache, what is installed, and the skill repositories imported.
   # No `project`: only the `user` scope is offered. Nothing installs untrusted: the app shows what a plugin or repository ships and asks first.

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added server-only `@agent-harness/script-runner` (`.`): `run`, `resolveRuntime`, `invalidateRuntime`, `buildEnv`, `reduceRun`, `RunPhase`, `parseEnvelope`, `clampTimeout`, `ScriptLanguage`, `ScriptRunnerErrorCode`. It runs a TypeScript, bash or Python script with a JSON input under a timeout, an output cap and an environment allow-list. No caller yet. docs/SCRIPT_RUNNER.md.
+
 - Changed the four issue tools (`issue_create`, `issue_update`, `issue_list`, `issue_comment`) into two: `issue_read` (op `list`) and `issue_write` (ops `create`, `update`, `comment`); the constants are `ISSUE_READ`, `ISSUE_WRITE`, `IssueReadOp` and `IssueWriteOp`. Shipped agents list the new names (docs/ISSUES.md).
 
 - Changed the UI plugin tools: the eight `ui_plugin_*` tools are two, `ui_plugin_read` (ops `docs`, `list`, `validate`; no approval) and `ui_plugin_write` (ops `scaffold`, `install`, `disable`, `restore`, `preview`; a person approves every call). `UI_PLUGIN_TOOLS` is now `{ read, write }`, with `UiPluginReadOp` and `UiPluginWriteOp`; the install gate and the protected-paths hook judge the op.

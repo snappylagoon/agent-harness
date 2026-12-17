@@ -59,6 +59,7 @@ const GATE_FIELDS: [string, string, boolean][] = [
 
 test.each(GATE_FIELDS)("gates field %s is %s (index %p)", (field, type, index) => {
   const declared = (gatesManifest().fields as Record<string, { type: string; index?: boolean }>)[field];
+  if (declared === undefined) throw new Error(`the gates manifest lacks the field ${field}`);
   expect(declared.type).toBe(type);
   expect(declared.index === true).toBe(index);
   expect(Object.keys(gatesManifest().schema.properties)).toContain(field);

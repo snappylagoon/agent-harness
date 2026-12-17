@@ -1,13 +1,16 @@
 import { CommandAccess, CommandKind, CommandOrigin, LastGoodPhase, LastGoodSet, Service, definePlugin, watchFiles } from "@agent-harness/kernel";
 import type { Context, ICommandEntry, ISkillEntry } from "@agent-harness/kernel";
 import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { aiSkillInvoke, skillArgumentWords } from "@agent-harness/agent";
 import type { SkillShell } from "@agent-harness/agent";
 import { AiSkillSchema, aiSkillRender } from "@agent-harness/agent/skills/Skill";
 import type { AiSkill } from "@agent-harness/agent/skills/Skill";
+import { EXTERNAL_SKILL_ORIGINS, SkillOrigin } from "@agent-harness/core/SkillOrigin";
+import type { ExternalSkillOrigin } from "@agent-harness/core/SkillOrigin";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
@@ -55,6 +58,21 @@ const LATER_FIELDS = new Set(["model", "effort", "hooks", "shell"]);
 /** A folder never walked for attached files. */
 const SKIPPED_DIRECTORIES = new Set([".git", "node_modules"]);
 
+/** What `external` of the `skills-directory` plugin asks for. */
+export interface IExternalSkillRoots {
+  readonly home?: string;
+  readonly project?: string;
+  readonly codexHome?: string;
+  readonly nested?: boolean;
+  readonly sources?: readonly ExternalSkillOrigin[];
+}
+
+/** A skill root and the harness it belongs to. */
+export interface ISkillRoot {
+  readonly dir: string;
+  readonly origin: ExternalSkillOrigin;
+}
+
 export interface ISkillsDirectoryOptions {
   /** A folder of skill folders (each with a SKILL.md), or a skill folder itself. */
   readonly directory?: string;
@@ -68,6 +86,14 @@ export interface ISkillsDirectoryOptions {
    * A folder that is not there is skipped.
    */
   readonly claude?: { readonly home?: string; readonly project?: string; readonly nested?: boolean };
+  /**
+   * The skill folders of other harnesses (off unless given), read after `directory` and `directories` and read-only (`skills.put` never writes there; `skills.list` says
+   * the harness as `origin`). Project roots first (`.dsh/skills`, `.agents/skills` and `.agent/skills`, `.claude/skills`, `.codex/skills`, in each folder from `project` up to the
+   * repository root, the folder with a `.git`), then the person's (`<home>/.dsh/skills`, `.agents/skills`, `.gemini/config/skills` and `.gemini/antigravity/skills`, `.claude/skills`,
+   * `<codexHome>/skills`, default `<home>/.codex/skills`). `home: "~"` is the OS home (a config file cannot know it). `nested` adds the `.claude/skills` below the project; `sources` limits it to some harnesses (default all).
+   * A folder that is not there is skipped. `claude` keeps working beside it.
+   */
+  readonly external?: IExternalSkillRoots;
   /**
    * The folders of this row are the person's own skills (default false): `skills.put` may write them, their edits are recorded in the version history and
    * `skills.list` says `origin: "user"`. Bundles, internal skills and Claude Code's folders are never the person's own.
@@ -107,6 +133,80 @@ export function claudeSkillRoots(claude: ISkillsDirectoryOptions["claude"]): str
   return roots.filter((root) => existsSync(root) && statSync(root).isDirectory());
 }
 
+/** The folders of `from` up to the repository root (the one holding `.git`), nearest first; only `from` when none holds a `.git`. */
+function foldersToRepositoryRoot(from: string): string[] {
+  const chain: string[] = [];
+  for (let folder = resolve(from); ; folder = dirname(folder)) {
+    chain.push(folder);
+    if (existsSync(join(folder, ".git"))) {
+      return chain;
+    }
+    if (dirname(folder) === folder) {
+      return [chain[0] as string];
+    }
+  }
+}
+
+/** Per source, the folder under a base that holds its skills. Order is the order of precedence. */
+const EXTERNAL_SUBFOLDERS: readonly { readonly origin: ExternalSkillOrigin; readonly project: readonly string[]; readonly person: readonly string[] }[] = [
+  { origin: SkillOrigin.Dsh, project: [".dsh/skills"], person: [".dsh/skills"] },
+  { origin: SkillOrigin.Agents, project: [".agents/skills"], person: [".agents/skills"] },
+  { origin: SkillOrigin.Antigravity, project: [".agent/skills"], person: [".gemini/config/skills", ".gemini/antigravity/skills"] },
+  { origin: SkillOrigin.Claude, project: [".claude/skills"], person: [".claude/skills"] },
+  { origin: SkillOrigin.Codex, project: [".codex/skills"], person: [] },
+];
+
+const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
+
+/**
+ * The skill folders `external` asks for, that exist, in order of precedence (first wins): the project's, from the project up to the repository root, then the person's;
+ * in each, `.dsh`, `.agents`, `.agent`, `.claude`, `.codex`. A root named twice is kept once.
+ */
+export function externalSkillRoots(external: IExternalSkillRoots | undefined): ISkillRoot[] {
+  if (external === undefined) {
+    return [];
+  }
+  const sources = new Set<ExternalSkillOrigin>(external.sources ?? EXTERNAL_SKILL_ORIGINS);
+  const wanted = EXTERNAL_SUBFOLDERS.filter((row) => sources.has(row.origin));
+  const roots: ISkillRoot[] = [];
+  if (external.project !== undefined && existsSync(external.project)) {
+    const folders = foldersToRepositoryRoot(external.project);
+    for (const row of wanted) {
+      for (const folder of folders) {
+        roots.push(...row.project.map((sub) => ({ dir: join(folder, sub), origin: row.origin })));
+      }
+    }
+    if (external.nested === true && sources.has(SkillOrigin.Claude)) {
+      roots.push(...nestedClaudeRoots(external.project, 1).map((dir) => ({ dir, origin: SkillOrigin.Claude })));
+    }
+  }
+  if (external.home !== undefined) {
+    const home = external.home;
+    for (const row of wanted) {
+      const subs = row.origin === SkillOrigin.Codex ? [join(external.codexHome ?? join(home, ".codex"), "skills")] : row.person.map((sub) => join(home, sub));
+      roots.push(...subs.map((dir) => ({ dir, origin: row.origin })));
+    }
+  }
+  const seen = new Set<string>();
+  return roots.filter((root) => {
+    const key = resolve(root.dir);
+    if (seen.has(key) || !isFolder(root.dir)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
+/** In a config file the home folder is not known: `home: "~"` means the OS home, and then `$CODEX_HOME` (when set) is the Codex folder. */
+function withOsHome(external: IExternalSkillRoots | undefined): IExternalSkillRoots | undefined {
+  if (external?.home !== "~") {
+    return external;
+  }
+  const codexHome = external.codexHome ?? process.env["CODEX_HOME"];
+  return { ...external, home: homedir(), ...(codexHome === undefined || codexHome === "" ? {} : { codexHome }) };
+}
+
 /** A skill read from a folder, in the order its root was given. */
 export interface INamedSkillRead extends ISkillRead {
   readonly folder: string;
@@ -140,6 +240,8 @@ export function skillHash(skill: AiSkill): string {
 export interface ISkillFolderEntry extends ISkillEntry {
   readonly skill: AiSkill;
   readonly directory: string;
+  /** The other harness whose folder it was read from (read-only): unset for the plugin's own folders. */
+  readonly origin?: ExternalSkillOrigin;
 }
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
@@ -381,13 +483,14 @@ export function skillShell(dynamic: IDynamicContext): SkillShell {
   };
 }
 
-function entryOf(skill: AiSkill, shell?: SkillShell): ISkillFolderEntry {
+function entryOf(skill: AiSkill, shell?: SkillShell, origin?: ExternalSkillOrigin): ISkillFolderEntry {
   const inputs = Object.fromEntries(skill.parameters.map((parameter) => [parameter.name, parameter.description]));
   return {
     description: skill.description,
     inputs,
     skill,
     directory: skill.directory,
+    ...(origin === undefined ? {} : { origin }),
     render: (given) => aiSkillRender(skill, given ?? {}),
     invoke: (invocation) => aiSkillInvoke(skill, { ...invocation, ...(shell === undefined ? {} : { shell }) }),
     userInvocable: skill.userInvocable,
@@ -416,8 +519,8 @@ function commandOf(skill: AiSkill, shell?: SkillShell): ICommandEntry {
  * Register one skill as `id`: in `skills`, and, when a person may call it, as the command `/id` (the plugin that is `ctx` removes both when it goes).
  * Returns a function that removes both again (to register an edited skill in its place).
  */
-export function registerSkill(ctx: Context, skill: AiSkill, id: string, shell?: SkillShell): () => void {
-  const removes = [ctx.skills.register(id, entryOf(skill, shell), ctx)];
+export function registerSkill(ctx: Context, skill: AiSkill, id: string, shell?: SkillShell, origin?: ExternalSkillOrigin): () => void {
+  const removes = [ctx.skills.register(id, entryOf(skill, shell, origin), ctx)];
   if (skill.userInvocable) {
     removes.push(ctx.commands.register(id, { ...commandOf(skill, shell), name: id }, ctx));
   }
@@ -572,7 +675,15 @@ export default definePlugin<ISkillsDirectoryOptions>({
       }
     }
     // the configured folders first: they win over Claude Code's, which are read only when asked for and skipped when absent
-    const directories = [...configured, ...claudeSkillRoots(options.claude)];
+    const roots = [...claudeSkillRoots(options.claude).map((dir): ISkillRoot => ({ dir, origin: SkillOrigin.Claude })), ...externalSkillRoots(withOsHome(options.external))];
+    const originOfRoot = new Map<string, ExternalSkillOrigin>();
+    for (const root of roots) {
+      if (!originOfRoot.has(resolve(root.dir))) {
+        originOfRoot.set(resolve(root.dir), root.origin);
+      }
+    }
+    const directories = [...configured, ...[...originOfRoot.keys()].filter((dir) => !configured.some((own) => resolve(own) === dir))];
+    const originOfFolder = (folder: string): ExternalSkillOrigin | undefined => originOfRoot.get(resolve(dirname(folder))) ?? originOfRoot.get(resolve(folder));
     // the watch is not recursive: a skill's folder and the folders under it (scripts/, references/) are each a target, so an attached file's edit reloads it
     const watched = directories.flatMap((directory) => [directory, ...skillFolders(directory).flatMap((folder) => [folder, ...nestedFolders(folder)])]);
     const files = new LastGoodSet<string, AiSkill, ISkillRefusal>({
@@ -619,7 +730,7 @@ export default definePlugin<ISkillsDirectoryOptions>({
       ctx.emit("skills/warned", warning);
     }
     for (const skill of loaded) {
-      registerSkill(ctx, skill, `${options.prefix ?? ""}${skill.name}`, shell);
+      registerSkill(ctx, skill, `${options.prefix ?? ""}${skill.name}`, shell, originOfFolder(skill.directory));
     }
     if (options.user === true && configured.length > 0) {
       // `skills.put` and a restore write into the first folder and ask for a re-read: the plugin applies again (reads and registers it all)

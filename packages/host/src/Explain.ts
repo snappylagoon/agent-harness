@@ -1,4 +1,4 @@
-import { type AiCaller, OPERATIONS, OPERATION_IDS, operationIdOf, type OperationId, type AiPrompt } from "@agent-harness/core";
+import { type AiCaller, DEFAULT_DELEGATION_REVIEW, OPERATIONS, OPERATION_IDS, operationIdOf, type OperationId, type AiPrompt } from "@agent-harness/core";
 import { promptIdOf, type IPromptSource, AI_ROUTING_DEFAULTS } from "@agent-harness/agent";
 import { AI_APPROVAL_DEFAULTS, AI_RECOVERY_DEFAULTS, AI_WAIT_DEFAULTS } from "@agent-harness/agent/records/AgentConfig";
 import { AI_LOOP_BUDGET_DEFAULTS } from "@agent-harness/agent/records/Context";
@@ -163,6 +163,7 @@ export function codeDefaults(): ReadonlyMap<string, unknown> {
     out.set("commands.disabled", DEFAULT_COMMANDS_DISABLED);
     out.set("commands.workspace", DEFAULT_COMMANDS_WORKSPACE);
     out.set("notes.enabled", DEFAULT_NOTES_ENABLED);
+    out.set("delegation.review", DEFAULT_DELEGATION_REVIEW);
     flatten("files", FILES_DEFAULTS, out);
     defaults = out;
   }

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { DelegationReviewMode } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
@@ -159,6 +160,12 @@ describe("configuration", () => {
     const refused = await refusedWith(host.explain("files.maxByte"));
     expect(refused.code).toBe("unknown_setting");
     expect((refused.detail as { matches: string[] }).matches).toContain("files.maxBytes");
+  });
+
+  test("explain names delegation.review with its code default, off", async () => {
+    const host = await open();
+    const explained = await host.explain("delegation.review");
+    expect([explained.key, explained.value]).toEqual(["delegation.review", DelegationReviewMode.Off]);
   });
 
   test("types and their settings are read by anyone; only an operator writes a version", async () => {

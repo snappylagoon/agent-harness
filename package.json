@@ -99,6 +99,7 @@
     "@agent-harness/host": "workspace:*",
     "@agent-harness/plugin-seams": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*",
+    "@agent-harness/plugin-data": "workspace:*",
     "@agent-harness/plugin-tools": "workspace:*",
     "@agent-harness/plugin-trace": "workspace:*",
     "@agent-harness/openrouter": "workspace:*",

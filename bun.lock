@@ -22,6 +22,7 @@
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
@@ -87,6 +88,7 @@
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
@@ -232,6 +234,7 @@
         "@agent-harness/protocol": "workspace:*",
         "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
         "@opentelemetry/api": "^1.10.0",
+        "ajv": "^8.20.0",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -274,6 +277,7 @@
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
@@ -433,6 +437,20 @@
       "dependencies": {
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/plugin-data": {
+      "name": "@agent-harness/plugin-data",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/plugin-storage": "workspace:*",
+        "@agent-harness/sessions": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -796,6 +814,8 @@
     "@agent-harness/plugin-clock": ["@agent-harness/plugin-clock@workspace:packages/plugin-clock"],
 
     "@agent-harness/plugin-commands": ["@agent-harness/plugin-commands@workspace:packages/plugin-commands"],
+
+    "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:packages/plugin-data"],
 
     "@agent-harness/plugin-extractors": ["@agent-harness/plugin-extractors@workspace:packages/plugin-extractors"],
 

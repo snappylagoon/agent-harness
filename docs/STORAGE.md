@@ -302,7 +302,7 @@ What the chat reads when a session opens is bounded by what it shows, not by how
 
 No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth)` and the turn tables are keyed by `turn_id`. The new reads use plain SQL and `IN` lists that MikroORM already issues, so they run on SQLite, libSQL and PostgreSQL alike.
 
-## Plugin data tables: `plugin_collections`, `plugin_migrations`, `plugin_records`
+## Plugin data tables: `plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_files`
 
 `MikroPluginDataRepository` (`repositories/PluginData.ts`; port `IPluginDataRepository`, `pluginData` on the unit of work; docs/PLUGIN_DATA.md): the ledger of the collections a plugin declares and the document tier. The entities are in `EntitiesPluginData.ts`. They are new tables, so `createSchema` makes them on libSQL, SQLite and PostgreSQL with no other DDL.
 
@@ -311,6 +311,9 @@ No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth
 | `plugin_collections` | `(tenant, plugin, name)` | `tier`, `schema_version`, `state`, `checksum`, `created_at`, `updated_at` |
 | `plugin_migrations` | `(tenant, plugin, collection, version)` | `checksum`, `applied_at` |
 | `plugin_records` | `(tenant, plugin, collection, scope_kind, scope_id, id)` | `version`, `data`, `created_at`, `updated_at`, `deleted_at` |
+| `plugin_files` | `(tenant, plugin, collection, scope_kind, scope_id, record_id, field, sha256)` | `bytes`, `media_type`, `name`, `created_at` |
+
+`plugin_files` holds the metadata of the files attached to document fields, one row per field of a record and hash. Its index `ix_plugin_files_sha (tenant, plugin, collection, sha256)` serves the quota (`fileUsage`, each hash counted once) and the sweep (`referencedHashes`). The bytes are not in the table: they live in the files seam (`IFileStore`), keyed by the hash. `purge` removes the collection's file rows too.
 
 - **Scope is data.** `scope_kind` and `scope_id` are free text columns in the key, so a new kind of scope needs no migration. `get`, `list` and the writes take the whole key. Only `query` and `count` read across the scopes of one collection (never across a plugin or a tenant).
 - **JSON as text.** `data` is the `json()` column (text) on all three dialects.

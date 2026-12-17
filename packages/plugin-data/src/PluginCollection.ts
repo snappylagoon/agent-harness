@@ -9,6 +9,8 @@ import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/Un
 
 import { checkSize, quotaError, recordBytes } from "./Budget";
 import type { BudgetLimits, BudgetRefusal, WriteRate } from "./Budget";
+import { PluginFiles } from "./PluginFiles";
+import type { FileRuntime } from "./PluginFiles";
 
 /** Where a document lives: the kind is one of the manifest's `scopes`, the id says which one (a user id, a project id). */
 export type PluginScope = { readonly kind: string; readonly id: string };
@@ -47,6 +49,7 @@ export interface CollectionDeps {
   readonly validator: SchemaValidator;
   readonly limits: BudgetLimits;
   readonly rate: WriteRate;
+  readonly files: FileRuntime;
 }
 
 const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict =>
@@ -60,12 +63,24 @@ const paths = (errors: readonly PluginDataFilterError[]): string => errors.map((
  * back; `transaction` gives a handle bound to one unit for several calls.
  */
 export class PluginCollection {
+  /** The file scope: put, get, list, delete (metadata only) and presign. The bytes live in the `files` seam. */
+  readonly files: PluginFiles;
+
   constructor(
     readonly plugin: string,
     readonly manifest: PluginCollectionManifest,
     private readonly deps: CollectionDeps,
     private readonly bound: ISessionUnitOfWork | null = null,
-  ) {}
+  ) {
+    this.files = new PluginFiles({
+      plugin,
+      manifest,
+      runtime: deps.files,
+      tenant: () => deps.tenant(),
+      key: (scope) => this.key(scope),
+      run: (work) => this.run(work),
+    });
+  }
 
   get name(): string {
     return this.manifest.name;
@@ -269,8 +284,14 @@ export class PluginCollection {
         }
         return row;
       }
-      case "delete":
-        return await uow.pluginData.delete(key, op.id);
+      case "delete": {
+        const gone = await uow.pluginData.delete(key, op.id);
+        if (gone) {
+          // metadata only: the blobs stay for the sweep
+          await this.files.dropRecord(uow, key, op.id);
+        }
+        return gone;
+      }
       default: {
         const never: never = op;
         return never;

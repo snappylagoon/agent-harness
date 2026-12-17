@@ -3,9 +3,9 @@
 import { AiErrorCode, decodePluginCursor, encodePluginCursor } from "@agent-harness/core";
 import type { PluginDataFilter, PluginDataScalar } from "@agent-harness/core";
 import { SessionConflict } from "@agent-harness/sessions/Errors";
-import type { PluginCollectionRecord, PluginMigrationRecord, PluginRecord } from "@agent-harness/sessions";
+import type { PluginCollectionRecord, PluginFileRecord, PluginMigrationRecord, PluginRecord } from "@agent-harness/sessions";
 import type { IPluginDataRepository, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery } from "@agent-harness/sessions/repositories/PluginData";
-import { PluginCollectionEntity, PluginMigrationEntity, PluginRecordEntity } from "../Entities";
+import { PluginCollectionEntity, PluginFileEntity, PluginMigrationEntity, PluginRecordEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { decodeJson } from "../../../Json";
 import { compileAfter, compileFilter, compileOrder } from "./PluginDataFilter";
@@ -70,7 +70,46 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
     return changed === 0 ? null : { ...stored, ...revived };
   }
 
+  async putFile(record: PluginFileRecord): Promise<PluginFileRecord> {
+    const where = { ...fileWhere(record, record.recordId), field: record.field, sha256: record.sha256 };
+    const stored = await this.unit.one<PluginFileRecord>(PluginFileEntity, where);
+    if (stored !== null) {
+      return stored;
+    }
+    const row = { ...record, createdAt: record.createdAt ?? this.unit.now() };
+    await this.unit.insert(PluginFileEntity, row);
+    return row;
+  }
+
+  async listFiles(key: PluginDataKey, recordId: string, field?: string): Promise<readonly PluginFileRecord[]> {
+    const where = field === undefined ? fileWhere(key, recordId) : { ...fileWhere(key, recordId), field };
+    return await this.unit.rows<PluginFileRecord>(PluginFileEntity, where, { orderBy: { createdAt: "asc", sha256: "asc" } });
+  }
+
+  async deleteFile(key: PluginDataKey, recordId: string, field: string, sha256: string): Promise<boolean> {
+    return (await this.unit.delete(PluginFileEntity, { ...fileWhere(key, recordId), field, sha256 })) > 0;
+  }
+
+  async deleteFilesOfRecord(key: PluginDataKey, recordId: string): Promise<number> {
+    return await this.unit.delete(PluginFileEntity, fileWhere(key, recordId));
+  }
+
+  async fileUsage(key: PluginDataCollectionKey): Promise<{ readonly files: number; readonly bytes: number }> {
+    const found = await select<{ n: number | string; bytes: number | string | null }>(
+      this.unit,
+      `select count(*) as n, coalesce(sum(b), 0) as bytes from (select max(bytes) as b from ${FILES} where tenant = ? and plugin = ? and collection = ? group by sha256) h`,
+      [key.tenant, key.plugin, key.collection],
+    );
+    return { files: Number(found[0]?.n ?? 0), bytes: Number(found[0]?.bytes ?? 0) };
+  }
+
+  async referencedHashes(key: PluginDataCollectionKey): Promise<ReadonlySet<string>> {
+    const found = await select<{ sha256: string }>(this.unit, `select distinct sha256 from ${FILES} where tenant = ? and plugin = ? and collection = ?`, [key.tenant, key.plugin, key.collection]);
+    return new Set(found.map((row) => String(row.sha256)));
+  }
+
   async purge(key: PluginDataCollectionKey): Promise<number> {
+    await this.unit.delete(PluginFileEntity, { ...key });
     return await this.unit.delete(PluginRecordEntity, { ...key });
   }
 
@@ -159,6 +198,17 @@ export class MikroPluginDataRepository implements IPluginDataRepository {
 }
 
 const TABLE = "plugin_records";
+const FILES = "plugin_files";
+
+/** The key of a record's file rows. */
+const fileWhere = (key: PluginDataKey, recordId: string) => ({
+  tenant: key.tenant,
+  plugin: key.plugin,
+  collection: key.collection,
+  scopeKind: key.scopeKind,
+  scopeId: key.scopeId,
+  recordId,
+});
 
 type RawRow = Record<string, unknown>;
 

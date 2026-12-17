@@ -732,6 +732,12 @@ export const messages: Messages = {
   "app.voice.languageHelp": [
     "Thëë láángüüáágëë yôôüü spëëáák. ÁÁüütôômáátïïc lëëts thëë ëëngïïnëë dëëtëëct ïït. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
   ],
+  "app.voice.liveText": [
+    "ÏÏnsëërt tëëxt whïïlëë spëëáákïïng"
+  ],
+  "app.voice.liveTextHelp": [
+    "ËËáách phráásëë ááppëëáárs ïïn thëë mëëssáágëë bôôx whëën ïït ïïs rëëcôôgnïïsëëd. ÔÔff: thëë tëëxt ááppëëáárs whëën yôôüü stôôp."
+  ],
   "app.voice.micGuidanceTitle": [
     "ÏÏf thëë mïïcrôôphôônëë ïïs blôôckëëd"
   ],

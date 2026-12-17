@@ -47,6 +47,8 @@ export { type FileToolsInit, fileTools } from "./FileTools";
 export { type IssueToolsInit, issueTools } from "./IssueTools";
 export { type DelegateTalkToolsInit, delegateTalkToolSpecs, delegateTalkTools, setHostEnv } from "./DelegateTalkTools";
 export { MemoryAudienceSchema, MemoryMatchSchema, MemoryQuerySchema } from "./MemoryQuery";
+export type { MemoryEmbedding } from "./MemoryQuery";
+export type { SessionEnv } from "./services/Support";
 export type { LookupUnit } from "./MemoryLookup";
 export { agentIsMissing } from "./AgentCatalog";
 export type { AgentCatalogEntry, AgentMissing, IAgentCatalog } from "./AgentCatalog";

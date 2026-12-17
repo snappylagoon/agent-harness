@@ -51,10 +51,12 @@ function abortError(): Error {
  * (default 15 minutes, `SPEECH_DEFAULT_KEEP_LOADED_S`). With `useGpu` the load tries the GPU first and on any failure loads on the CPU and keeps the reason
  * (`backend().gpuFallback`); the GPU is not tried again until the setting is turned off and on.
  *
- * | state \ event | call, same model and setting | call, other model or setting | idle timer | crash | release(model) | dispose |
- * |---|---|---|---|---|---|---|
- * | no engine | load, run | load, run | . | . | . | . |
- * | loaded | run | unload, load, run | unload, no engine | no engine | unload if same model | unload |
+ * `warm(model)` is a call that only loads (it queues behind the other calls, and a failure resolves: the next call reloads and reports it).
+ *
+ * | state \ event | call, same model and setting | call, other model or setting | warm, same model and setting | warm, other model or setting | idle timer | crash | release(model) | dispose |
+ * |---|---|---|---|---|---|---|---|---|
+ * | no engine | load, run | load, run | load | load | . | . | . | . |
+ * | loaded | run | unload, load, run | . | unload, load | unload, no engine | no engine | unload if same model | unload |
  */
 export class DriverTranscriber implements LocalTranscriber, EngineControl {
   private loaded: Promise<Loaded> | null = null;
@@ -109,6 +111,24 @@ export class DriverTranscriber implements LocalTranscriber, EngineControl {
   transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal, options: LocalTranscribeOptions = {}): Promise<string> {
     const run = this.tail.then(() => this.runOne(pcm, language, signal, options));
     this.tail = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Load the model now, without decoding, so the first call finds it ready. Never rejects: a missing model file or a failed load is left to the first call. */
+  warm(model: string = DEFAULT_LOCAL_SPEECH_MODEL_ID): Promise<void> {
+    const run = this.tail.then(async () => {
+      this.disarmIdle();
+      try {
+        await this.ensure(model);
+      } catch {
+        // the failed load cleared `loaded`; the first call retries and reports the SpeechError
+      } finally {
+        if (this.loaded !== null) {
+          this.armIdle();
+        }
+      }
+    });
+    this.tail = run;
     return run;
   }
 

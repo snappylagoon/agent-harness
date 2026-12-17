@@ -19,9 +19,10 @@ const lookup: DelegationIssueLookupFn = async (sessionId, number) => {
   return { project: true, state: states[number] ?? null };
 };
 
-describe("a delegation of a project chat needs an issue that is open in its project", () => {
+describe("a delegation of a project chat may leave the issue out, and one it gives must be open in its project", () => {
   test.each<[string, string, unknown, boolean, string | null]>([
-    ["missing", "chat", {}, true, "issue_write"],
+    ["missing", "chat", {}, false, null],
+    ["null", "chat", { issue: null }, false, null],
     ["zero", "chat", { issue: 0 }, true, "issue_write"],
     ["a string", "chat", { issue: "1" }, true, "issue_write"],
     ["a fraction", "chat", { issue: 1.5 }, true, "issue_write"],
@@ -47,8 +48,9 @@ describe("registered on a dispatcher", () => {
   const base = { event: "pre_tool_use", session_id: "chat", tenant: "default", turn_id: "t", at: new Date().toISOString(), seq: 1, tool_use_id: "u", step: 1, access: "read" } as const;
   const gate = async (tool: string, input: Record<string, unknown>) => await dispatcher.gate(HookEvent.PreToolUse, { ...base, tool_name: tool, tool_input: input } as never);
 
-  test("a catalog delegate without an issue is blocked, with one it goes on", async () => {
-    expect((await gate(`${CATALOG_DELEGATE_PREFIX}builder`, { task: "x" })).decision).toBe(HookDecisionKind.Block);
+  test("a catalog delegate with an unknown issue is blocked, with none or an open one it goes on", async () => {
+    expect((await gate(`${CATALOG_DELEGATE_PREFIX}builder`, { task: "x", issue: 9 })).decision).toBe(HookDecisionKind.Block);
+    expect((await gate(`${CATALOG_DELEGATE_PREFIX}builder`, { task: "x" })).decision).not.toBe(HookDecisionKind.Block);
     expect((await gate(`${CATALOG_DELEGATE_PREFIX}builder`, { task: "x", issue: 1 })).decision).not.toBe(HookDecisionKind.Block);
   });
 

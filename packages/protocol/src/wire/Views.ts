@@ -8,7 +8,7 @@ import { LINEAGE_KINDS, LINEAGE_ORIGINS } from "../Lineage";
 import { STATUS_FRESHNESSES } from "../StatusFreshness";
 import { TASK_FOLDER_PHASES } from "../TaskFolderPhase";
 import { DOCUMENT_KINDS, VERSION_SOURCES } from "../Versions";
-import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_STATES } from "./Issues";
+import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_LINK_ROLES, ISSUE_STATES } from "./Issues";
 import { FORGE_IDS, PROJECT_KINDS, PROJECT_REPO_KINDS, PROJECT_REPO_PROBES, PROJECT_REPO_SOURCES, PROJECT_ROLES } from "./Projects";
 import { verbatim } from "./Verbatim";
 import { TEXT_SOURCE_KINDS } from "../TextSourceKind";
@@ -60,6 +60,7 @@ export const IssueState = z.enum(ISSUE_STATES);
 export const IssueCloseReason = z.enum(ISSUE_CLOSE_REASONS);
 export const IssueActorKind = z.enum(ISSUE_ACTOR_KINDS);
 export const IssueEventKind = z.enum(ISSUE_EVENT_KINDS);
+export const IssueLinkRole = z.enum(ISSUE_LINK_ROLES);
 export const FeedbackTrust = z.enum(["verified", "claimed"]);
 export const Rating = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export const SearchMode = z.enum(["hybrid", "semantic", "keyword", "grep", "glob"]);
@@ -487,6 +488,16 @@ export const ProjectDetail = Project.extend({ repos: z.array(ProjectRepo) });
 /** A person or an agent: an assignee. */
 export const IssueActor = z.object({ kind: IssueActorKind, ref: str.min(1).meta({ description: "A caller id for a person; an agent name or session id for an agent" }) });
 
+/** A link from an issue to the turn that created it (`origin`), picked it up (`worker`) or reviewed it (`reviewer`). */
+export const IssueLink = z.object({
+  role: IssueLinkRole,
+  session_id: Id,
+  turn_id: Id,
+  job_id: nstr,
+  agent_ref: nstr,
+  created_at: ts,
+});
+
 /** An issue (the app's task): a unit of work on a project, optionally on one chat's board. */
 export const Issue = z.object({
   id: Id,
@@ -506,6 +517,7 @@ export const Issue = z.object({
   external_ref: nstr,
   position: z.number(),
   labels: z.array(str).meta({ description: "Sorted" }),
+  links: z.array(IssueLink).meta({ description: "Oldest first; an old issue has none" }),
   created_at: ts,
   updated_at: ts.meta({ description: "The compare-and-set token of a write (`expected_updated_at`)" }),
   closed_at: nts,
@@ -1239,6 +1251,7 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   Answer,
   Ask,
   Job,
+  IssueLink,
   Issue,
   IssueEvent,
   Terminal,

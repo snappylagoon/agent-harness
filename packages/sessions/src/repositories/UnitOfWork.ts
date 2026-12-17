@@ -76,7 +76,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly sessionProjects: ISessionProjectRepository;
   /** The people of a project (`project_people`). */
   readonly projectPeople: IProjectPersonRepository;
-  /** Issues, their labels and log (`issues`, `issue_labels`, `issue_events`). */
+  /** Issues, their labels and log (`issues`, `issue_labels`, `issue_links`, `issue_events`). */
   readonly issues: IIssueRepository;
   /** The history of the file-backed documents (`document_versions`), host-wide. */
   readonly documentVersions: IDocumentVersionRepository;

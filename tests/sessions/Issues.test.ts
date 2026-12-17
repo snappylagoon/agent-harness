@@ -171,3 +171,27 @@ describe("caps and the log", () => {
     expect(await code(service.comment(ann, issue.id, "x".repeat(ISSUE_LIMITS.comment + 1)))).toBe(AiErrorCode.IssueInvalid);
   });
 });
+
+describe("the close of a task in review while a review run is required", () => {
+  const agent = { kind: IssueActorKind.Agent, ref: "builder" } as const;
+  const person = { kind: IssueActorKind.Person, ref: "ann" } as const;
+  const closing = { state: IssueState.Closed, closeReason: IssueCloseReason.Completed } as const;
+  test.each([
+    ["an agent", true, IssueState.InReview, { actor: agent }, AiErrorCode.IssueReviewRequired],
+    ["a person with no actor", true, IssueState.InReview, {}, null],
+    ["a person as the actor", true, IssueState.InReview, { actor: person }, null],
+    ["a review run", true, IssueState.InReview, { actor: agent, reviewRun: true }, null],
+    ["an agent, the setting off", false, IssueState.InReview, { actor: agent }, null],
+    ["an agent, the task not in review", true, IssueState.InProgress, { actor: agent }, null],
+  ])("%s", async (_name, required, from, extra, expected) => {
+    const { uow, clock, project } = await world();
+    const service = new IssueService({ uow, clock, tenant: "default", access: new OwnerOnly("default"), reviewRequired: () => required });
+    const { issue } = await service.create(ann, { title: "t", sessionId: "chat-1" });
+    await service.update(ann, issue.id, { state: IssueState.InProgress });
+    if (from === IssueState.InReview) {
+      await service.update(ann, issue.id, { state: IssueState.InReview });
+    }
+    expect(project.id).toBe(issue.projectId);
+    expect(await code(service.update(ann, issue.id, { ...closing, ...extra }))).toBe(expected);
+  });
+});

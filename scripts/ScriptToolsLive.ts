@@ -204,7 +204,8 @@ async function live(client: ReturnType<typeof createClient>, apiUrl: string, tok
     const idle = async (label: string): Promise<void> => {
       let calm = 0;
       await driveUntil(page, app, liveCtx, `${label}: wait until the turn ends`, async () => {
-        calm = (await page.getByRole("button", { name: "Send", exact: true }).isVisible().catch(() => false)) ? calm + 1 : 0;
+        const send = page.getByRole("button", { name: "Send", exact: true });
+        calm = (await send.isVisible().catch(() => false)) && (await send.isEnabled().catch(() => false)) ? calm + 1 : 0;
         return calm >= 2 ? true : false;
       }, { timeoutMs: 5 * 60_000 });
     };

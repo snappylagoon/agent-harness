@@ -6,7 +6,7 @@ import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { AiToolAccess } from "@agent-harness/agent/tools/Contract";
-import { AiJobState, DELEGATE_BUDGET_MARK, DELEGATE_RESULT_MAX_CHARS, jobResultText } from "@agent-harness/agent/tools/Jobs";
+import { AiJobState, DELEGATE_BUDGET_MARK, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, jobResultText } from "@agent-harness/agent/tools/Jobs";
 import type { AiJobRecord } from "@agent-harness/agent/tools/Jobs";
 import { tool } from "@agent-harness/agent/tools/Local";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
@@ -274,6 +274,14 @@ describe("jobResultText, the one delegate_result builder", () => {
     const bare = jobResultText(job({ childSessionId: null }));
     expect(bare).not.toContain("session=");
     expect(bare).not.toContain("issue=");
+  });
+
+  test.each([
+    ["issue and review", { issue: 12, review: true }, 'issue="12" ' + DELEGATE_REVIEW_ATTRIBUTE + ">"],
+    ["issue, no review", { issue: 12, review: false }, 'issue="12">'],
+    ["review without an issue", { review: true }, 'session="s_child">'],
+  ])("the review attribute: %s", (_name, init, tail) => {
+    expect(jobResultText(job(init))).toContain(tail);
   });
 
   test("a delegate's tags are escaped, so its text cannot close the block", () => {

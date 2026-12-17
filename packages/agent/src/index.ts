@@ -237,7 +237,7 @@ export {
 export type { AiDelegate, AiDelegateFinish, AiDelegateHost } from "./Delegates";
 export { AiTurnJobs } from "./Jobs";
 export { AiCauseCode } from "./records/Cause";
-export { AiJobState, DELEGATE_RESULT_MAX_CHARS, aiJobStateTerminal, jobResultText } from "./tools/Jobs";
+export { AiJobState, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, aiJobStateTerminal, jobResultText } from "./tools/Jobs";
 export { AiJobSettledEvent, AiJobStartedEvent } from "./events/Kinds";
 export { AiHookCompletedEvent, AiHookFailedEvent, AiHookStartedEvent } from "./events/Kinds";
 export {

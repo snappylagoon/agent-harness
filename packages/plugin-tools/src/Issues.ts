@@ -7,7 +7,7 @@ import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { issueTools } from "@agent-harness/sessions";
+import { issueTools, reviewRequiredFor } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
 /**
@@ -62,6 +62,15 @@ export default definePlugin<IssueToolOptions>({
       tenant: given.tenant === undefined ? liveTenant(ctx) : given.tenant,
       policy: liveAccess(ctx),
       scrub: (text) => scrubPatterns(text).text,
+      // the close refusal follows the chat's setting `delegation.review` (docs/ISSUES.md)
+      reviewRequired: async (_projectId, sessionId) => {
+        const uow = await storageOf(ctx).unitOfWork();
+        try {
+          return await reviewRequiredFor(uow, sessionId);
+        } finally {
+          await uow.commit();
+        }
+      },
       ...(given.timeoutSeconds === undefined ? {} : { timeoutSeconds: given.timeoutSeconds }),
     });
     for (const runtime of runtimes) {

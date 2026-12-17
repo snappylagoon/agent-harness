@@ -1,6 +1,6 @@
 # Plugin data
 
-Status: Partly built. Steps p0 to p5 exist except reactions (p3b) and the SSE stream (p3c): the pure module in `packages/core/src/plugin-data/`, the ledger and document tier storage, the in-process API `ctx.data` (`packages/plugin-data`), change events (p3), the file scope (p5) and vectors (p4: see "Vectors"). Reactions, the SSE stream and the table tier are planned: see `specs/2026-12-17-plugin-data-plan.md`.
+Status: Partly built. Steps p0 to p5 exist except reactions (p3b) and the SSE stream (p3c): the pure module in `packages/core/src/plugin-data/`, the ledger and document tier storage, the in-process API `ctx.data` (`packages/plugin-data`), change events (p3), the file scope (p5) and vectors (p4: see "Vectors"). The table tier, the manifest `data` declaration and the consent rule are built (step p6: see "Table tier", "Permissions", "Packaging" and "Example: notes-data"). Reactions and the SSE stream are planned: see `specs/2026-12-17-plugin-data-plan.md`.
 
 A plugin can keep durable state in collections. This page says what a collection manifest holds and which rules the host checks. Plugins are full trust. The collection API is not a sandbox.
 
@@ -88,7 +88,7 @@ const notes = await dataOf(ctx).collection("my-plugin", { name: "note", scopes: 
 ```
 
 - **Plugin name.** The caller passes its own name. The manifest never names the plugin, so a plugin cannot reach the data of another. The tenant is `ctx.tenant` (default `default`). Plugin and collection come from the handle.
-- **Declaration.** `collection()` parses the manifest (a bad one raises `invalid_input` with the paths). It runs the migration ledger: declared, migrating, active. A schema that changed under the same `schema_version` raises `checksum_mismatch`, and the ledger state goes to `failed` (the previous version stays served). Only the document tier is served. A table-tier manifest is refused until step p6.
+- **Declaration.** `collection()` parses the manifest (a bad one raises `invalid_input` with the paths). It runs the migration ledger: declared, migrating, active. A schema that changed under the same `schema_version` raises `checksum_mismatch`, and the ledger state goes to `failed` (the previous version stays served). Both tiers are served ("Table tier").
 - **PluginCollection.** `get(id, scopes)`, `list({ scopes, filter, order, limit, after })` (limit up to 200, filter and order as in "Filter and query"), `count(scopes, filter)`, `create(data, { scope, id? })`, `update(id, data, { scope, expectedVersion?, merge? })`, `upsert`, `delete` (soft), `batch(ops)` (1 to 100 writes, one unit of work, all or none) and `transaction(fn)` (one unit of work, a handle bound to it). A stale `expectedVersion` raises `version_conflict`. Every write is checked against the JSON Schema (`invalid_input` with the dotted paths). Fields marked `secret` are stored as they are: events redact them (see "Change events").
 - **Scopes.** A scope is `{ kind, id }` and its kind must be in the manifest `scopes`. A read takes an ordered scope list, for example `[user, project]`. On the same id the later scope wins. A write names exactly one scope.
 - **Budgets.** Before an insert the service checks `limits.max_rows` and `limits.max_bytes` (live rows and JSON text length of the whole collection, all scopes). When the manifest sets none, the `data` row options `maxRows`, `maxBytes` and `ratePerMinute` (plain numbers) apply. Each plugin also has a sliding one-minute write window, read from the kernel clock. A refusal raises `plugin_data_quota` with `{ what, limit, used, retryAfterSeconds? }`.
@@ -244,3 +244,42 @@ A collection with a `vector` block gets a vector index over the text of one fiel
 **Text path.** The text half of `text` and `hybrid` is minimal: it reads the live rows of each scope (at most 2000) and ranks them by how many query words the `from` field holds. FTS5 and tsvector are not wired yet.
 
 **Delete and purge.** `delete` removes the vectors of the record in the same unit. `purge` removes every generation and resets the state. A write to a record needs no vector call: its `updated_at` puts it back in the queue.
+
+## Table tier
+
+Context: a collection with `tier: table` has its own SQL table. The manifest `fields` give the columns. The code is the pure `packages/core/src/plugin-data/Ddl.ts` (statements per dialect) and the repository `PluginTableData.ts` in `packages/storage/src/orm/mikro/repositories/`.
+
+- **Table.** The name is `plg_<plugin>__<collection>`. The 63-byte check of `checkTableName` runs before any statement. A bad name refuses the manifest.
+- **Columns.** Fixed: `tenant`, `scope_kind`, `scope_id`, `id`, `version`, `created_at`, `updated_at`, `deleted_at`. The primary key is `(tenant, scope_kind, scope_id, id)`: scope is data, not a second table. One column per field. A `vector` or `file` field has no column: it lives in `plugin_vectors` or `plugin_files`. A field may not use a fixed or hidden column name.
+- **Dialects.** The statements exist for SQLite (libSQL is SQLite) and PostgreSQL. The column types map per dialect. The code uses the shared MikroORM layer. Only the libSQL driver is bundled ("Packaging").
+- **Add-only by default.** A new field is `ADD COLUMN`. A removed or renamed field is refused unless the manifest names an explicit migration step. `migrations` is a list of `{ version, up: [ops] }`. An op is `add_field`, `drop_field`, `rename_field` or `add_index`. The steps run in order, for the versions above the stored one up to the new `schema_version`. A released step is never edited.
+- **One transaction.** The DDL, the ledger row and the state change commit together. On PostgreSQL the migration first takes `pg_advisory_xact_lock(hashtext(<table>))`, so two processes do not migrate one table at once. On SQLite the guard is `schema_version`: the DDL runs only when the ledger does not hold this version yet.
+- **From document to table.** A collection that was `document` and is declared as `table` keeps its rows: the same unit creates the table and moves the rows (`adopt`). The way back is refused (`invalid_input`).
+- **Purge.** `purge` hard-deletes the rows of the table, as for the document tier.
+
+## Permissions
+
+- **Manifest `data` block.** `definePlugin` takes an optional plain-data field `data: { collections, files?, vectors? }`. It says what the plugin will use of `ctx.data`.
+- **Plugins manager.** The rows of `plugins.list` have an optional `data` field: the collections the plugin declared (`name`, `tier`, `scopes`, `api`) and the flags `files` and `vectors`. It never holds the options. The row has no `data` when the plugin declared nothing. The Plugins tab of the app shows one line of chips.
+- **Ask once.** The rule is `needsAsk` in `packages/plugin-data/src/Consent.ts`. A person-initiated `create_collection`, `create_reaction` or `purge` asks the person once, through a `ConsentAsk` that the host gives to the data service (the ask machinery is `packages/core/src/ask`). An approval wider than `once` is remembered for that plugin and action.
+- **Unattended never asks.** An agent woken by a reaction, or run unattended, never asks. The reaction binding fixes the tool set and the access level. A tool outside it is not offered.
+
+## Packaging
+
+- The module `@agent-harness/plugin-data/Data` is in `BUNDLED_MODULES` (`apps/agent-harness-api/src/Modules.ts`). So is the example module.
+- Options are plain data (docs/BUNDLE_CONTRACT.md). The `data` row sets `maxRows`, `maxBytes`, `maxFileBytes`, `ratePerMinute` and `apiAllow`.
+- Each plugin has a row in `config/plugins.desktop.yaml`.
+- Only the libSQL driver is bundled in the packaged app. The PostgreSQL and SQLite drivers are not.
+- sqlite-vec is not part of this release. The brute-force and pgvector adapters exist, and a capability flag says what a driver has (see "Vectors").
+
+## Example: notes-data
+
+The package `packages/plugin-notes-data` declares one collection `notes` through `ctx.data`. The manifest is the pure function `notesManifest(options)` in `Manifest.ts`:
+
+- `tier: document`, `scopes: ["user", "project"]`, `schema_version: 1`.
+- Fields: `title` (text, indexed), `body` (text), `attachment` (file), `body_vector` (vector).
+- `vector`: from `body`, cosine, model `openai/text-embedding-3-small`, dimension 1536 (both are options).
+- `file`: at most 5 MiB, `png`, `jpeg`, `pdf` and `txt`, one file, private.
+- `api: read_write`. The `data` row lists `notes-data/notes` in `apiAllow`.
+
+The plugin has `inject: ["data"]`. Its `apply` calls `dataOf(ctx).collection("notes-data", notesManifest(options))`. To call the collection, use the public API (`plugin_data.*`, the SDK `sdk.pluginData.collection<T>()` or `agha plugin-data`) with the key `notes-data/notes`.

@@ -225,6 +225,19 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/acp-agent": {
+      "name": "@agent-harness/acp-agent",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/acp": "workspace:*",
+        "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/agent": {
       "name": "@agent-harness/agent",
       "version": "0.1.0",
@@ -839,6 +852,8 @@
   },
   "packages": {
     "@agent-harness/acp": ["@agent-harness/acp@workspace:packages/acp"],
+
+    "@agent-harness/acp-agent": ["@agent-harness/acp-agent@workspace:packages/acp-agent"],
 
     "@agent-harness/agent": ["@agent-harness/agent@workspace:packages/agent"],
 

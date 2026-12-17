@@ -47,6 +47,19 @@ const UI_MAX_BYTES: u64 = 2 * 1024 * 1024;
 /// The page origins that may fetch a module (a module script is a CORS request).
 const UI_ALLOWED_ORIGINS: [&str; 3] = ["http://tauri.localhost", "tauri://localhost", "http://localhost:1420"];
 
+/// Whether `origin` is a page origin of the app's main shell: the three fixed ones, and in a debug build also `http://localhost:<AGENT_HARNESS_DEV_PORT>`
+/// (an isolated or parallel dev run on another Vite port, `scripts/DesktopParallel.ts`). A release build never reads the variable.
+pub(crate) fn main_origin_allowed(origin: &str) -> bool {
+    if UI_ALLOWED_ORIGINS.contains(&origin) {
+        return true;
+    }
+    #[cfg(debug_assertions)]
+    if let Some(port) = std::env::var("AGENT_HARNESS_DEV_PORT").ok().filter(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) {
+        return origin == format!("http://localhost:{port}");
+    }
+    false
+}
+
 fn is_plugin_id(id: &str) -> bool {
     let mut chars = id.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit())
@@ -131,7 +144,7 @@ fn serve_ui_file(ctx: UriSchemeContext<'_, tauri::Wry>, request: Request<Vec<u8>
         .header(header::CACHE_CONTROL, "no-store")
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     let origin = request.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok());
-    if let Some(origin) = origin.filter(|o| UI_ALLOWED_ORIGINS.contains(o)) {
+    if let Some(origin) = origin.filter(|o| main_origin_allowed(o)) {
         builder = builder.header(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
     }
     builder.body(Cow::Owned(bytes)).unwrap_or_else(|_| not_found())

@@ -26,6 +26,14 @@ export function modelSource(root: string, name: keyof typeof FILE_ENV, env: Read
   return join(root, "config", name);
 }
 
+export const DEV_PORT_ENV = "AGENT_HARNESS_DEV_PORT";
+
+/** The dev port the engine bundle must accept as a page origin (a parallel dev run, scripts/DesktopParallel.ts): the variable when it is a port, nothing otherwise. */
+export function devPortEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
+  const port = env[DEV_PORT_ENV];
+  return port !== undefined && /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535 ? { [DEV_PORT_ENV]: String(Number(port)) } : {};
+}
+
 /** The environment the bundle step needs for a dev AWS build: the profile name and the home folder (BuildSidecar bakes them in); nothing otherwise. */
 export function devAwsEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const profile = env[DEV_AWS_ENV];

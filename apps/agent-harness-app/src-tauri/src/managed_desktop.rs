@@ -214,10 +214,7 @@ impl NativeDesktopState {
 fn trusted(window: &WebviewWindow) -> Result<(), String> {
     let origin = window.url().map_err(|_| "managed_desktop_origin_refused")?;
     if window.label() != "main"
-        || !matches!(
-            origin.origin().ascii_serialization().as_str(),
-            "http://tauri.localhost" | "tauri://localhost" | "http://localhost:1420"
-        )
+        || !crate::main_origin_allowed(origin.origin().ascii_serialization().as_str())
     {
         return Err("managed_desktop_origin_refused".into());
     }

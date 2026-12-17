@@ -72,7 +72,7 @@ pub(crate) fn attest_main(view:&tauri::Webview,origin:String){
     let window=match view.window().hwnd(){Ok(value)=>value.0 as usize,Err(_)=>return};
     let failure_app=app.clone();
     if view.with_webview(move|platform|{
-        let result=(||{if !matches!(origin.as_str(),"http://tauri.localhost"|"tauri://localhost"|"http://localhost:1420"){return Err("managed_desktop_main_origin_refused".into())}crate::browser::preflight_browser_environment()?;crate::browser::attest_browser_view(&platform.environment(),&platform.controller(),&expected)})();
+        let result=(||{if !crate::main_origin_allowed(origin.as_str()){return Err("managed_desktop_main_origin_refused".into())}crate::browser::preflight_browser_environment()?;crate::browser::attest_browser_view(&platform.environment(),&platform.controller(),&expected)})();
         let evidence=result.as_ref().ok().and_then(|proof|crate::supervisor::windows_owner::self_identity().ok().map(|identity|serde_json::json!({"kind":"managed_main_profile_verified","origin":origin,"windowHandle":window.to_string(),"app":{"pid":identity.pid,"createdAt":identity.created_at.to_string()},"browser":{"pid":proof.process.pid,"createdAt":proof.process.created_at.to_string()},"userDataFolder":proof.user_data_folder})));
         if app.state::<NativeDesktopState>().main_profile_result(result){if let Some(evidence)=evidence{eprintln!("MANAGED_MAIN_PROFILE {evidence}");}}
     }).is_err(){let _=failure_app.state::<NativeDesktopState>().main_profile_result(Err("managed_desktop_main_unavailable".into()));}

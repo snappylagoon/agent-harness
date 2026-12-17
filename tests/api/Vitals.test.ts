@@ -1,0 +1,80 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { HostLogKind, HostLogThresholdMs, configureHostLog, flushHostLog, resetHostLogForTests } from "@agent-harness/core/HostLog";
+import { RequestTracker } from "@agent-harness/api/Requests";
+import { installCrashHandlers, startVitals } from "@agent-harness/api/Vitals";
+
+// the vital signs and the crash handlers write to the host log (docs/LOGGING.md)
+
+const dirs: string[] = [];
+afterEach(() => {
+  resetHostLogForTests();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function logged(): { kind: string; [key: string]: unknown }[] {
+  flushHostLog();
+  return readFileSync(join(dirs[0]!, "host.log"), "utf8").trim().split("\n").map((row) => JSON.parse(row));
+}
+function start(): void {
+  dirs.push(mkdtempSync(join(tmpdir(), "vitals-")));
+  configureHostLog({ dir: dirs[0]! });
+}
+
+test("a blocked event loop logs loop_lag with the requests in flight", async () => {
+  start();
+  const requests = new RequestTracker();
+  requests.begin("sessions.list");
+  const stop = startVitals({ requests, tickMs: 20, memoryMs: 60_000 });
+  await Bun.sleep(30);
+  const until = performance.now() + 400;
+  while (performance.now() < until) {
+    // block the loop
+  }
+  await Bun.sleep(50);
+  stop();
+  const lag = logged().find((row) => row.kind === HostLogKind.LoopLag) as { driftMs: number; ops: { op: string }[] } | undefined;
+  expect(lag?.driftMs).toBeGreaterThan(200);
+  expect(lag?.ops[0]?.op).toBe("sessions.list");
+});
+
+test("the memory sample has rss, heap and the request and job counts", async () => {
+  start();
+  const stop = startVitals({ requests: new RequestTracker(), runningJobs: () => 2, memoryMs: 20 });
+  await Bun.sleep(80);
+  stop();
+  const sample = logged().find((row) => row.kind === HostLogKind.Memory);
+  expect(sample).toMatchObject({ inFlight: 0, runningJobs: 2 });
+  expect(sample?.["rssMb"]).toBeGreaterThan(0);
+});
+
+test("a tracked request above the threshold logs slow_request with its operation; a fast one does not", async () => {
+  start();
+  const requests = new RequestTracker();
+  requests.begin("fast", true)();
+  const slow = requests.begin("sessions.list", true);
+  expect(requests.count).toBe(1);
+  await Bun.sleep(HostLogThresholdMs.SlowRequest + 30);
+  slow();
+  expect(requests.count).toBe(0);
+  const rows = logged().filter((row) => row.kind === HostLogKind.SlowRequest);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ op: "sessions.list" });
+});
+
+test("an unhandled rejection is logged with its stack; an exception also exits non-zero", () => {
+  start();
+  const exits: number[] = [];
+  const remove = installCrashHandlers({ exit: (code) => exits.push(code) });
+  process.emit("unhandledRejection", new Error("boom-rejection"), Promise.resolve());
+  expect(exits).toEqual([]);
+  process.emit("uncaughtException", new Error("boom-exception"), "uncaughtException");
+  remove();
+  const crashes = logged().filter((row) => row.kind === HostLogKind.Crash) as unknown as { source: string; error: { stack: string } }[];
+  expect(crashes.map((row) => row.source)).toEqual(["unhandledRejection", "uncaughtException"]);
+  expect(crashes[0]!.error.stack).toContain("boom-rejection");
+  expect(exits).toEqual([1]);
+});

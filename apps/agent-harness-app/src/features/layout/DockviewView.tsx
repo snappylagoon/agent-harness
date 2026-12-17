@@ -59,6 +59,7 @@ const LayoutContext = createContext<LayoutDoc | null>(null);
 const UpdateLayout = createContext<DockviewViewProps["onUpdate"]>(undefined);
 const NativeLayoutRevision = createContext(0);
 import { PanelGeometry } from "./PaneGeometry";
+import { createHoldGate } from "../../lib/ResizeHoldGate";
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 export { useDockPanelGeometry,useDockPanelVisible } from "./PaneGeometry";
 
@@ -159,7 +160,8 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   }, [headerActions]);
   const rootRef = useRef<HTMLDivElement>(null);
   const stopFollowing = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopFollowing.current?.(), []);
+  const stopLayoutGate = useRef<(() => void) | null>(null);
+  useEffect(() => () => { stopFollowing.current?.(); stopLayoutGate.current?.(); }, []);
   // The list of hidden tabs floats over the panes, as a menu does: the native browser surfaces step aside while it is open (the next pointerdown, Escape or Enter above also release).
   useEffect(() => (rootRef.current === null ? undefined : bindOverflowList(rootRef.current, { onOpen: beginMenu, onClose: () => { menuOcclusion.current?.(); menuOcclusion.current = null; } })), []);
   const [nativeLayoutRevision,setNativeLayoutRevision] = useState(0);
@@ -193,14 +195,19 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
 
   const onReady = (event: DockviewReadyEvent) => {
     event.api.fromJSON(toDockview(docRef.current) as never);
-    event.api.onDidLayoutChange(() => {
-      probeCount(ProbeCounter.LayoutChanged);
+    // During a panel drag (lib/ResizeHold.ts) the layout events are not handled one by one: the gate remembers that one came, and handles the final layout once when the drag ends.
+    const layoutGate = createHoldGate(() => {
       if(live.current)setNativeLayoutRevision(value=>value+1);
       // A dock with no measured size (hidden, not laid out yet) serializes its grid as NaN: that is no layout to keep, and reading it as one would save the default over the person's panes.
       const json = event.api.toJSON();
       if (live.current && json.grid.width > 0 && json.grid.height > 0) {
         onLayoutChange(fromDockview(json, docRef.current));
       }
+    });
+    stopLayoutGate.current = layoutGate.dispose;
+    event.api.onDidLayoutChange(() => {
+      probeCount(ProbeCounter.LayoutChanged);
+      layoutGate.request();
     });
     if (onFocusPane !== undefined) {
       event.api.onDidActivePanelChange((change) => {

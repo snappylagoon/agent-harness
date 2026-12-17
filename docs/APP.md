@@ -881,6 +881,20 @@ The DOM files import `tests/app/Dom.ts`, which installs happy-dom for that file 
 
 The left rail, the right sidebar edge and the shell navigation rail share one hook, `lib/useResizeDrag.ts`. A drag never touches React state: `pointermove` stores the latest x; once per frame (`requestAnimationFrame`) the session's `resize(x)` writes `style.width` on the nodes that read it (the left gap and container; the right frame and aside) and `aria-valuenow` with `setAttribute`. At pointer up `finish(x)` commits once: the shared `--sidebar-width` variable, the React state and the storage (the right sidebar sends one `SetWidth`). The hook captures the pointer, sets `user-select: none` and the cursor on the body, and holds the resize hold (`lib/ResizeHold.ts`) from the press to every end. States: `Idle <-> Dragging` (a pure reducer, table in `tests/app/ResizeDrag.test.tsx`); the drag ends on pointer up (commit), pointer cancel, lost capture, window blur, tab hidden and unmount (cancel: the start width is put back). While dragging, `data-resizing` is on the left wrapper or the right frame: `index.css` turns the width easing off, adds `will-change: width` and `contain: layout paint` on the sidebar body. The live width is never a `:root` variable.
 
+## Resize hold
+
+While a panel is drag-resized, the layers below the drag wait and do their work once when it ends. `lib/ResizeHold.ts` is the one fact "a drag is in progress" (the drag handles set it). `lib/ResizeHoldGate.ts` is the consumer side: a gate with three states, **Idle** (the work runs per request), **Holding** with a dirty flag (a request only marks it) and **Flushing** (the end of a hold with a dirty flag runs the work once; a request in that run is not lost). A duplicate begin, an end in Idle and a flushed outside Flushing are ignored. The transition table is in `tests/app/ResizeHoldGate.test.ts`.
+
+| Layer | During the hold | After the hold |
+|---|---|---|
+| Dock size (`SyncResize.ts`) | no `api.layout`, no `updateAllPositions` | one layout to the final size, in the next frame |
+| Dock layout events (`DockviewView.tsx`) | no revision bump, no `toJSON`, no `onLayoutChange` | one pass with the final layout (a change during the hold is never lost) |
+| Native browser (`Surface.ts`, `NativeBrowserPane.tsx`) | the native views are hidden once (one occlusion lease, one geometry message per surface); no measure, no geometry | in the next frame each pane measures once, then the lease is released |
+| Overlay box (`useBrowserOverlayBox.ts`) | not measured | measured once |
+| Terminal (`TerminalPane.tsx`) | the screen is refitted locally (debounced); the PTY size is not sent | the PTY size is sent once |
+
+Outside a drag nothing changes, except that the native browser's measure is coalesced to one per animation frame, and its style observer ignores a change that only moves a width (`--sidebar-width`, `width`, `flex`): the pane's own size observer covers it. While the native view is hidden in a drag, the pane shows its placeholder text. A drag of a dock divider (Dockview's own sash) is not held: the library does not expose its start and end. Check it with the resize probe: during a drag the counters `dock_layout`, `layout_changed`, `native_measure`, `native_geometry_ipc` and `pty_resize` stay near zero, then show one burst at release.
+
 ## Resize probe
 
 A frame-time probe for drag-resizing (the left sidebar, the right sidebar and the dock dividers). It is diagnostic: it changes no resize behaviour. `lib/ResizeProbe.ts`; the tests are `tests/app/ResizeProbe.test.ts` and `tests/scripts/ResizeProbeRun.test.ts`.

@@ -10,6 +10,10 @@ import type { IKernel } from "@agent-harness/kernel";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import type { RunRequest, RunResult } from "@agent-harness/script-runner";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
+const STATE_FOLDER = `.${HARNESS_NAME}`;
+
 // `script-tools`: the fixed tools, the run path (hash, ajv, trust) and the per-turn exposure (docs/SCRIPT_TOOLS.md).
 
 let kernel: IKernel | undefined;
@@ -167,6 +171,6 @@ describe("approval", () => {
     await call("tool_write", { op: "update", name: "theirs", scope: "project", manifest: { description: "Says hi", interpreter: "bash", args_schema: schema, permissions: { access: "read", network: false } }, source: "echo v2\n" });
     expect(service().trustOf("theirs", project)).toBe("needs_approval");
     expect(service().trustOf("nothing", project)).toBe("unknown");
-    expect(readFileSync(join(project, ".agent-harness", "tools", "theirs", "run.sh"), "utf8")).toBe("echo v2\n");
+    expect(readFileSync(join(project, STATE_FOLDER, "tools", "theirs", "run.sh"), "utf8")).toBe("echo v2\n");
   });
 });

@@ -36,7 +36,7 @@ Four harness ids: `claude_code`, `codex`, `grok`, `antigravity`.
 | Harness | Launch | Protocol | Login | Approvals | Resume | Cancel |
 |---|---|---|---|---|---|---|
 | `claude_code` | `claude -p --output-format stream-json` | stream-json (we have it) | `claude auth login` | `--permission-prompt-tool` (we have it) | `--resume` with `stateDir` (we have it) | kill tree (we have it) |
-| `codex` | `codex app-server` | JSON-RPC, newline-delimited, over stdio | `codex login` (UNCONFIRMED: account methods) | server requests `item/*/requestApproval`; answer accept, acceptForSession, decline, cancel | `thread/resume` | `turn/interrupt` |
+| `codex` | `codex app-server` | JSON-RPC, newline-delimited, over stdio, **no `jsonrpc` member** (VERIFIED against codex-cli 0.178.0: docs page, `generate-json-schema`, a run of the real binary) | `codex login` (UNCONFIRMED: account methods) | server requests `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval` (VERIFIED); answer `{decision}` with accept, acceptForSession, decline (turn continues), cancel (turn interrupted); permissions answer `{permissions, scope}` | `thread/resume` `{threadId}` (VERIFIED) | `turn/interrupt` `{threadId, turnId}` (VERIFIED) |
 | `grok` | `grok agent stdio` | ACP | `grok login`, `grok login --device-auth`, or `XAI_API_KEY` | ACP `session/request_permission` (UNCONFIRMED exact calls) | ACP session load (UNCONFIRMED) | ACP `session/cancel` |
 | `antigravity` | `agy acp` | ACP | `agy` interactive sign-in once | ACP `session/request_permission` | ACP session load | ACP `session/cancel` |
 
@@ -220,3 +220,11 @@ a2 can start after a0. a3 needs a1 and a2. a4 and a5 follow a3. Part 2 does not 
 7. **Part 2 scope:** ship `agha acp` without the ACP client-side file and terminal methods in v1 (recommended)?
 8. **ACP library:** write our own framing in `packages/acp` (recommended, no dependency) or use the official TypeScript SDK?
 9. **Order of the two parts:** start with part 2 (smaller, no vendor risk) or part 1 (what people asked for)?
+
+## Step h6 notes: what was built and verified (2026-12-17)
+
+- Code: `packages/harnesses/src/codex/` (`Protocol.ts` the verified wire table and `as const` names, `Turn.ts` the one reducer with its transition table, `Reader.ts` notification to `AiCliEvent`, `Approvals.ts` request and reply mapping, `Binding.ts` argv, route, gateway endpoint and MCP channel, `AppServerHarness.ts` `CodexAppServerHarness extends CliHarness`). The exec binding is deleted.
+- Verified against **codex-cli 0.178.0** (`RECORDED_AGAINST` is `codex-cli 0.178.`; the plan's old 0.161 was not checked for app-server). Three sources: the app-server docs page (learn.chatgpt.com/docs/app-server), `codex app-server generate-json-schema`, and a run of the real binary against a scripted local gateway with no login (`tests/agent/CodexMcpTools.test.ts`, and a text turn through `CodexAppServerHarness`). The plan's table was right on method names. Corrections: frames carry no `jsonrpc` member; `approvalPolicy` has no `on-failure` any more; `fileChange.kind` is an object `{type}`; the server also sends `item/tool/call`, `item/tool/requestUserInput`, `mcpServer/elicitation/request` and the legacy `applyPatchApproval` / `execCommandApproval` (not handled: answered "method not found").
+- `packages/acp` got an additive `omitJsonRpcHeader` connection option (send without the member, read frames without it; a wrong version is still refused).
+- Decisions: the harness is a `CliHarness` subclass (route, gateway, version check, MCP endpoint, host, normaliser shared); it overrides `pump` (the process conversation) and `builtinsFor` (with an approver, `shell` and `apply_patch` are built-ins that ask, so a call waits for the person). The ambient route's environment is `RUNTIME` plus `CODEX_HOME`: no `OPENAI_API_KEY`, no `ANTHROPIC_API_KEY`. The host's verdict has no "for the session" flag, so a yes is always `accept`, never `acceptForSession`.
+- Still pending (live gate): a turn on a person's own `codex login`, and a real approval request (needs a login that can run a model).

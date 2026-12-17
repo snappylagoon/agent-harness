@@ -208,3 +208,16 @@ describe("closing", () => {
     await expect(p).rejects.toBeInstanceOf(AcpClosedError);
   });
 });
+
+describe("connection without the jsonrpc member (omitJsonRpcHeader)", () => {
+  it("sends frames without it, and reads frames without it", async () => {
+    const [a, b] = createAcpPipePair();
+    const peer = raw(b);
+    const conn = new AcpConnection(a, { omitJsonRpcHeader: true });
+    const answer = conn.request("ping");
+    await tick();
+    expect(JSON.parse(peer.lines[0] as string)).toEqual({ id: 1, method: "ping" });
+    peer.send({ id: 1, result: "pong" });
+    expect(await answer).toBe("pong");
+  });
+});

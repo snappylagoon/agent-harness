@@ -62,3 +62,16 @@ export function permissionAnswerOf(outcome: AcpRequestPermissionOutcome): Permis
   }
   return { approved: false, duration: AiApprovalDuration.Once };
 }
+
+/** The environment variable that counts how many `agha acp` processes sit above this one (a loop guard: agha as a harness that starts agha). */
+export const ACP_DEPTH_ENV = "AGHA_ACP_DEPTH";
+
+/** `agha acp` refuses to start when the depth in the environment is above this. */
+export const ACP_MAX_DEPTH = 2;
+
+/** The one auth method `initialize` lists: the connection (`--local`, or `--url` with the profile's token) is resolved by the CLI before the host starts. */
+export const ACP_AUTH_METHOD_ID = "agha_profile";
+
+/** The process exit codes of `runAcpAgent`. */
+export const AcpExitCode = { Ok: 0, DepthRefused: 1 } as const;
+export type AcpExitCode = (typeof AcpExitCode)[keyof typeof AcpExitCode];

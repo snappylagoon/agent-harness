@@ -1,6 +1,6 @@
 # Plugin data
 
-Status: Partly built. Steps p0 to p2 exist: the pure module in `packages/core/src/plugin-data/` (manifest, name rules, lifecycle, JSON Schema check, filter), the ledger and document tier storage, and the in-process API `ctx.data` (`packages/plugin-data`). Events, vectors, files, the table tier and the public API (p2b) are planned: see `specs/2026-12-17-plugin-data-plan.md`.
+Status: Partly built. Steps p0 to p3 exist: the pure module in `packages/core/src/plugin-data/` (manifest, name rules, lifecycle, JSON Schema check, filter), the ledger and document tier storage, and the in-process API `ctx.data` (`packages/plugin-data`). Change events (p3) are built. Reactions (p3b), the SSE stream (p3c), vectors, files, the table tier and the public API (p2b) are planned: see `specs/2026-12-17-plugin-data-plan.md`.
 
 A plugin can keep durable state in collections. This page says what a collection manifest holds and which rules the host checks. Plugins are full trust. The collection API is not a sandbox.
 
@@ -89,10 +89,48 @@ const notes = await dataOf(ctx).collection("my-plugin", { name: "note", scopes: 
 
 - **Plugin name.** The caller passes its own name. The manifest never names the plugin, so a plugin cannot reach the data of another. The tenant is `ctx.tenant` (default `default`). Plugin and collection come from the handle.
 - **Declaration.** `collection()` parses the manifest (a bad one raises `invalid_input` with the paths). It runs the migration ledger: declared, migrating, active. A schema that changed under the same `schema_version` raises `checksum_mismatch`, and the ledger state goes to `failed` (the previous version stays served). Only the document tier is served. A table-tier manifest is refused until step p6.
-- **PluginCollection.** `get(id, scopes)`, `list({ scopes, filter, order, limit, after })` (limit up to 200, filter and order as in "Filter and query"), `count(scopes, filter)`, `create(data, { scope, id? })`, `update(id, data, { scope, expectedVersion?, merge? })`, `upsert`, `delete` (soft), `batch(ops)` (1 to 100 writes, one unit of work, all or none) and `transaction(fn)` (one unit of work, a handle bound to it). A stale `expectedVersion` raises `version_conflict`. Every write is checked against the JSON Schema (`invalid_input` with the dotted paths). Fields marked `secret` are stored as they are: events redact them (step p3).
+- **PluginCollection.** `get(id, scopes)`, `list({ scopes, filter, order, limit, after })` (limit up to 200, filter and order as in "Filter and query"), `count(scopes, filter)`, `create(data, { scope, id? })`, `update(id, data, { scope, expectedVersion?, merge? })`, `upsert`, `delete` (soft), `batch(ops)` (1 to 100 writes, one unit of work, all or none) and `transaction(fn)` (one unit of work, a handle bound to it). A stale `expectedVersion` raises `version_conflict`. Every write is checked against the JSON Schema (`invalid_input` with the dotted paths). Fields marked `secret` are stored as they are: events redact them (see "Change events").
 - **Scopes.** A scope is `{ kind, id }` and its kind must be in the manifest `scopes`. A read takes an ordered scope list, for example `[user, project]`. On the same id the later scope wins. A write names exactly one scope.
 - **Budgets.** Before an insert the service checks `limits.max_rows` and `limits.max_bytes` (live rows and JSON text length of the whole collection, all scopes). When the manifest sets none, the `data` row options `maxRows`, `maxBytes` and `ratePerMinute` (plain numbers) apply. Each plugin also has a sliding one-minute write window, read from the kernel clock. A refusal raises `plugin_data_quota` with `{ what, limit, used, retryAfterSeconds? }`.
 - **Unmount and purge.** Unmounting keeps the data (`disable` sets the state `disabled`, the rows stay). `purge(plugin, collection)` is the one way to remove data: state `removing`, every row hard-deleted, state `removed`.
 - **Not a sandbox.** Plugins are full trust. The budgets stop a mistake, not an attack. libSQL is the only driver in the packaged app. The code also runs on SQLite and PostgreSQL through the same layer.
+
+## Change events (step p3)
+
+Every write of a record leaves one change event. The event is a row of `plugin_events`, written in the same transaction as the record. A rolled-back write leaves no event.
+
+**One write path.** `writeRecord` in `packages/storage/src/orm/mikro/repositories/PluginData.ts` is the only code that writes `plugin_records` and `plugin_events`. `create`, `update`, `delete` and `upsert` all call it. A write that lost its compare-and-set writes no event. `tests/guards/PluginWritePath.test.ts` fails when another source file writes either table.
+
+**Envelope.** `PluginChangeEvent` (`packages/core/src/plugin-data/Events.ts`, snake_case):
+
+| Field | Meaning |
+|---|---|
+| `id` | A UUID. The dedupe key of a consumer |
+| `seq` | The order of the events. It is the replay cursor |
+| `plugin`, `collection`, `record_id` | What changed |
+| `op` | `create`, `update` or `delete` (`PluginChangeOp`) |
+| `before`, `after` | The record data. `before` is null on create. `after` is null on delete. Both are null when the payload is over the size cap |
+| `changed` | The names of the fields that differ. A create or delete lists all fields |
+| `version`, `schema_version` | The record version after the write, and the collection schema version |
+| `scope_kind`, `scope_id` | The scope of the record |
+| `occurred_at`, `caused_by`, `correlation_id`, `depth` | When, what caused it, a correlation id, and how many reactions deep the write is (0 for a direct write) |
+
+**Redaction.** A top-level field marked `secret` in the manifest is replaced by `"[redacted]"` (`PLUGIN_EVENT_REDACTED`) in `before` and `after`. Its name stays in `changed`. The value never leaves the write. The caller passes the names as `secretFields` in `PluginWriteMeta`.
+
+**Size cap.** When `before` plus `after` are over 64 KiB of JSON (`maxPayloadBytes`), both are stored as null. The ids and `changed` stay. A consumer reads the record by id.
+
+**seq.** `seq` is an autoincrement key of the whole table, so it orders the events of all tenants. On SQLite and libSQL one writer runs at a time, so insert order is commit order. On PostgreSQL the writer first runs `select pg_advisory_xact_lock(7300301)`. The lock lasts to the end of the transaction. A lower `seq` always commits before a higher one. Plugin writes of all tenants share this lock. See `specs/reports/2026-12-17-plugin-events-spike.md`.
+
+**Wake.** After the commit the same unit publishes a bus event (the transactional path, `emitEvent`). Its type is `plugin.<plugin>.<collection>.<op>` (`pluginDataEventType` in `@agent-harness/event-bus`). Its subject is `<plugin>/<collection>`. Its `data` has ids only: `tenant`, `plugin`, `collection`, `seq`, `scope_kind`, `scope_id`. It never has record data. A consumer reads the event by `seq`.
+
+**Replay.** `events(key, afterSeq, limit)` returns the events of one collection (all scopes) after `after_seq`, oldest first. `eventHead(key)` gives the highest `seq`, where a new reader starts. A reader that crashed asks again with its last `seq`. It dedupes by `id`.
+
+**Retention.** `pruneEvents(now)` deletes events older than 7 days. It also deletes events beyond the newest 100000 rows of each tenant (`PLUGIN_EVENT_RETENTION`). A replay with `after_seq` above 0 and below the lowest kept `seq` minus 1 raises `cursor_expired` (`AiErrorCode.CursorExpired`). A collection whose events were all pruned replays as empty. `purge` removes the events with the rows.
+
+**Who may receive.** The host event filter (`mayReceive`, `packages/host/src/methods/Events.ts`) delivers a wake only in its tenant, and only to a caller that may read the scope in `scope_kind` and `scope_id`. A wake never reaches every caller.
+
+**UI invalidation.** The app subscribes to the `plugin.**` topic in `useBusInvalidation`. A family row matches every `plugin.<plugin>.<collection>.<op>` type, so a view that lists a collection refreshes on a change.
+
+Not part of step p3: reactions that wake an agent (p3b) and the SSE stream (p3c).
 
 The public REST, SSE and WebSocket API (step p2b) is still proposed.

@@ -85,11 +85,8 @@ export function permissionAnswerOf(outcome: AcpRequestPermissionOutcome): Permis
   return { approved: false, duration: AiApprovalDuration.Once };
 }
 
-/** The environment variable that counts how many `agha acp` processes sit above this one (a loop guard: agha as a harness that starts agha). */
-export const ACP_DEPTH_ENV = "AGHA_ACP_DEPTH";
-
-/** `agha acp` refuses to start when the depth in the environment is above this. */
-export const ACP_MAX_DEPTH = 2;
+// The loop guard (the depth variable and its limit) is defined in `@agent-harness/acp`, which the harness side shares.
+export { ACP_DEPTH_ENV, ACP_MAX_DEPTH } from "@agent-harness/acp";
 
 /** The one auth method `initialize` lists: the connection (`--local`, or `--url` with the profile's token) is resolved by the CLI before the host starts. */
 export const ACP_AUTH_METHOD_ID = "agha_profile";
@@ -97,3 +94,10 @@ export const ACP_AUTH_METHOD_ID = "agha_profile";
 /** The process exit codes of `runAcpAgent`. */
 export const AcpExitCode = { Ok: 0, DepthRefused: 1 } as const;
 export type AcpExitCode = (typeof AcpExitCode)[keyof typeof AcpExitCode];
+
+/** The `type` of an editor's MCP server (ACP): a server with no type is stdio. */
+export const AcpMcpTransport = {
+  Stdio: "stdio",
+  Http: "http",
+  Sse: "sse",
+} as const;

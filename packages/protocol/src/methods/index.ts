@@ -42,7 +42,7 @@ import { webhooks } from "./Webhooks";
 import { workspace } from "./Workspace";
 
 export { admin, agents, approvals, commands, config, events, files, jobs, issues, pluginData, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, browserProfiles, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace };
-export { PLUGIN_DATA_API_BATCH_MAX } from "./PluginData";
+export { PLUGIN_DATA_API_BATCH_MAX, PLUGIN_DATA_SUBSCRIBE_INCLUDES, PLUGIN_DATA_SUBSCRIBE_OPS } from "./PluginData";
 export { TOKENS_COUNT_MAX_CHARS, TOKENS_COUNT_MAX_TEXTS } from "./Tokens";
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 export { automation };

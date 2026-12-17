@@ -19,7 +19,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Shell (`shell`) | `bash`, `log_read`, `process_start`, `process_stop`, `process_list`, `process_status`, `terminal_open`, `terminal_list`, `terminal_read`, `terminal_send`, `terminal_wait`, `terminal_run` |
 | Candidates (`candidates`) | `candidate_start`, `candidate_stop`, `candidate_status`, `candidate_logs`, `candidate_call`, `candidate_view` |
 | Browser (`browser`) | `browser_*` (open, navigate, snapshot, click, type, screenshot, capture_get, close), `http_get` |
-| Skills (`skills`) | `skills`, `skill_write` |
+| Skills (`skills`) | `skills`, `skill_read`, `skill_write` |
 | Agents (`agents`) | `send_message`, `delegate_output`, `ask_parent` |
 | Sessions (`sessions`) | `session` (ops `search`, `read`) |
 | Memory (`memory`) | `memory` (ops `search`, `read`) |
@@ -88,6 +88,8 @@ One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array 
 Settings, Tools reads `tool_groups.list` and draws the tools as one section per group, with a **Group** switcher, a folding heading (`enabled / member`, tokens) and, for a custom group, Edit and Delete; **New group** and Edit open an editor with a tool picker and a pattern box with a live preview, whose lifecycle is one reducer (`features/settings/ToolGroupEditor.ts`). `tool_groups.changed` refreshes the lists and marks an open draft outdated. Derived groups are read-only. The details are in docs/APP.md ("Tools tab and tool groups").
 
 ## Skills and tools in sync
+
+`skill_read` (plugin `skills-authored`, no approval) reads the person's own skills through the same loader and the same folders as `skill_write`: `op` is `list` (default; `name`, `description`, `when_to_use`, `loading`, `scope` of each, `scope` `user` or `project`, both when it is left out) or `get` (`name`, `scope`; the body and the `files` too; `user` first, then `project`, when `scope` is left out). `skill_write` is the write tool of the same plugin and a person approves every call.
 
 `skill_write` (plugin `skills-authored`) takes `scope` (`user` by default, or `project`: `<workspace>/.agent-harness/skills`, refused when the session has no workspace; a name taken in either scope is refused), `files` (path to text, under the same caps as every skill folder; scripts go under `scripts/`) and, on create, `tools` (`{name, manifest, source}` each). With `tools`, the script tools are written first through the optional `script-tools` service (`createTools`), then the skill, whose front matter lists them (`tools: ["name"]`; `skillToolsOf` reads it) and whose tools carry `skill` in `tool.json`. When the skill half fails, `deleteTools` removes the tools again: all or nothing. `op: "delete"` removes an own skill, keeps its tools and clears their `skill` link (`unlinkSkill`). The other plugin reaches the skill side through the `skill-writer` service (`ISkillWriterService` in `@agent-harness/agent`: `create`, `remove`, `unlinkTool`, `has`); neither plugin imports the other, and each works alone. After every write the `skillsFiles` reread runs, so the next turn and the composer picker list the change; the skill is a normal registered skill, so the groups above apply unchanged.
 

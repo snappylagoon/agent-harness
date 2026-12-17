@@ -1,6 +1,6 @@
 # Orchestrator delegation and task review: plan
 
-Status: Plan. Steps s0 to s5 are built on the branch `feature/orchestrator-review` (see the step table); the prompt text (step s6) waits for a benchmark report (evidence gate).
+Status: Plan. Steps s0 to s5 are built (s4: review run, request attribute `review="requested"`, reviewer agent with `issue_review`, gate rows; built, not benchmarked, see [the report](reports/2026-12-17-orchestrator-review-built-not-benchmarked.md)) on the branch `feature/orchestrator-review` (see the step table); the prompt text (step s6) waits for a benchmark report (evidence gate).
 
 ## Goal
 

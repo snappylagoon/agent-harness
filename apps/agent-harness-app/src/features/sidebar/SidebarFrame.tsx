@@ -44,7 +44,7 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
               placeholder={engine.t("app.sidebar.search")}
               aria-label={engine.t("app.sidebar.searchSessions")}
               autoComplete="off"
-              className="h-(--chrome-control-height) w-full rounded-lg border border-transparent bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:bg-sidebar-accent"
+              className="h-(--chrome-control-height) w-full rounded-lg border border-transparent bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
             />
           </label>
           <SortButton />

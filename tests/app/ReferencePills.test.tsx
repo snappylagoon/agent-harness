@@ -57,3 +57,11 @@ test("the image pill is untouched", () => {
   const { container } = render(<Host text="[Image #1] " catalogue={ready([])} count={1} />);
   expect(container.querySelector('[data-slot="attachment-pill"]')!.getAttribute("aria-label")).toBe("Image #1");
 });
+
+test.each([
+  ["$review ", ready(["review"]), "M22 10v6"],
+  ["@a/b.json ", ready([], ["a/b.json"]), "M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1"],
+] as const)("the pill of %j draws its kind icon", (text, catalogue, d) => {
+  const { container } = render(<Host text={text} catalogue={catalogue} />);
+  expect([...container.querySelectorAll(".cm-reference-pill svg path")].map((shape) => shape.getAttribute("d"))).toContain(d);
+});

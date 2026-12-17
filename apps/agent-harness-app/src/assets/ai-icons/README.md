@@ -15,3 +15,7 @@ How it works: [docs/AI_ICONS.md](../../../../../docs/AI_ICONS.md).
 - The icons are the logos of third parties. They are trademarks of their owners. Showing one says which lab or provider serves a model; it does not say that the owner endorses this app.
 - models.dev: the repository (`github.com/sst/models.dev`, also reached as `github.com/anomalyco/models.dev`) has a `LICENSE` file, read from `raw.githubusercontent.com` on the `dev` branch: the MIT licence, "Copyright (c) 2025 models.dev". Its README says the logos are stored in the repository as SVG files and are served at `/logos/{provider}.svg`. What was NOT verified: MIT covers the code and data the authors wrote. It does not give a right to a company's trademark, and the logos were contributed per provider; no per-logo licence is stated. The user must decide whether this use is acceptable.
 - OpenRouter: the terms of use of OpenRouter for reusing the icons under `/images/icons/` were NOT verified. These paths are not a documented API. The user must review the terms before shipping the OpenRouter-sourced icons (the files whose `source` is `openrouter` in `manifest.json`), or remove them.
+
+## Gaps
+
+Ids the app may meet that have no icon on either site; the mark keeps the letter: `litellm`, `llamacpp`, `vllm`, `replicate`, `01-ai`. The sync's own `missing` list in `manifest.json` holds the rest.

@@ -1,5 +1,7 @@
 import { assertNever } from "@agent-harness/client-sdk";
 
+import { LoadState } from "../../client/LoadState";
+import { SearchViewKind } from "./MentionSearchState";
 import { AT, MentionScope, SLASH, mentionToken, parseMention } from "./MentionSyntax";
 
 // The state machine of the composer's inline pickers (docs/specs/CHAT_COMPOSER_PLAN.md, 4.3), pure. Three things are known: which picker (the
@@ -40,27 +42,33 @@ export const CLOSED: PickerState = { kind: PickerKind.Closed };
 export type Detected = { readonly trigger: PickerTrigger; readonly anchor: number; readonly end: number; readonly scope: MentionScope; readonly query: string };
 
 const SKILL_WORD = /^\$([A-Za-z][\w:-]*)?$/;
+/** A shell variable looks like `HOME` or `PATH_2`: all upper-case letters, digits and underscores. `$HOME` opens nothing; `$deploy` and `$Deploy-x` do. */
+const SHELL_WORD = /^[A-Z0-9_]+$/;
 
 /**
  * The one place that says which picker the text before the caret asks for, for both message boxes. A trigger starts only at the start of a word (the
  * start of the text, or after whitespace or a newline), so `https://x/skill:a`, `a/b:c`, `a@b` and `a$b` open nothing. The token runs from its start to
  * the caret (no whitespace in it), and the text after the caret does not matter. `/` opens the commands and the skills, at the start of the draft and
  * anywhere else in it (after a space or a newline). `$` followed by a letter opens the skills (`$5` does not). `@` opens the files and folders. A scope
- * prefix (`/skill:`, `@folder:`) narrows the list and is not part of the query.
+ * prefix (`/skill:`, `@folder:`) narrows the list and is not part of the query. A `$` word that looks like a shell variable (`$HOME`) does not open.
+ * A `/` in the middle of the draft (not at its start) opens only when the query is empty or starts a name in `known` (the command and skill names;
+ * undefined while they are not loaded, then it opens so that they can load).
  */
-export function detectTrigger(draft: string, caret: number): Detected | null {
+export function detectTrigger(draft: string, caret: number, known?: readonly string[]): Detected | null {
   const end = Math.max(0, Math.min(caret, draft.length));
   const before = draft.slice(0, end);
   const wordStart = before.search(/\S*$/);
   const word = before.slice(wordStart);
   if (word.startsWith(SLASH)) {
-    return { trigger: PickerTrigger.Commands, anchor: wordStart, end, ...parseMention(SLASH, word.slice(1)) };
+    const found = { trigger: PickerTrigger.Commands, anchor: wordStart, end, ...parseMention(SLASH, word.slice(1)) };
+    const wanted = found.query.toLowerCase();
+    return wordStart > 0 && known !== undefined && wanted !== "" && !known.some((name) => name.toLowerCase().startsWith(wanted)) ? null : found;
   }
   if (word.startsWith(AT)) {
     return { trigger: PickerTrigger.Mention, anchor: wordStart, end, ...parseMention(AT, word.slice(1)) };
   }
   const skill = SKILL_WORD.exec(word);
-  if (skill !== null && word.length >= 2) {
+  if (skill !== null && word.length >= 2 && !SHELL_WORD.test(word.slice(1))) {
     return { trigger: PickerTrigger.Skills, anchor: wordStart, end, scope: MentionScope.Skills, query: word.slice(1) };
   }
   return null;
@@ -101,8 +109,8 @@ export const PickerEventType = {
 export type PickerEventType = (typeof PickerEventType)[keyof typeof PickerEventType];
 
 export type PickerEvent =
-  | { readonly type: typeof PickerEventType.TextChanged; readonly draft: string; readonly caret: number }
-  | { readonly type: typeof PickerEventType.CaretMoved; readonly draft: string; readonly caret: number }
+  | { readonly type: typeof PickerEventType.TextChanged; readonly draft: string; readonly caret: number; readonly known?: readonly string[] }
+  | { readonly type: typeof PickerEventType.CaretMoved; readonly draft: string; readonly caret: number; readonly known?: readonly string[] }
   | { readonly type: typeof PickerEventType.ShortcutOpened; readonly caret: number }
   | { readonly type: typeof PickerEventType.Typed; readonly query: string }
   | { readonly type: typeof PickerEventType.Moved; readonly step: 1 | -1; readonly selectable: readonly boolean[] }
@@ -136,8 +144,8 @@ function moved(index: number, step: 1 | -1, selectable: readonly boolean[]): num
 
 const opened = (found: Detected): PickerState => ({ kind: PickerKind.Open, trigger: found.trigger, source: PickerSource.Typed, anchor: found.anchor, scope: found.scope, query: found.query, index: 0 });
 
-function textChanged(state: PickerState, draft: string, caret: number): PickerState {
-  const found = detectTrigger(draft, caret);
+function textChanged(state: PickerState, draft: string, caret: number, known?: readonly string[]): PickerState {
+  const found = detectTrigger(draft, caret, known);
   switch (state.kind) {
     case PickerKind.Closed:
       return found === null ? state : opened(found);
@@ -154,22 +162,22 @@ function textChanged(state: PickerState, draft: string, caret: number): PickerSt
   }
 }
 
-function caretMoved(state: PickerState, draft: string, caret: number): PickerState {
+function caretMoved(state: PickerState, draft: string, caret: number, known?: readonly string[]): PickerState {
   if (state.kind === PickerKind.Closed || (state.kind === PickerKind.Open && state.source === PickerSource.Shortcut)) {
     return state;
   }
-  const found = detectTrigger(draft, caret);
+  const found = detectTrigger(draft, caret, known);
   const same = found !== null && found.trigger === state.trigger && found.anchor === state.anchor;
-  return !same ? CLOSED : state.kind === PickerKind.Open ? textChanged(state, draft, caret) : state;
+  return !same ? CLOSED : state.kind === PickerKind.Open ? textChanged(state, draft, caret, known) : state;
 }
 
 /** The picker after an event. Every event has an answer in every state; the ones that mean nothing there return the state as it was. */
 export function reducePicker(state: PickerState, event: PickerEvent): PickerState {
   switch (event.type) {
     case PickerEventType.TextChanged:
-      return textChanged(state, event.draft, event.caret);
+      return textChanged(state, event.draft, event.caret, event.known);
     case PickerEventType.CaretMoved:
-      return caretMoved(state, event.draft, event.caret);
+      return caretMoved(state, event.draft, event.caret, event.known);
     case PickerEventType.ShortcutOpened:
       return state.kind === PickerKind.Open ? state : { kind: PickerKind.Open, trigger: PickerTrigger.Skills, source: PickerSource.Shortcut, anchor: event.caret, scope: MentionScope.Skills, query: "", index: 0 };
     case PickerEventType.Typed:
@@ -195,14 +203,33 @@ export function reducePicker(state: PickerState, event: PickerEvent): PickerStat
 
 // ── the key the box hands to the picker ──────────────────────────────────────────
 
-/** What a key means to an open picker. `Pass` leaves it to the box (Enter then sends). */
-export const PickerKey = { Next: "next", Previous: "previous", Choose: "choose", Insert: "insert", Close: "close", Pass: "pass" } as const;
+/** What a key means to an open picker. `Pass` leaves it to the box (Enter then sends). `Hold` is consumed and does nothing: Enter while the list loads. */
+export const PickerKey = { Next: "next", Previous: "previous", Choose: "choose", Insert: "insert", Close: "close", Hold: "hold", Pass: "pass" } as const;
 export type PickerKey = (typeof PickerKey)[keyof typeof PickerKey];
 
 export type KeyFacts = { readonly key: string; readonly shiftKey: boolean; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly altKey: boolean; readonly composing: boolean };
 
-/** Never during IME composition; Enter chooses, Tab inserts, arrows move, Esc closes; a chord is not the picker's. */
-export function pickerKeyOf(facts: KeyFacts, hasChoice: boolean): PickerKey {
+/** What the open picker shows to Enter: a highlighted row, a list still loading, or a ready list without a row (empty, failed, nothing matches). */
+export const PickerRows = { Row: "row", Loading: "loading", None: "none" } as const;
+export type PickerRows = (typeof PickerRows)[keyof typeof PickerRows];
+
+/** Where the rows come from: a loaded list (its load state) or the `@` search (its view). */
+export type PickerRowsSource = { readonly from: "list"; readonly status: LoadState } | { readonly from: "search"; readonly view: SearchViewKind };
+
+/** A row wins; else a list that is loading (or refreshing with no row) or a search that waits or runs is `Loading`; else `None`. */
+export function pickerRowsOf(hasRow: boolean, source: PickerRowsSource): PickerRows {
+  if (hasRow) {
+    return PickerRows.Row;
+  }
+  const loading = source.from === "search" ? source.view === SearchViewKind.Loading : source.status === LoadState.Loading || source.status === LoadState.Refreshing;
+  return loading ? PickerRows.Loading : PickerRows.None;
+}
+
+/**
+ * Never during IME composition; a chord is not the picker's; arrows move, Esc closes. Enter picks the highlighted row and never sends; while the
+ * list loads it is held (nothing is sent); with no row it passes and the box sends the text as typed. Tab inserts the row, else passes. Shift passes.
+ */
+export function pickerKeyOf(facts: KeyFacts, rows: PickerRows): PickerKey {
   if (facts.composing || facts.ctrlKey || facts.metaKey || facts.altKey) {
     return PickerKey.Pass;
   }
@@ -212,9 +239,9 @@ export function pickerKeyOf(facts: KeyFacts, hasChoice: boolean): PickerKey {
     case "ArrowUp":
       return PickerKey.Previous;
     case "Enter":
-      return facts.shiftKey || !hasChoice ? PickerKey.Pass : PickerKey.Choose;
+      return facts.shiftKey ? PickerKey.Pass : rows === PickerRows.Row ? PickerKey.Choose : rows === PickerRows.Loading ? PickerKey.Hold : PickerKey.Pass;
     case "Tab":
-      return facts.shiftKey || !hasChoice ? PickerKey.Pass : PickerKey.Insert;
+      return facts.shiftKey || rows !== PickerRows.Row ? PickerKey.Pass : PickerKey.Insert;
     case "Escape":
       return PickerKey.Close;
     default:

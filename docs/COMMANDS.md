@@ -200,14 +200,14 @@ CLI's `agha run` sets `expand_commands`, so `/review src` typed there works.
 
 | Typed | Trigger | Filter | Inserts on choice |
 |---|---|---|---|
-| `/` + query | Slash (draft start, first word) | commands and skills, in groups | command: `/name ` (runs when it needs no arguments); skill: `$name ` |
+| `/` + query | Slash (draft start, or after whitespace when the query is empty or starts a known name) | commands and skills, in groups | command: `/name ` (runs when it needs no arguments); skill: `$name ` |
 | `/skill:q` | Slash | skills only, query `q` | `$name ` |
 | `/cmd:q`, `/command:q`, `/commands:q` | Slash | commands only | as above |
 | `$q` | Skills | skills | `$name ` |
 | `@q` | Mention (a word start, anywhere) | files and folders | `@path ` |
 | `@file:q` / `@folder:q` | Mention | files / folders | `@path ` |
 
-A skill chosen from `/` leaves `$name ` in the box, so the expansion below still works. An unknown prefix (`/foo:bar`) is an ordinary query. A path is inserted absolute, in quotes when it has a space; an email (`a@b`) never opens the picker. `@path` is not expanded on the server: it stays text, and the agent's file tools reach the same folders. The `@` list is `files.find` ([FILES.md](FILES.md), "Finding files by name"): in a chat it searches the session's workspace and shared folders, in a project its own folder and repos, and a project never shows another's files.
+In the open picker Enter picks the highlighted row and never sends it; while the list loads Enter is held; with no row it sends the text as typed. `$HOME` and `$1` (all upper-case, digits or `_`) are shell text and open nothing. A skill chosen from `/` leaves `$name ` in the box, so the expansion below still works. An unknown prefix (`/foo:bar`) is an ordinary query. A path is inserted absolute, in quotes when it has a space; an email (`a@b`) never opens the picker. `@path` is not expanded on the server: it stays text, and the agent's file tools reach the same folders. The `@` list is `files.find` ([FILES.md](FILES.md), "Finding files by name"): in a chat it searches the session's workspace and shared folders, in a project its own folder and repos, and a project never shows another's files.
 
 ## Skill mentions
 

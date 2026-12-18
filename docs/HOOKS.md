@@ -115,7 +115,7 @@ A node of the loop reaches the turn's hooks as `step.hooks` (`TurnHooks`): `step
 
 ## Built-in hooks
 
-The host always registers the guards it owns as hooks (`packages/host/src/BuiltinHooks.ts`, `BUILTIN_HOOKS`), instead of special cases in the loop. They run ahead of every hook a person added (so a later hook sees what a guard left), fail closed, and do not count against `maxInvocationsPerTurn`. Each names, by its matcher, the calls that invoke it; a call it does not match never reaches it.
+The host always registers the guards it owns as hooks (`packages/host/src/BuiltinHooks.ts`, `BUILTIN_HOOKS`), instead of special cases in the loop. Only the host mints a built-in: `builtinHook(input)` (`packages/agent/src/hooks/Dispatcher.ts`) is the one way, every entry of `BUILTIN_HOOKS` goes through it, and `register` ignores a `builtin: true` on a plain object (such a hook is ordinary and counts against the cap). `tests/guards/BuiltinMint.test.ts` keeps `builtin: true` and `builtin:` ids out of every other package. They run ahead of every hook a person added (so a later hook sees what a guard left), fail closed, and do not count against `maxInvocationsPerTurn`. Each names, by its matcher, the calls that invoke it; a call it does not match never reaches it.
 
 | Id | Event | Matcher | What it does |
 |---|---|---|---|
@@ -128,6 +128,24 @@ The host always registers the guards it owns as hooks (`packages/host/src/Builti
 | `builtin:secret_scrub` | `post_tool_use` | every tool | a result with something that looks like a secret (`scrubPatterns`, docs/SECRETS.md) comes out with `modified_output`, each hit `[secret:detected:<kind>]`; the hook's record says how many and which kinds |
 
 `post_tool_use` runs after the screen of resolved values (`[secret:<name>]`, `ScreenedRuntime`) and before the result enters the context. A new guard (PII, a path rule) is another entry of `BUILTIN_HOOKS` with its own matcher. `builtin:issue_before_delegation` is built by `issueBeforeDelegationHook(lookup)` (it needs the issue lookup the host owns) and registered by the host next to `BUILTIN_HOOKS`, so it is not a constant entry of that list.
+
+## Plugin hooks
+
+A plugin adds a hook with `registerHook(ctx, spec)` (`@agent-harness/kernel`), which writes to the `hooks` registry; the host copies each entry to its shared dispatcher (`packages/host/src/PluginHooks.ts`, `dispatcher.registerPlugin`). The capability is `hooks_observe` for an observer and `hooks_gate` for a gate (a gate also covers an observer); with no grant the registration throws `capability_denied` and nothing is registered (docs/PLUGIN_CAPABILITIES.md).
+
+- **Id.** The registry id is `plugin:<row>:<id>`. A plugin cannot use a `builtin:` id: the prefix of its id is replaced, so `builtin:secret_scrub` becomes `plugin:<row>:secret_scrub`. `builtin` in the spec is dropped; only the host mints it.
+- **Order.** Built-ins, then plugin hooks in install order (the registry's order), then the hooks of an agent and of a run.
+- **Allow is defer.** A plugin's `allow` counts as `defer`: it never lifts a built-in's `ask` or `block`. A plugin's `ask` is an ask, forced like a built-in's (every mode, a standing approval does not skip it). A plugin's `block` blocks, and the reason names the plugin.
+- **Modify.** A plugin's `modified_input` or `modified_output` makes the built-in gates run again on the changed payload (at most 3 times in one gate call; later changes are ignored), so a plugin cannot slip past a guard. `builtin:secret_scrub` runs last on the final output.
+- **Fail closed.** A plugin's gate that throws, times out or answers with a non-decision blocks, whatever `failure` it asked for. An observer fails open.
+- **Timeouts.** 2 s by default, at most 5 s (the spec's larger value is capped).
+- **Budget.** A plugin may invoke 50 hooks per turn (`maxPluginInvocationsPerTurn`), counted apart from the global 200. Over it a gate blocks (closed) and an observer is skipped; the skip is not a failure for the breaker.
+- **Breaker.** After 5 failures in a row (`pluginBreakerThreshold`) the plugin's hooks are disabled (skipped, no verdict); `dispatcher.pluginStatus(plugin)` tells invocations, failures and `disabled`, and `dispatcher.enablePlugin(plugin)` turns them on again.
+- **Cancel.** `Host.cancelTurn` calls `dispatcher.cancelTurn(turnId)`: a plugin hook's answer that arrives after it is discarded (a `defer`, nothing recorded). The mark goes at `endTurn`.
+- **Unmount.** When the plugin unmounts, is disabled or reloads, the registry removes its entries and the host calls `unregister` for each and `unregisterPlugin` when none is left; an answer still on its way is dropped.
+- **Global kill.** `createHost({ pluginHooks: false })` runs no hook of a plugin that is not bundled and refuses its new registrations at the dispatcher. Default: on.
+
+Not built: turn tools for plugins and the later steps of the plan (docs/specs/2026-12-17-plugin-capabilities-plan.md).
 
 ## The bridge
 

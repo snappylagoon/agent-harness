@@ -362,7 +362,7 @@ The draft/session stores local `model` and `reasoning` labels. `turnSettings` se
 
 The **Model Selector** popover holds a **Harness** section (`HarnessSection` in `features/chat/HarnessSelector.tsx`, pure part `HarnessSelectorModel.ts`), pinned between the model list and the **Reasoning** section (`ModelList` takes it as `pinned`; the list scrolls, the two sections stay at the bottom). The composer footer has no separate harness dropdown. It chooses which program runs the session's loop: the built-in harness, named **agha**, or a subscription harness (docs/HARNESSES.md). The wording "Default" or "Session default" is never the selection: the selected harness is always shown by name, and the built-in one carries a soft "D" badge (`DefaultMark`, tooltip "Default"); in list rows and the Session settings select it reads "agha (default)". An unset `harness` key still means the built-in harness (`harnessLabel`).
 
-- **The section.** A header (muted "Harness", the selected name in bold, the D badge for agha) and a row of segments, one per choice (it scrolls sideways, never wraps). A disabled segment has `aria-disabled`, shows its hint as tooltip, and does nothing on click. `useHarnessPicker` (same file) owns the state and is called by `ModelSelector`, so a save outlives the popover.
+- **The section.** A header (muted "Harness", the selected name in bold, the D badge for agha) and a row of chips, one per choice: the same `ChipRow` as the provider filter of the model list (pills, one line, feathered edges, no scrollbar, the wheel scrolls it, and a count button with a menu lists every harness once some are cut off). A harness that is not ready is dimmed and says why in its tooltip; the built-in harness has the chip id `builtin`. A disabled chip has `aria-disabled`, shows its hint as tooltip, and does nothing on click. `useHarnessPicker` (same file) owns the state and is called by `ModelSelector`, so a save outlives the popover.
 - **The model button** always ends with the harness: "Claude Sonnet 5.5 Medium · agha" with the D badge after agha (`data-slot="harness-suffix"`; it truncates and goes with the model label under 32rem). The tooltip says "... · agha (default)" or "... · Codex" (`modelButtonTip`).
 
 - **Same rows as Session settings.** The menu reuses `harnessChoices` and `useHarnessStatus` (one cache entry for both). A harness that is not `ready` is disabled and shows its hint ("Sign in under Settings > Harnesses", or the install hint); the stored harness stays selectable.
@@ -373,7 +373,7 @@ The **Model Selector** popover holds a **Harness** section (`HarnessSection` in 
 - **Switching.** The model label is kept only when the new list has it (`carryModel`), else it is cleared and the harness default runs; the reasoning label is cleared for a harness.
 - **Label tier.** The harness has no footer control, so `ComposerCompact` has one label tier (`Primary`, 32rem); the harness suffix hides with the model label.
 
-**Geometry: not verified.** The popover height (the list scrolls, Harness and Reasoning stay pinned), the segment row and the suffix truncation are asserted only by DOM tests. They need a check in a live window (at 32rem and 40rem chat width, with a long harness name).
+**Geometry: not verified.** The popover height (the list scrolls, Harness and Reasoning stay pinned), the chip row and the suffix truncation are asserted only by DOM tests. They need a check in a live window (at 32rem and 40rem chat width, with a long harness name).
 
 ### Pickers
 

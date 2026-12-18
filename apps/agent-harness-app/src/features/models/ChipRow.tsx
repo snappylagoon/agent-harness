@@ -26,7 +26,16 @@ export type ChipSpec = {
   readonly iconOnly?: boolean;
   /** The chip never carries its mark (it has one only in the list). */
   readonly plain?: boolean;
+  /** Shown after the label, in the chip and in the overflow list (for example the soft "D" of a default). */
+  readonly trailing?: ReactNode;
+  /** A chip that cannot be picked: it stays in the row, dimmed, and a click does nothing (it is not `disabled`, so its tooltip still shows). */
+  readonly disabled?: boolean;
+  /** The tooltip of the chip (a disabled chip says why here). */
+  readonly hint?: string;
 };
+
+/** The classes of one filter chip: the model picker's provider chips and the harness chips share them. */
+export const FILTER_CHIP = "rounded-full border border-input px-2.5 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 
 export type ChipRowProps = {
   readonly chips: readonly ChipSpec[];
@@ -38,6 +47,8 @@ export type ChipRowProps = {
   /** The classes of one chip. */
   readonly chipClassName: string;
   readonly label?: string;
+  /** The name of the overflow list and of its count button ("More providers" for the model picker). */
+  readonly overflowLabel?: string;
 };
 
 const chipNodes = (scroller: HTMLElement): HTMLElement[] => [...scroller.querySelectorAll<HTMLElement>("[data-chip]")];
@@ -47,7 +58,7 @@ function reveal(scroller: HTMLElement | null, id: string, behavior: ScrollBehavi
   chip?.scrollIntoView?.({ inline: "nearest", block: "nearest", behavior });
 }
 
-export function ChipRow({ chips, value, onSelect, marks, className, chipClassName, label = "Filter models" }: ChipRowProps) {
+export function ChipRow({ chips, value, onSelect, marks, className, chipClassName, label = "Filter models", overflowLabel = "More providers" }: ChipRowProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<HiddenChips>(NONE_HIDDEN);
   const frame = useRef<number | null>(null);
@@ -139,8 +150,8 @@ export function ChipRow({ chips, value, onSelect, marks, className, chipClassNam
           spacing={1}
           value={[value]}
           onValueChange={(next) => {
-            // a pressed chip stays pressed: the set has exactly one
-            if (next[0] !== undefined) {
+            // a pressed chip stays pressed: the set has exactly one; a disabled chip is never picked
+            if (next[0] !== undefined && chips.find((chip) => chip.id === String(next[0]))?.disabled !== true) {
               select(String(next[0]));
             }
           }}
@@ -155,15 +166,24 @@ export function ChipRow({ chips, value, onSelect, marks, className, chipClassNam
           {chips.map((chip) => {
             const shown = chip.iconOnly === true || (marks && chip.plain !== true);
             const item = (
-              <ToggleGroupItem key={chip.id} value={chip.id} data-chip={chip.id} className={chipClassName} {...(chip.iconOnly === true ? { "aria-label": chip.label } : {})}>
+              <ToggleGroupItem
+                key={chip.id}
+                value={chip.id}
+                data-chip={chip.id}
+                className={cn("group/chip", chipClassName, chip.disabled === true && "cursor-not-allowed opacity-50")}
+                {...(chip.disabled === true ? { "aria-disabled": true, "data-disabled": "" } : {})}
+                {...(chip.iconOnly === true ? { "aria-label": chip.label } : {})}
+              >
                 {shown ? chip.mark : null}
                 {chip.iconOnly === true ? null : chip.label}
+                {chip.trailing}
               </ToggleGroupItem>
             );
-            return chip.iconOnly === true ? (
+            const tip = chip.iconOnly === true ? chip.label : chip.hint;
+            return tip !== undefined ? (
               <Tooltip key={chip.id}>
                 <TooltipTrigger render={item} />
-                <TooltipContent>{chip.label}</TooltipContent>
+                <TooltipContent>{tip}</TooltipContent>
               </Tooltip>
             ) : (
               item
@@ -174,18 +194,19 @@ export function ChipRow({ chips, value, onSelect, marks, className, chipClassNam
       {hidden.count === 0 ? null : (
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={<Button type="button" variant="ghost" size="sm" data-chip-overflow aria-label={`More providers: ${hidden.count} hidden`} className="shrink-0 gap-0.5 px-1.5 text-muted-foreground" />}
+            render={<Button type="button" variant="ghost" size="sm" data-chip-overflow aria-label={`${overflowLabel}: ${hidden.count} hidden`} className="shrink-0 gap-0.5 px-1.5 text-muted-foreground" />}
           >
             <ChevronDownIcon aria-hidden />
             <span className="tabular-nums">{hidden.count}</span>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" aria-label="More providers" className="w-60 p-0">
+          <DropdownMenuContent align="end" aria-label={overflowLabel} className="w-60 p-0">
             <FadeScroll axis="y" className="max-h-72 overflow-y-auto p-1">
               <DropdownMenuRadioGroup value={value} onValueChange={(next) => select(String(next))}>
                 {chips.map((chip) => (
-                  <DropdownMenuRadioItem key={chip.id} value={chip.id} closeOnClick data-chip-option={chip.id}>
+                  <DropdownMenuRadioItem key={chip.id} value={chip.id} closeOnClick disabled={chip.disabled === true} data-chip-option={chip.id}>
                     {chip.mark}
                     <span className="truncate">{chip.label}</span>
+                    {chip.trailing}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

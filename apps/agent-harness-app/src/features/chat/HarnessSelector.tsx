@@ -7,6 +7,8 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
 import { iconOf } from "../models/AiIcons";
+import { ChipRow, FILTER_CHIP } from "../models/ChipRow";
+import type { ChipSpec } from "../models/ChipRow";
 import { Mark } from "../models/ModelPicker";
 import { cn } from "cn";
 import type { DraftHarness, DraftModel } from "../models/Offerings";
@@ -105,10 +107,27 @@ export function DefaultMark({ className }: { className?: string }) {
   );
 }
 
+/** The chip id of the built-in harness: the toggle group ignores an empty value, and the built-in harness's own value is the empty string (the layer key is removed). */
+export const BUILTIN_CHIP_ID = "builtin";
+const chipId = (value: string): string => (value === "" ? BUILTIN_CHIP_ID : value);
+const chipValue = (id: string): string => (id === BUILTIN_CHIP_ID ? "" : id);
+
 /** The Harness section: the label and the selected name at the top, then one segment per choice (disabled ones say why in their description and tooltip). */
 export function HarnessSection({ picker }: { picker: HarnessPicker }) {
   const { chosen, running, choices, wires, apply } = picker;
   const shown = harnessLabel(running, wires);
+  // one chip per choice, the same chips as the provider filter of the model list: the soft "D" of the default sits after its name; a harness that is not ready is dimmed and says why
+  const chips: ChipSpec[] = choices.map((choice) => {
+    const label = harnessLabel(choice.value, wires);
+    return {
+      id: chipId(choice.value),
+      label: label.name,
+      mark: choice.isDefault ? <Mark name="" /> : <Mark name={label.name} icon={iconOf(undefined, choice.value)} />,
+      trailing: choice.isDefault ? <DefaultMark className="group-aria-pressed/chip:bg-primary-foreground/20 group-aria-pressed/chip:text-primary-foreground" /> : undefined,
+      disabled: choice.disabled,
+      hint: choice.hint ?? choice.label,
+    };
+  });
   return (
     <section aria-label="Harness" data-slot="harness-section" className="shrink-0 border-t px-3 py-2.5">
       <div className="mb-2 flex items-center gap-2 text-sm">
@@ -116,35 +135,19 @@ export function HarnessSection({ picker }: { picker: HarnessPicker }) {
         <span className="truncate font-medium" data-slot="harness-name">{shown.name}</span>
         {shown.isDefault ? <DefaultMark /> : null}
       </div>
-      <TooltipGroup>
-        <div role="radiogroup" aria-label="Harness" className="flex flex-nowrap gap-1 overflow-x-auto">
-          {choices.map((choice) => {
-            const label = harnessLabel(choice.value, wires);
-            const on = choice.value === chosen;
-            return (
-              <Tip key={choice.value} label={choice.hint ?? choice.label}>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-disabled={choice.disabled || undefined}
-                  aria-label={choice.label}
-                  data-harness={choice.value}
-                  data-disabled={choice.disabled ? "" : undefined}
-                  className={cn("flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-muted", choice.disabled && "cursor-not-allowed opacity-50")}
-                  onClick={() => {
-                    if (!choice.disabled) apply(choice.value);
-                  }}
-                >
-                  {choice.isDefault ? <Mark name="" /> : <Mark name={label.name} icon={iconOf(undefined, choice.value)} />}
-                  <span className="max-w-[8rem] truncate">{label.name}</span>
-                  {choice.isDefault ? <DefaultMark className={on ? "bg-primary-foreground/20 text-primary-foreground" : ""} /> : null}
-                </button>
-              </Tip>
-            );
-          })}
-        </div>
-      </TooltipGroup>
+      <ChipRow
+        label="Harness"
+        overflowLabel="More harnesses"
+        marks
+        className="px-0 pb-0"
+        chipClassName={FILTER_CHIP}
+        value={chipId(chosen)}
+        chips={chips}
+        onSelect={(id) => {
+          const choice = choices.find((one) => one.value === chipValue(id));
+          if (choice !== undefined && !choice.disabled) apply(choice.value);
+        }}
+      />
       {choices.map((choice) => (choice.hint !== null && choice.value === chosen ? <p key={choice.value} className="mt-1.5 truncate text-xs text-muted-foreground">{choice.hint}</p> : null))}
     </section>
   );

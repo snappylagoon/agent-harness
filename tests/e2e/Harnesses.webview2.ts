@@ -59,7 +59,7 @@ await runSpec("harnesses", async (checks) => {
     await modelButton.waitFor({ state: "visible", timeout: 60_000 });
     await modelButton.click();
     for (const row of rows) {
-      const item = page.locator(`[role="radio"][data-harness="${row.harnessId}"]`).first();
+      const item = page.locator(`[data-chip="${row.harnessId}"]`).first();
       await item.waitFor({ state: "visible", timeout: 30_000 });
       const disabled = (await item.getAttribute("aria-disabled")) === "true" || (await item.getAttribute("data-disabled")) !== null;
       assert.equal(disabled, row.state !== HarnessAvailability.Ready, `${row.harnessId} is ${row.state} but disabled=${disabled}`);

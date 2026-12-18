@@ -43,6 +43,21 @@ function Harness({ onPick }: { onPick?: (id: string) => void }) {
 }
 
 describe("ChipRow", () => {
+  test("a disabled chip is never picked, a trailing mark shows after its label, and the overflow button carries the given name", () => {
+    rowWidth = 300;
+    const picked: string[] = [];
+    const chips: readonly ChipSpec[] = CHIPS.map((chip) => (chip.id === "one" ? { ...chip, disabled: true, hint: "Sign in first", trailing: <span data-trailing="one" /> } : chip));
+    const view = render(<ChipRow chips={chips} value="all" onSelect={(id) => picked.push(id)} marks chipClassName="chip" overflowLabel="More harnesses" />);
+    const one = view.container.querySelector<HTMLElement>("[data-chip=one]")!;
+    expect(one.getAttribute("aria-disabled")).toBe("true");
+    expect(one.querySelector("[data-trailing]")).not.toBeNull();
+    fireEvent.click(one);
+    expect(picked).toEqual([]);
+    fireEvent.click(view.container.querySelector<HTMLElement>("[data-chip=two]")!);
+    expect(picked).toEqual(["two"]);
+    expect(view.container.querySelector("[data-chip-overflow]")?.getAttribute("aria-label")).toBe("More harnesses: 3 hidden");
+  });
+
   test("the row is one line: no wrap class on the chips or the scroller, and no scrollbar", () => {
     const view = render(<Harness />);
     const group = view.getByRole("group", { name: "Filter models" });

@@ -54,7 +54,7 @@ function latestTurnNotes(messages: readonly AiMessage[]): string[] {
 /** Inline skills that belong in the instructions (e.g. the host's `workspace` piece) for CLIs that ignore skill directories. */
 function inlineSkillTexts(context: AiAgentContext): string[] {
   const texts: string[] = [];
-  for (const skill of context.skills) {
+  for (const skill of context.skills ?? []) {
     if (skill.disableModelInvocation || skill.loading === "on_demand" || !aiSkillRendersWithoutInputs(skill)) {
       continue;
     }

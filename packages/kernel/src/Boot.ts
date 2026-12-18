@@ -10,6 +10,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { assertNever } from "@agent-harness/protocol/Never";
 
+import { parseCapability } from "./Capabilities";
+import type { PluginCapabilityName } from "./Capabilities";
+import { REGISTRY_CAPABILITY, declaredWires, effectiveSetOf, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
+import type { IDeclaring, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";
 import {
@@ -32,7 +36,11 @@ import {
   watchStep,
 } from "./Phases";
 import type { PluginEvent, PluginRecord } from "./Phases";
+import { KILLED_CAPABILITY, KillStage, SAFE_MODE_REASON, killPlan, safeModeFromEnv } from "./Kill";
+import type { IKillHandler, IKillReport } from "./Kill";
 import { ProvenanceService } from "./Provenance";
+import { setRegisterGate } from "./Registry";
+import { PluginTrust } from "./Trust";
 import { Reloader, SwapEventKind } from "./reload/Reloader";
 import type { PluginHandle, ReloadResult, SwapEvent } from "./reload/Reloader";
 import type { SweepReport } from "./reload/Sweep";
@@ -112,6 +120,14 @@ export interface IBootConfig {
    */
   readonly modules?: Readonly<Record<string, object>>;
   readonly reload?: IReloadConfig;
+  /** Where grants are read (the host gives one backed by storage). Absent: only bundled plugins keep their power (default closed). */
+  readonly grants?: IGrantSource;
+  /** Told of each refused use of a capability (the host turns it into an audit event). */
+  readonly onCapabilityDenied?: (plugin: string, capability: PluginCapabilityName) => void;
+  /** The operator allow list of the plugins file (`allow`): a ceiling and a pre-approval per plugin id. A watched plugins file replaces it. */
+  readonly allow?: Readonly<Record<string, readonly string[]>>;
+  /** Safe mode: only rows whose trust is `bundled` mount. Absent: the environment decides (`AGENT_HARNESS_SAFE_MODE=1`). */
+  readonly safeMode?: boolean;
 }
 
 export interface IWatchOptions {
@@ -135,6 +151,10 @@ export interface IPluginSnapshot {
   readonly provides: readonly string[];
   /** `reloader` for a row mounted from a file (bundle swap, source edits take effect); `loader` for `cordis:<name>` and package rows. */
   readonly via: PluginVia;
+  /** The capabilities the plugin declares, as wire strings (its `capabilities` field and its `data` declaration). */
+  readonly capabilities: readonly string[];
+  /** The trust tier, derived from the source; a plugin never sets it. */
+  readonly trust: PluginTrust;
   /** Successful swaps of this plugin's code since it was mounted (reloader rows). */
   readonly swaps?: number;
   /** Hash of the bundle it runs from (reloader rows): changes with every source change. */
@@ -188,8 +208,22 @@ export interface IKernel {
   /** Delete stale bundles and collect garbage; also done automatically every `sweepEvery` swaps. */
   sweep(): Promise<SweepReport>;
   snapshot(): IKernelSnapshot;
+  /** The guard options of one plugin owner (its live effective set and the denial callback): the host builds `scopeLookups` with them. */
+  lookupGuard(owner: string): IGuardOptions;
   /** The plugin rows as given, options included (the snapshot leaves them out). For a reader that must not print them: `doctor` lists the secret references in them. */
   pluginRows(): readonly IPluginRow[];
+  /** True when only bundled plugins mount. Fixed at boot. */
+  safeMode(): boolean;
+  /** Plug a registry into the kill order: `handler(pluginId)` drops what that plugin put there. Returns the dispose function. */
+  registerKillStage(stage: KillStage, handler: IKillHandler): () => void;
+  /**
+   * Kill one plugin: its handlers run stage by stage in `KILL_ORDER` (a throwing one is recorded and the later stages still run),
+   * then the row is disabled and its registrations are stopped. A missing id throws.
+   */
+  kill(id: string): Promise<IKillReport>;
+  /** The global kill flag. While on, a non-bundled plugin cannot register or mount; turning it on stops their hooks once. Turning it off restarts nothing. */
+  setGlobalKill(on: boolean): Promise<void>;
+  globalKill(): boolean;
   /** Dispose every plugin and the registries. */
   dispose(): Promise<void>;
 }
@@ -228,6 +262,12 @@ class Kernel implements IKernel {
 
   private phase: KernelPhase = KernelPhase.Running;
 
+  private readonly killHandlers = new Map<KillStage, Set<IKillHandler>>();
+
+  private killed = false;
+
+  private readonly safe: boolean;
+
   private disposal: Promise<void> | undefined;
 
   private readonly reloader: Reloader;
@@ -258,13 +298,110 @@ class Kernel implements IKernel {
 
   private readonly kernelFibers: Fiber[] = [];
 
+  /** What each mounted plugin declares (its `capabilities` and `data`), read from the module it was applied from. */
+  private readonly declared = new Map<string, IDeclaring>();
+
+  /** The bundle hash each plugin last ran from, to tell a code change (a new hash) from a repeat. */
+  private readonly hashes = new Map<string, string>();
+
+  /** The operator allow list, plugin id to capability names. */
+  private allow = new Map<string, PluginCapabilityName[]>();
+
+  private setAllow(allow: Readonly<Record<string, readonly string[]>>): void {
+    this.allow = new Map(
+      Object.entries(allow).map(([id, wires]) => [
+        id,
+        wires.flatMap((wire) => {
+          const parsed = parseCapability(wire);
+          return parsed.ok ? [parsed.name] : [];
+        }),
+      ]),
+    );
+  }
+
+  private declare(id: string, handle: unknown): void {
+    const plugin = (typeof handle === "object" && handle !== null && "default" in handle ? (handle as { default: unknown }).default : handle) as IDeclaring | null | undefined;
+    this.declared.set(id, { ...(plugin?.capabilities === undefined ? {} : { capabilities: plugin.capabilities }), ...(plugin?.data === undefined ? {} : { data: plugin.data }) });
+  }
+
+  /** The trust tier of a plugin: the grant source when it knows (marketplace, agent), else from the row's module. Unknown: `user` (closed). */
+  private trustOf(id: string, rowModule?: string): PluginTrust {
+    const fromHost = this.caps.grants?.trust?.(id);
+    if (fromHost !== undefined) {
+      return fromHost;
+    }
+    const module = rowModule ?? this.records.get(id)?.row.module;
+    if (module === undefined) {
+      return PluginTrust.User;
+    }
+    return this.modules[module] !== undefined ? PluginTrust.Bundled : trustOfModule(module);
+  }
+
+  lookupGuard(owner: string): IGuardOptions {
+    return {
+      pluginId: owner,
+      effective: () => this.effectiveOf(owner),
+      ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }),
+    };
+  }
+
+  private effectiveOf(id: string): PluginCapabilityName[] {
+    const allow = this.allow.get(id);
+    const hash = this.hashes.get(id);
+    return effectiveSetOf({
+      pluginId: id,
+      plugin: this.declared.get(id) ?? {},
+      trust: this.trustOf(id),
+      ...(hash === undefined ? {} : { bundleHash: hash }),
+      ...(this.caps.grants === undefined ? {} : { grants: this.caps.grants }),
+      ...(allow === undefined ? {} : { operatorAllow: allow }),
+    });
+  }
+
+  /** Remember the bundle hash a plugin runs from; a new hash tells the grant source once (`code_changed`). The first hash is not a change. */
+  private noteHash(id: string, hash: string | undefined): void {
+    if (hash === undefined) {
+      return;
+    }
+    const before = this.hashes.get(id);
+    this.hashes.set(id, hash);
+    if (before !== undefined && before !== hash) {
+      this.caps.grants?.codeChanged?.(id, hash);
+    }
+  }
+
   constructor(
     readonly root: Context,
     private readonly loader: Loader,
     baseUrl: string,
     private readonly reloadConfig: IReloadConfig,
     private readonly modules: Readonly<Record<string, object>> = {},
+    private readonly caps: Pick<IBootConfig, "grants" | "onCapabilityDenied"> = {},
+    allow: Readonly<Record<string, readonly string[]>> = {},
+    safeMode: boolean = safeModeFromEnv(),
   ) {
+    this.safe = safeMode;
+    this.setAllow(allow);
+    setRegisterGate(root, (registry, owner, entry) => {
+      if (this.killed && this.trustOf(owner) !== PluginTrust.Bundled) {
+        const refused = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY] ?? KILLED_CAPABILITY;
+        this.caps.onCapabilityDenied?.(owner, refused);
+        throw capabilityDenied(owner, refused);
+      }
+      const options = {
+        pluginId: owner,
+        effective: () => this.effectiveOf(owner),
+        ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }),
+      };
+      if (registry === "hooks") {
+        requireHookCapability(options, (entry as { kind?: unknown } | undefined)?.kind === "gate" ? "gate" : "observe");
+        return;
+      }
+      const capability = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY];
+      if (capability !== undefined) {
+        requireCapability(options, capability);
+      }
+    });
     this.baseDir = fileURLToPath(baseUrl);
     this.ownCache =
       reloadConfig.cacheDir === undefined ? join(tmpdir(), `plugin-bundles-${process.pid}-${Math.random().toString(36).slice(2, 8)}`) : undefined;
@@ -276,7 +413,10 @@ class Kernel implements IKernel {
       ...(reloadConfig.maxSwapsBeforeRecycle === undefined ? {} : { maxSwapsBeforeRecycle: reloadConfig.maxSwapsBeforeRecycle }),
       ...(reloadConfig.maxRssGrowthMb === undefined ? {} : { maxRssGrowthMb: reloadConfig.maxRssGrowthMb }),
       ...(reloadConfig.onRecycle === undefined ? {} : { onRecycle: reloadConfig.onRecycle }),
-      decorate: ownedBy,
+      decorate: (id, handle) => {
+        this.declare(id, handle);
+        return ownedBy(id, handle);
+      },
       onResult: (result) => this.reloaded(result),
       onSwap: (id, swap) => this.swapped(id, swap),
       lane: (id, work) => this.lanes.run(id, work),
@@ -370,6 +510,9 @@ class Kernel implements IKernel {
     if (this.records.has(result.id)) {
       this.lastReload.set(result.id, result);
     }
+    if (result.status === "applied" && this.records.has(result.id)) {
+      this.noteHash(result.id, this.reloader.infoOf(result.id)?.hash);
+    }
     this.reloadConfig.onResult?.(result);
     const every = this.reloadConfig.sweepEvery ?? 25;
     if (every > 0 && result.status === "applied" && result.swaps - this.sweptAt >= every && this.phase === KernelPhase.Running) {
@@ -437,7 +580,9 @@ class Kernel implements IKernel {
       return;
     }
     try {
-      await this.sync(loadPluginsConfig(file).plugins);
+      const loaded = loadPluginsConfig(file);
+      this.setAllow(loaded.allow);
+      await this.sync(loaded.plugins);
       this.configError = undefined;
       options.onConfigSync?.({});
     } catch (error) {
@@ -507,12 +652,76 @@ class Kernel implements IKernel {
     });
   }
 
+  safeMode(): boolean {
+    return this.safe;
+  }
+
+  registerKillStage(stage: KillStage, handler: IKillHandler): () => void {
+    const set = this.killHandlers.get(stage) ?? new Set<IKillHandler>();
+    set.add(handler);
+    this.killHandlers.set(stage, set);
+    return () => {
+      set.delete(handler);
+    };
+  }
+
+  globalKill(): boolean {
+    return this.killed;
+  }
+
+  async setGlobalKill(on: boolean): Promise<void> {
+    const was = this.killed;
+    this.killed = on;
+    if (!on || was) {
+      return;
+    }
+    for (const [id] of this.records) {
+      if (this.trustOf(id) !== PluginTrust.Bundled) {
+        await this.runKillStage(KillStage.Hooks, id);
+      }
+    }
+  }
+
+  /** Run the handlers of one stage for a plugin; the error of the first one that throws is returned, the others still run. */
+  private async runKillStage(stage: KillStage, id: string): Promise<string | undefined> {
+    let failure: string | undefined;
+    for (const handler of [...(this.killHandlers.get(stage) ?? [])]) {
+      try {
+        await handler(id);
+      } catch (error) {
+        failure ??= message(error);
+      }
+    }
+    return failure;
+  }
+
+  async kill(id: string): Promise<IKillReport> {
+    this.assertRunning("kill");
+    return this.lanes.run(id, async () => {
+      this.assertRunning(`kill of "${id}"`);
+      if (!this.records.has(id)) {
+        throw new Error(`plugin "${id}" is not mounted`);
+      }
+      const stages: { stage: KillStage; error?: string }[] = [];
+      const withHandlers = [...this.killHandlers].filter(([, set]) => set.size > 0).map(([stage]) => stage);
+      for (const stage of killPlan(withHandlers)) {
+        const error = await this.runKillStage(stage, id);
+        stages.push(error === undefined ? { stage } : { stage, error });
+      }
+      // last: the row is disabled and the plugin's own registrations go with its stop
+      await this.replaceNow(id, { enabled: false });
+      return { id, stages };
+    });
+  }
+
   private async unmountNow(id: string): Promise<void> {
     if (!this.records.has(id)) {
       throw new Error(`plugin "${id}" is not mounted`);
     }
     await this.stop(id);
     this.records.delete(id);
+    this.declared.delete(id);
+    this.hashes.delete(id);
   }
 
   async replace(id: string, patch: Partial<Omit<IPluginRowInput, "id">> = {}): Promise<void> {
@@ -605,6 +814,8 @@ class Kernel implements IKernel {
         ...(failure === undefined ? {} : { error: failure }),
         provides,
         via: record.via,
+        capabilities: declaredWires(this.declared.get(row.id) ?? {}),
+        trust: this.trustOf(row.id),
         ...(info === undefined ? {} : { swaps: info.swaps, bundle: info.hash }),
         ...(last === undefined || !bundled
           ? {}
@@ -669,6 +880,17 @@ class Kernel implements IKernel {
   /** Import first (so a bad module is a recorded failure, not a silent log line), then create the loader entry. Runs in the row's lane. */
   private async start(row: IPluginRow): Promise<void> {
     this.lastReload.delete(row.id);
+    if (row.enabled && this.trustOf(row.id, row.module) !== PluginTrust.Bundled) {
+      if (this.killed) {
+        this.records.set(row.id, pluginFailedAtStart(row, PluginVia.Loader, `global kill: ${capabilityDenied(row.id, KILLED_CAPABILITY).message}`));
+        this.caps.onCapabilityDenied?.(row.id, KILLED_CAPABILITY);
+        throw capabilityDenied(row.id, KILLED_CAPABILITY);
+      }
+      if (this.safe) {
+        this.records.set(row.id, pluginFailedAtStart(row, PluginVia.Loader, SAFE_MODE_REASON));
+        return;
+      }
+    }
     let file: string | undefined;
     try {
       file = row.enabled ? this.fileOf(row.module) : undefined;
@@ -679,6 +901,9 @@ class Kernel implements IKernel {
     this.records.set(row.id, pluginStart(row, file === undefined ? PluginVia.Loader : PluginVia.Reloader));
     if (file !== undefined) {
       const added = await this.reloader.add({ id: row.id, entry: file, config: row.options });
+      if (added.status === "applied") {
+        this.noteHash(row.id, this.reloader.infoOf(row.id)?.hash);
+      }
       this.advance(row.id, added.status === "applied" ? { kind: PluginEventKind.Mounted } : { kind: PluginEventKind.MountFailed, error: added.error ?? "the plugin failed to mount" });
       return;
     }
@@ -688,6 +913,7 @@ class Kernel implements IKernel {
         if (module === undefined) {
           throw new Error(`no module "${row.module}"`);
         }
+        this.declare(row.id, module);
       } catch (error) {
         this.advance(row.id, { kind: PluginEventKind.MountFailed, error: message(error) });
         return;
@@ -777,7 +1003,10 @@ export async function bootHarness(config: IBootConfig): Promise<IKernel> {
   for (const [name, plugin] of Object.entries(config.builtins ?? {})) {
     loader.builtins[name] = plugin;
   }
-  const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules);
+  const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules, {
+    ...(config.grants === undefined ? {} : { grants: config.grants }),
+    ...(config.onCapabilityDenied === undefined ? {} : { onCapabilityDenied: config.onCapabilityDenied }),
+  }, config.allow, config.safeMode ?? safeModeFromEnv());
   rootModules.set(root, config.modules ?? {});
   await kernel.mountRegistries();
   const rows = parsePluginsConfig({ plugins: config.plugins }).plugins;

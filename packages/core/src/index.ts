@@ -106,7 +106,7 @@ export { ContextKind, apportion, roughContextComponents } from "./ContextComposi
 export type { AiContextComponent, AiSystemPart, AiSystemPartKind } from "./ContextComposition";
 export { defaultClient } from "./bindings/Defaults";
 export { cacheHitRate, isAiCallError } from "./generation/Result";
-export { shown } from "./Truncate";
+export { shown, cutWithin } from "./Truncate";
 export { REPO_PREFIX, mergedTags, modelTags, normalTag, normalTags } from "./MemoryTags";
 export type { AiCallError } from "./Errors";
 export { AiToolSchema } from "./ToolDefinition";

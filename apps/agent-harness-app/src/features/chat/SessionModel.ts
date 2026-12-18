@@ -38,13 +38,12 @@ export async function recordModel(client: AgentClient, session: { readonly id: s
 }
 
 /**
- * The model a list row names: its label when it has one, else the model the session's own settings resolve (the cache entry `ModelSelector` and the settings dialog share,
- * so a row costs one read, and only while it has no label). Null until the settings are read, or when they name no model.
+ * The model a list row names: its label when it has one, else the model the session's own settings resolve (its own cache entry, outside `["sessions"]`: a session event does not read it again for every row; one read per unlabelled row, and only while it has no label). Null until the settings are read, or when they name no model.
  */
 export function useRowModel(row: { readonly id: string; readonly labels: Readonly<Record<string, string>> }): string | null {
   const client = useClient();
   const labelled = row.labels[MODEL_LABEL] ?? "";
-  const settings = useQuery({ queryKey: keys.sessions.settings(row.id), enabled: labelled === "", queryFn: () => client.sessions.settings.get({ sessionId: row.id }), retry: false, staleTime: ROW_STALE_MS });
+  const settings = useQuery({ queryKey: keys.rowModel(row.id), enabled: labelled === "", queryFn: () => client.sessions.settings.get({ sessionId: row.id }), retry: false, staleTime: ROW_STALE_MS });
   if (labelled !== "") {
     return labelled;
   }
@@ -52,4 +51,4 @@ export function useRowModel(row: { readonly id: string; readonly labels: Readonl
   return resolved === "" ? null : resolved;
 }
 
-const ROW_STALE_MS = 60_000;
+const ROW_STALE_MS = 5 * 60_000;

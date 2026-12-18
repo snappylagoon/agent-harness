@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,9 @@ import { runGit } from "@agent-harness/plugin-projects";
 
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
+
+// Creating and removing a git worktree takes longer than the 5 s default on Windows.
+setDefaultTimeout(60_000);
 
 // The projects routes over a real server, a temporary projects base and temporary git repositories: the wire shapes, the status of each
 // refusal and the scopes. The rules themselves are tested in tests/sessions/Projects.test.ts.
@@ -27,11 +30,11 @@ function gitRepo(name: string): string {
 
 beforeAll(async () => {
   running = await startServer({ projects: join(temp, "projects") });
-}, 60_000);
+});
 afterAll(async () => {
   await cleanup();
   rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-}, 60_000);
+});
 
 describe("a project over REST", () => {
   test("Orchestrator ensure has a real, scoped, idempotent REST result", async () => {
@@ -106,7 +109,7 @@ describe("task folders over REST", () => {
     const W = `${P}/${project.id}/workspaces`;
     const made = await call(running, "POST", W, { body: { name: "fix-login", branch: "fix-login" } });
     expect(made.status).toBe(200);
-    expect(made.json.data).toMatchObject({ name: "fix-login", repos: [{ name: "tasks-api", kind: "git", mode: "worktree", branch: "fix-login", created: true, setup: { state: "none" } }] });
+    expect(made.json.data).toMatchObject({ name: "fix-login", repos: [{ name: "tasks-api", kind: "git", mode: "worktree", branch: "fix-login", created: true, setup: { state: "none", command: null, hash: null } }] });
 
     writeFileSync(join(made.json.data.repos[0].path, "scratch.txt"), "x");
     const listed = await call(running, "GET", W);
@@ -116,7 +119,7 @@ describe("task folders over REST", () => {
     expect({ status: refused.status, code: refused.json.error.code }).toEqual({ status: 409, code: "worktree_dirty" });
     expect((await call(running, "DELETE", `${W}/fix-login?force=true`)).json).toEqual({ ok: true, data: { repos: [{ repo: "tasks-api", branch: { name: "fix-login", deleted: true } }] } });
     expect((await call(running, "GET", W)).json.data.items).toEqual([]);
-  }, 60_000);
+  });
 
   test("a token without projects:write cannot make one", async () => {
     const { status, json } = await call(running, "POST", `${P}/nope/workspaces`, { token: "agha_reader_secret", body: { name: "x" } });

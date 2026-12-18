@@ -10,6 +10,7 @@
     }
   },
   "dependencies": {
+    "@agent-harness/core": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
     "@deepseek-ai/cordis": "^4.1.0",
     "@deepseek-ai/cordis-plugin-loader": "^1.1.0",

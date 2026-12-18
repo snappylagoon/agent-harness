@@ -142,6 +142,13 @@ const PluginDataView = z.object({
   vectors: z.boolean().meta({ description: "Whether a declared collection has a vector" }),
 });
 
+const PluginCapabilityView = z.object({
+  capability: str.meta({ description: "A declared capability, as its wire string (`contribute_tools`, `data:notes`)" }),
+  state: z.enum(["requested", "granted", "denied", "revoked", "expired", "refused"]).meta({ description: "`granted`: in force (a bundled plugin, an operator allow or an approval). `requested`: declared, waiting for a person. `refused`: the plugin's tier never gets it now. Default closed: only `granted` is in force" }),
+  enforced: z.boolean().meta({ description: "False for a capability no code path checks yet (network, fs, native, mcp_servers): a grant of it changes nothing" }),
+  needs_second: z.boolean().meta({ description: "True when the first of two approvals is taken and the second is missing" }),
+});
+
 const PluginView = z.object({
   id: str,
   module: str,
@@ -152,7 +159,28 @@ const PluginView = z.object({
   enabled: z.boolean().meta({ description: "Whether the row is switched on now (a failed one is still enabled)" }),
   can_disable: z.boolean().meta({ description: "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host" }),
   data: PluginDataView.optional().meta({ description: "The data the plugin declared (`ctx.data`); left out when it declared none" }),
+  trust: z.enum(["bundled", "user", "marketplace", "self_edited"]).meta({ description: "The trust tier, from where the plugin comes from; a plugin never sets it" }),
+  capabilities: z.array(PluginCapabilityView).meta({ description: "The capabilities the plugin declares and where each stands" }),
 });
+const PluginGrantParams = z.strictObject({ id: str.min(1), capability: str.min(1).meta({ description: "A capability the plugin declares, as its wire string" }) });
+const PluginGrantApproveParams = PluginGrantParams.extend({
+  confirmation_id: str.min(1).optional().meta({ description: "For a capability that needs two approvals (`replace_seam`): the id of this confirmation; the second approval needs another id" }),
+  expiry: z.enum(["none", "once", "session", "30_days"]).optional().meta({ description: "How long the grant lasts; default by capability and trust (high risk: once)" }),
+});
+const PluginKillParams = z.strictObject({ id: str.min(1) });
+const PluginKillStage = z.strictObject({ stage: z.enum(["hooks", "turn_tools", "services"]), error: str.optional().meta({ description: "The message of a stage that threw; the later stages still ran" }) });
+const PluginKillResult = z.strictObject({
+  id: str,
+  stages: z.array(PluginKillStage).meta({ description: "The stages the kill ran, in order" }),
+  persisted: z.boolean().meta({ description: "Whether the plugin stays off at the next boot (false when the host keeps no plugin overrides file)" }),
+});
+const PluginFlagParams = z.strictObject({ enabled: z.boolean() });
+const PluginSafeModeResult = z.strictObject({
+  enabled: z.boolean(),
+  takes_effect: z.literal("restart").meta({ description: "Safe mode starts when the host restarts; the running plugins are not touched now" }),
+  persisted: z.boolean().meta({ description: "Whether the choice is kept for the next boot (false when the host keeps no plugin overrides file)" }),
+});
+const PluginKillAllResult = z.strictObject({ enabled: z.boolean() });
 const PluginToggleParams = z.strictObject({ id: str.min(1), enabled: z.boolean() });
 const PluginResetParams = z.strictObject({ id: str.min(1) });
 
@@ -442,6 +470,84 @@ export const commands = methodsOf([
     params: PluginToggleParams,
     result: PluginView,
     errors: ["invalid_input"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.grants.approve",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/{id}/grants/approve`, status: 200 },
+    summary: "A person approves a declared capability of a plugin (a capability that needs two approvals stays requested after the first). Refused for a service caller and for a capability the plugin's tier never gets",
+    params: PluginGrantApproveParams,
+    result: PluginView,
+    errors: ["invalid_input", "forbidden_scope", "capability_denied"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.grants.deny",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/{id}/grants/deny`, status: 200 },
+    summary: "A person denies a requested capability of a plugin",
+    params: PluginGrantParams,
+    result: PluginView,
+    errors: ["invalid_input", "forbidden_scope"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.grants.revoke",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/{id}/grants/revoke`, status: 200 },
+    summary: "A person takes back a granted capability of a plugin; the plugin is remounted without it",
+    params: PluginGrantParams,
+    result: PluginView,
+    errors: ["invalid_input", "forbidden_scope"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.kill",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/{id}/kill`, status: 200 },
+    summary: "The operator kills one plugin: what it put in hooks, turn tools and services is dropped in that order, the row is turned off and stays off at the next boot. Recorded in the audit trail",
+    params: PluginKillParams,
+    result: PluginKillResult,
+    errors: ["invalid_input", "capability_denied"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.safe_mode.set",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/safe-mode`, status: 200 },
+    summary: "The operator asks for safe mode (only bundled plugins mount) or takes it back. The choice is kept and takes effect when the host restarts",
+    params: PluginFlagParams,
+    result: PluginSafeModeResult,
+    errors: ["invalid_input", "capability_denied"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.kill_all.set",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/kill-all`, status: 200 },
+    summary: "The operator turns the global kill flag on or off. While on, a plugin that is not bundled cannot register or mount, and the hooks of the running ones are stopped once",
+    params: PluginFlagParams,
+    result: PluginKillAllResult,
+    errors: ["invalid_input", "capability_denied"],
     scope: Scope.ConfigAdmin,
     host: "NEW",
     hostStatus: "NEW",

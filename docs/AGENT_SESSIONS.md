@@ -470,13 +470,17 @@ across turns are prefixed by the turn.
 
 ### Separators (what changed between two turns)
 
-A turn that follows another on the same timeline can carry up to three **separators**, decided once when it starts, from stored facts only (`packages/sessions/src/Separators.ts`):
+A turn that follows another on the same timeline can carry **separators** (one per change; a turn with several folders can carry several), decided once when it starts, from stored facts only (`packages/sessions/src/Separators.ts`):
 
 | Separator | When | Carries |
 |---|---|---|
 | `settings_changed` | the turn's model (`turn.model`) or reasoning effort (`generation.text.reasoning` of the settings snapshot) differs from the previous turn's that ran; one separator holds both | `model` and `reasoning`, each `{ from, to }` or null |
 | `day_gap` | the turn's message arrived (`request.queuedAt`) on another calendar day than the previous turn's | `fromDay`, `toDay`, `days` |
 | `branched` | the first turn a session runs itself after `branchFromMessage` | the source `sessionId`, `timelineId` and `messageId` |
+| `folder_added` | a git folder the session reaches now that the previous turn's record (`snapshot.workspace`) does not have | `path`, `branch` (null: detached head) |
+| `branch_changed` | the same folder is on another branch than the previous turn's record | `path`, `from`, `to` (null: detached head) |
+
+The two folder separators are decided from `snapshot.workspace` (`[{ path, branch }]`, written on every turn) against the host's workspace probe (`SessionEnv.workspaceProbe`, `IWorkspaceProbe`; the host reads each folder through `GitReader`). A change made while the app is idle is told at the next turn start. The first turn, a previous turn with no record, a probe that fails, a folder that went away and a folder git cannot read tell nothing. See docs/BRANCHES.md.
 
 A **calendar day is a day of the local calendar**: the date, as `YYYY-MM-DD`, of the instant in the zone of the clock (`IClock.timeZone`, an IANA name; left out, the machine's own zone, so it is a person's midnight, DST changes included). The clock seam makes it injectable: `ManualClock(start, timeZone)` (default `UTC`, so a test does not depend on its machine) and the `clock-manual` plugin's `timeZone` option. `days` counts the midnights between the two days, so 23:30 and 00:30 local on consecutive days are one day apart ("next day") even a minute apart, and 21:00 and 16:00 local that straddle UTC midnight are the same day (no separator). Tests: `tests/sessions/Separators.test.ts` (Tokyo and New York, month and year ends, both DST changes). A separator is never a message: it is not in the context handed to a model and counts no tokens. It is stored on the turn's snapshot (`snapshot.separators`; a turn taken up again keeps them and tells nothing twice), told in the trace as the session event `turn.separator` (before `turn.prepared`), built as a `separator` trace node under its turn, and read back as `separators` on each turn of `getTranscript` and `getTurn` (`sessions.transcript`, `turns.get`). `branchFromMessage` writes the source on the last copied turn (`snapshot.branched_from`); a branch that has not run a turn of its own shows no branch separator yet. Regenerate and edit make timelines of the same session: those are versions, not separators.
 

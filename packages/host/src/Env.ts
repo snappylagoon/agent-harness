@@ -36,6 +36,8 @@ export type EnvFixed = {
   readonly searchTimeoutSeconds: number | null;
   /** Makes the task folder a delegate asks for (`task_folder`); null: none. */
   readonly taskFolders?: SessionEnv["taskFolders"];
+  /** Reads the git folders of a session and their branches at a turn's start (the separators `folder_added`, `branch_changed`); null: none. */
+  readonly workspaceProbe?: SessionEnv["workspaceProbe"];
   readonly client: AiClient;
   /** The way to open a unit of its own, as the storage allows it now (null: units are shared). Asked at each use. */
   readonly openUnitNow: () => (() => ISessionUnitOfWork) | null;
@@ -123,6 +125,7 @@ export function liveSessionEnv(
     onTurnPending: fixed.onTurnPending,
     commands: fixed.commands,
     taskFolders: fixed.taskFolders ?? null,
+    workspaceProbe: fixed.workspaceProbe ?? null,
     worker: fixed.worker,
     scrubText: (text: string) => scrubPatterns(scrubbed(ctx, text)).text,
     get openUnit() {

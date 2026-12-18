@@ -201,6 +201,9 @@ export const CASES: readonly Case[] = [
   { method: "sessions.turn_changes.undo", params: () => ({ sessionId: FAKE, turnId: FAKE }), error: "session_not_found" },
   { method: "sessions.branch_changes.list", params: sid },
   { method: "sessions.branch_changes.diff", params: () => ({ sessionId: FAKE, path: "a.txt" }), error: "session_not_found" },
+  // a session with no folders has no repos; a switch of a folder it does not have is refused `invalid_input` (tests/host/Branches.test.ts proves the rest)
+  { method: "sessions.branches.list", params: sid },
+  { method: "sessions.branches.switch", params: () => ({ sessionId: FAKE, repo: "none", branch: "main" }), error: "session_not_found" },
   // the world mounts no marketplace row: the binding, the host method, the scope and the code are on that path (the tests of tests/marketplace and tests/host prove the rest)
   { method: "marketplace.list", params: () => ({}), error: "marketplace_not_configured" },
   { method: "marketplace.inspect", params: () => ({ kind: "plugin", ref: "a@b" }), error: "marketplace_not_configured" },

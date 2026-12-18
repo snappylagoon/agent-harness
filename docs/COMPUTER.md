@@ -106,6 +106,8 @@ The first two rows are one pure function, `computerHostUnavailable` (`Port.ts`);
 
 A generation captures the controller at `begin`. `check` throws when the controller or the tenant changed. The access profile restriction is read once, at the first `prepare` or `restriction()`, never in `begin`. The host reads the computer profile that the agent layer names (see "Application profiles (c7)"); with no profile it reads none and the window is open.
 
+**`apps` is journaled without a grant.** `apps` lists windows before any grant exists. The journal admits it as an observe action with no target and no grant: it needs only the bound controller. The record has `targetId` null, goes queued, claimed, terminal like any action, and keeps the same request-id idempotence and the 200-action ceiling. The controller claims it and posts an `apps` receipt. With no bound controller, `prepare` refuses it as `native_unavailable`.
+
 **One grant per desktop.** The journal refuses a second live grant on the same desktop as `busy`, from any session.
 
 **Implicit consent is set by the host.** `prepare` passes `implicitConsent: true` to the journal inside the host. The plugin call type has no such field, and a field a caller adds is dropped. The call approval of the tool is the consent that mints the one grant of an `attach`. The window an `attach` names is resolved by the host (`resolveWindow`), never taken from the model. The call may carry a `targetId` for every action after the attach.

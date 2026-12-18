@@ -115,7 +115,7 @@ export type ComputerActionState =
   | { phase: "capture_pending"; receipt: Extract<ComputerActionReceipt, { kind: "screenshot" }> }
   | { phase: "terminal"; receipt: ComputerActionReceipt };
 export interface ComputerActionRecord extends ComputerRecordBase {
-  kind: "action"; targetId: string; caller: AiCaller; requestHash: string; request: ComputerControllerRequest; state: ComputerActionState;
+  kind: "action"; /** null for `apps`: it lists windows before any grant or target exists. */ targetId: string | null; caller: AiCaller; requestHash: string; request: ComputerControllerRequest; state: ComputerActionState;
 }
 export interface ComputerCaptureRecord extends ComputerRecordBase {
   kind: "capture"; targetId: string; actionId: string; identity: ComputerControllerIdentity; candidate: ComputerCapture;

@@ -177,3 +177,35 @@ test("a screenshot is admitted on a grant without the pixel flag: the flag gates
   expect(shot.state.phase).toBe("queued");
   expect(shot.request.authority.screenshots).toBe(false);
 });
+
+const appsAction: ComputerAction = { kind: ComputerActionKind.Apps };
+const appsReceipt = (action: Awaited<ReturnType<typeof prepare>>): ComputerActionReceipt => ({ kind: "apps", identity: identityOf(action), actionId: action.id, apps: [] });
+
+test("apps needs no grant and no target: it is queued bound to the controller", async () => {
+  const w = world();
+  const action = await prepare(w.env, { action: appsAction, implicitConsent: true });
+  expect(action.state.phase).toBe("queued");
+  expect(action.targetId).toBeNull();
+  expect(action.request.identity.controllerInstanceId).toBe(controller.controllerInstanceId);
+  expect(await w.repository.approvedGrants(TENANT, 10)).toHaveLength(0);
+  expect(await w.repository.list("target", "s1", 10)).toHaveLength(0);
+});
+
+test("the same request id returns the same apps record", async () => {
+  const w = world();
+  const first = await prepare(w.env, { action: appsAction });
+  expect((await prepare(w.env, { action: appsAction })).id).toBe(first.id);
+});
+
+test("apps without a bound controller is refused", async () => {
+  const w = world();
+  await expect(prepareComputerAction(w.env, { caller: agent, sessionId: "s1", requestId: "r1", action: appsAction } as never, { tenant: TENANT, controller: null })).rejects.toThrow(/native computer controller/);
+});
+
+test("the controller claims apps and its receipt settles the action", async () => {
+  const w = world();
+  const action = await prepare(w.env, { action: appsAction });
+  expect(await claimComputerAction(w.env, action.id, controller, scope)).not.toBeNull();
+  const settled = await acceptComputerReceipt(w.env, appsReceipt(action), scope);
+  expect(settled?.state.phase).toBe("terminal");
+});

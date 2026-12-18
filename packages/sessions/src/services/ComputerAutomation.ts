@@ -84,6 +84,7 @@ export function computerGrantView(grant: ComputerGrant, scope: Scope, now: numbe
 export async function computerActionAuthorized(env: SessionEnv, action: ComputerActionRecord, scope: Scope): Promise<boolean> {
   try { await session(env, action.caller, action.sessionId, scope, SessionAction.Run); }
   catch (error) { if (error instanceof SessionNotFound || error instanceof SessionForbidden) return false; throw error; }
+  if (action.targetId === null) return true;
   const grant = await env.uow.computerAutomation.get(action.request.identity.grantId);
   return grant?.kind === "grant" && live(grant, scope, at(env));
 }
@@ -96,7 +97,7 @@ function busyState(state: ComputerTargetState, actionId: string): ComputerTarget
 }
 /**
  * Admits one action. `implicitConsent === true` (set only by the host port inside prepare, never a caller or model argument) mints the session's
- * one grant on an attach; anything else needs a grant the person made. `apps` has no window to bind, so the journal does not carry it.
+ * one grant on an attach; anything else needs a grant the person made. `apps` needs neither a grant nor a target: it is bound to the captured controller and is journaled like any action (its `targetId` is null).
  */
 export async function prepareComputerAction(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; targetId?: string; action: ComputerAction; /** The tool call itself was approved by the person or by the session's permission mode. */ implicitConsent?: boolean; /** Trusted, host-resolved identity of the window an `attach` names; required to mint an implicit grant. */ window?: ComputerWindowIdentity; /** The person's consent for pixels to reach the model, read by the host when it mints the implicit grant. Set only by the host port; a caller field is dropped. */ screenshots?: boolean }, scope: Scope): Promise<ComputerActionRecord> {
   await session(env, input.caller, input.sessionId, scope, SessionAction.Run);
@@ -108,7 +109,15 @@ export async function prepareComputerAction(env: SessionEnv, input: { caller: Ai
   if ((await env.uow.computerAutomation.list("action", input.sessionId, 200)).length >= 200) invalid("computer action count ceiling reached");
   const controller = captured(scope);
   const action = input.action;
-  if (action.kind === ComputerActionKind.Apps) return invalid("apps lists windows before any grant exists and is not carried by the journal");
+  if (action.kind === ComputerActionKind.Apps) {
+    // apps lists windows before any grant exists: no target, no grant, only the bound controller. Its ids are the action id (a sentinel the controller echoes back).
+    const appsId = newId();
+    const expiresAt = computerLeaseExpiresAt(at(env));
+    const request = computerControllerRequest({ identity: { tenant: scope.tenant, sessionId: input.sessionId, targetId: appsId, controllerInstanceId: controller.controllerInstanceId, controllerEpoch: controller.controllerEpoch, leaseEpoch: 1, grantId: appsId, expiresAt }, actionId: appsId, deadlineAt: Math.min(at(env) + COMPUTER_CONTROLLER_LIMITS.actionDurationMs, expiresAt), authority: { mode: ComputerGrantMode.Observe, screenshots: false, window: { windowId: appsId, processId: 1, processCreationTime: 1 } }, action });
+    const appsRecord: ComputerActionRecord = { ...base(env, input.caller, input.sessionId, input.requestId, scope), id: appsId, kind: "action", caller: { ...input.caller }, targetId: null, requestHash, request, state: { phase: ComputerActionPhase.Queued } };
+    const stored = await env.uow.computerAutomation.add(appsRecord);
+    return stored.kind === "action" && stored.id === appsRecord.id ? stored : conflict();
+  }
   let target: ComputerTarget, grant: ComputerGrant;
   const actionId = newId();
   if (action.kind === ComputerActionKind.Attach) {
@@ -164,8 +173,10 @@ export async function claimComputerAction(env: SessionEnv, actionId: string, ref
   const action = await env.uow.computerAutomation.get(actionId);
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== ComputerActionPhase.Queued || action.request.deadlineAt <= at(env) || action.request.identity.controllerInstanceId !== reference.controllerInstanceId || action.request.identity.controllerEpoch !== reference.controllerEpoch || reference.controllerInstanceId !== scope.controller?.controllerInstanceId || reference.controllerEpoch !== scope.controller.controllerEpoch) return null;
   if (!(await computerActionAuthorized(env, action, scope))) return null;
-  const target = await env.uow.computerAutomation.get(action.targetId);
-  if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id) return null;
+  if (action.targetId !== null) {
+    const target = await env.uow.computerAutomation.get(action.targetId);
+    if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id) return null;
+  }
   await save(env, { ...action, state: nextComputerAction(action.state, { kind: "claim" }) });
   return action.request;
 }
@@ -202,6 +213,10 @@ export async function acceptComputerReceipt(env: SessionEnv, value: ComputerActi
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== ComputerActionPhase.Claimed || !computerControllerIdentityMatches(action.request.identity, receipt.identity) || !accepts(action, receipt) || receipt.identity.controllerInstanceId !== scope.controller?.controllerInstanceId || receipt.identity.controllerEpoch !== scope.controller.controllerEpoch) return null;
   if (action.request.deadlineAt <= at(env)) return stopAction(env, action, "expired");
   if (!(await computerActionAuthorized(env, action, scope))) return null;
+  if (action.targetId === null) {
+    // no target or grant to move: the receipt settles the action alone
+    return save(env, { ...action, state: nextComputerAction(action.state, { kind: "receipt", receipt }) });
+  }
   const target = await env.uow.computerAutomation.get(action.targetId);
   const grant = await env.uow.computerAutomation.get(receipt.identity.grantId);
   if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id || grant?.kind !== "grant" || !live(grant, scope, at(env))) return null;
@@ -239,7 +254,7 @@ async function stopAction(env: SessionEnv, action: ComputerActionRecord, reason:
     ? { kind: ComputerReceiptKind.Refused, identity: action.request.identity, actionId: action.id, code: reason === "expired" ? ComputerRefusalCode.Expired : reason === "revoked" ? ComputerRefusalCode.LeaseRevoked : ComputerRefusalCode.CancelledBeforeDispatch }
     : { kind: ComputerReceiptKind.Uncertain, identity: action.request.identity, actionId: action.id, code: ComputerUncertainCode.CancelledAfterDispatch };
   const saved = await save(env, { ...action, state: { phase: ComputerActionPhase.Terminal, receipt } });
-  const target = await env.uow.computerAutomation.get(action.targetId);
+  const target = action.targetId === null ? null : await env.uow.computerAutomation.get(action.targetId);
   if (target?.kind === "target" && target.state.phase === ComputerTargetPhase.Busy && target.state.actionId === action.id) {
     const state: ComputerTargetState = reason === "revoked" ? { phase: ComputerTargetPhase.Closed, reason }
       : receipt.kind === ComputerReceiptKind.Uncertain ? nextComputerTarget(target.state, { kind: "fault_after_dispatch" })
@@ -319,8 +334,8 @@ export async function computerStatus(env: SessionEnv, input: { caller: AiCaller;
 export async function reconcileComputerActions(env: SessionEnv, sessionId: string, scope: Scope): Promise<void> {
   for (const record of await env.uow.computerAutomation.list("action", sessionId, 200)) {
     if (record.kind !== "action" || record.tenant !== scope.tenant || record.state.phase === ComputerActionPhase.Terminal) continue;
-    const grant = await env.uow.computerAutomation.get(record.request.identity.grantId);
-    if (grant?.kind !== "grant" || !(await computerActionAuthorized(env, record, scope)) || scope.controller?.controllerInstanceId !== record.request.identity.controllerInstanceId || scope.controller.controllerEpoch !== record.request.identity.controllerEpoch) await stopAction(env, record, "revoked");
+    const grant = record.targetId === null ? null : await env.uow.computerAutomation.get(record.request.identity.grantId);
+    if ((record.targetId !== null && grant?.kind !== "grant") || !(await computerActionAuthorized(env, record, scope)) || scope.controller?.controllerInstanceId !== record.request.identity.controllerInstanceId || scope.controller.controllerEpoch !== record.request.identity.controllerEpoch) await stopAction(env, record, "revoked");
     else if (record.request.deadlineAt <= at(env)) await stopAction(env, record, "expired");
   }
 }

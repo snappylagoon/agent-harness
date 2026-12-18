@@ -1,6 +1,6 @@
 import { AgentScope, parseAgentYaml } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
-import { LastGoodSet, definePlugin, watchFiles } from "@agent-harness/kernel";
+import { LastGoodSet, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
 import type { Context, IAgentEntry } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 import { type FSWatcher, mkdirSync, readFileSync, readdirSync, statSync, watch } from "node:fs";
@@ -151,6 +151,7 @@ function followAlways(ctx: Context, directories: readonly string[], onChange: ()
 export default definePlugin<IAgentsDirectoryOptions>({
   name: "agents-directory",
   inject: ["agents"],
+  capabilities: [PluginCapability.ContributeAgents],
   apply(ctx, options) {
     const user = options.user ?? process.env[AGENTS_DIR_ENV];
     if (options.create === true && user !== undefined) {

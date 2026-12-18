@@ -278,6 +278,7 @@ export function liveAuth(ctx: Context): IAuth | null {
 /** Plugin `auth`: provides the `auth` seam over the database, static and launch authenticators. */
 export default definePlugin<AuthPluginOptions>({
   name: "auth",
+  capabilities: [],
   apply(ctx, options) {
     new AuthService(ctx, options);
   },

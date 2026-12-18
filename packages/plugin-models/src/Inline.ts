@@ -21,6 +21,7 @@ export type InlineOptions = z.input<typeof InlineOptionsSchema>;
 export default definePlugin<InlineOptions>({
   name: "models-inline",
   inject: ["models"],
+  capabilities: [],
   apply(ctx, raw) {
     const options = InlineOptionsSchema.parse(raw);
     // JSON is YAML: the files' parser reads the objects as they are

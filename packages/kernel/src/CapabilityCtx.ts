@@ -19,7 +19,7 @@ import { PluginTrust, trustFromSource } from "./Trust";
 export interface IGrantSource {
   /** The grant of one declared capability (a wire string such as `data:notes`) for the bundle the plugin runs now; null when none. */
   get(pluginId: string, bundleHash: string, capability: string): GrantState | null;
-  /** The trust tier of a plugin, when the host knows better than the row's module specifier (a marketplace or agent plugin). */
+  /** The trust tier of a plugin, when the host knows better than the row (its `source`, then its module specifier). Optional: the host normally sets `source` on the row instead. */
   trust?(pluginId: string): PluginTrust | undefined;
   /** The plugin's code changed (a new bundle hash): the host moves its non-bundled grants back to requested (event `code_changed`). Called once per new hash. */
   codeChanged?(pluginId: string, newHash: string): void;

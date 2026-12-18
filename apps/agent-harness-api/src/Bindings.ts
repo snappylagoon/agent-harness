@@ -443,6 +443,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "marketplace.community.install": (c, p) => c.host.communityInstall({ id: p["id"], ...(p["version"] === undefined ? {} : { version: p["version"] }), ...(p["sha256"] === undefined ? {} : { sha256: p["sha256"] }), trusted: p["trusted"] }),
   "marketplace.community.update_check": (c, p) => c.host.communityUpdateCheck({ id: p["id"] }),
   "marketplace.community.update": (c, p) => c.host.communityUpdate({ id: p["id"], trusted: p["trusted"] }),
+  "marketplace.community.add_url": (c, p) => c.host.communityAddUrl({ url: p["url"], ...(p["version"] === undefined ? {} : { version: p["version"] }), ...(p["sha256"] === undefined ? {} : { sha256: p["sha256"] }), trusted: p["trusted"] }),
   "marketplace.community.uninstall": (c, p) => c.host.communityUninstall({ id: p["id"] }),
   "ui.plugins.remove": (c, p) => c.host.removeUiPlugin({ id: p["id"] }, { id: who(c).id, source: "api" }),
   "ui.plugins.restore": (c, p) => c.host.restoreUiPlugin({ id: p["id"], version: p["version"] }, { id: who(c).id, source: "api" }),

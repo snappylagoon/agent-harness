@@ -51217,6 +51217,10 @@
                   "version": {
                     "type": "string"
                   },
+                  "sha256": {
+                    "description": "The hash the person approved (from `needs_trust`): a download with another hash is refused with `marketplace_hash_mismatch`",
+                    "type": "string"
+                  },
                   "trusted": {
                     "default": false,
                     "description": "The person read the capabilities, the version, the repo and the hash, and approves them; without it the answer carries `needs_trust`",
@@ -51225,6 +51229,298 @@
                 },
                 "required": [
                   "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "downloading",
+                            "awaiting_approval",
+                            "installed_disabled",
+                            "enabled",
+                            "update_available",
+                            "removing",
+                            "failed"
+                          ],
+                          "description": "Where the plugin is in its life in the app; `actions` lists what the state allows"
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The buttons the state allows: install, approve, decline, enable, disable, update, remove, retry"
+                        },
+                        "changed": {
+                          "type": "boolean",
+                          "description": "False when the call was ignored (a stale call, or an answer that asks for approval)"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "needs_trust": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "string"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": "string"
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "hash_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose JS file is not the one that was approved"
+                                },
+                                "capabilities_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose capability set is not the one that was approved"
+                                }
+                              },
+                              "required": [
+                                "version",
+                                "repo",
+                                "sha256",
+                                "capabilities",
+                                "hash_changed",
+                                "capabilities_changed"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the call needs `trusted: true`: this is what the person approves"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "state",
+                        "actions",
+                        "changed",
+                        "message",
+                        "needs_trust"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: community_restricted, forbidden_scope, marketplace_source_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "community_restricted",
+              "forbidden_scope",
+              "marketplace_source_not_allowed"
+            ]
+          },
+          "404": {
+            "description": "Error: marketplace_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: marketplace_already, marketplace_in_use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_already",
+              "marketplace_in_use"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, marketplace_git_failed, marketplace_hash_mismatch, marketplace_invalid, marketplace_manifest_invalid, marketplace_needs_trust, marketplace_pin_mismatch, marketplace_unsupported_source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "marketplace_git_failed",
+              "marketplace_hash_mismatch",
+              "marketplace_invalid",
+              "marketplace_manifest_invalid",
+              "marketplace_needs_trust",
+              "marketplace_pin_mismatch",
+              "marketplace_unsupported_source"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: marketplace_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_configured"
+            ]
+          },
+          "502": {
+            "description": "Error: marketplace_release_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_release_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/marketplace/community/add-url": {
+      "post": {
+        "operationId": "marketplace_community_add_url",
+        "summary": "Install a community plugin from a GitHub repository that the catalogue does not list. The id comes from the release `plugin.json`. Same approval flow as `marketplace.community.install`: without `trusted` the answer carries `needs_trust`; with it the files are kept and the plugin is off. There is no catalogue review. Refused with `community_restricted` while the gate is restricted",
+        "tags": [
+          "marketplace"
+        ],
+        "x-method": "marketplace.community.add_url",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "`https://github.com/owner/repo`, `github:owner/repo` or `owner/repo`. Another host is refused with `invalid_input`"
+                  },
+                  "version": {
+                    "description": "A release tag; left out, the latest release",
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "description": "The hash the person approved (from `needs_trust`): a download with another hash is refused with `marketplace_hash_mismatch`",
+                    "type": "string"
+                  },
+                  "trusted": {
+                    "default": false,
+                    "description": "The person read the capabilities, the version, the repo and the hash, and approves them; without it the answer carries `needs_trust`",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "url"
                 ],
                 "additionalProperties": false
               }

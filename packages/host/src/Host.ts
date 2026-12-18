@@ -67,7 +67,7 @@ import type { CommandListed, CommandRunOutput, ListCommandsInput, PluginListed, 
 import { exportSessionOf } from "./methods/Export";
 import { attachSessionMcpServers, connectMcpServer, detachSessionMcpServers, disconnectMcpServer, listMcpServers, mcpVersionRegistration, removeMcpServer, setMcpServerLoading } from "./methods/Mcp";
 import type { ConnectMcpInput, McpServerListed, SessionMcpServerInput } from "./methods/Mcp";
-import { CommunityRuntime, checkCommunityUpdate, communityGateGet, communityGateSet, inspectCommunity, installCommunity, marketplaceRows, pluginsCatalogueList, uninstallCommunity, updateCommunity } from "./methods/Community";
+import { CommunityRuntime, addCommunityUrl, checkCommunityUpdate, communityGateGet, communityGateSet, inspectCommunity, installCommunity, marketplaceRows, pluginsCatalogueList, uninstallCommunity, updateCommunity } from "./methods/Community";
 import type { ICommunityCatalogue, ICommunityDone, ICommunityGateSet, ICommunityInspected, ICommunityUpdateChecked } from "./methods/Community";
 import { marketplaceAdd, marketplaceInspect, marketplaceList, marketplaceRemove, marketplaceSetEnabled, marketplaceUpdate, marketplaceUpload } from "./methods/Marketplace";
 import type { MarketplaceCall } from "./methods/Marketplace";
@@ -1391,6 +1391,7 @@ export interface IHost {
   communityInstall(input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone>;
   communityUpdateCheck(input: { readonly id: string }): Promise<ICommunityUpdateChecked>;
   communityUpdate(input: { readonly id: string; readonly trusted?: boolean }): Promise<ICommunityDone>;
+  communityAddUrl(input: { readonly url: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone>;
   communityUninstall(input: { readonly id: string }): Promise<ICommunityDone>;
   communityGateGet(): ICommunityGateSet;
   communityGateSet(input: Parameters<typeof communityGateSet>[1]): ReturnType<typeof communityGateSet>;
@@ -4048,6 +4049,7 @@ class Host implements IHost {
   communityInstall = (input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }) => installCommunity(this, input);
   communityUpdateCheck = (input: { readonly id: string }) => checkCommunityUpdate(this, input);
   communityUpdate = (input: { readonly id: string; readonly trusted?: boolean }) => updateCommunity(this, input);
+  communityAddUrl = (input: { readonly url: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }) => addCommunityUrl(this, input);
   communityUninstall = (input: { readonly id: string }) => uninstallCommunity(this, input);
   communityGateGet = () => communityGateGet(this);
   communityGateSet = (input: Parameters<typeof communityGateSet>[1]) => communityGateSet(this, input);

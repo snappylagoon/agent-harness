@@ -91,6 +91,7 @@ export type { FakeStep } from "./speech/FakeEngine";
 export { DriverTranscriber } from "./speech/DriverTranscriber";
 export type { BackendReport, DriverTranscriberOptions, EngineControl, EngineSettings } from "./speech/DriverTranscriber";
 export { ChildEngine, ChildEngineDriver, ENGINE_DIR_ENV, BUN_BE_BUN_ENV } from "./speech/ChildEngine";
+export { PLUGIN_OVERRIDES_ENV } from "./methods/PluginOverrides";
 export type { ChildEngineDriverOptions, ChildEngineOptions } from "./speech/ChildEngine";
 export { ENGINE_TARGETS, MODEL_CATALOGUE, NEMOTRON_ASR, PARAKEET_TDT_V2, PARAKEET_TDT_V3, PARAKEET_UNIFIED_EN, WHISPER_LARGE_V3_TURBO, WHISPER_TINY, modelEntry, targetKey } from "./speech/Catalogue";
 export type { EngineTarget, ModelEntry } from "./speech/Catalogue";

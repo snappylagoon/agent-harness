@@ -283,6 +283,33 @@ export interface IDataService {
   collection(plugin: string, manifest: unknown): Promise<unknown>;
 }
 
+/** A read-only copy of a bus event handed to a plugin subscriber (a plain shape: the kernel does not import the event bus). */
+export interface IPluginEventView {
+  readonly seq: number;
+  readonly id: string;
+  readonly type: string;
+  readonly source: string;
+  readonly subject: string | null;
+  readonly time: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * `ctx.events`: the host's event service for plugins. The host provides it; the kernel only types it and gates it
+ * (`pluginEventsView`). It never hands out the bus. Absent: plugins cannot publish or subscribe.
+ */
+export interface IEventsService {
+  /** Publishes `plugin.<plugin>.**` with source `plugin:<plugin>`; `within` is an open unit of work (publish after its commit). */
+  publish(plugin: string, type: string, data: Record<string, unknown>, within?: object): Promise<void>;
+  /** Delivers copies of events that match `topics`; returns the unsubscribe. */
+  subscribe(
+    plugin: string,
+    topics: readonly string[],
+    onEvent: (event: IPluginEventView) => void,
+    options?: { after?: number; signal?: AbortSignal },
+  ): () => void;
+}
+
 export interface ITenantService {
   readonly tenant: string;
 }

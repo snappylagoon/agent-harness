@@ -6,7 +6,7 @@ import type { HarnessWire } from "@agent-harness/app/features/settings/Harnesses
 
 // The options of the harness field: the demo world has claude_code ready, codex signed out, grok missing, antigravity outdated.
 
-const wires = (createHarnesses()["harnesses.status"]!({}) as { harnesses: HarnessWire[] }).harnesses;
+const wires = (createHarnesses({ openTerminal: () => ({ id: "t0" }), publish: () => undefined })["harnesses.status"]!({}) as { harnesses: HarnessWire[] }).harnesses;
 const summary = (stored: string | null) => harnessChoices(wires, stored).map((c) => [c.value, c.disabled, c.hint === null ? null : c.hint.split(" ")[0]]);
 
 describe("harnessChoices", () => {

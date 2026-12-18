@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { filterPlugins, groupPlugins, isUserPluginOn } from "@agent-harness/app/features/settings/PluginManager";
 import type { SystemPlugin, UserPlugin } from "@agent-harness/app/features/settings/PluginManager";
 
-const system = (id: string, origin: SystemPlugin["origin"], enabled = true): SystemPlugin => ({ id, module: `m/${id}`, registries: [], version: null, status: enabled ? "mounted" : "disabled", origin, enabled, canDisable: true, trust: "bundled", capabilities: [] });
+const system = (id: string, origin: SystemPlugin["origin"], enabled = true): SystemPlugin => ({ id, module: `m/${id}`, registries: [], version: null, status: enabled ? "mounted" : "disabled", origin, enabled, canDisable: true, trust: "bundled", kind: "core", title: id, description: "", category: "other", author: null, repo: null, experimental: false, capabilities: [] });
 const user = (id: string, status: UserPlugin["status"]): UserPlugin => ({ id, name: id, version: "1.0.0", status, lastError: null, refusals: [], entries: [], hasModule: false, origin: "user" });
 
 describe("groupPlugins", () => {

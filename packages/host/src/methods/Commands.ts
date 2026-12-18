@@ -11,7 +11,8 @@
 import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SkillReferenceSource, TokenCountMethod, assertNever, commandInvocation, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
-import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
+import { CommandKind, CommandOrigin, CommandRequires, PluginCategory, PluginStatus, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
+import type { PluginKind } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import type { IPluginCapabilityRow } from "../PluginGrants";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
@@ -31,7 +32,8 @@ import type { SendMessageOutput, SessionEnv } from "@agent-harness/sessions/serv
 import { defaultContentHash, scrubbedContentHash } from "@agent-harness/sessions/services";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { IHost } from "../Host";
 import { mayOffer } from "../PluginTurnTools";
@@ -845,6 +847,16 @@ export type PluginListStatus = (typeof PluginListStatus)[keyof typeof PluginList
 export type PluginListed = {
   readonly id: string;
   readonly module: string;
+  /** The name a person reads, from the manifest; the id when there is none. */
+  readonly title: string;
+  /** One short line from the manifest; empty when there is none. */
+  readonly description: string;
+  readonly category: PluginCategory;
+  readonly author: string | null;
+  readonly repo: string | null;
+  readonly experimental: boolean;
+  /** `core` or `community`, derived from the trust tier by the kernel; a plugin never sets it. */
+  readonly kind: PluginKind;
   /** The registries it has entries in (`tools`, `skills`, `commands` ...). */
   readonly registries: readonly string[];
   /** The version one of its entries states, when one does. */
@@ -898,6 +910,35 @@ function dataOfPlugin(host: IHost, id: string): { readonly data?: PluginListedDa
   return declared === undefined || declared.collections.length === 0 ? {} : { data: declared };
 }
 
+type ManifestFacts = Pick<PluginListed, "title" | "description" | "category" | "author" | "repo" | "experimental">;
+
+/** One manifest read per module for the life of the process: `plugins.list` stays cheap. */
+const manifestCache = new Map<string, ManifestFacts>();
+
+function manifestFactsOf(id: string, module: string): ManifestFacts {
+  const cached = manifestCache.get(module);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const fallback: ManifestFacts = { title: id, description: "", category: PluginCategory.Other, author: null, repo: null, experimental: false };
+  let facts = fallback;
+  try {
+    if (!module.startsWith("cordis:")) {
+      const path = module.startsWith("file:") ? fileURLToPath(module) : isAbsolute(module) || module.startsWith(".") ? resolve(module) : Bun.resolveSync(module, process.cwd());
+      const folder = manifestFolderOf(path);
+      const loaded = folder === undefined ? undefined : loadPluginManifest(folder);
+      if (loaded?.ok === true) {
+        const { manifest } = loaded;
+        facts = { title: manifest.title, description: manifest.description, category: manifest.category, author: manifest.author ?? null, repo: manifest.repo ?? null, experimental: manifest.experimental };
+      }
+    }
+  } catch {
+    facts = fallback;
+  }
+  manifestCache.set(module, facts);
+  return facts;
+}
+
 export function listPlugins(host: IHost): { readonly items: readonly PluginListed[] } {
   const snapshot = host.kernel.snapshot();
   const overrides = host.pluginOverrides.current();
@@ -910,6 +951,8 @@ export function listPlugins(host: IHost): { readonly items: readonly PluginListe
       return {
         id: plugin.id,
         module: plugin.module,
+        ...manifestFactsOf(plugin.id, plugin.module),
+        kind: pluginKind(plugin.trust),
         registries,
         version: versions[0] ?? null,
         status: listStatus(plugin.status),

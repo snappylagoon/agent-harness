@@ -1,9 +1,10 @@
 import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
 
 // A plugin that declares turn_tools and registers one factory. What it offers per plugin id is read from `globalThis.ttConfig` at each turn:
-// { names, throws, delayMs, hangCleanup, rows, listThrows }. Each factory call, cleanup, close and abort is kept in `globalThis.ttLog`.
+// { names, throws, delayMs, hangCleanup, rows, listThrows }. Each factory call, cleanup, close and abort is kept in `globalThis.ttLog`; each query a `list` receives in `globalThis.ttQueries`.
 const g = globalThis as Record<string, unknown>;
 const log = (g["ttLog"] ??= []) as string[];
+const queries = (g["ttQueries"] ??= []) as unknown[];
 
 export default definePlugin({
   name: "turn-tools-recorder",
@@ -13,7 +14,8 @@ export default definePlugin({
     const id = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? "?";
     registerTurnTools(ctx, {
       id: "t",
-      list: () => {
+      list: (query) => {
+        queries.push(query);
         const own = ((g["ttConfig"] ?? {}) as Record<string, { rows?: never[]; listThrows?: boolean }>)[id];
         if (own?.listThrows === true) {
           throw new Error("list failed");

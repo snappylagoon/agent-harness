@@ -1,7 +1,10 @@
+import { memo } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 
 import { native } from "../../native/Native";
+import { probeRender } from "../../lib/RenderProbe";
+import { splitBlocks } from "./Blocks";
 import { safeLinkUrl } from "./Sanitize";
 
 // The only way untrusted text reaches the page as formatted content. Raw HTML in the text is shown as text, a link is opened outside
@@ -60,12 +63,18 @@ const components: Components = {
   },
 };
 
-export function Markdown({ children }: { children: string }) {
+const urlTransform = (url: string): string => safeLinkUrl(url) ?? "";
+
+/** One top-level block: parsed once (it only renders again when its own text changes), so a streamed answer parses its finished blocks once and only the open block per delta. */
+export const MarkdownBlock = memo(function MarkdownBlock({ text }: { readonly text: string }) {
+  probeRender("markdown-block");
+  return <ReactMarkdown components={components} urlTransform={urlTransform}>{text}</ReactMarkdown>;
+});
+
+export const Markdown = memo(function Markdown({ children }: { children: string }) {
   return (
     <div className="min-w-0 break-words">
-      <ReactMarkdown components={components} urlTransform={(url) => safeLinkUrl(url) ?? ""}>
-        {children}
-      </ReactMarkdown>
+      {splitBlocks(children).map((text, index) => <MarkdownBlock key={index} text={text} />)}
     </div>
   );
-}
+});

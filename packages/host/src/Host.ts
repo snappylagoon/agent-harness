@@ -17,7 +17,7 @@ import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
-import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
+import { SEAM_KEYS, SAFE_MODE_ENV, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
 import { AuthError } from "@agent-harness/plugin-auth";
@@ -81,6 +81,9 @@ import type { FilesFindInput, FilesFindOutput } from "./methods/FilesFind";
 import { PLUGIN_OVERRIDES_ENV, PluginOverrides, readPluginOverrides, rowsWithPluginOverrides } from "./methods/PluginOverrides";
 import { resetPlugin, setPluginEnabled } from "./methods/PluginsManage";
 import { PluginGrants } from "./PluginGrants";
+import { PluginAudit } from "./PluginAudit";
+import { killPlugin, killPluginNow, readSafeModeFlag, setGlobalKillFlag, setGlobalKillNow, setSafeMode, setSafeModeNow } from "./methods/PluginKill";
+import type { IKillAllSet, IKilledPlugin, ISafeModeSet } from "./methods/PluginKill";
 import type { IGrantStore } from "./PluginGrants";
 import { approvePluginGrant, denyPluginGrant, revokePluginGrant } from "./methods/PluginGrants";
 import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiPluginStatus, uiPluginVersionRegistration, validateUiPlugin } from "./methods/UiPlugins";
@@ -467,6 +470,8 @@ export type HostOptions = {
   readonly plugins?: string | readonly IPluginRowInput[];
   /** The file of the person's overrides of the shipped plugin rows (default `AGENT_HARNESS_PLUGIN_OVERRIDES`; none: no override is kept). */
   readonly pluginOverrides?: string;
+  /** Mount only the bundled plugins (safe mode). Default: on when `AGENT_HARNESS_SAFE_MODE=1` or the safe mode flag file beside the overrides file exists. */
+  readonly safeMode?: boolean;
   /** The file of the notification preferences (default `AGENT_HARNESS_NOTIFICATION_PREFERENCES`; none: kept in memory). */
   readonly notificationPreferences?: string;
   /** Base for relative modules of `plugins`; default the working directory. */
@@ -1249,6 +1254,17 @@ export interface IHost {
   resetPlugin(input: { readonly id: string }): ReturnType<typeof resetPlugin>;
   /** The plugin capability grants (`plugins.grants.*`, docs/PLUGIN_CAPABILITIES.md). */
   readonly pluginGrants: PluginGrants;
+  /** The plugin audit trail (the host writes it; no plugin ctx has it). `audit.sensitiveUse` is the hook point for `secrets`, `native` and `network`. */
+  readonly pluginAudit: PluginAudit;
+  /** Kill one plugin (the kernel's kill order), keep it off for the next boot, record it. */
+  killPlugin(id: string, actor: string): Promise<IKilledPlugin>;
+  /** Keep the safe mode choice for the next boot; it takes effect on restart. */
+  setSafeMode(enabled: boolean, actor: string): ISafeModeSet;
+  /** Turn the global kill flag on or off. */
+  setGlobalKill(enabled: boolean, actor: string): Promise<IKillAllSet>;
+  killPluginFor(input: Parameters<typeof killPlugin>[1]): ReturnType<typeof killPlugin>;
+  setSafeModeFor(input: Parameters<typeof setSafeMode>[1]): ReturnType<typeof setSafeMode>;
+  setGlobalKillFor(input: Parameters<typeof setGlobalKillFlag>[1]): ReturnType<typeof setGlobalKillFlag>;
   approvePluginGrant(input: Parameters<typeof approvePluginGrant>[1]): ReturnType<typeof approvePluginGrant>;
   denyPluginGrant(input: Parameters<typeof denyPluginGrant>[1]): ReturnType<typeof denyPluginGrant>;
   revokePluginGrant(input: Parameters<typeof revokePluginGrant>[1]): ReturnType<typeof revokePluginGrant>;
@@ -1521,17 +1537,30 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   const allow = typeof options.plugins === "string" ? loadPluginsConfig(options.plugins).allow : {};
   let kernelRef: IKernel | undefined;
   let hostRef: Host | undefined;
+  const now = (): number => (kernelRef === undefined ? new Date() : liveClock(kernelRef.root).now()).getTime();
+  // the audit trail is the host's alone: it publishes `plugin.audit` on the host bus and no plugin ctx holds it
+  const pluginAudit = new PluginAudit({
+    publish: async (data) => {
+      if (hostRef !== undefined) {
+        await publishHostEvent(hostRef, EventType.PluginAudit, data.plugin === "" ? null : data.plugin, { ...data });
+      }
+    },
+    now,
+    plugins: () => kernelRef?.snapshot().plugins ?? [],
+  });
   const pluginGrants = new PluginGrants({
     withStore: async (work) => await hostRef?.withGrantStore(work),
     plugins: () => kernelRef?.snapshot().plugins ?? [],
-    now: () => (kernelRef === undefined ? new Date() : liveClock(kernelRef.root).now()).getTime(),
+    now,
     allow,
+    audit: pluginAudit,
   });
+  const safeMode = options.safeMode ?? (process.env[SAFE_MODE_ENV] === "1" || readSafeModeFlag(overridesPath));
   const kernel =
     options.kernel ??
-    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginGrants.recordDenied, allow, plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
+    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
   kernelRef = kernel;
-  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants);
+  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants, pluginAudit);
   hostRef = host;
   try {
     await host.open();
@@ -1633,6 +1662,7 @@ class Host implements IHost {
     private readonly bindings: ProjectBindings,
     readonly pluginOverrides: PluginOverrides,
     readonly pluginGrants: PluginGrants,
+    readonly pluginAudit: PluginAudit,
   ) {
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
@@ -3645,6 +3675,12 @@ class Host implements IHost {
   approvePluginGrant = (input: Parameters<typeof approvePluginGrant>[1]) => approvePluginGrant(this, input);
   denyPluginGrant = (input: Parameters<typeof denyPluginGrant>[1]) => denyPluginGrant(this, input);
   revokePluginGrant = (input: Parameters<typeof revokePluginGrant>[1]) => revokePluginGrant(this, input);
+  killPlugin = (id: string, actor: string) => killPluginNow(this, id, actor);
+  setSafeMode = (enabled: boolean, actor: string) => setSafeModeNow(this, enabled, actor);
+  setGlobalKill = (enabled: boolean, actor: string) => setGlobalKillNow(this, enabled, actor);
+  killPluginFor = (input: Parameters<typeof killPlugin>[1]) => killPlugin(this, input);
+  setSafeModeFor = (input: Parameters<typeof setSafeMode>[1]) => setSafeMode(this, input);
+  setGlobalKillFor = (input: Parameters<typeof setGlobalKillFlag>[1]) => setGlobalKillFlag(this, input);
   /** The plugin_grants repository of the host's unit (the grant service is its one caller). */
   async withGrantStore<T>(work: (store: IGrantStore) => Promise<T>): Promise<T | undefined> {
     return this.kernel.root.get("storage") === undefined ? undefined : await this.withEnv((env) => work((env.uow as unknown as { pluginGrants: IGrantStore }).pluginGrants));

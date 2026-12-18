@@ -45,13 +45,13 @@ export async function approvePluginGrant(host: GrantHost, input: Named & { reado
 }
 
 export async function denyPluginGrant(host: GrantHost, input: Named): Promise<PluginListed> {
-  person(input.caller);
-  await host.pluginGrants.deny(input.id, input.capability);
+  const actor = person(input.caller);
+  await host.pluginGrants.deny(input.id, input.capability, actor);
   return listPlugins(host).items.find((row) => row.id === input.id) as PluginListed;
 }
 
 export async function revokePluginGrant(host: GrantHost, input: Named): Promise<PluginListed> {
-  person(input.caller);
-  const outcome = await host.pluginGrants.revoke(input.id, input.capability);
+  const actor = person(input.caller);
+  const outcome = await host.pluginGrants.revoke(input.id, input.capability, actor);
   return outcome.changed ? await remount(host, input.id) : (listPlugins(host).items.find((row) => row.id === input.id) as PluginListed);
 }

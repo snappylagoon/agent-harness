@@ -58,7 +58,7 @@ On the desktop (`config/plugins.desktop.yaml`): rows `ui-plugins` (`@agent-harne
 
 ## Safe mode, history and the other surfaces
 
-- Safe mode (`AGENT_HARNESS_SAFE_MODE=1`): `ui-plugins` registers nothing, and `ui.contributions.list { safe: true }` serves only what ships.
+- Safe mode (`AGENT_HARNESS_SAFE_MODE=1`, also the host-wide safe mode that mounts bundled plugins only: [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md)): `ui-plugins` registers nothing, and `ui.contributions.list { safe: true }` serves only what ships.
 - Versions: each install records a `ui_plugin` document version (key: the plugin id; content: manifest, every file, status). `ui_plugin_write` op `restore` and `versions.restore` rewrite the folder through the install path, so every check runs again.
 - Host methods: `ui.plugins.*` (validate, install, list, set status, remove, restore) and `ui.watch` (a push event when the served set changes). The CLI is `agha ui plugins`. See docs/specs/PROTOCOL_CATALOGUE.md.
 

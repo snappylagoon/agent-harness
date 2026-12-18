@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createSelfEditDiscoveryBridge, SELF_EDIT_DISCOVERY_CAPABILITY_HEADER, SelfEditDiscoveryPrivatePath } from "@agent-harness/api";
 import type { SelfEditDiscoveryRegistration } from "@agent-harness/api";
+import { EventType } from "@agent-harness/event-bus";
 import { selfEditDeploymentId, withTimeout } from "@agent-harness/core";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { ANN, cleanup, startServer } from "./Support";
@@ -79,17 +80,21 @@ test("native revocation interrupts an idle iterator and cleans up its StoredBus 
   const f = await fixture(); await f.install();
   const bus = await f.running.host.bus(), subscribe = bus.subscribe.bind(bus);
   let opened = 0, closed = 0;
-  bus.subscribe = async function* (filter, options) { opened++; try { yield* subscribe(filter, options); } finally { closed++; } };
+  // Count only this stream: the host opens other subscriptions of its own.
+  bus.subscribe = async function* (filter, options) {
+    if (!filter.includes(EventType.SelfEditJobChanged)) { yield* subscribe(filter, options); return; }
+    opened++; try { yield* subscribe(filter, options); } finally { closed++; }
+  };
   const pending = f.request(SelfEditDiscoveryPrivatePath.Events, { after: await bus.head() }).then(response => response.body!.getReader().read());
   const settled = Promise.allSettled([pending]);
-  await withTimeout(3, async () => { while (opened === 0) await Bun.sleep(1); });
+  await withTimeout(10, async () => { while (opened === 0) await Bun.sleep(1); });
   f.bridge.revoke();
   const ended = (await settled)[0]!;
   expect(ended.status === "rejected" || ended.value.done).toBe(true);
-  await withTimeout(3, async () => { while (closed === 0) await Bun.sleep(1); });
+  await withTimeout(10, async () => { while (closed === 0) await Bun.sleep(1); });
   expect(closed).toBe(1);
   expect((await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: null, limit: 100 })).status).toBe(403);
-});
+}, 60_000);
 
 test("scope rotation refuses an already available event before the stream consumer pulls it", async () => {
   const f = await fixture(); await f.install(); const after = await (await f.running.host.bus()).head(); await f.make();

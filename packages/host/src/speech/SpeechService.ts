@@ -1,6 +1,8 @@
 import { AiErrorCode, SPEECH_MAX_QUEUED_FRAMES, SpeechEarly, SpeechEventKind, SpeechVad, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
 
 import { DEFAULT_DICTATION_MODEL, SPEECH_FRAME_BYTES } from "./Destination";
+import { EARLY_QUIET_FRAMES, EarlyEffectKind, EarlyEventKind, EarlyStateKind, PhraseCloseReason, idleEarly, reduceEarly } from "./EarlyTranscription";
+import type { EarlyEffect, EarlyEvent, EarlyState } from "./EarlyTranscription";
 import { SpeechError } from "./Engine";
 import { SessionEventKind, SessionPhase, idleSession, isBusy, reduceSession } from "./SessionState";
 import type { SessionEvent, SessionState } from "./SessionState";
@@ -56,6 +58,9 @@ export type SpeechFailurePhase = (typeof SpeechFailurePhase)[keyof typeof Speech
 const SessionEnd = { Failed: "failed", Over: "over" } as const;
 type SessionEnd = (typeof SessionEnd)[keyof typeof SessionEnd];
 
+/** A speculative decode of the open phrase: its snapshot, the clock at its start and its text (null when it failed; a failure is never reported by it). */
+type Speculation = { readonly snapshotId: number; readonly samples: number; readonly startMs: number; readonly result: Promise<string | null> };
+
 /** One dictation session: its run, its phrase cutter, the audio still to be processed (a chain), the events and the followers. */
 class Session {
   readonly events: SpeechStreamItem[] = [];
@@ -74,6 +79,9 @@ class Session {
   /** Clock of the last speech frame processed. */
   lastSpeechMs = 0;
   discarded = false;
+  /** Early transcription of the open phrase (EarlyTranscription.ts) and the speculative decode it started, if still wanted. */
+  earlyState: EarlyState = idleEarly;
+  speculation: Speculation | null = null;
   /** `null` while the session is open: one value, so "failed" and "ended" cannot contradict each other. */
   end: SessionEnd | null = null;
   chain: Promise<void> = Promise.resolve();
@@ -93,6 +101,8 @@ class Session {
     noiseEscape = false,
     /** The session option `early` (absent means `auto`); early transcription reads it. */
     readonly early: SpeechEarly = SpeechEarly.Auto,
+    /** Whether the model address is local: an immutable fact; only a local session speculates. */
+    readonly local = false,
   ) {
     this.cutter = new VadCutter(vad, noiseEscape ? { noiseEscape: DEFAULT_NOISE_ESCAPE } : {});
   }
@@ -192,6 +202,8 @@ export class SpeechService {
     readonly vocabulary?: readonly VocabularyEntry[] | undefined;
     readonly vad?: SpeechVad | undefined;
     readonly early?: SpeechEarly | undefined;
+    /** Whether the model runs on a local engine (default false: nothing speculates). */
+    readonly local?: boolean | undefined;
   }): { readonly sessionId: string; readonly run: number } {
     if (isBusy(this.state)) {
       throw new SpeechError(AiErrorCode.SpeechSessionBusy, "a dictation session is already open");
@@ -201,7 +213,7 @@ export class SpeechService {
     const vocabulary = input.vocabulary ?? [];
     const adaptive = input.vad === SpeechVad.Adaptive;
     const cleanup = { removeFillers: input.removeFillers === true, vocabulary };
-    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), this.options.vad?.() ?? (adaptive ? new AdaptiveEnergyVad() : new EnergyVad()), this.options.backlog ?? 100, this.now(), adaptive, input.early ?? SpeechEarly.Auto);
+    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), this.options.vad?.() ?? (adaptive ? new AdaptiveEnergyVad() : new EnergyVad()), this.options.backlog ?? 100, this.now(), adaptive, input.early ?? SpeechEarly.Auto, input.local === true);
     return { sessionId, run: input.run };
   }
 
@@ -236,13 +248,16 @@ export class SpeechService {
     session.queued += 1;
     session.accepted += 1;
     this.enqueue(session, async () => {
+      const wasOpen = session.cutter.isOpen;
       const phrase = session.cutter.push(frame);
       const at = this.now();
-      if (session.cutter.lastFrameWasSpeech) {
+      const speech = session.cutter.lastFrameWasSpeech;
+      if (speech) {
         session.lastSpeechMs = at;
       }
+      const effects = this.earlyFrame(session, wasOpen, speech, at);
       if (phrase !== null) {
-        await this.transcribe(session, phrase, SpeechFailurePhase.Transcribe, at);
+        await this.transcribe(session, phrase, SpeechFailurePhase.Transcribe, at, effects);
       }
     }, () => {
       session.queued -= 1;
@@ -258,6 +273,7 @@ export class SpeechService {
     }
     if (input.cancel === true) {
       session.discarded = true;
+      this.early(session, { kind: EarlyEventKind.Stopped });
       this.step({ kind: SessionEventKind.Cancel, sessionId: session.id });
       this.finish(session);
       return { stopped: true };
@@ -267,9 +283,11 @@ export class SpeechService {
     }
     this.step({ kind: SessionEventKind.Stop, sessionId: session.id });
     this.enqueue(session, async () => {
+      const wasOpen = session.cutter.isOpen;
       const rest = session.cutter.flush();
+      const effects = wasOpen ? this.early(session, { kind: EarlyEventKind.PhraseClosed, reason: PhraseCloseReason.Flush }) : [];
       if (rest !== null) {
-        await this.transcribe(session, rest, SpeechFailurePhase.Flush, this.now());
+        await this.transcribe(session, rest, SpeechFailurePhase.Flush, this.now(), effects);
       }
       const text = cleanTranscript(session.texts.join(" "), session.cleanup);
       session.emit(text === "" ? { kind: SpeechEventKind.Empty, run: session.run } : { kind: SpeechEventKind.Final, run: session.run, text });
@@ -293,6 +311,7 @@ export class SpeechService {
     const session = this.session;
     if (session !== null && !session.ended) {
       session.discarded = true;
+      this.early(session, { kind: EarlyEventKind.Stopped });
       this.step({ kind: SessionEventKind.Cancel, sessionId: session.id });
       this.finish(session);
     }
@@ -320,16 +339,96 @@ export class SpeechService {
     });
   }
 
-  private async transcribe(session: Session, phrase: Float32Array, phase: SpeechFailurePhase, closedMs: number): Promise<void> {
+  /** Runs one event through the early reducer and returns its effects; a discard drops the speculation here. */
+  private early(session: Session, event: EarlyEvent): readonly EarlyEffect[] {
+    const { state, effects } = reduceEarly(session.earlyState, event, { local: session.local, early: session.early });
+    session.earlyState = state;
+    return effects;
+  }
+
+  /** Drives the early reducer with the frame just pushed; the effects of a phrase that closed are returned for `transcribe`. */
+  private earlyFrame(session: Session, wasOpen: boolean, speech: boolean, at: number): readonly EarlyEffect[] {
+    if (!session.local || session.early !== SpeechEarly.Auto) {
+      return [];
+    }
+    const cutter = session.cutter;
+    if (wasOpen && !cutter.isOpen) {
+      // a close by a speech frame is the maximum length or the noise escape: its audio is not the snapshot
+      const effects = this.early(session, { kind: EarlyEventKind.PhraseClosed, reason: speech ? PhraseCloseReason.Max : PhraseCloseReason.Hangover });
+      this.dropSpeculation(session, effects);
+      return effects;
+    }
+    const effects: EarlyEffect[] = [];
+    if (!wasOpen && cutter.isOpen) {
+      this.early(session, { kind: EarlyEventKind.PhraseOpened });
+    }
+    if (!cutter.isOpen) {
+      return effects;
+    }
+    if (speech) {
+      effects.push(...this.early(session, { kind: EarlyEventKind.FrameSpeech }));
+    } else {
+      const open = session.earlyState;
+      const snapshot = open.kind === EarlyStateKind.Open && open.quietFrames + 1 >= EARLY_QUIET_FRAMES ? cutter.peek() : null;
+      const audible = snapshot !== null && hasAudibleWindow(snapshot) ? snapshot : null;
+      effects.push(...this.early(session, { kind: EarlyEventKind.FrameQuiet, snapshotSamples: audible?.length ?? null, at }));
+      const start = effects.find((effect) => effect.kind === EarlyEffectKind.StartSpeculation);
+      if (start?.kind === EarlyEffectKind.StartSpeculation && audible !== null) {
+        this.speculate(session, start.snapshotId, audible, at);
+      }
+    }
+    this.dropSpeculation(session, effects);
+    return [];
+  }
+
+  private dropSpeculation(session: Session, effects: readonly EarlyEffect[]): void {
+    if (effects.some((effect) => effect.kind === EarlyEffectKind.DiscardSpeculation)) {
+      session.speculation = null;
+    }
+  }
+
+  /** Starts the decode of the snapshot without waiting for it (later frames keep flowing). A failure is swallowed: the real decode reports it. */
+  private speculate(session: Session, snapshotId: number, snapshot: Float32Array, startMs: number): void {
+    const result = this.options
+      .transcribe(encodePcm16Wav(snapshot), session.language, session.model, undefined, session.hints)
+      .then((heard) => heard, () => null)
+      .then((text) => {
+        if (!session.discarded) {
+          this.dropSpeculation(session, this.early(session, { kind: EarlyEventKind.DecodeDone, snapshotId, text }));
+        }
+        return text;
+      });
+    session.speculation = { snapshotId, samples: snapshot.length, startMs, result };
+  }
+
+  /** The text of the speculation named by the effects, when it is the very audio of the closed phrase; else null (decode the phrase). */
+  private async speculated(session: Session, phrase: Float32Array, effects: readonly EarlyEffect[]): Promise<{ readonly text: string; readonly startMs: number } | null> {
+    const use = effects.find((effect) => effect.kind === EarlyEffectKind.UseResult || effect.kind === EarlyEffectKind.AwaitResult);
+    const speculation = session.speculation;
+    session.speculation = null;
+    if (use === undefined || speculation === null || speculation.snapshotId !== use.snapshotId || speculation.samples !== phrase.length) {
+      return null;
+    }
+    const text = await speculation.result;
+    return text === null ? null : { text, startMs: speculation.startMs };
+  }
+
+  private async transcribe(session: Session, phrase: Float32Array, phase: SpeechFailurePhase, closedMs: number, effects: readonly EarlyEffect[] = []): Promise<void> {
     if (!hasAudibleWindow(phrase)) {
       return;
     }
-    const decodeStartMs = this.now();
-    session.working = { phase, since: decodeStartMs, first: session.transcriptions === 0 };
+    const early = await this.speculated(session, phrase, effects);
+    const decodeStartMs = early?.startMs ?? this.now();
     session.transcriptions += 1;
     const phraseSeq = session.transcriptions;
-    const heard = await this.options.transcribe(encodePcm16Wav(phrase), session.language, session.model, undefined, session.hints);
-    session.working = null;
+    let heard: string;
+    if (early === null) {
+      session.working = { phase, since: decodeStartMs, first: phraseSeq === 1 };
+      heard = await this.options.transcribe(encodePcm16Wav(phrase), session.language, session.model, undefined, session.hints);
+      session.working = null;
+    } else {
+      heard = early.text;
+    }
     this.reportTiming({ phraseSeq, speechEndMs: session.lastSpeechMs, closedMs, decodeStartMs, decodeEndMs: this.now(), samples: phrase.length, flushed: phase === SpeechFailurePhase.Flush });
     const text = cleanTranscript(heard.trim(), session.cleanup);
     if (session.discarded || text === "") {

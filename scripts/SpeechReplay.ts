@@ -9,7 +9,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE, SpeechVad } from "@agent-harness/core/Speech";
+import { SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE, SpeechEarly, SpeechVad } from "@agent-harness/core/Speech";
 import { bytesToBase64, decodeWav } from "@agent-harness/core/Wav";
 import { SpeechService } from "@agent-harness/host/speech/SpeechService";
 import type { PhraseTiming } from "@agent-harness/host/speech/SpeechService";
@@ -247,9 +247,16 @@ export type ReplayOptions = {
   readonly vad?: () => Vad;
   /** The session option `vad` (d1): `adaptive` runs the adaptive detector with the steady-noise escape, as a session does. Default: the service default (energy). */
   readonly sessionVad?: SpeechVad;
+  /** The session option `early` (d5). With `local: true` and `auto` the service speculates in short pauses. Default: the service default. */
+  readonly early?: SpeechEarly;
+  /** Whether the model address is local (d5): only a local session speculates. */
+  readonly local?: boolean;
   readonly latency?: LatencyModel;
   readonly eventMs?: number;
 };
+
+/** Early transcription counts: decodes started before the phrase closed, those whose text was used, those thrown away. */
+export type SpeculationCounts = { readonly started: number; readonly used: number; readonly discarded: number };
 
 export type PhraseRow = {
   readonly phraseSeq: number;
@@ -270,6 +277,7 @@ export type ReplayResult = {
   readonly wer: number;
   readonly falseCuts: number;
   readonly missingCuts: number;
+  readonly speculations: SpeculationCounts;
 };
 
 /** The offset (in samples, a multiple of the frame size) where `phrase` starts inside the clip, or -1. Samples match within 2 (the PCM16 and float round trip). */
@@ -291,7 +299,9 @@ export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promis
   const clock = { now: 0 };
   const timings: PhraseTiming[] = [];
   const wordPhrase: (number | undefined)[] = clip.words.map(() => undefined);
-  const wordsIn: number[] = [];
+  // Every decode the service asks for (a speculative one too) with the stand-in's own virtual start and end: a speculative decode still running at the close ends later than the frame clock.
+  type Call = { readonly startMs: number; readonly endMs: number; readonly words: readonly number[] };
+  const calls: Call[] = [];
   const service = new SpeechService({
     now: () => clock.now,
     log: () => {},
@@ -301,21 +311,23 @@ export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promis
       const phrase = decodeWav(wav);
       const offset = findOffset(clip.samples, phrase);
       if (offset < 0) throw new Error("the phrase is not in the clip");
-      const phraseSeq = wordsIn.length + 1;
-      const inside: string[] = [];
+      const inside: number[] = [];
       clip.words.forEach((word, index) => {
         const centre = ((word.startMs + word.endMs) / 2) * SAMPLES_PER_MS;
-        if (centre >= offset && centre < offset + phrase.length) {
-          wordPhrase[index] = phraseSeq;
-          inside.push(word.text);
-        }
+        if (centre >= offset && centre < offset + phrase.length) inside.push(index);
       });
-      wordsIn.push(inside.length);
+      const startMs = clock.now;
       clock.now += latency.baseMs + (latency.perAudioSecondMs * phrase.length) / SPEECH_SAMPLE_RATE;
-      return inside.join(" ");
+      calls.push({ startMs, endMs: clock.now, words: inside });
+      return inside.map((index) => clip.words[index]!.text).join(" ");
     },
   });
-  const started = service.start({ run: 1, ...(options.sessionVad === undefined ? {} : { vad: options.sessionVad }) });
+  const started = service.start({
+    run: 1,
+    ...(options.sessionVad === undefined ? {} : { vad: options.sessionVad }),
+    ...(options.early === undefined ? {} : { early: options.early }),
+    ...(options.local === undefined ? {} : { local: options.local }),
+  });
   const frames = clipFrames(clip);
   for (const [seq, frame] of frames.entries()) {
     clock.now = (seq + 1) * SPEECH_FRAME_MS;
@@ -328,22 +340,34 @@ export async function runReplay(clip: Clip, options: ReplayOptions = {}): Promis
   for await (const item of service.follow({ sessionId: started.sessionId })) {
     if (item.event.kind === "final") transcript = item.event.text;
   }
+  // A phrase is matched to the call that started where its decode started: a real decode starts at the close, a used speculation before it.
+  const matched = new Set<Call>();
+  let usedCount = 0;
   const phrases = timings.map((timing): PhraseRow => {
-    const decodeMs = timing.decodeEndMs - timing.decodeStartMs;
+    const call = [...calls].reverse().find((item) => item.startMs === timing.decodeStartMs && !matched.has(item));
+    if (call !== undefined) {
+      matched.add(call);
+      for (const index of call.words) wordPhrase[index] = timing.phraseSeq;
+    }
+    const early = call !== undefined && call.startMs < timing.closedMs;
+    if (early) usedCount += 1;
+    const decodeEndMs = Math.max(timing.decodeEndMs, call?.endMs ?? 0);
     return {
       phraseSeq: timing.phraseSeq,
       flushed: timing.flushed,
-      words: wordsIn[timing.phraseSeq - 1] ?? 0,
+      words: call?.words.length ?? 0,
       closeMs: timing.closedMs - timing.speechEndMs,
-      queueMs: timing.decodeStartMs - timing.closedMs,
-      decodeMs,
+      queueMs: Math.max(0, timing.decodeStartMs - timing.closedMs),
+      decodeMs: decodeEndMs - timing.decodeStartMs,
       eventMs,
-      perceivedMs: timing.decodeEndMs - timing.speechEndMs + eventMs,
+      perceivedMs: decodeEndMs - timing.speechEndMs + eventMs,
     };
   });
+  const realCount = matched.size - usedCount;
+  const speculations: SpeculationCounts = { started: calls.length - realCount, used: usedCount, discarded: calls.length - realCount - usedCount };
   const flushed = new Set(phrases.filter((row) => row.flushed).map((row) => row.phraseSeq));
   const cuts = countCuts(clip.pauses, wordPhrase, flushed);
-  return { frames: frames.length, phrases, transcript, wer: wordErrorRate(clip.expectedText, transcript), ...cuts };
+  return { frames: frames.length, phrases, transcript, wer: wordErrorRate(clip.expectedText, transcript), ...cuts, speculations };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -363,7 +387,7 @@ export type ScenarioSummary = {
   readonly werMean: number;
   readonly werMax: number;
 };
-export type SeedRow = { readonly seed: number; readonly frames: number; readonly phrases: readonly PhraseRow[]; readonly transcript: string; readonly wer: number; readonly falseCuts: number; readonly missingCuts: number };
+export type SeedRow = { readonly seed: number; readonly frames: number; readonly phrases: readonly PhraseRow[]; readonly transcript: string; readonly wer: number; readonly falseCuts: number; readonly missingCuts: number; readonly speculations?: SpeculationCounts };
 export type Baseline = {
   readonly detector: string;
   readonly detectorParams: Record<string, number>;
@@ -404,7 +428,7 @@ export async function buildBaseline(options: ReplayOptions & { readonly detector
       const clip = generateClip(scenario, seed);
       expectedPhrases = clip.expectedPhrases;
       const result = await runReplay(clip, options);
-      rows.push({ seed, frames: result.frames, phrases: result.phrases, transcript: result.transcript, wer: round(result.wer), falseCuts: result.falseCuts, missingCuts: result.missingCuts });
+      rows.push({ seed, frames: result.frames, phrases: result.phrases, transcript: result.transcript, wer: round(result.wer), falseCuts: result.falseCuts, missingCuts: result.missingCuts, ...(options.early === undefined ? {} : { speculations: result.speculations }) });
     }
     scenarios.push({ name: scenario.name, what: scenario.what, rows, summary: summarize(rows, expectedPhrases) });
   }
@@ -550,10 +574,97 @@ export async function writeAdaptiveComparison(root: string): Promise<void> {
   console.log(`speech replay (adaptive): ${data.energy.scenarios.length} scenarios x ${data.energy.seeds.length} seeds in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${ADAPTIVE_JSON}, ${ADAPTIVE_REPORT}`);
 }
 
+export const EARLY_JSON = "docs/specs/reports/data/2026-12-17-dictation-early.json";
+export const EARLY_REPORT = "docs/specs/reports/2026-12-17-dictation-early.md";
+
+export type EarlyArm = {
+  readonly early: SpeechEarly;
+  readonly local: boolean;
+  readonly baseline: Baseline;
+  /** Per scenario, pooled over seeds: perceived_ms mean over phrases that hold a word, and the speculation counts. */
+  readonly scenarios: readonly { readonly name: string; readonly perceivedMean: number | null; readonly speculations: SpeculationCounts }[];
+};
+export type EarlyComparison = { readonly off: EarlyArm; readonly auto: EarlyArm };
+
+async function buildEarlyArm(early: SpeechEarly, local: boolean, seeds: readonly number[]): Promise<EarlyArm> {
+  const baseline = await buildBaseline({ seeds, early, local, detector: `EnergyVad, session early ${early}, local ${local}` });
+  const scenarios = baseline.scenarios.map((scenario) => {
+    const values = scenario.rows.flatMap((row) => row.phrases.filter((phrase) => phrase.words > 0).map((phrase) => phrase.perceivedMs));
+    const speculations = scenario.rows.reduce<SpeculationCounts>(
+      (total, row) => ({ started: total.started + (row.speculations?.started ?? 0), used: total.used + (row.speculations?.used ?? 0), discarded: total.discarded + (row.speculations?.discarded ?? 0) }),
+      { started: 0, used: 0, discarded: 0 },
+    );
+    return { name: scenario.name, perceivedMean: values.length === 0 ? null : round(values.reduce((total, value) => total + value, 0) / values.length, 1), speculations };
+  });
+  return { early, local, baseline, scenarios };
+}
+
+/** The same clips and seeds with early transcription off and with `auto` on a local address (`--early`). */
+export async function buildEarlyComparison(seeds: readonly number[] = SEEDS): Promise<EarlyComparison> {
+  return { off: await buildEarlyArm(SpeechEarly.Off, true, seeds), auto: await buildEarlyArm(SpeechEarly.Auto, true, seeds) };
+}
+
+/** The early report, rendered from the data only. */
+export function renderEarlyReport(data: EarlyComparison): string {
+  const lines: string[] = [
+    "Status: Measured (synthetic clips, stand-in latency): early transcription off against `auto` on a local address, same clips and seeds as the [baseline](2026-12-17-dictation-speed-baseline.md), step d5 of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md). The real-engine check is in step d7.",
+    "",
+    "# Dictation early transcription: off against auto",
+    "",
+    "Rendered by `bun scripts/SpeechReplay.ts --early` from [the raw data](data/2026-12-17-dictation-early.json). Do not edit by hand. Method, clocks and limits are those of the baseline report; both runs use `EnergyVad` and start the session with `local` true; the first run sets the session option `early` to `off`, the second to `auto`.",
+    "",
+    `- The numbers are synthetic: the decode time is the stand-in ${data.off.baseline.latencyModel.baseMs} ms + ${data.off.baseline.latencyModel.perAudioSecondMs} ms per second of phrase audio, so a speculative decode that ran during the hangover saves real time in proportion to the phrase length. The real-engine check is in d7.`,
+    "- Expected gain: at most hangover minus the early delay (600 ms - 250 ms), about 350 ms per phrase, and only when the person stays quiet. The decode is also hidden only as far as it ends before the hangover does.",
+    `- Seeds: ${data.off.baseline.seeds.length}. A speculation is started when 250 ms of quiet follow speech inside an open phrase. Used: its text became the phrase text. Discarded: the person spoke again, or its text was not for the closed phrase.`,
+    "",
+    "## Results (milliseconds, phrases that hold a word, seeds pooled)",
+    "",
+    "| Scenario | Early | perceived_ms p50 | perceived_ms p95 | perceived_ms mean | decode_ms p50 | Started | Used | Discarded | Phrases | WER mean | False cuts | Missing cuts |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+  ];
+  data.off.baseline.scenarios.forEach((scenario, index) => {
+    for (const arm of [data.off, data.auto]) {
+      const row = arm.baseline.scenarios[index]!;
+      const s = row.summary;
+      const extra = arm.scenarios[index]!;
+      lines.push(`| ${scenario.name} | ${arm.early} | ${cell(s.clocks.perceivedMs.p50)} | ${cell(s.clocks.perceivedMs.p95)} | ${extra.perceivedMean === null ? "n/a" : extra.perceivedMean} | ${cell(s.clocks.decodeMs.p50)} | ${extra.speculations.started} | ${extra.speculations.used} | ${extra.speculations.discarded} | ${s.phrases} | ${s.werMean} | ${s.falseCuts} | ${s.missingCuts} |`);
+    }
+  });
+  lines.push("", "## Findings", "");
+  data.off.baseline.scenarios.forEach((scenario, index) => {
+    const off = scenario.summary;
+    const auto = data.auto.baseline.scenarios[index]!.summary;
+    const gain = (off.clocks.perceivedMs.p50 ?? 0) - (auto.clocks.perceivedMs.p50 ?? 0);
+    const same = off.werMean === auto.werMean && off.falseCuts === auto.falseCuts && off.missingCuts === auto.missingCuts && off.phrases === auto.phrases;
+    const counts = data.auto.scenarios[index]!.speculations;
+    lines.push(`- ${scenario.name}: perceived_ms p50 ${cell(off.clocks.perceivedMs.p50)} (off) against ${cell(auto.clocks.perceivedMs.p50)} (auto), ${gain} ms sooner; ${counts.started} speculations started, ${counts.used} used, ${counts.discarded} discarded; text, phrases and cuts ${same ? "unchanged" : "CHANGED"}.`);
+  });
+  lines.push(
+    "",
+    "## Limits",
+    "",
+    "- Synthetic clips and a stand-in decode time. The fake clock does not model the engine's one-decode-at-a-time chain: the engine worker has no abort, so on a real machine a discarded speculation can delay the next real decode. The caps (phrase up to 8 s, one decode in flight, local addresses only) bound that cost; its size is measured in d7 with the real engine.",
+    "- A remote address never speculates, so this report has no remote arm.",
+    "",
+  );
+  return lines.join("\n");
+}
+
+export async function writeEarlyComparison(root: string): Promise<void> {
+  const started = Date.now();
+  const data = await buildEarlyComparison();
+  mkdirSync(dirname(join(root, EARLY_JSON)), { recursive: true });
+  writeFileSync(join(root, EARLY_JSON), `${JSON.stringify(data, null, 2)}\n`);
+  writeFileSync(join(root, EARLY_REPORT), renderEarlyReport(data));
+  console.log(`speech replay (early): ${data.off.baseline.scenarios.length} scenarios x ${data.off.baseline.seeds.length} seeds x 2 in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${EARLY_JSON}, ${EARLY_REPORT}`);
+}
+
 if (import.meta.main) {
   const root = join(import.meta.dir, "..");
   const at = process.argv.indexOf("--vad");
-  if (at >= 0 && process.argv[at + 1] === SpeechVad.Adaptive) {
+  if (process.argv.includes("--early")) {
+    await writeEarlyComparison(root);
+  } else if (at >= 0 && process.argv[at + 1] === SpeechVad.Adaptive) {
     await writeAdaptiveComparison(root);
   } else {
     await writeBaseline(root);

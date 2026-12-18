@@ -58,7 +58,7 @@ export function renderDiff(diff: VersionDiff): string {
 }
 
 /** `history`, `versions` (the same), `diff` and `restore` of one group of documents of `kind`; `keyLabel` names the key in usage. */
-export function versionCommands(group: readonly string[], kind: DocumentKind, keyLabel: string, options: { readonly builtin?: boolean; readonly alias?: string } = {}): Command[] {
+export function versionCommands(group: readonly string[], kind: DocumentKind, keyLabel: string, options: { readonly allowBuiltin?: boolean; readonly alias?: string } = {}): Command[] {
   const history = (name: string): Command => ({
     path: [...group, name],
     summary: `The versions of one ${keyLabel}, newest first (who, when, where from, note)`,
@@ -87,8 +87,8 @@ export function versionCommands(group: readonly string[], kind: DocumentKind, ke
       const result = await ctx.client.versions.diff({
         kind,
         key,
-        ...(from === undefined ? {} : { from: versionRef(from, options.builtin === true) }),
-        ...(to === undefined ? {} : { to: versionRef(to, options.builtin === true) }),
+        ...(from === undefined ? {} : { from: versionRef(from, options.allowBuiltin === true) }),
+        ...(to === undefined ? {} : { to: versionRef(to, options.allowBuiltin === true) }),
       });
       ctx.print(result, () => renderDiff(result));
     },

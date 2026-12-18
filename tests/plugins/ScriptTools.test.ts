@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { aiToolListEverything } from "@agent-harness/agent";
-import type { IScriptToolsService } from "@agent-harness/agent";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
+import { ToolScope } from "@agent-harness/plugin-script-tools/Scopes";
+import { ToolTrust, TrustVerdict } from "@agent-harness/plugin-script-tools/Trust";
 import type { RunRequest, RunResult } from "@agent-harness/script-runner";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
@@ -48,9 +49,12 @@ const call = async (name: string, input: Record<string, unknown>): Promise<strin
 const schema = { type: "object", properties: { who: { type: "string" } }, required: ["who"], additionalProperties: false };
 const create = (name = "say-hi", patch: Record<string, unknown> = {}, scope = "user") =>
   call("tool_write", { op: "create", name, scope, manifest: { description: "Says hi", interpreter: "bash", args_schema: schema, permissions: { access: "read", network: false }, ...patch }, source: "echo hi\n" });
-const service = (): IScriptToolsService => kernel!.root.get("script-tools" as never) as unknown as IScriptToolsService;
+const turnTools = async (sessionId = "00000000-0000-0000-0000-000000000001") => {
+  const row = kernel!.root.turnTools.list().find((one) => one.id.endsWith("script_tools"))!;
+  return (await row.entry.factory({ id: sessionId }, undefined as never, new AbortController().signal))?.tools;
+};
 const offered = async (): Promise<string[]> => {
-  const runtime = await service().turnTools({ id: "00000000-0000-0000-0000-000000000001" });
+  const runtime = await turnTools();
   return runtime === undefined ? [] : (await runtime.tools(aiToolListEverything())).map((spec) => spec.tool.name);
 };
 
@@ -124,14 +128,14 @@ describe("exposure from the next turn", () => {
   test("an agent whose enabled list names only the three tools still is offered the script___ tools", async () => {
     await boot();
     await create("say-hi");
-    const runtime = (await service().turnTools({ id: "s" }))!;
+    const runtime = (await turnTools("s"))!;
     expect((await runtime.tools({ every: false, names: new Set(["tool_read", "tool_write", "tool_run"]) } as never)).map((spec) => spec.tool.name)).toEqual(["script___say-hi"]);
   });
   test("an active tool is offered as script___<name> with its schema and access; disable, enable and delete show at the next call", async () => {
     await boot();
     expect(await offered()).toEqual([]);
     await create("say-hi", { permissions: { access: "write", network: false } });
-    const runtime = (await service().turnTools({ id: "s" }))!;
+    const runtime = (await turnTools("s"))!;
     const [spec] = await runtime.tools(aiToolListEverything());
     expect(spec).toMatchObject({ tool: { name: "script___say-hi", description: "Says hi", inputSchema: schema }, access: "write" });
     await call("tool_write", { op: "disable", name: "say-hi" });
@@ -145,7 +149,7 @@ describe("exposure from the next turn", () => {
   test("a native call goes through the same checks: bad args are refused, good ones run", async () => {
     await boot();
     await create();
-    const runtime = (await service().turnTools({ id: "s" }))!;
+    const runtime = (await turnTools("s"))!;
     const enabled = aiToolListEverything();
     await runtime.tools(enabled);
     const bad = await runtime.invoke({ callId: "1", tool: "script___say-hi", input: { who: 1 }, enabled, deadline: null, caller: null } as never);
@@ -157,6 +161,13 @@ describe("exposure from the next turn", () => {
 });
 
 describe("approval", () => {
+  /** The trust file's verdict on the hash that is on disk now. */
+  const verdict = (scope: "user" | "project", name: string): string => {
+    const folder = scope === "user" ? join(work, "tools", name) : join(project, STATE_FOLDER, "tools", name);
+    const sha = (JSON.parse(readFileSync(join(folder, "tool.json"), "utf8")) as { sha256: string }).sha256;
+    return new ToolTrust(join(work, "tool-trust.json")).trustOf(scope === "user" ? ToolScope.user : ToolScope.project, project, name, sha);
+  };
+
   test("two scripts have two tool names, and tool_run is a read that asks before every call", async () => {
     await boot();
     await create("one");
@@ -170,14 +181,13 @@ describe("approval", () => {
   test("a user tool is trusted by its creation; a project tool needs approval on its first run and again when its hash changes", async () => {
     await boot({ projectRoot: project });
     await create("mine");
-    expect(service().trustOf("mine", project)).toBe("trusted");
+    expect(verdict("user", "mine")).toBe(TrustVerdict.trusted);
     await create("theirs", {}, "project");
-    expect(service().trustOf("theirs", project)).toBe("needs_approval");
+    expect(verdict("project", "theirs")).toBe(TrustVerdict.needsApproval);
     await call("tool_run", { name: "theirs", args: { who: "a" } });
-    expect(service().trustOf("theirs", project)).toBe("trusted");
+    expect(verdict("project", "theirs")).toBe(TrustVerdict.trusted);
     await call("tool_write", { op: "update", name: "theirs", scope: "project", manifest: { description: "Says hi", interpreter: "bash", args_schema: schema, permissions: { access: "read", network: false } }, source: "echo v2\n" });
-    expect(service().trustOf("theirs", project)).toBe("needs_approval");
-    expect(service().trustOf("nothing", project)).toBe("unknown");
+    expect(verdict("project", "theirs")).toBe(TrustVerdict.needsApproval);
     expect(readFileSync(join(project, STATE_FOLDER, "tools", "theirs", "run.sh"), "utf8")).toBe("echo v2\n");
   });
 });

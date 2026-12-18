@@ -312,7 +312,7 @@ The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) regi
 
 ### The bundled plugin `issue-gate`
 
-`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog delegates that blocks a delegation whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard.
+`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog delegates that blocks a delegation whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard. The plugin also declares `delegate_options` and supplies the `issue` and `task_folder` arguments of the catalog delegates of a project chat (docs/PLUGIN_CAPABILITIES.md, "Delegate options (r1)"). With no `issue-gate` row the host has no such argument.
 
 ```yaml
   - id: issue-gate

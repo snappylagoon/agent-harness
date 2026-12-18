@@ -17,7 +17,7 @@ import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
-import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
+import type { IDelegateOptions, IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
 import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
@@ -39,13 +39,11 @@ import type { HarnessModelList } from "@agent-harness/harnesses";
 import type { HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
 import { hostLookupSource } from "./HookLookups";
 import { mountPluginHooks } from "./PluginHooks";
+import { pluginDelegateOptions } from "./PluginDelegates";
 import { pluginTurnTools } from "./PluginTurnTools";
 import type { PluggedTools } from "./PluginTurnTools";
-import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
-import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
-import { SpeechError } from "./speech/Engine";
-import type { ModelStatus } from "./speech/ModelManager";
-import type { SpeechStreamItem } from "./speech/SpeechService";
+import { SpeechError, SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
+import type { ModelStatus, SpeechOptions, SpeechSessionOptions, SpeechStatusView, SpeechStreamItem } from "./methods/Speech";
 import { getPrompt, listPrompts, promptsApplier, resetPrompt, setPrompt } from "./methods/Prompts";
 import type { PromptDetailed, PromptListed, PromptWrittenView } from "./methods/Prompts";
 import { countTokens } from "./methods/Tokens";
@@ -1391,6 +1389,8 @@ export function registryAgentSource(
   pluginTools?: (session: Session, turnId: string | undefined, reserved: ReadonlySet<string>, toolsEnabled: readonly string[] | null) => Promise<PluggedTools>,
   /** Told which plugin owns each tool the plugins offer in a turn (provenance); the map fills as the tools are listed. */
   onToolOwners?: (session: Session, owners: ReadonlyMap<string, string>) => void,
+  /** The plugin delegate options of a lead's catalog delegates (`PluginDelegates.ts`). Absent: the host default for every delegate. */
+  delegateOptions?: (scope: { readonly sessionId: string; readonly projectId: string | null; readonly leadId: string | null }, delegateIds: readonly string[]) => Promise<(agentId: string) => IDelegateOptions>,
 ): IAgentSource {
   return {
     agentFor: async (session, config, options) => {
@@ -1422,7 +1422,11 @@ export function registryAgentSource(
       if ((offerCatalog || project !== null || catalogLeadOf(bound).delegates.length > 0) && session.parentSessionId === null && root.agents.list().length > 0) {
         // a placeholder runs a catalog delegate only where no session host does; the child session runs it as the agent
         const placeholder = await registryAgent(root, { ...agent, name: "agent", tools: [], delegates: [], commit: options.commit, provenance: false });
-        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), catalogLeadOf(bound), config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, project === null ? null : "optional")];
+        const lead = catalogLeadOf(bound);
+        const delegateScope = { sessionId: session.id, projectId: project === null ? null : project.projectId, leadId: lead.id };
+        // what each delegate's tool takes: the plugins' options folded now (nothing where none spoke); no plugin source: nothing
+        const optionsOf = lead.delegates.length === 0 ? (): IDelegateOptions => ({}) : delegateOptions === undefined ? (): IDelegateOptions => ({}) : await delegateOptions(delegateScope, lead.delegates);
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, optionsOf)];
       }
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
       const notes = await composeNotes(
@@ -1868,7 +1872,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() }, (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners))),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() }, (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

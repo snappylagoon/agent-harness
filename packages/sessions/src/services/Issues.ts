@@ -30,6 +30,7 @@ import { newIssue, newIssueEvent, newIssueLink } from "../records";
 import type { Issue, IssueEvent, IssueLink, Project } from "../records";
 import type { IssueFilter } from "../repositories/Issues";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import { ReviewEventKind, reviewStep } from "./ReviewRun";
 
 export type IssueServiceOptions = {
   readonly uow: ISessionUnitOfWork;
@@ -219,14 +220,12 @@ export class IssueService {
         throw new SessionConflict(AiErrorCode.IssueTransitionInvalid, `an issue cannot go from ${issue.state} to ${input.state}`);
       }
     }
-    if (
-      issue.state === IssueState.InReview &&
-      state === IssueState.Closed &&
-      input.reviewRun !== true &&
-      input.actor !== undefined &&
-      input.actor.kind === IssueActorKind.Agent &&
-      (await this.options.reviewRequired?.(issue.projectId, issue.sessionId)) === true
-    ) {
+    // the setting is read only when everything else already says refuse
+    const probe = reviewStep(
+      { issueState: issue.state, rounds: 0 },
+      { kind: ReviewEventKind.CloseRequest, to: state, byAgent: input.actor?.kind === IssueActorKind.Agent, reviewRun: input.reviewRun === true, settingReviewer: true },
+    ).decision;
+    if (probe.kind === ReviewEventKind.CloseRequest && probe.refused && (await this.options.reviewRequired?.(issue.projectId, issue.sessionId)) === true) {
       throw new SessionRefused(AiErrorCode.IssueReviewRequired, "a review run must close this task: ask the reviewer");
     }
     if (state === IssueState.Closed) {

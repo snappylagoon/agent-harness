@@ -1,6 +1,6 @@
 # Migrate dictation toward a plugin: what can move, what is blocked
 
-Status: Proposed, updated 2026-12-18 after the plugin foundation fixes; nothing built; only d0 is scheduled
+Status: d0 built 2026-12-18 (the `SpeechPort` rename, Host.ts imports the speech code through methods/Speech.ts, the speech boundary guard, one DICTATION.md paragraph); d1 to d7 stay deferred
 
 This is the last candidate of the plugin migration list. It is the hardest one. This page is candid: most of dictation cannot move today. It says which parts can move, which wait for the native bridge, which wait for `isolation: worker`, and which wait for a seam that no plan has yet.
 

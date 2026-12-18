@@ -188,7 +188,7 @@ describe("the delegates of a chat", () => {
   ])("every delegate runs in the background with %s", async (_name, given, cap) => {
     const host = await open();
     const lead = { id: "orchestrator", delegates: ["explorer", "builder", "reviewer"] };
-    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, given);
+    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, given, () => ({}));
     expect(made.map((one) => [one.name, one.background, one.maxRunning])).toEqual([
       ["agent_explorer", true, cap],
       ["agent_builder", true, cap],
@@ -199,12 +199,12 @@ describe("the delegates of a chat", () => {
 
 describe("a delegate's task_folder", () => {
   test.each([
-    ["a project chat", "optional", "optional"],
+    ["a project chat", "p1", "optional"],
     ["a chat with no project", null, undefined],
-  ] as const)("%s: the catalog delegates take it only in a project chat", async (_name, issue, expected) => {
+  ] as const)("%s: the catalog delegates take it only in a project chat", async (_name, projectId, expected) => {
     const host = await open();
     const lead = { id: "orchestrator", delegates: ["builder"] };
-    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, issue);
+    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, () => (projectId === null ? {} : { issue: "optional", taskFolder: "optional" }));
     expect(made.map((one) => one.taskFolder)).toEqual([expected]);
   });
 

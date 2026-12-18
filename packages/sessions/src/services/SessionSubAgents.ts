@@ -42,8 +42,9 @@ import type { executeTurn, startTurn } from "./SessionTurns";
 import { sessionConfigOf } from "./SessionSettings";
 import { sessionUsage } from "../repositories/Turns";
 import { withLayerPermissions } from "../Runtime";
-import { childLabels, delegateBrief, isReviewRun, linkedTurnOf, reviewBrief, settleIssueFor, settleOf, startIssueFor, startReviewFor } from "./DelegateIssues";
+import { childLabels, delegateBrief, linkedTurnOf, reviewBrief, settleIssueFor, settleOf, startIssueFor, startReviewFor } from "./DelegateIssues";
 import { IssueService } from "./Issues";
+import { RunKind, runKindOf } from "./ReviewRun";
 import { type SessionEnv, loadSession, requireInput } from "./Support";
 
 /** The session type of a sub-agent's session. */
@@ -212,7 +213,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     if (this.binding && (issue === null || issue.id !== this.binding.issueId)) { if (own) await unit.rollback(); throw new Error("Scoped child requires its job-owned issue"); }
     const scrub = this.env.scrubText ?? undefined;
     // an issue already `in_review` makes this delegation a review run (a scoped self-edit child is never one)
-    const review = !this.binding && issue !== null && isReviewRun(issue);
+    const review = issue !== null && runKindOf(issue.state, Boolean(this.binding), input.delegate.name) === RunKind.Review;
     let stop: (() => void) | null = null;
     let childId: string | null = null;
     let ran = false;

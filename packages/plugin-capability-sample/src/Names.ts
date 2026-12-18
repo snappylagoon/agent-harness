@@ -1,3 +1,5 @@
+import { PluginCapability } from "@agent-harness/kernel";
+
 /** The one home of every string of the capability sample plugin. */
 
 export const SamplePlugin = {
@@ -38,11 +40,11 @@ export const SampleSecret = {
 
 /** The capabilities each plugin declares (a bundled plugin with the field has exactly these). */
 export const SampleCapability = {
-  HooksGate: "hooks_gate",
-  TurnTools: "turn_tools",
-  EventsPublish: "events_publish",
-  EventsSubscribe: `events_subscribe:${SampleEvent.Pattern}`,
-  HooksObserve: "hooks_observe",
+  HooksGate: PluginCapability.HooksGate,
+  TurnTools: PluginCapability.TurnTools,
+  EventsPublish: PluginCapability.EventsPublish,
+  EventsSubscribe: `${PluginCapability.EventsSubscribe}:${SampleEvent.Pattern}`,
+  HooksObserve: PluginCapability.HooksObserve,
 } as const;
 
 export const SAMPLE_CAPABILITIES = [

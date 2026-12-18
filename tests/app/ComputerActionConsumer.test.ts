@@ -10,21 +10,25 @@ const identity = { tenant: "t", sessionId: "s", targetId: "g", controllerInstanc
 const request = (actionId: string, deadlineAt = Date.now() + 60_000): ComputerControllerRequest => ({ identity, actionId, deadlineAt, authority: { mode: "observe", screenshots: false, window: { windowId: "w", processId: 1, processCreationTime: 2 } }, action: { kind: "apps" } } as ComputerControllerRequest);
 const closed = (actionId: string): ComputerActionReceipt => ({ kind: "closed", identity, actionId });
 
-function world(options: { claim?: (id: string) => ComputerControllerRequest | null; perform?: (r: ComputerControllerRequest) => Promise<ComputerActionReceipt> } = {}) {
-  const log = { binds: [] as unknown[], claims: [] as string[], performed: [] as string[], receipts: [] as ComputerActionReceipt[], cancelled: [] as string[], resets: 0, unbinds: 0 };
+function world(options: { claim?: (id: string) => ComputerControllerRequest | null; perform?: (r: ComputerControllerRequest) => Promise<ComputerActionReceipt>; capture?: (id: string) => Promise<string | null>; upload?: (p: unknown) => Promise<unknown>; receipt?: () => Promise<unknown> } = {}) {
+  const log = { binds: [] as unknown[], claims: [] as string[], performed: [] as string[], receipts: [] as ComputerActionReceipt[], cancelled: [] as string[], resets: 0, unbinds: 0, order: [] as string[], uploads: [] as unknown[], releases: [] as string[], consent: [] as unknown[] };
   const port: ComputerAutomationPort = {
     bind: async () => undefined,
     perform: options.perform ?? (async (r) => { log.performed.push(r.actionId); return closed(r.actionId); }),
     cancel: async (id) => { log.cancelled.push(id); },
     reset: async () => { log.resets++; },
+    capture: options.capture ?? (async () => "UE5H"),
+    releaseCapture: async (id) => { log.order.push("release"); log.releases.push(id); },
   };
   const client = {
     computer: {
+      consent: { screenshots: async (p: unknown) => { log.consent.push(p); return {}; } },
+      captures: { upload: async (p: unknown) => { log.order.push("upload"); log.uploads.push(p); return options.upload ? options.upload(p) : {}; } },
       controller: { bind: async (r: unknown) => { log.binds.push(r); return {}; }, unbind: async () => { log.unbinds++; return {}; } },
       actions: {
         pending: async () => ({ items: [] }),
         claim: async ({ actionId }: { actionId: string }) => { log.claims.push(actionId); return options.claim ? options.claim(actionId) : request(actionId); },
-        receipt: async ({ receipt }: { receipt: ComputerActionReceipt }) => { log.receipts.push(receipt); return {}; },
+        receipt: async ({ receipt }: { receipt: ComputerActionReceipt }) => { log.order.push("receipt"); log.receipts.push(receipt); if (options.receipt) await options.receipt(); return {}; },
       },
     },
   } as unknown as AgentClient;
@@ -186,4 +190,68 @@ test("parseShellFact accepts the three facts and nothing else", () => {
   expect(Object.values(ComputerShellFactKind).map((kind) => parseShellFact({ kind }))).toEqual(Object.values(ComputerShellFactKind));
   expect(parseShellFact({ kind: "connected" })).toBeNull();
   expect(parseShellFact(null)).toBeNull();
+});
+
+const shot = (actionId: string): ComputerActionReceipt => ({ kind: "screenshot", identity, actionId, targetEpoch: 1, capture: { artifactId: `cc_${actionId}`, sha256: "a".repeat(64), bytes: 10, width: 2, height: 2, mediaType: "image/png" } });
+
+test("a screenshot receipt is posted first, then the bytes are uploaded, then the shell buffer is released", async () => {
+  const w = world({ perform: async (r) => shot(r.actionId) });
+  try {
+    w.fact(1, "queued");
+    await until(() => w.log.releases.length === 1, "the release");
+    expect(w.log.order).toEqual(["receipt", "upload", "release"]);
+    expect(w.log.uploads).toEqual([{ actionId: "one", controllerInstanceId: (w.log.binds[0] as { controllerInstanceId: string }).controllerInstanceId, controllerEpoch: 1, artifactId: "cc_one", dataBase64: "UE5H" }]);
+  } finally { w.feed.stop(); }
+});
+
+test.each([
+  ["the upload fails", { upload: async () => { throw new Error("refused"); } }],
+  ["the shell holds no bytes", { capture: async () => null }],
+  ["the shell cannot read the bytes", { capture: async () => { throw new Error("gone"); } }],
+])("when %s the buffer is released and the receipt stays a screenshot receipt", async (_name, options) => {
+  const w = world({ perform: async (r) => shot(r.actionId), ...options });
+  try {
+    w.fact(1, "queued");
+    await until(() => w.log.releases.length === 1, "the release");
+    expect(w.log.receipts.map((r) => r.kind)).toEqual(["screenshot"]);
+  } finally { w.feed.stop(); }
+});
+
+test("a receipt the host did not take uploads nothing and still releases the buffer", async () => {
+  const w = world({ perform: async (r) => shot(r.actionId), receipt: async () => { throw new Error("offline"); } });
+  try {
+    w.fact(1, "queued");
+    await until(() => w.log.releases.length === 1, "the release");
+    expect(w.log.uploads).toEqual([]);
+  } finally { w.feed.stop(); }
+});
+
+test("a cancel before the bytes are read uploads nothing and releases the buffer", async () => {
+  let abortNow!: () => void;
+  const w = world({ perform: async (r) => shot(r.actionId), receipt: async () => { abortNow(); } });
+  abortNow = () => w.feed.disconnect();
+  try {
+    w.fact(1, "queued");
+    await until(() => w.log.releases.length === 1, "the release");
+    expect(w.log.uploads).toEqual([]);
+  } finally { w.feed.stop(); }
+});
+
+test("a receipt of another kind uploads and releases nothing", async () => {
+  const w = world();
+  try {
+    w.fact(1, "queued");
+    await until(() => w.log.receipts.length === 1, "a receipt");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(w.log.order).toEqual(["receipt"]);
+  } finally { w.feed.stop(); }
+});
+
+test("the person's flag is sent to the host after the bind", async () => {
+  const w = world();
+  try {
+    w.fact(1, "queued");
+    await until(() => w.log.receipts.length === 1, "a receipt");
+    expect(w.log.consent).toEqual([{ enabled: false }]);
+  } finally { w.feed.stop(); }
 });

@@ -1,4 +1,4 @@
-Status: Plan (nothing built). Reshaped 2026-12-18 to the plugin architecture: the tool half is a bundled plugin `computer-tools`, built like `browser-tools`; the journal, the gate, the relay and the native owner stay in core and shell. Open decisions are in section 10.
+Status: Plan. Slice c0 is built (the words, the wire contract and the target state machine; docs/COMPUTER.md); the rest is not built. Reshaped 2026-12-18 to the plugin architecture: the tool half is a bundled plugin `computer-tools`, built like `browser-tools`; the journal, the gate, the relay and the native owner stay in core and shell. Open decisions are in section 10.
 
 # Computer use: plan (reshaped 2026-12-18)
 
@@ -163,7 +163,7 @@ Each slice is one observable behaviour with its tests and docs (AGENTS.md). Whil
 
 | Slice | Observable behaviour | Contents | Size |
 |---|---|---|---|
-| c0 | The words, contract and target machine exist | `core/src/ComputerTools.ts`, `protocol/ComputerAutomation.ts`, `sessions/computer/State.ts` with the transition table test | S |
+| c0 | The words, contract and target machine exist | `core/src/ComputerTools.ts`, `protocol/ComputerAutomation.ts`, `sessions/computer/State.ts` with the transition table test | S (built) |
 | c1 | A bundled plugin can read the port; no grant, no port | `computer_automation` in `Capabilities.ts`, `Trust.ts`, `CapabilityCtx.ts`, `Services.ts` (the port types); `host/computer/Port.ts` over a fake relay and the journal service; capability table, refused at the next verb after a revoke, type test (no env, relay, bus or identity), hostile `implicitConsent` ignored | M |
 | c2 | An agent lists windows and reads one window's tree on the **fake** engine, through the plugin | New `packages/plugin-computer-tools` (`apps`, `attach`, `snapshot`, `close`, fence, view, `list(query)`); registration in `Modules.ts`, the yaml rows (`enabled: false`), package files, dependency record; mount test per config (bundled trust, both capabilities granted), offer table (visible set per agent, no owner, name collision, provenance, revoke at the next call); Rust `ComputerEngine` trait and `FakeEngine` [was c1] | M to L |
 | c3 | Same on **real Windows**: a snapshot of a fixture app | `src-tauri/src/computer/` owner, process identity, Cf stripping, password fields skipped; the three fixed Tauri commands; the app drain (`features/computer/Automation.ts`); fixture app [was c2] | M to L |

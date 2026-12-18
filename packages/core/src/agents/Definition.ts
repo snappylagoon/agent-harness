@@ -99,6 +99,8 @@ export const AgentDefinitionSchema = z
     shell_profile: AgentShellProfileSchema.optional(),
     /** The name of a browser access profile (docs/BROWSER_PROFILES.md) the host applies to every browser tool of this agent; the session type and the session add theirs, never remove one. Never shown to the model. */
     browser_profile: z.string().trim().min(1).max(80).optional(),
+    /** The name of a computer access profile (docs/COMPUTER.md) the host applies to every computer tool of this agent: it limits which windows can be attached. Only the agent layer names one. Never shown to the model. */
+    computer_profile: z.string().trim().min(1).max(80).optional(),
   })
   .refine((file) => (file.instructions === undefined) !== (file.instructionsFile === undefined), {
     path: ["instructions"],

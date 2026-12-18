@@ -15,6 +15,7 @@ import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } fr
 import { SessionState, newSessionAgent } from "../records";
 import type { Session, SessionAgent } from "../records";
 import { browserRecordRevision } from "../BrowserProfileResolution";
+import { computerRecordRevision } from "../ComputerProfileResolution";
 import { activeBindingOf } from "../EffectiveAgent";
 import { agentLayerWidenings } from "../SettingsGuard";
 import { agentLayerOf, effectiveConfig } from "../SettingsLadder";
@@ -75,6 +76,8 @@ export async function bindAgentToSession(
   const entry = await catalogEntryOf(env, agentId);
   const profileName = entry.definition.browser_profile;
   const profile = profileName === undefined ? null : await env.uow.browserProfiles.getByName(profileName);
+  const computerName = entry.definition.computer_profile;
+  const computerProfile = computerName === undefined ? null : await env.uow.computerProfiles.getByName(computerName);
   const binding = newSessionAgent({
     tenant: session.tenant,
     sessionId: session.id,
@@ -88,6 +91,7 @@ export async function bindAgentToSession(
         typeof skill === "string" ? [{ name: skill, hash: null }] : "body" in skill ? [] : [{ name: skill.name, hash: skill.hash ?? null }],
       ),
       ...(profileName === undefined ? {} : { browserProfile: { name: profileName, revision: profile === null ? null : browserRecordRevision(profile) } }),
+      ...(computerName === undefined ? {} : { computerProfile: { name: computerName, revision: computerProfile === null ? null : computerRecordRevision(computerProfile) } }),
     },
     boundAt: env.clock.now(),
     boundBy: by.id,

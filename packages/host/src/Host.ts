@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { samePath } from "@agent-harness/plugin-projects";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
 import { AutomationRunDriver } from "./automation/Driver";
@@ -371,6 +372,7 @@ import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelIn
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
 import { lazyUnit } from "@agent-harness/storage/LazyUnit";
+import { NestedLeaseError } from "@agent-harness/storage/orm/mikro/Unit";
 import type { ReadingSink } from "@agent-harness/sessions";
 import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
 import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";
@@ -462,6 +464,10 @@ const DEFAULT_FILES_SECONDS = 600;
 const DEFAULT_FILES_BATCH = 100;
 /** How long `dispose` waits for the turns running without a caller before it closes the store. */
 const DETACHED_GRACE_MS = 10_000;
+/** The label of the unit a turn runs in: `lease_wait` and `lease_held` lines name it. */
+const TURN_UNIT_LABEL = "turn.execute";
+/** What a unit of a store with one connection tells about the lease (a store with a connection per unit has no such methods). */
+type LeaseAware = ISessionUnitOfWork & { readonly holdsLease?: () => boolean; readonly leaseHolder?: () => { readonly label: string } | null };
 
 /** The agent every turn runs when the host is given no `agents` source: built from the registries, one definition. */
 export type HostAgent = Omit<IRegistryAgentSpec, "commit" | "name"> & { readonly name?: string };
@@ -718,8 +724,12 @@ export interface IHost {
    * and seams are read live: do not spread it. `overrides` replace members as plain values. Commit through `env.uow`.
    */
   env(overrides?: Partial<SessionEnv>): Promise<SessionEnv>;
-  /** Open a unit, run `work` on an env over it, commit when it returns, roll back when it throws, release the unit. */
-  withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides?: Partial<SessionEnv>): Promise<T>;
+  /**
+   * Open a unit, run `work` on an env over it, commit when it returns, roll back when it throws, release the unit. `label` names the unit in
+   * the host log (default `host.withEnv`). On a store with one connection, a `withEnv` inside the work of a `withEnv` that holds the lease
+   * throws `NestedLeaseError` at once: read through the held `env.uow` instead.
+   */
+  withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides?: Partial<SessionEnv>, label?: string): Promise<T>;
   createAutomationScript(input: automationCatalogue.CreateAutomationScriptInput): Promise<AutomationScriptDocument>;
   updateAutomationScript(input: automationCatalogue.UpdateAutomationScriptInput): Promise<AutomationScriptDocument>;
   getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument>;
@@ -2020,7 +2030,7 @@ class Host implements IHost {
       onTurnPending: (turnId) => this.runDetached(turnId),
       commands: commandGate(this),
       hooks: this.hooks,
-      workspaceProbe: workspaceProbe((id) => this.sessionGitFolders(id)),
+      workspaceProbe: workspaceProbe((id, uow) => this.sessionGitFolders(id, uow)),
       taskFolders: {
         create: (caller, projectId, name, parentSessionId) =>
           hostCreateProjectWorkspace(this, { caller, projectId, name, parent: { kind: LineageKind.Session, id: parentSessionId }, origin: LineageOrigin.Orchestrator }),
@@ -2036,17 +2046,25 @@ class Host implements IHost {
     return liveSessionEnv(this.kernel.root, await this.unit(), this.fixed(), overrides);
   }
 
-  async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}): Promise<T> {
+  /** The unit of the `withEnv` the running flow is inside (none outside one): a nested `withEnv` checks whether it holds the lease. */
+  private readonly flowUnit = new AsyncLocalStorage<{ readonly unit: LeaseAware; readonly label: string }>();
+
+  async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}, label: string = "host.withEnv"): Promise<T> {
     this.assertOpen("work");
+    const outer = this.flowUnit.getStore();
+    if (outer !== undefined && outer.unit.holdsLease?.() === true) {
+      // the outer unit holds the only connection and this flow waits for it to end: the wait would never finish
+      throw new NestedLeaseError(outer.unit.leaseHolder?.()?.label ?? outer.label, label);
+    }
     const service = this.storage;
-    const unit = await service.unitOfWork("host.withEnv");
+    const unit = await service.unitOfWork(label);
     let result: T;
     try {
       // under project roles the policy is synchronous: it reads the roles this unit has just read (kept for ROLE_INDEX_TTL_MS)
       if (this.roleIndex !== null) {
         await this.roleIndex.refresh(unit, this.tenant);
       }
-      result = await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides));
+      result = await this.flowUnit.run({ unit: unit as LeaseAware, label }, async () => await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides)));
       await unit.commit();
     } catch (error) {
       await unit.rollback();
@@ -3589,11 +3607,12 @@ class Host implements IHost {
    * A turn another worker claimed first is not an error. A failure is told to `onEvent` (`failed`, loop `turn`).
    */
   runDetached(turnId: string): void {
-    const run = (async () => {
+    // outside the flow of the caller: a turn that waits for the caller's lease is not nested in it
+    const run = this.flowUnit.exit(async () => {
       for (let next: string | null = turnId; next !== null && hostAllows(this.phase, "detach"); ) {
         const id: string = next;
         try {
-          const output = await this.withEnv(async (env) => await executeTurn(env, { turnId: id, worker: this.worker }));
+          const output = await this.withEnv(async (env) => await executeTurn(env, { turnId: id, worker: this.worker }), {}, TURN_UNIT_LABEL);
           next = output.nextTurn?.state === "pending" ? output.nextTurn.id : null;
         } catch (error) {
           next = null;
@@ -3602,7 +3621,7 @@ class Host implements IHost {
           }
         }
       }
-    })();
+    });
     this.detached.add(run);
     void run.finally(() => this.detached.delete(run));
   }
@@ -3947,9 +3966,10 @@ class Host implements IHost {
   }
 
   /** The git folders the session reaches: its project's repos (the task folder's worktrees when it is in one), else the folders given for chats. */
-  async sessionGitFolders(sessionId: string): Promise<readonly string[]> {
-    const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
-    const bound = session === null ? null : await this.bindings.refresh(session);
+  async sessionGitFolders(sessionId: string, uow?: ISessionUnitOfWork): Promise<readonly string[]> {
+    // with the caller's unit (a turn holds the lease): read through it, a `withEnv` of its own would wait for the lease the caller keeps
+    const session = uow === undefined ? await this.withEnv((env) => env.uow.sessions.get(sessionId)) : await uow.sessions.get(sessionId);
+    const bound = session === null ? null : uow === undefined ? await this.bindings.refresh(session) : await loadBinding(uow, session);
     if (bound !== null) {
       const repos = bound.repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repoPathOf(repo)] : []));
       // a session in the project root is on the root folder's own branch when that folder is a git repo itself (a task folder is not: it is made of worktrees)

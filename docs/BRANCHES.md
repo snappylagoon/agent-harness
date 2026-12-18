@@ -48,7 +48,7 @@ After a switch the host publishes `session.branch_switched` (`session_id`, `repo
 
 ## Separators
 
-A turn tells that its folders changed since the previous turn, from stored facts. Each turn stores `snapshot.workspace = [{ path, branch }]`, read once at its first start through the session env seam `workspaceProbe` (the sessions package imports nothing of the host; the host answers with `GitReader`).
+A turn tells that its folders changed since the previous turn, from stored facts. Each turn stores `snapshot.workspace = [{ path, branch }]`, read once at its first start through the session env seam `workspaceProbe` (the sessions package imports nothing of the host; the host answers with `GitReader`). The probe runs inside the turn and reads the session and its project binding through the turn's own unit, so it takes no second lease on a store with one connection (libSQL, SQLite). Before this rule, the probe waited 15 s for the lease the turn held, the error was hidden, and no separator appeared. A probe that fails now writes one `workspace_probe` line in the host log with the session id; the turn goes on without separators.
 
 | Previous record, now | Separator |
 |---|---|

@@ -1,7 +1,7 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 
 /** Re-exported so the DOM tests can mount a hook under the same provider the app uses. */
-export { QueryClientProvider };
+export { QueryClientProvider, QueryObserver };
 
 import { isAgentError } from "@agent-harness/client-sdk";
 
@@ -101,6 +101,12 @@ export const keys = {
     queue: (sessionId: string) => ["sessions", "queue", sessionId] as const,
     /** Under `sessions`, so what refreshes the chat (a turn ended, the model changed) refreshes the meter. */
     context: (sessionId: string, timelineId: string | null) => ["sessions", "context", sessionId, timelineId] as const,
+    /** The prefixes of the queries a turn boundary makes stale, for every session (the bus has no session id in its keys): never `all`, which reads git, settings and the rest again. */
+    boundary: [["sessions", "thread"], ["sessions", "timelines"], ["sessions", "turns"], ["sessions", "queue"], ["sessions", "get"], ["sessions", "context"], ["sessions", "list"]] as const,
+    /** The same queries of ONE session: what the chat of that session reads again at a boundary. */
+    boundaryOf: (sessionId: string) => [["sessions", "thread", sessionId], ["sessions", "timelines", sessionId], ["sessions", "turns", sessionId], ["sessions", "queue", sessionId], ["sessions", "get", sessionId], ["sessions", "context", sessionId]] as const,
+    /** Every session's turn changes and branch changes (the prefixes of `turnChanges` and `branchChanges`): the host's `turn_changes.recorded`. */
+    changesAll: [["sessions", "turn_changes"], ["sessions", "branch_changes"]] as const,
   },
   /** What the host serves for the app's slots (`ui.contributions.list`). */
   ui: {

@@ -10,18 +10,21 @@ const FIRST_PAUSE_MS = 1_000;
 const LONGEST_PAUSE_MS = 30_000;
 const SESSION_EVENTS = ["session.*"];
 
-type Feed = { readonly holders: Set<() => void>; readonly stop: () => void };
+/** What a holder is told about: the change the host sent (its `kind`, and for a turn its `change`), or nothing for a gap and a reconnect (look at everything). */
+export type SessionFeedChange = { readonly kind?: string; readonly change?: string };
+type Holder = (change?: SessionFeedChange) => void;
+type Feed = { readonly holders: Set<Holder>; readonly stop: () => void };
 
 const feeds = new Map<AgentClient, Map<string, Feed>>();
 
-function startFeed(client: AgentClient, sessionId: string, holders: Set<() => void>): () => void {
+function startFeed(client: AgentClient, sessionId: string, holders: Set<Holder>): () => void {
   const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let after: string | null = null;
   let attempt = 0;
-  const notify = (): void => {
+  const notify = (change?: SessionFeedChange): void => {
     for (const holder of [...holders]) {
-      holder();
+      holder(change);
     }
   };
   const open = async (): Promise<void> => {
@@ -29,12 +32,11 @@ function startFeed(client: AgentClient, sessionId: string, holders: Set<() => vo
       if (after === null) {
         after = String((await client.events.read({ types: SESSION_EVENTS, limit: 1 })).head);
       }
-      const stream = client.sessions.watch({ sessionId, after }, { signal: abort.signal, onReconnected: notify });
+      const stream = client.sessions.watch({ sessionId, after }, { signal: abort.signal, onReconnected: () => notify() });
       try {
-        for await (const _change of stream) {
-          void _change;
+        for await (const change of stream) {
           attempt = 0;
-          notify();
+          notify("kind" in change && change.kind === "gap" ? undefined : (change as SessionFeedChange));
         }
       } finally {
         after = stream.cursor ?? after;
@@ -55,7 +57,7 @@ function startFeed(client: AgentClient, sessionId: string, holders: Set<() => vo
 }
 
 /** Hold the feed of a session: `onChange` runs for each change of it. The returned function releases the hold; the last release closes the stream. */
-export function acquireSessionFeed(client: AgentClient, sessionId: string, onChange: () => void): () => void {
+export function acquireSessionFeed(client: AgentClient, sessionId: string, onChange: Holder): () => void {
   let byId = feeds.get(client);
   if (byId === undefined) {
     byId = new Map();
@@ -63,12 +65,12 @@ export function acquireSessionFeed(client: AgentClient, sessionId: string, onCha
   }
   let feed = byId.get(sessionId);
   if (feed === undefined) {
-    const holders = new Set<() => void>();
+    const holders = new Set<Holder>();
     feed = { holders, stop: startFeed(client, sessionId, holders) };
     byId.set(sessionId, feed);
   }
   // a holder is its own entry even when the same function is passed twice
-  const holder = (): void => onChange();
+  const holder: Holder = (change) => onChange(change);
   feed.holders.add(holder);
   const mine = feed;
   let released = false;

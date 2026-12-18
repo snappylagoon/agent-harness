@@ -42,3 +42,6 @@ plugins:
   - id: agents-directory
     module: "@agent-harness/plugin-agents/Directory"
     options: { shipped: true }
+  # the eight visible browser tools (docs/BROWSER.md), built on the browser automation port
+  - id: browser-tools
+    module: "@agent-harness/plugin-browser-tools/Tools"

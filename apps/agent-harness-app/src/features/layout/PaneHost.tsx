@@ -48,7 +48,7 @@ import { rendererOf, sameArrangement, sizesKey, toDockview } from "./DockviewAda
 import type { ExternalDrop } from "./DockviewView";
 import { setFocusedPane } from "./FocusedPane";
 import type { DockTree, LayoutDoc, LayoutScope, PaneId } from "./Layout";
-import { chatPanesToSuspend, closePane, focusPane, groupOfPane, groupsOf, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
+import { chatPanesToSuspend, closePane, focusPane, groupOfPane, groupsOf, mergeLibraryLayout, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
 import { updateLayout, useLayout } from "./LayoutStore";
 import type { PaneContextValue } from "./PaneContext";
 import { PaneContext, paneIsReadOnly as paneIsReadOnlyOf } from "./PaneContext";
@@ -132,7 +132,8 @@ export function syncDock(api: DockviewApi, doc: LayoutDoc, sizesChanged = false)
   if (doc.active !== null) {
     const panel = api.getPanel(doc.active);
     if (api.hasMaximizedGroup() && api.activePanel?.group.id !== panel?.group.id) api.exitMaximizedGroup();
-    if (api.activePanel?.id !== doc.active) panel?.api.setActive();
+    // the library may disagree with the doc in the shown tab of the group as well as in the focused panel: either one is repaired (the library then also scrolls a tab of the overflow list into view)
+    if (api.activePanel?.id !== doc.active || panel?.group?.activePanel?.id !== doc.active) panel?.api.setActive();
   }
 }
 
@@ -338,6 +339,8 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   const apiRef = useRef<DockviewApi | null>(null);
   const [ready, setReady] = useState(false);
   const syncing = useRef(false);
+  const renderedDoc = useRef(doc);
+  renderedDoc.current = doc;
   const syncedSizes = useRef<string | null>(null);
   const empty = Object.keys(doc.panes).length === 0;
   useDockKeys();
@@ -393,7 +396,8 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   const onLayoutChange = useCallback(
     (next: LayoutDoc) => {
       if (!syncing.current) {
-        updateLayout(scope, () => next);
+        // merge, not replace: a library snapshot taken before the doc changed (a focus the store made after the last render) must not write the old focus back
+        updateLayout(scope, (current) => mergeLibraryLayout(current, renderedDoc.current, next));
       }
     },
     [scope],

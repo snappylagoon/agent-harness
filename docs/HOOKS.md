@@ -4,6 +4,8 @@ A hook is code that **reacts** to something the harness does (observe) or **deci
 
 Code: `packages/agent/src/hooks/` (the dispatcher, the catalogue, one file per event in `events/`), `packages/sessions/src/Hooks.ts` (the session part of the bridge).
 
+> Plugin hooks and the kill switch: the `hooks` stage of a plugin kill and the global kill flag (`plugins.kill_all.set`) stop the hooks a non-bundled plugin registered. Bundled hooks keep running. See [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md), "Audit, safe mode and kill (w6)".
+
 ## The catalogue
 
 33 events in eight groups. The wire name is snake_case (`pre_tool_use`); the PascalCase name of other harnesses' hook models (`PreToolUse`) is accepted on input and maps to it one to one (`hookEventName`, `HOOK_EVENT_ALIASES`). Each event has:

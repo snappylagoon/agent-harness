@@ -61,6 +61,8 @@ export const EventType = {
   UiPluginChanged: "ui_plugin.changed",
   PluginEnabled: "plugin.enabled",
   PluginDisabled: "plugin.disabled",
+  /** One fact of a plugin's audit trail (a grant change, a refused use, a use of a sensitive capability, a kill, a safe mode change): `data` is a `PluginAuditPayload`. Written by the host only; never public metadata. */
+  PluginAudit: "plugin.audit",
   NotificationCreated: "notification.created",
   NotificationSeen: "notification.seen",
   WebhookDeliveryFailed: "webhook.delivery_failed",
@@ -96,6 +98,29 @@ export type EventTypeName = (typeof EventType)[keyof typeof EventType];
 /** Who acted, as `actor_kind` in an event's data (`emitEvent` option `actor`). Copies of IssueActorKind (person, agent) plus the system; tests/event-bus/Types.test.ts checks them. */
 export const EventActorKind = { Person: "person", Agent: "agent", System: "system" } as const;
 export type EventActorKind = (typeof EventActorKind)[keyof typeof EventActorKind];
+
+/** What a `plugin.audit` event records (docs/PLUGIN_CAPABILITIES.md, "Audit"). */
+export const PluginAuditKind = { GrantTransition: "grant_transition", CapabilityDenied: "capability_denied", SensitiveUse: "sensitive_use", Kill: "kill", SafeMode: "safe_mode" } as const;
+export type PluginAuditKind = (typeof PluginAuditKind)[keyof typeof PluginAuditKind];
+
+/** The `data` of a `plugin.audit` event (snake_case on the wire). Values are small facts and hashes: never a secret, a prompt or an argument. */
+export interface PluginAuditPayload {
+  readonly kind: PluginAuditKind;
+  readonly plugin: string;
+  /** The capability wire string, or an empty string when the fact is about the plugin as a whole (a kill). */
+  readonly capability: string;
+  /** The trust tier of the plugin when the fact happened. */
+  readonly tier: string;
+  /** The bundle hash of the plugin's code when the fact happened. */
+  readonly code_hash: string;
+  /** Who acted: a person id, the bundled grantor, or `system`. */
+  readonly actor: string;
+  /** Epoch milliseconds. */
+  readonly at: number;
+  /** For a grant change: a hash of the record before and after. */
+  readonly before_hash?: string;
+  readonly after_hash?: string;
+}
 
 /** The type of an inbound webhook event: `external.<name>.received`. */
 export function externalEventType(name: string): string {

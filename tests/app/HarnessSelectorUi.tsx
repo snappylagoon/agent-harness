@@ -13,11 +13,11 @@ async function openSection(form: ReturnType<typeof within>): Promise<{ popover: 
   const popover = (await waitFor(() => body().getByLabelText("Search models"))).closest("[data-slot=popover-content]") as HTMLElement;
   const section = within(popover).getByRole("region", { name: "Harness" });
   // the rows come with `harnesses.status`
-  await waitFor(() => expect(within(section).getAllByRole("radio").length).toBe(5));
+  await waitFor(() => expect(section.querySelectorAll("[data-chip]").length).toBe(5));
   return { popover, section };
 }
 
-const option = (section: HTMLElement, value: string) => section.querySelector<HTMLElement>(`[data-harness="${value}"]`)!;
+const option = (section: HTMLElement, value: string) => section.querySelector<HTMLElement>(`[data-chip="${value}"]`)!;
 
 export function harnessSelectorTests(): void {
   beforeEach(() => {
@@ -42,11 +42,11 @@ export function harnessSelectorTests(): void {
     test("it lists agha and the four harnesses; only the ready one is enabled, the others say why", async () => {
       const ui = await chat(false);
       const { section } = await openSection(ui.form);
-      const rows = within(section).getAllByRole("radio");
-      expect(rows.map((row) => [row.getAttribute("data-harness"), row.hasAttribute("data-disabled")])).toEqual([["", false], ["claude_code", false], ["codex", true], ["grok", true], ["antigravity", true]]);
+      const rows = [...section.querySelectorAll<HTMLElement>("[data-chip]")];
+      expect(rows.map((row) => [row.getAttribute("data-chip"), row.hasAttribute("data-disabled")])).toEqual([["builtin", false], ["claude_code", false], ["codex", true], ["grok", true], ["antigravity", true]]);
       expect(rows[0]?.textContent).toContain("agha");
       expect(section.textContent).not.toContain("Default");
-      expect(within(section).getAllByRole("radio", { name: /Codex/ })[0]?.getAttribute("aria-disabled")).toBe("true");
+      expect(option(section, "codex").getAttribute("aria-disabled")).toBe("true");
     });
 
     test("the selected harness is shown by name, agha with the soft D marker", async () => {
@@ -63,7 +63,7 @@ export function harnessSelectorTests(): void {
       fireEvent.click(option(section, "claude_code"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBe("claude_code"));
       await waitFor(() => expect(modelButton(ui.form).querySelector("[data-slot=harness-suffix]")?.textContent).toContain("Claude Code"));
-      fireEvent.click(option(section, ""));
+      fireEvent.click(option(section, "builtin"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBeUndefined());
     });
 

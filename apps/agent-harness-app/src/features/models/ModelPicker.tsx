@@ -15,7 +15,7 @@ import { ReasoningChoiceKind } from "../chat/Models";
 import type { ModelGroup } from "../chat/Models";
 import { ModelKey, modelKeyOf } from "../chat/ModelKeys";
 import { AiMark, AiMarkSize } from "./AiIcon";
-import { ChipRow } from "./ChipRow";
+import { ChipRow, FILTER_CHIP } from "./ChipRow";
 import type { ChipSpec } from "./ChipRow";
 import { AiIconScope, iconOf } from "./AiIcons";
 import type { AiIconQuery } from "./AiIcons";
@@ -367,7 +367,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
 const providerOfGroup = (group: ModelGroup): string | null => group.entries[0]?.providerId ?? null;
 
 /** The chip row of an inline list (`field`) sizes the panel in a form, so its chips carry no mark: the group headings below do. */
-const CHIP = "rounded-full border border-input px-2.5 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
+const CHIP = FILTER_CHIP;
 
 
 /** The level of the chosen model as a slider pinned under the list: a step per level it honours, the names under the track. */

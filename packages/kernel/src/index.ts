@@ -7,6 +7,8 @@ export { BUNDLED_GRANTOR, GrantEventKind, GrantStatus, effectiveCapabilities, gr
 export type { GrantEvent, GrantState } from "./Grants";
 export { CapabilityDeniedError, ENFORCED_CAPABILITIES, REGISTRY_CAPABILITY, capabilityDenied, declaredCapabilities, declaredWires, effectiveSetOf, guardCtx, requireCapability, trustOfModule } from "./CapabilityCtx";
 export type { IDeclaring, IEffectiveInput, IGrantSource, IGuardOptions } from "./CapabilityCtx";
+export { KILL_ORDER, KILLED_CAPABILITY, KillStage, SAFE_MODE_ENV, SAFE_MODE_REASON, killPlan, safeModeFromEnv } from "./Kill";
+export type { IKillHandler, IKillReport } from "./Kill";
 export { definePlugin } from "./Plugin";
 export type { IPlugin, IPluginDefinition, ServiceKey } from "./Plugin";
 export { detectProjectType } from "./Detect";

@@ -12,7 +12,7 @@ import { assertNever } from "@agent-harness/protocol/Never";
 
 import { parseCapability } from "./Capabilities";
 import type { PluginCapabilityName } from "./Capabilities";
-import { REGISTRY_CAPABILITY, declaredWires, effectiveSetOf, requireCapability, trustOfModule } from "./CapabilityCtx";
+import { REGISTRY_CAPABILITY, capabilityDenied, declaredWires, effectiveSetOf, requireCapability, trustOfModule } from "./CapabilityCtx";
 import type { IDeclaring, IGrantSource } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";
@@ -36,6 +36,8 @@ import {
   watchStep,
 } from "./Phases";
 import type { PluginEvent, PluginRecord } from "./Phases";
+import { KILLED_CAPABILITY, KillStage, SAFE_MODE_REASON, killPlan, safeModeFromEnv } from "./Kill";
+import type { IKillHandler, IKillReport } from "./Kill";
 import { ProvenanceService } from "./Provenance";
 import { setRegisterGate } from "./Registry";
 import { PluginTrust } from "./Trust";
@@ -124,6 +126,8 @@ export interface IBootConfig {
   readonly onCapabilityDenied?: (plugin: string, capability: PluginCapabilityName) => void;
   /** The operator allow list of the plugins file (`allow`): a ceiling and a pre-approval per plugin id. A watched plugins file replaces it. */
   readonly allow?: Readonly<Record<string, readonly string[]>>;
+  /** Safe mode: only rows whose trust is `bundled` mount. Absent: the environment decides (`AGENT_HARNESS_SAFE_MODE=1`). */
+  readonly safeMode?: boolean;
 }
 
 export interface IWatchOptions {
@@ -206,6 +210,18 @@ export interface IKernel {
   snapshot(): IKernelSnapshot;
   /** The plugin rows as given, options included (the snapshot leaves them out). For a reader that must not print them: `doctor` lists the secret references in them. */
   pluginRows(): readonly IPluginRow[];
+  /** True when only bundled plugins mount. Fixed at boot. */
+  safeMode(): boolean;
+  /** Plug a registry into the kill order: `handler(pluginId)` drops what that plugin put there. Returns the dispose function. */
+  registerKillStage(stage: KillStage, handler: IKillHandler): () => void;
+  /**
+   * Kill one plugin: its handlers run stage by stage in `KILL_ORDER` (a throwing one is recorded and the later stages still run),
+   * then the row is disabled and its registrations are stopped. A missing id throws.
+   */
+  kill(id: string): Promise<IKillReport>;
+  /** The global kill flag. While on, a non-bundled plugin cannot register or mount; turning it on stops their hooks once. Turning it off restarts nothing. */
+  setGlobalKill(on: boolean): Promise<void>;
+  globalKill(): boolean;
   /** Dispose every plugin and the registries. */
   dispose(): Promise<void>;
 }
@@ -243,6 +259,12 @@ class Kernel implements IKernel {
   private readonly lanes = new KeyedQueue();
 
   private phase: KernelPhase = KernelPhase.Running;
+
+  private readonly killHandlers = new Map<KillStage, Set<IKillHandler>>();
+
+  private killed = false;
+
+  private readonly safe: boolean;
 
   private disposal: Promise<void> | undefined;
 
@@ -301,12 +323,12 @@ class Kernel implements IKernel {
   }
 
   /** The trust tier of a plugin: the grant source when it knows (marketplace, agent), else from the row's module. Unknown: `user` (closed). */
-  private trustOf(id: string): PluginTrust {
+  private trustOf(id: string, rowModule?: string): PluginTrust {
     const fromHost = this.caps.grants?.trust?.(id);
     if (fromHost !== undefined) {
       return fromHost;
     }
-    const module = this.records.get(id)?.row.module;
+    const module = rowModule ?? this.records.get(id)?.row.module;
     if (module === undefined) {
       return PluginTrust.User;
     }
@@ -346,9 +368,16 @@ class Kernel implements IKernel {
     private readonly modules: Readonly<Record<string, object>> = {},
     private readonly caps: Pick<IBootConfig, "grants" | "onCapabilityDenied"> = {},
     allow: Readonly<Record<string, readonly string[]>> = {},
+    safeMode: boolean = safeModeFromEnv(),
   ) {
+    this.safe = safeMode;
     this.setAllow(allow);
     setRegisterGate(root, (registry, owner) => {
+      if (this.killed && this.trustOf(owner) !== PluginTrust.Bundled) {
+        const refused = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY] ?? KILLED_CAPABILITY;
+        this.caps.onCapabilityDenied?.(owner, refused);
+        throw capabilityDenied(owner, refused);
+      }
       const capability = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY];
       if (capability !== undefined) {
         requireCapability(
@@ -607,6 +636,68 @@ class Kernel implements IKernel {
     });
   }
 
+  safeMode(): boolean {
+    return this.safe;
+  }
+
+  registerKillStage(stage: KillStage, handler: IKillHandler): () => void {
+    const set = this.killHandlers.get(stage) ?? new Set<IKillHandler>();
+    set.add(handler);
+    this.killHandlers.set(stage, set);
+    return () => {
+      set.delete(handler);
+    };
+  }
+
+  globalKill(): boolean {
+    return this.killed;
+  }
+
+  async setGlobalKill(on: boolean): Promise<void> {
+    const was = this.killed;
+    this.killed = on;
+    if (!on || was) {
+      return;
+    }
+    for (const [id] of this.records) {
+      if (this.trustOf(id) !== PluginTrust.Bundled) {
+        await this.runKillStage(KillStage.Hooks, id);
+      }
+    }
+  }
+
+  /** Run the handlers of one stage for a plugin; the error of the first one that throws is returned, the others still run. */
+  private async runKillStage(stage: KillStage, id: string): Promise<string | undefined> {
+    let failure: string | undefined;
+    for (const handler of [...(this.killHandlers.get(stage) ?? [])]) {
+      try {
+        await handler(id);
+      } catch (error) {
+        failure ??= message(error);
+      }
+    }
+    return failure;
+  }
+
+  async kill(id: string): Promise<IKillReport> {
+    this.assertRunning("kill");
+    return this.lanes.run(id, async () => {
+      this.assertRunning(`kill of "${id}"`);
+      if (!this.records.has(id)) {
+        throw new Error(`plugin "${id}" is not mounted`);
+      }
+      const stages: { stage: KillStage; error?: string }[] = [];
+      const withHandlers = [...this.killHandlers].filter(([, set]) => set.size > 0).map(([stage]) => stage);
+      for (const stage of killPlan(withHandlers)) {
+        const error = await this.runKillStage(stage, id);
+        stages.push(error === undefined ? { stage } : { stage, error });
+      }
+      // last: the row is disabled and the plugin's own registrations go with its stop
+      await this.replaceNow(id, { enabled: false });
+      return { id, stages };
+    });
+  }
+
   private async unmountNow(id: string): Promise<void> {
     if (!this.records.has(id)) {
       throw new Error(`plugin "${id}" is not mounted`);
@@ -773,6 +864,17 @@ class Kernel implements IKernel {
   /** Import first (so a bad module is a recorded failure, not a silent log line), then create the loader entry. Runs in the row's lane. */
   private async start(row: IPluginRow): Promise<void> {
     this.lastReload.delete(row.id);
+    if (row.enabled && this.trustOf(row.id, row.module) !== PluginTrust.Bundled) {
+      if (this.killed) {
+        this.records.set(row.id, pluginFailedAtStart(row, PluginVia.Loader, `global kill: ${capabilityDenied(row.id, KILLED_CAPABILITY).message}`));
+        this.caps.onCapabilityDenied?.(row.id, KILLED_CAPABILITY);
+        throw capabilityDenied(row.id, KILLED_CAPABILITY);
+      }
+      if (this.safe) {
+        this.records.set(row.id, pluginFailedAtStart(row, PluginVia.Loader, SAFE_MODE_REASON));
+        return;
+      }
+    }
     let file: string | undefined;
     try {
       file = row.enabled ? this.fileOf(row.module) : undefined;
@@ -888,7 +990,7 @@ export async function bootHarness(config: IBootConfig): Promise<IKernel> {
   const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules, {
     ...(config.grants === undefined ? {} : { grants: config.grants }),
     ...(config.onCapabilityDenied === undefined ? {} : { onCapabilityDenied: config.onCapabilityDenied }),
-  }, config.allow);
+  }, config.allow, config.safeMode ?? safeModeFromEnv());
   rootModules.set(root, config.modules ?? {});
   await kernel.mountRegistries();
   const rows = parsePluginsConfig({ plugins: config.plugins }).plugins;

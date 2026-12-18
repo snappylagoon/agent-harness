@@ -1,3 +1,4 @@
+import { SAFE_MODE_ENV } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import {
   UI_PLUGIN_MANIFEST_FILE,
@@ -19,7 +20,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 /** The folder of the installed plugins (the desktop app sets it to `<app data>/ui-plugins`). */
 export const UI_PLUGINS_DIR_ENV = "AGENT_HARNESS_UI_PLUGINS_DIR";
 /** `1`: the sidecar mounts no user-installed UI (safe mode, docs/specs/UI_PLUGINS_PLAN.md 6.5). */
-export const SAFE_MODE_ENV = "AGENT_HARNESS_SAFE_MODE";
+export { SAFE_MODE_ENV };
 export const STATUS_FILE = ".status";
 
 export const safeMode = (): boolean => process.env[SAFE_MODE_ENV] === "1";

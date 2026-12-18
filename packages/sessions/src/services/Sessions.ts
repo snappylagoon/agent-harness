@@ -487,7 +487,10 @@ export async function deleteWithFacts(env: SessionEnv, sessionId: string, blobs:
   const facts = (await env.uow.memories.ofSession(sessionId)).map((fact) => fact.id);
   const captures = await env.uow.browserAutomation.list("capture", sessionId, 200);
   await env.uow.browserAutomation.deleteForSession(sessionId);
+  const computerCaptures = await env.uow.computerAutomation.list("capture", sessionId, 200);
+  await env.uow.computerAutomation.deleteForSession(sessionId);
   for (const capture of captures) if (capture.kind === "capture" && (capture.state.phase === "ready" || capture.state.phase === "cleaned") && await env.uow.sessionFiles.countRefs(capture.tenant, capture.candidate.sha256) === 0) blobs.push({ tenant: capture.tenant, sha256: capture.candidate.sha256, storeKey: capture.state.blobKey });
+  for (const capture of computerCaptures) if (capture.kind === "capture" && (capture.state.phase === "ready" || capture.state.phase === "cleaned") && await env.uow.sessionFiles.countRefs(capture.tenant, capture.candidate.sha256) === 0) blobs.push({ tenant: capture.tenant, sha256: capture.candidate.sha256, storeKey: capture.state.blobKey });
   blobs.push(...(await env.uow.automationArtifacts.deleteForSession(sessionId)));
   blobs.push(...(await env.uow.sessionFiles.deleteForSession(sessionId)));
   const forks = await env.uow.sessions.delete(sessionId);
@@ -499,6 +502,7 @@ export async function deleteWithFacts(env: SessionEnv, sessionId: string, blobs:
 async function refuseWhileBusy(env: SessionEnv, session: Session): Promise<void> {
   if ((await env.uow.browserAutomation.list("capture", session.id, 200)).some(record => record.kind === "capture" && (record.nativeRelease !== "released" || record.state.phase !== "cleaned" && record.state.phase !== "ready" && record.state.phase !== "discarded"))) throw new SessionConflict(AiErrorCode.VersionConflict, "reconcile browser capture staging and native buffer release before deleting this session");
   if ((await env.uow.browserAutomation.list("page", session.id, 200)).some(record => record.kind === "page" && record.cleanup.phase !== "confirmed")) throw new SessionConflict(AiErrorCode.VersionConflict, "confirm exact native browser page cleanup before deleting this session");
+  if ((await env.uow.computerAutomation.list("capture", session.id, 200)).some(record => record.kind === "capture" && (record.nativeRelease !== "released" || record.state.phase !== "cleaned" && record.state.phase !== "ready" && record.state.phase !== "discarded"))) throw new SessionConflict(AiErrorCode.VersionConflict, "reconcile computer capture staging and native buffer release before deleting this session");
   if (await env.uow.automationRuns.hasActive(session.id) || await env.uow.automationArtifacts.hasPending(session.id)) throw new SessionConflict(AiErrorCode.VersionConflict, "cancel active automation and reconcile artifact staging before deleting this session");
   if (session.state === SessionState.Suspended) {
     throw new SessionConflict("session_state", "cancel the waiting turn before deleting its session");

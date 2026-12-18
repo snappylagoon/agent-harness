@@ -13,7 +13,18 @@ export const GIT_ASYNC_TIMEOUT_MS = 20_000;
 /** How many git children run at once by default. */
 export const GIT_CONCURRENCY = 3;
 
+/** The default longest wait in the snapshot lane queue, in ms. */
+export const GIT_SNAPSHOT_QUEUE_TIMEOUT_MS = 30_000;
+
+/** The queue a git call waits in. The snapshot lane has its own slot, so slow snapshot calls never delay the default lane. */
+export const GitLane = { Default: "default", Snapshot: "snapshot" } as const;
+export type GitLane = (typeof GitLane)[keyof typeof GitLane];
+
 export interface IGitAsyncOptions extends IGitOptions {
+  /** The queue lane (default `GitLane.Default`). */
+  readonly lane?: GitLane;
+  /** The longest wait in the queue, in ms. After it the call rejects with a timed out `GitError`. Default: none; the snapshot lane uses `GIT_SNAPSHOT_QUEUE_TIMEOUT_MS`. */
+  readonly queueTimeoutMs?: number;
   /** Stops the call: the git process tree is killed and the call rejects with a `GitError`. */
   readonly signal?: AbortSignal;
 }
@@ -28,6 +39,12 @@ const limiter = new Semaphore(GIT_CONCURRENCY);
 /** Change how many git children run at once (tests, tuning). */
 export function setGitConcurrency(limit: number): void {
   limiter.setLimit(limit);
+}
+
+const snapshotLimiter = new Semaphore(1);
+/** Change how many snapshot lane git children run at once (tests, tuning). */
+export function setGitLaneConcurrency(limit: number): void {
+  snapshotLimiter.setLimit(limit);
 }
 
 async function drain(stream: ReadableStream<Uint8Array> | undefined, limit: number, onOverflow: () => void): Promise<string> {
@@ -110,18 +127,38 @@ async function execute(args: readonly string[], cwd: string | undefined, options
 
 /** Runs git without blocking the event loop. Same result and errors as `runGit`; also honours `signal`. */
 export const runGitAsync: AsyncGitRunner = async (args, cwd, options) => {
+  const lane = options?.lane ?? GitLane.Default;
+  const gate = lane === GitLane.Snapshot ? snapshotLimiter : limiter;
+  const queueTimeoutMs = options?.queueTimeoutMs ?? (lane === GitLane.Snapshot ? GIT_SNAPSHOT_QUEUE_TIMEOUT_MS : undefined);
   const queuedAt = performance.now();
-  const queuedBehind = limiter.queued;
-  return await limiter.run(async () => {
+  const queuedBehind = gate.queued;
+  let abandoned = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const call = gate.run(async () => {
+    if (abandoned) return "";
+    if (timer !== undefined) clearTimeout(timer);
     const waited = Math.round(performance.now() - queuedAt);
     if (waited >= HostLogThresholdMs.SlowGit) {
-      hostLog(HostLogLevel.Warn, HostLogKind.GitQueue, { op: args[0], waitMs: waited, queued: queuedBehind });
+      hostLog(HostLogLevel.Warn, HostLogKind.GitQueue, { op: args[0], lane, waitMs: waited, queued: queuedBehind });
     }
-    const end = hostLogSpan(HostLogKind.GitCall, { op: args[0], cwd }, HostLogThresholdMs.SlowGit);
+    const end = hostLogSpan(HostLogKind.GitCall, { op: args[0], lane, cwd }, HostLogThresholdMs.SlowGit);
     try {
       return await execute(args, cwd, options);
     } finally {
       end();
     }
   });
+  if (queueTimeoutMs === undefined) return await call;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      abandoned = true;
+      hostLog(HostLogLevel.Warn, HostLogKind.GitQueue, { op: args[0], lane, waitMs: queueTimeoutMs, queued: queuedBehind, timedOut: true });
+      reject(new GitError(`git ${args[0] ?? ""} failed: timed out in the ${lane} queue`, [...args], true));
+    }, queueTimeoutMs);
+  });
+  try {
+    return await Promise.race([call, expired]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 };

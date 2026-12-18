@@ -548,3 +548,14 @@ describe("create copies the include file and links shared directories", () => {
     expect(existsSync(join(again.repos[0]!.path, "cache"))).toBe(false);
   });
 });
+
+describe("list in two phases", () => {
+  test("listFromPlan gives what list gives and uses no unit of work", async () => {
+    const { service, project } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    const plan = await service.listPlan(ann, project.id);
+    const never = new Proxy({}, { get: () => { throw new Error("the git phase used the unit of work"); } }) as ISessionUnitOfWork;
+    const bare = new ProjectWorkspaceService({ uow: never, access: new OwnerOnly("default"), tenant: "default", projects: {} as ProjectService, clock: fresh().clock, hooks: { size: 0 } as unknown as HookDispatcher, approvals: null });
+    expect(await bare.listFromPlan(plan)).toEqual(await service.list(ann, project.id));
+  });
+});

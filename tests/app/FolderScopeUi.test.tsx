@@ -1,0 +1,142 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+
+// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
+import { cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
+
+import { FolderScope } from "@agent-harness/core/SessionFolders";
+
+import { chat } from "./ComposerUi";
+
+// The chat's Folders modal over the demo backend (docs/APP.md, "Folders"): the scope of an add, the badge of a row, and the Project folders switch.
+
+releaseDom();
+setDefaultTimeout(30_000);
+beforeAll(async () => {
+  await Promise.all([
+    ...["chat/ChatScreen", "sessions/NewSessionScreen", "settings/SettingsScreen"].map((screen) => import(`@agent-harness/app/screens/${screen}`)),
+    import("@agent-harness/app/features/chat/PlusLists"),
+    import("@agent-harness/app/features/layout/DockviewView"),
+    import("@agent-harness/app/features/settings/FoldersTab"),
+  ]);
+}, 60_000);
+beforeEach(() => {
+  window.location.hash = "";
+});
+afterEach(() => cleanup());
+
+const LIBRARY = String.raw`C:\Demo\Projects\agent-harness`;
+const NOTES = String.raw`C:\Demo\Notes`;
+const SHARED = String.raw`C:\Demo\Shared`;
+const body = () => within(document.body);
+
+type Ui = Awaited<ReturnType<typeof chat>>;
+
+async function openDialog(ui: Ui): Promise<HTMLElement> {
+  fireEvent.click(await waitFor(() => ui.view.container.querySelector<HTMLElement>("[data-slot=folders-chip]")!));
+  const dialog = await waitFor(() => body().getByRole("dialog", { name: "Folders for this chat" }));
+  await waitFor(() => within(dialog).getByRole("button", { name: `Remove ${LIBRARY} from this chat` }));
+  return dialog;
+}
+
+/** The add form of the open dialog, filled with `path` and, when given, the scope. */
+async function addFolder(dialog: HTMLElement, path: string, scope?: FolderScope): Promise<void> {
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
+  const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for this chat" }));
+  fireEvent.change(within(form).getByLabelText("Folder"), { target: { value: path } });
+  if (scope !== undefined) {
+    fireEvent.change(within(form).getByLabelText("Where to add it"), { target: { value: scope } });
+  }
+  fireEvent.click(within(form).getByRole("button", { name: "Add folder" }));
+}
+
+const chatPaths = async (ui: Ui) => (await ui.client.session.folders.list({ sessionId: ui.sessionId })).items.map((row) => row.path);
+const libraryPaths = async (ui: Ui) => (await ui.client.workspace.folders.list({})).items.map((row) => row.path);
+const rowOf = (dialog: HTMLElement, path: string): HTMLElement => dialog.querySelector<HTMLElement>(`[data-folder="${path.replaceAll("\\", "\\\\")}"]`)!;
+
+describe("the scope of an added folder", () => {
+  test("the scope control starts on This chat only", async () => {
+    const ui = await chat(false);
+    const dialog = await openDialog(ui);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
+    const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for this chat" }));
+    const scope = within(form).getByLabelText("Where to add it") as HTMLSelectElement;
+    expect(scope.value).toBe(FolderScope.Chat);
+    expect([...scope.options].map((option) => option.text)).toEqual(["This chat only", "Global (every new chat, and this chat)"]);
+  });
+
+  test.each([
+    [FolderScope.Chat, false],
+    [FolderScope.Global, true],
+  ])("scope %s: the chat's list gets the path; the library gets it: %s", async (scope, inLibrary) => {
+    const ui = await chat(false);
+    const dialog = await openDialog(ui);
+    const add = spyOn(ui.client.session.folders, "add");
+    await addFolder(dialog, NOTES, scope);
+    await waitFor(async () => expect(await chatPaths(ui)).toContain(NOTES));
+    expect(add.mock.calls[0]![0]).toMatchObject({ sessionId: ui.sessionId, path: NOTES, scope });
+    expect((await libraryPaths(ui)).includes(NOTES)).toBe(inLibrary);
+  });
+});
+
+describe("the origin badge and the removals", () => {
+  test("a Global row says Global, a chat-only row says This chat", async () => {
+    const ui = await chat(false);
+    const dialog = await openDialog(ui);
+    await addFolder(dialog, NOTES);
+    await waitFor(() => expect(rowOf(dialog, NOTES)).toBeTruthy());
+    expect(rowOf(dialog, LIBRARY).querySelector("[data-origin]")!.textContent).toBe("Global");
+    expect(rowOf(dialog, NOTES).querySelector("[data-origin]")!.textContent).toBe("This chat");
+    // a chat-only row has the plain Remove: it names no other list
+    expect(within(rowOf(dialog, NOTES)).queryByRole("button", { name: /from Global$/ })).toBeNull();
+  });
+
+  test.each([
+    ["Remove from this chat", FolderScope.Chat, false],
+    ["Remove from Global", FolderScope.Global, true],
+  ])("%s: scope %s, the chat keeps the folder: %s", async (label, scope, chatKeeps) => {
+    const ui = await chat(false);
+    const dialog = await openDialog(ui);
+    const remove = spyOn(ui.client.session.folders, "remove");
+    fireEvent.click(within(rowOf(dialog, LIBRARY)).getByRole("button", { name: label === "Remove from Global" ? `Remove ${LIBRARY} from Global` : `Remove ${LIBRARY} from this chat` }));
+    await waitFor(() => expect(remove.mock.calls[0]![0]).toMatchObject({ sessionId: ui.sessionId, path: LIBRARY, scope }));
+    await waitFor(async () => expect((await chatPaths(ui)).includes(LIBRARY)).toBe(chatKeeps));
+    expect((await libraryPaths(ui)).includes(LIBRARY)).toBe(scope === FolderScope.Chat);
+  });
+
+  test("the access select of a Global row sets this chat's list; the second one sets Global", async () => {
+    const ui = await chat(false);
+    const dialog = await openDialog(ui);
+    const setAccess = spyOn(ui.client.session.folders, "setAccess");
+    fireEvent.change(within(rowOf(dialog, LIBRARY)).getByLabelText(`Access of ${LIBRARY} in Global`), { target: { value: "ask" } });
+    await waitFor(() => expect(setAccess.mock.calls[0]![0]).toMatchObject({ path: LIBRARY, scope: FolderScope.Global }));
+    await addFolder(dialog, SHARED);
+    await waitFor(() => expect(rowOf(dialog, SHARED)).toBeTruthy());
+    expect(within(rowOf(dialog, SHARED)).queryByLabelText(`Access of ${SHARED} in Global`)).toBeNull();
+  });
+});
+
+describe("the Project folders switch", () => {
+  test("a chat with no project: off and disabled, with the hint", async () => {
+    const ui = await chat(false);
+    const dialog = await openDialog(ui);
+    const toggle = await waitFor(() => within(dialog).getByRole("switch", { name: "Project folders" }));
+    expect(toggle.hasAttribute("data-disabled") || toggle.getAttribute("aria-disabled") === "true").toBe(true);
+    expect(dialog.querySelector("[data-slot=project-folders-toggle]")!.getAttribute("title")).toBe("This chat has no project");
+  });
+
+  test("a chat with a project: the switch calls set_project_folders", async () => {
+    const ui = await chat(false);
+    const bound = spyOn(ui.client.sessions.project, "get").mockResolvedValue({ project: { id: "p1" }, workspace: null, writer: null } as never);
+    const set = spyOn(ui.client.session.folders, "setProjectFolders");
+    const dialog = await openDialog(ui);
+    const toggle = await waitFor(() => {
+      const found = within(dialog).getByRole("switch", { name: "Project folders" });
+      expect(found.hasAttribute("data-disabled")).toBe(false);
+      return found;
+    });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(set.mock.calls).toEqual([[{ sessionId: ui.sessionId, enabled: true }]]));
+    expect(bound).toHaveBeenCalled();
+    await waitFor(async () => expect((await ui.client.session.folders.list({ sessionId: ui.sessionId })).projectFoldersEnabled).toBe(true));
+  });
+});

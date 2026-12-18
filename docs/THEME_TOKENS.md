@@ -49,7 +49,7 @@ focus, menus, resizing and scroll ownership remain with their current owners.
 
 At every width, the shell uses `--sidebar` behind the rail, sidebars
 and central outer frame. Actual main body containers use a 1px `--border`
-outline, `--main-content-radius` corners (16px) and `--background`. Dock bodies and bodies below
+outline, `--radius-xl` corners and `--background`. Dock bodies and bodies below
 existing route/tab headers have a 4px side and 8px bottom inset; headerless
 routed bodies have an 8px inset. Workspace headers retain their sidebar control
 at every width; below 768px it opens the existing sidebar sheet. See the shell
@@ -65,8 +65,7 @@ property utilities. They are not aliases to identically named `@theme` variables
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |
 | `--radius-selector` | `calc(var(--radius) * 0.8)` | Reserved for selector adapters |
 | `--radius-box` | `calc(var(--radius) * 1.4)` | Reserved for container adapters |
-| `--main-content-radius` | `16px` | Middle content area's main body surfaces |
-| `--composer-radius` | `var(--main-content-radius)` (16px by default) | Chat composer's outer InputGroup surface |
+| `--composer-radius` | `16px` | Chat composer's outer InputGroup surface |
 | `--composer-action-radius` | `9999px` | Composer Send, Queue, Save edit and Cancel edit buttons |
 | `--size-field` | Eight Tailwind spacing units (32px by default) | Input height |
 | `--size-selector` | Four Tailwind spacing units (16px by default) | Reserved for selector adapters |

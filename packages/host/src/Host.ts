@@ -6,7 +6,6 @@ import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { browserTools, type BrowserToolsPort } from "./browser/Tools";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
-import type { IScriptToolsService } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
@@ -1438,18 +1437,10 @@ export function registryAgentSource(
         (env) => sessionBrowserRestriction(env, session, (name, error) => onNoteSkipped?.(`browser_profile:${name}`, error)),
       ).then((resolved) => resolved.restriction, (error: unknown) => { onNoteSkipped?.("browser_profile", error); return undefined; });
       const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools, restriction);
-      // the script tools of the `script-tools` service (docs/SCRIPT_TOOLS.md): a per-turn source, unioned after the registry runtime, so the script___ tools show
-      // whatever tools.enabled of the agent says; it is built again at each turn start, so a tool created, updated, disabled or deleted shows at the next turn. No service: no source.
-      const scripts = await (root.get("script-tools") as IScriptToolsService | undefined)?.turnTools(session);
-      if (process.env["AGENT_HARNESS_DEBUG_SCRIPT_TOOLS"] === "1") {
-        // debug: which script tools this turn offers (empty: the service gave none)
-        const offered = scripts === undefined ? [] : (await scripts.tools(aiToolListEverything())).map((spec) => spec.tool.name);
-        process.stderr.write(`[script-tools] session ${session.id} turn tools: ${offered.join(",") || "(none)"}\n`);
-      }
-      // the plugin turn tools (`turn_tools`, PluginTurnTools.ts): one more source of the union; its aclose runs the plugins' cleanups (turn end, cancel and failure)
+      // the plugin turn tools (`turn_tools`, PluginTurnTools.ts), the script___ tools of the `script-tools` plugin among them (docs/SCRIPT_TOOLS.md; built again at each turn start): one more source of the union; its aclose runs the plugins' cleanups (turn end, cancel and failure)
       const reserved = new Set<string>();
       if (pluginTools !== undefined) {
-        for (const runtime of [agent.turnTools, catalogue, visibleBrowser, scripts]) {
+        for (const runtime of [agent.turnTools, catalogue, visibleBrowser]) {
           for (const spec of runtime === undefined ? [] : await runtime.tools(aiToolListEverything()).catch(() => [])) {
             reserved.add(spec.tool.name);
           }
@@ -1460,7 +1451,7 @@ export function registryAgentSource(
       if (pluggedTools !== undefined) {
         onToolOwners?.(session, pluggedTools.owners);
       }
-      const sources = [agent.turnTools, catalogue, visibleBrowser, scripts, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
+      const sources = [agent.turnTools, catalogue, visibleBrowser, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       // a throw while the arguments are made also runs the cleanups: it is inside the promise chain
       const made = await Promise.resolve().then(() => registryAgent(root, {

@@ -163,6 +163,109 @@ The secret scrub of the result is the existing `builtin:secret_scrub` hook; the 
 
 ### Next-turn exposure
 
+Every `active` tool is also offered as the native tool `script___<name>`, with its own description, its `args_schema` as input schema and the access of its manifest. The plugin offers them through `registerTurnTools` (capability `turn_tools`, `TurnToolsEntry.ts`), and only while its gate hook is registered: no gate, no script tools. The factory reads both scopes from disk at every turn start, so create, update, disable, enable and delete show at the next turn.
+
+Why the per-turn path: the host builds the plugin turn tools at each turn start (`pluginTurnTools` in `packages/host/src/PluginTurnTools.ts`), so no restart is needed. An agent with a narrow `tools.enabled` list does not get the `script___` tools (`tools.list` shows them with `enabled: false`). A name over 55 characters is not offered (the wire name is at most 64 with the prefix).
+
+### Approval and trust
+
+`tool_write` asks the person on every call and shows the source. `tool_run` asks before every call. A project tool that is new to the machine, or whose hash changed, asks again. See "Approval" and "Trust" below.
+
+### Hot reload and groups
+
+No restart is needed. Create, update, disable, enable and delete show at the next turn ("Next-turn exposure"). The app lists update at once through the event `script_tools.changed`. In tool groups, every `script___<name>` tool is in the `scripts` group ([TOOL_GROUPS.md](TOOL_GROUPS.md)).
+
+### The pair with skills
+
+`tool_write create` can take a `skill` object and write the paired skill in the same call, all or nothing. `skill_write` can take `tools` and do the same from the other side. The internal skill `agha-add-tool` tells an agent how. See "Skill link".
+
+### The shared runner
+
+Script tools and automation use one engine, `@agent-harness/script-runner`: the same interpreter search, the same limits, the same environment allow-list, `windowsHide` on every child. See [SCRIPT_RUNNER.md](SCRIPT_RUNNER.md) and [AUTOMATION.md](AUTOMATION.md).
+
+### Honest limits
+
+- A script runs with the rights of the person who runs the app. It can read and write the files the person can, and use the network. The `permissions` field (`access`, `network`) is a label for the approval prompt and the group of the tool. It is not a sandbox.
+- The environment allow-list and the timeout limit accidents. They do not stop a script that is written to cause harm.
+- The protection is the person's approval, the hash of the files and the trust record. Read the source in the approval prompt.
+- A project tool arrives with a repository. Treat it as code from that repository.
+- Isolation of scripts (a sandbox) is not built.
+
+## Tool store (step s1, library only)
+
+The package `packages/plugin-script-tools` holds the store (this section) and the plugin `script-tools` (next sections).
+
+### Folder layout
+
+A tool is one folder with a manifest and an entry script:
+
+```
+<tools dir>/<name>/tool.json    the manifest
+<tools dir>/<name>/<entry>      the entry script
+```
+
+The user scope uses the `tools` folder in the app data folder. The project scope uses `<project root>/.agent-harness/tools`. The project root is plain data from the caller. A project tool of the same name shadows the user tool, and a warning names the shadowed tool.
+
+### Manifest fields
+
+`name` (lowercase words joined by hyphens, same rule as a skill), `description`, `interpreter` (`bash`, `python` or `typescript`), `entry`, `args_schema` (a JSON Schema object), `timeout_seconds`, `env` (variable names), `permissions` (`access` read or write, `network`), `version`, `sha256`, `skill` (optional), `created_by`, `created_at`. The hash covers the manifest and the entry text. A tool whose hash does not match does not load.
+
+### Lifecycle
+
+One pure reducer, `reduceTool(state, event)`, in `Lifecycle.ts`. The table `TRANSITIONS` lists the events each state accepts.
+
+| State | Accepts |
+|---|---|
+| `draft` | `validated`, `hash_mismatch`, `deleted` |
+| `validated` | `activated`, `disabled`, `hash_mismatch`, `deleted` |
+| `active` | `disabled`, `hash_mismatch`, `update_started`, `update_validated`, `update_failed`, `deleted` |
+| `disabled` | `enabled`, `hash_mismatch`, `deleted` |
+| `failed` | `validated`, `hash_mismatch`, `deleted` |
+
+- A `hash_mismatch` moves any state to `failed` and carries the reason.
+- An update keeps the previous version `active` and offered. `update_started` records the pending version. `update_validated` swaps to it. `update_failed` keeps the previous version and records the reason.
+- An illegal or stale event (a version older than the state, or older than the pending version) returns the same state object.
+- `deleted` gives `null`. `isRunnable` and `isOffered` are derived from the state, not stored.
+
+### Trust
+
+`Trust.ts` keeps a per-machine record in `<data dir>/tool-trust.json`. A missing or corrupt file reads as empty.
+
+- A user-scope tool is trusted by its creation.
+- A project-scope tool is untrusted on a new machine. The first run and each changed hash give `needs_approval` until `approve` records the hash.
+- Trust is keyed by project root plus tool name, so two projects do not share it. `revoke` removes it.
+
+### Disabled
+
+A tool is disabled by the marker file `.disabled` in its folder. The marker is not part of the hash. `lifecycleOf` (`State.ts`) gives the state of a listed tool through the reducer: a folder that loads is `active`, with the marker it is `disabled`, a folder that does not load is `failed` with the reason of the loader.
+
+## The plugin `script-tools` (step w2)
+
+`packages/plugin-script-tools/src/Tools.ts`, mounted in `config/plugins.desktop.yaml` and `BUNDLED_MODULES`. Options are plain data: `userDir`, `trustFile`, optional `dataDir` (default `tool-runs` beside the trust file), optional `projectRoot` and an injected `runner` for tests. The project root of a call is the working folder of its session (what a file tool reports as its `workspace`), unless `projectRoot` is set.
+
+### The fixed tools
+
+| Tool | Access | Approval | Ops |
+|---|---|---|---|
+| `tool_read` | read | none | `list`, `get` |
+| `tool_write` | write | asked every call | `create`, `update`, `disable`, `enable`, `delete` |
+| `tool_run` | read | `call`: asked before every call | none (`name`, `args`) |
+
+They are ordinary registry tools, so a tool written in a turn can be run in the same turn with `tool_run`. `create` and `update` take `name`, `scope` (`user` by default, or `project`), `manifest` and `source` (the entry text). The descriptions are in [the report](specs/reports/2026-12-17-script-tools-descriptions.md). Every write op emits the cordis event `script-tools/changed` (`op`, `name`, `scope`). It is not a bus `EventType`.
+
+### One run path
+
+`tool_run` and the native tools run through `executeTool` (`Execute.ts`):
+
+1. The lifecycle state must be `active`. A disabled or failed tool is refused with the reason.
+2. `verifyHash` of the manifest and the entry text. A mismatch is the event `hash_mismatch`: the tool is `failed` and nothing runs.
+3. The arguments are checked against `args_schema` with ajv. A bad argument is refused before the run. `create` and `update` refuse an `args_schema` that ajv cannot compile.
+4. The script runs through [the shared runner](SCRIPT_RUNNER.md): `windowsHide`, the minimal environment, the timeout of the manifest.
+
+The secret scrub of the result is the existing `builtin:secret_scrub` hook; the plugin does not repeat it.
+
+### Next-turn exposure
+
 Every `active` tool is also offered as the native tool `script___<name>`, with its own description, its `args_schema` as input schema and the access of its manifest. The plugin mounts the service `script-tools` (`IScriptToolsService`). Its `turnTools(session)` reads both scopes from disk at every call, so create, update, disable, enable and delete show at the next turn.
 
 Why the per-turn path: the host unions the `script-tools` source after the registry runtime and builds it at each turn start (`registryAgentSource` in `packages/host/src/Host.ts`). So `tools.enabled` of an agent does not hide a script tool, and no restart is needed. A name over 55 characters is not offered (the wire name is at most 64 with the prefix).

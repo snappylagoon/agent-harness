@@ -38,12 +38,14 @@ pub(crate) struct EngineCapabilities {
     pub can_drive: bool,
     pub can_screenshot: bool,
     pub reports_elevated: bool,
+    /// The engine listens for the person's input and reports takeover facts (`takeover.rs`).
+    pub reports_takeover: bool,
 }
 
 impl EngineCapabilities {
     /// The engine of a target that has no native code (macOS, Linux).
     pub(crate) const NONE: EngineCapabilities =
-        EngineCapabilities { can_observe: false, can_drive: false, can_screenshot: false, reports_elevated: false };
+        EngineCapabilities { can_observe: false, can_drive: false, can_screenshot: false, reports_elevated: false, reports_takeover: false };
 }
 
 /// The binding of one window: the window id alone is reused by the OS, so process id and creation time (epoch ms) pin the process.
@@ -159,6 +161,8 @@ pub(crate) trait ComputerEngine {
     fn release_input(&mut self) -> EngineResult<()> {
         Ok(())
     }
+    /// The person gave the window back: listen for takeover again. Nothing to do for an engine that does not report takeover.
+    fn resume_takeover(&mut self) {}
 }
 
 /// Remove Unicode format characters (category Cf: bidi controls, zero-width, tag characters) from a name.
@@ -359,6 +363,6 @@ mod tests {
     #[test]
     fn no_capabilities_are_all_off() {
         let c = EngineCapabilities::NONE;
-        assert!(!(c.can_observe || c.can_drive || c.can_screenshot || c.reports_elevated));
+        assert!(!(c.can_observe || c.can_drive || c.can_screenshot || c.reports_elevated || c.reports_takeover));
     }
 }

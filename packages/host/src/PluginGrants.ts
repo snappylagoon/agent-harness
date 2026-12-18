@@ -9,6 +9,7 @@
  */
 
 import { AiErrorCode } from "@agent-harness/core";
+import { createHash } from "node:crypto";
 import {
   ENFORCED_CAPABILITIES,
   GrantEventKind,
@@ -24,6 +25,8 @@ import {
 } from "@agent-harness/kernel";
 import type { GrantEvent, GrantState, IGrantSource, PluginCapabilityName } from "@agent-harness/kernel";
 import { SessionRefused } from "@agent-harness/sessions/services";
+import { PluginAuditKind, SYSTEM_ACTOR } from "./PluginAudit";
+import type { PluginAudit } from "./PluginAudit";
 import type { PluginGrantRecord, PluginGrantRow } from "@agent-harness/storage/orm/mikro/repositories/PluginGrants";
 
 /** What the list says of one declared capability: a grant status, or `refused` (the tier never allows it now). */
@@ -60,6 +63,8 @@ export interface IGrantsDeps {
   readonly now: () => number;
   /** The operator allow list: plugin id to wires (a ceiling and a pre-approval). */
   readonly allow?: Readonly<Record<string, readonly string[]>>;
+  /** The audit trail: every grant change that was written is recorded there, after its write. Absent: no trail (a test). */
+  readonly audit?: PluginAudit;
 }
 
 export interface IApproveInput {
@@ -86,7 +91,8 @@ const EXPIRY_MS: Record<GrantExpiry, number | null> = {
   [GrantExpiry.Days30]: 30 * DAY_MS,
 };
 
-const MAX_DENIALS = 100;
+/** A short hash of a record's status: the audit trail names a state by hash, never by its fields. */
+const hashOf = (state: GrantState | null): string => createHash("sha256").update(state?.status ?? "none").digest("hex").slice(0, 16);
 
 /** The two-approval rule as a pure step. `first` is the confirmation id already taken. */
 export function confirmStep(needsSecond: boolean, first: string | null, confirmationId: string): { readonly done: boolean; readonly first: string | null } {
@@ -148,7 +154,6 @@ export class PluginGrants implements IGrantSource {
   /** The first confirmation of a two-approval grant, by record key. */
   private readonly firsts = new Map<string, string>();
   private tail: Promise<void> = Promise.resolve();
-  private readonly denied: { readonly plugin: string; readonly capability: string; readonly at: number }[] = [];
   /** Write failures (storage gone); the memory stays the truth the kernel reads. */
   readonly failures: string[] = [];
 
@@ -186,18 +191,6 @@ export class PluginGrants implements IGrantSource {
       this.step(pluginId, newHash, wire, { kind: GrantEventKind.CodeChanged, bundleHash: newHash, requestId: crypto.randomUUID(), trust }, record);
     }
     this.enqueue(async (store) => void (await store.purgeOldHashes(pluginId, newHash)));
-  }
-
-  /** Told of a refused use (the kernel's `onCapabilityDenied`): kept in a bounded list. The bus audit is w6. */
-  recordDenied = (plugin: string, capability: string): void => {
-    this.denied.push({ plugin, capability, at: this.deps.now() });
-    if (this.denied.length > MAX_DENIALS) {
-      this.denied.shift();
-    }
-  };
-
-  denials(): readonly { readonly plugin: string; readonly capability: string; readonly at: number }[] {
-    return this.denied;
   }
 
   // ---- the person's side -------------------------------------------------------------------------------------------------------
@@ -275,22 +268,23 @@ export class PluginGrants implements IGrantSource {
       hash,
       wire,
       { kind: GrantEventKind.Approved, requestId: record.requestId, bundleHash: hash, grantedBy: input.grantedBy, now, expiresAt: span === null ? null : now + span },
+      input.grantedBy,
     );
   }
 
-  async deny(pluginId: string, wire: string): Promise<IGrantOutcome> {
+  async deny(pluginId: string, wire: string, actor: string = SYSTEM_ACTOR): Promise<IGrantOutcome> {
     const { hash } = this.contextOf(pluginId, wire);
     const record = this.get(pluginId, hash, wire);
     if (record?.status !== GrantStatus.Requested) {
       return { changed: false, state: record, needsSecond: false };
     }
     this.firsts.delete(keyOf(pluginId, hash, wire));
-    return await this.settle(pluginId, hash, wire, { kind: GrantEventKind.Denied, requestId: record.requestId, bundleHash: hash, now: this.deps.now() });
+    return await this.settle(pluginId, hash, wire, { kind: GrantEventKind.Denied, requestId: record.requestId, bundleHash: hash, now: this.deps.now() }, actor);
   }
 
-  async revoke(pluginId: string, wire: string): Promise<IGrantOutcome> {
+  async revoke(pluginId: string, wire: string, actor: string = SYSTEM_ACTOR): Promise<IGrantOutcome> {
     const { hash } = this.contextOf(pluginId, wire);
-    return await this.settle(pluginId, hash, wire, { kind: GrantEventKind.Revoked, now: this.deps.now() });
+    return await this.settle(pluginId, hash, wire, { kind: GrantEventKind.Revoked, now: this.deps.now() }, actor);
   }
 
   async expire(pluginId: string, wire: string): Promise<IGrantOutcome> {
@@ -351,15 +345,15 @@ export class PluginGrants implements IGrantSource {
     return { kind: GrantEventKind.Declared, trust, requestId: crypto.randomUUID(), bundleHash: hash, now: this.deps.now() };
   }
 
-  private async settle(pluginId: string, hash: string, wire: string, event?: GrantEvent): Promise<IGrantOutcome> {
+  private async settle(pluginId: string, hash: string, wire: string, event?: GrantEvent, actor?: string): Promise<IGrantOutcome> {
     const before = this.cache.get(keyOf(pluginId, hash, wire)) ?? null;
-    const after = event === undefined ? before : (this.step(pluginId, hash, wire, event)?.state ?? before);
+    const after = event === undefined ? before : (this.step(pluginId, hash, wire, event, undefined, actor)?.state ?? before);
     await this.flush();
     return { changed: after !== before, state: after, needsSecond: false };
   }
 
   /** Apply one event to the record in memory, queue its write, and say what it became. Null event: nothing to do. */
-  private step(pluginId: string, hash: string, wire: string, event: GrantEvent | null, from?: GrantState): { readonly state: GrantState | null } | null {
+  private step(pluginId: string, hash: string, wire: string, event: GrantEvent | null, from?: GrantState, actor?: string): { readonly state: GrantState | null } | null {
     if (event === null) {
       return null;
     }
@@ -372,7 +366,14 @@ export class PluginGrants implements IGrantSource {
     this.cache.set(key, after);
     const expect = from === undefined ? requestIdOf(before) : null;
     this.enqueue(async (store) => {
-      await store.applyGrant({ plugin: pluginId, bundleHash: hash, capability: wire, next: recordOf(after), expectRequestId: expect });
+      const written = await store.applyGrant({ plugin: pluginId, bundleHash: hash, capability: wire, next: recordOf(after), expectRequestId: expect });
+      // the trail follows the commit: a write that threw or was refused as stale records nothing
+      if (written.applied) {
+        this.deps.audit?.recordFor(PluginAuditKind.GrantTransition, pluginId, wire, actor ?? (after.status === GrantStatus.Granted ? after.grantedBy : SYSTEM_ACTOR), {
+          beforeHash: hashOf(before),
+          afterHash: hashOf(after),
+        });
+      }
     });
     return { state: after };
   }

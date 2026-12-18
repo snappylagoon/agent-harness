@@ -1,4 +1,5 @@
 import type { Context } from "@deepseek-ai/cordis";
+import type { AiCaller } from "@agent-harness/core";
 
 import type {
   IAccessService,
@@ -36,6 +37,61 @@ import type { IRegistryChange } from "./Registry";
 /** The registry services, by key. Booting mounts one plugin per class; plugins inject the key and `register`. */
 export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools"] as const;
 export type RegistryKey = (typeof REGISTRY_KEYS)[number];
+
+/** The terminal state of a browser action as a plugin sees it: the phase and, once terminal, the receipt (its `kind` and plain fields). Structural: the plugin turns it into the model-facing text. */
+export interface IBrowserReceipt {
+  readonly kind: string;
+  readonly [field: string]: unknown;
+}
+/** A browser action as the port returns it: ids and `state` only. Never a record, a controller identity or an `env`. */
+export interface IBrowserActionView {
+  readonly id: string;
+  readonly pageId?: string;
+  readonly state: { readonly phase: string; readonly receipt?: IBrowserReceipt };
+}
+/** A durable capture manifest: no private path, no controller identity. */
+export interface IBrowserCaptureView {
+  readonly id: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly mediaType: string;
+}
+/** What the plugin asks one browser action to be. The host sets the consent; the call has no consent field. */
+export interface IBrowserCall {
+  /** The tool call id (with the turn id it makes the request id, so a retry of the same call is the same request). */
+  readonly callId: string;
+  /** Who called the tool (the tool invocation gives it). */
+  readonly caller: AiCaller;
+  readonly pageId?: string;
+  /** The action, already checked by the plugin (`{ kind: "open", url }` and so on). */
+  readonly action: { readonly kind: string; readonly [field: string]: unknown };
+}
+/** One turn's browser access: the controller is captured at `begin`. */
+export interface IBrowserGeneration {
+  /** Throws when the controller or the tenant is no longer the one captured at `begin`. */
+  check(): void;
+  /** The trusted access profiles of the session (never a model argument). Read once, at first use (the first `prepare` reads it too). */
+  restriction(): Promise<{ readonly profiles: readonly object[] } | undefined>;
+  /** Prepare one action in the journal and return its id. */
+  prepare(call: IBrowserCall): Promise<string>;
+  /** Wait for the action to end (32 s, or the abort signal) and return its terminal view. */
+  await(actionId: string, signal: AbortSignal): Promise<IBrowserActionView>;
+  /** One durable capture of this session. */
+  capture(captureId: string, caller: AiCaller): Promise<IBrowserCaptureView>;
+  /** Cancel every action this generation still has in flight (5 s each). */
+  cancelAll(): Promise<void>;
+}
+/** The narrow browser port of the host (docs/PLUGIN_CAPABILITIES.md, the browser capability). */
+export interface IBrowserAutomationPort {
+  /** At once, no database wait. `unavailable` when the turn id is missing, no turn is active for the session or no native controller is bound. */
+  begin(sessionId: string, turnId?: string): IBrowserGeneration | { readonly unavailable: true };
+  /** Refuses an unknown secret placeholder. Does nothing when the host has no store. */
+  checkSecrets(text: string): void;
+  /** Replaces the secret values in a text with their placeholders. */
+  redact(text: string): string;
+}
 
 /** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
 export interface IHookEntry {
@@ -155,6 +211,8 @@ declare module "@deepseek-ai/cordis" {
     data: IDataService;
     /** The plugin event service, `ctx.pluginEvents` (cordis owns `ctx.events`) (publish `plugin.<id>.**`, subscribe to granted topics). Not a booted seam key: the host provides it. Absent: plugins cannot publish or subscribe. */
     pluginEvents: IEventsService;
+    /** The browser port, `ctx.browserAutomation` (needs the browser capability; docs/PLUGIN_CAPABILITIES.md). Not a booted seam key: the host provides it. Absent: no browser port. */
+    browserAutomation: IBrowserAutomationPort;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

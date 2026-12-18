@@ -36,7 +36,7 @@ export {
   UiRegistry,
   uiOwnerOf,
 } from "./Services";
-export type { IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolRow, TurnToolsQuery, TurnToolsResult } from "./Services";
+export type { IBrowserActionView, IBrowserAutomationPort, IBrowserCall, IBrowserCaptureView, IBrowserGeneration, IBrowserReceipt, IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolRow, TurnToolsQuery, TurnToolsResult } from "./Services";
 export { registerTurnTools } from "./TurnTools";
 export type { IPluginTurnToolsSpec } from "./TurnTools";
 export { HostLookup, requireLookupAccess, scopeLookups } from "./HookLookups";

@@ -121,7 +121,14 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
     return () => subscription.dispose();
   }, [api]);
   return (
-    <div className="dv-default-tab gap-2" onContextMenu={update === undefined || doc === null ? undefined : (event) => { event.preventDefault(); setMenuAt({ x: event.clientX, y: event.clientY }); }}>
+    <div className="dv-default-tab gap-2"
+      onMouseDown={(event) => { if (event.button === 1) { event.preventDefault(); event.stopPropagation(); } }}
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        event.preventDefault(); event.stopPropagation();
+        if (!pinned) { if (closeTab === null) api.close(); else closeTab(api.id); }
+      }}
+      onContextMenu={update === undefined || doc === null ? undefined : (event) => { event.preventDefault(); setMenuAt({ x: event.clientX, y: event.clientY }); }}>
       {color === null ? null : <span data-tab-color className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />}
       {TabIcon === null ? null : <TabIcon data-tab-icon className="size-4 shrink-0" aria-hidden="true" />}
       {pinned && !tasks ? <PinIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}

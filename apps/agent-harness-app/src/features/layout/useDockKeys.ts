@@ -10,7 +10,7 @@ import { Axis, Direction, DockCommand, PaneKind } from "./Constants";
 import { KeyHandler, resolveKey } from "./KeyRouting";
 import { restoresOnEscape } from "./Keymap";
 import type { LayoutDoc, LayoutScope } from "./Layout";
-import { closePane, focusDirection, focusPane, groupsOf, newBrowserPaneId, newChatPaneId, openChangesPane, openPluginPane, sessionOfFocusedPane, splitActive } from "./Layout";
+import { closeTab, reopenClosedTab, focusDirection, focusPane, groupsOf, newBrowserPaneId, newChatPaneId, openChangesPane, openPluginPane, sessionOfFocusedPane, splitActive } from "./Layout";
 import { isLayoutCommand, layoutResult } from "./LayoutCommands";
 import { getLayout, setLayout, updateLayout } from "./LayoutStore";
 import { applySavedLayout } from "./SavedLayoutsStore";
@@ -112,7 +112,10 @@ export function runDockCommand(command: DockCommand | LayoutCommand): void {
       apply((doc) => split(doc, Axis.Column));
       return;
     case DockCommand.ClosePane:
-      apply((doc) => (doc.active === null ? doc : closePane(doc, doc.active)));
+      apply((doc) => (doc.active === null ? doc : closeTab(doc, doc.active)));
+      return;
+    case DockCommand.ReopenClosedTab:
+      commitLayout(scope, reopenClosedTab, leaveMaximize(api));
       return;
     case DockCommand.OpenBrowser:
       apply((doc) => splitActive(doc, Axis.Row, newBrowserPaneId(doc), { kind: PaneKind.Browser }));
@@ -180,6 +183,7 @@ export function useDockKeys(): void {
   useEffect(()=>nativeShellCommands.listen(NativeShellCommandKind.Dock,command=>{if(command)runDockCommand(command);}),[]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing) return;
       const api = controller?.api() ?? null;
       if (restoresOnEscape(event, api?.hasMaximizedGroup() === true ? (api.activePanel?.id ?? "") : null)) {
         api?.exitMaximizedGroup();

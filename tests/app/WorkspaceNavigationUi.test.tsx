@@ -34,6 +34,21 @@ async function clickSession(view: ReturnType<typeof render>, id: string) {
 }
 
 describe("real route-owned sidebar activation", () => {
+  test.each([true, false])("dock=%s: middle click closes a tab and Ctrl+Shift+T reopens it", async (dock) => {
+    const { view, scope, b } = await world(dock);
+    await act(async () => updateLayout(scope, (doc) => openPane(doc, "recent", { kind: PaneKind.Chat, sessionId: b.id, title: b.title! })));
+    const tab = await view.findByRole("tab", { name: b.title! });
+    await act(async () => {
+      const target = dock ? tab.querySelector(".dv-default-tab-content")! : tab;
+      fireEvent.mouseDown(target, { button: 1 });
+      fireEvent(target, new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true }));
+    });
+    await waitFor(() => expect(view.queryByRole("tab", { name: b.title! })).toBeNull());
+    await act(async () => { fireEvent.keyDown(window, { key: "T", ctrlKey: true, shiftKey: true }); });
+    await view.findByRole("tab", { name: b.title! });
+    expect(getLayout(scope).active).toBe("recent");
+  });
+
   test.each([true, false])("dock=%s: split groups share exactly one main-header sidebar control", async (dock) => {
     const { view, scope, a } = await world(dock);
     await act(async () => updateLayout(scope, (doc) => splitActive(doc, Axis.Row, "split-chat", { kind: PaneKind.Chat, sessionId: a.id, title: "Second view" })));

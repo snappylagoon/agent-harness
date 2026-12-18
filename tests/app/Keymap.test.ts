@@ -5,7 +5,7 @@ import { KeyHandler, resolveKey } from "@agent-harness/app/features/layout/KeyRo
 import type { KeyContext } from "@agent-harness/app/features/layout/KeyRouting";
 import { DEFAULT_BINDINGS, DOCK_KEYMAP, RESERVED_APP_CHORDS, acceptedOverrides, bindingsWith, commandOfKey, conflictsOf, restoresOnEscape, validateChord } from "@agent-harness/app/features/layout/Keymap";
 
-// The dock keymap: one table, no two commands on a key, all Ctrl+Alt chords.
+// The dock keymap: one table, no two commands on a key; reopen uses Ctrl+Shift+T.
 
 const key = (name: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }> = { ctrlKey: true, altKey: true }) => ({
   key: name,
@@ -69,8 +69,9 @@ describe("the dock keymap", () => {
     expect(commandOfKey(event)).toBeNull();
   });
 
-  test("every binding is a Ctrl+Alt chord, so none is plain typing or Alt+Left (Back)", () => {
-    expect(DOCK_KEYMAP.every((binding) => binding.keys.startsWith("Ctrl+Alt+"))).toBe(true);
+  test("reopen uses Ctrl+Shift+T; the other defaults use Ctrl+Alt", () => {
+    expect(DOCK_KEYMAP.filter((binding) => binding.id !== DockCommand.ReopenClosedTab).every((binding) => binding.keys.startsWith("Ctrl+Alt+"))).toBe(true);
+    expect(commandOfKey(key("T", { ctrlKey: true, shiftKey: true }))).toBe(DockCommand.ReopenClosedTab);
   });
 
   test.each([
@@ -155,11 +156,11 @@ describe("the key collision matrix", () => {
     expect(resolveKey(event, ctx(terminalFocused)).handler).toBe(handler);
   });
 
-  const inEscapeSet: readonly DockCommand[] = [DockCommand.FocusLeft, DockCommand.FocusRight, DockCommand.FocusUp, DockCommand.FocusDown, DockCommand.FocusNext, DockCommand.JumpNextBlocked, DockCommand.ShowNeedsYou];
+  const inEscapeSet: readonly DockCommand[] = [DockCommand.ReopenClosedTab, DockCommand.FocusLeft, DockCommand.FocusRight, DockCommand.FocusUp, DockCommand.FocusDown, DockCommand.FocusNext, DockCommand.JumpNextBlocked, DockCommand.ShowNeedsYou];
 
   test.each(DOCK_KEYMAP.map((binding) => [binding.id, binding.keys] as const))("dock default %s (%s): the dock outside a terminal, the terminal unless it escapes", (id, chord) => {
     const parts = chord.split("+");
-    const event = key(parts[parts.length - 1]!, { ctrlKey: true, altKey: true, shiftKey: parts.includes("Shift") });
+    const event = key(parts[parts.length - 1]!, { ctrlKey: parts.includes("Ctrl"), altKey: parts.includes("Alt"), shiftKey: parts.includes("Shift") });
     expect(resolveKey(event, ctx(false))).toEqual({ handler: KeyHandler.Dock, command: id });
     expect(resolveKey(event, ctx(true))).toEqual(inEscapeSet.includes(id) ? { handler: KeyHandler.Dock, command: id } : { handler: KeyHandler.Terminal });
   });

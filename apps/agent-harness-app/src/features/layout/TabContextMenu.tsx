@@ -9,7 +9,7 @@ import { useCopied } from "../../lib/UseCopied";
 import { virtualAnchor } from "../sidebar/RowContextMenu";
 import type { LayoutDoc, PaneId } from "./Layout";
 import { closeOthers, moveToSplit, renameTab, setTabColor, SPLIT_DIRECTIONS, TAB_COLORS, TAB_COLOR_PAINT, tabMenuModel, togglePinned } from "./TabMenu";
-import { closePane } from "./Layout";
+import { closeTab } from "./Layout";
 
 // The popup of the right mouse button over a tab. It draws `tabMenuModel` and applies the pure changes of `TabMenu.ts` through `update`.
 
@@ -45,7 +45,7 @@ export function TabContextMenu({ doc, paneId, point, update, onRename, onClose }
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => void copy(paneId)}><CopyIcon aria-hidden="true" />Copy Tab ID</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem {...reason(model.close)} onClick={() => update((current) => closePane(current, paneId))}>
+          <DropdownMenuItem {...reason(model.close)} onClick={() => update((current) => closeTab(current, paneId))}>
             <XIcon aria-hidden="true" />Close<DropdownMenuShortcut>Ctrl+W</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem {...reason(model.closeOthers)} onClick={() => update((current) => closeOthers(current, paneId))}><ListXIcon aria-hidden="true" />Close Others</DropdownMenuItem>

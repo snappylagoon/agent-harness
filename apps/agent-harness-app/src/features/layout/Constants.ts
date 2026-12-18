@@ -49,6 +49,7 @@ export const LAYOUT_VERSION = 1;
 export const LAYOUT_MAX_CHARS = 200_000;
 /** The wait before a changed layout is written. */
 export const LAYOUT_WRITE_DELAY_MS = 500;
+export const MAX_CLOSED_TABS = 20;
 
 /** The state key of a scope: `dock.global`, or `dock.project.<id>`. */
 export const layoutKey = (kind: LayoutScopeKind, id: string): string => (kind === LayoutScopeKind.Global ? "dock.global" : `dock.${kind}.${id}`);
@@ -111,6 +112,7 @@ export const DockCommand = {
   SplitRight: "splitRight",
   SplitDown: "splitDown",
   ClosePane: "closePane",
+  ReopenClosedTab: "reopenClosedTab",
   FocusLeft: "focusLeft",
   FocusRight: "focusRight",
   FocusUp: "focusUp",

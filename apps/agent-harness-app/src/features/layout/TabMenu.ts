@@ -1,6 +1,6 @@
 import { Direction } from "./Constants";
 import type { LayoutDoc, PaneId } from "./Layout";
-import { closePane, groupOfPane, updatePaneRef } from "./Layout";
+import { closeTab, groupOfPane, updatePaneRef } from "./Layout";
 import { movePaneToNewGroup } from "./PaneMoves";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
@@ -40,7 +40,7 @@ export const renameTab = (doc: LayoutDoc, id: PaneId, title: string): LayoutDoc 
 /** The tabs Close Others would close: the tabs of the same group, but not pinned ones and not the Tasks tab. */
 export const othersToClose = (doc: LayoutDoc, id: PaneId): PaneId[] => (groupOfPane(doc, id)?.tabs ?? []).filter((one) => one !== id && !isPinned(doc, one));
 
-export const closeOthers = (doc: LayoutDoc, id: PaneId): LayoutDoc => othersToClose(doc, id).reduce((next, one) => closePane(next, one), doc);
+export const closeOthers = (doc: LayoutDoc, id: PaneId): LayoutDoc => othersToClose(doc, id).reduce((next, one) => closeTab(next, one), doc);
 
 export type TabMenuModel = {
   readonly pinned: boolean;

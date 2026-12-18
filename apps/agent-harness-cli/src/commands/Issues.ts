@@ -28,10 +28,12 @@ type IssueRow = IssueLifecycle & {
   assigneeRef: string | null;
   externalRef: string | null;
   labels: readonly string[];
+  links?: readonly LinkRow[];
   createdAt: string;
   updatedAt: string;
   closedAt: string | null;
 };
+type LinkRow = { role: string; sessionId: string; turnId: string; jobId: string | null; agentRef: string | null };
 type EventRow = { seq: number; kind: string; actorKind: string; actorRef: string; data: Record<string, unknown> | null; createdAt: string };
 
 const assigneeOf = (i: IssueRow): string => (i.assigneeKind === null ? "-" : `${i.assigneeKind}:${i.assigneeRef}`);
@@ -39,6 +41,9 @@ const stateOf = (i: IssueRow): string => (i.closeReason === null ? i.state : `${
 
 const issuesTable = (issues: readonly IssueRow[]): string =>
   orNone(renderTable(["id", "no", "state", "title", "assignee", "labels"], issues.map((i) => [i.id, `#${i.number}`, stateOf(i), i.title, assigneeOf(i), i.labels.join(",") || "-"])), issues.length, "issues");
+
+/** One line per link: role, session id, turn id, job id and agent. */
+const linkLine = (l: LinkRow): string => `${l.role} session=${l.sessionId} turn=${l.turnId} job=${l.jobId ?? "-"} agent=${l.agentRef ?? "-"}`;
 
 const issuePairs = (i: IssueRow): string =>
   renderPairs([
@@ -55,7 +60,7 @@ const issuePairs = (i: IssueRow): string =>
     ["updated", i.updatedAt],
     ["closed", i.closedAt],
     ["body", i.body === "" ? "-" : i.body],
-  ]);
+  ]) + (i.links ?? []).map((l) => `\nlink: ${linkLine(l)}`).join("");
 
 const eventsTable = (events: readonly EventRow[]): string =>
   orNone(renderTable(["seq", "kind", "by", "data", "at"], events.map((e) => [String(e.seq), e.kind, `${e.actorKind}:${e.actorRef}`, e.data === null ? "-" : JSON.stringify(e.data), e.createdAt])), events.length, "events");
@@ -122,7 +127,7 @@ const issuesCreate: Command = {
 
 const issuesGet: Command = {
   path: ["issues", "get"],
-  summary: "One issue with its labels",
+  summary: "One issue with its labels and links (the turns that made, worked on and reviewed it)",
   usage: "<issue>",
   min: 1,
   max: 1,

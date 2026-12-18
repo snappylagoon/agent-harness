@@ -283,12 +283,13 @@ The projects base is described in `docs/PROJECTS.md`.
 
 A duplicate slug or repo name raises the database's unique error, which the service maps. Conformance: `storage_projects.feature` on libSQL, SQLite and PostgreSQL (read back, slug unique per tenant, repo name unique per project, stale compare-and-set, binding and person round trip).
 
-## Issues: `issues`, `issue_labels`, `issue_events`
+## Issues: `issues`, `issue_labels`, `issue_links`, `issue_events`
 
-The issues base is described in `docs/ISSUES.md`. `MikroIssueRepository` (`repositories/Issues.ts`; port `IIssueRepository`; `issues` on the unit of work): three new tables in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (it adds tables, never columns). No foreign keys.
+The issues base is described in `docs/ISSUES.md`. `MikroIssueRepository` (`repositories/Issues.ts`; port `IIssueRepository`; `issues` on the unit of work): four new tables in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (it adds tables, never columns). No foreign keys.
 
 - `issues`: `id`, `tenant`, `project_id`, `session_id` (nullable), `parent_id` (nullable), `number` (per project), `title`, `body`, `state`, `close_reason`, `assignee_kind`, `assignee_ref`, `created_by_kind`, `created_by_ref`, `external_ref`, `position`, `created_at`, `updated_at`, `closed_at`. Unique `ux_issues_tenant_project_number (tenant, project_id, number)`; indexes `ix_issues_project`, `ix_issues_session`. An update is a compare-and-set on `updated_at`.
 - `issue_labels`: `issue_id`, `label`, primary key `(issue_id, label)`; index `ix_issue_labels_label`.
+- `issue_links`: `id`, `issue_id`, `role` (`origin`, `worker` or `reviewer`), `session_id`, `turn_id`, `job_id` (nullable), `agent_ref` (nullable), `created_at`. Unique `ux_issue_links_issue_role_session_turn (issue_id, role, session_id, turn_id)`, so a duplicate delivery writes nothing (`addLink` returns false); index `ix_issue_links_issue`. A link is written by `IssueService.link`, which also appends a `linked` log row (one `issue.updated`, `change` = `linked`, no session id on the bus). An issue made before links has none. `removeByProject` removes them.
 - `issue_events`: `id`, `issue_id`, `seq`, `kind`, `actor_kind`, `actor_ref`, `data` (JSON, nullable), `created_at`. Unique `ux_issue_events_issue_seq (issue_id, seq)`; append-only.
 
 ## Agent bindings: `session_agents`

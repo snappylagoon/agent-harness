@@ -2,7 +2,7 @@ import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, type AiAgentConfig, ope
 import { DEFAULT_FILE_MAX_BYTES } from "./files/FileStore";
 import type { SessionAgent } from "./records/SessionAgent";
 import { agentLayerWidenings } from "./SettingsGuard";
-import { OPERATIONS, SKILL_TURN_TOOLS, diffDocuments } from "@agent-harness/core";
+import { DEFAULT_DELEGATION_REVIEW, type DelegationReviewMode, OPERATIONS, SKILL_TURN_TOOLS, diffDocuments } from "@agent-harness/core";
 import { DEFAULT_MEMORY_KINDS, SessionConfigSchema, sessionConfigOverriddenBy } from "./records/Settings";
 import type {
   MemoryVisibility,
@@ -379,4 +379,9 @@ export function diffConfigs(
     return into;
   };
   return diffDocuments(flat(a, runtimes?.from), flat(b, runtimes?.to));
+}
+
+/** `delegation.review` of a settings config: who reviews a finished task. Unset: `off` (the task waits in `in_review` for a person). */
+export function delegationReviewOf(config: SessionConfig): DelegationReviewMode {
+  return config.delegation?.review ?? DEFAULT_DELEGATION_REVIEW;
 }

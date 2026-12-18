@@ -18,6 +18,8 @@ export type { IDoctorPrompt, IDoctorSeam, IHostReport } from "./Doctor";
 export { SETTING_LAYERS, UnknownSettingError, closeKeys, codeDefaults, explainSetting, settingKeys } from "./Explain";
 export type { IExplained, IExplainInput, IExplainScope, IOffered, SettingLayer } from "./Explain";
 export { PluginListStatus } from "./methods/Commands";
+export { PluginAudit, PluginAuditKind } from "./PluginAudit";
+export type { IAuditEntry } from "./PluginAudit";
 export { canViewSession, isProjectMember } from "./methods/SessionAccess";
 export type { ConnectMcpInput, McpServerListed, SessionMcpServerInput } from "./methods/Mcp";
 export type { CommandListed, CommandHolds, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";

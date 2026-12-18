@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { REVIEW_TOOL_DESCRIPTION, ReviewDepth, reviewerInstructions } from "@agent-harness/plugin-code-review";
 import type { ShellSpec } from "@agent-harness/agent/tools/Shell";
+import { DELEGATE_REVIEW_ATTRIBUTE } from "@agent-harness/agent";
+import { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION } from "@agent-harness/sessions";
 import { bashDescription } from "@agent-harness/agent/tools/Bash";
 import { environmentNote } from "@agent-harness/host/EnvironmentNote";
 import { GIT_NOTE_HEADER, renderGitNote } from "@agent-harness/host/GitNote";
@@ -23,7 +26,7 @@ type Row = { readonly id: string; readonly kind: string; readonly sha256: string
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
 /** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
-const MIN_ROWS = 26;
+const MIN_ROWS = 27;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const fileText = (path: string): string | null => {
@@ -63,6 +66,10 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   ...Object.fromEntries(Object.entries(browserToolDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
   repository_agent_instructions: () => fileText("AGENTS.md"),
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
+  reviewer_agent_instructions: () => fileText("config/agents/reviewer.agent.yaml"),
+  issue_read_description: () => ISSUE_READ_DESCRIPTION,
+  issue_review_description: () => ISSUE_REVIEW_DESCRIPTION,
+  delegate_review_requested: () => DELEGATE_REVIEW_ATTRIBUTE,
   system_prompt: () => fileText("config/system_prompt.md"),
   bash_description: () => bashDescription(shell),
   // `write_file` and `edit_file` became ops of `file_write` (docs/specs/reports/2026-12-17-file-tools-merge.md): their rows stay, their source is gone
@@ -75,6 +82,8 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   note_git_render: () => renderGitNote([repo]),
   note_environment: () => environmentNote({ now: () => new Date("2026-01-02T03:04:05Z"), system }).text,
   note_user: async () => (await userNote(identityContext))?.text ?? null,
+  review_description: () => REVIEW_TOOL_DESCRIPTION,
+  pr_reviewer_agent_instructions: () => reviewerInstructions(ReviewDepth.Standard),
   note_names: () => Object.values(NoteName).join("\n"),
 };
 

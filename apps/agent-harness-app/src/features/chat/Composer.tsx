@@ -430,6 +430,40 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
 
   const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
 
+  /** The plain message box: the one when the CodeMirror flag is off, and the fallback while its chunk loads, so the composer takes typing at once (`withRef` false: the editor's handle is the ref then). */
+  const messageTextarea = (withRef: boolean) => (
+    <InputGroupTextarea
+      aria-label={engine.t("app.composer.message")}
+      {...(withRef ? { ref: box as RefObject<HTMLTextAreaElement | null> } : {})}
+      {...(readOnly ? { "aria-disabled": true, readOnly: true } : {})}
+      placeholder={placeholder}
+      value={draft}
+      rows={2}
+      autoFocus={autoFocus}
+      {...picker.boxProps}
+      onChange={(event) => {
+        runner.clearFeedback();
+        picker.onChange(event);
+      }}
+      onSelect={(event) => picker.onCaret(event.currentTarget.value, event.currentTarget.selectionStart)}
+      onBlur={() => {
+        stopTyping();
+        picker.onBlur();
+      }}
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={() => { composing.current = false; }}
+      onPaste={handlePaste}
+      onKeyDown={(event) => {
+        if (onBoxKey(event)) return;
+        // Enter sends (or queues); Shift+Enter is a new line; Ctrl or Cmd+Enter is an alias. Never while an IME is composing (keyCode 229 is Safari's).
+        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+          event.preventDefault();
+          void submit();
+        }
+      }}
+    />
+  );
+
   /** The keys the composer takes before the box does: an open picker, and Escape to cancel an edit. True when one was taken. */
   const onBoxKey = (event: KeyboardEvent<HTMLElement>): boolean => {
     if (picker.onKeyDown(event)) {
@@ -562,7 +596,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           </InputGroupAddon>
         )}
         {codemirror ? (
-          <Suspense fallback={<div className="min-h-16 flex-1" />}>
+          <Suspense fallback={messageTextarea(false)}>
             <ComposerCodeMirror
               value={draft}
               onText={onEditorText}
@@ -591,36 +625,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             />
           </Suspense>
         ) : (
-        <InputGroupTextarea
-          aria-label={engine.t("app.composer.message")}
-          ref={box as RefObject<HTMLTextAreaElement | null>}
-          {...(readOnly ? { "aria-disabled": true, readOnly: true } : {})}
-          placeholder={placeholder}
-          value={draft}
-          rows={2}
-          autoFocus={autoFocus}
-          {...picker.boxProps}
-          onChange={(event) => {
-            runner.clearFeedback();
-            picker.onChange(event);
-          }}
-          onSelect={(event) => picker.onCaret(event.currentTarget.value, event.currentTarget.selectionStart)}
-          onBlur={() => {
-            stopTyping();
-            picker.onBlur();
-          }}
-          onCompositionStart={() => { composing.current = true; }}
-          onCompositionEnd={() => { composing.current = false; }}
-          onPaste={handlePaste}
-          onKeyDown={(event) => {
-            if (onBoxKey(event)) return;
-            // Enter sends (or queues); Shift+Enter is a new line; Ctrl or Cmd+Enter is an alias. Never while an IME is composing (keyCode 229 is Safari's).
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-              event.preventDefault();
-              void submit();
-            }
-          }}
-        />
+        messageTextarea(true)
         )}
         <InputGroupAddon align="block-end" className={FOOTER_ROW}>
           <div className={FOOTER_START}>

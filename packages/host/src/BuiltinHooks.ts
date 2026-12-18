@@ -1,14 +1,13 @@
-import { BuiltinTool, HIGH_RISK_TOOLS, HookDecisionKind, HookEvent, HookKind, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
+import { BuiltinTool, HIGH_RISK_TOOLS, builtinHook, HookDecisionKind, HookEvent, HookKind, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
 import type { HookInput, ScriptToolTrust } from "@agent-harness/agent";
 import { SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
 import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionSettings } from "@agent-harness/agent";
-import { HARNESS_NAME, ISSUE_WRITE, IssueState, SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
+import { HARNESS_NAME, SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS, UiPluginWriteOp } from "@agent-harness/protocol/wire";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
 
 /**
  * The hooks the host always runs: guards it owns, built on the hook system (docs/HOOKS.md) instead of a special case in the loop.
@@ -18,7 +17,6 @@ import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
  * | Id | Event | Matcher | What it does |
  * |---|---|---|---|
  * | `builtin:secret_path_guard` | `pre_tool_use` | the shell tools (`HIGH_RISK_TOOLS.shell`) | a command that names a place of secrets (`.env`, a key, `.ssh`) is asked about: a person decides, whatever the mode, a folder given with full access or a standing approval; no model judges it |
- * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation with no `issue` that is open in the chat's project is blocked, the reason says to create it with `issue_write` (op `create`); a lookup that fails blocks |
  * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_write` op `install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
  * | `builtin:script_tool_gate` | `pre_tool_use` | `tool_write` op `create` or `update`, and `tool_run` or `script___*` of a tool whose trust is `needs_approval` | writing a script tool, or running one that is new to this workspace or changed, is always asked about: a person decides, whatever the mode, Auto decide (`auto`) or a standing approval; the script runs with the rights of the user |
  * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_write` op `scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_write` op `install` |
@@ -29,67 +27,11 @@ import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
 export const BUILTIN_HOOK_IDS = Object.freeze({
   SecretPathGuard: "builtin:secret_path_guard",
   SecretScrub: "builtin:secret_scrub",
-  IssueBeforeDelegation: "builtin:issue_before_delegation",
   UiInstallGate: "builtin:ui_install_gate",
   ScriptToolGate: "builtin:script_tool_gate",
   UiProtectedPaths: "builtin:ui_protected_paths",
   ProtectedPaths: "builtin:protected_paths",
 });
-
-/** What the host knows of an issue number for a chat: whether the chat has a project, and the issue's state there (null: no such issue). */
-export type DelegationIssueLookup = { readonly project: boolean; readonly state: IssueState | null };
-export type DelegationIssueLookupFn = (sessionId: string, number: number) => Promise<DelegationIssueLookup>;
-
-const ISSUE_FIRST = `create the issue with ${ISSUE_WRITE} (op create), then delegate with its number as \`issue\``;
-const blockIssue = (reason: string): { readonly decision: typeof HookDecisionKind.Block; readonly reason: string } => ({ decision: HookDecisionKind.Block, reason });
-
-/**
- * The block of the issue-first guard, or null to allow: a delegation of a project chat needs `issue`, the number of an issue that
- * exists in the chat's project and is not closed. A chat with no project, and a run with no session, delegate freely. Any error of
- * the lookup blocks (fail closed).
- */
-export async function issueBeforeDelegationDecision(input: {
-  readonly toolInput: unknown;
-  readonly sessionId: string | null;
-  readonly lookup: DelegationIssueLookupFn;
-}): Promise<{ readonly decision: typeof HookDecisionKind.Block; readonly reason: string } | null> {
-  if (input.sessionId === null) {
-    return null;
-  }
-  const given = (input.toolInput as { issue?: unknown } | null | undefined)?.issue;
-  try {
-    // the lookup comes first with the number, or 0 when none was given, only to learn whether the chat has a project
-    const number = typeof given === "number" && Number.isInteger(given) && given >= 1 ? given : 0;
-    const found = await input.lookup(input.sessionId, number);
-    if (!found.project) {
-      return null;
-    }
-    if (number === 0) {
-      return blockIssue(`a delegation needs the number of its issue as \`issue\`: ${ISSUE_FIRST}`);
-    }
-    if (found.state === null) {
-      return blockIssue(`there is no issue #${number} in this project: ${ISSUE_FIRST}`);
-    }
-    return found.state === IssueState.Closed ? blockIssue(`issue #${number} is closed: reopen it, or ${ISSUE_FIRST}`) : null;
-  } catch (error) {
-    return blockIssue(`the issue could not be checked (${error instanceof Error ? error.message : String(error)}): ${ISSUE_FIRST}`);
-  }
-}
-
-/** The issue-first guard as a hook, over the host's lookup (it opens storage, which this file does not know). */
-export function issueBeforeDelegationHook(lookup: DelegationIssueLookupFn): HookInput {
-  return {
-    id: BUILTIN_HOOK_IDS.IssueBeforeDelegation,
-    event: HookEvent.PreToolUse,
-    kind: HookKind.Gate,
-    matcher: `${CATALOG_DELEGATE_PREFIX}*`,
-    builtin: true,
-    handler: async (payload) => {
-      const p = payload as { tool_input?: unknown; session_id?: string | null };
-      return (await issueBeforeDelegationDecision({ toolInput: p.tool_input, sessionId: p.session_id ?? null, lookup })) ?? undefined;
-    },
-  };
-}
 
 /** The `ask` of the secret path guard, with what the person is shown. */
 export function secretPathDecision(input: unknown): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } | null {
@@ -174,12 +116,11 @@ export function scriptToolDecision(input: { readonly toolName: string; readonly 
 
 /** The script tool gate as a hook, over the trust lookup of the host (the `script-tools` service; none means no trust information and a run goes on). */
 export function scriptToolGateHook(lookup: { readonly trustOf?: ScriptToolTrustFn; readonly projectRootOf?: ScriptToolProjectRootFn } = {}): HookInput {
-  return {
+  return builtinHook({
     id: BUILTIN_HOOK_IDS.ScriptToolGate,
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
     matcher: [SCRIPT_TOOL_NAMES.write, SCRIPT_TOOL_NAMES.run, `${SCRIPT_TOOL_PREFIX}*`],
-    builtin: true,
     handler: async (payload) => {
       const p = payload as { tool_name?: string; tool_input?: unknown; session_id?: string | null };
       const toolName = p.tool_name ?? "";
@@ -192,7 +133,7 @@ export function scriptToolGateHook(lookup: { readonly trustOf?: ScriptToolTrustF
       }
       return scriptToolDecision({ toolName, toolInput: p.tool_input, ...(trust === undefined ? {} : { trust }) }) ?? undefined;
     },
-  };
+  });
 }
 
 /** The live plugins folder from the environment (the desktop app sets it to `<app data>/ui-plugins`); null when unset. */
@@ -352,20 +293,18 @@ export function protectedPathDecision(input: { readonly toolName: string; readon
   return entry === undefined ? null : { decision: HookDecisionKind.Ask, reason: `${entry} is protected (permissions, guards, auth, secrets, CI or shipped agents): a person decides` };
 }
 
-export const BUILTIN_HOOKS: readonly HookInput[] = [
+const BUILTIN_HOOK_SOURCES: readonly HookInput[] = [
   {
     id: BUILTIN_HOOK_IDS.SecretPathGuard,
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
     matcher: [...HIGH_RISK_TOOLS.shell],
-    builtin: true,
     handler: (payload) => secretPathDecision((payload as { tool_input?: unknown }).tool_input) ?? undefined,
   },
   {
     id: BUILTIN_HOOK_IDS.SecretScrub,
     event: HookEvent.PostToolUse,
     kind: HookKind.Gate,
-    builtin: true,
     handler: (payload) => {
       const scrubbed = scrubbedResult((payload as { tool_response?: unknown }).tool_response);
       return scrubbed === null ? undefined : { decision: HookDecisionKind.Allow, reason: scrubbed.reason, modified_output: scrubbed.text };
@@ -376,7 +315,6 @@ export const BUILTIN_HOOKS: readonly HookInput[] = [
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
     matcher: UI_PLUGIN_TOOLS.write,
-    builtin: true,
     handler: (payload) => {
       const given = (payload as { tool_input?: unknown }).tool_input;
       return typeof given === "object" && given !== null && (given as Record<string, unknown>)["op"] === UiPluginWriteOp.Install ? uiInstallDecision(given) : undefined;
@@ -387,7 +325,6 @@ export const BUILTIN_HOOKS: readonly HookInput[] = [
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
     matcher: [...HIGH_RISK_TOOLS.shell, ...WRITING_FILE_TOOLS, UI_PLUGIN_TOOLS.write],
-    builtin: true,
     handler: (payload) => {
       const p = payload as { tool_name?: string; tool_input?: unknown };
       return uiProtectedPathDecision({ toolName: p.tool_name ?? "", toolInput: p.tool_input, folder: liveUiPluginsFolder() }) ?? undefined;
@@ -398,7 +335,6 @@ export const BUILTIN_HOOKS: readonly HookInput[] = [
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
     matcher: [...HIGH_RISK_TOOLS.shell, ...WRITING_FILE_TOOLS],
-    builtin: true,
     handler: (payload) => {
       const p = payload as { tool_name?: string; tool_input?: unknown; permissions?: AiPermissionSettings | null };
       const given = process.env[MAIN_CHECKOUT_ENV];
@@ -406,3 +342,6 @@ export const BUILTIN_HOOKS: readonly HookInput[] = [
     },
   },
 ];
+
+/** Every entry is minted with `builtinHook`: only the host makes a built-in. */
+export const BUILTIN_HOOKS: readonly HookInput[] = BUILTIN_HOOK_SOURCES.map(builtinHook);

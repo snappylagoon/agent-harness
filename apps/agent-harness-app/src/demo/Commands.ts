@@ -297,7 +297,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
     const shipped = row.status !== "disabled";
     const enabled = switched.get(id) ?? shipped;
-    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id) };
+    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id), trust: "bundled" as const, capabilities: [] };
   };
   // the person's own tool groups (tool_groups.put), host-wide, in memory; the members are resolved against the tools on every read
   const custom = new Map<string, { name: string; description: string; members: string[] }>();
@@ -428,13 +428,13 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
           return assertNever(command.kind, "command kind");
       }
     },
-    "skills.list": { items: SKILLS.map((skill) => ({ scope: null, linkedTools: [], ...skill, ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description) })), nextCursor: null },
+    "skills.list": { items: SKILLS.map((skill) => ({ ...skill, ...countsOf(skill.name), scope: null, linkedTools: [], ...skillTokensOf(skill.name, skill.description) })), nextCursor: null },
     "skills.get": (params) => {
       const skill = SKILLS.find((one) => one.name === params.name);
       if (skill === undefined) {
         throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
       }
-      return { skill: { scope: null, linkedTools: [], ...skill, ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description), references: referencesOf(skill.name), body: skillBodyOf(skill.name), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
+      return { skill: { ...skill, ...countsOf(skill.name), scope: null, linkedTools: [], ...skillTokensOf(skill.name, skill.description), references: referencesOf(skill.name), body: skillBodyOf(skill.name), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
     },
     "skills.put": (params) => {
       if (!context.operator) {
@@ -446,7 +446,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       }
       const content = { name, skillMd, files };
       const version = versions.record("skill", name, content, "app", note ?? null);
-      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, scope: null, linkedTools: [], ...skillTokensOf(name, "", skillMd, Object.values(files).join("\n")), references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [] };
+      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, ...skillTokensOf(name, "", skillMd, Object.values(files).join("\n")), references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [] };
       return { skill, contentHash: hashOf(content), version };
     },
     "skills.export": (params) => {
@@ -467,14 +467,14 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       const name = String(params.name);
       const tool = TOOLS.find((one) => one.name === name);
       if (tool !== undefined) {
-        return { tool: { scope: null, linkedSkill: null, ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: toolTokensOf(name, tool.description, TOOL_SCHEMAS[name]), tokensMethod: TokenCountMethod.Estimate, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
+        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, scope: null, linkedSkill: null, tokens: toolTokensOf(name, tool.description, TOOL_SCHEMAS[name]), tokensMethod: TokenCountMethod.Estimate, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
       }
       // a tool of a demo MCP server: `<server>___<tool>`, as the servers' own list has it
       const listed = hooks.call("mcp.servers.list", {}) as { items: readonly { id: string; tools: readonly { name: string; description: string; access: string }[] }[] };
       for (const server of listed.items) {
         const found = server.tools.find((one) => one.name === name);
         if (found !== undefined) {
-          return { tool: { scope: null, linkedSkill: null, ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: toolTokensOf(found.name, found.description), tokensMethod: TokenCountMethod.Estimate, usedBySkills: [] } };
+          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, scope: null, linkedSkill: null, tokens: toolTokensOf(found.name, found.description), tokensMethod: TokenCountMethod.Estimate, usedBySkills: [] } };
         }
       }
       throw fail("tool_not_found", `no tool named '${name}' is mounted`);
@@ -484,7 +484,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ scope: null, linkedSkill: null, ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, scope: null, linkedSkill: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate })),
         nextCursor: null,
       };
     },
@@ -496,6 +496,14 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       switched.set(params.id, params.enabled);
       return plugin(params.id);
     },
+    // the demo's plugins are bundled: they hold what they declare, and no person's grant changes it
+    "plugins.grants.approve": (params) => plugin(params.id),
+    "plugins.grants.deny": (params) => plugin(params.id),
+    "plugins.grants.revoke": (params) => plugin(params.id),
+    // the demo has no kill order and no safe mode: the answers say nothing changed
+    "plugins.kill": (params) => ({ id: params.id, stages: [], persisted: false }),
+    "plugins.safe_mode.set": (params) => ({ enabled: params.enabled, takes_effect: "restart", persisted: false }),
+    "plugins.kill_all.set": (params) => ({ enabled: params.enabled }),
     "plugins.reset": (params) => {
       plugin(params.id);
       switched.delete(params.id);

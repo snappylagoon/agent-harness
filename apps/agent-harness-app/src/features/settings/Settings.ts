@@ -43,6 +43,10 @@ export const MEMORY_LABELS_PATH = "operations.memory.options.labels.mode";
 export const MEMORY_ENABLED_PATH = "operations.memory.enabled";
 export const AUTO_RENAME_PATH = "operations.title.enabled";
 
+// Whether a finished task goes to a reviewer agent before it closes (`delegation.review`, docs/CONFIGURATION.md). The app repeats the path and the values: it does not import the engine.
+export const DELEGATION_REVIEW_PATH = "delegation.review";
+export const DELEGATION_REVIEW = { off: "off", reviewer: "reviewer" } as const;
+
 export const MEMORY_LABEL_MODES: readonly { readonly value: MemoryLabelsMode; readonly label: string; readonly help: string }[] = [
   { value: "off", label: "Do not label", help: "The model puts no tags on the facts it keeps. Each fact still gets its kind, chosen from the existing categories." },
   { value: "existing", label: "Only existing labels", help: "The model chooses tags and kinds from the labels you manage. It cannot make a new one." },
@@ -54,6 +58,11 @@ export function memoryLabelsModeOf(config: Record<string, unknown> | null | unde
   const mode = record(record(record(record(config)["operations"])["memory"])["options"])["labels"];
   const value = record(mode)["mode"];
   return MEMORY_LABEL_MODES.some((entry) => entry.value === value) ? (value as MemoryLabelsMode) : "create";
+}
+
+/** True when a stored (or merged) settings document sends finished tasks to a reviewer; any other value, or none, is off. */
+export function delegationReviewOn(config: Record<string, unknown> | null | undefined): boolean {
+  return record(record(config)["delegation"])["review"] === DELEGATION_REVIEW.reviewer;
 }
 
 const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {});

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { useClient } from "../../client/ClientProvider";
-import { keys } from "../../client/Query";
+import { STALE_MS, keys } from "../../client/Query";
 import { ACCESS_LABEL, type FolderAccess, type GivenFolder } from "./Folders";
 
 // The two folder lists of the app, each read in ONE place. A query key holds one shape: the host's items as they come. The chip, the Folders modal and the
@@ -13,7 +13,7 @@ import { ACCESS_LABEL, type FolderAccess, type GivenFolder } from "./Folders";
 /** The folders given to every session (`workspace.folders.list`), raw. */
 export function useWorkspaceFolders<T = readonly GivenFolder[]>(options: { readonly enabled?: boolean; readonly select?: (items: readonly GivenFolder[]) => T } = {}) {
   const client = useClient();
-  return useQuery({ queryKey: keys.workspaceFolders, enabled: options.enabled, queryFn: async () => (await client.workspace.folders.list({})).items, select: options.select, retry: false });
+  return useQuery({ queryKey: keys.workspaceFolders, enabled: options.enabled, queryFn: async () => (await client.workspace.folders.list({})).items, select: options.select, retry: false, staleTime: STALE_MS.slow });
 }
 
 type ProjectRepos = MethodResult<"projects.repos.list">["items"];
@@ -30,6 +30,7 @@ export function useProjectRepos<T = ProjectRepos>(
     queryFn: async () => (await client.projects.repos.list({ projectId: projectId as string })).items,
     select: options.select,
     retry: false,
+    staleTime: STALE_MS.slow,
   });
 }
 

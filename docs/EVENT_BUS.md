@@ -41,7 +41,8 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | script tools | `script_tools.changed` (a script tool or a skill linked to one changed; `name`, `scope`, `op`; host-wide, no session or tenant filter beyond the host tenant) |
 | tool groups | `tool_groups.changed` (a custom group was written or removed; `group_id`; host-wide, so no session or tenant, and delivered to every caller like the plugin events) |
 | browser profiles | `browser_profiles.changed` (a browser access profile was written with changed content or removed; `profile_id`; host-wide, so no session or tenant, and delivered to every caller like the tool group events) |
-| plugins | `ui_plugin.installed`, `ui_plugin.removed`, `ui_plugin.changed`, `plugin.enabled`, `plugin.disabled` |
+| plugins | `ui_plugin.installed`, `ui_plugin.removed`, `ui_plugin.changed`, `plugin.enabled`, `plugin.disabled`, `plugin.audit` |
+| plugin events | `plugin.<id>.<name...>` (at least one segment after the id), source `plugin:<id>`. Published by a plugin through `ctx.pluginEvents` (see "Plugin events service"). `data` is stamped with the host `tenant`: ids and small state only. Delivered host-wide in the tenant to callers (like `tool_groups.changed`). A four-segment type ending in `create`, `update` or `delete` is refused (it would forge a plugin data wake) |
 | plugin data | `plugin.<plugin>.<collection>.<op>`, op `create`, `update` or `delete` (`pluginDataEventType`; four segments, so it never clashes with `plugin.enabled`). A wake for one change event: `data` is `tenant`, `plugin`, `collection`, `seq`, `scope_kind`, `scope_id`, ids only. Published after the commit of the write. Not host-wide: the host filter delivers it only in its tenant, and only to a caller that may read the scope. The record is read by `seq`: docs/PLUGIN_DATA.md, "Change events" |
 | notifications | `notification.created`, `notification.seen`, `webhook.delivery_failed` |
 | host | `host.restarting` (`data`: `{ reason, pending_swap? }`; published by `host.drain` with `restart`, before the host stops: [SELF_EDIT.md](SELF_EDIT.md)). The swap supervisor's drain call publishes it; delivery is at-least-once and the cursor continues across the swap: the new engine's `events.subscribe` with `after` = the last seq seen returns the next events, no gap. A rolled-back swap is told to the user by the supervisor's notification (reason and outcome) |
@@ -144,6 +145,37 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | the host: UI plugins, plugin switches | `ui_plugin.installed`, `removed`, `changed`; `plugin.enabled`, `disabled` | `plugin_id`, `version` or `origin` |
 
 Never message text, tool output or a secret: a subscriber that needs content reads it by id, and checks who may see it (an event names a session and says nothing of who may view it).
+
+### Plugin events service
+
+A plugin has no handle on the bus. It publishes and subscribes through `ctx.pluginEvents` (kernel gate in `packages/kernel/src/PluginEvents.ts`, host service in `packages/host/src/PluginEvents.ts`). The host calls `Bus.publish` only, so a plugin event takes the same path as any other: it needs no repository and no row in `tests/guards/event-coverage.json`. `tests/guards/PluginEventsOnlyService.test.ts` keeps plugin sources off the bus and keeps the plugin source and prefix spelling in their homes.
+
+**Publish rules** (capability `events_publish`, unscoped; refusal is `capability_denied`):
+
+| Rule | Refused when |
+|---|---|
+| own prefix | the type does not start with `plugin.<own id>.`, or has no segment after it, or has an empty segment |
+| no wildcard | the type holds `*` |
+| reserved id | the plugin id is `enabled` or `disabled` (it would forge `plugin.enabled`) |
+| no forged wake | the type has four segments and the last is `create`, `update` or `delete` (`checkPluginEventType`) |
+| host stamps | `data` holds `tenant`, `source`, `actor_id` or `actor_kind`; the host sets `source = plugin:<id>` and `data.tenant` |
+| small JSON | `data` is not plain JSON, or is over 8192 bytes (`MAX_PLUGIN_EVENT_BYTES`) |
+
+With a unit of work (`within`) the event is published after its commit: a rolled-back unit leaves nothing. Without one it is published at once.
+
+**Subscribe rules** (capability `events_subscribe:<topic>`, one grant per topic). A requested topic must be equal to or narrower than a granted topic: a grant of `turn.*` covers `turn.started`, never `turn.**`. A topic never widens a grant. The grant is read for each event, so a revoke takes effect at once, and a plugin that unmounts is ended (swept every 2 s).
+
+**`mayPluginReceive`** (`packages/host/src/PluginEventAccess.ts`) is the one table of what a plugin is told. An event is delivered only if all hold:
+
+| Class | Rule |
+|---|---|
+| tenant | the event is in the host tenant (a foreign tenant is never delivered) |
+| external | `external.*` (an untrusted webhook body) fails the tenant check and is never delivered |
+| topic | the type matches a granted `events_subscribe` topic |
+| per person | `notification.created`, `notification.seen`, `approval.*` and the self-edit approval pair (`PER_PERSON_TYPES`), and any event with a `recipient_id`, are never delivered |
+| another plugin | `plugin.<other>.**` is delivered only when a granted topic names `plugin.<other>.` as literal segments; the plugin's own events need no naming |
+
+Delivery is read-only: the handler gets a frozen copy (`seq`, `id`, `type`, `source`, `subject`, `time`, `data`), never the bus. A handler is not awaited: a throw or a rejected promise is counted (`handlerErrors`) and dropped. A gap (the cursor is older than the bus keeps) is skipped and counted (`gaps`); the plugin view has no gap shape. A bus that ends by itself is reopened up to 5 times from the last seen `seq`.
 
 ### The watches are views over the bus
 

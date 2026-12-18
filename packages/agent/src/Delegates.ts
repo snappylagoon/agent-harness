@@ -107,11 +107,12 @@ export type AiDelegate = {
    */
   readonly maxRunning?: number;
   /**
-   * `required`: the delegate's tool takes the `issue` (a number of the chat's project) beside `task`, and a call without a valid
-   * one fails. Left out, the tool takes the `task` only. A project chat's catalog delegates are `required` (a built-in hook
-   * refuses a delegation with no open issue, `builtin:issue_before_delegation`).
+   * `required`: the delegate's tool takes the `issue` (a number) beside `task`, and a call without a valid one fails.
+   * `optional`: the tool takes an optional `issue`; a call without one runs and leaves no task, a given one must be a positive integer.
+   * A project chat's catalog delegates are `optional` (the bundled plugin `issue-gate` refuses a given number that is unknown or closed,
+   * `plugin:issue-gate:issue_before_delegation`). Left out, the tool takes the `task` only.
    */
-  readonly issue?: "required";
+  readonly issue?: "required" | "optional";
   /**
    * `optional`: the delegate's tool takes an optional `task_folder` (a name): the runner makes that task folder and the sub-agent works
    * in it. Left out, the tool has no `task_folder` and the sub-agent works in the lead's folder.
@@ -161,7 +162,7 @@ export interface IAiDelegateRunner {
     readonly approver: AiApprover | null;
     readonly signal: AbortSignal | undefined;
     readonly instructions: string | undefined;
-    /** The number of the issue the lead gave this delegate (a delegate with `issue: required`); the runner assigns it and moves it. */
+    /** The number of the issue the lead gave this delegate (a delegate with `issue` set, when the call gave one); the runner assigns it and moves it. */
     readonly issue?: number;
     /** The name of a new task folder the sub-agent works in (a delegate with `taskFolder: optional`); the runner makes it before the child exists and throws `AiDelegateRefused` when it cannot. */
     readonly taskFolder?: string;
@@ -205,11 +206,11 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
   readonly required: readonly string[];
   readonly additionalProperties: false;
 } {
-  const issue = delegate.issue === "required";
+  const issue = delegate.issue !== undefined;
   return {
     type: "object",
     properties: { task: TASK_PROPERTY, ...(issue ? { issue: ISSUE_PROPERTY } : {}), ...(delegate.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }), ...(delegate.validateModel === undefined ? {} : { model: MODEL_PROPERTY }) },
-    required: issue ? ["task", "issue"] : ["task"],
+    required: delegate.issue === "required" ? ["task", "issue"] : ["task"],
     additionalProperties: false,
   };
 }
@@ -282,7 +283,8 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     if (typeof task !== "string" || task.trim() === "") {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task: give the sub-agent a task, as text");
     }
-    if (delegate.issue === "required" && issueNumberOf(call.input["issue"]) === null) {
+    const givenIssue = call.input["issue"];
+    if ((delegate.issue === "required" || (delegate.issue === "optional" && givenIssue !== undefined && givenIssue !== null)) && issueNumberOf(givenIssue) === null) {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "issue: give the number of the issue this work is for (create it first with issue_write, op create)");
     }
     const folder = call.input["task_folder"];
@@ -410,7 +412,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     // only the limits the delegate names: the rest is what the child's settings say (no limit by default)
     const budget = { ...(maxSteps === undefined ? {} : { maxSteps }), ...(seconds === undefined ? {} : { maxSeconds: seconds }) };
     const info = { delegate: delegate.name, callId: call.callId };
-    const issue = delegate.issue === "required" ? issueNumberOf(call.input["issue"]) : null;
+    const issue = delegate.issue !== undefined ? issueNumberOf(call.input["issue"]) : null;
     const folder = typeof call.input["task_folder"] === "string" ? call.input["task_folder"].trim() : null;
     const chosen = typeof call.input["model"] === "string" ? call.input["model"] : null;
     if (call.delegates !== undefined) {

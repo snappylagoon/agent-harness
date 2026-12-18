@@ -17,7 +17,7 @@ Cordis allows one provider per service key. So there are two kinds of service:
 
 | Kind | Keys | Providers | Contributors |
 |---|---|---|---|
-| Registry (`Registry<T>`) | `models`, `providers`, `harnesses`, `tools`, `skills`, `prompts`, `commands`, `ui`, `agents`, `projectTypes` | the kernel mounts one per key at boot | any number of plugins `register` entries |
+| Registry (`Registry<T>`) | `models`, `providers`, `harnesses`, `tools`, `skills`, `prompts`, `commands`, `ui`, `agents`, `projectTypes`, `hooks` (a plugin adds one with `registerHook(ctx, spec)`: docs/HOOKS.md, "Plugin hooks"; its handler gets read-only host lookups in `call.lookups`: docs/PLUGIN_CAPABILITIES.md, "Host lookups") , `turnTools` (per-turn tools, `registerTurnTools(ctx, spec)`, needs `turn_tools`: docs/PLUGIN_CAPABILITIES.md, "Turn tools") | the kernel mounts one per key at boot | any number of plugins `register` entries |
 | Seam (single provider) | `storage`, `clock`, `files` (and the session-side `embedding`, `access`, `screen`, `traceStore`, `tenant`) | exactly one plugin; swap it by changing which row is mounted | none |
 
 A registry entry is registered **for the life of the contributing plugin**:
@@ -53,6 +53,25 @@ export default definePlugin<{ prefix?: string }>({
   apply(ctx, options) {
     ctx.tools.register(`${options.prefix ?? ""}echo`, { handler: (input) => input }, ctx);
     ctx.on("registry/changed", () => {});  // listeners, timers (ctx.effect) and services are undone on disposal
+  },
+});
+```
+
+A plugin **declares** what it needs with `capabilities` (wire strings such as `contribute_tools`, `data:notes`, `network:example.com`); a `data` declaration adds `data:<collection>`, `files` and `vectors`. Default closed: a plugin that comes from a path gets nothing until a person approves it (docs/PLUGIN_CAPABILITIES.md). A bundled plugin is granted by the host. `definePlugin` keeps the field.
+
+**Events.** A plugin that declares `events_publish` and `events_subscribe:<topic>` (and holds the grants) reaches the bus through `ctx.pluginEvents`, never a bus handle. The host stamps the source and the tenant. Without a grant, both calls throw `capability_denied`. Rules and the deny list: docs/EVENT_BUS.md, "Plugin events service".
+
+```ts
+export default definePlugin({
+  name: "notes-sync",
+  capabilities: ["events_publish", "events_subscribe:turn.*"],
+  apply(ctx) {
+    // publishes "plugin.notes-sync.synced" with source "plugin:notes-sync"; data is ids and small state
+    void ctx.pluginEvents.publish("plugin.notes-sync.synced", { note_id: "n1" });
+    const stop = ctx.pluginEvents.subscribe(["turn.started"], (event) => {
+      // event is a frozen copy: seq, id, type, source, subject, time, data
+    });
+    ctx.effect(() => stop);
   },
 });
 ```
@@ -154,6 +173,10 @@ plugins:
     options: {}                    # handed to apply(ctx, options)
     enabled: true
 ```
+
+A file may also hold an operator allow list, `allow: { <plugin id>: [capability, ...] }`: a ceiling (a plugin with an entry gets nothing beyond it) and a pre-approval (a listed capability needs no ask). It is the only part of the file that touches grants. `plugins.list` shows each plugin's `trust` and its declared capabilities.
+
+A row may later get the option `isolation: process | worker` (default `process`; add-only). It is specified in docs/specs/2026-12-18-plugin-worker-isolation-spec.md and not built: today a row with `isolation` is an error, and `worker` will be refused with a clear error until the build is done.
 
 The file is validated with zod (`PluginsConfigSchema`; unknown fields and duplicate ids are errors that give the path, for
 example `plugins.0.module`). `loadPluginsConfig(path)` reads it, `parsePluginsYaml(text)` parses text. Editing the file and
@@ -279,12 +302,21 @@ Ambiguity is never `safe`. An ask is answered as for any tool (once, for the tur
 
 ## The issue tools: `issues`
 
-The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the two issue tools `issue_read` and `issue_write` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
+The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the three issue tools `issue_read`, `issue_write` and `issue_review` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
 
 ```yaml
   - id: issues
     module: ./packages/plugin-tools/src/Issues.ts
     options: { tenant: default }
+```
+
+### The bundled plugin `issue-gate`
+
+`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog delegates that blocks a delegation whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard.
+
+```yaml
+  - id: issue-gate
+    module: "@agent-harness/plugin-issue-gate/IssueGate"
 ```
 
 ## Known limits
@@ -304,7 +336,7 @@ The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) regi
   name (`@agent-harness/plugin-tools/Runtime` from `plugin-tools/src/Builtin.ts`), because a relative import inside the package is
   bundled as a private copy.
 - A file row that was never mounted successfully is not watched.
-- Plugins are full-trust in-process code. Nothing here stops one plugin from unmounting another's service.
+- Plugins are full-trust in-process code. Nothing here stops one plugin from unmounting another's service. See [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md) for the capability and trust model.
 - The reload measurements (docs/RELOAD.md) were taken on Windows only; the swap itself is portable but the figures are not.
 - Install with plain `bun install`: each package declares its own dependencies (including `@smithy/types`, which `agent` imports), so the isolated linker works; the kernel is one copy that plugins `require` through the host (`docs/PACKAGES.md`).
 
@@ -364,7 +396,7 @@ definePlugin({
 - **The slot catalogue** is `ui.slots.list` (any caller): `{ contract, slots }`, one row per slot with `id`, `since`, `kinds`, `bindings`, `cardinality`, `scope` (`app`, `chat` or `settings`), `context` (the facts a `when` may test) and `replaceable`. It is built by `uiSlotCatalog()` from the tables, never written by hand. The app's mirror of the slot ids, kinds, contracts and cardinality is generated from the same tables (`bun run gen:ui-mirror` writes `apps/agent-harness-app/src/slots/Mirror.generated.ts`; `tests/protocol/UiMirror.test.ts` fails when it is stale).
 - **Served by `ui.contributions.list`** (`host.listUi(holds)`): the entries as written (keys verbatim), left out when `requires.contract` is above the host's `UI_CONTRACT` or `requires.scope` names a scope the token does not hold, with a `revision` (a hash of the served set), the `contract`, a `manifestVersion` (the shape of the result, 1), `owners` (`{ owner, rev }` per owner with served entries: `rev` is a hash of that owner's entries and moves only when they do) and `refusals` (`{ owner, path, message }` for every manifest file refused now; a fixed file leaves the list).
 - **`ui-directory`** (`@agent-harness/plugin-ui/Directory`, option `directory` or `directories`) reads the `*.json`, `*.yaml` and `*.yml` files of a folder (for example `config/ui/`): each file is one object or a list of objects, every one with an `id` and the fields of a manifest entry. A file is good or refused as a whole. While the kernel watches, an edit is applied in place, a file that no longer reads is refused (`ui/refused`, its last good entries stay), a deleted file's entries go, and an id used by two files belongs to the first by name. The owner is the row's id (for example `config-ui`). Options: `create` makes a missing folder (otherwise a configured missing folder is an error), `watch` follows the folder with the plugin's own debounced watcher even when the kernel does not watch (the desktop engine never does). With no `directory` the folder is read from the environment variable `AGENT_HARNESS_UI_DIR` (`UI_DIR_ENV`); with neither, the plugin mounts and reads nothing. The files refused now are kept in the registry (`ui.refusals()`, cleared when the plugin unmounts) and served in `refusals`; a change of that list emits `registry/changed` with kind `changed`. Mount it with `{ id: config-ui, module: "@agent-harness/plugin-ui/Directory", options: { directory: config/ui } }`.
-- **Origin and safe mode.** `ui-directory` registers its entries with `origin: "user"` (`IUiEntry.origin`), and with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`) it and `ui-plugins` register nothing. `ui.contributions.list { safe: true }` serves only entries without that origin.
+- **Origin and safe mode.** `ui-directory` registers its entries with `origin: "user"` (`IUiEntry.origin`), and with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`) it and `ui-plugins` register nothing. `ui.contributions.list { safe: true }` serves only entries without that origin. Safe mode is no longer UI-plugins-only: with the same variable the kernel mounts bundled plugins only and refuses the rest with `capability_denied`. The operator methods `plugins.kill` (one plugin), `plugins.safe_mode.set` and `plugins.kill_all.set` (scope `config:admin`) sit beside `plugins.grants.approve|deny|revoke`; see [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md), "Audit, safe mode and kill (w6)".
 - **`ui-plugins`** (`@agent-harness/plugin-ui/Plugins`, options `directory`, `create`, `watch`, `hostVersion`; the folder defaults to `AGENT_HARNESS_UI_PLUGINS_DIR`) reads one folder per plugin, written by the installer (`packages/plugin-ui/src/Store.ts`, docs/specs/UI_PLUGINS_PLAN.md 4.1, 6.4, 6.5):
 
   ```

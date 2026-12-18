@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
@@ -14,15 +16,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { messageOf } from "../../lib/Errors";
 import { formatRelative } from "../../lib/Format";
 import { CollectionToolbar, FilterGroup } from "../settings/CollectionToolbar";
-import { BOARD_COLUMNS, TASKS_VIEWS, assigneeLabel, assigneesOf, canMove, filterIssues, groupIssues, isSetAside, parseAssignee, readTasksView, stateLabel, targetsOf, writeTasksView } from "./Board";
+import { BOARD_COLUMNS, ISSUE_STATE, TASKS_VIEWS, assigneeLabel, assigneesOf, filterIssues, groupIssues, isSetAside, parseAssignee, readTasksView, stateLabel, targetsOf, writeTasksView } from "./Board";
 import type { BoardColumn, BoardIssue, BoardScope, IssueStateId, TasksView } from "./Board";
+import { DragPhase, applyMove, positionPlan } from "./BoardDrag";
+import { CARD_SURFACE, CardFace, ColumnHeader, DropPlaceholder, NewTaskRow } from "./BoardParts";
 import { IssueDialog } from "./IssueDialog";
+import { useBoardDrag } from "./useBoardDrag";
 import { useCreateIssue, useIssues, useMoveIssue } from "./useBoard";
 
 export type { BoardScope } from "./Board";
 
 // The board (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.5): four columns of cards, for one chat or a whole project. A card moves by its "Move to"
-// menu (the accessible path) or by dragging it onto a column. Done holds the completed issues; those closed as not planned or as a duplicate
+// menu (the accessible path) or by dragging it (pointer): the card is lifted, a slot opens where it would land and the cards below move down, the column under it is lit,
+// Escape or a drop outside puts it back. A drop sends the state and the `position` (the order in a column is kept by the host). Done holds the completed issues; those closed as not planned or as a duplicate
 // are behind the "Show not planned" switch, off by default. Issue text is untrusted: it is shown as plain text.
 
 const ALL = "";
@@ -75,30 +81,11 @@ function CreateDialog({ open, onClose, scope, assignees }: { open: boolean; onCl
   );
 }
 
-function Card({ issue, onOpen, onMove, onDragStart, readOnly }: { issue: BoardIssue; onOpen: () => void; onMove: (to: BoardColumn) => void; onDragStart: () => void; readOnly: boolean }) {
-  const owner = assigneeLabel(issue);
+function Card({ issue, onOpen, onMove, onPress, hidden, readOnly }: { issue: BoardIssue; onOpen: () => void; onMove: (to: BoardColumn) => void; onPress: (event: ReactPointerEvent<HTMLElement>) => void; hidden: boolean; readOnly: boolean }) {
   return (
-    <li
-      data-slot="board-card"
-      data-issue={issue.id}
-      draggable={!readOnly}
-      onDragStart={readOnly ? undefined : (event) => { event.dataTransfer.setData("text/plain", issue.id); event.dataTransfer.effectAllowed = "move"; onDragStart(); }}
-      className="flex flex-col gap-1.5 rounded-lg border bg-card p-2 text-sm text-card-foreground"
-    >
-      <button type="button" onClick={onOpen} className="flex flex-col gap-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-        <span className="text-xs text-muted-foreground">#{issue.number}</span>
-        <span className="font-medium" style={PLAIN}>{issue.title}</span>
-      </button>
-      {owner === "" && issue.labels.length === 0 && !isSetAside(issue) ? null : (
-        <div className="flex flex-wrap items-center gap-1">
-          {owner === "" ? null : <span className="text-xs text-muted-foreground">{owner}</span>}
-          {isSetAside(issue) ? <Badge variant="outline">{(issue.closeReason ?? "").replace("_", " ")}</Badge> : null}
-          {issue.labels.map((label) => (
-            <Badge key={label} variant="secondary">{label}</Badge>
-          ))}
-        </div>
-      )}
-      {readOnly ? null : <MoveSelect issue={issue} onMove={onMove} />}
+    <li data-slot="board-card" data-issue={issue.id} onPointerDown={readOnly ? undefined : onPress} className={`${CARD_SURFACE} relative ${readOnly ? "" : "cursor-grab"} ${hidden ? "invisible" : ""}`}>
+      <CardFace issue={issue} onOpen={onOpen} />
+      {readOnly ? null : <div data-no-drag className="sr-only focus-within:not-sr-only"><MoveSelect issue={issue} onMove={onMove} /></div>}
     </li>
   );
 }
@@ -172,13 +159,34 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
   const [view, setView] = useState<TasksView>(() => readTasksView());
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [dragged, setDragged] = useState<BoardIssue | null>(null);
+  const [pending, setPending] = useState<{ id: string; to: BoardColumn; index: number } | null>(null);
+  const columnsRef = useRef<HTMLDivElement>(null);
   const all = useMemo(() => select(issues.data ?? []), [issues.data, select]);
   const assignees = useMemo(() => assigneesOf(all), [all]);
-  const groups = useMemo(() => groupIssues(filterIssues(all, { state: state === ALL ? null : state, assignee: assignee === ALL ? null : assignee, query: search }), showSetAside), [all, search, state, assignee, showSetAside]);
-  const flat = useMemo(() => Object.values(groups).flat().sort((a, b) => b.number - a.number), [groups]);
+  const sorted = useMemo(() => groupIssues(filterIssues(all, { state: state === ALL ? null : state, assignee: assignee === ALL ? null : assignee, query: search }), showSetAside), [all, search, state, assignee, showSetAside]);
+  const groups = useMemo(() => (pending === null ? sorted : applyMove(sorted, pending.id, pending.to, pending.index)), [sorted, pending]);
+  const rows = useMemo(() => Object.values(sorted).flat().sort((a, b) => b.number - a.number), [sorted]);
   const open = all.find((issue) => issue.id === openId) ?? null;
   const moveTo = (issue: BoardIssue, to: BoardColumn) => move.mutate({ issue, to });
+  // A drop: show the card in its new place at once, send the state and the position, and take the show back when the board has been read again.
+  const drop = (cardId: string, to: BoardColumn, index: number) => {
+    const issue = all.find((one) => one.id === cardId);
+    if (readOnly || issue === undefined) {
+      return;
+    }
+    const column = groups[to].filter((one) => one.id !== cardId);
+    const plan = positionPlan(column.map((one) => one.position), index);
+    const shifts = plan.shifts.flatMap((shift) => (column[shift.at] === undefined ? [] : [{ issue: column[shift.at] as BoardIssue, position: shift.position }]));
+    setPending({ id: cardId, to, index });
+    move.mutate({ issue, to, position: plan.position, shifts }, { onSettled: () => setPending(null) });
+  };
+  const { drag, settle, press, overlayRef, cardSize } = useBoardDrag({ root: columnsRef, enabled: !readOnly, onDrop: drop });
+  const dragging = drag.phase === DragPhase.Dragging ? drag : null;
+  const flat = useMemo(() => Object.values(groups).flat(), [groups]);
+  const lifted = dragging === null ? (settle === null ? null : (flat.find((one) => one.id === settle.cardId) ?? null)) : (flat.find((one) => one.id === dragging.cardId) ?? null);
+  const slotColumn = dragging === null ? null : (dragging.overColumn ?? dragging.from);
+  const slotIndex = dragging === null ? 0 : dragging.overColumn === null ? dragging.fromIndex : dragging.overIndex;
+  const announce = dragging === null || lifted === null ? "" : dragging.overColumn === null ? `Moving #${lifted.number}. Not over a column. Press Escape to cancel.` : `Moving #${lifted.number}. Over ${BOARD_COLUMNS.find((one) => one.id === dragging.overColumn)?.label ?? ""}, place ${dragging.overIndex + 1}. Press Escape to cancel.`;
   return (
     <div data-slot="board" className={view === "list" ? "flex min-h-0 flex-1 flex-col gap-3 overflow-auto" : "flex min-h-0 flex-1 flex-col gap-3 overflow-hidden"}>
       {showTitle ? <h2 className="text-base font-semibold">{title}</h2> : null}
@@ -220,7 +228,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
         </div>
       ) : null}
       {view === "list" ? (
-        issues.isPending ? <Skeleton className="h-40" aria-busy="true" /> : <TaskList issues={flat} onOpen={(issue) => setOpenId(issue.id)} onMove={moveTo} readOnly={readOnly} />
+        issues.isPending ? <Skeleton className="h-40" aria-busy="true" /> : <TaskList issues={rows} onOpen={(issue) => setOpenId(issue.id)} onMove={moveTo} readOnly={readOnly} />
       ) : issues.isPending ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
           {BOARD_COLUMNS.map((column) => (
@@ -229,37 +237,67 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
         </div>
       ) : (
         <div
+          ref={columnsRef}
           role="group"
           aria-label="Board columns"
           tabIndex={0}
           data-slot="board-columns"
-          className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          data-dragging={dragging === null ? undefined : ""}
+          className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto data-dragging:snap-none rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          {BOARD_COLUMNS.map((column) => (
-            <section
-              key={column.id}
-              aria-label={column.label}
-              data-column={column.id}
-              className="flex min-h-0 w-[85%] shrink-0 snap-start flex-col gap-2 rounded-xl bg-muted/40 p-2 sm:w-72 sm:max-w-80"
-              onDragOver={(event) => { if (!readOnly && dragged !== null && canMove(dragged, column.id)) { event.preventDefault(); } }}
-              onDrop={(event) => { event.preventDefault(); if (!readOnly && dragged !== null && canMove(dragged, column.id)) { moveTo(dragged, column.id); } setDragged(null); }}
-            >
-              <h3 className="flex shrink-0 items-center justify-between text-sm font-medium">
-                {column.label}
-                <span className="text-xs text-muted-foreground">{groups[column.id].length}</span>
-              </h3>
-              <div data-slot="board-cards" className="flex min-h-24 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
-                {groups[column.id].length === 0 ? <p className="text-xs text-muted-foreground">No tasks</p> : null}
-                <ul className="flex flex-col gap-2">
-                  {groups[column.id].map((issue) => (
-                    <Card key={issue.id} issue={issue} onOpen={() => setOpenId(issue.id)} onMove={(to) => moveTo(issue, to)} onDragStart={() => setDragged(issue)} readOnly={readOnly} />
-                  ))}
-                </ul>
-              </div>
-            </section>
-          ))}
+          {BOARD_COLUMNS.map((column) => {
+            const cards = groups[column.id].filter((one) => one.id !== dragging?.cardId);
+            const slotAt = slotColumn === column.id ? Math.min(slotIndex, cards.length) : -1;
+            const allowed = dragging === null || dragging.allowed.includes(column.id);
+            // One ghost for every column: a faded dashed copy of the card, as tall as the card will be where it lands.
+            const slot =
+              lifted === null || dragging === null ? null : (
+                <li key="slot" data-slot="board-ghost" data-issue={lifted.id} className={`${CARD_SURFACE} board-ghost-in border-dashed opacity-40`}><CardFace issue={lifted} /></li>
+              );
+            // One flat keyed list: the ghost keeps its element when its place changes, so its entry animation plays once.
+            const items = cards.map((issue, at) => <Card key={issue.id} issue={issue} onOpen={() => setOpenId(issue.id)} onMove={(to) => moveTo(issue, to)} onPress={(event) => press(event, issue, column.id, at)} hidden={settle?.cardId === issue.id} readOnly={readOnly} />);
+            if (slot !== null && slotAt >= 0) {
+              items.splice(slotAt, 0, slot);
+            }
+            return (
+              <section
+                key={column.id}
+                aria-label={column.label}
+                data-column={column.id}
+                data-over={dragging?.overColumn === column.id ? "" : undefined}
+                className={`flex min-h-0 w-[85%] shrink-0 snap-start flex-col gap-1 rounded-xl border border-transparent bg-muted/50 p-2 transition-[background-color,border-color,opacity] sm:w-72 sm:max-w-80 ${dragging?.overColumn === column.id && column.id !== dragging.from ? "ring-2 ring-inset ring-[color-mix(in_oklch,var(--board-type)_60%,transparent)] bg-muted" : ""} ${allowed ? "" : "opacity-50"}`}
+              >
+                <ColumnHeader state={column.id} label={column.label} count={groups[column.id].length} {...(readOnly || column.id !== ISSUE_STATE.Open ? {} : { onAdd: () => setCreating(true) })} />
+                <div data-slot="board-cards" className="flex min-h-24 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
+                  {cards.length === 0 && slotAt < 0 ? <DropPlaceholder>{dragging === null ? "No tasks" : allowed ? "Drop tasks here" : "Cannot move here"}</DropPlaceholder> : null}
+                  <ul className="flex flex-col gap-2">
+                    {items}
+                  </ul>
+                  {readOnly || column.id !== ISSUE_STATE.Open ? null : <NewTaskRow onClick={() => setCreating(true)} />}
+                </div>
+              </section>
+            );
+          })}
         </div>
       )}
+      {lifted === null ? null : createPortal(
+        <div
+          ref={overlayRef}
+          data-slot="board-drag-overlay"
+          aria-hidden="true"
+          // Only the compositor moves it: while held, the hook sets the transform on each pointer move; on a drop it flies to its place with a CSS transition on transform.
+          style={
+            dragging !== null
+              ? { position: "fixed", left: 0, top: 0, width: cardSize.width, pointerEvents: "none", zIndex: 60, willChange: "transform" }
+              : { position: "fixed", left: 0, top: 0, width: settle?.width ?? cardSize.width, pointerEvents: "none", zIndex: 60, willChange: "transform", transitionProperty: settle?.flying === true ? "transform" : "none", transitionDuration: "180ms", transitionTimingFunction: "ease-out", transform: settle?.flying === true ? `translate3d(${settle.x}px, ${settle.y}px, 0)` : `translate3d(${settle?.x ?? 0}px, ${settle?.y ?? 0}px, 0) rotate(2.5deg) scale(1.03)` }
+          }
+          className={`${CARD_SURFACE} cursor-grabbing shadow-xl ring-1 ring-foreground/10`}
+        >
+          <CardFace issue={lifted} />
+        </div>,
+        document.body,
+      )}
+      <p role="status" className="sr-only">{announce}</p>
       <CreateDialog open={creating} onClose={() => setCreating(false)} scope={scope} assignees={assignees} />
       <IssueDialog issue={open} onClose={() => setOpenId(null)} onMove={moveTo} readOnly={readOnly} />
     </div>

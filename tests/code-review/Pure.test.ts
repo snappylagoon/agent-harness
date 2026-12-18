@@ -87,7 +87,9 @@ describe("parseFiled and normalise", () => {
 });
 
 describe("dedupe", () => {
-  const base = { path: "a.ts", category: FindingCategory.Bug as FindingCategory, fingerprint: "f1", start_line: 10, end_line: 12 };
+  const base: { path: string; category: FindingCategory; fingerprint: string; start_line: number; end_line: number } = {
+    path: "a.ts", category: FindingCategory.Bug, fingerprint: "f1", start_line: 10, end_line: 12,
+  };
   const rows: readonly (readonly [string, Partial<typeof base>, boolean])[] = [
     ["the same fingerprint", { start_line: 90, end_line: 91 }, true],
     ["overlapping lines, same category", { fingerprint: "f2", start_line: 12, end_line: 14 }, true],

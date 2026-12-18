@@ -5,6 +5,7 @@ import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { limitParam, page } from "../wire/Pagination";
+import { PluginCategorySchema, PluginKindSchema } from "../wire/PluginKind";
 import { PluginOriginWire } from "../wire/PluginOrigin";
 import { Count, Id, OpenMap } from "../wire/Primitives";
 import { UiContributionsResult, UiSlotsResult } from "../wire/Ui";
@@ -152,6 +153,13 @@ const PluginCapabilityView = z.object({
 const PluginView = z.object({
   id: str,
   module: str,
+  title: str.meta({ description: "The name a person reads, from the plugin manifest; the id when the plugin has no manifest" }),
+  description: str.meta({ description: "One short line (at most 120 characters) on what the plugin does; empty when the plugin has no manifest" }),
+  category: PluginCategorySchema.meta({ description: "The group the plugin belongs to in the list; `other` when the manifest does not say" }),
+  author: str.nullable().meta({ description: "Who made the plugin, from the manifest; null when it does not say" }),
+  repo: str.nullable().meta({ description: "Where the plugin source lives, from the manifest; null when it does not say" }),
+  experimental: z.boolean().meta({ description: "True when the manifest marks the plugin as experimental" }),
+  kind: PluginKindSchema.meta({ description: "Derived from trust by the host: bundled is core, every other tier is community; a plugin never sets it" }),
   registries: z.array(str),
   version: str.nullable(),
   status: z.enum(["mounted", "failed", "disabled", "loading"]),
@@ -462,7 +470,7 @@ export const commands = methodsOf([
     method: "plugins.list",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/plugins`, status: 200 },
-    summary: "The plugins mounted: id, module, the registries they fill, version, status. Never their options",
+    summary: "The plugins mounted: id, module, title, description, category, author, repo, experimental, kind (core or community), the registries they fill, version, status. Never their options",
     params: z.strictObject({}),
     result: page(PluginView),
     errors: [],

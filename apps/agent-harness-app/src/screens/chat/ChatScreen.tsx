@@ -1,5 +1,7 @@
 import "./chat-chrome.css";
 
+import { PendingSessionKind, usePendingSession } from "../../features/chat/PendingSession";
+import { PendingChat } from "./PendingChat";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
@@ -64,7 +66,15 @@ type Outgoing = { readonly text: string; readonly files: readonly File[]; readon
 
 /** `embedded`: shown in a tab of another chat's workspace, so the workspace owns its title band. */
 /** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
-export function ChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean }) {
+type ChatViewProps = { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean };
+
+/** The chat of a session. While the session is one the client made and the host has not confirmed (the optimistic first message), the pending view shows the message; then the stored chat takes over in the same pane. */
+export function ChatView(props: ChatViewProps) {
+  const pending = usePendingSession(props.sessionId);
+  return pending.kind === PendingSessionKind.Draft ? <StoredChatView {...props} /> : <PendingChat state={pending} />;
+}
+
+function StoredChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: ChatViewProps) {
   const client = useClient();
   const queries = useQueryClient();
   const [timelineId, setTimelineId] = useState<string | null>(null);

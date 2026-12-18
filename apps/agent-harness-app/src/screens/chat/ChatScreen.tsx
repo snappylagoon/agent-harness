@@ -40,6 +40,9 @@ import { MODEL_LABEL, turnSettings } from "../../features/chat/Settings";
 import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { TurnCard } from "../../features/chat/TurnCard";
+import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
+import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
+import { useHarnessStatus } from "../../features/settings/UseHarnessStatus";
 import { useFollow } from "../../features/chat/useFollow";
 import { RegenEventKind, RegenKind, isOptimistic, pendingView, requestShown, seededThread, slotKeyOf } from "../../features/chat/RegenBranch";
 import type { RegenRequest } from "../../features/chat/RegenBranch";
@@ -152,6 +155,10 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const labels = session.data?.session.labels;
   const settings = turnSettings(labels);
   const contextWindow = contextWindowOf(offerings.data?.find((offering) => offering.address === labels?.[MODEL_LABEL]));
+  const harnessStatus = useHarnessStatus();
+  const sessionSettings = useQuery({ queryKey: keys.sessions.settings(sessionId), queryFn: () => client.sessions.settings.get({ sessionId }), retry: false });
+  const activeHarness = effectiveHarness(sessionSettings.data?.settings.effective);
+  const activeHarnessName = activeHarness === INHERIT_HARNESS ? null : harnessLabel(activeHarness, harnessStatus.data?.harnesses ?? []).name;
 
   // What a local action needs to see at once: the stored turns, the queue and the session list (all under `sessions`). Everything else (approvals, usage,
   // the sub-agents, the agents) follows the bus events of the turn (`useBusInvalidation`, one debounce), so no event makes this page refetch the world.
@@ -512,6 +519,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       contextWindow={contextWindow}
                       modelName={modelName}
                       sessionType={session.data?.session.sessionType ?? null}
+                      harnessName={activeHarnessName}
                       actions={{
                         onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
                         onRetry: () => send.mutate({ text: view.userText, files: [] }),

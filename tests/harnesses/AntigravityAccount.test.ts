@@ -1,0 +1,117 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  ANTIGRAVITY_DIALECT,
+  ANTIGRAVITY_RUNTIME_BUILD_ENV,
+  AcpHarness,
+  antigravityBuildRuntime,
+  captureAntigravityRuntime,
+  parseAntigravityModels,
+} from "@agent-harness/harnesses";
+
+describe("parseAntigravityModels", () => {
+  test("groups effort variants under model families and preserves non-effort models", () => {
+    const models = parseAntigravityModels({
+      sessionId: "s-1",
+      models: {
+        currentModelId: "gemini-4-neon-high",
+        availableModels: [
+          { modelId: "gemini-4-neon-low", name: "Gemini Neon (Low)" },
+          { modelId: "gemini-4-neon-medium", name: "Gemini Neon (Medium)" },
+          { modelId: "gemini-4-neon-high", name: "Gemini Neon (High)" },
+          { modelId: "gemini-4-neon-xhigh", name: "Gemini Neon (XHigh)" },
+          { modelId: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+          { modelId: "claude-opus-5-5-low", name: "Claude Opus 5.5 (Low)" },
+          { modelId: "claude-opus-5-5-high", name: "Claude Opus 5.5 (High)" },
+        ],
+      },
+      configOptions: [
+        {
+          id: "model",
+          category: "model",
+          currentValue: "gemini-4-neon",
+          options: [
+            { value: "gemini-4-neon", name: "Gemini Neon" },
+            { value: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" },
+            { value: "claude-opus-5-5", name: "Claude Opus 5.5" },
+          ],
+        },
+        {
+          id: "thought_level",
+          category: "thought_level",
+          currentValue: "high",
+          options: [
+            { value: "low", name: "Low" },
+            { value: "medium", name: "Medium" },
+            { value: "high", name: "High" },
+            { value: "xhigh", name: "Extra" },
+          ],
+        },
+      ],
+    });
+
+    expect(models).toEqual([
+      {
+        id: "gemini-4-neon",
+        name: "Gemini Neon",
+        default: true,
+        reasoning: { supportedEfforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
+      },
+      {
+        id: "gemini-pro-orchestrator-neon",
+        name: "Orchestrator (Neon)",
+        default: false,
+      },
+      {
+        id: "claude-opus-5-5",
+        name: "Claude Opus 5.5",
+        default: false,
+        reasoning: { supportedEfforts: ["low", "high"], defaultEffort: "high" },
+      },
+    ]);
+  });
+
+  test("falls back to availableModels when configOptions is absent", () => {
+    const models = parseAntigravityModels({
+      models: {
+        currentModelId: "gemini-4-neon-high",
+        availableModels: [
+          { modelId: "gemini-4-neon-high", name: "Gemini Neon (High)" },
+          { modelId: "gemini-4-carbon-low", name: "Gemini Carbon (Low)" },
+        ],
+      },
+    });
+    expect(models).toEqual([
+      { id: "gemini-4-neon-high", name: "Gemini Neon (High)", default: true },
+      { id: "gemini-4-carbon-low", name: "Gemini Carbon (Low)", default: false },
+    ]);
+  });
+});
+
+describe("antigravityRuntime", () => {
+  test("captures non-secret environment references and prepends ~/.gemini/bin to PATH", () => {
+    const runtime = captureAntigravityRuntime({
+      HOME: "/home/alice",
+      USERPROFILE: "/home/alice",
+      GEMINI_API_KEY: "secret-should-not-pass",
+      OPENAI_API_KEY: "secret-should-not-pass",
+    });
+    expect(runtime.env.GEMINI_API_KEY).toBeUndefined();
+    expect(runtime.env.OPENAI_API_KEY).toBeUndefined();
+    expect(runtime.env.PATH).toContain(".gemini");
+  });
+
+  test("antigravityBuildRuntime rejects invalid serialized references", () => {
+    expect(() =>
+      antigravityBuildRuntime({ [ANTIGRAVITY_RUNTIME_BUILD_ENV]: JSON.stringify({ command: ["agy"], env: { GEMINI_API_KEY: "nope" } }) }),
+    ).toThrow("Invalid Antigravity runtime references");
+  });
+});
+
+describe("AcpHarness nativeModel textSettings", () => {
+  test("accepts native model ids without gateway catalogue lookup", async () => {
+    const harness = new AcpHarness({ dialect: ANTIGRAVITY_DIALECT, cwd: ".", nativeModel: true, model: "gemini-4-neon" });
+    const resolved = await harness.textSettings("gemini-4-neon", { reasoning: "high" });
+    expect(resolved).toMatchObject({ modelId: "gemini-4-neon", maxOutputTokens: 8192 });
+  });
+});

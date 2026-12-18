@@ -96,7 +96,7 @@ describe("harnesses.sign_in", () => {
   test.each([
     { name: "a ready harness", harness: HarnessId.Codex, token: undefined, status: 409, code: AiErrorCode.HarnessNotSignedOut },
     { name: "a missing harness", harness: HarnessId.Grok, token: undefined, status: 409, code: AiErrorCode.HarnessNotSignedOut },
-    { name: "a harness with no login command", harness: HarnessId.Antigravity, token: undefined, status: 422, code: AiErrorCode.HarnessNoLoginCommand },
+    { name: "a missing antigravity harness", harness: HarnessId.Antigravity, token: undefined, status: 409, code: AiErrorCode.HarnessNotSignedOut },
     { name: "a caller who is not an operator", harness: HarnessId.ClaudeCode, token: "agha_bob_secret", status: 403, code: "session_forbidden" },
     { name: "a token without terminals:run", harness: HarnessId.ClaudeCode, token: "agha_reader_secret", status: 403, code: "forbidden_scope" },
   ])("$name is refused with $code", async ({ harness, token, status, code }) => {

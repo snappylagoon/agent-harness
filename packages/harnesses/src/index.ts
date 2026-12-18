@@ -15,6 +15,8 @@ import { CodexBinding } from "./codex/Binding";
 export { discoverCodexModels } from "./codex/Account";
 export { codexRuntime } from "./codex/Runtime";
 export { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./codex/Protocol";
+export { discoverAntigravityModels, parseAntigravityModels } from "./acp/AntigravityAccount";
+export { ANTIGRAVITY_RUNTIME_BUILD_ENV, antigravityRuntime, captureAntigravityRuntime, antigravityBuildRuntime, antigravityBuildEnvironment, type AntigravityRuntime } from "./acp/AntigravityRuntime";
 
 /**
  * Harnesses: what is one coding CLI's own.

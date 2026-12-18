@@ -702,6 +702,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
       model: p.model,
       removeFillers: p.removeFillers,
       vocabulary: p.vocabulary as { term: string; heardAs?: string }[] | undefined,
+      vad: p.vad,
+      early: p.early,
       useGpu: p.useGpu,
       keepLoadedS: p.keepLoadedS,
     }),

@@ -51,7 +51,7 @@ export interface UseDictationOptions {
   deps?: DictationDeps;
 }
 
-export const IDLE_VIEW: DictationView = { phase: DictationPhase.Idle, level: 0, canStart: true, canStop: false, canCancel: false, canRetry: false, error: null };
+export const IDLE_VIEW: DictationView = { phase: DictationPhase.Idle, level: 0, canStart: true, canStop: false, canCancel: false, canRetry: false, error: null, interim: "" };
 
 export interface DictationApi {
   /** What the button is (ButtonState.ts): hidden, a quiet setup button that opens Settings > Voice, or ready to dictate. */
@@ -122,8 +122,9 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
         model,
         voice: () => {
           const prefs = currentVoicePrefs();
-          return { language: languageForWire(prefs), deviceId: prefs.deviceId };
+          return { language: languageForWire(prefs), deviceId: prefs.deviceId, liveText: prefs.liveText, vad: prefs.vad, early: prefs.early };
         },
+        onInsert: (text, at) => targetRef.current?.insertLive(text, at, latest.current.sessionId !== startedIn.current) ?? null,
         ...(deps?.timers === undefined ? {} : { timers: deps.timers }),
         onCommit: (text) => void place(text),
       });
@@ -158,9 +159,18 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
     // The target is made once; its callbacks read the latest props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Each edit of the person goes to the machine too (Live keeps its inserted range in step); a cleared box or another session ends the live insertion.
   useEffect(() => {
-    if (view.phase === DictationPhase.Listening || view.phase === DictationPhase.Preparing || view.phase === DictationPhase.Stopping) targetRef.current?.track(options.draft);
-  }, [options.draft, view.phase]);
+    if (view.phase !== DictationPhase.Listening && view.phase !== DictationPhase.Preparing && view.phase !== DictationPhase.Stopping) return;
+    const edit = targetRef.current?.track(options.draft) ?? null;
+    if (edit === null) return;
+    controller?.draftEdited(edit);
+    if (options.draft === "") controller?.draftCleared();
+  }, [options.draft, view.phase, controller]);
+  useEffect(() => {
+    if (view.phase === DictationPhase.Idle || startedIn.current === sessionId) return;
+    controller?.sessionChanged();
+  }, [sessionId, view.phase, controller]);
 
   async function place(text: string): Promise<void> {
     const t = latest.current.engine.t;

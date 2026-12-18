@@ -1,6 +1,6 @@
 // The person's voice preferences (Settings > Voice): the language, the microphone and how the shortcut behaves. App-only, kept in the browser storage of this
 // window like the other app options; storage can be missing or hold junk, so every read is guarded and validated and the defaults apply.
-import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
+import { DEFAULT_DICTATION_MODEL, SPEECH_EARLIES, SPEECH_VADS, SpeechEarly, SpeechVad } from "@agent-harness/core/Speech";
 import { useSyncExternalStore } from "react";
 
 import { ShortcutBehaviour } from "./Shortcut";
@@ -17,9 +17,15 @@ export interface VoicePrefs {
   readonly shortcutMode: ShortcutBehaviour;
   /** The transcription model address (provider:model) dictation uses; `speech.status` and `speech.start` take it. The default address until the person picks another one. */
   readonly model: string;
+  /** Setting `dictation.live_text`: phrases go into the composer as the person speaks (true) or all at once when the recording ends (false). */
+  readonly liveText: boolean;
+  /** Setting `dictation.vad`: the speech detector (energy: fixed level; adaptive: follows the room noise). Read per session. */
+  readonly vad: SpeechVad;
+  /** Setting `dictation.early`: early transcription (auto: local models only; off: never). Read per session. */
+  readonly early: SpeechEarly;
 }
 
-export const DEFAULT_VOICE_PREFS: VoicePrefs = { language: VOICE_LANGUAGE_AUTO, deviceId: null, shortcutMode: ShortcutBehaviour.Auto, model: DEFAULT_DICTATION_MODEL };
+export const DEFAULT_VOICE_PREFS: VoicePrefs = { language: VOICE_LANGUAGE_AUTO, deviceId: null, shortcutMode: ShortcutBehaviour.Auto, model: DEFAULT_DICTATION_MODEL, liveText: true, vad: SpeechVad.Energy, early: SpeechEarly.Auto };
 
 export const VOICE_PREFS_KEY = "agent-harness-app.voice";
 
@@ -55,7 +61,10 @@ export function parseVoicePrefs(raw: string | null): VoicePrefs {
   const storedModel = typeof record.model === "string" && record.model !== "" ? record.model : null;
   const legacyPin = record.version !== VOICE_PREFS_VERSION && storedModel === LEGACY_DEFAULT_DICTATION_MODEL;
   const model = storedModel === null || legacyPin ? DEFAULT_VOICE_PREFS.model : storedModel;
-  return { language, deviceId, shortcutMode, model };
+  const liveText = typeof record.liveText === "boolean" ? record.liveText : DEFAULT_VOICE_PREFS.liveText;
+  const vad = (SPEECH_VADS as readonly unknown[]).includes(record.vad) ? (record.vad as SpeechVad) : DEFAULT_VOICE_PREFS.vad;
+  const early = (SPEECH_EARLIES as readonly unknown[]).includes(record.early) ? (record.early as SpeechEarly) : DEFAULT_VOICE_PREFS.early;
+  return { language, deviceId, shortcutMode, model, liveText, vad, early };
 }
 
 function browserStore(): PrefsStore | null {

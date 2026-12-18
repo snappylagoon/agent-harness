@@ -18,7 +18,7 @@ import { useDictation, type DictationDeps } from "@agent-harness/app/features/di
 import { PUSH_TO_TALK_HOLD_MS } from "@agent-harness/app/features/dictation/Shortcut";
 
 import { installNavigationHandler } from "@agent-harness/app/router/Router";
-import { cleanup, fireEvent, render, waitFor } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 
 // The composer's microphone button on the demo backend's scripted engine and a fake audio source: states, text at the caret, the shortcut and each failure's toast.
 
@@ -27,6 +27,7 @@ beforeEach(() => {
   setVoicePrefs({ model: DEFAULT_DICTATION_MODEL }, null);
 });
 afterEach(cleanup);
+releaseDom();
 
 const loud = () => Int16Array.from({ length: 1600 }, () => 8000);
 const WINDOWS = { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", platform: "Win32", hasGetUserMedia: true, hasAudioWorklet: true, isSecureContext: true };

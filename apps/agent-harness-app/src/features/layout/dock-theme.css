@@ -79,14 +79,17 @@
   }
 }
 
-.dock-theme .dv-tabs-container {
+/* The same feather for the horizontal `.app-tabs` rows (the right sidebar's Files / Workspaces / plugin tabs): they scroll with no scrollbar and fade at the edge that hides tabs. */
+.dock-theme .dv-tabs-container,
+.app-tabs:not([aria-orientation="vertical"]) {
   mask-image: linear-gradient(to right, transparent, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent);
   animation: tab-strip-feather linear both;
   animation-timeline: scroll(self inline);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-theme .dv-tabs-container {
+  .dock-theme .dv-tabs-container,
+  .app-tabs:not([aria-orientation="vertical"]) {
     animation: none;
   }
 }

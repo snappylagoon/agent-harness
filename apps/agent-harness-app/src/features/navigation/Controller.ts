@@ -5,7 +5,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../../client/Query";
 import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { Axis, LayoutScopeKind, PaneKind } from "../layout/Constants";
-import { closePane, focusPane, groupsOf, newChatPaneId, openPane, openSessionPane, splitActive } from "../layout/Layout";
+import { SessionActivation, activateSession, closePane, focusPane, groupsOf, newChatPaneId, openPane, openSessionPane, sessionPaneOf, splitActive, updatePaneRef } from "../layout/Layout";
 import { openGrid } from "../layout/SplitGrid";
 import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
@@ -40,6 +40,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   const listeners = new Set<() => void>();
   let serial = 0;
   let applying = false;
+  let relocating = 0;
   let stopped = false;
   let resolution: AbortController | null = null;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -55,7 +56,9 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   };
   const resolveSession = async (sessionId: string, refresh: boolean, signal: AbortSignal) => {
     const detail = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
-    const root = await activeResult(queries.fetchQuery({ ...rootScopeQuery(client, sessionId), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
+    // the root walk starts from the session just read: it must not read it a second time
+    const known = { sessions: { get: (params: { sessionId: string }) => (params.sessionId === sessionId ? Promise.resolve(detail) : client.sessions.get(params)), project: client.sessions.project } };
+    const root = await activeResult(queries.fetchQuery({ ...rootScopeQuery(known, sessionId), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     const scope: WorkspaceScope = root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: root.projectId };
     if (scope.kind === LayoutScopeKind.Project) await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(scope.id), queryFn: () => client.projects.get({ projectId: scope.id }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     return { sessionId, title: detail.session.title ?? "Untitled session", rootId: root.rootId, scope };
@@ -65,6 +68,58 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     commit(target, mode !== "push");
     emit({ kind: NavigationEventKind.Resolved, requestId, target, route, rootId });
     if (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New || route.kind === WorkspaceRouteKind.Projects) writePluginState("app", RESUME_KEY, target);
+  };
+  /**
+   * A session address whose tab is already open needs no host answer: the tab is focused and the address and the sidebar row follow in the same step. The lookup that
+   * follows only refreshes what the host knows (the title, the root); it never moves focus. Returns whether the fast path took the request.
+   * Transitions: tab open -> Ready at once (this function); no tab, a placement, a grid or a refresh -> the full resolution in request().
+   */
+  const activateOpenTab = (requestId: number, target: string, route: ParsedWorkspaceRoute, mode: HistoryMode, signal: AbortSignal): boolean => {
+    const sessionId = route.kind === WorkspaceRouteKind.LegacySession ? route.sessionId : route.kind === WorkspaceRouteKind.Workspace && route.selection.kind === "session" ? route.selection.sessionId : null;
+    const shown = displayedNavigation(state)?.route;
+    const near = shown !== undefined && (shown.kind === WorkspaceRouteKind.Workspace || shown.kind === WorkspaceRouteKind.New) ? shown.scope : undefined;
+    const scope = sessionId === null ? null : route.kind === WorkspaceRouteKind.Workspace ? route.scope : near ?? null;
+    // a legacy address (a sidebar row) names no scope: the tab is looked for in the layout on screen only; a tab in another layout goes through the full resolution, which knows where the session belongs
+    if (sessionId === null || scope === null || sessionPaneOf(getLayout(scope), sessionId) === undefined) return false;
+    applying = true;
+    try { updateLayout(scope, (doc) => activateSession(doc, sessionId).doc); } finally { applying = false; }
+    const canonical = sessionPath(scope, sessionId);
+    const cached = queries.getQueryData<{ rootId: string }>(keys.sessions.root(sessionId));
+    accept(requestId, canonical, { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId } }, cached?.rootId ?? null, target !== canonical && (mode !== "push" || route.kind !== WorkspaceRouteKind.LegacySession) ? "replace" : mode);
+    void refreshOpenTab(requestId, sessionId, scope, signal);
+    return true;
+  };
+  /** The background half of the fast path: the answers of the host change the title and the root, and (rarely) the scope the session belongs to. Never the focus of a tab the person chose since. */
+  const refreshOpenTab = async (requestId: number, sessionId: string, scope: WorkspaceScope, signal: AbortSignal): Promise<void> => {
+    const abort = new AbortController();
+    const stop = (): void => abort.abort(signal.reason);
+    signal.addEventListener("abort", stop, { once: true });
+    const timer = setTimeout(() => abort.abort(new Error("Workspace lookup timed out; retry to continue.")), 15_000);
+    const current = (): boolean => !stopped && state.requestId === requestId && state.phase === NavigationPhase.Ready;
+    try {
+      const resolved = await resolveSession(sessionId, false, abort.signal);
+      if (!current()) return;
+      if (resolved.scope.kind === scope.kind && resolved.scope.id === scope.id) {
+        updateLayout(scope, (doc) => { const id = sessionPaneOf(doc, sessionId); return id === undefined || doc.panes[id]?.title === resolved.title ? doc : updatePaneRef(doc, id, { title: resolved.title }); });
+        const now = state;
+        if (now.phase === NavigationPhase.Ready && now.rootId !== resolved.rootId) emit({ kind: NavigationEventKind.Resolved, requestId, target: now.target, route: now.route, rootId: resolved.rootId });
+      } else if (sessionOfFocused(scope) === sessionId) {
+        // the tab sits in a layout the session no longer belongs to: only now the full resolution moves it, and only while the person is still looking at it
+        void request(sessionPath(resolved.scope, sessionId), "replace");
+      }
+    } catch (error) {
+      if (!current()) return;
+      const missing = isAgentError(error) && (error.code === AiErrorCode.ProjectNotFound || error.code === "session_not_found");
+      // a session or project the host no longer knows is handled as a refresh handles it (its tabs close); any other failure leaves the tab on screen and is only logged
+      if (missing) void request(state.target, "replace", true);
+      else console.error(`[navigation] background lookup failed (session ${sessionId}): ${error instanceof Error ? error.message : String(error)}`);
+    } finally { clearTimeout(timer); signal.removeEventListener("abort", stop); }
+  };
+  const sessionOfFocused = (scope: WorkspaceScope): string | null => { const doc = getLayout(scope); return doc.active === null ? null : doc.panes[doc.active]?.sessionId ?? null; };
+  /** The doc for a resolved session address. A refresh of an open tab only retitles it: the focus is the person's, a late answer never takes it back. */
+  const keepFocus = (doc: LayoutDoc, sessionId: string, title: string, refresh: boolean): LayoutDoc => {
+    const opened = activateSession(doc, sessionId, title);
+    return refresh && opened.outcome !== SessionActivation.Opened ? (opened.doc.panes === doc.panes ? doc : { ...doc, panes: opened.doc.panes }) : opened.doc;
   };
   const request = async (target: string, mode: HistoryMode = "push", refresh = false, attempt = 0): Promise<void> => {
     const requestId = ++serial;
@@ -90,6 +145,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const near = requestParams.get("near");
     let rootId: string | null = null;
     try {
+      if (!refresh && placement === null && requestParams.get(GRID_PARAM) === null && requestParams.get("duplicate") === null && !requestParams.has("beside_session") && activateOpenTab(requestId, target, route, mode, requestResolution.signal)) return;
       if (route.kind === WorkspaceRouteKind.LegacyBoard) {
         const projectId = new URLSearchParams(target.split("?")[1] ?? "").get("project") ?? (previous.phase === NavigationPhase.Ready && (previous.route.kind === "workspace" || previous.route.kind === "new") && previous.route.scope.kind === LayoutScopeKind.Project ? previous.route.scope.id : null);
         target = projectId === null ? PROJECTS_PATH : panePath({ kind: LayoutScopeKind.Project, id: projectId }, projectTasksPaneId(projectId));
@@ -148,8 +204,11 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
           }
         }
         if (route.selection.kind === "session") {
-          await relocateSessionPanes(route.selection.sessionId, route.scope, () => !stopped && state.requestId === requestId);
-          for (const extra of beside) await relocateSessionPanes(extra.sessionId, extra.scope, () => !stopped && state.requestId === requestId);
+          relocating += 1;
+          try {
+            await relocateSessionPanes(route.selection.sessionId, route.scope, () => !stopped && state.requestId === requestId);
+            for (const extra of beside) await relocateSessionPanes(extra.sessionId, extra.scope, () => !stopped && state.requestId === requestId);
+          } finally { relocating -= 1; }
           if (stopped || state.requestId !== requestId) return;
         }
         applying = true;
@@ -160,7 +219,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
             updateLayout(scope, (doc) => openGrid(doc, [{ sessionId: selection.sessionId, title: sessionTitle ?? "Untitled session" }, ...beside.map((extra) => ({ sessionId: extra.sessionId, title: extra.title }))]).doc);
           } else if (selection.kind === "session") {
             updateLayout(scope, (doc) => {
-              if (placement === null || !Object.values(SessionPlacement).some((value) => value === placement) || (requestParams.get("duplicate") !== "1" && Object.values(doc.panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === selection.sessionId))) return openSessionPane(doc, selection.sessionId, { mode: "open-or-activate", title: sessionTitle ?? "Untitled session" });
+              if (placement === null || !Object.values(SessionPlacement).some((value) => value === placement) || (requestParams.get("duplicate") !== "1" && Object.values(doc.panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === selection.sessionId))) return keepFocus(doc, selection.sessionId, sessionTitle ?? "Untitled session", refresh);
               const targetDoc = near !== null && doc.panes[near] !== undefined ? focusPane(doc, near) : doc;
               const id = newChatPaneId(targetDoc, selection.sessionId);
               const ref = { kind: PaneKind.Chat, sessionId: selection.sessionId, title: sessionTitle ?? "Untitled session" };
@@ -215,11 +274,22 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     }
   };
   const stopLayouts = observeLayouts(() => {
-    if (applying || state.phase !== NavigationPhase.Ready || state.route.kind !== WorkspaceRouteKind.Workspace) return;
-    const doc = getLayout(state.route.scope);
+    if (applying || relocating > 0) return;
+    // The person is looking at the displayed view even while a lookup runs: a tab they focus then wins over the lookup (the lookup is cancelled, its late answer is dropped by its request id).
+    const shown = displayedNavigation(state);
+    if (shown === null || shown.route.kind !== WorkspaceRouteKind.Workspace) return;
+    const doc = getLayout(shown.route.scope);
     const target = selectionPath(doc);
-    if (target === state.target) return;
-    const previousSelection = state.route.selection;
+    if (target === shown.target) return;
+    if (state.phase !== NavigationPhase.Ready) {
+      if (state.phase !== NavigationPhase.Resolving) return;
+      const requestId = ++serial;
+      resolution?.abort();
+      emit({ kind: NavigationEventKind.Requested, requestId, target });
+      accept(requestId, target, parseWorkspaceRoute(target), shown.rootId, "push");
+      return;
+    }
+    const previousSelection = shown.route.selection;
     const closed = previousSelection.kind === "session" ? !Object.values(doc.panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === previousSelection.sessionId) : previousSelection.kind === "pane" && doc.panes[previousSelection.paneId] === undefined;
     // Same-owner synchronous focus/close; no bus round trip or async metadata lookup.
     accept(state.requestId, target, parseWorkspaceRoute(target), state.rootId, closed ? "replace" : "push");

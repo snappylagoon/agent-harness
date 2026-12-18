@@ -52,7 +52,7 @@ function OpenedDiff({ turnId, path, diff }: { turnId: string; path: string; diff
 }
 
 export function ChangesPane({ sessionId }: { sessionId: string | null }) {
-  const changes = useTurnChanges(sessionId, { watch: true });
+  const changes = useTurnChanges(sessionId);
   const target = useChangesTarget();
   const [shown, setShown] = useState<Shown | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);

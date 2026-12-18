@@ -336,6 +336,26 @@ describe("the topics the app subscribes to", () => {
   });
 });
 
+test.each([
+  EventType.TurnStarted,
+  EventType.TurnEnded,
+  EventType.TurnFailed,
+  EventType.TurnCancelled,
+  EventType.TurnWaiting,
+  EventType.TurnQueueChanged,
+  EventType.JobFinished,
+  EventType.DelegateFinished,
+] as const)("%s never invalidates every sessions query, only the chat's own", (type) => {
+  const mapped = ids(INVALIDATES[type]!);
+  expect(mapped).not.toContain(JSON.stringify(keys.sessions.all));
+  expect(mapped).toContain(JSON.stringify(["sessions", "queue"]));
+  expect(mapped).toContain(JSON.stringify(["sessions", "get"]));
+});
+
+test("turn_changes.recorded reads the turn changes and the branch changes", () => {
+  expect(ids(INVALIDATES[EventType.TurnChangesRecorded]!)).toEqual(ids([["sessions", "turn_changes"], ["sessions", "branch_changes"]]));
+});
+
 test("every EventType member is mapped in INVALIDATES or listed as no-UI", () => {
   for (const type of Object.values(EventType)) {
     const mapped = type in INVALIDATES;

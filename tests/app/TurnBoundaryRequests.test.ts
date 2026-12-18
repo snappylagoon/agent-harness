@@ -1,0 +1,69 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { QueryKey } from "@tanstack/react-query";
+
+import { EventType } from "@agent-harness/event-bus";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
+import { createQueryClient, keys, QueryObserver } from "@agent-harness/app/client/Query";
+
+import { sleep, until } from "./CountingClient";
+
+// A turn boundary reads a small, fixed set of queries: each active query of the chat once, and none of the git, settings, project or attention reads.
+// A real QueryClient with active observers, the real bus flush on the demo's event log, and a counter per query.
+
+const saved = { ...busTiming };
+const stops: (() => void)[] = [];
+beforeEach(() => Object.assign(busTiming, { debounceMs: 20, firstPauseMs: 10, longestPauseMs: 20 }));
+afterEach(() => {
+  while (stops.length > 0) stops.pop()!();
+  Object.assign(busTiming, saved);
+});
+
+const SESSION = "s1";
+const READ_AT_BOUNDARY = [keys.sessions.thread(SESSION, null), keys.sessions.timelines(SESSION), keys.sessions.queue(SESSION), keys.sessions.get(SESSION), keys.sessions.context(SESSION, null), keys.sessions.turns(SESSION, "t1")];
+const NOT_READ = [keys.sessions.gitBranches(SESSION), keys.sessions.settings(SESSION), keys.sessions.project(SESSION), keys.sessions.agent(SESSION), keys.sessions.branchChanges(SESSION), keys.sessions.attention("p1")];
+
+async function world() {
+  const demo = createDemoBackend({ validate: true });
+  const queries = createQueryClient();
+  const counts = new Map<string, number>();
+  const idOf = (key: QueryKey): string => JSON.stringify(key);
+  for (const key of [...READ_AT_BOUNDARY, ...NOT_READ]) {
+    const observer = new QueryObserver(queries, { queryKey: key, queryFn: async () => { counts.set(idOf(key), (counts.get(idOf(key)) ?? 0) + 1); return { n: counts.get(idOf(key)) }; }, staleTime: 60_000 });
+    stops.push(observer.subscribe(() => undefined));
+  }
+  await until(() => [...READ_AT_BOUNDARY, ...NOT_READ].every((key) => counts.has(idOf(key))), "the first reads");
+  const invalidate = (list: readonly QueryKey[]): void => { for (const queryKey of list) void queries.invalidateQueries({ queryKey, refetchType: "active" }); };
+  stops.push(startBusInvalidation(demo.client, invalidate));
+  await sleep(3 * busTiming.debounceMs); // the first look at everything
+  counts.clear();
+  return { demo, counts, idOf };
+}
+
+test.each([
+  [EventType.TurnStarted],
+  [EventType.TurnEnded],
+  [EventType.TurnFailed],
+  [EventType.TurnCancelled],
+  [EventType.TurnWaiting],
+  [EventType.TurnQueueChanged],
+  [EventType.JobFinished],
+  [EventType.DelegateFinished],
+] as const)("%s reads no query of the chat more than once and none of the git or settings reads", async (type) => {
+  const { demo, counts, idOf } = await world();
+  await demo.bus.publish({ type, source: "host", subject: SESSION, data: { session_id: SESSION } });
+  await sleep(6 * busTiming.debounceMs);
+  for (const key of NOT_READ) expect({ key: idOf(key), n: counts.get(idOf(key)) ?? 0 }).toEqual({ key: idOf(key), n: 0 });
+  for (const count of counts.values()) expect(count).toBeLessThanOrEqual(1);
+  expect(counts.size).toBeLessThanOrEqual(READ_AT_BOUNDARY.length);
+});
+
+test("a whole boundary (state change, end, queue, snapshot) in one burst reads each query at most once", async () => {
+  const { demo, counts } = await world();
+  for (const type of [EventType.SessionUpdated, EventType.TurnEnded, EventType.TurnQueueChanged, EventType.TurnChangesRecorded, EventType.SessionUpdated, EventType.TurnStarted]) {
+    await demo.bus.publish({ type, source: "host", subject: SESSION, data: { session_id: SESSION } });
+  }
+  await sleep(6 * busTiming.debounceMs);
+  for (const count of counts.values()) expect(count).toBeLessThanOrEqual(1);
+  expect(counts.size).toBeLessThanOrEqual(READ_AT_BOUNDARY.length + 2);
+});

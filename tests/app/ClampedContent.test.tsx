@@ -116,3 +116,25 @@ test("collapsing again returns to the 15-line cut with the mask and no scroll bo
   expect(body.hasAttribute("data-scrolling")).toBe(false);
   expect(body.className).toContain("overflow-hidden");
 });
+
+test("a re-render with a new children element and the same text makes no new ResizeObserver", () => {
+  const globals = globalThis as unknown as { ResizeObserver?: unknown };
+  const previous = globals.ResizeObserver;
+  let created = 0;
+  globals.ResizeObserver = class {
+    constructor() {
+      created += 1;
+    }
+    observe(): void {}
+    disconnect(): void {}
+  };
+  try {
+    const measure = lines(5);
+    const view = render(<ClampedContent messageKey="same-text" measure={measure}><span>{text(5)}</span></ClampedContent>);
+    expect(created).toBe(1);
+    view.rerender(<ClampedContent messageKey="same-text" measure={measure}><span>{text(5)}</span></ClampedContent>);
+    expect(created).toBe(1);
+  } finally {
+    globals.ResizeObserver = previous;
+  }
+});

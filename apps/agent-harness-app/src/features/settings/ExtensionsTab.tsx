@@ -21,7 +21,8 @@ import { DetailDialog } from "../inspect/DetailDialog";
 import type { DetailField } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 import { HistoryDialog } from "./HistoryDialog";
-import { changeNote, groupPlugins, isUserPluginOn } from "./PluginManager";
+import { CollectionToolbar } from "./CollectionToolbar";
+import { changeNote, filterPlugins, groupPlugins, isUserPluginOn } from "./PluginManager";
 import type { SystemPlugin, UserPlugin } from "./PluginManager";
 
 /** The extension whose detail is open: a plugin of the person, or a shipped one. */
@@ -161,6 +162,7 @@ export function ExtensionsTab() {
   const queries = useQueryClient();
   const { preview, safe, needsNewer, skipped } = useSession();
   const [history, setHistory] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const detail = useDetail<Shown>();
   const [removed, setRemoved] = useState<Removed | null>(null);
   const remove = useMutation({
@@ -180,6 +182,9 @@ export function ExtensionsTab() {
     onSettled: () => queries.invalidateQueries({ queryKey: keys.ui.all }),
   });
   const groups = groupPlugins(system.data ?? [], plugins.data?.items ?? []);
+  const searching = search.trim() !== "";
+  const found = filterPlugins(groups, search);
+  const nothingFound = searching && plugins.data !== undefined && system.data !== undefined && found.yours.length + found.changed.length + found.builtin.length === 0;
   const shownUser = detail.shown?.kind === "user" ? (plugins.data?.items.find((one) => one.id === detail.shown?.id) ?? null) : null;
   const shownSystem = detail.shown?.kind === "system" ? ([...groups.changed, ...groups.builtin].find((one) => one.id === detail.shown?.id) ?? null) : null;
   const shownFields: { title: string; fields: DetailField[]; blocks?: { label: string; text: string }[] } | null =
@@ -216,13 +221,15 @@ export function ExtensionsTab() {
   const paneNotes = usePaneReplacements().ignored;
   return (
     <div className="flex flex-col gap-6" aria-label="Extensions">
-      <SettingsCategory title="This window" description="Applies to this window only; a new window starts without it.">
+      <CollectionToolbar noun="extensions" search={search} onSearch={setSearch} />
+      {nothingFound ? <p className="text-sm text-muted-foreground">No extension matches “{search.trim()}”.</p> : null}
+      {searching ? null : <SettingsCategory title="This window" description="Applies to this window only; a new window starts without it.">
         <SettingsGroup>
           <SettingsRow label="Preview in this window" description="Also show the entries of plugins still in preview, here only.">
             <Switch aria-label="Preview in this window" checked={preview} onCheckedChange={setPreview} />
           </SettingsRow>
         </SettingsGroup>
-      </SettingsCategory>
+      </SettingsCategory>}
       {removed === null ? null : (
         <div role="status" className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
           <span>Removed {removed.name}.</span>
@@ -233,7 +240,7 @@ export function ExtensionsTab() {
       )}
       {remove.isError ? <ProblemAlert message={messageOf(remove.error)} /> : null}
       {undo.isError ? <ProblemAlert message={messageOf(undo.error)} /> : null}
-      <SettingsCategory title="Yours" description="Plugins you made, or an agent made for you. You can turn them off, remove them and bring them back.">
+      {searching && found.yours.length === 0 ? null : <SettingsCategory title="Yours" description="Plugins you made, or an agent made for you. You can turn them off, remove them and bring them back.">
         {plugins.isError ? <ProblemAlert message={messageOf(plugins.error)} /> : null}
         {plugins.data === undefined ? null : groups.yours.length === 0 ? (
           <Empty className="border" aria-label="No plugins of your own">
@@ -246,31 +253,31 @@ export function ExtensionsTab() {
           </Empty>
         ) : (
           <SettingsGroup label="Yours">
-            {groups.yours.map((plugin) => (
+            {found.yours.map((plugin) => (
               <PluginRow key={plugin.id} plugin={plugin} onShow={detail.show} onHistory={() => setHistory(plugin.id)} onRemove={() => remove.mutate(plugin)} />
             ))}
           </SettingsGroup>
         )}
-      </SettingsCategory>
-      {groups.changed.length === 0 ? null : (
+      </SettingsCategory>}
+      {found.changed.length === 0 ? null : (
         <SettingsCategory title="Changed system plugins" description="Plugins that ship with the app and that you turned on or off. Reset puts one back as shipped.">
           <SettingsGroup label="Changed system plugins">
-            {groups.changed.map((plugin) => (
+            {found.changed.map((plugin) => (
               <SystemRow key={plugin.id} plugin={plugin} onShow={detail.show} />
             ))}
           </SettingsGroup>
         </SettingsCategory>
       )}
-      <SettingsCategory title="Built-in" description="Plugins that ship with the app, as shipped.">
+      {searching && found.builtin.length === 0 ? null : <SettingsCategory title="Built-in" description="Plugins that ship with the app, as shipped.">
         {system.isError ? <ProblemAlert message={messageOf(system.error)} /> : null}
         {system.data === undefined ? null : (
           <SettingsGroup label="Built-in">
-            {groups.builtin.map((plugin) => (
+            {found.builtin.map((plugin) => (
               <SystemRow key={plugin.id} plugin={plugin} onShow={detail.show} />
             ))}
           </SettingsGroup>
         )}
-      </SettingsCategory>
+      </SettingsCategory>}
       {refusals.length === 0 ? null : (
         <SettingsCategory title="Refused files" description="The host kept the last good version of each, if it had one.">
           <ul aria-label="Refusals" className="flex flex-col gap-1 text-sm">

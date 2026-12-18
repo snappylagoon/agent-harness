@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { Bus } from "@agent-harness/event-bus";
 import type { IComputerActionView, IComputerAutomationPort, IComputerGeneration } from "@agent-harness/kernel";
-import { createComputerAutomationPort, MODE_DRIVE_UNAVAILABLE, type ComputerPortDeps } from "../../packages/host/src/computer/Port";
+import { computerHostUnavailable, computerStatusReason, createComputerAutomationPort, type ComputerPortDeps } from "../../packages/host/src/computer/Port";
 import { SecretPlaceholders } from "../../packages/host/src/browser/Secrets";
 
 const caller = { kind: "user", id: "u" } as never;
@@ -64,17 +64,21 @@ describe("the computer port", () => {
     expect(reads.restriction).toBe(1);
   });
 
-  test.each([
-    ["drive", false],
-    ["observe", true],
-  ] as const)("an attach in %s mode is allowed: %p (drive is not reachable before the stop control exists)", async (mode, allowed) => {
+  test.each(["drive", "observe"] as const)("an attach in %s mode reaches the journal", async mode => {
     const { port, seen } = fixture();
-    const attempt = generationOf(port).prepare({ callId: "c", caller, action: { kind: "attach", windowId: "w1", mode } });
-    if (allowed) { await attempt; expect(seen).toHaveLength(1); return; }
-    await expect(attempt).rejects.toThrow(MODE_DRIVE_UNAVAILABLE);
-    expect(MODE_DRIVE_UNAVAILABLE).toContain("mode_drive_unavailable");
-    expect(MODE_DRIVE_UNAVAILABLE).toContain("observe mode");
-    expect(seen).toHaveLength(0);
+    await generationOf(port).prepare({ callId: "c", caller, action: { kind: "attach", windowId: "w1", mode } });
+    expect(seen).toHaveLength(1);
+  });
+
+  test.each([
+    ["not Windows", { os: false, elevated: false, controller: true }, "os", "os"],
+    ["an elevated host", { os: true, elevated: true, controller: true }, "elevated_host", "elevated_host"],
+    ["os wins over elevated", { os: false, elevated: true, controller: false }, "os", "os"],
+    ["no controller", { os: true, elevated: false, controller: false }, undefined, "no_controller"],
+    ["available", { os: true, elevated: false, controller: true }, undefined, undefined],
+  ] as const)("the unavailable reason with %s", (_name, facts, host, status) => {
+    expect(computerHostUnavailable(facts.os, facts.elevated)).toBe(host);
+    expect(computerStatusReason(facts)).toBe(status);
   });
 
   test.each([

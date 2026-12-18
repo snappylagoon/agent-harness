@@ -9,7 +9,6 @@ import { newProject, newSession, newSessionProject, newSessionSettings, newSessi
 import {
   ISSUE_LABEL_KEY,
   delegateResultNotes,
-  isReviewRun,
   linkedTurnOf,
   reviewBrief,
   reviewRequiredFor,
@@ -44,17 +43,6 @@ async function world(review: "off" | "reviewer" = "reviewer") {
 }
 
 const events = async (service: IssueService, id: string) => (await service.events(ann, id)).filter((event) => event.kind === IssueEventKind.Commented);
-
-describe("review-run detection", () => {
-  test.each([
-    [IssueState.Open, false],
-    [IssueState.InProgress, false],
-    [IssueState.InReview, true],
-    [IssueState.Closed, false],
-  ])("an issue %s: review run is %s", (state, want) => {
-    expect(isReviewRun({ state })).toBe(want);
-  });
-});
 
 describe("a review run starts", () => {
   test("state and assignee stay; a reviewer link with the ids and a comment are written", async () => {

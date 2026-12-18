@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { parseRemote, probeDemoPath } from "@agent-harness/app/demo/Projects";
+import { LinkScopeKind } from "@agent-harness/app/features/chat/FolderPaths";
+import { folderLinkerOf } from "@agent-harness/app/features/chat/useFolderPaths";
 import { branchLine, projectFolderName, remoteLine } from "@agent-harness/app/features/settings/Projects";
 
 const setup = () => createDemoBackend({ validate: true }).client;
@@ -146,6 +148,76 @@ describe("a repo read from its .git files", () => {
     const marked = { ...repos[0]!, detected: { ...repos[0]!.detected!, probe: "marker" as const, warning: "git could not be run: spawn git ENOENT" } };
     expect(branchLine(marked)).toBe("branch main, read from the .git files (git could not be run: spawn git ENOENT)");
     expect(branchLine({ ...marked, detected: { ...marked.detected, branch: null } })).toStartWith("detached, read from the .git files");
+  });
+});
+
+describe("demo session.folders", () => {
+  const LIB = String.raw`C:\Demo\Projects\agent-harness`;
+  const NEW = String.raw`C:\Work\notes`;
+  const start = async () => {
+    const client = setup();
+    return { client, sessionId: (await client.sessions.create({})).session.id };
+  };
+  const chatPaths = async (client: ReturnType<typeof setup>, sessionId: string) => (await client.session.folders.list({ sessionId })).items.map((row) => row.path);
+  const libraryPaths = async (client: ReturnType<typeof setup>) => (await client.workspace.folders.list({})).items.map((row) => row.path);
+
+  test("the first read copies the library, each row says global", async () => {
+    const { client, sessionId } = await start();
+    expect(await client.session.folders.list({ sessionId })).toEqual({ items: [{ path: LIB, access: "ask", origin: "global" }], projectFoldersEnabled: false });
+  });
+
+  test.each([
+    ["chat", false],
+    ["global", true],
+  ] as const)("add with scope %s reaches the library: %s", async (scope, inLibrary) => {
+    const { client, sessionId } = await start();
+    const added = await client.session.folders.add({ sessionId, path: NEW, access: "ask", scope });
+    expect(added.origin).toBe(inLibrary ? "global" : "chat");
+    expect(await chatPaths(client, sessionId)).toContain(NEW);
+    expect((await libraryPaths(client)).includes(NEW)).toBe(inLibrary);
+  });
+
+  test("remove with scope chat keeps the library, scope global keeps the chat copy", async () => {
+    const { client, sessionId } = await start();
+    await client.session.folders.remove({ sessionId, path: LIB, scope: "chat" });
+    expect(await chatPaths(client, sessionId)).toEqual([]);
+    expect(await libraryPaths(client)).toContain(LIB);
+    const other = (await client.sessions.create({})).session.id;
+    await client.session.folders.remove({ sessionId: other, path: LIB, scope: "global" });
+    expect(await libraryPaths(client)).toEqual([]);
+    expect(await chatPaths(client, other)).toEqual([LIB]);
+    expect((await client.session.folders.list({ sessionId: other })).items[0]!.origin).toBe("chat");
+  });
+
+  test("another chat does not see this chat's folder", async () => {
+    const { client, sessionId } = await start();
+    await client.session.folders.add({ sessionId, path: NEW, access: "ask", scope: "chat" });
+    expect(await chatPaths(client, (await client.sessions.create({})).session.id)).not.toContain(NEW);
+  });
+
+  test("set_project_folders is kept in the list", async () => {
+    const { client, sessionId } = await start();
+    expect(await client.session.folders.setProjectFolders({ sessionId, enabled: true })).toEqual({ projectFoldersEnabled: true });
+    expect((await client.session.folders.list({ sessionId })).projectFoldersEnabled).toBe(true);
+  });
+
+  test("full needs an operator, a relative path is refused, an unknown session is refused", async () => {
+    const demo = createDemoBackend({ validate: true, operator: false });
+    const { session } = await demo.client.sessions.create({});
+    await expect(demo.client.session.folders.add({ sessionId: session.id, path: NEW, access: "full", scope: "chat" })).rejects.toMatchObject({ code: "workspace_folder_forbidden" });
+    await expect(demo.client.session.folders.add({ sessionId: session.id, path: "rel", access: "ask", scope: "chat" })).rejects.toMatchObject({ code: "workspace_folder_invalid" });
+    await expect(demo.client.session.folders.list({ sessionId: "nope" })).rejects.toMatchObject({ code: "session_not_found" });
+  });
+
+  test("the linker of a chat adds to the chat list only, and Undo takes it out", async () => {
+    const { client, sessionId } = await start();
+    const linker = folderLinkerOf(client, sessionId);
+    const scope = { kind: LinkScopeKind.Workspace } as const;
+    const undo = await linker.add(scope, NEW);
+    expect(await linker.linked(scope)).toContain(NEW);
+    expect(await libraryPaths(client)).not.toContain(NEW);
+    await linker.remove(undo);
+    expect(await linker.linked(scope)).not.toContain(NEW);
   });
 });
 

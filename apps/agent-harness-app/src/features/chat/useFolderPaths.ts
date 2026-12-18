@@ -3,40 +3,48 @@ import { useCallback, useMemo, useReducer, useRef } from "react";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 
+import { FolderScope } from "@agent-harness/core/SessionFolders";
+
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { LinkScopeKind, PathEventType, PathPhase, keyOf, linkPaths, pathsToCheck, reduceNotices, undoPath } from "./FolderPaths";
 import type { FolderLinker, LinkScope, PathEvent, PathNotices, UndoRef } from "./FolderPaths";
 
-// The folder paths of a composer (FolderPaths.ts) wired to the client: a chat gives the folder to its file tools (`workspace.folders.add`, access `ask`: writes still ask),
+// The folder paths of a composer (FolderPaths.ts) wired to the client: a chat gives the folder to its own list (`session.folders.add`, scope chat, access `ask`: writes still ask),
 // a chat in a project links it as a repo of the project (`projects.repos.add`). Each goes through the host's own check, so a path that is a file or does not exist is refused
 // there, not guessed here.
 
-/** The linker of a client: what `useFolderPaths` uses, and what a test can build over the demo backend. */
-export function folderLinkerOf(client: AgentClient): FolderLinker {
+/**
+ * The linker of a client: what `useFolderPaths` uses, and what a test can build over the demo backend. The chat scope is the chat's own list (`session.folders.*`, scope chat);
+ * a chat with no session id yet (a draft) has no list, so it gives to the library, which the chat copies when it starts. The project scope is the project's repos.
+ */
+export function folderLinkerOf(client: AgentClient, sessionId: string | null = null): FolderLinker {
   return {
     async linked(scope) {
-      const folders = (await client.workspace.folders.list({})).items.map((folder) => folder.path);
-      if (scope.kind === LinkScopeKind.Workspace) {
-        return folders;
+      if (scope.kind === LinkScopeKind.Project) {
+        return (await client.projects.repos.list({ projectId: scope.projectId })).items.map((repo) => repo.path);
       }
-      const repos = (await client.projects.repos.list({ projectId: scope.projectId })).items.map((repo) => repo.path);
-      return [...folders, ...repos];
+      const items = sessionId === null ? (await client.workspace.folders.list({})).items : (await client.session.folders.list({ sessionId })).items;
+      return items.map((folder) => folder.path);
     },
     async add(scope, path): Promise<UndoRef> {
-      if (scope.kind === LinkScopeKind.Workspace) {
-        const added = await client.workspace.folders.add({ path, access: "ask" });
-        return { scope, path: added.path };
+      if (scope.kind === LinkScopeKind.Project) {
+        const repo = await client.projects.repos.add({ projectId: scope.projectId, path });
+        return { scope, path, repoId: repo.id };
       }
-      const repo = await client.projects.repos.add({ projectId: scope.projectId, path });
-      return { scope, path, repoId: repo.id };
+      const added = sessionId === null ? await client.workspace.folders.add({ path, access: "ask" }) : await client.session.folders.add({ sessionId, path, access: "ask", scope: FolderScope.Chat });
+      return { scope, path: added.path };
     },
     async remove(undo) {
-      if (undo.scope.kind === LinkScopeKind.Workspace) {
+      if (undo.scope.kind === LinkScopeKind.Project) {
+        if (undo.repoId !== undefined) {
+          await client.projects.repos.remove({ projectId: undo.scope.projectId, repoId: undo.repoId });
+        }
+      } else if (sessionId === null) {
         await client.workspace.folders.remove({ path: undo.path });
-      } else if (undo.repoId !== undefined) {
-        await client.projects.repos.remove({ projectId: undo.scope.projectId, repoId: undo.repoId });
+      } else {
+        await client.session.folders.remove({ sessionId, path: undo.path, scope: FolderScope.Chat });
       }
     },
   };
@@ -62,11 +70,11 @@ export function useLinkScope(): LinkScope {
   return useMemo<LinkScope>(() => (projectId === null ? { kind: LinkScopeKind.Workspace } : { kind: LinkScopeKind.Project, projectId }), [projectId]);
 }
 
-export function useFolderPaths(): FolderPaths {
+export function useFolderPaths(sessionId: string | null): FolderPaths {
   const client = useClient();
   const queries = useQueryClient();
   const scope = useLinkScope();
-  const linker = useMemo(() => folderLinkerOf(client), [client]);
+  const linker = useMemo(() => folderLinkerOf(client, sessionId), [client, sessionId]);
   const [notices, send] = useReducer(reduceNotices, [] as PathNotices);
   // the latest list, for a call that runs after an await
   const current = useRef(notices);
@@ -80,6 +88,7 @@ export function useFolderPaths(): FolderPaths {
   );
   const refresh = useCallback(async (): Promise<void> => {
     await queries.invalidateQueries({ queryKey: keys.workspaceFolders });
+    await queries.invalidateQueries({ queryKey: keys.sessionFoldersAll });
     await queries.invalidateQueries({ queryKey: keys.projects.all });
   }, [queries]);
   // the work is one line: a send waits for the paste before it, and the second path may lie inside the first

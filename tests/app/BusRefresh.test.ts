@@ -122,6 +122,8 @@ describe("what an event invalidates", () => {
     [EventType.SessionCreated, [keys.sessions.all, keys.tree.all, keys.projects.summaries]],
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
+    [EventType.SessionFoldersChanged, [keys.sessionFoldersAll]],
+    [EventType.WorkspaceFoldersChanged, [keys.workspaceFolders, keys.sessionFoldersAll]],
     [EventType.IssueCreated, [keys.issues.all]],
     [EventType.IssueUpdated, [keys.issues.all]],
     [EventType.IssueCommented, [keys.issues.all]],

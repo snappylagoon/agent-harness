@@ -214,6 +214,9 @@ export const keys = {
   },
   /** The folders given to the file tools (`workspace.folders.*`). */
   workspaceFolders: ["workspace", "folders"] as const,
+  /** The folder list of one chat (`session.folders.list`): the rows and the project-folders flag. `sessionFoldersAll` is the prefix of every chat's list (an event names the session only). */
+  sessionFoldersAll: ["session", "folders"] as const,
+  sessionFolders: (sessionId: string) => ["session", "folders", sessionId] as const,
   /** The projects (`projects.*`): the list of the Projects tab and one project with its repos. */
   projects: {
     all: ["projects"] as const,

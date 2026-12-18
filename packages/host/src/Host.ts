@@ -111,7 +111,7 @@ import { createGitReader } from "./GitReader";
 import { workspaceProbe } from "./WorkspaceProbe";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
-import { ProjectBindings, loadBinding, repoPathOf } from "./ProjectBinding";
+import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
 import type { PluginDataBatchOpInput, PluginDataSchemaView } from "./methods/PluginData";
@@ -1556,6 +1556,10 @@ export function registryAgentSource(
       }
       const sources = [agent.turnTools, catalogue, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
+      const harnessCwd = project !== null ? projectHarnessCwd(project) : folder;
+      if (!runsOwnGraph && project === null && harnessCwd !== null && !existsSync(harnessCwd)) {
+        mkdirSync(harnessCwd, { recursive: true });
+      }
       // a throw while the arguments are made also runs the cleanups: it is inside the promise chain
       const made = await Promise.resolve().then(() => registryAgent(root, {
         name: "agent",
@@ -1568,6 +1572,7 @@ export function registryAgentSource(
         ...(turnTools === undefined ? {} : { turnTools }),
         ...(bound === null ? {} : { skillNames: bound.skillNames, skills: [...(agent.skills ?? []), ...bound.inlineSkills] }),
         ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
+        ...(harnessCwd === null ? {} : { harnessCwd }),
         ...(notes.length === 0 ? {} : { note: notes }),
         // the type's and the session's limits and permissions are laid over the agent's own: a person's choice (Full access) widens, a request still only narrows
         settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), config), config),

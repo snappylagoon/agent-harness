@@ -16,7 +16,7 @@ import type { AiMessage } from "@agent-harness/core/Messages";
  *
  * Trade-offs: the person's stored message carries the note (a client may show or hide it by its `<note name=...>` wrapper);
  * a history that is summarised or windowed away loses the note, so the next turn tells it again (a one-time miss in a
- * prefix that was being rewritten anyway); a harness with its own loop (a CLI) is not handed it.
+ * prefix that was being rewritten anyway); a CLI harness receives the latest note of each name through `conversationPrompt`.
  */
 export const AiTurnNoteSchema = z.strictObject({
   /** Which fact it is: the note of another name is another note. */

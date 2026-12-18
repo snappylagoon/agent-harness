@@ -12,23 +12,69 @@
  * messages kept, the summary always) so a long session cannot outgrow the CLI's window by replay alone.
  */
 
-import { AiRole, aiMessageSentText, aiMessageText } from "@agent-harness/core/Messages";
+import { AiRole, aiIsNotePart, aiMessageSentText, aiMessageText, type AiMessage } from "@agent-harness/core";
 import type { AiAgentContext } from "../../records/Context";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
 import { aiAgentContextSentMessages } from "../../records/Context";
 import { recalledIn, summariesOf } from "../../records/Messages";
 import { recalledText } from "../../records/Recall";
+import { aiSkillRender, aiSkillRendersWithoutInputs } from "../../skills/Skill";
 
 /** The most the replayed conversation may be (rough tokens): the newest messages that fit. */
 export const REPLAY_TOKENS = 60_000;
 
 const SPOKEN: ReadonlySet<AiRole> = new Set([AiRole.USER, AiRole.ASSISTANT]);
+const NOTE_NAME = /^<note name="([^"]+)">/;
 
-/** What goes in on stdin: the instructions, the conversation before this turn, what was recalled for it, and the user's message. */
+/** The latest turn note of each name across the conversation (project, git, workspace folders, ...). */
+function latestTurnNotes(messages: readonly AiMessage[]): string[] {
+  const latest = new Map<string, string>();
+  for (const message of messages) {
+    if (message.role !== AiRole.USER) {
+      continue;
+    }
+    for (let index = 0; index < message.content.length; index += 1) {
+      if (!aiIsNotePart(message, index)) {
+        break;
+      }
+      const part = message.content[index];
+      if (part?.kind !== "text") {
+        continue;
+      }
+      const name = NOTE_NAME.exec(part.text)?.[1];
+      if (name !== undefined) {
+        latest.delete(name);
+        latest.set(name, part.text);
+      }
+    }
+  }
+  return [...latest.values()];
+}
+
+/** Inline skills that belong in the instructions (e.g. the host's `workspace` piece) for CLIs that ignore skill directories. */
+function inlineSkillTexts(context: AiAgentContext): string[] {
+  const texts: string[] = [];
+  for (const skill of context.skills) {
+    if (skill.disableModelInvocation || skill.loading === "on_demand" || !aiSkillRendersWithoutInputs(skill)) {
+      continue;
+    }
+    const rendered = aiSkillRender(skill);
+    if (rendered) {
+      texts.push(rendered);
+    }
+  }
+  return texts;
+}
+
+/** What goes in on stdin: the instructions (and inline skills), the conversation before this turn, what was recalled, active turn notes, and the user's message. */
 export function conversationPrompt(context: AiAgentContext): string {
   const parts: string[] = [];
-  if (context.system !== null && aiMessageText(context.system)) {
-    parts.push(`Instructions:\n${aiMessageText(context.system)}`);
+  const instructions = [
+    ...(context.system !== null && aiMessageText(context.system) ? [aiMessageText(context.system)] : []),
+    ...inlineSkillTexts(context),
+  ].join("\n\n");
+  if (instructions) {
+    parts.push(`Instructions:\n${instructions}`);
   }
   const inTurn = new Set(context.turn.messages.map((m) => m.id));
   const summaries = new Set(summariesOf(context.messages).keys());
@@ -60,6 +106,10 @@ export function conversationPrompt(context: AiAgentContext): string {
     parts.push(recalledText(recalled.facts));
   }
   const first = context.turn.messages[0];
+  const notes = latestTurnNotes([...before, ...(first !== undefined ? [first] : [])]);
+  if (notes.length > 0) {
+    parts.push(notes.join("\n\n"));
+  }
   parts.push(first !== undefined ? aiMessageSentText(first) : "");
   return parts.join("\n\n");
 }

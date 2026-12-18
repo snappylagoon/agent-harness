@@ -193,8 +193,10 @@ export interface IRegistryAgentSpec {
   readonly skills?: readonly AiSkill[];
   /** Which skills of the `skills` registry are mounted, by id (an agent's selection); default (`null`): every one. */
   readonly skillNames?: readonly string[] | null;
-  /** The session's working folder: a skill with `paths` is offered only when a file in it matches. Left out: such skills are not offered. */
+  /** The session's working folder: a skill with `paths` is offered only when a file in it matches, and used as a harness's `cwd` unless `harnessCwd` overrides it. Left out: such skills are not offered. */
   readonly workspace?: string | null;
+  /** The working directory handed to the harness (`cwd`), overriding `workspace` (e.g. a single-repo project's linked checkout or worktree). */
+  readonly harnessCwd?: string | null;
   readonly approver?: AiApprover | null;
   readonly delegates?: readonly AiDelegate[];
   readonly settings?: AiAgentConfigInput;
@@ -220,7 +222,8 @@ export interface IRegistryAgentSpec {
  */
 export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Promise<AiAgent> {
   const harnessId = spec.harness ?? INTERNAL_HARNESS_NAME;
-  const harness = await ctx.harnessRouter.harnessFor(harnessId, { cwd: process.cwd(), model: spec.model });
+  const cwd = spec.harnessCwd ?? spec.workspace ?? process.cwd();
+  const harness = await ctx.harnessRouter.harnessFor(harnessId, { cwd, model: spec.model });
   const delegates = spec.delegates ?? [];
   // only our own loop has a graph to put the node in
   const graph = harness === null && spec.compaction !== false ? compactedLoop(spec.compaction === true ? {} : spec.compaction) : null;

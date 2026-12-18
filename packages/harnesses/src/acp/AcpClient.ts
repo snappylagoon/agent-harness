@@ -287,6 +287,20 @@ export class AcpClient {
     return new AcpStartError(AiErrorCode.CliApiError, `the agent failed to start: ${message}${suffix}`);
   }
 
+  /** Set the session mode (`default`, `auto`, ...) while idle. Ignores unsupported mode errors. */
+  async setMode(modeId: string): Promise<void> {
+    const current = this.session;
+    if (current.phase !== AcpSessionPhase.Idle) return;
+    try {
+      await this.connection.request(AcpAgentMethod.SessionSetMode, {
+        sessionId: current.sessionId,
+        modeId,
+      });
+    } catch {
+      // An ACP agent that does not support session/set_mode keeps its default.
+    }
+  }
+
   /** Set a session config option (`model`, `thought_level`, ...) while idle. Ignores unsupported option errors. */
   async setConfigOption(configId: string, value: string): Promise<void> {
     const current = this.session;

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import { conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
+import { AiPermissionMode, aiPermissionSettingsEffectiveMode, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
 import { BEDROCK_CONVERSE, OLLAMA, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
@@ -118,6 +118,13 @@ class ModelEndpoint implements IAiCliModelEndpoint {
   }
 }
 
+/** Translate our permission mode to Claude Code's `--permission-mode` flag. */
+export function claudePermissionMode(mode: AiPermissionMode): string {
+  if (mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous) return "bypassPermissions";
+  if (mode === AiPermissionMode.Auto) return "acceptEdits";
+  return "default";
+}
+
 export class ClaudeCodeBinding implements IAiCliBinding {
   readonly name = NAME;
   readonly executable = "claude";
@@ -157,8 +164,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
    * but ours, and only the built-in tools `options` names (none by default). The prompt is not here: it goes in on
    * stdin, so nothing of the conversation is in an argument.
    */
-  argv(context: AiAgentContext, _step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
+  argv(context: AiAgentContext, step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
     const tools = Array.isArray(options.tools) ? options.tools.map(String) : [];
+    const mode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const argv = [
       "-p",
       "--output-format",
@@ -168,8 +176,8 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       ...(options.persist ? session(options) : ["--no-session-persistence"]),
       "--strict-mcp-config",
       "--permission-mode",
-      // Said, never left to the CLI: on Sonnet 5.5 its own default approves writes without asking.
-      "default",
+      // Explicit, never left to the CLI: matches the session's permission mode.
+      claudePermissionMode(mode),
       "--setting-sources",
       // Never the working folder's `.claude/settings*.json` (a repository must not pre-allow its own writes). `user` is
       // the scratch config dir on a route; on the ambient login it is the person's own settings (an empty value means

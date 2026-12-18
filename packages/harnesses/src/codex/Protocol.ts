@@ -154,6 +154,7 @@ export const CodexApprovalPolicy = {
 export const CodexSandbox = {
   ReadOnly: "read-only",
   WorkspaceWrite: "workspace-write",
+  DangerFullAccess: "danger-full-access",
 } as const;
 export type CodexSandbox = (typeof CodexSandbox)[keyof typeof CodexSandbox];
 

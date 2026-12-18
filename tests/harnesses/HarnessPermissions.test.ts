@@ -1,0 +1,80 @@
+import { describe, expect, test } from "bun:test";
+
+import { AiHost, AiPermissionMode } from "@agent-harness/agent";
+import type { IAiHarnessServices } from "@agent-harness/agent";
+import {
+  CodexApprovalPolicy,
+  CodexSandbox,
+  claudePermissionMode,
+  codexPermissionsFor,
+} from "@agent-harness/harnesses";
+
+describe("codexPermissionsFor", () => {
+  test.each([
+    ["manual without coding tools", AiPermissionMode.Manual, {}, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.ReadOnly }],
+    ["manual with coding tools", AiPermissionMode.Manual, { tools: ["shell"] }, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
+    ["auto decide", AiPermissionMode.Auto, {}, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
+    ["full access (bypass_permissions)", AiPermissionMode.Bypass, {}, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],
+    ["autonomous", AiPermissionMode.Autonomous, {}, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],
+  ])("%s", (_label, mode, options, expected) => {
+    expect(codexPermissionsFor(mode, options, ["shell", "apply_patch"])).toEqual(expected);
+  });
+});
+
+describe("claudePermissionMode", () => {
+  test.each([
+    [AiPermissionMode.Manual, "default"],
+    [AiPermissionMode.Auto, "acceptEdits"],
+    [AiPermissionMode.Bypass, "bypassPermissions"],
+    [AiPermissionMode.Autonomous, "bypassPermissions"],
+  ])("%s -> %s", (mode, expected) => {
+    expect(claudePermissionMode(mode)).toBe(expected);
+  });
+});
+
+describe("AiHost permission modes for external harness built-ins", () => {
+  const naming = { cliTool: (t: string) => t, plain: (t: string) => t };
+  const makeStep = (permissions: IAiHarnessServices["permissions"], approver: IAiHarnessServices["approver"]): IAiHarnessServices => ({
+    toolset: { specs: new Map(), withheld: [], runtime: { tools: async () => [], call: async () => { throw new Error("unused"); } } } as never,
+    approver,
+    autoApprove: null,
+    caller: { id: "tester" } as never,
+    permissions,
+    approvalTimeout: null,
+    askTimeout: null,
+    clock: { now: () => new Date("2026-12-18T00:00:00Z") } as never,
+    cancellation: { requested: null, wait: () => new Promise(() => undefined) } as never,
+    ids: () => "id-1",
+  } as unknown as IAiHarnessServices);
+
+  test.each([
+    ["bypass_permissions (Full access)", { mode: AiPermissionMode.Bypass, allow: [], ask: [], deny: [], denyCommands: [], autonomous: false }],
+    ["autonomous", { mode: AiPermissionMode.Autonomous, allow: [], ask: [], deny: [], denyCommands: [], autonomous: true }],
+  ])("%s auto-approves built-in execute without prompting the user", async (_label, permissions) => {
+    let asked = 0;
+    const step = makeStep(permissions as never, async () => {
+      asked += 1;
+      return { kind: "approved", by: "user", reason: "ok", duration: null } as never;
+    });
+    const host = new AiHost(naming, step, ["execute", "edit"]);
+    expect(host.refusal()).toEqual([]);
+    const verdict = await host.approve({ toolName: "execute", input: { CommandLine: "git worktree list" }, toolUseId: "c1" });
+    expect(verdict.allow).toBe(true);
+    expect(asked).toBe(0);
+  });
+
+  test("manual mode still prompts the approver for built-in execute", async () => {
+    let asked = 0;
+    const step = makeStep(
+      { mode: AiPermissionMode.Manual, allow: [], ask: [], deny: [], denyCommands: [], autonomous: false } as never,
+      async () => {
+        asked += 1;
+        return true;
+      },
+    );
+    const host = new AiHost(naming, step, ["execute"]);
+    const verdict = await host.approve({ toolName: "execute", input: { CommandLine: "git worktree list" }, toolUseId: "c1" });
+    expect(verdict.allow).toBe(true);
+    expect(asked).toBe(1);
+  });
+});

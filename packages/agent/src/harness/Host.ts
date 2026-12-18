@@ -47,7 +47,7 @@ import {
 import type { AiToolCompleted, AiToolFailed, AiToolSpec } from "../tools/Contract";
 import { invokeSafely } from "../tools/Execution";
 import type { AiPermissionSettings } from "../tools/Permissions";
-import { aiPermissionSettingsAutonomous, verdictFor } from "../tools/Permissions";
+import { AiPermissionMode, aiPermissionSettingsEffectiveMode, verdictFor } from "../tools/Permissions";
 import type { AiToolApprovalRequest, AiToolApprovalVerdict } from "../tools/Serve";
 import { AiCauseCode, causeOfError, safeCause, turnCause } from "../records/Cause";
 import type { AiAgentContext } from "../records/Context";
@@ -171,6 +171,10 @@ export class AiHost {
 
   readonly canAsk: boolean;
 
+  private readonly effectiveMode: AiPermissionMode;
+
+  private readonly bypass: boolean;
+
   /** A call may be put to our endpoint: a person answers it, the run's policy does, or the command rules do. */
   readonly canDecide: boolean;
 
@@ -251,15 +255,18 @@ export class AiHost {
         .filter((t) => this.ruled.has(t) || !(READ_ONLY_BUILTINS.has(t) || this.preallowed.has(t)))
         .map((t) => [t, builtinSpec(t)] as const),
     ]);
-    // An autonomous turn asks nothing of ours (`verdictFor`: deny rules still hold, and withhold the tool before it is
-    // listed), as the loop's own does: a tool whose access needs a yes (`unknown`, `write`) runs unasked, never waits on
-    // an ask nobody answers. The CLI's built-ins keep their own rule (`allowed`, `refusal`).
-    const autonomous = aiPermissionSettingsAutonomous(step.permissions);
+    const effectiveMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
+    const autonomous = effectiveMode === AiPermissionMode.Autonomous;
+    const bypass = autonomous || effectiveMode === AiPermissionMode.Bypass;
+    this.effectiveMode = effectiveMode;
+    this.bypass = bypass;
+    // In Full access (`bypass_permissions`) or `autonomous` mode, tools run without asking (explicit `ask` rules
+    // still hold in `bypass_permissions`, and `deny`/`denyCommands` rules still hold in every mode).
     this.asks = new Set(
       [...this.specs]
         .filter(
           ([name, spec]) =>
-            (aiToolSpecNeedsApproval(spec) && !(autonomous && ours.has(name))) || this.ruled.has(name),
+            (aiToolSpecNeedsApproval(spec) && !bypass) || (!autonomous && this.ruled.has(name)),
         )
         .map(([name]) => name),
     );
@@ -269,7 +276,7 @@ export class AiHost {
 
   /** The built-in tools that could change something, when nobody can approve a call: the harness is not started. */
   refusal(): string[] {
-    if (this.canAsk) {
+    if (this.canAsk || this.bypass) {
       return [];
     }
     return this.builtins.filter(
@@ -453,6 +460,12 @@ export class AiHost {
    */
   private allowed(spec: AiToolSpec, tool: string): [string, string] | null {
     const step = this.step;
+    if (this.effectiveMode === AiPermissionMode.Autonomous) {
+      return ["mode:autonomous", "an autonomous run never asks"];
+    }
+    if (!this.ruled.has(tool) && this.effectiveMode === AiPermissionMode.Bypass) {
+      return ["mode:bypass_permissions", "permissions are bypassed for this run"];
+    }
     if (this.preallowed.has(tool)) {
       return ["policy:allowed", `${tool} runs unasked in this run`];
     }

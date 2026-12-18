@@ -4,11 +4,11 @@ import { AcpConnection, AcpDiagnosticKind, acpDuplexFromNodeStreams } from "@age
 import { CliHarness } from "@agent-harness/agent/harness/cli/Harness";
 import type { CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
 import { aiCliExit, stopProcess } from "@agent-harness/agent/harness/cli/Process";
-import { launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices } from "@agent-harness/agent";
+import { AiPermissionMode, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices } from "@agent-harness/agent";
 import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
-import { CodexBinding, sandboxFor } from "./Binding";
+import { CodexBinding, codexPermissionsFor } from "./Binding";
 import { discoverCodexModels, hasChatGptAccount } from "./Account";
 import { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
 import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode, aiReasoningEffortToStandard } from "@agent-harness/core";
@@ -70,6 +70,7 @@ export class CodexAppServerHarness extends CliHarness {
   private readonly codex: CodexBinding;
   private accountModel: string | null = null;
   private accountEffort: string | null = null;
+  private permissionMode: AiPermissionMode = AiPermissionMode.Manual;
 
   constructor(config: CliHarnessOptions, binding: CodexBinding = new CodexBinding()) {
     super(binding, config);
@@ -102,6 +103,7 @@ export class CodexAppServerHarness extends CliHarness {
    * approver they stay out: the host's refusal then counts only what the turn named, and an ask is answered no.
    */
   protected override builtinsFor(step: IAiHarnessServices): string[] {
+    this.permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const named = super.builtinsFor(step);
     return step.approver === null ? named : [...new Set([...named, ...this.codex.codingTools])];
   }
@@ -264,7 +266,8 @@ export class CodexAppServerHarness extends CliHarness {
     move({ kind: CodexEventKind.Spawned });
     try {
       const route = this.options.codexRoute as CodexModelRoute | undefined;
-      const options = { cwd: this.cwd, approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: sandboxFor(this.options, this.codex.codingTools), ...(route?.kind === CodexModelRouteKind.Account ? { modelProvider: "openai", ...(this.accountModel === null ? {} : { model: this.accountModel }) } : {}) };
+      const { approvalPolicy, sandbox } = codexPermissionsFor(this.permissionMode, this.options, this.codex.codingTools);
+      const options = { cwd: this.cwd, approvalPolicy, sandbox, ...(route?.kind === CodexModelRouteKind.Account ? { modelProvider: "openai", ...(this.accountModel === null ? {} : { model: this.accountModel }) } : {}) };
       await until(connection.request(CodexMethod.Initialize, { clientInfo: CODEX_CLIENT, capabilities: { experimentalApi: false } }));
       connection.notify(CodexMethod.Initialized, {});
       move({ kind: CodexEventKind.Initialized });

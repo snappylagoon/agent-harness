@@ -16,7 +16,7 @@ import { ScreenedRuntime } from "@agent-harness/agent/tools/Screen";
 import { AiGrantedTools, AiToolUnion } from "@agent-harness/agent/tools/Union";
 
 import { FILES } from "../support/FileTools";
-import { WorkspaceFolderRefused, WorkspaceFolderStore, inFullFolder, workspaceFolderStore } from "@agent-harness/agent/tools/WorkspaceFolders";
+import { WorkspaceFolderRefused, WorkspaceFolderStore, inFullFolder, samePlace, workspaceFolderStore } from "@agent-harness/agent/tools/WorkspaceFolders";
 import { WorkspaceAccess, sessionWorkspaces } from "@agent-harness/agent/tools/Workspaces";
 import type { ToolCallContext, WorkspaceFolder } from "@agent-harness/agent/tools/Workspaces";
 
@@ -162,6 +162,31 @@ describe("the list of folders", () => {
       expect((error as WorkspaceFolderRefused).code).toBe(code);
     }
     expect(store.list()).toEqual([]);
+  });
+
+  test("the cleanup marker is kept in the file and survives a later add and remove", () => {
+    const store = new WorkspaceFolderStore(file);
+    expect(store.isCleaned).toBe(false);
+    store.cleanup(() => false);
+    store.add(given, WorkspaceAccess.Ask);
+    store.remove(given);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ folders: [], library_cleaned: true });
+    expect(new WorkspaceFolderStore(file).isCleaned).toBe(true);
+  });
+
+  test.each<[string, WorkspaceAccess, boolean, boolean]>([
+    ["ask and a project repo holds it: removed", WorkspaceAccess.Ask, true, true],
+    ["full and a project repo holds it: kept", WorkspaceAccess.Full, true, false],
+    ["ask and no project repo holds it: kept", WorkspaceAccess.Ask, false, false],
+  ])("the cleanup, %s", (_what, access, held, removed) => {
+    const store = new WorkspaceFolderStore(file);
+    const real = store.add(given, access).path;
+    expect(store.cleanup((path) => held && samePlace(path, real))).toEqual(removed ? [real] : []);
+    expect(store.list()).toHaveLength(removed ? 0 : 1);
+    // the marker is set: a second run removes nothing
+    store.add(given, access);
+    expect(store.cleanup(() => true)).toEqual([]);
+    expect(store.list()).toHaveLength(1);
   });
 
   test("a damaged file is an empty list", () => {

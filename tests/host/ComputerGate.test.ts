@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { assessAction, GateRule, parseKeyCombo, type GateInput, type GateVerdict } from "../../packages/host/src/computer/Gate";
+import { assessAction, gateErrorVerdict, GateRule, parseKeyCombo, type GateInput, type GateVerdict } from "../../packages/host/src/computer/Gate";
 
 const terminal = { processName: "WindowsTerminal.exe", title: "Terminal" };
 const notepad = { processName: "notepad.exe", title: "notes.txt - Notepad" };
@@ -38,5 +38,20 @@ describe("the computer action gate, rules 1 and 2", () => {
 
   test("a key combo parses to sorted modifiers and a canonical key", () => {
     expect(parseKeyCombo("Ctrl+Alt+Del")).toEqual({ modifiers: ["alt", "ctrl"], key: "delete" });
+  });
+
+  test.each<[string, GateVerdict]>([
+    ["a confirm", assessAction({ kind: "key", key: "Ctrl+W" })],
+    ["a deny", assessAction({ kind: "key", key: "Alt+F4" })],
+    ["a gate error", gateErrorVerdict()],
+  ])("%s refusal text names the rule and tells what the person can do", (_name, result) => {
+    expect(result.verdict).not.toBe("allow");
+    if (result.verdict === "allow") return;
+    expect(result.text).toContain(result.rule);
+    expect(result.text.toLowerCase()).toContain("the person can");
+  });
+
+  test("a gate error is a deny and is not an allow", () => {
+    expect(gateErrorVerdict()).toMatchObject({ verdict: "deny", rule: GateRule.DenyGateError });
   });
 });

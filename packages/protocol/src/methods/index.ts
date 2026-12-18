@@ -38,20 +38,21 @@ import { toolGroups } from "./ToolGroups";
 import { tokens } from "./Tokens";
 import { browserProfiles } from "./BrowserProfiles";
 import { traces } from "./Traces";
+import { branches } from "./Branches";
 import { turnChanges } from "./TurnChanges";
 import { turns } from "./Turns";
 import { versions } from "./Versions";
 import { webhooks } from "./Webhooks";
 import { workspace } from "./Workspace";
 
-export { admin, agents, approvals, client, commands, config, events, files, jobs, issues, pluginData, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, browserProfiles, harnesses, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace };
+export { branches, admin, agents, approvals, client, commands, config, events, files, jobs, issues, pluginData, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, browserProfiles, harnesses, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace };
 export { PLUGIN_DATA_API_BATCH_MAX, PLUGIN_DATA_SUBSCRIBE_INCLUDES, PLUGIN_DATA_SUBSCRIBE_OPS } from "./PluginData";
 export { TOKENS_COUNT_MAX_CHARS, TOKENS_COUNT_MAX_TEXTS } from "./Tokens";
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 export { automation };
 
 /** The domains, in the order of the catalogue (section 4). `search` holds `history.*` and `memory.search`; `memory` the facts and admin. */
-export const DOMAINS = { client, browser, selfEdit, automation, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, traces, jobs, issues, pluginData, terminals, speech, harnesses, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
+export const DOMAINS = { client, browser, selfEdit, automation, meta, sessions, turns, turnChanges, branches, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, traces, jobs, issues, pluginData, terminals, speech, harnesses, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
 
 /** Every method of the catalogue, by dotted name. */
 export const METHODS = {
@@ -63,6 +64,7 @@ export const METHODS = {
   ...sessions,
   ...turns,
   ...turnChanges,
+  ...branches,
   ...approvals,
   ...files,
   ...search,

@@ -1,7 +1,7 @@
 /**
  * Separators: what a reader of a session is told between two turns of one timeline, because something changed.
  *
- * Three kinds, each decided once, when a turn starts, from stored facts only:
+ * Five kinds, each decided once, when a turn starts, from stored facts only:
  *
  * - `settings_changed`: the turn runs with another model, or another reasoning effort, than the timeline's previous turn
  *   (their `turn.model` and the settings snapshot, `generation.text.reasoning`). One separator carries both changes.
@@ -11,6 +11,12 @@
  *   two days (1 for the next day); two messages a minute apart across local midnight are one day apart.
  * - `branched`: the first turn a session runs itself after it was branched from a message of another session. The branch
  *   (`branchFromMessage`) writes where it came from on its last copied turn (`snapshot.branched_from`).
+ *
+ * - `folder_added`: a git folder the session reaches now that its previous turn did not (`path`, with its `branch`).
+ * - `branch_changed`: the same folder is on another branch (or a detached head: `null`) than at the previous turn.
+ *   Both are decided from `snapshot.workspace` (`[{ path, branch }]`, written on every turn) against what the host's
+ *   workspace probe (`IWorkspaceProbe`, a seam: this package imports nothing of the host) reads now. A folder that went
+ *   away, a folder git cannot read, and a turn with no record before it tell nothing.
  *
  * A separator is never part of the conversation: it is not a message, never enters the context handed to a model, and
  * never counts tokens. It is written on the turn's snapshot (`snapshot.separators`, so the turn view of a transcript reads
@@ -24,6 +30,8 @@ export const SeparatorKind = {
   SettingsChanged: "settings_changed",
   DayGap: "day_gap",
   Branched: "branched",
+  FolderAdded: "folder_added",
+  BranchChanged: "branch_changed",
 } as const;
 export type SeparatorKind = (typeof SeparatorKind)[keyof typeof SeparatorKind];
 
@@ -47,6 +55,8 @@ export const TurnSeparatorSchema = z.discriminatedUnion("kind", [
     timelineId: z.string(),
     messageId: z.string(),
   }),
+  z.strictObject({ kind: z.literal(SeparatorKind.FolderAdded), path: z.string(), branch: z.string().nullable() }),
+  z.strictObject({ kind: z.literal(SeparatorKind.BranchChanged), path: z.string(), from: z.string().nullable(), to: z.string().nullable() }),
 ]);
 export type TurnSeparator = z.infer<typeof TurnSeparatorSchema>;
 
@@ -62,11 +72,53 @@ export function daysBetween(fromDay: string, toDay: string): number {
   return Math.round((Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)) / MS_PER_DAY);
 }
 
+/** One git folder of a session at a turn's start: where it is and the branch it is on (null: a detached head). */
+export type WorkspaceFolderFact = { readonly path: string; readonly branch: string | null };
+
+/** What the host's workspace probe is asked: the git folders a session reaches, with their branches. It never throws: null when it could not read at all; a folder git cannot read is left out. */
+export interface IWorkspaceProbe {
+  folders(sessionId: string): Promise<readonly WorkspaceFolderFact[] | null>;
+}
+
+const FolderFactSchema = z.strictObject({ path: z.string(), branch: z.string().nullable() });
+
+/** The folders recorded on a turn's snapshot; null when it has none (a turn from before, or a session with no probe). */
+export function workspaceOfTurn(turn: SessionTurn): readonly WorkspaceFolderFact[] | null {
+  const stored = turn.snapshot["workspace"];
+  if (!Array.isArray(stored)) {
+    return null;
+  }
+  return stored.flatMap((entry) => {
+    const parsed = FolderFactSchema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+/** A path as a key: slashes forward, no trailing slash, and the case folded on a drive path (Windows paths ignore it). */
+export function folderKey(path: string): string {
+  const slashed = path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return /^[A-Za-z]:/.test(slashed) ? slashed.toLowerCase() : slashed;
+}
+
+/** What a turn's start tells of its folders against the previous turn's record: a folder new to it, a branch that moved. */
+export function workspaceSeparators(previous: readonly WorkspaceFolderFact[], now: readonly WorkspaceFolderFact[]): TurnSeparator[] {
+  const before = new Map(previous.map((folder) => [folderKey(folder.path), folder]));
+  return now.flatMap((folder): TurnSeparator[] => {
+    const was = before.get(folderKey(folder.path));
+    if (was === undefined) {
+      return [{ kind: SeparatorKind.FolderAdded, path: folder.path, branch: folder.branch }];
+    }
+    return was.branch === folder.branch ? [] : [{ kind: SeparatorKind.BranchChanged, path: folder.path, from: was.branch, to: folder.branch }];
+  });
+}
+
 /** What the stored turn says about itself, as `separatorsFor` reads the previous turn. */
 export type SeparatorFacts = {
   readonly model: string | null;
   readonly reasoning: string | null;
   readonly arrivedAt: Date | null;
+  /** The git folders and their branches (`snapshot.workspace`); null or left out: not known. */
+  readonly folders?: readonly WorkspaceFolderFact[] | null;
 };
 
 export function reasoningOf(settings: unknown): string | null {
@@ -78,7 +130,7 @@ export function reasoningOf(settings: unknown): string | null {
 export function factsOfTurn(turn: SessionTurn): SeparatorFacts {
   const queued = turn.request["queuedAt"];
   const queuedAt = queued instanceof Date ? queued : typeof queued === "string" ? new Date(queued) : null;
-  return { model: turn.model, reasoning: reasoningOf(turn.snapshot["settings"]), arrivedAt: queuedAt ?? turn.startedAt };
+  return { model: turn.model, reasoning: reasoningOf(turn.snapshot["settings"]), arrivedAt: queuedAt ?? turn.startedAt, folders: workspaceOfTurn(turn) };
 }
 
 /** The separators of a turn that comes after `previous` (null: it is the first), in the order a reader meets them. */
@@ -111,6 +163,9 @@ export function separatorsFor(
       model: model ? { from: previous.model, to: now.model } : null,
       reasoning: reasoning ? { from: previous.reasoning, to: now.reasoning } : null,
     });
+  }
+  if (previous.folders !== undefined && previous.folders !== null && now.folders !== undefined && now.folders !== null) {
+    out.push(...workspaceSeparators(previous.folders, now.folders));
   }
   return out;
 }
@@ -153,6 +208,12 @@ export function branchedFromOf(session: Session, previous: readonly SessionTurn[
 export function describeSeparator(separator: TurnSeparator): string {
   if (separator.kind === SeparatorKind.Branched) {
     return `branched from session ${separator.sessionId}, timeline ${separator.timelineId}, at message ${separator.messageId}`;
+  }
+  if (separator.kind === SeparatorKind.FolderAdded) {
+    return `folder added: ${separator.path} (branch ${separator.branch ?? "none"})`;
+  }
+  if (separator.kind === SeparatorKind.BranchChanged) {
+    return `branch changed in ${separator.path}: ${separator.from ?? "none"} to ${separator.to ?? "none"}`;
   }
   if (separator.kind === SeparatorKind.DayGap) {
     return separator.days === 1

@@ -13,6 +13,8 @@ import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
 import { fresh } from "../db/support";
 
+// Every trusted git call spawns git twice (a config preflight, then the command) and one preparation makes about 300 calls: 60 s alone on a Windows machine with antivirus, so more under load.
+const SLOW = 180_000;
 const runGit = trustedWorktreeGit(executeGit);
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -59,7 +61,7 @@ test("no remotes: captured SHA survives base advance, exact opaque copy, retry a
   expect(readFileSync(f.request.envSource)).toEqual(f.bytes);
   expect(runGit(["rev-parse", "HEAD"], f.base)).toBe(baseHead);
   expect(runGit(["status", "--porcelain"], f.base)).toBe("");
-}, 60_000);
+}, SLOW);
 
 test("Windows administrative path budget refuses before reservation or Git mutation", async () => {
   if (process.platform !== "win32") return;
@@ -112,7 +114,7 @@ test("reconciles workspace creation and private partial copy after interrupted r
   const receipt = await f.adapter.prepare(capture);
   expect(readFileSync(receipt.env.destinationPath)).toEqual(f.bytes);
   expect(existsSync(`${receipt.env.destinationPath}.partial`)).toBe(false);
-}, 60_000);
+}, SLOW);
 
 test.each(["branch_created", "acl_setup"])("reconciles interrupted %s before workspace receipt", async (kind) => {
   const f = fixture(); const capture = f.adapter.capture(f.request);
@@ -121,7 +123,7 @@ test.each(["branch_created", "acl_setup"])("reconciles interrupted %s before wor
     : { createWorkspace: async (_project, input, git) => { git(["branch", input.branch!, input.base!], f.base); throw new Error("injected branch interruption"); } }) });
   await expect(failing.prepare(capture)).rejects.toThrow(kind === "acl_setup" ? "injected ACL" : "Workspace creation failed");
   expect((await f.adapter.prepare(capture)).capturedBaseSha).toBe(capture.capturedBaseSha);
-}, 60_000);
+}, SLOW);
 
 test("copy completed before receipt interruption reconciles exact bytes", async () => {
   const f = fixture(); const capture = f.adapter.capture(f.request);
@@ -129,7 +131,7 @@ test("copy completed before receipt interruption reconciles exact bytes", async 
   await expect(failing.prepare(capture)).rejects.toThrow("lost result");
   const receipt = await f.adapter.prepare(capture);
   expect(readFileSync(receipt.env.destinationPath)).toEqual(f.bytes);
-}, 60_000);
+}, SLOW);
 
 test("failed preparation can clean up using only its durable capture", async () => {
   const f = fixture(); const capture = f.adapter.capture(f.request);
@@ -138,7 +140,7 @@ test("failed preparation can clean up using only its durable capture", async () 
   await f.adapter.cleanup(capture);
   expect(existsSync(join(f.request.workspacesRoot, "selfedit-fixture1", "repo", ".env"))).toBe(false);
   expect(readFileSync(f.request.envSource)).toEqual(f.bytes);
-}, 60_000);
+}, SLOW);
 
 test("receipt and Git failures never echo untrusted diagnostic content", async () => {
   const f = fixture(); const canary = "SYNTHETIC_DIAGNOSTIC_CANARY";
@@ -149,7 +151,7 @@ test("receipt and Git failures never echo untrusted diagnostic content", async (
   await f.adapter.prepare(capture);
   writeFileSync(join(f.request.workspacesRoot, "selfedit-fixture1", "owner.json"), canary);
   await expect(f.adapter.prepare(capture)).rejects.toThrow("Invalid preparation receipt");
-}, 60_000);
+}, SLOW);
 
 test("cancellation after copying removes only the owned secret", async () => {
   const controller = new AbortController();
@@ -158,7 +160,7 @@ test("cancellation after copying removes only the owned secret", async () => {
   await expect(f.adapter.prepare(capture, controller.signal)).rejects.toThrow("cancelled");
   expect(existsSync(join(f.root, "workspaces", "selfedit-fixture1", "repo", ".env"))).toBe(false);
   expect(readFileSync(f.request.envSource)).toEqual(f.bytes);
-}, 60_000);
+}, SLOW);
 
 test("Windows native ACL is protected before writing and no broad principals inherit", async () => {
   if (process.platform !== "win32") return;
@@ -168,7 +170,7 @@ test("Windows native ACL is protected before writing and no broad principals inh
   const principals = result.stdout.toString().trim().split(/\r?\n/);
   expect(principals).toHaveLength(2); expect(principals).toContain("S-1-5-18");
   expect(principals.some((sid) => ["S-1-1-0", "S-1-5-32-545", "S-1-5-11"].includes(sid))).toBe(false);
-}, 60_000);
+}, SLOW);
 
 test("preparation binds the existing ProjectWorkspaceService without setup hooks", async () => {
   const f = fixture(); const { uow, clock } = fresh(); const access = new OwnerOnly("default");
@@ -181,7 +183,7 @@ test("preparation binds the existing ProjectWorkspaceService without setup hooks
   const capture = adapter.capture({ ...f.request, projectId: project.id, repoName: "base", workspacesRoot });
   const receipt = await adapter.prepare(capture);
   expect((await service.list(caller, project.id))[0]?.repos[0]?.path).toBe(receipt.rootPath);
-}, 60_000);
+}, SLOW);
 
 test.each(["unowned_branch", "unowned_directory", "changed_candidate", "reparse_destination"])("reconciliation refuses %s", async (kind) => {
   const f = fixture(); const capture = f.adapter.capture(f.request);
@@ -196,7 +198,7 @@ test.each(["unowned_branch", "unowned_directory", "changed_candidate", "reparse_
     }
   }
   await expect(f.adapter.prepare(capture)).rejects.toThrow();
-}, 60_000);
+}, SLOW);
 
 test.each(["repository", "workspace_root", "repo_name"])("authorized %s mismatch refuses before reservation", async (kind) => {
   const f = fixture(), other = fixture(); const capture = f.adapter.capture(f.request);
@@ -211,7 +213,7 @@ test("native helper refuses a source ancestor reparse without leaking bytes", as
   const linked = join(f.root, "source-link"); symlinkSync(f.base, linked, process.platform === "win32" ? "junction" : "dir");
   await expect(trustedSecretFiles.copy(join(linked, ".env"), receipt.env.destinationPath)).rejects.toThrow();
   expect(existsSync(receipt.env.destinationPath)).toBe(false);
-}, 60_000);
+}, SLOW);
 
 test("Windows interrupted native copy leaves a private partial that retry reconciles", async () => {
   if (process.platform !== "win32") return;
@@ -234,7 +236,7 @@ test("Windows interrupted native copy leaves a private partial that retry reconc
   expect(statSync(receipt.env.destinationPath).size).toBe(256 * 1024 * 1024);
   expect(statSync(f.request.envSource).size).toBe(256 * 1024 * 1024);
   expect(existsSync(`${receipt.env.destinationPath}.partial`)).toBe(false);
-}, 60_000);
+}, SLOW);
 
 test("preparation Git runs with an explicit environment and disabled checkout hooks", async () => {
   const f = fixture(); const observed: string[][] = [];
@@ -249,7 +251,7 @@ test("preparation Git runs with an explicit environment and disabled checkout ho
   expect(observed.length).toBeGreaterThan(0);
   expect(observed.every((names) => names.every((name) => ["PATH", "SystemRoot", "TEMP", "TMP", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM"].includes(name)))).toBe(true);
   expect(existsSync(join(receipt.rootPath, "unexpected-hook"))).toBe(false);
-}, 60_000);
+}, SLOW);
 
 test("Windows cancellation during native copying confirms helper exit before secret cleanup", async () => {
   if (process.platform !== "win32") return;
@@ -270,7 +272,7 @@ test("Windows cancellation during native copying confirms helper exit before sec
   expect(existsSync(receipt.env.destinationPath)).toBe(false);
   expect(existsSync(`${receipt.env.destinationPath}.partial`)).toBe(false);
   expect(statSync(f.request.envSource).size).toBe(256 * 1024 * 1024);
-}, 60_000);
+}, SLOW);
 
 test("the public preparation bundle embeds its trusted native helper", async () => {
   const f = fixture(); const outdir = join(f.root, "bundle");
@@ -281,4 +283,4 @@ test("the public preparation bundle embeds its trusted native helper", async () 
   const receipt = await adapter.prepare(adapter.capture(f.request));
   expect(readFileSync(receipt.env.destinationPath)).toEqual(f.bytes);
   expect(existsSync(join(outdir, "SecretFiles.ps1"))).toBe(false);
-}, 60_000);
+}, SLOW);

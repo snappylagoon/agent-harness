@@ -7,9 +7,14 @@
 import type { MikroUnit } from "../Unit";
 import { PluginGrantEntity } from "../Entities";
 
-/** What one row holds, in the host's words. `state` is a `GrantStatus` wire value. */
-export interface PluginGrantRecord {
-  readonly state: string;
+/** What a write holds, in the host's words: the data of the state it names and nothing else. `state` is a `GrantStatus` wire value. */
+export type PluginGrantRecord =
+  | { readonly state: "requested"; readonly requestId: string }
+  | { readonly state: "granted"; readonly requestId: string; readonly grantedBy: string; readonly grantedAt: Date; readonly expiresAt?: Date }
+  | { readonly state: "denied" | "revoked" | "expired"; readonly at: Date };
+
+/** The nullable columns of a stored row: a column a state does not use is null. */
+export interface PluginGrantColumns {
   readonly requestId: string | null;
   readonly grantedBy: string | null;
   readonly grantedAt: Date | null;
@@ -17,12 +22,26 @@ export interface PluginGrantRecord {
   readonly textHash: string | null;
 }
 
-export interface PluginGrantRow extends PluginGrantRecord {
+export type PluginGrantRow = PluginGrantColumns & {
+  readonly state: string;
   readonly tenant: string;
   readonly pluginId: string;
   readonly bundleHash: string;
   readonly capability: string;
   readonly updatedAt: Date;
+};
+
+/** The columns a record fills; the others are null. */
+function columnsOf(next: PluginGrantRecord): PluginGrantColumns & { readonly state: string } {
+  const none = { requestId: null, grantedBy: null, grantedAt: null, expiresAt: null, textHash: null };
+  switch (next.state) {
+    case "requested":
+      return { ...none, state: next.state, requestId: next.requestId };
+    case "granted":
+      return { ...none, state: next.state, requestId: next.requestId, grantedBy: next.grantedBy, grantedAt: next.grantedAt, expiresAt: next.expiresAt ?? null };
+    default:
+      return { ...none, state: next.state, grantedAt: next.at };
+  }
 }
 
 export interface PluginGrantKey {
@@ -58,7 +77,7 @@ export class MikroPluginGrantsRepository {
     }
     const now = this.unit.now();
     if (stored === null) {
-      await this.unit.insert(PluginGrantEntity, { ...this.where(input), ...input.next, updatedAt: now });
+      await this.unit.insert(PluginGrantEntity, { ...this.where(input), ...columnsOf(input.next), updatedAt: now });
     } else {
       await this.unit.update(PluginGrantEntity, this.where(input), { ...input.next, updatedAt: now });
     }

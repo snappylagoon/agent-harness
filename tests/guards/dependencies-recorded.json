@@ -157,6 +157,10 @@
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   },
+  "packages/plugin-issue-gate": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
   "packages/plugin-commands": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"

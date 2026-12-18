@@ -26,6 +26,7 @@
         "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
+        "@agent-harness/plugin-issue-gate": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
         "@agent-harness/plugin-models": "workspace:*",
@@ -505,6 +506,19 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/plugin-issue-gate": {
+      "name": "@agent-harness/plugin-issue-gate",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/plugin-marketplace": {
       "name": "@agent-harness/plugin-marketplace",
       "version": "0.1.0",
@@ -876,6 +890,8 @@
     "@agent-harness/plugin-extractors": ["@agent-harness/plugin-extractors@workspace:packages/plugin-extractors"],
 
     "@agent-harness/plugin-harnesses": ["@agent-harness/plugin-harnesses@workspace:packages/plugin-harnesses"],
+
+    "@agent-harness/plugin-issue-gate": ["@agent-harness/plugin-issue-gate@workspace:packages/plugin-issue-gate"],
 
     "@agent-harness/plugin-marketplace": ["@agent-harness/plugin-marketplace@workspace:packages/plugin-marketplace"],
 

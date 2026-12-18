@@ -84,6 +84,7 @@ import { PluginGrants } from "./PluginGrants";
 import { PluginAudit } from "./PluginAudit";
 import { killPlugin, killPluginNow, readSafeModeFlag, setGlobalKillFlag, setGlobalKillNow, setSafeMode, setSafeModeNow } from "./methods/PluginKill";
 import type { IKillAllSet, IKilledPlugin, ISafeModeSet } from "./methods/PluginKill";
+import { PluginEventsService } from "./PluginEvents";
 import type { IGrantStore } from "./PluginGrants";
 import { approvePluginGrant, denyPluginGrant, revokePluginGrant } from "./methods/PluginGrants";
 import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiPluginStatus, uiPluginVersionRegistration, validateUiPlugin } from "./methods/UiPlugins";
@@ -1742,6 +1743,15 @@ class Host implements IHost {
     }
     const traceOptions = given.trace ?? followingTrace;
     await this.seam("traceStore", "TraceStore", { ...traceOptions }, traceOptions !== undefined, traceOptions !== undefined);
+    // `ctx.pluginEvents`: the plugins' publish and subscribe over this host's transactional bus (it is read again at each use, so a replaced store is followed)
+    if (this.kernel.root.get("pluginEvents") === undefined) {
+      new PluginEventsService(this.kernel.root, {
+        bus: async () => await this.bus(),
+        tenant: () => this.tenant,
+        grantedTopics: (plugin) => this.pluginGrants.grantedTopics(plugin),
+        isMounted: (plugin) => this.kernel.snapshot().plugins.some((row) => row.id === plugin),
+      });
+    }
     // the storage seam must be there before anything reads it
     void this.storage;
     // the encrypted `secret:db:` provider joins the store the seam holds, reading through the host's own unit

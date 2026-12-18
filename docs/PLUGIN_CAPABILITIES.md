@@ -126,6 +126,16 @@ In-process code cannot be sandboxed. Planned enforcement (w1 and later):
 
 A plugins-file row may later say `isolation: worker`: the module runs in a Bun Worker and its `ctx` is an RPC proxy to the host, so `network`, `fs` and `native` are enforced. It is specified in [the spec](specs/2026-12-18-plugin-worker-isolation-spec.md) and not built. Today the field is not in the schema, so a row that has it is an error, and `worker` will stay refused until built.
 
+## Events (w5)
+
+A plugin reaches the bus only through `ctx.pluginEvents` (docs/EVENT_BUS.md, "Plugin events service"). Default closed: with no grant, `publish` and `subscribe` throw `capability_denied`.
+
+- **`events_publish`** is unscoped. The plugin publishes `plugin.<own id>.**` only, with source `plugin:<id>` and the host tenant stamped by the host. A wildcard, a reserved id and the shape of a plugin data wake are refused.
+- **`events_subscribe:<topic>`** takes one topic per grant (`events_subscribe:turn.*` and `events_subscribe:session.*` are two grants). A requested topic must be equal to or narrower than one granted topic. A grant is never widened to "any topic".
+- **Deny list.** Whatever the grant, a plugin is never told `external.*`, a per-person type (`notification.*`, `approval.*`, the self-edit approval pair) or an event of another tenant. Another plugin's `plugin.<other>.**` needs a topic that names it.
+- **Read only.** The handler gets a frozen copy of the event, never a bus handle.
+- **Tier.** `events_*` is auto for bundled and ask for the other tiers (the tier table).
+
 ## The never-list
 
 No plugin reaches these, at any tier:
@@ -186,6 +196,7 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
 - w8 spec only: the native bridge spec, `native:<cap>` refused for marketplace and self_edited, not enforced for the rest; no Tauri code.
+- w5 built: the kernel `ctx.pluginEvents` gate (`events_publish`, `events_subscribe:<topic>`), the host service on the transactional bus, `mayPluginReceive` and its guards.
 - w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. Turn tools and the later steps are not built.
 - w3 to w5, w7 and w10 planned: see the plan.
 - w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages wait for the w2 and w4 registries.

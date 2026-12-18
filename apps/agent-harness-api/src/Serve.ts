@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { WORKSPACES_ENV } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
 import { HostLogKind, HostLogLevel, configureHostLog, flushHostLog, hostLog } from "@agent-harness/core/HostLog";
-import { ENGINE_DIR_ENV, createHost, createLocalSpeech } from "@agent-harness/host";
+import { ENGINE_DIR_ENV, PLUGIN_OVERRIDES_ENV, createHost, createLocalSpeech } from "@agent-harness/host";
 import { COMMANDS_DIR_ENV } from "@agent-harness/plugin-commands";
 import { PROMPTS_DIR_ENV } from "@agent-harness/plugin-prompts";
 import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host";
@@ -211,6 +211,8 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     localTranscriber: speech.transcriber,
     speech: { models: speech.models, engine: speech.transcriber, dataDir: resolve(dataDir ?? "data") },
     plugins,
+    // the person's switches of the shipped plugin rows (Settings > Extensions) live beside the data, unless the environment names another file
+    ...(env[PLUGIN_OVERRIDES_ENV] === undefined || env[PLUGIN_OVERRIDES_ENV] === "" ? (dataDir === undefined ? {} : { pluginOverrides: resolve(dataDir, "plugin-overrides.json") }) : {}),
     ...(previousWorker === undefined ? {} : { previousWorker }),
     ...(tenant === undefined ? {} : { tenant }),
     ...(files === undefined ? {} : { files: { kind: "local", directory: files } }),

@@ -1,5 +1,5 @@
 import { AgentScope } from "@agent-harness/core";
-import { definePlugin, watchFiles } from "@agent-harness/kernel";
+import { definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
 import { agentEntryOf } from "@agent-harness/plugin-agents";
 import { bundleServerSpec } from "@agent-harness/plugin-mcp";
 import { registerSkill, skillShell } from "@agent-harness/plugin-skills";
@@ -43,6 +43,7 @@ export interface IBundlesOptions {
 export default definePlugin<IBundlesOptions>({
   name: "bundles-directory",
   inject: ["skills", "commands", "agents"],
+  capabilities: [PluginCapability.ContributeSkills, PluginCapability.ContributeCommands, PluginCapability.ContributeAgents],
   apply(ctx, options) {
     const configured = [...(options.directory === undefined ? [] : [options.directory]), ...(options.directories ?? [])];
     for (const directory of configured) {

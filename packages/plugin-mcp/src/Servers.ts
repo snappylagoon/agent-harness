@@ -1,4 +1,4 @@
-import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin } from "@agent-harness/kernel";
+import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { ICommandArgument, ICommandEntry, ICommandOutcome } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 import type { Context } from "@deepseek-ai/cordis";
@@ -447,6 +447,7 @@ const line = (view: McpServerView): string =>
 export default definePlugin<IMcpServersOptions>({
   name: "mcp-servers",
   inject: ["tools", "commands"],
+  capabilities: [PluginCapability.ContributeTools, PluginCapability.ContributeCommands],
   async apply(ctx, options) {
     const servers = new McpServers({
       registerTool: (id, entry) => ctx.tools.register(id, entry, ctx),

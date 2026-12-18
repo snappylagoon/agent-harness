@@ -1,5 +1,5 @@
 /// <reference path="./Markdown.d.ts" />
-import { CommandOrigin, definePlugin } from "@agent-harness/kernel";
+import { CommandOrigin, definePlugin, PluginCapability } from "@agent-harness/kernel";
 
 import { parseCommandFile } from "./Markdown";
 
@@ -27,6 +27,7 @@ const EXAMPLES: Readonly<Record<string, string>> = {
 export default definePlugin<Record<string, never>>({
   name: "commands-examples",
   inject: ["commands"],
+  capabilities: [PluginCapability.ContributeCommands],
   apply(ctx) {
     for (const [base, text] of Object.entries(EXAMPLES)) {
       const { name, entry } = parseCommandFile(text, `config/commands/${base}.md`, [], base, CommandOrigin.Plugin);

@@ -1,6 +1,6 @@
 import { SessionActionErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, definePlugin } from "@agent-harness/kernel";
+import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/kernel";
 
 import type { ClientAction } from "./ClientActions";
@@ -90,6 +90,7 @@ export function domain(name: string, entries: Readonly<Record<string, ICommandEn
   return definePlugin<Record<string, never>>({
     name,
     inject: ["commands"],
+    capabilities: [PluginCapability.ContributeCommands],
     apply(ctx) {
       for (const [id, entry] of Object.entries(entries)) {
         ctx.commands.register(id, { ...entry, origin: CommandOrigin.Builtin }, ctx);

@@ -1,5 +1,6 @@
 // Offline replay of dictation (docs/specs/2026-12-17-faster-dictation-plan.md, step d0). Pure and deterministic: no engine, no microphone, no network, no binary fixtures.
 //
+//   bun scripts/SpeechReplay.ts --final   writes the before and after report (docs/specs/reports/2026-12-17-dictation-speed-report.md)
 //   bun scripts/SpeechReplay.ts      writes docs/specs/reports/data/2026-12-17-dictation-speed-baseline.json and the report next to it (.md)
 //
 // Clips are generated in code from a seed: words are soft speech-like bursts (a 120 to 300 Hz tone with harmonics and a syllable-rate amplitude modulation), between them
@@ -489,7 +490,7 @@ export function renderReport(data: Baseline): string {
     "- The clips are synthetic. They test the cutter and the clocks, not speech: a real voice, room and microphone differ, and the word accuracy here only tells whether the cuts kept the words, not how a real engine hears them.",
     "- The latency is a stand-in model, equal for all scenarios, with no first-load time and no queue. The numbers show how cut timing and the stand-in add up; they are not engine speed.",
     "- `event_ms` is a constant: the app (the composer insert) is not in this loop. `perceived_ms` is therefore the host part only.",
-    "- No real-engine run is part of this baseline. Steps d1 to d7 compare against these numbers, and d7 adds the real-engine run.",
+    "- No real-engine run is part of this baseline. Steps d1 to d7 compare against these numbers; the real-engine run is a pending live gate (see the speed report).",
     "",
   );
   return lines.join("\n");
@@ -559,7 +560,7 @@ export function renderAdaptiveReport(data: AdaptiveComparison): string {
     "",
     "## Decision",
     "",
-    "The default stays `energy` (setting `dictation.vad`, session option `vad`). The numbers above are synthetic; d7 repeats the comparison with the real engine before any change of the default.",
+    "The default stays `energy` (setting `dictation.vad`, session option `vad`). The numbers above are synthetic; the final report applies the rule of the plan with early `auto`, and a real-microphone run is a pending live gate.",
     "",
   );
   return lines.join("\n");
@@ -607,13 +608,13 @@ export async function buildEarlyComparison(seeds: readonly number[] = SEEDS): Pr
 /** The early report, rendered from the data only. */
 export function renderEarlyReport(data: EarlyComparison): string {
   const lines: string[] = [
-    "Status: Measured (synthetic clips, stand-in latency): early transcription off against `auto` on a local address, same clips and seeds as the [baseline](2026-12-17-dictation-speed-baseline.md), step d5 of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md). The real-engine check is in step d7.",
+    "Status: Measured (synthetic clips, stand-in latency): early transcription off against `auto` on a local address, same clips and seeds as the [baseline](2026-12-17-dictation-speed-baseline.md), step d5 of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md)..",
     "",
     "# Dictation early transcription: off against auto",
     "",
     "Rendered by `bun scripts/SpeechReplay.ts --early` from [the raw data](data/2026-12-17-dictation-early.json). Do not edit by hand. Method, clocks and limits are those of the baseline report; both runs use `EnergyVad` and start the session with `local` true; the first run sets the session option `early` to `off`, the second to `auto`.",
     "",
-    `- The numbers are synthetic: the decode time is the stand-in ${data.off.baseline.latencyModel.baseMs} ms + ${data.off.baseline.latencyModel.perAudioSecondMs} ms per second of phrase audio, so a speculative decode that ran during the hangover saves real time in proportion to the phrase length. The real-engine check is in d7.`,
+    `- The numbers are synthetic: the decode time is the stand-in ${data.off.baseline.latencyModel.baseMs} ms + ${data.off.baseline.latencyModel.perAudioSecondMs} ms per second of phrase audio, so a speculative decode that ran during the hangover saves real time in proportion to the phrase length..`,
     "- Expected gain: at most hangover minus the early delay (600 ms - 250 ms), about 350 ms per phrase, and only when the person stays quiet. The decode is also hidden only as far as it ends before the hangover does.",
     `- Seeds: ${data.off.baseline.seeds.length}. A speculation is started when 250 ms of quiet follow speech inside an open phrase. Used: its text became the phrase text. Discarded: the person spoke again, or its text was not for the closed phrase.`,
     "",
@@ -643,7 +644,7 @@ export function renderEarlyReport(data: EarlyComparison): string {
     "",
     "## Limits",
     "",
-    "- Synthetic clips and a stand-in decode time. The fake clock does not model the engine's one-decode-at-a-time chain: the engine worker has no abort, so on a real machine a discarded speculation can delay the next real decode. The caps (phrase up to 8 s, one decode in flight, local addresses only) bound that cost; its size is measured in d7 with the real engine.",
+    "- Synthetic clips and a stand-in decode time. The fake clock does not model the engine's one-decode-at-a-time chain: the engine worker has no abort, so on a real machine a discarded speculation can delay the next real decode. The caps (phrase up to 8 s, one decode in flight, local addresses only) bound that cost; its size is a pending live gate (real engine).",
     "- A remote address never speculates, so this report has no remote arm.",
     "",
   );
@@ -659,10 +660,116 @@ export async function writeEarlyComparison(root: string): Promise<void> {
   console.log(`speech replay (early): ${data.off.baseline.scenarios.length} scenarios x ${data.off.baseline.seeds.length} seeds x 2 in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${EARLY_JSON}, ${EARLY_REPORT}`);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// Final report (`--final`): before (EnergyVad, early off) against the final configuration (early auto, local), with energy and adaptive
+
+export const FINAL_JSON = "docs/specs/reports/data/2026-12-17-dictation-speed-report.json";
+export const FINAL_REPORT = "docs/specs/reports/2026-12-17-dictation-speed-report.md";
+
+export type FinalComparison = { readonly before: Baseline; readonly energy: Baseline; readonly adaptive: Baseline };
+
+/** Before: EnergyVad, early off. After: early `auto` on a local address, with `energy` and with `adaptive`. */
+export async function buildFinalComparison(seeds: readonly number[] = SEEDS): Promise<FinalComparison> {
+  const before = await buildBaseline({ seeds, detector: "EnergyVad, early off" });
+  const energy = await buildBaseline({ seeds, early: SpeechEarly.Auto, local: true, detector: "EnergyVad, early auto, local" });
+  const adaptive = await buildBaseline({
+    seeds,
+    early: SpeechEarly.Auto,
+    local: true,
+    sessionVad: SpeechVad.Adaptive,
+    detector: "AdaptiveEnergyVad + noise escape, early auto, local",
+    detectorParams: { ...DEFAULT_ADAPTIVE_VAD, escapeFrames: DEFAULT_NOISE_ESCAPE.frames, escapeSpreadDb: DEFAULT_NOISE_ESCAPE.maxLevelSpreadDb, hangoverMs: DEFAULT_VAD_CUTTER.hangoverFrames * SPEECH_FRAME_MS },
+  });
+  return { before, energy, adaptive };
+}
+
+/** Plan section 8, for one scenario: no more false cuts, no more missing cuts, WER mean not worse, perceived_ms p95 not worse. */
+export function adaptiveRuleMet(energy: ScenarioSummary, adaptive: ScenarioSummary): boolean {
+  return adaptive.falseCuts <= energy.falseCuts && adaptive.missingCuts <= energy.missingCuts && adaptive.werMean <= energy.werMean && (adaptive.clocks.perceivedMs.p95 ?? 0) <= (energy.clocks.perceivedMs.p95 ?? 0);
+}
+
+/** Adaptive becomes the default only if the rule is met in every scenario. */
+export function adaptiveWins(data: FinalComparison): boolean {
+  return data.energy.scenarios.every((scenario, index) => adaptiveRuleMet(scenario.summary, data.adaptive.scenarios[index]!.summary));
+}
+
+/** The final report, rendered from the data only. */
+export function renderFinalReport(data: FinalComparison): string {
+  const wins = adaptiveWins(data);
+  const lines: string[] = [
+    `Status: Measured (synthetic clips, stand-in latency; live gates pending): before and after of the [faster dictation plan](../2026-12-17-faster-dictation-plan.md), steps d0 to d7. The default detector ${wins ? "becomes `adaptive`" : "stays `energy`"} by the rule of plan section 8.`,
+    "",
+    "# Dictation speed: before and after",
+    "",
+    "Rendered by `bun scripts/SpeechReplay.ts --final` from [the raw data](data/2026-12-17-dictation-speed-report.json). Do not edit by hand.",
+    "",
+    "## Method",
+    "",
+    `- Synthetic clips generated in code (speech-like tone bursts over a noise floor, a hum in one scenario), ${data.before.seeds.length} seeds per scenario, through the real \`SpeechService\` with a fake clock and a stand-in decode time of ${data.before.latencyModel.baseMs} ms + ${data.before.latencyModel.perAudioSecondMs} ms per second of phrase audio, event time ${data.before.latencyModel.eventMs} ms. Clocks, WER and cut counts are those of the [baseline](2026-12-17-dictation-speed-baseline.md).`,
+    "- Before: `EnergyVad`, early transcription off. After: early `auto` on a local address, with `energy` and with `adaptive` (settings `dictation.early`, `dictation.vad`).",
+    "- Text appears in the composer while the person speaks (setting `dictation.live_text`) and the phrase being spoken shows as a pending pill (event `partial`). Both are app behaviour and are not measured by this replay; they need the live gates below.",
+    "",
+    "## Results (milliseconds, phrases that hold a word)",
+    "",
+    "| Scenario | Configuration | perceived_ms p50 | perceived_ms p95 | False cuts | Missing cuts | WER mean |",
+    "|---|---|---|---|---|---|---|",
+  ];
+  data.before.scenarios.forEach((scenario, index) => {
+    for (const [label, row] of [["before (energy, early off)", scenario], ["after (energy, early auto)", data.energy.scenarios[index]!], ["after (adaptive, early auto)", data.adaptive.scenarios[index]!]] as const) {
+      const s = row.summary;
+      lines.push(`| ${scenario.name} | ${label} | ${cell(s.clocks.perceivedMs.p50)} | ${cell(s.clocks.perceivedMs.p95)} | ${s.falseCuts} | ${s.missingCuts} | ${s.werMean} |`);
+    }
+  });
+  lines.push("", "## Gain per scenario (perceived_ms p50, before against after with energy)", "");
+  data.before.scenarios.forEach((scenario, index) => {
+    const b = scenario.summary.clocks.perceivedMs.p50;
+    const a = data.energy.scenarios[index]!.summary.clocks.perceivedMs.p50;
+    lines.push(`- ${scenario.name}: ${cell(b)} to ${cell(a)} (${b === null || a === null ? "n/a" : round(b - a, 0)} ms sooner).`);
+  });
+  lines.push("", "## Defaults decision", "", "Rule (plan section 8): adaptive becomes the default only if it has no more false cuts and no more missing cuts than energy, WER mean is not worse, and perceived_ms p95 is not worse, in every scenario. Both arms use early `auto`.", "");
+  data.energy.scenarios.forEach((scenario, index) => {
+    const e = scenario.summary;
+    const a = data.adaptive.scenarios[index]!.summary;
+    lines.push(`- ${scenario.name}: false cuts ${e.falseCuts} (energy) against ${a.falseCuts} (adaptive); missing cuts ${e.missingCuts} against ${a.missingCuts}; WER mean ${e.werMean} against ${a.werMean}; perceived_ms p95 ${cell(e.clocks.perceivedMs.p95)} against ${cell(a.clocks.perceivedMs.p95)}: ${adaptiveRuleMet(e, a) ? "rule met" : "rule not met"}.`);
+  });
+  lines.push(
+    "",
+    wins ? "Result: the rule is met in every scenario, so `dictation.vad` defaults to `adaptive`." : "Result: the rule is not met in every scenario, so `dictation.vad` stays `energy` (`adaptive` is a setting).",
+    "",
+    "## Other defaults",
+    "",
+    "- `dictation.live_text` is on by default: cancel keeps text already inserted, the interim text is a pending pill outside the draft, and the setting turns it off.",
+    "- `dictation.early` is `auto`: it speculates only on a local address, capped (phrase up to 8 s, one decode in flight), with no abort message to the engine worker. The text and the phrases are those of early off (see the [early report](2026-12-17-dictation-early.md)).",
+    "",
+    "## Pending live gates (not run by this report)",
+    "",
+    "- Real microphone and real room noise (adaptive against energy).",
+    "- Live WebView2 run of the composer (live insertion, pending pill, cancel), done by the orchestrator.",
+    "- Real-engine early and partial run: the cost of a discarded speculation on the one-decode-at-a-time engine.",
+    "- Compiled sidecar run (bundle safety of the warm start and the engine worker).",
+    "- macOS and Linux.",
+    "",
+  );
+  return lines.join("\n");
+}
+
+export async function writeFinalComparison(root: string): Promise<void> {
+  const started = Date.now();
+  const data = await buildFinalComparison();
+  mkdirSync(dirname(join(root, FINAL_JSON)), { recursive: true });
+  writeFileSync(join(root, FINAL_JSON), `${JSON.stringify(data, null, 2)}\n`);
+  const report = renderFinalReport(data);
+  writeFileSync(join(root, FINAL_REPORT), report);
+  console.log(report);
+  console.log(`speech replay (final): ${data.before.scenarios.length} scenarios x ${data.before.seeds.length} seeds x 3 in ${((Date.now() - started) / 1000).toFixed(1)} s -> ${FINAL_JSON}, ${FINAL_REPORT}`);
+}
+
 if (import.meta.main) {
   const root = join(import.meta.dir, "..");
   const at = process.argv.indexOf("--vad");
-  if (process.argv.includes("--early")) {
+  if (process.argv.includes("--final")) {
+    await writeFinalComparison(root);
+  } else if (process.argv.includes("--early")) {
     await writeEarlyComparison(root);
   } else if (at >= 0 && process.argv[at + 1] === SpeechVad.Adaptive) {
     await writeAdaptiveComparison(root);

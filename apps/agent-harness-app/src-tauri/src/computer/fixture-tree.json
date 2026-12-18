@@ -1,0 +1,25 @@
+{
+  "runtime_id": [42, 1], "role": "window", "name": "Untitled - Notepad", "kind": "window",
+  "children": [
+    {
+      "runtime_id": [42, 2], "role": "menubar", "name": "Application",
+      "children": [
+        {
+          "runtime_id": [42, 3], "role": "menuitem", "name": "File",
+          "children": [
+            {
+              "runtime_id": [42, 4], "role": "menu", "name": "File", "kind": "menu",
+              "children": [
+                { "runtime_id": [42, 5], "role": "menuitem", "name": "New" },
+                { "runtime_id": [42, 6], "role": "menuitem", "name": "Open" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    { "runtime_id": [42, 7], "role": "edit", "name": "Text\u200b editor", "value": "hel\u200blo \u202eworld" },
+    { "runtime_id": [42, 8], "role": "edit", "name": "Password", "value": "hunter2", "is_password": true },
+    { "runtime_id": [42, 9], "role": "button", "name": "Save" }
+  ]
+}

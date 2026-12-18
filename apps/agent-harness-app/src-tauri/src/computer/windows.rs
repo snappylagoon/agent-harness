@@ -1,0 +1,338 @@
+//! Windows window identity and listing. The decisions are pure functions; the Win32 calls under `os` only read facts.
+//! Reading the facts of a window needs no UI Automation; the tree is read by `uia_win.rs`.
+#![allow(dead_code)]
+use super::engine::*;
+
+/// Window id on the wire: `w` and the window handle in hexadecimal.
+pub(crate) fn format_window_id(hwnd: isize) -> String {
+    format!("w{:x}", hwnd)
+}
+
+/// The window handle behind a window id, or None when the text is not one.
+pub(crate) fn parse_window_id(window_id: &str) -> Option<isize> {
+    let digits = window_id.strip_prefix('w')?;
+    if digits.is_empty() || digits.len() > 16 {
+        return None;
+    }
+    isize::from_str_radix(digits, 16).ok()
+}
+
+/// Same process id with another creation time: the OS gave the id to a new process.
+pub(crate) fn is_reused_pid(granted: &WindowIdentity, live: &WindowIdentity) -> bool {
+    granted.process_id == live.process_id && granted.process_creation_time != live.process_creation_time
+}
+
+/// True when the live window is the one that was granted.
+pub(crate) fn identity_matches(granted: &WindowIdentity, live: &WindowIdentity) -> bool {
+    same_window(granted, live) && !is_reused_pid(granted, live)
+}
+
+/// A window of an elevated process is out of reach when we are not elevated too.
+pub(crate) fn blocks_as_elevated(window_elevated: bool, own_elevated: bool) -> bool {
+    window_elevated && !own_elevated
+}
+
+/// The elevation of a process from its token probe. A process whose token cannot be read counts as elevated.
+pub(crate) fn elevated_from_probe(probe: Option<bool>) -> bool {
+    probe.unwrap_or(true)
+}
+
+/// Windows FILETIME (100 ns ticks since 1601) to epoch milliseconds. At least 1: the wire has no zero time.
+pub(crate) fn filetime_to_epoch_ms(ticks: u64) -> u64 {
+    const EPOCH_DIFFERENCE_MS: u64 = 11_644_473_600_000;
+    (ticks / 10_000).saturating_sub(EPOCH_DIFFERENCE_MS).max(1)
+}
+
+/// File name of an image path (either separator).
+pub(crate) fn file_name_of(path: &str) -> String {
+    path.rsplit(['\\', '/']).next().unwrap_or("").to_string()
+}
+
+/// The window list the model may see: visible, titled, not ours, at most `MAX_APPS_LISTED`.
+pub(crate) fn listable(windows: Vec<WindowInfo>, own_process_id: u32) -> Vec<WindowInfo> {
+    filter_windows(windows.into_iter().filter(|w| !w.title.trim().is_empty()).collect(), own_process_id)
+}
+
+#[cfg(windows)]
+pub(crate) use engine_win::WindowsEngine;
+
+#[cfg(windows)]
+mod engine_win {
+    use super::super::uia::RefTable;
+    use super::super::uia_win;
+    use super::*;
+    use ::windows::core::{BOOL, PWSTR};
+    use ::windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
+    use ::windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use ::windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    use ::windows::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentProcessId, GetProcessTimes, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW,
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use ::windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible};
+
+    /// Process facts that the identity and the elevation check need.
+    struct ProcessFacts {
+        creation_time: u64,
+        elevated: bool,
+        name: String,
+    }
+
+    struct Handle(HANDLE);
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+
+    fn token_elevated(process: HANDLE) -> Option<bool> {
+        unsafe {
+            let mut token = HANDLE::default();
+            OpenProcessToken(process, TOKEN_QUERY, &mut token).ok()?;
+            let token = Handle(token);
+            let mut elevation = TOKEN_ELEVATION::default();
+            let mut returned = 0u32;
+            GetTokenInformation(token.0, TokenElevation, Some(&mut elevation as *mut _ as *mut _), std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut returned).ok()?;
+            Some(elevation.TokenIsElevated != 0)
+        }
+    }
+
+    fn process_facts(pid: u32) -> Option<ProcessFacts> {
+        unsafe {
+            let process = Handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
+            let (mut created, mut exited, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+            GetProcessTimes(process.0, &mut created, &mut exited, &mut kernel, &mut user).ok()?;
+            let ticks = ((created.dwHighDateTime as u64) << 32) | created.dwLowDateTime as u64;
+            let mut buffer = [0u16; 1024];
+            let mut size = buffer.len() as u32;
+            let name = match QueryFullProcessImageNameW(process.0, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut size) {
+                Ok(()) => file_name_of(&String::from_utf16_lossy(&buffer[..size as usize])),
+                Err(_) => String::new(),
+            };
+            Some(ProcessFacts { creation_time: filetime_to_epoch_ms(ticks), elevated: elevated_from_probe(token_elevated(process.0)), name })
+        }
+    }
+
+    fn own_elevated() -> bool {
+        unsafe { token_elevated(GetCurrentProcess()).unwrap_or(false) }
+    }
+
+    fn window_title(hwnd: HWND) -> String {
+        let mut buffer = [0u16; 512];
+        let len = unsafe { GetWindowTextW(hwnd, &mut buffer) };
+        String::from_utf16_lossy(&buffer[..len.max(0) as usize])
+    }
+
+    fn window_pid(hwnd: HWND) -> u32 {
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        pid
+    }
+
+    /// The facts of one window, or None when its process cannot be read.
+    fn probe(hwnd: HWND, own_elevated: bool) -> Option<WindowInfo> {
+        let pid = window_pid(hwnd);
+        let facts = process_facts(pid)?;
+        Some(WindowInfo {
+            identity: WindowIdentity { window_id: format_window_id(hwnd.0 as isize), process_id: pid, process_creation_time: facts.creation_time },
+            title: window_title(hwnd),
+            process_name: facts.name,
+            visible: unsafe { IsWindowVisible(hwnd) }.as_bool(),
+            elevated: blocks_as_elevated(facts.elevated, own_elevated),
+        })
+    }
+
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let handles = &mut *(lparam.0 as *mut Vec<isize>);
+        handles.push(hwnd.0 as isize);
+        BOOL(1)
+    }
+
+    fn top_level_windows() -> Vec<isize> {
+        let mut handles: Vec<isize> = Vec::new();
+        unsafe {
+            let _ = EnumWindows(Some(collect), LPARAM(&mut handles as *mut _ as isize));
+        }
+        handles
+    }
+
+    /// The real engine: reads windows and their UI Automation tree. It lives on one thread (COM apartment).
+    pub(crate) struct WindowsEngine {
+        automation: uia_win::Automation,
+        own_process_id: u32,
+        own_elevated: bool,
+        attached: Option<(WindowIdentity, isize)>,
+        refs: RefTable,
+    }
+
+    impl WindowsEngine {
+        /// Initialise COM on the calling thread and create the automation client. Call it on the engine thread.
+        pub(crate) fn new() -> EngineResult<Self> {
+            unsafe {
+                // S_FALSE (already initialised) is fine; a changed-mode error means COM is up with another model, also fine for UIA.
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            }
+            let automation = uia_win::Automation::new().map_err(|_| EngineError::NativeUnavailable)?;
+            Ok(WindowsEngine { automation, own_process_id: unsafe { GetCurrentProcessId() }, own_elevated: own_elevated(), attached: None, refs: RefTable::default() })
+        }
+
+        fn live_window(&self, identity: &WindowIdentity) -> EngineResult<(WindowInfo, isize)> {
+            let handle = parse_window_id(&identity.window_id).ok_or(EngineError::StaleTarget)?;
+            let hwnd = HWND(handle as *mut _);
+            if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+                return Err(EngineError::StaleTarget);
+            }
+            let live = probe(hwnd, self.own_elevated).ok_or(EngineError::StaleTarget)?;
+            if !identity_matches(identity, &live.identity) {
+                return Err(EngineError::StaleTarget);
+            }
+            check_attach(identity, &live)?;
+            Ok((live, handle))
+        }
+    }
+
+    impl ComputerEngine for WindowsEngine {
+        fn capabilities(&self) -> EngineCapabilities {
+            EngineCapabilities { can_observe: true, can_drive: false, can_screenshot: false, reports_elevated: true }
+        }
+
+        fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {
+            let all = top_level_windows().into_iter().filter_map(|h| probe(HWND(h as *mut _), self.own_elevated)).collect();
+            Ok(listable(all, self.own_process_id))
+        }
+
+        fn attach(&mut self, identity: &WindowIdentity) -> EngineResult<WindowInfo> {
+            let (live, handle) = self.live_window(identity)?;
+            self.refs.clear();
+            self.attached = Some((identity.clone(), handle));
+            Ok(live)
+        }
+
+        fn snapshot(&mut self) -> EngineResult<Snapshot> {
+            let (identity, _) = self.attached.clone().ok_or(EngineError::StaleTarget)?;
+            // The window may have closed or changed owner since the attach.
+            let (_, handle) = self.live_window(&identity)?;
+            let root = self.automation.read_window(HWND(handle as *mut _)).map_err(|_| EngineError::StaleTarget)?;
+            let epoch = self.refs.begin();
+            let (snapshot, refs) = super::super::uia::snapshot_tree(&root, epoch, MAX_SNAPSHOT_NODES, MAX_SNAPSHOT_TEXT_CHARS);
+            self.refs.register(refs);
+            Ok(snapshot)
+        }
+
+        fn close(&mut self) -> EngineResult<()> {
+            self.attached = None;
+            self.refs.clear();
+            Ok(())
+        }
+    }
+
+    /// Manual proof (needs a desktop session): list the real windows and snapshot the first one that is not elevated.
+    /// Run with `cargo test real_window_snapshot -- --ignored --nocapture`.
+    #[cfg(test)]
+    mod real {
+        use super::*;
+
+        #[test]
+        #[ignore]
+        fn real_window_snapshot() {
+            let mut engine = WindowsEngine::new().expect("engine");
+            let windows = engine.list_windows().expect("list");
+            let target = windows.iter().find(|w| !w.elevated).expect("a non-elevated window");
+            engine.attach(&target.identity).expect("attach");
+            let snapshot = engine.snapshot().expect("snapshot");
+            println!("{} -> {} nodes, truncated {}", target.title, snapshot.nodes.len(), snapshot.truncated);
+            assert!(!snapshot.nodes.is_empty());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(window: &str, pid: u32, created: u64) -> WindowIdentity {
+        WindowIdentity { window_id: window.into(), process_id: pid, process_creation_time: created }
+    }
+    fn info(title: &str, pid: u32, visible: bool) -> WindowInfo {
+        WindowInfo { identity: id(title, pid, 1), title: title.into(), process_name: String::new(), visible, elevated: false }
+    }
+
+    #[test]
+    fn window_ids_round_trip() {
+        for hwnd in [0x1a2b_isize, 1, 0x7fff_ffff] {
+            assert_eq!(parse_window_id(&format_window_id(hwnd)), Some(hwnd));
+        }
+        assert_eq!(format_window_id(0x1a2b), "w1a2b");
+    }
+
+    #[test]
+    fn bad_window_ids_do_not_parse() {
+        for bad in ["", "w", "1a2b", "wxyz", "w11111111111111111", "e1"] {
+            assert_eq!(parse_window_id(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_reused_pid_with_another_creation_time_is_stale() {
+        let granted = id("w1", 4, 100);
+        let table = [
+            (id("w1", 4, 100), true, false),
+            (id("w1", 4, 200), false, true),
+            (id("w1", 5, 100), false, false),
+            (id("w2", 4, 100), false, false),
+        ];
+        for (live, matches, reused) in table {
+            assert_eq!(identity_matches(&granted, &live), matches);
+            assert_eq!(is_reused_pid(&granted, &live), reused);
+        }
+    }
+
+    #[test]
+    fn elevated_windows_block_only_a_non_elevated_us() {
+        let table = [(true, false, true), (true, true, false), (false, false, false), (false, true, false)];
+        for (window, own, want) in table {
+            assert_eq!(blocks_as_elevated(window, own), want);
+        }
+    }
+
+    #[test]
+    fn an_unreadable_token_counts_as_elevated() {
+        let table = [(None, true), (Some(true), true), (Some(false), false)];
+        for (probe, want) in table {
+            assert_eq!(elevated_from_probe(probe), want);
+        }
+    }
+
+    #[test]
+    fn attach_refuses_an_elevated_window_through_the_shared_check() {
+        let granted = id("w1", 4, 100);
+        let mut live = info("w1", 4, true);
+        live.identity = granted.clone();
+        live.elevated = blocks_as_elevated(true, false);
+        assert_eq!(check_attach(&granted, &live), Err(EngineError::ElevatedWindow));
+    }
+
+    #[test]
+    fn filetime_converts_to_epoch_milliseconds() {
+        // 2020-01-01T00:00:00Z is 1577836800000 ms since 1970 and 132223104000000000 ticks since 1601.
+        assert_eq!(filetime_to_epoch_ms(132_223_104_000_000_000), 1_577_836_800_000);
+        assert_eq!(filetime_to_epoch_ms(0), 1);
+    }
+
+    #[test]
+    fn file_names_drop_the_directory() {
+        let table = [("C:\\Windows\\notepad.exe", "notepad.exe"), ("a/b.exe", "b.exe"), ("x.exe", "x.exe"), ("", "")];
+        for (path, want) in table {
+            assert_eq!(file_name_of(path), want);
+        }
+    }
+
+    #[test]
+    fn the_list_drops_untitled_invisible_and_own_windows() {
+        let list = vec![info("Notepad", 1, true), info("  ", 2, true), info("Hidden", 3, false), info("Own", 9, true)];
+        let kept: Vec<String> = listable(list, 9).into_iter().map(|w| w.title).collect();
+        assert_eq!(kept, ["Notepad"]);
+    }
+}

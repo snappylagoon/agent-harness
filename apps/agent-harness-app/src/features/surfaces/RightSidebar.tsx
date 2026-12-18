@@ -36,17 +36,21 @@ export function RightSidebar() {
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);
   const { state, tab } = useRightSidebar();
-  // The drag writes ONE variable, `--right-sidebar-width` on the frame (once per frame; the aside reads it) and the handle's `aria-valuenow`; the store gets one `SetWidth` at release.
+  // The drag writes an inline `width` (px) on the frame and the aside (once per frame) and the handle's `aria-valuenow`, never the width variable; the store gets one `SetWidth` at release, then the inline widths React renders are put back.
   const drag = useResizeDrag((event) => {
     const handle = event.currentTarget;
     const frameNode = handle.closest<HTMLElement>("[data-slot=right-sidebar-frame]");
     const aside = frameNode?.querySelector<HTMLElement>("aside") ?? null;
+    const boxes = [frameNode, aside].flatMap((box) => (box ? [{ box, saved: box.style.width }] : []));
+    const restore = (): void => {
+      for (const { box, saved } of boxes) box.style.width = saved;
+    };
     const startX = event.clientX;
     const start = clampWidth(getRightSidebar().state.width, window.innerWidth);
     const widthAt = (x: number): number => clampWidth(start + startX - x, window.innerWidth);
     const paint = (next: number): void => {
       if (aside === null || !aside.isConnected) return; // the column was closed under the drag: nothing to draw
-      frameNode?.style.setProperty(RIGHT_WIDTH_VARIABLE, `${next}px`);
+      for (const { box } of boxes) box.style.width = `${next}px`;
       handle.setAttribute("aria-valuenow", String(next));
     };
     return {
@@ -56,8 +60,12 @@ export function RightSidebar() {
         const next = widthAt(x);
         paint(next);
         dispatchRightSidebar({ kind: RightSidebarEventKind.SetWidth, width: next });
+        restore();
       },
-      cancel: () => paint(start),
+      cancel: () => {
+        restore();
+        handle.setAttribute("aria-valuenow", String(start));
+      },
     };
   });
 

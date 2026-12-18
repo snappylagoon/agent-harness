@@ -6,6 +6,10 @@ import { isAiCallError } from "@agent-harness/core/generation/Result";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
 import { createOpenAiConverter, OpenAiDialect } from "@agent-harness/core/converters/openai";
 
+test.each(["max", "ultra", "persistent"])("keeps advertised native effort %s exactly", effort => {
+  expect(adaptReasoningEffort(effort, { supportedEfforts: ["max", "ultra", "persistent"] })).toBe(effort);
+});
+
 test.each([
   ["off", "off"], ["low", "low"], ["medium", "high"], ["high", "high"], ["xhigh", "max"],
   ["minimal", "low"], ["max", "max"],

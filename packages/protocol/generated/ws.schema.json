@@ -8151,6 +8151,24 @@
                     "is_default": {
                       "type": "boolean",
                       "description": "True for the model the CLI picks when none is named"
+                    },
+                    "reasoning": {
+                      "type": "object",
+                      "properties": {
+                        "supported_efforts": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "default_effort": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "supported_efforts"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

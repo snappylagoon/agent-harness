@@ -20,6 +20,7 @@ export interface HarnessModelRow {
   readonly id: string;
   readonly name: string;
   readonly default?: boolean;
+  readonly reasoning?: { readonly supportedEfforts: readonly string[]; readonly defaultEffort?: string };
 }
 
 /** Where a harness's models come from: a fixed list in the descriptor, or discovery over ACP with the descriptor list as the fallback. */

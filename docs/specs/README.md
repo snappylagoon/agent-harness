@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Codex reasoning: root cause and patch](reports/2026-12-18-codex-reasoning.md) | Built: discovery and wire metadata, native picker levels/defaults and per-turn effort forwarding; live CLI metadata and focused adapter, API and UI regressions verified |
 | [Codex account login](investigations/2026-12-18-codex-account-login.md) | Initial slice built: existing CLI login reuse, desktop packaging, native model discovery/routing and managed CLI/home delivery; [runtime proof](reports/2026-12-18-codex-account-runtime.md) passed with CLI 0.177.4; browser sign-in and live approval/cancel/resume gates pending |
 | [Chat performance: first three improvements](reports/2026-12-18-chat-performance-build.md) | Implemented in an isolated worktree: stable streaming history/rail, lifecycle-only hidden-chat presentation and scoped turn invalidation; focused checks pass, existing guard/typecheck and combined DOM-fixture failures remain; real-window performance unmeasured. |
 | [Large-screen app performance: review](reports/2026-12-18-large-screen-performance-review.md) | Investigation complete: two Pi Luna reviews; source-backed risks in streaming history work, retained panes, broad invalidation, transcript mounting and layout/paint; prioritized changes and measurement protocol; runtime impact unmeasured. |

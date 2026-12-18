@@ -9,9 +9,10 @@ import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
 import { CodexBinding, sandboxFor } from "./Binding";
-import { hasChatGptAccount } from "./Account";
+import { discoverCodexModels, hasChatGptAccount } from "./Account";
 import { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
-import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode } from "@agent-harness/core";
+import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode, aiReasoningEffortToStandard } from "@agent-harness/core";
+import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   CODEX_CLIENT,
   CodexApprovalPolicy,
@@ -68,6 +69,7 @@ export class CodexAppServerHarness extends CliHarness {
 
   private readonly codex: CodexBinding;
   private accountModel: string | null = null;
+  private accountEffort: string | null = null;
 
   constructor(config: CliHarnessOptions, binding: CodexBinding = new CodexBinding()) {
     super(binding, config);
@@ -82,7 +84,16 @@ export class CodexAppServerHarness extends CliHarness {
     // Context bookkeeping only: the native CLI owns its generation limits and model capabilities.
     this.accountModel = nativeCodexModelId(model) ?? route.modelId;
     const result = AiResolvedTextSettingsSchema.safeParse({ modelId: this.accountModel ?? model, maxOutputTokens: 8192, ...values });
-    return result.success ? result.data : aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "Invalid Codex account turn settings", retryable: false });
+    this.accountEffort = null;
+    if (!result.success) return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "Invalid Codex account turn settings", retryable: false });
+    if (result.data.reasoning !== undefined) {
+      const models = await discoverCodexModels({ command: this.command, env: this.env });
+      const capabilities = models.find(item => item.id === this.accountModel)?.reasoning;
+      const effort = adaptReasoningEffort(result.data.reasoning, capabilities ?? {});
+      if (effort === undefined) return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "The selected Codex model does not advertise support for this reasoning choice", retryable: false });
+      this.accountEffort = aiReasoningEffortToStandard(effort);
+    }
+    return result.data;
   }
 
   /**
@@ -273,7 +284,7 @@ export class CodexAppServerHarness extends CliHarness {
       inbox.put(JSON.stringify({ method: CodexNotification.ThreadStarted, params: { thread: { id: threadId } } }));
       move({ kind: CodexEventKind.ThreadStarted, threadId });
       const turn = rowOf(
-        await until(connection.request(CodexMethod.TurnStart, { threadId, input: [{ type: "text", text: prompt }] })),
+        await until(connection.request(CodexMethod.TurnStart, { threadId, ...(this.accountEffort === null ? {} : { effort: this.accountEffort }), input: [{ type: "text", text: prompt }] })),
       );
       turnId = String(rowOf(turn.turn).id ?? "");
       move({ kind: CodexEventKind.TurnStarted, turnId });

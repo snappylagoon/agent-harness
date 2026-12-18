@@ -19,6 +19,7 @@ import { HarnessPickEventType, IDLE_HARNESS_PICK, carryModel, composerHarnessCho
 import type { HarnessPick } from "./HarnessSelectorModel";
 import { choiceOf, withChoice } from "./Settings";
 import type { ModelChoice } from "./Settings";
+import { carryEffort, harnessEntries } from "./Models";
 
 // The Harness section of the Model Selector popover (docs/APP.md), between the model list and the Reasoning section: which program runs the session's loop (the built-in
 // harness "agha", or a subscription harness, docs/HARNESSES.md). It reads the same choices as the Session settings field (`harnessChoices`: a harness that is not ready is
@@ -36,7 +37,8 @@ async function carriedChoice(client: Client, harness: string, current: ModelChoi
     ? (await client.models.list({})).items.filter((offering) => offering.enabled).map((offering) => offering.address)
     : nativeModels.map((model) => model.id);
   const model = carryModel(current.model, listed) || (nativeModels.find((item) => item.isDefault) ?? nativeModels[0])?.id || "";
-  return { model, reasoning: model === "" || harness !== INHERIT_HARNESS ? "" : current.reasoning };
+  const nativeEntry = harnessEntries([{ harnessId: harness, name: harness, models: nativeModels }]).find(entry => entry.address === model);
+  return { model, reasoning: model === "" ? "" : harness === INHERIT_HARNESS ? current.reasoning : carryEffort(nativeEntry, current.reasoning) };
 }
 
 export type HarnessPicker = { readonly chosen: string; readonly running: string; readonly choices: ReturnType<typeof composerHarnessChoices>; readonly wires: readonly HarnessWire[]; readonly apply: (value: string) => void };

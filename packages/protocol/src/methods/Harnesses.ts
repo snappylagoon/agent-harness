@@ -41,6 +41,7 @@ export const HarnessModel = z.object({
   id: str.meta({ description: "The name the CLI takes, for example sonnet" }),
   name: str.meta({ description: "The display name" }),
   is_default: z.boolean().meta({ description: "True for the model the CLI picks when none is named" }),
+  reasoning: z.object({ supported_efforts: z.array(str), default_effort: str.optional() }).optional(),
 });
 
 export const HarnessModels = z.object({

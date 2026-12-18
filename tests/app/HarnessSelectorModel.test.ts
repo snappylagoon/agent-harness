@@ -104,6 +104,22 @@ describe("the layer and the model of a switch", () => {
 });
 
 describe("harnessEntries", () => {
+  test("native levels and labels retain Max, Ultra and Persistent", () => {
+    const efforts = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+    const [entry] = harnessEntries([{ harnessId: "codex", name: "Codex", models: [{ id: "native", name: "Native", isDefault: true, reasoning: { supportedEfforts: efforts, defaultEffort: "max" } }] }]);
+    expect(entry?.efforts).toEqual(efforts);
+    expect(entry?.defaultEffort).toBe("max");
+  });
+  test.each([
+    { reasoning: undefined, kind: "unknown", defaultEffort: null },
+    { reasoning: { supportedEfforts: [], defaultEffort: undefined }, kind: "none", defaultEffort: null },
+    { reasoning: { supportedEfforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" }, kind: "levels", defaultEffort: "high" },
+  ])("harness reasoning metadata produces $kind", ({ reasoning, kind, defaultEffort }) => {
+    const [entry] = harnessEntries([{ harnessId: "codex", name: "Codex", models: [{ id: "native", name: "Native", isDefault: true, ...(reasoning === undefined ? {} : { reasoning }) }] }]);
+    expect(entry?.reasoning).toBe(kind);
+    expect(entry?.defaultEffort).toBe(defaultEffort);
+    if (kind === "levels") expect(entry?.efforts).toEqual(["low", "medium", "high", "xhigh"]);
+  });
   const rows = [
     { harnessId: "claude_code", name: "Claude Code", models: [{ id: "sonnet", name: "Sonnet", isDefault: true }, { id: "opus", name: "Opus", isDefault: false }] },
     { harnessId: "codex", name: "Codex", models: [{ id: "gpt-5", name: "GPT-5", isDefault: true }] },

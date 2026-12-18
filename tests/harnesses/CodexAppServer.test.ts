@@ -9,6 +9,7 @@ import { CodexAppServerHarness, CodexBinding } from "@agent-harness/harnesses";
 import { USER } from "../agent/harnessSupport";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
+import { AiErrorCode } from "@agent-harness/core";
 
 // The harness against a scripted app-server (CodexAppServerStub.ts), offline: the handshake, streamed text, one approval
 // answered each way, and a server that dies mid-turn.
@@ -31,6 +32,29 @@ async function turn(mode: string, approver: boolean): Promise<{ answer: string; 
 }
 
 describe("codex over a scripted app-server", () => {
+  test("an unadvertised reasoning choice is refused before a turn starts", async () => {
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account"], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-two" } } });
+    expect(await harness.textSettings("native-two", { reasoning: "high" })).toMatchObject({ code: AiErrorCode.InvalidRequest });
+  }, 20_000);
+  test.each([
+    { requested: "high", sent: "high" },
+    { requested: "xhigh", sent: "max" },
+    { requested: "max", sent: "max" },
+    { requested: "ultra", sent: "ultra" },
+    { requested: "persistent", sent: "persistent" },
+    { requested: "off", sent: "none" },
+    { requested: undefined, sent: undefined },
+  ])("account effort $requested reaches turn/start as $sent", async ({ requested, sent }) => {
+    const recorded = join(dir, `effort-${requested}.json`);
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account", recorded], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-one" } } });
+    try {
+      const agent = new AiAgent("worker", { model: "native-one", client: new GatewayModel([]), harness, approver: async () => false } as never);
+      const response = await agent.request("answer", { caller: USER, settings: { generation: { text: { reasoning: requested } } } });
+      expect(response.status).toBe("completed");
+      expect(JSON.parse(readFileSync(`${recorded}.turn.json`, "utf8")).effort).toBe(sent);
+    } finally { harness.stop(); }
+  }, 20_000);
+
   test("account turns bypass gateway settings and send the turn's native model", async () => {
     const recorded = join(dir, "native-thread.json");
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account", recorded], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "initial-native" } } });

@@ -83,14 +83,14 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
   const effort = carryEffort(entry, current.reasoning);
   const name = modelAddress === "" ? "Choose a model" : entry === undefined ? modelAddress : shortName(entry, groups.find((one) => one.id === entry.groupId));
   // what the icon-only button says when the name is hidden: the model and its reasoning level
-  const tip = effort === "" ? name : `${name} ${effortLabel(effort)}`;
+  const tip = effort === "" ? name : `${name} ${effortLabel(effort, onHarness)}`;
   return (
     <Popover>
       <Tip label={tip}>
         <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
           {modelAddress === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? modelAddress} icon={iconOf(entry, modelAddress)} />}
           <span className={`max-w-[min(10rem,30cqw)] truncate ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</span>
-          {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort)}</span>}
+          {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort, onHarness)}</span>}
           <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />
         </PopoverTrigger>
       </Tip>

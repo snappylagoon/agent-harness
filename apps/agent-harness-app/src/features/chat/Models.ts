@@ -1,6 +1,6 @@
 // The logic under the model selector, free of React: the offerings of `models.list` as entries (name, maker, supported reasoning
 // efforts), grouped by serving provider, filtered, with favourites, Ctrl+n shortcuts and reasoning carry-over.
-import { LOCAL_REASONING_CHOICES, ReasoningChoiceKind as ReasoningKindValue, localReasoningChoice, providerDisplayName, reasoningChoices } from "@agent-harness/core/ModelSelection";
+import { AI_REASONING_EFFORTS, LOCAL_REASONING_CHOICES, ReasoningChoiceKind as ReasoningKindValue, localReasoningChoice, providerDisplayName, reasoningChoices } from "@agent-harness/core/ModelSelection";
 import type { ReasoningChoiceKind, ReasoningChoiceState } from "@agent-harness/core/ModelSelection";
 export { ReasoningChoiceKind } from "@agent-harness/core/ModelSelection";
 
@@ -13,7 +13,11 @@ const EFFORT_LABEL: Readonly<Record<Effort, string>> = { off: "Off", low: "Low",
 const isEffort = (value: unknown): value is Effort => EFFORT_SCALE.some((effort) => effort === value);
 
 /** The words of a reasoning level; a level this app does not know is shown as it is. */
-export const effortLabel = (effort: string): string => { const local = localReasoningChoice(effort); return isEffort(local) ? EFFORT_LABEL[local] : effort; };
+export const effortLabel = (effort: string, native = false): string => {
+  if (native && !isEffort(effort)) return effort.charAt(0).toUpperCase() + effort.slice(1);
+  const local = localReasoningChoice(effort);
+  return isEffort(local) ? EFFORT_LABEL[local] : effort;
+};
 
 /** How many rows show before "Show more", and how many get a Ctrl+n shortcut. */
 export const SHORTCUT_COUNT = 4;
@@ -38,8 +42,8 @@ export type ModelEntry = {
   readonly labId?: string;
   readonly creatorName?: string;
   /** The efforts it honours, in scale order; empty unless `reasoning` is "levels". */
-  readonly efforts: readonly Effort[];
-  readonly defaultEffort: Effort | null;
+  readonly efforts: readonly string[];
+  readonly defaultEffort: string | null;
   /** What the data says: "levels" it lists efforts, "none" it says the model does not reason, "unknown" it says nothing usable (never read as "none"). */
   readonly reasoning: ReasoningKind;
 };
@@ -77,25 +81,30 @@ export function entryOf(offering: OfferingLike): ModelEntry {
 export type HarnessModelsRow = {
   readonly harnessId: string;
   readonly name: string;
-  readonly models: readonly { readonly id: string; readonly name: string; readonly isDefault: boolean }[];
+  readonly models: readonly { readonly id: string; readonly name: string; readonly isDefault: boolean; readonly reasoning?: { readonly supportedEfforts: readonly string[]; readonly defaultEffort?: string } }[];
 };
 
 /**
  * The models of harnesses as entries: ONE group `harness:<id>` per harness, named after it (no gateway provider groups). The address is the id the CLI takes (the value of the
- * `model` label); the reasoning is unknown (never "none"), so the selector shows no effort control. The icon is looked up by the harness id (`providerId`).
+ * `model` label). Advertised reasoning uses the shared capability adapter; absent metadata stays unknown. The icon uses the harness id (`providerId`).
  */
 export function harnessEntries(rows: readonly HarnessModelsRow[]): ModelEntry[] {
   return rows.flatMap((row) =>
-    row.models.map((model): ModelEntry => ({
-      address: model.id,
-      name: model.name,
-      groupId: `harness:${row.harnessId}`,
-      groupName: row.name,
-      providerId: row.harnessId,
-      efforts: [],
-      defaultEffort: null,
-      reasoning: ReasoningKindValue.Unknown,
-    })),
+    row.models.map((model): ModelEntry => {
+      const reasoning = reasoningChoices(model.reasoning ?? {});
+      const efforts = reasoning.kind === ReasoningKindValue.Levels ? model.reasoning?.supportedEfforts.filter(effort => AI_REASONING_EFFORTS.some(known => known === effort)) ?? [] : [];
+      const declaredDefault = model.reasoning?.defaultEffort;
+      return {
+        address: model.id,
+        name: model.name,
+        groupId: `harness:${row.harnessId}`,
+        groupName: row.name,
+        providerId: row.harnessId,
+        efforts,
+        defaultEffort: declaredDefault !== undefined && efforts.includes(declaredDefault) ? declaredDefault : null,
+        reasoning: reasoning.kind,
+      };
+    }),
   );
 }
 
@@ -180,6 +189,7 @@ export function carryEffort(entry: ModelEntry | undefined, current: string): str
   if (entry === undefined || entry.efforts.length === 0) {
     return "";
   }
+  if (entry.efforts.includes(current)) return current;
   const local = localReasoningChoice(current);
   return entry.efforts.some((effort) => effort === local) ? local : (entry.defaultEffort ?? "");
 }

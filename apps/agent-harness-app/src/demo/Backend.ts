@@ -1147,7 +1147,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         touch(session); // the queue changed: `session.updated` tells the other views (the app reads the queue again on it)
         return { ...startResult(running, text, commandOf(params)), ignoredReferences, request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
       }
+      // the client's id of the turn (`external_ref`) names it: sent again, it is the same turn, as in the host
+      const seen = params.externalRef === undefined ? undefined : [...turns.values()].find((candidate) => candidate.sessionId === session.id && candidate.externalRef === params.externalRef);
+      if (seen !== undefined) return { ...startResult(seen, text, commandOf(params)), ignoredReferences, created: false };
       const turn = start(session, params.timelineId ?? session.activeTimelineId, text, params.settings, commandOf(params));
+      if (params.externalRef !== undefined) turn.externalRef = params.externalRef;
       memory.extract(session, turn);
       if (/delegate/i.test(text)) {
         delegate(session, turn, text);

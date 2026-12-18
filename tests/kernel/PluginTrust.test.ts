@@ -1,13 +1,21 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
   CAPABILITY_POLICY,
   defaultExpiry,
   effectiveCapabilities,
+  bootHarness,
+  definePlugin,
   GrantStatus,
+  parsePluginsConfig,
   isRefusedNow,
   PluginCapability,
   PluginTrust,
+  RowSource,
   TierRule,
   tierRule,
   trustFromSource,
@@ -24,6 +32,34 @@ describe("trust from source", () => {
     ["agent", "self_edited"],
   ] as const)("%s -> %s", (source, trust) => {
     expect(trustFromSource(source)).toBe(trust);
+  });
+});
+
+describe("row source in a booted kernel", () => {
+  const project = mkdtempSync(join(tmpdir(), "kernel-trust-"));
+  afterAll(() => rmSync(project, { recursive: true, force: true }));
+  const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
+  const modules = { "pkg-a": { default: definePlugin({ name: "a", capabilities: [], apply() {} }) } };
+
+  test("snapshot trust by module and source", async () => {
+    const kernel = await bootHarness({
+      plugins: [
+        { id: "viaPath", module: "./fixtures/CapTool.ts" },
+        { id: "viaPkg", module: "pkg-a" },
+        { id: "viaMarket", module: "./fixtures/CapTool.ts", source: RowSource.Marketplace },
+        { id: "viaAgent", module: "./fixtures/CapTool.ts", source: RowSource.Agent },
+      ],
+      modules,
+      baseUrl,
+      reload: { cacheDir: project },
+    });
+    const trust = Object.fromEntries(kernel.snapshot().plugins.map((plugin) => [plugin.id, plugin.trust]));
+    expect(trust).toEqual({ viaPath: "user", viaPkg: "bundled", viaMarket: "marketplace", viaAgent: "self_edited" });
+    await kernel.dispose();
+  }, 60_000);
+
+  test("a file row cannot claim bundled", () => {
+    expect(() => parsePluginsConfig({ plugins: [{ id: "x", module: "pkg-a", source: "bundled" }] })).toThrow();
   });
 });
 

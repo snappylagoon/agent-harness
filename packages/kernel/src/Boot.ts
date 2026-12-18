@@ -40,7 +40,7 @@ import { KILLED_CAPABILITY, KillStage, SAFE_MODE_REASON, killPlan, safeModeFromE
 import type { IKillHandler, IKillReport } from "./Kill";
 import { ProvenanceService } from "./Provenance";
 import { setRegisterGate } from "./Registry";
-import { PluginTrust } from "./Trust";
+import { PluginTrust, trustFromSource, type RowSource } from "./Trust";
 import { Reloader, SwapEventKind } from "./reload/Reloader";
 import type { PluginHandle, ReloadResult, SwapEvent } from "./reload/Reloader";
 import type { SweepReport } from "./reload/Sweep";
@@ -330,11 +330,18 @@ class Kernel implements IKernel {
     }
   }
 
-  /** The trust tier of a plugin: the grant source when it knows (marketplace, agent), else from the row's module. Unknown: `user` (closed). */
-  private trustOf(id: string, rowModule?: string): PluginTrust {
+  /**
+   * The trust tier of a plugin, in order: the grant source when it knows, the row's `source` (marketplace, agent; set by the host),
+   * else from the row's module (a program module is bundled, a path is user). Unknown: `user` (closed).
+   */
+  private trustOf(id: string, rowModule?: string, rowSource?: RowSource): PluginTrust {
     const fromHost = this.caps.grants?.trust?.(id);
     if (fromHost !== undefined) {
       return fromHost;
+    }
+    const source = rowModule === undefined ? this.records.get(id)?.row.source : rowSource;
+    if (source !== undefined) {
+      return trustFromSource(source);
     }
     const module = rowModule ?? this.records.get(id)?.row.module;
     if (module === undefined) {
@@ -886,7 +893,7 @@ class Kernel implements IKernel {
   /** Import first (so a bad module is a recorded failure, not a silent log line), then create the loader entry. Runs in the row's lane. */
   private async start(row: IPluginRow): Promise<void> {
     this.lastReload.delete(row.id);
-    if (row.enabled && this.trustOf(row.id, row.module) !== PluginTrust.Bundled) {
+    if (row.enabled && this.trustOf(row.id, row.module, row.source) !== PluginTrust.Bundled) {
       if (this.killed) {
         this.records.set(row.id, pluginFailedAtStart(row, PluginVia.Loader, `global kill: ${capabilityDenied(row.id, KILLED_CAPABILITY).message}`));
         this.caps.onCapabilityDenied?.(row.id, KILLED_CAPABILITY);

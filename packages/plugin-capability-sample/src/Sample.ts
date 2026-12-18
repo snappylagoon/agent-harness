@@ -6,13 +6,13 @@ import { dataOf } from "@agent-harness/plugin-data";
 import type { PluginCollection } from "@agent-harness/plugin-data";
 
 import { sampleNotesManifest } from "./Manifest";
-import { SAMPLE_CAPABILITIES, SampleIds, SamplePlugin } from "./Names";
+import { SAMPLE_CAPABILITIES, SampleEvent, SampleIds, SamplePlugin } from "./Names";
 import { sampleScrub } from "./Scrub";
 import { runSampleTool, sampleToolRows, sampleToolSpec } from "./Tool";
 import type { SampleNoteRecord } from "./Tool";
 
 // The capability sample plugin (docs/PLUGIN_CAPABILITIES.md). This file grows one seam at a time: the hook, the data collection and the per-turn
-// tool `sample_note` (seam 2) now, the plugin events in the next step. `capabilities` is exact: it lists all of them from the start; the data grant
+// tool `sample_note` (seam 2) and the plugin events (seam 3: `note_added`, `changed`, an own subscription). `capabilities` is exact: it lists all of them from the start; the data grant
 // comes from the `data` declaration below, which the kernel folds in as `data:<collection>`.
 
 /** The part of a collection handle the counter needs. */
@@ -77,6 +77,54 @@ function registerScrubHook(ctx: Parameters<typeof registerHook>[0], notes: Sampl
   });
 }
 
+/** The reason the plugin gives for its `changed` event. */
+const MOUNTED_REASON = "mounted";
+
+/** What the plugin does with the event service: publish its own types, read its own pattern. Both calls may throw; the callers swallow. */
+export interface SampleEvents {
+  publish(type: string, data: Record<string, unknown>): Promise<void>;
+  subscribe(topics: readonly string[], onEvent: () => void): () => void;
+}
+
+/**
+ * Seam 3: reads `ctx.pluginEvents` at each use (the host provides it, it is not an inject key, so it may be absent while `apply` runs). A booted
+ * plugin's ctx holds the host service itself, whose calls name the plugin first; the capability-checked view (`guardCtx`) has no such argument.
+ * Both shapes are served. Absent: undefined, and the caller does nothing.
+ */
+function eventsOf(ctx: object): SampleEvents | undefined {
+  const service = (ctx as { pluginEvents?: unknown }).pluginEvents;
+  if (typeof service !== "object" || service === null) {
+    return undefined;
+  }
+  const raw = "core" in service;
+  const publish = (service as { publish: (...args: unknown[]) => Promise<void> }).publish;
+  const subscribe = (service as { subscribe: (...args: unknown[]) => () => void }).subscribe;
+  return {
+    publish: async (type, data) => (raw ? await publish.call(service, SamplePlugin.Name, type, data) : await publish.call(service, type, data)),
+    subscribe: (topics, onEvent) => (raw ? subscribe.call(service, SamplePlugin.Name, topics, onEvent) : subscribe.call(service, topics, onEvent)),
+  };
+}
+
+/** The `changed` event: sent once, at mount, or at the first tool call when the service was not there yet. Never throws. */
+function changedPublisher(ctx: object): () => Promise<void> {
+  let sent = false;
+  return async () => {
+    if (sent) {
+      return;
+    }
+    try {
+      const events = eventsOf(ctx);
+      if (events === undefined) {
+        return;
+      }
+      sent = true;
+      await events.publish(SampleEvent.Changed, { reason: MOUNTED_REASON });
+    } catch {
+      // best effort
+    }
+  };
+}
+
 /** The part of a collection handle the tool needs. */
 export type SampleToolStore = Pick<PluginCollection, "create">;
 
@@ -85,7 +133,7 @@ export type SampleToolStore = Pick<PluginCollection, "create">;
  * `sample_note` when `enabled` lists it, and each call stores one record in scope `session` (the turn's session). It never throws: a bad input
  * or a store failure is an error result, not an exception. A call after a revoke never reaches this runtime: the host refuses it first.
  */
-function registerNoteTool(ctx: Parameters<typeof registerTurnTools>[0], notes: SampleToolStore): void {
+function registerNoteTool(ctx: Parameters<typeof registerTurnTools>[0], notes: SampleToolStore, announce: () => Promise<void>): void {
   registerTurnTools(ctx, {
     id: SampleIds.TurnTools,
     list: () => [...sampleToolRows()],
@@ -93,6 +141,13 @@ function registerNoteTool(ctx: Parameters<typeof registerTurnTools>[0], notes: S
       const store = {
         async put(record: SampleNoteRecord) {
           const created = await notes.create({ ...record }, { scope: { kind: "session", id: services.sessionId } });
+          // write first, then publish: a failed create publishes nothing, a failed publish does not fail the tool. Ids only, never the text.
+          try {
+            await eventsOf(ctx)?.publish(SampleEvent.NoteAdded, { note_id: created.id, session_id: services.sessionId });
+          } catch {
+            // best effort
+          }
+          void announce();
           return { id: created.id };
         },
       };
@@ -123,8 +178,28 @@ export default definePlugin({
     const data = dataOf(ctx as Context);
     const notes = await data.collection(SamplePlugin.Name, sampleNotesManifest() as never);
     registerScrubHook(ctx, notes);
-    registerNoteTool(ctx, notes);
+    const announce = changedPublisher(ctx);
+    registerNoteTool(ctx, notes, announce);
+    // Seam 3: the plugin reads its own events, to prove the read path. A counter only; the handler never throws.
+    let seen = 0;
+    let unsubscribe: (() => void) | undefined;
+    try {
+      unsubscribe = eventsOf(ctx)?.subscribe([SampleEvent.Pattern], () => {
+        seen += 1;
+      });
+    } catch {
+      // best effort
+    }
+    void seen;
+    await announce();
     // An unmount keeps the data and sets the ledger state to `disabled` (docs/PLUGIN_DATA.md); the service does not do it by itself. Best effort.
-    ctx.effect(() => () => void data.disable(SamplePlugin.Name, SampleIds.Collection).catch(() => undefined));
+    ctx.effect(() => () => {
+      try {
+        unsubscribe?.();
+      } catch {
+        // already ended
+      }
+      void data.disable(SamplePlugin.Name, SampleIds.Collection).catch(() => undefined);
+    });
   },
 });

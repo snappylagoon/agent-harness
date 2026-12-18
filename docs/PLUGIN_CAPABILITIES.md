@@ -41,7 +41,7 @@ A scoped capability has the form `name:argument`. The scoped forms are:
 
 The enum is `PluginTrust` in `packages/kernel/src/Trust.ts`: `bundled`, `user`, `marketplace`, `self_edited`.
 
-The host derives the tier from the source and the bundle hash with `trustFromSource`. The source is `bundled`, `path`, `marketplace` or `agent`. A plugin never sets its own tier.
+The kernel derives the tier from the row source with `trustFromSource`. The source is `bundled`, `path`, `marketplace` or `agent`. A plugin never sets its own tier.
 
 | Capability | bundled | user | marketplace | self_edited |
 |---|---|---|---|---|
@@ -108,7 +108,7 @@ A person acts through three methods, scope `config:admin`: `plugins.grants.appro
 
 Each row also has `trust` (`bundled`, `user`, `marketplace`, `self_edited`) and `capabilities`: one entry per declared capability, `{ capability, state, enforced, needs_second }`. `state` is `granted`, `requested`, `denied`, `revoked`, `expired` or `refused`; only `granted` is in force. `enforced` is false for `network`, `fs`, `native` and `mcp_servers` (`ENFORCED_CAPABILITIES` in the kernel): no code path checks them yet, so a grant of them changes nothing.
 
-Not in w1: trust for marketplace and agent plugins is derived by the kernel from the module specifier (a path is `user`); the host does not yet say `marketplace` or `self_edited`.
+A plugins row has an optional `source` (`marketplace` or `agent`, `RowSource` in the kernel) that the host sets. The kernel derives the tier with `trustFromSource`: `marketplace` gives `marketplace`, `agent` gives `self_edited`. With no `source`, a module in the program map or a package is `bundled` and a path is `user`. A file row cannot claim `bundled`. The host code that builds a row from a marketplace install or an agent self-edit does not exist yet: the row field is the contract, and `plugins.list` shows the tier the kernel snapshot carries.
 
 ## Hooks (w2)
 

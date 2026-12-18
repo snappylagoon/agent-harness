@@ -455,6 +455,19 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/plugin-capability-sample": {
+      "name": "@agent-harness/plugin-capability-sample",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/plugin-clock": {
       "name": "@agent-harness/plugin-clock",
       "version": "0.1.0",
@@ -911,6 +924,8 @@
     "@agent-harness/plugin-agents": ["@agent-harness/plugin-agents@workspace:packages/plugin-agents"],
 
     "@agent-harness/plugin-auth": ["@agent-harness/plugin-auth@workspace:packages/plugin-auth"],
+
+    "@agent-harness/plugin-capability-sample": ["@agent-harness/plugin-capability-sample@workspace:packages/plugin-capability-sample"],
 
     "@agent-harness/plugin-clock": ["@agent-harness/plugin-clock@workspace:packages/plugin-clock"],
 

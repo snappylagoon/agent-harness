@@ -1,6 +1,6 @@
 # Migrate the orchestrator delegation and task review onto the plugin seams
 
-Status: Proposed, updated 2026-12-18 after the plugin foundation fixes; nothing built
+Status: Steps r0 to r3 built; r4 (host test and app-tier step file) written, not run; r5 (docs) done. The benchmark and the default flip are deferred. Updated 2026-12-18
 
 This plan was written against `dev` after the plugin-capabilities work. It was updated against `dev` after the merge of the plugin foundation fixes (`2026-12-18-plugin-foundation-fixes-plan.md`, steps f0 to f10). The repo has no `GLOSSARY.md`. The plan uses the terms of `docs/ISSUES.md`, `docs/PLUGIN_CAPABILITIES.md` and `docs/AGENTS.md`. Every `file:line` cite below was read again on `dev` at `12d52752`. Each step starts by reading the code again, because lines move.
 

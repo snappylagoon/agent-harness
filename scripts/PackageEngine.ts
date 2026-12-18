@@ -2,14 +2,14 @@
 //
 //   bun scripts/PackageEngine.ts <out dir> [<platform>-<arch>]
 //
-// Copies the engine's packages from `node_modules` into `<out>/speech-engine/<platform>-<arch>/node_modules/` (a node_modules-shaped tree) and bundles the engine worker to `worker.js` beside it, so that a Bun
+// Copies the engine's packages from `node_modules` into `<out>/speech-engine/<platform>-<arch>/` (a node_modules-shaped tree, with shallow Windows native artifacts) and bundles the engine worker to `worker.js` beside it, so that a Bun
 // child started with that folder as its working directory resolves `transcribe-cpp`, `koffi` and the native libraries as it does in development.
 // It fails, naming the package, when a package or its native file is missing. For a target with no published engine (win32-arm64) it writes nothing
 // and does not fail: the driver then reports the engine as unavailable.
 import { cpSync, existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { ENGINE_TARGETS } from "../packages/host/src/speech/Catalogue";
+import { ENGINE_TARGETS, WINDOWS_ENGINE_LIBRARY, packagedNativeDirectory } from "../packages/host/src/speech/Catalogue";
 
 /** The engine package per `<platform>-<arch>`: the host Catalogue's table (`ENGINE_TARGETS`), one home. */
 export const ENGINE_PACKAGES: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(ENGINE_TARGETS).map(([key, target]) => [key, target.package]));
@@ -19,7 +19,7 @@ export type EnginePlan = { readonly target: string; readonly packages: readonly 
 
 /** The file that proves a package is complete: the library `transcribe-cpp` loads, and the addon `koffi` loads. */
 const nativeFile = (name: string, platform: string, target: string): string | null => {
-  if (name.startsWith("@transcribe-cpp/")) return platform === "darwin" ? "libtranscribe.dylib" : platform === "win32" ? "transcribe.dll" : "libtranscribe.so";
+  if (name.startsWith("@transcribe-cpp/")) return platform === "darwin" ? "libtranscribe.dylib" : platform === "win32" ? WINDOWS_ENGINE_LIBRARY : "libtranscribe.so";
   if (name.startsWith("@koromix/koffi-")) return join(target.replace("-", "_"), "koffi.node");
   return null;
 };
@@ -65,7 +65,7 @@ export function planEngine(root: string, target: string, packages: Readonly<Reco
 export const ENGINE_WORKER_ENTRY = "packages/host/src/speech/EngineWorker.ts";
 
 /**
- * Copy the planned packages to `<out>/speech-engine/<target>/node_modules/` and bundle the worker to `<folder>/worker.js` (the engine packages stay
+ * Copy the planned packages below `<out>/speech-engine/<target>/` and bundle the worker to `<folder>/worker.js` (the engine packages stay
  * external: they are loaded from the folder). Returns the folder, or null when the target has no engine. `workerEntry` null writes no worker.
  */
 export async function packageEngine(
@@ -82,9 +82,15 @@ export async function packageEngine(
   }
   if (workerEntry !== null && !existsSync(workerEntry)) throw new Error(`speech engine: the worker entry ${workerEntry} is missing`);
   const folder = join(out, "speech-engine", target);
+  const platform = target.split("-")[0]!;
   rmSync(folder, { recursive: true, force: true });
   for (const item of plan.packages) {
-    const to = join(folder, "node_modules", ...item.name.split("/"));
+    const to = item.name === packages[target]
+      ? packagedNativeDirectory(folder, platform, item.name)
+      // The worker points Koffi's supported resources lookup at this shallow tree.
+      : platform === "win32" && item.name.startsWith("@koromix/koffi-")
+        ? join(folder, "native", "koffi")
+        : join(folder, "node_modules", ...item.name.split("/"));
     mkdirSync(dirname(to), { recursive: true });
     cpSync(item.dir, to, { recursive: true, dereference: true });
   }

@@ -37,15 +37,23 @@ const fake = (target: string, skip: readonly string[] = []): string => {
 };
 
 describe("package the speech engine", () => {
-  test.each(Object.keys(ENGINE_PACKAGES))("%s: copies the four packages and the licenses into speech-engine/<target>/node_modules", async (target) => {
+  test.each(Object.keys(ENGINE_PACKAGES))("%s: copies the binding, addon and native libraries with their licenses", async (target) => {
     const root = fake(target);
     const out = join(root, "out");
     const folder = await packageEngine(root, out, target, ENGINE_PACKAGES, null);
     expect(folder).toBe(join(out, "speech-engine", target));
-    for (const name of ["transcribe-cpp", "koffi", `@koromix/koffi-${target}`, ENGINE_PACKAGES[target]!]) {
+    for (const name of ["transcribe-cpp", "koffi"]) {
       expect(existsSync(join(folder!, "node_modules", ...name.split("/"), "package.json"))).toBe(true);
     }
-    expect(existsSync(join(folder!, "node_modules", ...ENGINE_PACKAGES[target]!.split("/"), "licenses/NOTICE"))).toBe(true);
+    const addon = target.startsWith("win32") ? join(folder!, "native/koffi") : join(folder!, "node_modules", "@koromix", `koffi-${target}`);
+    expect(existsSync(join(addon, target.replace("-", "_"), "koffi.node"))).toBe(true);
+    const native = target.startsWith("win32") ? join(folder!, "native") : join(folder!, "node_modules", ...ENGINE_PACKAGES[target]!.split("/"));
+    expect(existsSync(join(native, "package.json"))).toBe(true);
+    expect(existsSync(join(native, "licenses/NOTICE"))).toBe(true);
+    if (target.startsWith("win32")) {
+      expect(existsSync(join(native, "transcribe.dll"))).toBe(true);
+      expect(existsSync(join(folder!, "node_modules", ...ENGINE_PACKAGES[target]!.split("/")))).toBe(false);
+    }
   });
 
   test("bundles the worker to worker.js beside the tree", async () => {

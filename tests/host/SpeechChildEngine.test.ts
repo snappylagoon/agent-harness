@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
@@ -132,6 +132,10 @@ describe("ChildEngineDriver availability", () => {
 describe("ChildEngineDriver launch", () => {
   const found = { platform: "linux", arch: "x64", engineDir: "res", exists: () => true };
   const optionsOf = (engine: unknown): { command?: string[]; cwd?: string; env?: Record<string, string> } => (engine as { options: { command?: string[]; cwd?: string; env?: Record<string, string> } }).options;
+  test("Windows loads the packaged DLLs from the shallow native directory", () => {
+    const options = optionsOf(new ChildEngineDriver({ ...found, platform: "win32", execPath: "bun.exe", env: { TRANSCRIBE_LIBRARY: "unrelated.dll" } }).create());
+    expect(options.env?.TRANSCRIBE_LIBRARY).toBe(resolve("res", "native", "transcribe.dll"));
+  });
   test.each([
     { name: "Bun runs worker.js in the engine folder", execPath: "/x/bun", bunAsEnv: undefined },
     { name: "a compiled sidecar re-enters itself as Bun", execPath: "/x/sidecar", bunAsEnv: "1" },

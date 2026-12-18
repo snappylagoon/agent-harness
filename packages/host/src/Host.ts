@@ -1,4 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { samePath } from "@agent-harness/plugin-projects";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
 import { AutomationRunDriver } from "./automation/Driver";
@@ -3808,7 +3810,10 @@ class Host implements IHost {
     const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
     const bound = session === null ? null : await this.bindings.refresh(session);
     if (bound !== null) {
-      return bound.repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repoPathOf(repo)] : []));
+      const repos = bound.repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repoPathOf(repo)] : []));
+      // a session in the project root is on the root folder's own branch when that folder is a git repo itself (a task folder is not: it is made of worktrees)
+      const rootIsRepo = bound.workspace === null && existsSync(join(bound.folder, ".git")) && !repos.some((repo) => samePath(repo, bound.folder));
+      return rootIsRepo ? [bound.folder, ...repos] : repos;
     }
     return sessionFolders(this.kernel.root, false).map((folder) => folder.path);
   }

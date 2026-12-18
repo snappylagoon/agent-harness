@@ -155,3 +155,18 @@ export function pickableIn(list: GitBranchList | undefined): GitBranchFacts["pic
     return row !== undefined && !row.current && row.checkedOutIn === null;
   };
 }
+
+export const NEW_SESSION_BRANCH_TIP = "Switch the branch after the session starts.";
+
+/** A repo of the project (or of the task folder picked) as the new session will find it: its name and the branch it was last found on. */
+export type KnownBranch = { readonly name: string; readonly branch: string | null };
+
+/** The read-only chip of a session not started yet: the branch(es) of the project root repos, or of the task folder picked; null when none is known. */
+export function newSessionBranchView(repos: readonly KnownBranch[]): { readonly label: string; readonly ariaLabel: string; readonly tip: string } | null {
+  const known = repos.flatMap((repo) => (repo.branch === null ? [] : [{ name: repo.name, branch: repo.branch }]));
+  const first = known[0];
+  if (first === undefined) return null;
+  const label = known.length === 1 ? first.branch : `${first.branch} +${known.length - 1}`;
+  const detail = known.length === 1 ? `Git branch: ${label}` : `Git branches: ${known.map((repo) => `${repo.name} ${repo.branch}`).join(", ")}`;
+  return { label, ariaLabel: detail, tip: `${detail}. ${NEW_SESSION_BRANCH_TIP}` };
+}

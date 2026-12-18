@@ -42770,7 +42770,7 @@
     "/api/v1/harness/plugins": {
       "get": {
         "operationId": "plugins_list",
-        "summary": "The plugins mounted: id, module, the registries they fill, version, status. Never their options",
+        "summary": "The plugins mounted: id, module, title, description, category, author, repo, experimental, kind (core or community), the registries they fill, version, status. Never their options",
         "tags": [
           "plugins"
         ],
@@ -42809,6 +42809,54 @@
                               },
                               "module": {
                                 "type": "string"
+                              },
+                              "title": {
+                                "type": "string",
+                                "description": "The name a person reads, from the plugin manifest; the id when the plugin has no manifest"
+                              },
+                              "description": {
+                                "type": "string",
+                                "description": "One short line (at most 120 characters) on what the plugin does; empty when the plugin has no manifest"
+                              },
+                              "category": {
+                                "type": "string",
+                                "enum": [
+                                  "browser",
+                                  "computer",
+                                  "voice",
+                                  "review",
+                                  "data",
+                                  "models",
+                                  "integration",
+                                  "other"
+                                ],
+                                "description": "The group the plugin belongs to in the list; `other` when the manifest does not say"
+                              },
+                              "author": {
+                                "description": "Who made the plugin, from the manifest; null when it does not say",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "repo": {
+                                "description": "Where the plugin source lives, from the manifest; null when it does not say",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "experimental": {
+                                "type": "boolean",
+                                "description": "True when the manifest marks the plugin as experimental"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "core",
+                                  "community"
+                                ],
+                                "description": "Derived from trust by the host: bundled is core, every other tier is community; a plugin never sets it"
                               },
                               "registries": {
                                 "type": "array",
@@ -42953,6 +43001,13 @@
                             "required": [
                               "id",
                               "module",
+                              "title",
+                              "description",
+                              "category",
+                              "author",
+                              "repo",
+                              "experimental",
+                              "kind",
                               "registries",
                               "version",
                               "status",
@@ -43108,6 +43163,54 @@
                         "module": {
                           "type": "string"
                         },
+                        "title": {
+                          "type": "string",
+                          "description": "The name a person reads, from the plugin manifest; the id when the plugin has no manifest"
+                        },
+                        "description": {
+                          "type": "string",
+                          "description": "One short line (at most 120 characters) on what the plugin does; empty when the plugin has no manifest"
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "browser",
+                            "computer",
+                            "voice",
+                            "review",
+                            "data",
+                            "models",
+                            "integration",
+                            "other"
+                          ],
+                          "description": "The group the plugin belongs to in the list; `other` when the manifest does not say"
+                        },
+                        "author": {
+                          "description": "Who made the plugin, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "repo": {
+                          "description": "Where the plugin source lives, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "experimental": {
+                          "type": "boolean",
+                          "description": "True when the manifest marks the plugin as experimental"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "core",
+                            "community"
+                          ],
+                          "description": "Derived from trust by the host: bundled is core, every other tier is community; a plugin never sets it"
+                        },
                         "registries": {
                           "type": "array",
                           "items": {
@@ -43251,6 +43354,13 @@
                       "required": [
                         "id",
                         "module",
+                        "title",
+                        "description",
+                        "category",
+                        "author",
+                        "repo",
+                        "experimental",
+                        "kind",
                         "registries",
                         "version",
                         "status",
@@ -43422,6 +43532,54 @@
                         "module": {
                           "type": "string"
                         },
+                        "title": {
+                          "type": "string",
+                          "description": "The name a person reads, from the plugin manifest; the id when the plugin has no manifest"
+                        },
+                        "description": {
+                          "type": "string",
+                          "description": "One short line (at most 120 characters) on what the plugin does; empty when the plugin has no manifest"
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "browser",
+                            "computer",
+                            "voice",
+                            "review",
+                            "data",
+                            "models",
+                            "integration",
+                            "other"
+                          ],
+                          "description": "The group the plugin belongs to in the list; `other` when the manifest does not say"
+                        },
+                        "author": {
+                          "description": "Who made the plugin, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "repo": {
+                          "description": "Where the plugin source lives, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "experimental": {
+                          "type": "boolean",
+                          "description": "True when the manifest marks the plugin as experimental"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "core",
+                            "community"
+                          ],
+                          "description": "Derived from trust by the host: bundled is core, every other tier is community; a plugin never sets it"
+                        },
                         "registries": {
                           "type": "array",
                           "items": {
@@ -43565,6 +43723,13 @@
                       "required": [
                         "id",
                         "module",
+                        "title",
+                        "description",
+                        "category",
+                        "author",
+                        "repo",
+                        "experimental",
+                        "kind",
                         "registries",
                         "version",
                         "status",
@@ -43722,6 +43887,54 @@
                         "module": {
                           "type": "string"
                         },
+                        "title": {
+                          "type": "string",
+                          "description": "The name a person reads, from the plugin manifest; the id when the plugin has no manifest"
+                        },
+                        "description": {
+                          "type": "string",
+                          "description": "One short line (at most 120 characters) on what the plugin does; empty when the plugin has no manifest"
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "browser",
+                            "computer",
+                            "voice",
+                            "review",
+                            "data",
+                            "models",
+                            "integration",
+                            "other"
+                          ],
+                          "description": "The group the plugin belongs to in the list; `other` when the manifest does not say"
+                        },
+                        "author": {
+                          "description": "Who made the plugin, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "repo": {
+                          "description": "Where the plugin source lives, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "experimental": {
+                          "type": "boolean",
+                          "description": "True when the manifest marks the plugin as experimental"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "core",
+                            "community"
+                          ],
+                          "description": "Derived from trust by the host: bundled is core, every other tier is community; a plugin never sets it"
+                        },
                         "registries": {
                           "type": "array",
                           "items": {
@@ -43865,6 +44078,13 @@
                       "required": [
                         "id",
                         "module",
+                        "title",
+                        "description",
+                        "category",
+                        "author",
+                        "repo",
+                        "experimental",
+                        "kind",
                         "registries",
                         "version",
                         "status",
@@ -44021,6 +44241,54 @@
                         "module": {
                           "type": "string"
                         },
+                        "title": {
+                          "type": "string",
+                          "description": "The name a person reads, from the plugin manifest; the id when the plugin has no manifest"
+                        },
+                        "description": {
+                          "type": "string",
+                          "description": "One short line (at most 120 characters) on what the plugin does; empty when the plugin has no manifest"
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "browser",
+                            "computer",
+                            "voice",
+                            "review",
+                            "data",
+                            "models",
+                            "integration",
+                            "other"
+                          ],
+                          "description": "The group the plugin belongs to in the list; `other` when the manifest does not say"
+                        },
+                        "author": {
+                          "description": "Who made the plugin, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "repo": {
+                          "description": "Where the plugin source lives, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "experimental": {
+                          "type": "boolean",
+                          "description": "True when the manifest marks the plugin as experimental"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "core",
+                            "community"
+                          ],
+                          "description": "Derived from trust by the host: bundled is core, every other tier is community; a plugin never sets it"
+                        },
                         "registries": {
                           "type": "array",
                           "items": {
@@ -44164,6 +44432,13 @@
                       "required": [
                         "id",
                         "module",
+                        "title",
+                        "description",
+                        "category",
+                        "author",
+                        "repo",
+                        "experimental",
+                        "kind",
                         "registries",
                         "version",
                         "status",
@@ -44934,6 +45209,54 @@
                         "module": {
                           "type": "string"
                         },
+                        "title": {
+                          "type": "string",
+                          "description": "The name a person reads, from the plugin manifest; the id when the plugin has no manifest"
+                        },
+                        "description": {
+                          "type": "string",
+                          "description": "One short line (at most 120 characters) on what the plugin does; empty when the plugin has no manifest"
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "browser",
+                            "computer",
+                            "voice",
+                            "review",
+                            "data",
+                            "models",
+                            "integration",
+                            "other"
+                          ],
+                          "description": "The group the plugin belongs to in the list; `other` when the manifest does not say"
+                        },
+                        "author": {
+                          "description": "Who made the plugin, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "repo": {
+                          "description": "Where the plugin source lives, from the manifest; null when it does not say",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "experimental": {
+                          "type": "boolean",
+                          "description": "True when the manifest marks the plugin as experimental"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "core",
+                            "community"
+                          ],
+                          "description": "Derived from trust by the host: bundled is core, every other tier is community; a plugin never sets it"
+                        },
                         "registries": {
                           "type": "array",
                           "items": {
@@ -45077,6 +45400,13 @@
                       "required": [
                         "id",
                         "module",
+                        "title",
+                        "description",
+                        "category",
+                        "author",
+                        "repo",
+                        "experimental",
+                        "kind",
                         "registries",
                         "version",
                         "status",

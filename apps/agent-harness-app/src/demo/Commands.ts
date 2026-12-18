@@ -299,7 +299,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
     const shipped = row.status !== "disabled";
     const enabled = switched.get(id) ?? shipped;
-    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id), trust: "bundled" as const, capabilities: [] };
+    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id), trust: "bundled" as const, kind: "core" as const, title: id, description: "", category: "other" as const, author: null, repo: null, experimental: false, capabilities: [] };
   };
   // the person's own tool groups (tool_groups.put), host-wide, in memory; the members are resolved against the tools on every read
   const custom = new Map<string, { name: string; description: string; members: string[] }>();

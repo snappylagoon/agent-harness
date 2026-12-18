@@ -31,4 +31,4 @@ Rendered by `bun scripts/SpeechReplay.ts --vad adaptive` from [the raw data](dat
 
 ## Decision
 
-The default stays `energy` (setting `dictation.vad`, session option `vad`). The numbers above are synthetic; d7 repeats the comparison with the real engine before any change of the default.
+The default stays `energy` (setting `dictation.vad`, session option `vad`). The numbers above are synthetic; the final report applies the rule of the plan with early `auto`, and a real-microphone run is a pending live gate.

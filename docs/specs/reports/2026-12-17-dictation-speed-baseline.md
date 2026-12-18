@@ -97,4 +97,4 @@ Phrases: 40 (expected 40). False cuts: 0. Missing cuts: 0. Seeds with a cut erro
 - The clips are synthetic. They test the cutter and the clocks, not speech: a real voice, room and microphone differ, and the word accuracy here only tells whether the cuts kept the words, not how a real engine hears them.
 - The latency is a stand-in model, equal for all scenarios, with no first-load time and no queue. The numbers show how cut timing and the stand-in add up; they are not engine speed.
 - `event_ms` is a constant: the app (the composer insert) is not in this loop. `perceived_ms` is therefore the host part only.
-- No real-engine run is part of this baseline. Steps d1 to d7 compare against these numbers, and d7 adds the real-engine run.
+- No real-engine run is part of this baseline. Steps d1 to d7 compare against these numbers; the real-engine run is a pending live gate (see the speed report).

@@ -8,8 +8,8 @@ export const SpeechModelState = { NotDownloaded: "not_downloaded", Downloading: 
 export type SpeechModelState = (typeof SpeechModelState)[keyof typeof SpeechModelState];
 export const SPEECH_MODEL_STATES = Object.values(SpeechModelState) as [SpeechModelState, ...SpeechModelState[]];
 
-/** What `speech.follow` sends (besides the gap marker): a phrase done, the final text, nothing heard, an error, the end of the session. */
-export const SpeechEventKind = { Phrase: "phrase", Final: "final", Empty: "empty", Error: "error", Ended: "ended" } as const;
+/** What `speech.follow` sends (besides the gap marker): a draft of the open phrase (`partial`, replaced by the `phrase` of the same `phrase_seq`), a phrase done, the final text, nothing heard, an error, the end of the session. */
+export const SpeechEventKind = { Partial: "partial", Phrase: "phrase", Final: "final", Empty: "empty", Error: "error", Ended: "ended" } as const;
 export type SpeechEventKind = (typeof SpeechEventKind)[keyof typeof SpeechEventKind];
 export const SPEECH_EVENT_KINDS = Object.values(SpeechEventKind) as [SpeechEventKind, ...SpeechEventKind[]];
 
@@ -22,6 +22,10 @@ export const SPEECH_VADS = Object.values(SpeechVad) as [SpeechVad, ...SpeechVad[
 export const SpeechEarly = { Auto: "auto", Off: "off" } as const;
 export type SpeechEarly = (typeof SpeechEarly)[keyof typeof SpeechEarly];
 export const SPEECH_EARLIES = Object.values(SpeechEarly) as [SpeechEarly, ...SpeechEarly[]];
+
+/** Partial drafts (docs/DICTATION.md): the open phrase is decoded again at most this often, and only while it is at most this long. */
+export const SPEECH_PARTIAL_EVERY_MS = 1000;
+export const SPEECH_PARTIAL_MAX_PHRASE_MS = 10000;
 
 /** The audio of dictation: 16 kHz mono PCM16 (little-endian Int16) on the wire, sent in frames of 100 ms. The host decodes it and sends each phrase as a WAV (`Wav.ts`). */
 export const SPEECH_SAMPLE_RATE = 16000;

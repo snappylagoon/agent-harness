@@ -35,6 +35,7 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
+import { mountPluginHooks } from "./PluginHooks";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
 import { SpeechError } from "./speech/Engine";
@@ -515,6 +516,8 @@ export type HostOptions = {
   readonly speech?: SpeechOptions;
   /** Hooks that react to, and at the guardrail points decide on, what every turn does (`docs/HOOKS.md`): a dispatcher you built and share, or the hooks to register on one. Default: none. */
   readonly hooks?: HookDispatcher | readonly HookInput[];
+  /** The global kill of plugin hooks (docs/HOOKS.md): `false` runs no hook of a plugin that is not bundled and refuses its new registrations. Default: true. */
+  readonly pluginHooks?: boolean;
   /** A folder for the traces of turns; mounts the `traceStore` seam. Default: no trace. */
   readonly trace?: TraceStoreOptions;
   /**
@@ -1600,6 +1603,7 @@ class Host implements IHost {
   private readonly hooks: HookDispatcher | null;
 
   private readonly stopConfigHooks: () => void;
+  private readonly stopPluginHooks: () => void;
   private readonly stopUiWatch: () => void;
   private readonly stopScriptToolsWatch: () => void;
 
@@ -1659,6 +1663,7 @@ class Host implements IHost {
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
+    this.stopPluginHooks = this.hooks === null ? () => undefined : mountPluginHooks(kernel, this.hooks, () => options.pluginHooks !== false);
     this.stopUiWatch = this.forwardUiChanges();
     this.stopScriptToolsWatch = this.forwardScriptToolChanges();
     if (options.onEvent !== undefined) {
@@ -2368,6 +2373,7 @@ class Host implements IHost {
     await this.automationDriver?.stopOwned();
     this.advance("dispose");
     this.stopConfigHooks();
+    this.stopPluginHooks();
     this.stopUiWatch();
     this.stopScriptToolsWatch();
     disposeStatusService(this);
@@ -3417,6 +3423,10 @@ class Host implements IHost {
   }
 
   async cancelTurn(input: turns.HostCancelInput): Promise<RequestCancelOutput> {
+    // a plugin hook still answering for the turn is discarded from here on (the dispatcher forgets it at the turn's end)
+    if (input.turnId !== undefined && input.turnId !== null) {
+      this.hooks?.cancelTurn(input.turnId);
+    }
     return await turns.cancelTurn(this.turnHost, input);
   }
 

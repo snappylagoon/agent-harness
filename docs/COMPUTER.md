@@ -1,6 +1,6 @@
 # Computer use
 
-Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0, c1 and c2 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`): the tool words, the wire contract, the target state machine, the host port and the tool plugin. Nothing here touches the screen yet.
+Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0 to c3 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`), including click, type and key: the tool words, the wire contract, the target state machine, the host port, the tool plugin and the native engine. The app reads windows. It acts in one only when drive mode is reachable, which it is not yet.
 
 ## The words
 
@@ -89,7 +89,7 @@ A generation captures the controller at `begin`. `check` throws when the control
 
 The first rule that matches wins. The gate reads the window title of the target, and the element from the last snapshot. The native side reports no process name yet, so a terminal is known by its title until it does.
 
-In this slice there is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) that names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The decider (rule 3) is not built.
+The gate lives in the core port. The plugin declares no hooks, so a plugin cannot skip it. There is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) whose text names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The gate fails closed: an unknown value (no window title, no snapshot element) never lets an action pass a rule it would fail. The decider (rule 3) is not built.
 
 The gate fails closed: if reading the action input or running the rules throws, the verdict is a `deny` (rule `deny_gate_error`). While `COMPUTER_DRIVE_REACHABLE` (core, `ComputerTools.ts`) is false, the port refuses an `attach` in `drive` mode with `rule: mode_drive_unavailable` before any journal write; the step that builds the stop control flips it. A `type` text may hold `{{secret:name}}`: the journal and the model see the placeholder; the relay resolves it only when it hands the request to the controller.
 
@@ -98,7 +98,7 @@ The gate fails closed: if reading the action input or running the rules throws, 
 `packages/plugin-computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.
 
 - **Names.** `src/Names.ts` is the one home of its strings: the plugin name `computer-tools`, the turn-tools id `computer`, the tool names (taken from `COMPUTER_TOOL_NAMES` in core), the capability list and the fence label `UNTRUSTED_SCREEN_CONTENT`. The capability string itself is spelled only in `packages/kernel/src/Capabilities.ts`.
-- **Tools offered so far.** `computer_apps`, `computer_attach`, `computer_snapshot` and `computer_close`. The descriptions in `src/Descriptions.ts` are provisional. `computer_click`, `computer_type`, `computer_key` and `computer_screenshot` are described and built in later steps; a words test keeps the described names a subset of `COMPUTER_TOOL_NAMES`. Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
+- **Tools offered so far.** Seven: `computer_apps`, `computer_attach`, `computer_snapshot`, `computer_click`, `computer_type`, `computer_key` and `computer_close`. The descriptions in `src/Descriptions.ts` are provisional guarded texts: they still need a benchmark report and a row in `tests/guards/evidence-gate.json`. `computer_screenshot` comes in a later step; a words test keeps the described names a subset of `COMPUTER_TOOL_NAMES`. Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
 - **A call.** The tool checks the generation, `prepare`s one action through the port, then `await`s its terminal view. The view (`src/View.ts`) holds ids, epochs, outcomes and refusal codes, and never the controller identity, the typed text, the process id or a private path. Every string read from the screen (window title, element name, role, value, process name) is fenced as `UNTRUSTED_SCREEN_CONTENT` with a nonce, after the port redacts the registered secrets.
 - **Port unavailable.** When the plugin has no port, the factory offers nothing. When the port is there but `begin` answers `{ unavailable: true, reason }` (`os`, `elevated_host` or `no_owner`), the tools are still offered and every call is refused with a text that names the reason. Cleanup calls `cancelAll` of the generation.
 - **Limits.** A tool call times out after 40 s. The output ceiling is 90000 characters.
@@ -107,13 +107,37 @@ The gate fails closed: if reading the action input or running the rules throws, 
 
 The Rust side of the engine is described under its own heading below.
 
-## Platform state (slice c3)
+## Click, type and key
 
-The app reads windows. It does not drive them. Only the observe actions run: `apps`, `attach`, `snapshot` and `close`.
+`computer_click` and `computer_type` name an element ref of the last snapshot. `computer_key` names a key or combo. Each call passes the gate (above), then the journal, then the native side. All three need a `drive` grant.
+
+**Drive mode is not reachable yet.** `attach` with mode `drive` is refused with the rule text `mode_drive_unavailable` while the core constant `COMPUTER_DRIVE_REACHABLE` (`packages/core/src/ComputerTools.ts`) is `false`. The step that lands the stop control flips the constant. Until then `observe` is the only mode, and the three write tools are refused with `mode_observe_only`.
+
+**`computer_type` text rules.**
+
+- `{{secret:name}}` is a placeholder. The host resolves it at relay dispatch (`Relay.ts`). The model, the journal and the views never hold the value.
+- `port.checkSecrets` runs early, in `prepare`, and refuses an unknown placeholder before anything is queued.
+- The fence redacts registered secret values in what is read from the screen.
+- Text is never typed into a password field (`password_field`).
+- The text is at most 4096 characters.
+
+**Native input (Windows).**
+
+- First choice: a UI Automation pattern on the element.
+- Second choice: `SendInput`, with every event tagged with an own-input marker, so takeover detection ignores the app's own input.
+- Typing pace is 15 ms per character.
+- Coordinates are a flagged fallback. The model never names a coordinate.
+- Held keys and mouse buttons are released on every exit (done, error, cancel, reset).
+- A fault after the input was dispatched gives an `uncertain` receipt (`mutation_outcome_unknown`). It is never replayed. The model takes a new snapshot and checks.
+- The `windows` crate gets one more feature for this: `Win32_UI_Input_KeyboardAndMouse`.
+
+Screenshots are manifest-only to the model unless the person turns on a consent flag (default off). They are not built yet.
+
+## Platform state
 
 | Target | State |
 |---|---|
-| Windows | Read only, through UI Automation. The four observe actions work. `click`, `type`, `key` and `screenshot` answer a `refused` receipt with `unsupported_target`. The capability flags for them are false. |
+| Windows | UI Automation read (`apps`, `attach`, `snapshot`, `close`) and native input for `click`, `type` and `key`, reachable only with a drive grant. `screenshot` answers a `refused` receipt with `unsupported_target`. |
 | macOS, Linux, any other target | Every command answers `native_unavailable` (`NoneEngine`, `EngineCapabilities::NONE`). This code is behind `cfg` and is not compiled on Windows. |
 
 A refusal is always a receipt. A Rust error happens only for a malformed operation or for a caller that is not the trusted main window.
@@ -184,8 +208,22 @@ Each action has one state: `queued`, `claimed`, `performing`, `reported` or `dro
 
 - Rust: `cargo test computer` in `apps/agent-harness-app/src-tauri`. The decisions run on the fake engine and on `fixture-tree.json`. No OS call is needed.
 - App: `bun test tests/app/ComputerActionConsumer.test.ts`.
-- Real Windows UI Automation code cannot be proven in CI. There is no manual proof test yet. A person must attach a real window and read it by hand before the engine is called verified.
+- Real Windows UI Automation and `SendInput` code cannot be proven in CI. The decisions are pure functions with unit tests. The OS calls are thin and are proven by hand.
+
+### Manual Windows proof (not provable in CI, pending)
+
+Run on Windows in the fixture app (a text box, a button named Save, a button named Send and a password box). Drive mode must be reachable.
+
+1. Attach the fixture window in `drive` mode, take a snapshot, click Save. The receipt is `acted`.
+2. Type `hello` in the text box. It appears, at about 15 ms per character.
+3. Type `{{secret:demo}}` with a registered secret. The value is typed. The transcript and the views show only the placeholder.
+4. Type into the password box. It is refused (`password_field`).
+5. Click Send. It is refused by `confirm_name_floor` and nothing is sent.
+6. Press `Ctrl+C` in the text box. It is done. Press `Alt+F4`. It is refused by `hard_deny_destructive_combo`.
+7. Move the mouse by hand during a type. The app's own input is not seen as a takeover.
+8. Stop the run in the middle of a long type. No key stays held.
+9. Close the fixture app after dispatch, before the receipt. The receipt is `uncertain` and the action is not repeated.
 
 ## Not built
 
-The tools `computer_click`, `computer_type`, `computer_key` and `computer_screenshot` have no native action behind them (drive is not built, and the stop control does not exist). Screenshots, takeover detection, the decider of the gate (rule 3) and the consent screens are not built. The consent methods exist on the host only.
+`computer_screenshot` has no native action behind it. Drive mode is not reachable until the stop control exists (`COMPUTER_DRIVE_REACHABLE` is `false`). Screenshots, takeover detection, the decider of the gate (rule 3) and the consent screens are not built. The consent methods exist on the host only.

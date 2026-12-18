@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the app's new-session landing and chat to open faster (app only, no wire change): the landing commits before its project is resolved, is warmed at start and on hover, shows a plain message box while the editor loads and reads one page for "Last used"; a streamed answer renders about once a frame, the composer does not render per delta, and `Markdown` parses each finished block once.
 - Added the optional `session_id` param of `sessions.create` (`createSession` input `sessionId`; 8 to 64 letters, digits, `-` or `_`): the new session takes that id, made by the client so it can show the chat before the host answers. A repeat returns the session with `created: false`; an id of another caller is refused as `idempotency_key_taken`. No change for a call without it.
 - Changed the first message of the app's new-session landing: it is optimistic (the chat and the message show at once, create and start run in the background, Retry on failure), the awaited refresh of every `sessions` query and the serial settings reads are gone from the send, and a sidebar row's model read has its own key (`keys.rowModel`) so a session event does not read it again for every row (app only).
 - Added the agent `pr-reviewer`, registered by the plugin `code-review` (instructions built from the review depth, read-only). New exports of `@agent-harness/plugin-code-review`: `REVIEWER_AGENT_ID`, `reviewerInstructions`, `reviewerAgentEntry`.

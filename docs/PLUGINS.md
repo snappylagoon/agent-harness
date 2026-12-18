@@ -57,6 +57,8 @@ export default definePlugin<{ prefix?: string }>({
 });
 ```
 
+A plugin **declares** what it needs with `capabilities` (wire strings such as `contribute_tools`, `data:notes`, `network:example.com`); a `data` declaration adds `data:<collection>`, `files` and `vectors`. Default closed: a plugin that comes from a path gets nothing until a person approves it (docs/PLUGIN_CAPABILITIES.md). A bundled plugin is granted by the host. `definePlugin` keeps the field.
+
 To **provide a seam**, construct a `Service` subclass in `apply`: `class Clock extends Service { constructor(ctx) { super(ctx, "clock"); } }`
 and `new Clock(ctx)`. Replacing that plugin disposes every dependent, then applies them again on the new provider.
 
@@ -154,6 +156,8 @@ plugins:
     options: {}                    # handed to apply(ctx, options)
     enabled: true
 ```
+
+A file may also hold an operator allow list, `allow: { <plugin id>: [capability, ...] }`: a ceiling (a plugin with an entry gets nothing beyond it) and a pre-approval (a listed capability needs no ask). It is the only part of the file that touches grants. `plugins.list` shows each plugin's `trust` and its declared capabilities.
 
 The file is validated with zod (`PluginsConfigSchema`; unknown fields and duplicate ids are errors that give the path, for
 example `plugins.0.module`). `loadPluginsConfig(path)` reads it, `parsePluginsYaml(text)` parses text. Editing the file and

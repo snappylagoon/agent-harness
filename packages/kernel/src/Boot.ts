@@ -10,6 +10,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { assertNever } from "@agent-harness/protocol/Never";
 
+import { parseCapability } from "./Capabilities";
+import type { PluginCapabilityName } from "./Capabilities";
+import { REGISTRY_CAPABILITY, declaredWires, effectiveSetOf, requireCapability, trustOfModule } from "./CapabilityCtx";
+import type { IDeclaring, IGrantSource } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";
 import {
@@ -33,6 +37,8 @@ import {
 } from "./Phases";
 import type { PluginEvent, PluginRecord } from "./Phases";
 import { ProvenanceService } from "./Provenance";
+import { setRegisterGate } from "./Registry";
+import { PluginTrust } from "./Trust";
 import { Reloader, SwapEventKind } from "./reload/Reloader";
 import type { PluginHandle, ReloadResult, SwapEvent } from "./reload/Reloader";
 import type { SweepReport } from "./reload/Sweep";
@@ -112,6 +118,12 @@ export interface IBootConfig {
    */
   readonly modules?: Readonly<Record<string, object>>;
   readonly reload?: IReloadConfig;
+  /** Where grants are read (the host gives one backed by storage). Absent: only bundled plugins keep their power (default closed). */
+  readonly grants?: IGrantSource;
+  /** Told of each refused use of a capability (the host turns it into an audit event). */
+  readonly onCapabilityDenied?: (plugin: string, capability: PluginCapabilityName) => void;
+  /** The operator allow list of the plugins file (`allow`): a ceiling and a pre-approval per plugin id. A watched plugins file replaces it. */
+  readonly allow?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface IWatchOptions {
@@ -135,6 +147,10 @@ export interface IPluginSnapshot {
   readonly provides: readonly string[];
   /** `reloader` for a row mounted from a file (bundle swap, source edits take effect); `loader` for `cordis:<name>` and package rows. */
   readonly via: PluginVia;
+  /** The capabilities the plugin declares, as wire strings (its `capabilities` field and its `data` declaration). */
+  readonly capabilities: readonly string[];
+  /** The trust tier, derived from the source; a plugin never sets it. */
+  readonly trust: PluginTrust;
   /** Successful swaps of this plugin's code since it was mounted (reloader rows). */
   readonly swaps?: number;
   /** Hash of the bundle it runs from (reloader rows): changes with every source change. */
@@ -258,13 +274,89 @@ class Kernel implements IKernel {
 
   private readonly kernelFibers: Fiber[] = [];
 
+  /** What each mounted plugin declares (its `capabilities` and `data`), read from the module it was applied from. */
+  private readonly declared = new Map<string, IDeclaring>();
+
+  /** The bundle hash each plugin last ran from, to tell a code change (a new hash) from a repeat. */
+  private readonly hashes = new Map<string, string>();
+
+  /** The operator allow list, plugin id to capability names. */
+  private allow = new Map<string, PluginCapabilityName[]>();
+
+  private setAllow(allow: Readonly<Record<string, readonly string[]>>): void {
+    this.allow = new Map(
+      Object.entries(allow).map(([id, wires]) => [
+        id,
+        wires.flatMap((wire) => {
+          const parsed = parseCapability(wire);
+          return parsed.ok ? [parsed.name] : [];
+        }),
+      ]),
+    );
+  }
+
+  private declare(id: string, handle: unknown): void {
+    const plugin = (typeof handle === "object" && handle !== null && "default" in handle ? (handle as { default: unknown }).default : handle) as IDeclaring | null | undefined;
+    this.declared.set(id, { ...(plugin?.capabilities === undefined ? {} : { capabilities: plugin.capabilities }), ...(plugin?.data === undefined ? {} : { data: plugin.data }) });
+  }
+
+  /** The trust tier of a plugin: the grant source when it knows (marketplace, agent), else from the row's module. Unknown: `user` (closed). */
+  private trustOf(id: string): PluginTrust {
+    const fromHost = this.caps.grants?.trust?.(id);
+    if (fromHost !== undefined) {
+      return fromHost;
+    }
+    const module = this.records.get(id)?.row.module;
+    if (module === undefined) {
+      return PluginTrust.User;
+    }
+    return this.modules[module] !== undefined ? PluginTrust.Bundled : trustOfModule(module);
+  }
+
+  private effectiveOf(id: string): PluginCapabilityName[] {
+    const allow = this.allow.get(id);
+    const hash = this.hashes.get(id);
+    return effectiveSetOf({
+      pluginId: id,
+      plugin: this.declared.get(id) ?? {},
+      trust: this.trustOf(id),
+      ...(hash === undefined ? {} : { bundleHash: hash }),
+      ...(this.caps.grants === undefined ? {} : { grants: this.caps.grants }),
+      ...(allow === undefined ? {} : { operatorAllow: allow }),
+    });
+  }
+
+  /** Remember the bundle hash a plugin runs from; a new hash tells the grant source once (`code_changed`). The first hash is not a change. */
+  private noteHash(id: string, hash: string | undefined): void {
+    if (hash === undefined) {
+      return;
+    }
+    const before = this.hashes.get(id);
+    this.hashes.set(id, hash);
+    if (before !== undefined && before !== hash) {
+      this.caps.grants?.codeChanged?.(id, hash);
+    }
+  }
+
   constructor(
     readonly root: Context,
     private readonly loader: Loader,
     baseUrl: string,
     private readonly reloadConfig: IReloadConfig,
     private readonly modules: Readonly<Record<string, object>> = {},
+    private readonly caps: Pick<IBootConfig, "grants" | "onCapabilityDenied"> = {},
+    allow: Readonly<Record<string, readonly string[]>> = {},
   ) {
+    this.setAllow(allow);
+    setRegisterGate(root, (registry, owner) => {
+      const capability = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY];
+      if (capability !== undefined) {
+        requireCapability(
+          { pluginId: owner, effective: () => this.effectiveOf(owner), ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }) },
+          capability,
+        );
+      }
+    });
     this.baseDir = fileURLToPath(baseUrl);
     this.ownCache =
       reloadConfig.cacheDir === undefined ? join(tmpdir(), `plugin-bundles-${process.pid}-${Math.random().toString(36).slice(2, 8)}`) : undefined;
@@ -276,7 +368,10 @@ class Kernel implements IKernel {
       ...(reloadConfig.maxSwapsBeforeRecycle === undefined ? {} : { maxSwapsBeforeRecycle: reloadConfig.maxSwapsBeforeRecycle }),
       ...(reloadConfig.maxRssGrowthMb === undefined ? {} : { maxRssGrowthMb: reloadConfig.maxRssGrowthMb }),
       ...(reloadConfig.onRecycle === undefined ? {} : { onRecycle: reloadConfig.onRecycle }),
-      decorate: ownedBy,
+      decorate: (id, handle) => {
+        this.declare(id, handle);
+        return ownedBy(id, handle);
+      },
       onResult: (result) => this.reloaded(result),
       onSwap: (id, swap) => this.swapped(id, swap),
       lane: (id, work) => this.lanes.run(id, work),
@@ -370,6 +465,9 @@ class Kernel implements IKernel {
     if (this.records.has(result.id)) {
       this.lastReload.set(result.id, result);
     }
+    if (result.status === "applied" && this.records.has(result.id)) {
+      this.noteHash(result.id, this.reloader.infoOf(result.id)?.hash);
+    }
     this.reloadConfig.onResult?.(result);
     const every = this.reloadConfig.sweepEvery ?? 25;
     if (every > 0 && result.status === "applied" && result.swaps - this.sweptAt >= every && this.phase === KernelPhase.Running) {
@@ -437,7 +535,9 @@ class Kernel implements IKernel {
       return;
     }
     try {
-      await this.sync(loadPluginsConfig(file).plugins);
+      const loaded = loadPluginsConfig(file);
+      this.setAllow(loaded.allow);
+      await this.sync(loaded.plugins);
       this.configError = undefined;
       options.onConfigSync?.({});
     } catch (error) {
@@ -513,6 +613,8 @@ class Kernel implements IKernel {
     }
     await this.stop(id);
     this.records.delete(id);
+    this.declared.delete(id);
+    this.hashes.delete(id);
   }
 
   async replace(id: string, patch: Partial<Omit<IPluginRowInput, "id">> = {}): Promise<void> {
@@ -605,6 +707,8 @@ class Kernel implements IKernel {
         ...(failure === undefined ? {} : { error: failure }),
         provides,
         via: record.via,
+        capabilities: declaredWires(this.declared.get(row.id) ?? {}),
+        trust: this.trustOf(row.id),
         ...(info === undefined ? {} : { swaps: info.swaps, bundle: info.hash }),
         ...(last === undefined || !bundled
           ? {}
@@ -679,6 +783,9 @@ class Kernel implements IKernel {
     this.records.set(row.id, pluginStart(row, file === undefined ? PluginVia.Loader : PluginVia.Reloader));
     if (file !== undefined) {
       const added = await this.reloader.add({ id: row.id, entry: file, config: row.options });
+      if (added.status === "applied") {
+        this.noteHash(row.id, this.reloader.infoOf(row.id)?.hash);
+      }
       this.advance(row.id, added.status === "applied" ? { kind: PluginEventKind.Mounted } : { kind: PluginEventKind.MountFailed, error: added.error ?? "the plugin failed to mount" });
       return;
     }
@@ -688,6 +795,7 @@ class Kernel implements IKernel {
         if (module === undefined) {
           throw new Error(`no module "${row.module}"`);
         }
+        this.declare(row.id, module);
       } catch (error) {
         this.advance(row.id, { kind: PluginEventKind.MountFailed, error: message(error) });
         return;
@@ -777,7 +885,10 @@ export async function bootHarness(config: IBootConfig): Promise<IKernel> {
   for (const [name, plugin] of Object.entries(config.builtins ?? {})) {
     loader.builtins[name] = plugin;
   }
-  const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules);
+  const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules, {
+    ...(config.grants === undefined ? {} : { grants: config.grants }),
+    ...(config.onCapabilityDenied === undefined ? {} : { onCapabilityDenied: config.onCapabilityDenied }),
+  }, config.allow);
   rootModules.set(root, config.modules ?? {});
   await kernel.mountRegistries();
   const rows = parsePluginsConfig({ plugins: config.plugins }).plugins;

@@ -297,7 +297,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
     const shipped = row.status !== "disabled";
     const enabled = switched.get(id) ?? shipped;
-    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id) };
+    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id), trust: "bundled" as const, capabilities: [] };
   };
   // the person's own tool groups (tool_groups.put), host-wide, in memory; the members are resolved against the tools on every read
   const custom = new Map<string, { name: string; description: string; members: string[] }>();
@@ -496,6 +496,10 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       switched.set(params.id, params.enabled);
       return plugin(params.id);
     },
+    // the demo's plugins are bundled: they hold what they declare, and no person's grant changes it
+    "plugins.grants.approve": (params) => plugin(params.id),
+    "plugins.grants.deny": (params) => plugin(params.id),
+    "plugins.grants.revoke": (params) => plugin(params.id),
     "plugins.reset": (params) => {
       plugin(params.id);
       switched.delete(params.id);

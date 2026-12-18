@@ -87,7 +87,28 @@ Default expiry: `once` or `session` for high-risk capabilities, 30 days for the 
 
 ## Error code
 
-`capability_denied` is `AiErrorCode.CapabilityDenied` in `packages/core/src/ErrorCodes.ts`. A use of a capability outside the effective set will throw it. Nothing throws it yet (see w1).
+`capability_denied` is `AiErrorCode.CapabilityDenied` in `packages/core/src/ErrorCodes.ts`. A use of a capability outside the effective set throws it (w1: the registry gates and the guarded `ctx`). The kernel also tells the host through `onCapabilityDenied`; the host keeps the last 100 in memory (`PluginGrants.denials()`). The audit event on the bus is w6.
+
+## Grants in the host (w1)
+
+The kernel never imports storage. It reads grants through `IGrantSource`; the host supplies `PluginGrants` (`packages/host/src/PluginGrants.ts`), backed by the `plugin_grants` table (one row per plugin, bundle hash and capability wire string). It is the only caller of the repository writer `applyGrant`. It keeps the records in memory, because the kernel asks synchronously, and writes each change through, in order. A stale write (an old request id) is not applied.
+
+- **A declared capability is a request.** A plugin's `capabilities` field and its `data` declaration give the wire strings. The first use of one is its `declared` event: a non-bundled plugin starts `requested`; a bundled plugin is granted by the host (`granted_by = bundled`, no expiry). A capability the tier refuses now (`isRefusedNow`, for example `network`, `fs` or `native` for a marketplace plugin) gets no record and has no way to be approved.
+- **Default closed.** The effective set is declared, allowed for the tier, and granted or in the operator allow list. A plugin with no grant holds nothing elevated.
+- **Operator allow.** The plugins file takes `allow: { <plugin id>: [capability, ...] }`. It is a ceiling and a pre-approval at once; the list shows its entries as `granted`.
+- **A new bundle hash** (code changed, `code_changed`) returns the non-bundled grants of the old hash to `requested`. The old rows are purged. A bundled grant stays.
+- **Expiry** uses `defaultExpiry` and the host clock. `once` and `session` are time boxes (1 hour and 12 hours) until the ask UI (w2) tracks use. `get` turns a grant past its expiry into `expired`.
+- **Declaration dropped.** A recorded capability the plugin no longer declares is revoked.
+- **At start** the host reads the stored records, then remounts the plugins that hold a grant (they mounted before the storage was read).
+- **Second confirmation.** A `replace_seam` grant needs two approvals with two different `confirmation_id` values (`confirmStep`). After the first it stays `requested` with `needs_second`. The first id is kept in memory only: a restart loses it, which is the safe side. The same id twice counts once.
+
+A person acts through three methods, scope `config:admin`: `plugins.grants.approve` (`id`, `capability`, optional `confirmation_id` and `expiry`), `plugins.grants.deny` and `plugins.grants.revoke`. They refuse a service caller (the agent is never a person) and are not part of the plugin `ctx`. After an approval or a revoke the plugin is remounted, so the change is in force. The ask UI that calls them is w2.
+
+### `plugins.list`
+
+Each row also has `trust` (`bundled`, `user`, `marketplace`, `self_edited`) and `capabilities`: one entry per declared capability, `{ capability, state, enforced, needs_second }`. `state` is `granted`, `requested`, `denied`, `revoked`, `expired` or `refused`; only `granted` is in force. `enforced` is false for `network`, `fs`, `native` and `mcp_servers` (`ENFORCED_CAPABILITIES` in the kernel): no code path checks them yet, so a grant of them changes nothing.
+
+Not in w1: trust for marketplace and agent plugins is derived by the kernel from the module specifier (a path is `user`); the host does not yet say `marketplace` or `self_edited`.
 
 ## Enforced and promised
 
@@ -113,7 +134,8 @@ No plugin reaches these, at any tier:
 
 ## Status
 
-- w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`. No enforcement yet.
-- w1 to w10 planned: see the plan.
+- w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
+- w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
+- w2 to w10 planned: see the plan.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

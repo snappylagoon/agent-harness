@@ -1,4 +1,4 @@
-import { CommandAccess, CommandKind, CommandOrigin, LastGoodPhase, LastGoodSet, Service, definePlugin, watchFiles } from "@agent-harness/kernel";
+import { CommandAccess, CommandKind, CommandOrigin, LastGoodPhase, LastGoodSet, Service, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
 import type { Context, ICommandEntry, ISkillEntry } from "@agent-harness/kernel";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
@@ -676,6 +676,7 @@ export function recordSkillReloads(ctx: Context, loaded: readonly { readonly fol
 export default definePlugin<ISkillsDirectoryOptions>({
   name: "skills-directory",
   inject: ["skills", "commands"],
+  capabilities: [PluginCapability.ContributeSkills, PluginCapability.ContributeCommands],
   apply(ctx, options) {
     const shell = options.dynamicContext === undefined ? undefined : skillShell(options.dynamicContext);
     const configured = [...(options.directory === undefined ? [] : [options.directory]), ...(options.directories ?? [])];

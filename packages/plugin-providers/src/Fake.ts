@@ -312,6 +312,7 @@ export type FakeOptions = z.input<typeof FakeOptionsSchema>;
 export default definePlugin<FakeOptions>({
   name: "provider-fake",
   inject: ["providers", "models"],
+  capabilities: [],
   apply(ctx, raw) {
     const options = FakeOptionsSchema.parse(raw);
     const provider = AiProviderSchema.parse({ id: options.id, protocol: "fake" });

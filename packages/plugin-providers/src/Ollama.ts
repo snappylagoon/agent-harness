@@ -16,6 +16,7 @@ export type OllamaOptions = z.input<typeof OllamaOptionsSchema>;
 export default definePlugin<OllamaOptions>({
   name: "provider-ollama",
   inject: ["providers"],
+  capabilities: [],
   apply(ctx, raw) {
     OllamaOptionsSchema.parse(raw ?? {});
     serveProtocols(ctx, [OLLAMA], () => "Ollama");

@@ -16,8 +16,8 @@ import {
 import { ACP_AUTH_METHOD_ID, ACP_DEPTH_ENV, AcpExitCode, PROMPT_OPEN_MESSAGE, runAcpAgent } from "../../packages/acp-agent/src";
 import { AiAgentEventKind } from "../../packages/agent/src/events/Kinds";
 import { AiApprovalDuration } from "../../packages/core/src/ask/index";
-import { createFakeLocal, fail } from "../../apps/agent-harness-client-sdk/src/testing";
-import type { Script, StreamScript } from "../../apps/agent-harness-client-sdk/src/testing";
+import { createFakeLocal, fail } from "@agent-harness/client-sdk/testing";
+import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 // The host over a fake client (scripted answers and feeds) and a plain ACP connection that plays the editor.
 

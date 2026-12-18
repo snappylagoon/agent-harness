@@ -5,8 +5,8 @@ import type { AcpRequestPermissionResult, AcpSessionUpdate } from "../../package
 import { ACP_DEPTH_ENV, AcpExitCode, runAcpAgent } from "../../packages/acp-agent/src";
 import { AiAgentEventKind } from "../../packages/agent/src/events/Kinds";
 import { AcpClient, AcpStartError, GROK_DIALECT, type AcpDialect } from "../../packages/harnesses/src/acp";
-import { createFakeLocal } from "../../apps/agent-harness-client-sdk/src/testing";
-import type { Script, StreamScript } from "../../apps/agent-harness-client-sdk/src/testing";
+import { createFakeLocal } from "@agent-harness/client-sdk/testing";
+import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 // The loop: agha's own ACP client (the one that drives Grok and Antigravity) against agha's own ACP host (`agha acp`), joined by
 // two cross-wired in-memory pipes, with a scripted model (the fake server's `turns.follow` events). It runs in process on purpose:

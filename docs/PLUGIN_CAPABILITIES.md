@@ -110,6 +110,10 @@ Each row also has `trust` (`bundled`, `user`, `marketplace`, `self_edited`) and 
 
 Not in w1: trust for marketplace and agent plugins is derived by the kernel from the module specifier (a path is `user`); the host does not yet say `marketplace` or `self_edited`.
 
+## Hooks (w2)
+
+`hooks_observe` and `hooks_gate` are enforced. A plugin registers a hook with `registerHook` into the `hooks` registry; the registry gate needs `hooks_gate` for a gate and `hooks_observe` or `hooks_gate` for an observer, and throws `capability_denied` otherwise (default closed: no grant, nothing registered). A bundled plugin is granted a capability only when it declares it. The host runs plugin hooks after the built-ins with the limits of docs/HOOKS.md ("Plugin hooks"): the id prefix `plugin:<row>:`, allow counts as defer, fail closed, 2 s and 5 s timeouts, 50 invocations per turn, a breaker, removal on unmount. Only the host mints a built-in (`builtinHook`). `createHost({ pluginHooks: false })` is the global kill.
+
 ## Enforced and promised
 
 In-process code cannot be sandboxed. Planned enforcement (w1 and later):
@@ -136,6 +140,7 @@ No plugin reaches these, at any tier:
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
-- w2 to w10 planned: see the plan.
+- w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. Turn tools and the later steps are not built.
+- w3 to w10 planned: see the plan.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

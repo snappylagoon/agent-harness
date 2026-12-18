@@ -173,6 +173,7 @@ export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange
     <Popover open={detailsOpen} onOpenChange={(next) => { setLocalOpen(next); onOpenChange?.(next); }}>
       <Tooltip disabled={detailsOpen}>
         <TooltipTrigger
+          delay={100}
           render={<PopoverTrigger render={<button type="button" data-tone={meter.tone} aria-label={label} className={`flex items-center rounded-full p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${METER_COMPACT}`} />} />}
         >
           <svg data-slot="context-ring" width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">

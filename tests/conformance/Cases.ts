@@ -418,6 +418,12 @@ export const CASES: readonly Case[] = [
   { method: "browser.grants.create", params: () => ({ sessionId: FAKE, requestId: "r1", origins: ["https://example.com"], expiresAt: 4_000_000_000_000 }), error: "session_not_found" },
   { method: "browser.grants.revoke", params: () => ({ grantId: FAKE, expectedRevision: 1 }), error: "browser_resource_not_found" },
   { method: "browser.actions.pending", params: () => ({ sessionId: FAKE }), error: "session_not_found" },
+  // the computer controller: bind then unbind leaves the host unbound, so the claim and the receipt of an unknown action refuse `version_conflict`
+  { method: "computer.controller.bind", params: () => ({ controllerInstanceId: "conformance", controllerEpoch: 1 }) },
+  { method: "computer.controller.unbind", params: () => ({}) },
+  { method: "computer.actions.pending", params: () => ({ sessionId: FAKE }), error: "session_not_found" },
+  { method: "computer.actions.claim", params: () => ({ actionId: FAKE, controllerInstanceId: "conformance", controllerEpoch: 1 }), error: "version_conflict" },
+  { method: "computer.actions.receipt", params: () => ({ actionId: FAKE, receipt: { kind: "closed", actionId: FAKE, identity: { tenant: "default", sessionId: FAKE, targetId: FAKE, controllerInstanceId: "conformance", controllerEpoch: 1, leaseEpoch: 1, grantId: FAKE, expiresAt: 4_000_000_000_000 } } }), error: "version_conflict" },
   { method: "browser.captures.get", params: () => ({ captureId: FAKE }), error: "browser_resource_not_found" },
   { method: "browser.captures.list", params: () => ({ sessionId: FAKE }), error: "session_not_found" },
   { method: "browser.captures.read", params: () => ({ captureId: FAKE }), error: "browser_resource_not_found" },

@@ -219,6 +219,11 @@ function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void,
 
 export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "browser.actions.pending": async (c, p) => ({ items: await c.host.pendingBrowserActions({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }) }),
+  "computer.controller.bind": (c, p) => c.host.bindComputerController({ caller: automationCaller(c), controllerInstanceId: p.controllerInstanceId, controllerEpoch: p.controllerEpoch }),
+  "computer.controller.unbind": (c) => c.host.unbindComputerController({ caller: automationCaller(c) }),
+  "computer.actions.pending": async (c, p) => ({ items: await c.host.pendingComputerActions({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }) }),
+  "computer.actions.claim": (c, p) => c.host.claimComputerAction({ caller: automationCaller(c), actionId: p.actionId, controllerInstanceId: p.controllerInstanceId, controllerEpoch: p.controllerEpoch }),
+  "computer.actions.receipt": (c, p) => c.host.submitComputerReceipt({ caller: automationCaller(c), actionId: p.actionId, receipt: p.receipt }),
   "browser.grants.list": (c, p) => c.host.listBrowserGrants({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), sessionId: p.sessionId }),
   "browser.grants.create": (c, p) => c.host.createBrowserGrant({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), sessionId: p.sessionId, requestId: p.requestId, origins: p.origins, screenshots: p.screenshots, expiresAt: p.expiresAt }),
   "browser.grants.revoke": (c, p) => c.host.revokeBrowserGrant({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), grantId: p.grantId, expectedRevision: p.expectedRevision }),

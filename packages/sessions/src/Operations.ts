@@ -10,7 +10,7 @@ export * from "./services/AutomationRuns";
 export * from "./services/AutomationArtifacts";
 export { authorizeBrowser, getBrowserRecord, pendingBrowserActions, prepareBrowserAction, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, cancelBrowserAction, revokeBrowserGrant, reconcileBrowserActions, browserFixtureSession, browserActionAuthorized, type BrowserServiceAuthority } from "./services/BrowserAutomation";
 export { BrowserCaptureService, BROWSER_CAPTURE_LIMITS, browserCaptureView, getBrowserCapture, listBrowserCaptures, readBrowserCapture, promoteBrowserCapture } from "./services/BrowserCaptures";
-export { authorizeComputer, getComputerRecord, prepareComputerAction, claimComputerAction, acceptComputerReceipt, cancelComputerAction, revokeComputerGrant, resumeComputerTarget, reconcileComputerActions, computerGrantView, computerActionAuthorized, advanceComputerCapture, type ComputerServiceAuthority } from "./services/ComputerAutomation";
+export { authorizeComputer, getComputerRecord, pendingComputerActions, prepareComputerAction, claimComputerAction, acceptComputerReceipt, cancelComputerAction, revokeComputerGrant, resumeComputerTarget, reconcileComputerActions, computerGrantView, computerActionAuthorized, advanceComputerCapture, type ComputerServiceAuthority } from "./services/ComputerAutomation";
 export { browserCaptureId } from "./browser/State";
 export { SessionForbidden, SessionNotFound, SessionRefused } from "./Errors";
 export { followTurn, type FollowTurnInput } from "./services/SessionFeed";

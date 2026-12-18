@@ -43,6 +43,8 @@ export const NO_UI_EFFECT: readonly string[] = [
   EventType.SelfEditApprovalRequested,
   EventType.SelfEditJobChanged,
   EventType.SelfEditApprovalAnswered,
+  // the plugin audit trail has no app surface yet: it is read on demand
+  EventType.PluginAudit,
   // operator signal, shown by the notification feature
   EventType.WebhookDeliveryFailed,
 ];

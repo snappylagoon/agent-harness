@@ -13,6 +13,7 @@ import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
 import { FieldKind, LINK_OWN_FIELDS, MODEL_FIELDS, PROVIDER_FIELDS, buildPatch, getAt, initialDraft, isLocked, splitNulls } from "./Fields";
 import type { Dict, FieldSpec } from "./Fields";
 import type { CatalogueOp } from "./Hooks";
+import { withDefaultText } from "../../lib/Defaults";
 import { LAYER_NAME, LINK_FIELDS, inheritedView } from "./Inherit";
 import type { RowTarget } from "./RowDialog";
 import { toYaml } from "./Yaml";
@@ -53,11 +54,16 @@ export function opsOf(kind: RowKind, id: string, patch: Dict): CatalogueOp[] {
   ];
 }
 
-function FieldInput({ field, id, value, onChange, locked, invalid }: { field: FieldSpec; id: string; value: string; onChange: (next: string) => void; locked: boolean; invalid: boolean }) {
+/** The name of the choice that leaves a yes/no field unset: what it inherits ("On" or "Off"), marked as the default; "Not set" when nothing gives a value. */
+export function unsetBoolLabel(inherited: string): string {
+  return inherited === "true" || inherited === "false" ? withDefaultText(inherited === "true" ? "On" : "Off") : "Not set";
+}
+
+function FieldInput({ field, id, value, onChange, locked, invalid, inherited = "" }: { field: FieldSpec; id: string; value: string; onChange: (next: string) => void; locked: boolean; invalid: boolean; inherited?: string }) {
   if (field.kind === FieldKind.Bool) {
     return (
       <NativeSelect id={id} aria-label={field.label} aria-invalid={invalid} value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Default</option>
+        <option value="">{unsetBoolLabel(inherited)}</option>
         <option value="true">On</option>
         <option value="false">Off</option>
       </NativeSelect>
@@ -144,8 +150,8 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
   const set = (field: FieldSpec, next: string): void => setDraft({ ...draft, [field.id]: next });
-  const box = (field: FieldSpec, extraId = "") => (
-    <FieldInput field={field} id={`${kind}-${field.id}${extraId}`} value={draft[field.id] ?? ""} locked={isLocked(field, getAt(current, field.path))} invalid={errors[field.id] !== undefined} onChange={(next) => set(field, next)} />
+  const box = (field: FieldSpec, extraId = "", inherited = "") => (
+    <FieldInput field={field} inherited={inherited} id={`${kind}-${field.id}${extraId}`} value={draft[field.id] ?? ""} locked={isLocked(field, getAt(current, field.path))} invalid={errors[field.id] !== undefined} onChange={(next) => set(field, next)} />
   );
 
   const title = isNew ? `Add ${kind === KIND.Link ? "provider model" : kind}` : `Edit ${row === null ? "" : nameOf(row)}`;
@@ -235,7 +241,7 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
                   {view.inherited !== "" && view.source !== null ? <span className="block text-xs">from {LAYER_NAME[view.source] ?? view.source}</span> : null}
                 </span>
                 <span className="flex flex-col gap-1">
-                  {box(view.field)}
+                  {box(view.field, "", view.inherited)}
                   {errors[view.field.id] === undefined ? null : <span className="text-xs text-destructive">{errors[view.field.id]}</span>}
                   {(draft[view.field.id] ?? "") === "" ? null : (
                     <Button type="button" size="sm" variant="ghost" className="self-start" aria-label={`Reset ${view.field.label} to inherited`} onClick={() => set(view.field, "")}>

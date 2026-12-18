@@ -208,6 +208,9 @@ export const messages: Messages = {
     ],
     "). Try again, or pick a smaller model in Settings > Voice. The log is speech/host.log in the app data folder."
   ],
+  "app.composer.dictationInterim": [
+    "Speech being recognised"
+  ],
   "app.composer.dictationInterrupted": [
     "Dictation was interrupted. Nothing was inserted."
   ],
@@ -702,6 +705,18 @@ export const messages: Messages = {
     ],
     ")"
   ],
+  "app.voice.early": [
+    "Early transcription"
+  ],
+  "app.voice.earlyAuto": [
+    "Automatic"
+  ],
+  "app.voice.earlyHelp": [
+    "Starts to transcribe a phrase before you stop, so the text appears sooner. Local models only: a remote model never does this. A change applies to the next dictation."
+  ],
+  "app.voice.earlyOff": [
+    "Off"
+  ],
   "app.voice.failedChecksum": [
     "The downloaded file did not match its checksum, so it was discarded. Try again."
   ],
@@ -731,6 +746,12 @@ export const messages: Messages = {
   ],
   "app.voice.languageHelp": [
     "The language you speak. Automatic lets the engine detect it. A change applies to the next dictation."
+  ],
+  "app.voice.liveText": [
+    "Insert text while speaking"
+  ],
+  "app.voice.liveTextHelp": [
+    "Each phrase appears in the message box when it is recognised. Off: the text appears when you stop."
   ],
   "app.voice.micGuidanceTitle": [
     "If the microphone is blocked"
@@ -835,6 +856,18 @@ export const messages: Messages = {
       "name"
     ],
     " (unavailable)"
+  ],
+  "app.voice.vad": [
+    "Speech detector"
+  ],
+  "app.voice.vadAdaptive": [
+    "Adapts to room noise"
+  ],
+  "app.voice.vadEnergy": [
+    "Fixed level"
+  ],
+  "app.voice.vadHelp": [
+    "How the app tells speech from silence. A change applies to the next dictation."
   ],
   "app.voice.withdraw": [
     "Withdraw permission"

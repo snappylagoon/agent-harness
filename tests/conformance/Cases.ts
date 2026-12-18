@@ -21,6 +21,8 @@ export type Case = {
 };
 
 const FAKE = "00000000-0000-4000-8000-000000000000";
+/** A collection no plugin declared. */
+const PD = { plugin: "no-such-plugin", collection: "notes" };
 
 const freshSession = async (client: AgentClient): Promise<string> => (await client.sessions.create({ title: "fresh" })).session.id;
 
@@ -151,6 +153,27 @@ export const CASES: readonly Case[] = [
   // the world has no agents folder, so the applier refuses at its first step: the binding, the service, the applier and the code are on that path (tests/host/Versions.test.ts restores for real)
   { method: "versions.restore", params: async (w) => ({ ...(await recordedAgent(w, "restore")), version: "1" }), error: "agents_not_configured" },
   { method: "versions.purge", params: async (w) => ({ ...(await recordedAgent(w, "purge")), version: "1" }) },
+  // plugin data: the world installs no plugin, so no collection is on the API; the catalogue answers empty and every other method is proven by its coded refusal
+  // (tests/api/PluginData.test.ts has the real records)
+  { method: "tokens.count", params: () => ({ texts: ["one two three", "four"] }) },
+  { method: "plugin_data.openapi", params: () => ({}) },
+  { method: "plugin_data.collections", params: () => ({}) },
+  { method: "plugin_data.schema", params: () => PD, error: "plugin_data_not_found" },
+  { method: "plugin_data.list", params: () => PD, error: "plugin_data_not_found" },
+  { method: "plugin_data.query", params: () => PD, error: "plugin_data_not_found" },
+  { method: "plugin_data.get", params: () => ({ ...PD, id: "r1" }), error: "plugin_data_not_found" },
+  { method: "plugin_data.create", params: () => ({ ...PD, data: { title: "x" } }), error: "plugin_data_not_found" },
+  { method: "plugin_data.update", params: () => ({ ...PD, id: "r1", data: { title: "y" } }), error: "plugin_data_not_found" },
+  { method: "plugin_data.delete", params: () => ({ ...PD, id: "r1" }), error: "plugin_data_not_found" },
+  { method: "plugin_data.batch", params: () => ({ ...PD, ops: [{ op: "create", data: { title: "x" } }] }), error: "plugin_data_not_found" },
+  { method: "plugin_data.files.put", params: () => ({ ...PD, id: "r1", field: "doc", name: "a.txt" }), body: new TextEncoder().encode("bytes"), error: "plugin_data_not_found" },
+  { method: "plugin_data.files.get", params: () => ({ ...PD, id: "r1", field: "doc" }), error: "plugin_data_not_found" },
+  { method: "plugin_data.files.delete", params: () => ({ ...PD, id: "r1", field: "doc" }), error: "plugin_data_not_found" },
+  { method: "plugin_data.vector_search", params: () => ({ ...PD, mode: "text", text: "words" }), error: "plugin_data_not_found" },
+  { method: "plugin_data.reactions.create", params: () => ({ ...PD, ops: ["create"], action: { kind: "webhook", url: "https://example.com/hook" } }), error: "reaction_invalid" },
+  { method: "plugin_data.reactions.list", params: () => PD },
+  { method: "plugin_data.reactions.get", params: () => ({ ...PD, id: FAKE }), error: "reaction_not_found" },
+  { method: "plugin_data.reactions.delete", params: () => ({ ...PD, id: FAKE }), error: "reaction_not_found" },
   { method: "plugins.list", params: () => ({}) },
   { method: "ui.contributions.list", params: () => ({}) },
   { method: "ui.slots.list", params: () => ({}) },

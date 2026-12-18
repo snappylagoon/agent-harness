@@ -199,6 +199,10 @@
     "message": "The speech engine stopped ({cause}). Try again, or pick a smaller model in Settings > Voice. The log is speech/host.log in the app data folder.",
     "comment": "Error toast when the local speech engine failed; {cause} is the engine's own message (a sentence or fragment from the host), shown so the failure is never blind."
   },
+  "app.composer.dictationInterim": {
+    "message": "Speech being recognised",
+    "comment": "Accessible name of the pending text shown above the composer while dictation is still working on the current phrase."
+  },
   "app.composer.dictationInterrupted": {
     "message": "Dictation was interrupted. Nothing was inserted.",
     "comment": "Error toast when the microphone was lost or the recording was cut off."
@@ -683,6 +687,22 @@
     "message": "Download ({size})",
     "comment": "Voice settings: button that downloads the model; size is the download size, for example 44 MB."
   },
+  "app.voice.early": {
+    "message": "Early transcription",
+    "comment": "Voice settings: label of the select for transcribing a phrase before the person stops talking."
+  },
+  "app.voice.earlyAuto": {
+    "message": "Automatic",
+    "comment": "Voice settings: option of early transcription that works with local models."
+  },
+  "app.voice.earlyHelp": {
+    "message": "Starts to transcribe a phrase before you stop, so the text appears sooner. Local models only: a remote model never does this. A change applies to the next dictation.",
+    "comment": "Voice settings: help for the early-transcription select; says that it is local only."
+  },
+  "app.voice.earlyOff": {
+    "message": "Off",
+    "comment": "Voice settings: option of early transcription that turns it off."
+  },
   "app.voice.failedChecksum": {
     "message": "The downloaded file did not match its checksum, so it was discarded. Try again.",
     "comment": "Voice settings: the model download failed its integrity check."
@@ -718,6 +738,14 @@
   "app.voice.languageHelp": {
     "message": "The language you speak. Automatic lets the engine detect it. A change applies to the next dictation.",
     "comment": "Voice settings: help for the spoken-language select."
+  },
+  "app.voice.liveText": {
+    "message": "Insert text while speaking",
+    "comment": "Voice settings: label of the switch that puts each dictated phrase into the message box as it is recognised instead of at the end."
+  },
+  "app.voice.liveTextHelp": {
+    "message": "Each phrase appears in the message box when it is recognised. Off: the text appears when you stop.",
+    "comment": "Voice settings: help text of the insert-while-speaking switch."
   },
   "app.voice.micGuidanceTitle": {
     "message": "If the microphone is blocked",
@@ -834,6 +862,22 @@
   "app.voice.transcriptionUnavailable": {
     "message": "{name} (unavailable)",
     "comment": "Voice settings: the chosen transcription model is not in the host's list; the name or address of the model."
+  },
+  "app.voice.vad": {
+    "message": "Speech detector",
+    "comment": "Voice settings: label of the select that chooses how speech is told from silence."
+  },
+  "app.voice.vadAdaptive": {
+    "message": "Adapts to room noise",
+    "comment": "Voice settings: option of the speech detector that follows the noise of the room."
+  },
+  "app.voice.vadEnergy": {
+    "message": "Fixed level",
+    "comment": "Voice settings: option of the speech detector that uses one fixed sound level."
+  },
+  "app.voice.vadHelp": {
+    "message": "How the app tells speech from silence. A change applies to the next dictation.",
+    "comment": "Voice settings: help for the speech-detector select."
   },
   "app.voice.withdraw": {
     "message": "Withdraw permission",

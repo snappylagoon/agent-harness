@@ -69,6 +69,8 @@ The encrypted `db` scheme will be added to the store this way by its own plugin.
 
 `register(name, value)` refuses, and returns false for, a value that is not worth scrubbing, because scrubbing it would also eat ordinary words: fewer than 8 characters, one repeated character, only digits under 12, or a common placeholder (`password`, `changeme`, `secret`, ...). For every value it also registers the base64 (padded or not, URL-safe or not), percent-encoded and JSON-escaped forms.
 
+A plugin can add a secret shape that core does not know with a `post_tool_use` gate: `capability-sample` scrubs `acme_tok_...` tokens to `[secret:plugin:capability-sample]`, and the core scrub still runs after it (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
+
 Where it is applied (each is one point, read live from the seam):
 
 | Text | How |

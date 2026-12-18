@@ -1,0 +1,27 @@
+{
+  "name": "@agent-harness/plugin-computer-tools",
+  "version": "0.1.0",
+  "description": "Computer tools: the computer_* turn tools, built on the narrow computer automation port",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Tools": "./src/Tools.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

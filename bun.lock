@@ -27,6 +27,7 @@
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-code-review": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-computer-tools": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
@@ -98,6 +99,7 @@
         "@agent-harness/plugin-browser-tools": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
+        "@agent-harness/plugin-computer-tools": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
@@ -517,6 +519,20 @@
       "dependencies": {
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/plugin-computer-tools": {
+      "name": "@agent-harness/plugin-computer-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -952,6 +968,8 @@
     "@agent-harness/plugin-code-review": ["@agent-harness/plugin-code-review@workspace:packages/plugin-code-review"],
 
     "@agent-harness/plugin-commands": ["@agent-harness/plugin-commands@workspace:packages/plugin-commands"],
+
+    "@agent-harness/plugin-computer-tools": ["@agent-harness/plugin-computer-tools@workspace:packages/plugin-computer-tools"],
 
     "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:packages/plugin-data"],
 

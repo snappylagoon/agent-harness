@@ -40817,6 +40817,169 @@
         }
       }
     },
+    "/api/v1/harness/plugins/audit": {
+      "get": {
+        "operationId": "plugins_audit_list",
+        "summary": "The latest facts of the plugin audit trail, newest first: plugin, capability, tier, kind and time. Never the actor, a hash or a payload",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.audit.list",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "The most rows to return (default 50, at most 200)",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "plugin": {
+                                "type": "string",
+                                "description": "The plugin id; empty for a fact about the host (safe mode, the global kill flag)"
+                              },
+                              "capability": {
+                                "type": "string",
+                                "description": "The capability wire string; empty for a fact about the whole plugin"
+                              },
+                              "tier": {
+                                "type": "string",
+                                "description": "The trust tier of the plugin when the fact happened"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "grant_transition",
+                                  "capability_denied",
+                                  "sensitive_use",
+                                  "kill",
+                                  "safe_mode"
+                                ]
+                              },
+                              "at": {
+                                "type": "integer",
+                                "description": "Epoch milliseconds"
+                              }
+                            },
+                            "required": [
+                              "plugin",
+                              "capability",
+                              "tier",
+                              "kind",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/plugins/safe-mode": {
       "post": {
         "operationId": "plugins_safe_mode_set",

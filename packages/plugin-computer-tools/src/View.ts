@@ -16,6 +16,9 @@ type Receipt =
 /** The capture id of a screenshot action (the journal's rule: `cc_` and the action id). A manifest only: the pixels never go to the model here. */
 const computerCaptureId = (actionId: string): string => `cc_${actionId}`;
 
+/** The fixed note of an uncertain receipt: the action may have happened. */
+const UNCERTAIN_NOTE = "The action may have happened. Take a fresh snapshot to check; never replay it.";
+
 /** What the model sees of one action. Deliberately excludes the controller identity, the input text, the process id and any private path. */
 export function computerActionToolView(action: IComputerActionView, secrets?: SecretRedactor) {
   return fenceScreenResult(rawView(action), { nonce: stableNonce(action.id), ...(secrets ? { secrets } : {}) });
@@ -32,6 +35,6 @@ function rawView(action: IComputerActionView) {
     case "screenshot": return { ...base, outcome: receipt.kind, capture_id: computerCaptureId(action.id), sha256: receipt.capture.sha256, bytes: receipt.capture.bytes, width: receipt.capture.width, height: receipt.capture.height, media_type: receipt.capture.mediaType };
     case "closed": return { ...base, outcome: receipt.kind };
     case "refused": return { ...base, outcome: receipt.kind, code: receipt.code };
-    case "uncertain": return { ...base, outcome: receipt.kind, code: receipt.code };
+    case "uncertain": return { ...base, outcome: receipt.kind, code: receipt.code, note: UNCERTAIN_NOTE };
   }
 }

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { IToolCall } from "@agent-harness/kernel";
 import type { IScriptToolsService, ISkillWriterService, SkillWriterScope } from "@agent-harness/agent";
 import { Service } from "@deepseek-ai/cordis";
@@ -208,6 +208,7 @@ class SkillWriterService extends Service implements ISkillWriterService {
 export default definePlugin<ISkillsAuthoredOptions>({
   name: "skills-authored",
   inject: ["tools", "skills", "commands"],
+  capabilities: [PluginCapability.ContributeTools, PluginCapability.ContributeSkills, PluginCapability.ContributeCommands],
   apply(ctx, options) {
     const directory = resolve(options.directory);
     mkdirSync(directory, { recursive: true });

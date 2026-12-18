@@ -1,4 +1,4 @@
-import { LastGoodPhase, LastGoodSet, UI_CONTRACT, definePlugin, watchFiles } from "@agent-harness/kernel";
+import { LastGoodPhase, LastGoodSet, UI_CONTRACT, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
 import { UiPluginStatus } from "@agent-harness/protocol/wire";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -43,6 +43,7 @@ const reason = (error: unknown): string => (error instanceof Error ? error.messa
 export default definePlugin<IUiPluginsOptions>({
   name: "ui-plugins",
   inject: ["ui"],
+  capabilities: [PluginCapability.ContributeUi],
   apply(ctx, options) {
     if (safeMode()) {
       return;

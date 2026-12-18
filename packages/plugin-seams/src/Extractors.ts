@@ -100,6 +100,7 @@ export function liveExtractors(ctx: Context): FileExtractors | null {
 /** Plugin `extractors`: provides the `extractors` seam from the shipped set, or from a registry the program built. */
 export default definePlugin<ExtractorsPluginOptions>({
   name: "extractors",
+  capabilities: [],
   apply(ctx, options) {
     new ExtractorsService(ctx, options);
   },

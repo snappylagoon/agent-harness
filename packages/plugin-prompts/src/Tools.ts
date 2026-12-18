@@ -1,5 +1,5 @@
 import { AiErrorCode, OPERATIONS } from "@agent-harness/core";
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
 import { builtinPrompt } from "./Defaults";
 import { editablePrompts, fileTextOf, knownPrompt, promptSnapshot, readOverride, refusalOf, removeOverride, writeOverride } from "./Edit";
@@ -22,6 +22,7 @@ const str = (input: Readonly<Record<string, unknown>>, key: string): string => (
 export default definePlugin<Record<string, never>>({
   name: "prompts-tools",
   inject: ["tools", "prompts", "promptsFiles"],
+  capabilities: [PluginCapability.ContributeTools],
   apply(ctx) {
     const folder = (): string => {
       const directory = ctx.promptsFiles.directory;

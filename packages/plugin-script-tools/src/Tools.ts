@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
 import { SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
 import type { IScriptToolsService, ISkillWriterService, ScriptToolListing, ScriptToolTrust } from "@agent-harness/agent";
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 
 import { MAX_EXPOSED_NAME, buildScriptTurnTools } from "./Exposure";
@@ -110,6 +110,7 @@ class ScriptToolsService extends Service implements IScriptToolsService {
 export default definePlugin<IScriptToolsOptions>({
   name: "script-tools",
   inject: ["tools"],
+  capabilities: [PluginCapability.ContributeTools],
   apply(ctx, options) {
     const userDir = resolve(options.userDir);
     const trust = new ToolTrust(options.trustFile);

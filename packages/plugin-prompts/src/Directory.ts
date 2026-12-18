@@ -1,4 +1,4 @@
-import { LastGoodSet, Service, definePlugin, watchFiles } from "@agent-harness/kernel";
+import { LastGoodSet, Service, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
 import type { Context, IPromptEntry } from "@agent-harness/kernel";
 import { type FSWatcher, existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -107,6 +107,7 @@ function promptFiles(directory: string): { operation: string; path: string }[] {
 export default definePlugin<IPromptsDirectoryOptions>({
   name: "prompts-directory",
   inject: ["prompts"],
+  capabilities: [PluginCapability.ContributePrompts],
   apply(ctx, options) {
     const directory = options.directory;
     if (directory !== undefined && (!existsSync(directory) || !statSync(directory).isDirectory())) {

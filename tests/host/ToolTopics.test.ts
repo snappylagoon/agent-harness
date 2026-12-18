@@ -6,7 +6,7 @@ import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { MEMORY_TOOL } from "@agent-harness/agent/tools/Memory";
 import { DELEGATE_TALK_TOOL_NAMES } from "@agent-harness/core/DelegateTalk";
 import { ISSUE_READ, ISSUE_WRITE } from "@agent-harness/core/Issues";
-import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
+import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
 import { MCP_INSTALL_TOOL } from "@agent-harness/plugin-mcp/Install";
 import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL } from "@agent-harness/plugin-models/Tools";

@@ -70,3 +70,7 @@ The host, the only writer of the audit store, writes one event per call (allowed
 - Does a grant for `native:window` name the window by id or by process? An id can go stale; a process can be spoofed.
 - Does the shell consent dialog show on every call, or once per grant?
 - How does the worker (w9) reach `plugin_native_call`: through the host, or direct?
+- Gaps found by the browser migration ([plan](2026-12-18-migrate-browser-tools-plan.md)): the bridge is one call and one reply. Should it get an inbound event channel from the shell to the host (facts, receipts, watchdog)?
+- Can custody (pages, captures) outlive a call and the plugin? The spec says an unmount cancels open calls; that must not drop custody that still needs a confirmed release.
+- How does a grant that is a page lease (ten minutes per session) fit a bridge grant that is per plugin and scope?
+- Which `isolation: worker` (w9) rule must hold before a non-bundled plugin may hold these capabilities?

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { AiErrorCode } from "@agent-harness/core";
 import type { BrowserActionRecord } from "@agent-harness/sessions";
 import { SecretPlaceholders, SecretPlaceholderError } from "../../packages/host/src/browser/Secrets";
-import { browserActionToolView } from "../../packages/host/src/browser/Tools";
+import { browserActionToolView } from "@agent-harness/plugin-browser-tools/Tools";
 
 const value = 'p@ss"w/rd&1';
 const store = () => { const s = new SecretPlaceholders(); s.register("pw", value); return s; };

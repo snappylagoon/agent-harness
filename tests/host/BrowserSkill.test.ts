@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
-import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
+import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 import { INTERNAL_SKILLS } from "@agent-harness/plugin-skills/Internal";
 import { quietChat } from "./QuietChat";

@@ -341,7 +341,7 @@ mod engine_win {
 
     impl ComputerEngine for WindowsEngine {
         fn capabilities(&self) -> EngineCapabilities {
-            EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: false, reports_elevated: true, reports_takeover: true }
+            EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: true, reports_elevated: true, reports_takeover: true }
         }
 
         fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {
@@ -366,6 +366,13 @@ mod engine_win {
             let (snapshot, refs) = super::super::uia::snapshot_tree(&root, epoch, MAX_SNAPSHOT_NODES, MAX_SNAPSHOT_TEXT_CHARS);
             self.refs.register(refs);
             Ok(snapshot)
+        }
+
+        fn screenshot(&mut self) -> EngineResult<Frame> {
+            let (identity, _) = self.attached.clone().ok_or(EngineError::StaleTarget)?;
+            // Only the granted window: it must still be that window and not elevated.
+            let (_, handle) = self.live_window(&identity)?;
+            super::super::capture_win::capture_window(HWND(handle as *mut _))
         }
 
         fn close(&mut self) -> EngineResult<()> {

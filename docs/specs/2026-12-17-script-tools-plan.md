@@ -1,6 +1,6 @@
 # Script tools: the agent creates tools and skills as runnable scripts
 
-Status: Built, 2026-12-17 (written against `dev` at `ec1f6681`). Steps s0, s1, w2, w3 and w4 are built (runner, store, plugin, skill link, app lists, automation adapter; automation execution stays refused). Step w5 adds the docs ([SCRIPT_TOOLS.md](../SCRIPT_TOOLS.md)), the internal skill `agha-add-tool` and the descriptions report. Live WebView2 proof: see [the report](reports/2026-12-17-script-tools-descriptions.md) (not run when this line was written).
+Status: Built, 2026-12-17 (written against `dev` at `ec1f6681`). Steps s0, s1, w2, w3 and w4 are built (runner, store, plugin, skill link, app lists, automation adapter; automation execution stays refused). Step w5 adds the docs ([SCRIPT_TOOLS.md](../SCRIPT_TOOLS.md)), the internal skill `agha-add-tool` and the descriptions report. Live WebView2 proof: see [the report](reports/2026-12-17-script-tools-descriptions.md) (not run when this line was written). The host glue then moved into the plugin: see [2026-12-18-migrate-script-tools-plan.md](2026-12-18-migrate-script-tools-plan.md) (m0 to m4, m6 and m7 built; m5 deferred).
 
 ## Goal
 

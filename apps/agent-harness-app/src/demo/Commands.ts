@@ -269,18 +269,25 @@ const TOOL_SCHEMAS: Readonly<Record<string, Record<string, unknown>>> = {
 };
 
 const PLUGINS = [
-  { id: "clock", module: "@agent-harness/plugin-clock/System", registries: [], version: null, status: "mounted" },
-  { id: "storage", module: "@agent-harness/plugin-storage/Storage", registries: [], version: null, status: "mounted" },
-  { id: "models", module: "@agent-harness/plugin-models/Catalogue", registries: ["models"], version: null, status: "mounted" },
-  { id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock", registries: ["providers"], version: null, status: "mounted" },
-  { id: "ollama", module: "@agent-harness/plugin-providers/Ollama", registries: ["providers"], version: null, status: "failed" },
-  { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness", registries: ["harnesses"], version: null, status: "mounted" },
-  { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", registries: ["tools"], version: null, status: "mounted" },
-  { id: "skills", module: "@agent-harness/plugin-skills/Directory", registries: ["skills"], version: null, status: "mounted" },
-  { id: "commands-sessions", module: "@agent-harness/plugin-commands/Sessions", registries: ["commands"], version: null, status: "mounted" },
-  { id: "commands-turns", module: "@agent-harness/plugin-commands/Turns", registries: ["commands"], version: null, status: "mounted" },
-  { id: "commands-examples", module: "@agent-harness/plugin-commands/Examples", registries: ["commands"], version: null, status: "mounted" },
-  { id: "commands-directory", module: "@agent-harness/plugin-commands/Directory", registries: ["commands"], version: null, status: "mounted" },
+  { id: "clock", module: "@agent-harness/plugin-clock/System", registries: [], version: null, status: "mounted", title: "Clock", description: "Tells the host the time.", category: "other" },
+  { id: "storage", module: "@agent-harness/plugin-storage/Storage", registries: [], version: null, status: "mounted", title: "Storage", description: "Keeps the data of the host.", category: "data" },
+  { id: "models", module: "@agent-harness/plugin-models/Catalogue", registries: ["models"], version: null, status: "mounted", title: "Model catalogue", description: "Lists the models you can use.", category: "models" },
+  { id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock", registries: ["providers"], version: null, status: "mounted", title: "Amazon Bedrock", description: "Serves models from Amazon Bedrock.", category: "models" },
+  { id: "ollama", module: "@agent-harness/plugin-providers/Ollama", registries: ["providers"], version: null, status: "failed", title: "Ollama", description: "Serves models that run on this computer.", category: "models" },
+  { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness", registries: ["harnesses"], version: null, status: "mounted", title: "Own harness", description: "Runs sessions with the own agent loop.", category: "integration", experimental: true },
+  { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", registries: ["tools"], version: null, status: "mounted", title: "Built-in tools", description: "Files, shell and search tools.", category: "computer" },
+  { id: "skills", module: "@agent-harness/plugin-skills/Directory", registries: ["skills"], version: null, status: "mounted", title: "Skills", description: "Finds skills in folders.", category: "other" },
+  { id: "commands-sessions", module: "@agent-harness/plugin-commands/Sessions", registries: ["commands"], version: null, status: "mounted", title: "Session commands", description: "Commands for sessions.", category: "other" },
+  { id: "commands-turns", module: "@agent-harness/plugin-commands/Turns", registries: ["commands"], version: null, status: "mounted", title: "Turn commands", description: "Commands for turns.", category: "other" },
+  { id: "commands-examples", module: "@agent-harness/plugin-commands/Examples", registries: ["commands"], version: null, status: "mounted", title: "Example commands", description: "Commands that show how commands work.", category: "other" },
+  { id: "commands-directory", module: "@agent-harness/plugin-commands/Directory", registries: ["commands"], version: null, status: "mounted", title: "Command files", description: "Finds commands in folders.", category: "other" },
+] as const;
+
+/** The demo's one community plugin (an installed marketplace one): it asks for two capabilities, one is granted and one waits for a person. */
+const COMMUNITY_ID = "acme-notes";
+const COMMUNITY_CAPABILITIES = [
+  { capability: "contribute_tools", state: "granted" as const, enforced: true, needsSecond: false },
+  { capability: "hooks_observe", state: "requested" as const, enforced: true, needsSecond: false },
 ];
 
 /** The demo's rows that provide a seam: turning them off would stop the host, so they cannot be turned off. */
@@ -292,14 +299,41 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
   const all = (): readonly Command[] => [...COMMANDS, ...files.own()];
   // the person's switches of the shipped plugin rows (plugins.set_enabled), in memory; a switch equal to what ships is no override
   const switched = new Map<string, boolean>();
+  // the person's answers to the capability requests of the community plugin (plugins.grants.*), in memory
+  const answers = new Map<string, "granted" | "denied" | "revoked">();
+  const community = () => {
+    const enabled = switched.get(COMMUNITY_ID) ?? true;
+    return {
+      id: COMMUNITY_ID,
+      module: "acme-notes/Plugin",
+      registries: ["tools"],
+      version: "1.0.0",
+      status: enabled ? ("mounted" as const) : ("disabled" as const),
+      origin: "builtin" as const,
+      enabled,
+      canDisable: true,
+      trust: "marketplace" as const,
+      kind: "community" as const,
+      title: "Acme notes",
+      description: "Keeps short notes the agent can read.",
+      category: "other" as const,
+      author: "Acme",
+      repo: "https://github.com/acme/acme-notes",
+      experimental: false,
+      capabilities: COMMUNITY_CAPABILITIES.map((row) => ({ ...row, state: answers.get(row.capability) ?? row.state })),
+    };
+  };
   const plugin = (id: string) => {
+    if (id === COMMUNITY_ID) {
+      return community();
+    }
     const row = PLUGINS.find((item) => item.id === id);
     if (row === undefined) {
       throw fail("invalid_input", `no plugin "${id}"`);
     }
-    const shipped = row.status !== "disabled";
+    const shipped = (row.status as string) !== "disabled";
     const enabled = switched.get(id) ?? shipped;
-    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id), trust: "bundled" as const, kind: "core" as const, title: id, description: "", category: "other" as const, author: null, repo: null, experimental: false, capabilities: [] };
+    return { ...row, registries: [...row.registries], experimental: "experimental" in row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id), trust: "bundled" as const, kind: "core" as const, author: null, repo: null, capabilities: [] };
   };
   // the person's own tool groups (tool_groups.put), host-wide, in memory; the members are resolved against the tools on every read
   const custom = new Map<string, { name: string; description: string; members: string[] }>();
@@ -530,7 +564,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         nextCursor: null,
       };
     },
-    "plugins.list": () => ({ items: PLUGINS.map((row) => plugin(row.id)), nextCursor: null }),
+    "plugins.list": () => ({ items: [...PLUGINS.map((row) => plugin(row.id)), community()], nextCursor: null }),
     "plugins.set_enabled": (params) => {
       if (!params.enabled && !plugin(params.id).canDisable) {
         throw fail("invalid_input", `plugin "${params.id}" provides a service the host needs; it cannot be turned off`);
@@ -538,10 +572,10 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       switched.set(params.id, params.enabled);
       return plugin(params.id);
     },
-    // the demo's plugins are bundled: they hold what they declare, and no person's grant changes it
-    "plugins.grants.approve": (params) => plugin(params.id),
-    "plugins.grants.deny": (params) => plugin(params.id),
-    "plugins.grants.revoke": (params) => plugin(params.id),
+    // the bundled plugins of the demo hold what they declare; only the community one takes a person's answer
+    "plugins.grants.approve": (params) => (answers.set(params.capability, "granted"), plugin(params.id)),
+    "plugins.grants.deny": (params) => (answers.set(params.capability, "denied"), plugin(params.id)),
+    "plugins.grants.revoke": (params) => (answers.set(params.capability, "revoked"), plugin(params.id)),
     // the demo has no kill order and no safe mode: the answers say nothing changed
     "plugins.kill": (params) => ({ id: params.id, stages: [], persisted: false }),
     // the demo keeps no audit trail

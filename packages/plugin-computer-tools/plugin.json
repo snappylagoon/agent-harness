@@ -1,0 +1,13 @@
+{
+  "id": "computer-tools",
+  "title": "Computer tools",
+  "description": "Gives agents tools to see and control the desktop. It is experimental and off by default. Screen text is untrusted.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "computer",
+  "experimental": true,
+  "capabilities": [
+    "turn_tools",
+    "computer_automation"
+  ]
+}

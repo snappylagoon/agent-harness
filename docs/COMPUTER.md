@@ -10,7 +10,7 @@ Computer use is off until all of these are true:
 
 - The plugin row `computer-tools` is `enabled: true`. It ships `enabled: false` in `config/plugins.yaml` and `config/plugins.desktop.yaml`, and it is not in the consumer config.
 - The person grants one window. The approved `computer_attach` call is the grant (see Consent).
-- The host runs on Windows and is not elevated, and the app has bound its native controller. `computer.status` and Settings > Computer name what is missing. The app binds the controller at start and after each bus reconnect, in the window that owns the chats, with no action pending (`features/native/Halves.ts`); the host offers no `computer_*` tool until then.
+- The host runs on Windows and is not elevated, and the app has bound its native controller. `computer.status` and Settings > Computer name what is missing. The app binds the controller when the dock mounts and after each bus reconnect, in the window that owns the chats, with no action pending (`features/native/Halves.ts`). A failed bind retries after 1, 2, 4 and 8 s, then every 30 s, while the dock stays. When the dock goes or the app stops, the app unbinds its own controller instance only; the host offers no `computer_*` tool until then.
 
 There is no `computer.enabled` setting: the plugin row plus the grant is the switch. Until a person sets the row to `enabled: true`, the tools are not offered.
 

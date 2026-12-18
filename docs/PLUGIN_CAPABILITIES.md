@@ -15,7 +15,7 @@ The enum is `PluginCapability` in `packages/kernel/src/Capabilities.ts`. The wir
 | Group | Wire strings |
 |---|---|
 | Contribute | `contribute_tools`, `contribute_skills`, `contribute_agents`, `contribute_commands`, `contribute_ui`, `contribute_prompts` |
-| Intercept | `hooks_observe`, `hooks_gate`, `turn_tools` |
+| Intercept | `hooks_observe`, `hooks_gate`, `turn_tools`, `delegate_options` |
 | Data | `data`, `files`, `vectors` |
 | Events | `events_publish`, `events_subscribe` |
 | Host | `native`, `network`, `fs`, `secrets`, `mcp_servers` |
@@ -47,6 +47,7 @@ The kernel derives the tier from the row source with `trustFromSource`. The sour
 |---|---|---|---|---|
 | `contribute_*` | auto | ask once | ask once | ask each version |
 | `hooks_observe`, `hooks_gate`, `turn_tools` | auto | ask | ask | ask |
+| `delegate_options` | auto | ask | ask | ask |
 | `data`, `files`, `vectors` | auto | ask | ask | ask |
 | `events_*` | auto | ask | ask | ask |
 | `network`, `fs` | auto | ask, with host or root | worker only (w9) | refused outside its worktree |
@@ -252,9 +253,19 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 
 `KILL_ORDER` lists the stages. Until w2 and w4 land, the `hooks` and `turn_tools` stages have no handler and are skipped. The global kill flag, `plugins.kill_all.set { enabled }`, makes the kernel refuse a plugin that is not bundled at register and mount, and stops the hooks of the running ones once. Bundled plugins are not affected. Each kill is recorded as a `kill` audit fact.
 
+## Delegate options (r1)
+
+`delegate_options` lets a plugin say what the tool of a catalog delegate takes: the `issue` argument (`optional` or `required`) and the `task_folder` argument (`optional`). A plugin registers an entry with `registerDelegateOptions` into the `delegates` registry (`packages/kernel/src/Delegates.ts`). The capability has no scope (unscoped). The registry gate throws `capability_denied` when the plugin has no grant (default closed), so with no grant no entry exists.
+
+- The registry id gets exactly one `plugin:<row>:` prefix. The host forces it: a given `plugin:` or `builtin:` prefix is stripped.
+- The host asks each entry once per delegate at each turn start, not at each call (`packages/host/src/PluginDelegates.ts`). It folds the answers field by field in install order. No plugin can lower what another plugin set. A delegate that no plugin spoke for takes neither argument.
+- An entry that throws, is too slow or returns junk adds nothing and never fails the turn. Unknown keys are dropped.
+- The entries of a plugin leave when the plugin unmounts, is disabled or reloads.
+- Under the global kill (`pluginHooks: false`) only bundled plugins contribute.
+
 ## Proof: issue-gate (w7)
 
-The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks"]` and `capabilities: ["hooks_gate"]`, registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
+The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks", "delegates"]` and two capabilities, `hooks_gate` and `delegate_options`. It registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Its delegate options entry (``plugin:issue-gate:issue_delegate_options``) supplies the `issue` and `task_folder` arguments (both `optional`) to every catalog delegate of a chat that has a project; a chat with no project gets neither. The host core no longer adds them (`hostDefaultOptions` was deleted), so a host with no `issue-gate` row has no such argument. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
 
 ## Status
 
@@ -266,5 +277,6 @@ The issue-first guard moved from the host core into the bundled plugin `issue-ga
 - w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host).
 - w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages are filled by the w2 and w4 registries.
 - f0 to f6 built (foundation fixes): the gate rule, `plugins.audit.list` and its scope, the capability rule, per-call revoke and bounded cleanup, `list` and the enabled filter, the plugin event pattern in the app, trust from the source. f7 built: the workspace link check compares real paths. f8: the combined-run failures were stale expectations, no code change (`specs/reports/2026-12-18-combined-run-test-failures.md`). f10: this page.
+- r1 built: `delegate_options`, the `delegates` registry and `registerDelegateOptions` (kernel), the host fold (`PluginDelegates.ts`). r3 built: `issue-gate` supplies the `issue` and `task_folder` arguments. Plan: [2026-12-18-migrate-orchestrator-review-plan.md](specs/2026-12-18-migrate-orchestrator-review-plan.md).
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

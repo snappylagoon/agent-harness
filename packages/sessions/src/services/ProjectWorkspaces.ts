@@ -36,7 +36,7 @@ import {
   GIT_COULD_NOT_RUN,
   ownershipOf,
   preserveDetachedHead,
-  probeGit,
+  probeGitAsync,
   protectedPathReason,
   realKey,
   removeWorktree,
@@ -230,6 +230,9 @@ function namedFailure(error: unknown, repo: string): unknown {
   return new Error(`task folder: repo '${repo}' failed: ${String(error)}`);
 }
 
+/** What `list` reads from the database: the project, its repos and the live sessions by task folder name. */
+export type WorkspaceListPlan = { readonly project: Project; readonly repos: readonly ProjectRepo[]; readonly bound: ReadonlyMap<string, readonly string[]> };
+
 export class ProjectWorkspaceService {
   private readonly clock: Clock;
   private readonly git: GitRunner;
@@ -385,15 +388,30 @@ export class ProjectWorkspaceService {
     return await readProjectLineage(this.options.uow, this.options.tenant, project.id);
   }
 
+  /** The task folders of a project: `listPlan` (the database phase) then `listFromPlan` (the git phase). */
   async list(caller: AiCaller, projectId: string): Promise<readonly WorkspaceState[]> {
+    return await this.listFromPlan(await this.listPlan(caller, projectId), (repo, root) => this.storeRoot(repo, root));
+  }
+
+  /** The database phase of `list`: the project, its repos and the live sessions by folder, as plain data. */
+  async listPlan(caller: AiCaller, projectId: string): Promise<WorkspaceListPlan> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.View);
-    const base = join(project.rootPath, "workspaces");
     const repos = await this.options.uow.projects.listRepos(project.id);
     const bound = await this.liveSessions(project);
+    return { project, repos, bound };
+  }
+
+  /**
+   * The git phase of `list`: scans the repos, reads the folders and gives the phases. It uses no unit of work, so the host can run it outside the lease.
+   * `onRoot` is told when a repo has a new git root (a moved folder); it is the caller's to store, and without it nothing is stored.
+   */
+  async listFromPlan(plan: WorkspaceListPlan, onRoot: (repo: ProjectRepo, root: string) => Promise<void> = async () => undefined): Promise<readonly WorkspaceState[]> {
+    const { project, repos, bound } = plan;
+    const base = join(project.rootPath, "workspaces");
     const scans = new Map<string, IWorktreeScan | null>();
     for (const repo of repos) {
       // a repo git cannot list (git slow or missing, the folder gone) must not fail the whole list: its folders show with no worktrees, as `listExternal` warns
-      if (repo.kind === ProjectRepoKind.Git) scans.set(repo.id, (await this.discover(repo).catch((): null => null))?.scan ?? null);
+      if (repo.kind === ProjectRepoKind.Git) scans.set(repo.id, (await this.discover(repo, onRoot).catch((): null => null))?.scan ?? null);
     }
     const states: WorkspaceState[] = [];
     const seen = new Set<string>();
@@ -468,7 +486,7 @@ export class ProjectWorkspaceService {
    * scanned too: a bare repository (`bare.git`, or a root with a `.git` file that points to `./.bare`) is recorded as a folder, and
    * counts only when its git common dir is the folder or inside it, so a plain folder inside another repository lists nothing.
    */
-  private async discover(repo: ProjectRepo): Promise<RepoScan | null> {
+  private async discover(repo: ProjectRepo, onRoot: (repo: ProjectRepo, root: string) => Promise<void> = (one, root) => this.storeRoot(one, root)): Promise<RepoScan | null> {
     if (repo.kind !== ProjectRepoKind.Git) {
       try {
         const found = await this.scanner.scan(repo.path);
@@ -481,7 +499,7 @@ export class ProjectWorkspaceService {
     try {
       return await this.scanner.scan(this.gitRoot(repo));
     } catch (first) {
-      const probe = probeGit(repo.path, { runGit: this.git });
+      const probe = await probeGitAsync(repo.path, { runGit: this.git });
       const root = probe.kind === "repo" ? probe.root : repo.path;
       if (normalizePath(root) === normalizePath(this.gitRoot(repo))) throw first;
       let found: RepoScan;
@@ -490,7 +508,7 @@ export class ProjectWorkspaceService {
       } catch {
         throw first;
       }
-      await this.storeRoot(repo, root);
+      await onRoot(repo, root);
       return found;
     }
   }

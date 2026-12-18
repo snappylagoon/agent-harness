@@ -10,7 +10,7 @@ The git folders of a session. `Host.sessionGitFolders` is the one place that say
 |---|---|
 | in the project root | the project root folder when it is a git repo itself (first), then the git repos linked to the project |
 | in a task folder | the worktrees of that task folder (never the root) |
-| in no project | the folders given for chats (`workspace.folders`) |
+| in no project | the chat's own folder list (`session.folders.*`; `sessionReach`), with its project's repos when the project folders switch is on |
 
 A session in the project root is always on the branch of the root repo, and the picker switches it under the same guards as any other folder. A folder that is not a git repo is left out. A project whose root is not a repo and that links no git repo has none: the chip is not drawn.
 

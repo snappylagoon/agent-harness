@@ -1,4 +1,4 @@
-Status: Plan (steps fc0 to fc4), not built. Decisions closed on 2026-12-18 (section 2). Supersedes the chat-scope part of [Folder scopes](2026-12-15-folder-scopes-plan.md), whose steps F1 to F5 are built.
+Status: Built, steps fc0 to fc4, with decisions D1 to D6 (section 2) as implemented (how it works: docs/PLUGINS.md, "Folders you add"). Supersedes the chat-scope part of [Folder scopes](2026-12-15-folder-scopes-plan.md), whose steps F1 to F5 are built.
 
 # Chat folders: a global library, a list per chat, a project toggle
 

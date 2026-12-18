@@ -148,7 +148,7 @@ A plugin adds a hook with `registerHook(ctx, spec)` (`@agent-harness/kernel`), w
 - **Global kill.** `createHost({ pluginHooks: false })` runs no hook of a plugin that is not bundled and refuses its new registrations at the dispatcher. Default: on.
 - **`issue_before_delegation` is now the bundled plugin `issue-gate`** (`packages/plugin-issue-gate`, hook id `plugin:issue-gate:issue_before_delegation`). It declares `hooks_gate`, matches the catalog delegates (`agent_*`) and reads the issue and the session through `call.lookups`: a delegation may leave `issue` out; a given one that is not a positive integer, unknown in the chat's project or closed is blocked, and the reason says to create the issue with `issue_write` (op `create`); a chat with no project is not checked; a lookup that fails blocks. A delegate given an issue then works it: assigned and `in_progress` when it starts, `in_review` with its result as a comment when it finishes, a comment only when it fails or is stopped (`DelegateIssues.ts`).
 
-Not built: turn tools for plugins and the later steps of the plan (docs/specs/2026-12-17-plugin-capabilities-plan.md).
+Turn tools for plugins are built: see "Turn tools" in [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md). Gate rule: a gate with an open breaker blocks, an observer is skipped, and a built-in `block` runs before a plugin `ask` and wins ("Foundation rules" there). Not built: worker isolation and the native bridge (docs/specs/2026-12-17-plugin-capabilities-plan.md).
 
 ## The bridge
 

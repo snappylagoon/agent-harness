@@ -37,9 +37,9 @@ function open() {
 }
 
 describe("Settings > Computer on the demo backend", () => {
-  test("without a session the page asks for a chat and changes nothing", () => {
+  test("without a session the page reads the host-wide status and changes nothing", async () => {
     const view = open();
-    expect(view.getByRole("status").textContent).toContain("Open a chat");
+    await waitFor(() => expect(view.getByRole("status").textContent).not.toMatch(/Checking|Open a chat/));
     expect(currentComputerPrefs().screenshotsToModel).toBe(false);
   });
   test("the screenshots consent is off and a toggle sets the preference", async () => {

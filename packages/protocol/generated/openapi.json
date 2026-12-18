@@ -4419,7 +4419,7 @@
     "/api/v1/harness/computer/status": {
       "get": {
         "operationId": "computer_status",
-        "summary": "View computer availability for a session: why it is unavailable, the live grant and the target, without controller identity",
+        "summary": "View computer availability: why it is unavailable, and with a session the live grant and the target, without controller identity. With no session it answers the host-wide availability and a null grant and target",
         "tags": [
           "computer"
         ],
@@ -4433,7 +4433,7 @@
           {
             "name": "session_id",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "minLength": 1,

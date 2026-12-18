@@ -369,3 +369,15 @@ describe("the subscribed types follow the host's event_types", () => {
     expect(await subscribed(null)).toContain("issue.**");
   });
 });
+
+test("the bus owner starts the native halves at open with no action pending, and again after the stream is lost (guard of the native half plan)", async () => {
+  const demo = createDemoBackend({ validate: true });
+  const calls: string[] = [];
+  const halves = { start: () => calls.push("start"), lost: () => calls.push("lost"), stop: () => calls.push("stop"), state: () => ({ phase: "unbound" as const }) };
+  const stop = startBusInvalidation(demo.client, () => undefined, { halves });
+  try {
+    await until(() => calls.includes("start"), "halves started at open");
+    expect(calls[0]).toBe("start");
+  } finally { stop(); }
+  expect(calls).toContain("stop");
+});

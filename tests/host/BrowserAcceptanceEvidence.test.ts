@@ -4,7 +4,7 @@ import { AiToolCallSchema, AiToolCallState } from "@agent-harness/agent/tools";
 import type { BrowserActionRecord, SessionToolCall } from "@agent-harness/sessions";
 import { browserCaptureId, defaultContentHash } from "@agent-harness/sessions/services";
 import { browserControllerRequest, type BrowserActionReceipt } from "@agent-harness/protocol/BrowserAutomation";
-import { browserActionToolView } from "@agent-harness/host/browser/Tools";
+import { browserActionToolView } from "@agent-harness/plugin-browser-tools";
 import { browserModelEvidence } from "../fixtures/browser-acceptance/Evidence";
 
 const turnId = "synthetic_turn", sessionId = "synthetic_session", caller = AiCallerSchema.parse({ id: "synthetic_owner" });

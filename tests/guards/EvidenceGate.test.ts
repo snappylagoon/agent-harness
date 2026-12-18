@@ -15,7 +15,7 @@ import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { userNote } from "@agent-harness/host/UserNote";
 import { permissionWordingTexts } from "../support/PermissionWording";
 import { automationCatalogueDescriptions } from "../../packages/host/src/automation/CatalogueTools";
-import { browserToolDescriptions } from "../../packages/host/src/browser/Tools";
+import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 
 // The evidence gate (docs/specs/FREEHAND_ADOPTION_PLAN.md, F0): a text the model reads (the system prompt, a tool description, a note, the meter line)
 // changes only with a benchmark report. `evidence-gate.json` has one row per guarded text: its sha256 and the report in docs/specs/reports/.

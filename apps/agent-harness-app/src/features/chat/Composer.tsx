@@ -683,7 +683,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         </Suspense>
       ) : null}
       {popup.kind !== PopupKind.Modal ? null : (
-        <ComposerModal kind={popup.modal} {...(popup.adding === undefined ? {} : { adding: popup.adding })} onClose={() => sendPopup({ type: PopupEventType.Close, kind: PopupKind.Modal })} />
+        <ComposerModal kind={popup.modal} sessionId={sessionId} {...(popup.adding === undefined ? {} : { adding: popup.adding })} onClose={() => sendPopup({ type: PopupEventType.Close, kind: PopupKind.Modal })} />
       )}
       {popup.kind !== PopupKind.Help ? null : (
         <Suspense fallback={null}>

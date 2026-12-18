@@ -8,7 +8,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { chat } from "./ComposerUi";
 
-// The composer's Folders modal follows the scope: a chat lists the chat folders, a project lists its own folders (docs/APP.md, "Composer modals").
+// The composer's Folders modal follows the scope: a chat lists its own list (session.folders.*), a project lists its own folders (docs/APP.md, "Composer modals").
 
 releaseDom();
 // a cold lazy chunk plus a session round trip can take over bun's 5 s default (as in Ui.test.tsx)
@@ -97,7 +97,9 @@ describe("the Folders modal in a chat", () => {
     const ui = await chat(false);
     fireEvent.click(await waitFor(() => ui.view.container.querySelector<HTMLElement>("[data-slot=folders-chip]")!));
     const dialog = await waitFor(() => body().getByRole("dialog", { name: "Folders for this chat" }));
-    await waitFor(() => within(dialog).getAllByLabelText(/^Access of /));
+    // the chat list, not the library: each access select names this chat, and the line under the title says the list is the chat's
+    await waitFor(() => within(dialog).getAllByLabelText(/^Access of .* in this chat$/));
+    expect(within(dialog).getByText(/in this chat only/)).toBeTruthy();
   });
 });
 

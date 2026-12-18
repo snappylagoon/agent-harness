@@ -46,17 +46,29 @@ describe("top apron", () => {
   });
 });
 
-describe("composer apron follows the history's scroll", () => {
-  test("it is off while the history has no bottom feather (at the very end), and eases in and out", () => {
-    expect(css).toContain('[data-slot="message-scroller-viewport"]:not([data-fade-bottom])');
-    expect(css).toMatch(/:not\(\[data-fade-bottom\]\)\)[^{]*::before\s*\{\s*opacity:\s*0;/);
-    expect(apron).toContain("transition: opacity");
-  });
+describe("the aprons follow the history's feather (one owner: useFadeScroll)", () => {
+  const hook = readFileSync(new URL(`../../apps/${APP}/src/lib/useFadeScroll.ts`, import.meta.url), "utf8");
+  const viewport = readFileSync(new URL(`../../apps/${APP}/src/components/ui/message-scroller.tsx`, import.meta.url), "utf8");
 
-  test("the history's bottom feather comes from the one hook, so the flag is the rule's result", () => {
-    const viewport = readFileSync(new URL(`../../apps/${APP}/src/components/ui/message-scroller.tsx`, import.meta.url), "utf8");
+  test("the transcript viewport uses the hook and publishes its feather to the column", () => {
     expect(viewport).toContain("useFadeScroll");
     expect(viewport).toContain("{...fade.attributes}");
+    expect(viewport).toContain("scope: \".chat-transcript-column\"");
+    expect(hook).toContain("--feather-bottom");
+    expect(hook).toContain("--feather-top");
+  });
+
+  test.each([
+    ["bottom apron", "composer-dock\"] > div::before", "opacity: var(--feather-bottom, 0)"],
+    ["top apron", ".chat-transcript-column::before", "opacity: var(--feather-top, 0)"],
+  ])("the %s opacity is the measured feather, 0 by default (no static fade)", (_name, selector, opacity) => {
+    const block = css.slice(css.indexOf(selector));
+    expect(block.slice(0, block.indexOf("}"))).toContain(opacity);
+  });
+
+  test("no rule shows an apron unconditionally or with a binary switch", () => {
+    expect(css).not.toContain(":not([data-fade-bottom])");
+    expect(css).not.toMatch(/::before\s*\{[^}]*opacity:\s*1/);
   });
 });
 

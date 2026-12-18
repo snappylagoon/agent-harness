@@ -11,6 +11,7 @@ export type NewerVersionPolicy = (typeof NewerVersionPolicy)[keyof typeof NewerV
 export const HarnessModelSource = {
   Descriptor: "descriptor",
   Acp: "acp",
+  AppServer: "app_server",
 } as const;
 export type HarnessModelSource = (typeof HarnessModelSource)[keyof typeof HarnessModelSource];
 
@@ -22,7 +23,7 @@ export interface HarnessModelRow {
 }
 
 /** Where a harness's models come from: a fixed list in the descriptor, or discovery over ACP with the descriptor list as the fallback. */
-export type HarnessModelDiscovery = { readonly source: typeof HarnessModelSource.Descriptor } | { readonly source: typeof HarnessModelSource.Acp };
+export type HarnessModelDiscovery = { readonly source: HarnessModelSource };
 
 /** One row per harness: everything the probe and the Settings page know about a vendor CLI. No literal of it lives elsewhere. */
 export interface HarnessDescriptor {
@@ -79,16 +80,15 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     executable: "codex",
     windowsNames: ["codex.cmd", "codex.exe"],
     versionArgv: ["--version"],
-    minimumVersion: "0.178.0",
+    minimumVersion: "0.177.4",
     recordedVersion: "0.178.0",
     newerVersion: NewerVersionPolicy.Allowed,
     loginArgv: ["login"],
     installHint: "npm install -g @openai/codex",
     authStatusArgv: ["login", "status"],
     docsUrl: "https://developers.openai.com/codex",
-    // PLACEHOLDER: `gpt-5` is the only Codex model id this repo records; the exact list `codex app-server` offers is settled by a live check.
-    models: [{ id: "gpt-5", name: "GPT-5", default: true }],
-    modelDiscovery: { source: HarnessModelSource.Descriptor },
+    models: [],
+    modelDiscovery: { source: HarnessModelSource.AppServer },
   },
   {
     id: HarnessId.Grok,

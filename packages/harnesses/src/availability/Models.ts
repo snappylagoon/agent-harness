@@ -38,7 +38,7 @@ export function harnessModels(id: HarnessId, state: HarnessAvailabilityState, di
     return { ...base, source: descriptorOf(id).modelDiscovery.source, models: [] };
   }
   if (discovered !== null && discovered.length > 0) {
-    return { ...base, source: HarnessModelSource.Acp, models: discovered.map(viewOf) };
+    return { ...base, source: descriptorOf(id).modelDiscovery.source === HarnessModelSource.AppServer ? HarnessModelSource.AppServer : HarnessModelSource.Acp, models: discovered.map(viewOf) };
   }
   return { ...base, source: HarnessModelSource.Descriptor, models: descriptorOf(id).models.map(viewOf) };
 }
@@ -71,7 +71,7 @@ export class HarnessModelCache {
       return hit.list;
     }
     let discovered: readonly HarnessModelRow[] | null = null;
-    if (state.kind === HarnessAvailability.Ready && descriptorOf(id).modelDiscovery.source === HarnessModelSource.Acp) {
+    if (state.kind === HarnessAvailability.Ready && descriptorOf(id).modelDiscovery.source !== HarnessModelSource.Descriptor) {
       try {
         discovered = await this.#discover(id);
       } catch {

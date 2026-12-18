@@ -13,6 +13,7 @@ import type { AiAgentContext } from "../records/Context";
 import { drive, recallInto } from "./Drive";
 import type { IAiHarnessServices } from "./Services";
 import type { AiHarnessSignal } from "./Signals";
+import type { AiCallError, AiResolvedTextSettings } from "@agent-harness/core";
 
 /** What a harness gives, so an agent can refuse a combination that cannot work and a caller relies on no more. */
 export type AiHarnessCapabilities = {
@@ -43,6 +44,8 @@ export function aiHarnessCapabilities(fields: Partial<AiHarnessCapabilities> = {
 export interface IAiHarness {
   readonly name: string;
   readonly capabilities: AiHarnessCapabilities;
+  /** A native vendor model may supply context settings without resolving a gateway offering. Null uses the client. */
+  textSettings?(model: string, values: Readonly<Record<string, unknown>>): Promise<AiResolvedTextSettings | AiCallError | null>;
   run(context: AiAgentContext, step: AiGraphStep, options: { closer: AiNode }): Promise<AiGraphResult>;
 }
 

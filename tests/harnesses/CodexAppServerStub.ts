@@ -39,7 +39,14 @@ async function handle(message: Record<string, unknown>): Promise<void> {
   switch (message.method) {
     case "initialize":
       return send({ id, result: { userAgent: "stub" } });
+    case "account/read":
+      return send({ id, result: { account: mode === "signed-out" ? null : { type: mode === "api-key" ? "apiKey" : "chatgpt" } } });
+    case "model/list":
+      return send({ id, result: (message.params as { cursor?: string }).cursor === undefined
+        ? { data: [{ id: "first", model: "native-one", displayName: "Native one", isDefault: true }, { id: "hidden", hidden: true }], nextCursor: "page-two" }
+        : { data: [{ id: "duplicate", model: "native-one" }, { id: "native-two" }], nextCursor: "page-two" } });
     case "thread/start":
+      if (mode === "account") writeFileSync(decisionFile, JSON.stringify(message.params));
       return send({ id, result: { thread: { id: "thr_1" } } });
     case "turn/start":
       send({ id, result: { turn: turn("inProgress") } });

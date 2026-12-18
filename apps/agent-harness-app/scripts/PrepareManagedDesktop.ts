@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { devAwsEnv, devPortEnv, modelSource } from "./ModelSource";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
 import { packageEngine } from "../../../scripts/PackageEngine";
+import { codexBuildEnvironment } from "../../../packages/harnesses/src/codex/Runtime";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");
@@ -27,7 +28,7 @@ const asset = (path: string) => ({ path: path.replaceAll("\\", "/"), digest: has
 const buildId = gitBuildId(root);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
   mkdirSync(join(stage, role));
-  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env) } : {});
+  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...codexBuildEnvironment(process.env) } : {});
 }
 // The engine runs with a cleared environment, so the model files are chosen here, at build time (ModelSource.ts, docs/MODELS.md, "Profiles"):
 // AGENT_HARNESS_MODEL_LABS / AGENT_HARNESS_MODEL_PROVIDERS, or AGENT_HARNESS_MODEL_PROFILE=<name> for config/profiles/<name>/, replace the shipped copies in config/.
@@ -77,13 +78,22 @@ const normal={outer:normalOuter,manifest:asset("normal-engine.json"),references:
 const content = { version: 1, tier: "trusted_bun_script", buildId: engine.buildId, helper, runtime, driver, engine, normal };
 const version = createHash("sha256").update(JSON.stringify(content)).update(JSON.stringify(speechFiles)).digest("hex");
 const versionRoot = join(resources, version);
+if (![stage, versionRoot].every(path => resolve(path).startsWith(`${resolve(resources)}${sep}`))) throw new Error("managed_stage_publication_refused");
 // Reusing a prior version never overwrites it; a different content identity gets a new directory.
 if (existsSync(versionRoot)) {
   const files = [content.helper, content.runtime, normal.outer,normal.manifest,...[driver,engine].flatMap(value => [value.entry,...value.assets.map(item=>({...item,path:join(value===driver?"driver":"engine",item.path)}))])];
   for (const file of [...files, ...speechFiles]) if(hash(join(versionRoot,file.path))!==file.digest)throw new Error("managed_existing_version_refused");
   if (!resolve(stage).startsWith(`${resolve(resources)}${sep}`) || !stage.includes("stage-")) throw new Error("managed_stage_cleanup_refused");
   rmSync(stage,{recursive:true});
-} else renameSync(stage, versionRoot);
+} else {
+  try { renameSync(stage, versionRoot); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+    // Use the Windows filesystem provider for the directory publication Bun refused. Never merge into an existing version.
+    await run("publish managed resources", join(process.env.SystemRoot ?? "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", "& { param($source, $destination) $ErrorActionPreference = 'Stop'; if (Test-Path -LiteralPath $destination) { throw 'managed_version_exists' }; Move-Item -LiteralPath $source -Destination $destination -ErrorAction Stop }", stage, versionRoot]);
+    if (existsSync(stage) || !existsSync(join(versionRoot, engine.entry.path))) throw new Error("managed_stage_publication_refused");
+  }
+}
 const descriptor = JSON.stringify({ ...content, directory: version });
 const temporary = join(resources, `install-${randomUUID()}.partial`);
 writeFileSync(temporary, descriptor, { flag: "wx" });

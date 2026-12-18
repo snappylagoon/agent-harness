@@ -30,11 +30,12 @@ type Client = AgentClient;
 
 /** The model the new harness lists (a harness model id), else none: the default loop lists the enabled gateway offerings. Reasoning of a harness model is unknown, so it goes. */
 async function carriedChoice(client: Client, harness: string, current: ModelChoice): Promise<ModelChoice> {
-  if (current.model === "") return current;
+  if (current.model === "" && harness === INHERIT_HARNESS) return current;
+  const nativeModels = harness === INHERIT_HARNESS ? [] : (await client.harnesses.models({ harnessId: harness as never })).harnesses[0]?.models ?? [];
   const listed = harness === INHERIT_HARNESS
     ? (await client.models.list({})).items.filter((offering) => offering.enabled).map((offering) => offering.address)
-    : ((await client.harnesses.models({ harnessId: harness as never })).harnesses[0]?.models ?? []).map((model) => model.id);
-  const model = carryModel(current.model, listed);
+    : nativeModels.map((model) => model.id);
+  const model = carryModel(current.model, listed) || (nativeModels.find((item) => item.isDefault) ?? nativeModels[0])?.id || "";
   return { model, reasoning: model === "" || harness !== INHERIT_HARNESS ? "" : current.reasoning };
 }
 

@@ -12,6 +12,10 @@ import { ClaudeCodeBinding, PiBinding } from "./bindings";
 import { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarness";
 import { CodexBinding } from "./codex/Binding";
 
+export { discoverCodexModels } from "./codex/Account";
+export { codexRuntime } from "./codex/Runtime";
+export { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./codex/Protocol";
+
 /**
  * Harnesses: what is one coding CLI's own.
  *

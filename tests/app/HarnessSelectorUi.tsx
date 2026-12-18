@@ -64,6 +64,7 @@ export function harnessSelectorTests(): void {
       fireEvent.click(option(section, "claude_code"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBe("claude_code"));
       await waitFor(() => expect(section.querySelector("[data-slot=harness-name]")?.textContent).toBe("Claude Code"));
+      await waitFor(async () => expect((await ui.client.sessions.get({ sessionId: ui.sessionId })).session.labels.model).toBe("sonnet"));
       fireEvent.click(option(section, "builtin"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBeUndefined());
     });

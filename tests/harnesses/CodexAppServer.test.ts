@@ -8,6 +8,7 @@ import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
 import { CodexAppServerHarness, CodexBinding } from "@agent-harness/harnesses";
 import { USER } from "../agent/harnessSupport";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
+import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
 
 // The harness against a scripted app-server (CodexAppServerStub.ts), offline: the handshake, streamed text, one approval
 // answered each way, and a server that dies mid-turn.
@@ -30,11 +31,32 @@ async function turn(mode: string, approver: boolean): Promise<{ answer: string; 
 }
 
 describe("codex over a scripted app-server", () => {
+  test("account turns bypass gateway settings and send the turn's native model", async () => {
+    const recorded = join(dir, "native-thread.json");
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account", recorded], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "initial-native" } } });
+    const noGateway = { textSettings: () => { throw new Error("Gateway settings used"); }, resolve: () => { throw new Error("Gateway used"); } };
+    try {
+      const agent = new AiAgent("worker", { model: "selected-native", client: noGateway, harness, approver: async () => false } as never);
+      const response = await agent.request("answer without tools", { caller: USER });
+      expect(response.status).toBe("completed");
+      expect(JSON.parse(readFileSync(recorded, "utf8"))).toMatchObject({ model: "selected-native", modelProvider: "openai" });
+    } finally { harness.stop(); }
+  }, 20_000);
+
   test("a turn: handshake, streamed text, the answer", async () => {
     const result = await turn("text", true);
     expect(result.answer).toBe("all done");
     expect(result.outcome).toBe("completed");
   }, 60_000);
+
+  test.each(["signed-out", "api-key"])("%s cannot start a subscription turn", async (mode) => {
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, mode], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-one" } } });
+    try {
+      const agent = new AiAgent("worker", { model: "native-one", client: new GatewayModel([]), harness, approver: async () => false } as never);
+      const response = await agent.request("answer", { caller: USER });
+      expect(response.status).toBe("failed");
+    } finally { harness.stop(); }
+  }, 20_000);
 
   const approvals: [string, boolean, string][] = [
     ["a yes is answered accept", true, "accept"],

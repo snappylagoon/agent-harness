@@ -54,7 +54,7 @@ describe("HarnessProbe against stub executables", () => {
 
   test("a version below the minimum is outdated", async () => {
     const state = await new HarnessProbe({ path: dir }).probe(HarnessId.Codex);
-    expect(state).toMatchObject({ kind: HarnessAvailability.Outdated, found: "0.100.0", minimum: "0.178.0" });
+    expect(state).toMatchObject({ kind: HarnessAvailability.Outdated, found: "0.100.0", minimum: "0.177.4" });
   });
 
   test("a version above the recorded one is ready when newer versions are allowed", async () => {

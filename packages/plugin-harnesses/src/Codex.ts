@@ -1,14 +1,22 @@
 import { CODEX_CAPABILITIES, CodexAppServerHarness, CodexBinding } from "@agent-harness/harnesses";
 import { cliHarnessConfig } from "./Cli";
 import { harnessPlugin } from "./Support";
+import { codexRuntime, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "@agent-harness/harnesses";
 
-/** The codex CLI as the loop, registered as `codex`, over `codex app-server`: approvals held, resume, streamed text. EXPERIMENTAL (docs/EXPERIMENTAL.md): not in the default plugins file. */
+/** Codex over app-server. Desktop opts into the person's account; explicit gateway routing remains available elsewhere. */
 export default harnessPlugin({
   name: new CodexBinding().name,
   description: "the codex CLI as the loop, over its app-server, with approvals held",
   capabilities: CODEX_CAPABILITIES,
-  build: (options, plugin) => {
+  build: (options, plugin, requested) => {
     const binding = new CodexBinding();
-    return new CodexAppServerHarness(cliHarnessConfig(binding, options, plugin), binding);
+    const model = requested.model ?? options.model;
+    const route: CodexModelRoute = plugin.allowAmbientLogin === true
+      ? { kind: CodexModelRouteKind.Account, modelId: nativeCodexModelId(model) }
+      : { kind: CodexModelRouteKind.Gateway, address: typeof options.model === "string" ? options.model : null };
+    const config = cliHarnessConfig(binding, { ...options, model: route.kind === CodexModelRouteKind.Account ? null : route.address }, plugin);
+    if (route.kind === CodexModelRouteKind.Gateway) return new CodexAppServerHarness(config, binding);
+    const runtime = codexRuntime();
+    return new CodexAppServerHarness({ ...config, command: plugin.command ?? runtime.command, env: runtime.env, options: { ...config.options, codexRoute: route } }, binding);
   },
 });

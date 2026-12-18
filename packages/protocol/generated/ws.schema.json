@@ -8125,9 +8125,10 @@
                 "type": "string",
                 "enum": [
                   "descriptor",
-                  "acp"
+                  "acp",
+                  "app_server"
                 ],
-                "description": "descriptor (the fixed list) or acp (discovered from the agent)"
+                "description": "descriptor (the fixed list), acp (agent discovery) or app_server (Codex account discovery)"
               },
               "probe_id": {
                 "type": "integer",

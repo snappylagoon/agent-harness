@@ -24,6 +24,15 @@ afterEach(async () => {
   await Promise.all(open.splice(0).map((registry) => registry.disposeAll()));
 });
 
+test("host runtime references reach login terminals and still pass credential scrubbing", () => {
+  const { driver, create } = make();
+  create({ runtimeEnv: { CODEX_HOME: "selected-profile", PATH: "cli-installation", OPENAI_API_KEY: "secret" } });
+  expect(driver.last.spec.env.CODEX_HOME).toBe("selected-profile");
+  expect(driver.last.spec.env.PATH).toBe("cli-installation");
+  expect(driver.last.spec.env.OPENAI_API_KEY).toBeUndefined();
+  expect(driver.last.spec.env.AGENT_HARNESS_TOKEN).toBeUndefined();
+});
+
 const outputOf = (item: TerminalStreamItem) => item.event as { kind: string; dataB64: string; offset: number };
 const text = (item: TerminalStreamItem): string => Buffer.from(outputOf(item).dataB64, "base64").toString("utf8");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

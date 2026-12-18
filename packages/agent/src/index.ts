@@ -116,6 +116,7 @@ export { AiHost, failedEnd } from "./harness/Host";
 export type { IAiCallsKnown } from "./harness/Host";
 export { conversationPrompt } from "./harness/cli/Prompt";
 export { launchable } from "./harness/cli/WindowsShim";
+export { stopProcess } from "./harness/cli/Process";
 export { Normaliser } from "./harness/cli/Normaliser";
 export { RUNTIME, cliEnvironment } from "./harness/cli/Environment";
 export { aiTurnEndOf, AiTurnEnd } from "./records/TurnEnd";

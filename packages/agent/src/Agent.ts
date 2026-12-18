@@ -1067,7 +1067,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
           await opened.open?.();
         }
         try {
-          const started = await start({ defaults: this.agentDefaults, request: accepted, at: this.clock.now(), step, resumed });
+          const started = await start({ defaults: this.agentDefaults, request: accepted, at: this.clock.now(), step, resumed, textSettings: this.harness.textSettings?.bind(this.harness) });
           if (isAiRefused(started)) {
             // no turn began
             return await refused(started.error, started.stage);

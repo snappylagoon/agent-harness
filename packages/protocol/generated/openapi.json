@@ -68345,9 +68345,10 @@
                                 "type": "string",
                                 "enum": [
                                   "descriptor",
-                                  "acp"
+                                  "acp",
+                                  "app_server"
                                 ],
-                                "description": "descriptor (the fixed list) or acp (discovered from the agent)"
+                                "description": "descriptor (the fixed list), acp (agent discovery) or app_server (Codex account discovery)"
                               },
                               "probe_id": {
                                 "type": "integer",
@@ -75795,29 +75796,6 @@
                                   "full"
                                 ],
                                 "description": "`ask`: a write or an edit asks first, as in the session's own folder. `full`: a write or an edit there runs without asking"
-                              },
-                              "project": {
-                                "description": "The project made for the folder on add, or the one it was already in; absent when it is in none (a folder added before projects, or a project that could not be made)",
-                                "type": "object",
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "description": "The project's id"
-                                  },
-                                  "kind": {
-                                    "type": "string",
-                                    "enum": [
-                                      "coding",
-                                      "folder"
-                                    ],
-                                    "description": "`coding`: the folder holds git. `folder`: it does not"
-                                  }
-                                },
-                                "required": [
-                                  "id",
-                                  "kind"
-                                ],
-                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -75918,7 +75896,7 @@
       },
       "post": {
         "operationId": "workspace_folders_add",
-        "summary": "Give the file tools a folder (or change the access of one already given) and make its project (`coding` when it holds git, else `folder`; kept when it is already in one). Reads there run unasked and secret paths stay unreadable; `full` access is an operator's",
+        "summary": "Give the file tools a folder (or change the access of one already given). It makes no project. Reads there run unasked and secret paths stay unreadable; `full` access is an operator's",
         "tags": [
           "workspace"
         ],
@@ -75986,29 +75964,6 @@
                             "full"
                           ],
                           "description": "`ask`: a write or an edit asks first, as in the session's own folder. `full`: a write or an edit there runs without asking"
-                        },
-                        "project": {
-                          "description": "The project made for the folder on add, or the one it was already in; absent when it is in none (a folder added before projects, or a project that could not be made)",
-                          "type": "object",
-                          "properties": {
-                            "id": {
-                              "type": "string",
-                              "description": "The project's id"
-                            },
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "coding",
-                                "folder"
-                              ],
-                              "description": "`coding`: the folder holds git. `folder`: it does not"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "kind"
-                          ],
-                          "additionalProperties": false
                         }
                       },
                       "required": [

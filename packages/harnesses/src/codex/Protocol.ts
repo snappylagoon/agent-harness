@@ -56,7 +56,16 @@ export const CodexMethod = {
   ThreadResume: "thread/resume",
   TurnStart: "turn/start",
   TurnInterrupt: "turn/interrupt",
+  AccountRead: "account/read",
+  ModelList: "model/list",
 } as const;
+
+export const CodexModelRouteKind = { Gateway: "gateway", Account: "account" } as const;
+export type CodexModelRoute =
+  | { readonly kind: typeof CodexModelRouteKind.Gateway; readonly address: string | null }
+  | { readonly kind: typeof CodexModelRouteKind.Account; readonly modelId: string | null };
+
+export const nativeCodexModelId = (value: unknown): string | null => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(value) ? value : null;
 
 /** Requests the server sends us: each asks whether something may happen. */
 export const CodexApprovalRequest = {
@@ -156,7 +165,7 @@ export const CodexTool = {
 } as const;
 
 /** The versions this was written for: the `codex --version` prefixes (`codex-cli 0.178.0` was checked, see the header). */
-export const CODEX_RECORDED_AGAINST: readonly string[] = ["codex-cli 0.178."];
+export const CODEX_RECORDED_AGAINST: readonly string[] = ["codex-cli 0.178.", "codex-cli 0.177.4"];
 
 /** Who we are to the server. */
 export const CODEX_CLIENT = { name: HARNESS_NAME, title: HARNESS_NAME.replace("-", " "), version: "0.1.0" } as const;

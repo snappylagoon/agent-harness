@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { HarnessAvailability, type HarnessId } from "@agent-harness/core";
+import { resolveExecutable } from "./Executable";
+export { resolveExecutable } from "./Executable";
+import { HarnessAvailability, HarnessId } from "@agent-harness/core";
+import { codexRuntime } from "../codex/Runtime";
 import { AvailabilityEventKind, INITIAL_AVAILABILITY, reduceAvailability, type HarnessAvailabilityState, type ProbeFinding } from "./Availability";
 import { descriptorOf, NewerVersionPolicy, type HarnessDescriptor } from "./Descriptors";
 import { compareVersions, parseVersion } from "./Versions";
@@ -47,24 +48,6 @@ export function minimalEnv(parent: Record<string, string | undefined>, path?: st
   }
   return env;
 }
-
-function pathEntries(pathEnv: string): string[] {
-  return pathEnv.split(process.platform === "win32" ? ";" : ":").filter((p) => p.length > 0);
-}
-
-/** The first file on PATH that is the executable, or on Windows one of its shim names. */
-export const resolveExecutable: ProbeResolve = (descriptor, pathEnv) => {
-  const names = process.platform === "win32" ? descriptor.windowsNames : [descriptor.executable];
-  for (const dir of pathEntries(pathEnv)) {
-    for (const name of names) {
-      const full = join(dir, name);
-      if (existsSync(full)) {
-        return full;
-      }
-    }
-  }
-  return null;
-};
 
 /** Kills the child and its tree: Windows needs `taskkill /T /F`, a plain kill leaves the grandchildren. */
 function killTree(proc: { readonly pid: number; kill(): void }): void {
@@ -151,12 +134,14 @@ export class HarnessProbe {
     const pathEnv = options.path ?? process.env.PATH ?? process.env.Path ?? "";
     const missing: ProbeFinding = { kind: HarnessAvailability.Missing, installHint: descriptor.installHint };
     const exe = (options.resolve ?? resolveExecutable)(descriptor, pathEnv);
-    if (exe === null) {
+    const runtime = descriptor.id === HarnessId.Codex && options.path === undefined && options.resolve === undefined ? codexRuntime() : null;
+    const command = runtime === null ? (exe === null ? null : [exe]) : runtime.command;
+    if (command === null) {
       return missing;
     }
     const spawn = options.spawn ?? bunSpawn;
-    const spawnOptions: SpawnOptions = { env: minimalEnv(process.env, pathEnv), timeoutMs: options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS };
-    const versionRun = await spawn([exe, ...descriptor.versionArgv], spawnOptions);
+    const spawnOptions: SpawnOptions = { env: runtime === null ? minimalEnv(process.env, pathEnv) : { ...runtime.env }, timeoutMs: options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS };
+    const versionRun = await spawn([...command, ...descriptor.versionArgv], spawnOptions);
     if (versionRun.timedOut || versionRun.exitCode !== 0) {
       return missing;
     }
@@ -168,7 +153,7 @@ export class HarnessProbe {
       // No status command is known: cannot tell, so a working version counts as ready.
       return { kind: HarnessAvailability.Ready, version: checked.version };
     }
-    const authRun = await spawn([exe, ...descriptor.authStatusArgv], spawnOptions);
+    const authRun = await spawn([...command, ...descriptor.authStatusArgv], spawnOptions);
     // A timeout or a failure to start says nothing about the login; only a clean nonzero exit means signed out.
     if (!authRun.timedOut && authRun.exitCode !== null && authRun.exitCode !== 0) {
       return { kind: HarnessAvailability.SignedOut, version: checked.version };

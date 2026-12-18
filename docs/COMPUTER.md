@@ -242,3 +242,13 @@ Run on Windows in the fixture app (a text box, a button named Save, a button nam
 ## Not built
 
 `computer_screenshot` has no native action behind it. Screenshots, the decider of the gate (rule 3) and access profiles are not built. The stop, resume, status and takeover methods exist on the host; the shell that reports a takeover and the app screens that call them are described in their own sections once built.
+
+## The person's controls
+
+The person is always above the agent. Three things stop or pause it, all in the app:
+
+- **Stop control.** A fixed widget at the bottom of the window, shown while a computer grant is active. Stop releases every held key and button, then revokes the grant (`computer.grants.revoke`), so open actions stop and the target closes. If the host does not answer, the control says so and Stop can be tried again.
+- **Double Escape.** The shell reports `stop_all` when Escape is pressed twice within 500 ms. The app does the same as Stop for every active grant of the chats on screen.
+- **Takeover.** The shell reports `takeover_detected` (the person used the input) or `elevated_window_focused`. The app calls `computer.takeover.report` for the attached target; the target waits for the person. The control shows the reason and a Resume button: it calls `computer.resume` and the shell `resume`, and the next ref is stale.
+
+Settings > Computer shows whether computer use is available (and what is missing: not Windows, the host elevated, no native controller), the active grant and its mode, and the person preference "Send screenshots to the model" (off by default). The code is in `apps/agent-harness-app/src/features/computer/`; see docs/APP.md and docs/UI_PLUGINS.md for why these are core app features.

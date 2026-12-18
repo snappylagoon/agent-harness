@@ -9,7 +9,7 @@ import { keys } from "../../client/Query";
 import { native } from "../../native/Native";
 import { dockChatSessionIds } from "./Sessions";
 import type { ComputerShellPort } from "./Shell";
-import { ComputerStopEventKind, ComputerStopPhase, IDLE_STOP_STATE, canResume, canStop, firstActiveStatus, nextComputerStopState, stopVisible } from "./StopState";
+import { ComputerStopEventKind, ComputerStopPhase, IDLE_STOP_STATE, canResume, canStop, firstActiveStatus, nextComputerStopState } from "./StopState";
 import { reasonText } from "./Texts";
 import { useComputerStatuses } from "./useComputerStatus";
 
@@ -35,9 +35,9 @@ export function ComputerStopControl({ sessionIds, shell }: ComputerStopControlPr
   useEffect(() => dispatch({ kind: ComputerStopEventKind.Observed, status: seen }), [seen]);
   const refresh = (): void => { void queries.invalidateQueries({ queryKey: keys.computer.all }); };
 
-  if (!stopVisible(state)) return null;
+  if (state.phase === ComputerStopPhase.Idle) return null;
   const stop = async (): Promise<void> => {
-    if (state.phase === ComputerStopPhase.Idle || state.phase === ComputerStopPhase.Revoking) return;
+    if (!canStop(state)) return;
     const { grant } = state;
     dispatch({ kind: ComputerStopEventKind.StopRequested });
     await port?.releaseAll().catch(() => undefined);

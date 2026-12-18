@@ -135,3 +135,55 @@ test.each([
 ])("transition %s + %s -> %s", (from, event, to) => {
   expect(nextComputerActionState(from, event)).toBe(to);
 });
+
+// The person's controls on the native facts (features/computer/Facts.ts).
+import { connectComputerFacts } from "@agent-harness/app/features/computer/Facts";
+import { ComputerShellFactKind, parseShellFact } from "@agent-harness/app/features/computer/Shell";
+import type { ComputerShellPort } from "@agent-harness/app/features/computer/Shell";
+
+function factsWorld(status: unknown) {
+  const log = { reports: [] as unknown[], revokes: [] as unknown[], released: 0, statusOf: [] as string[] };
+  let emit: (kind: ComputerShellFactKind) => void = () => undefined;
+  const shell: ComputerShellPort = { onFact: (l) => { emit = l; return () => undefined; }, releaseAll: async () => { log.released++; }, resume: async () => undefined };
+  const client = { computer: {
+    status: async ({ sessionId }: { sessionId: string }) => { log.statusOf.push(sessionId); return status; },
+    takeover: { report: async (p: unknown) => { log.reports.push(p); return {}; } },
+    grants: { revoke: async (p: unknown) => { log.revokes.push(p); return {}; } },
+  } } as unknown as AgentClient;
+  connectComputerFacts(client, shell, () => ["s"]);
+  return { log, emit: (kind: ComputerShellFactKind) => emit(kind) };
+}
+const live = { available: true, grant: { id: "g1", sessionId: "s", revision: 3, mode: "drive", state: "approved" }, target: { id: "t1", phase: "ready" } };
+
+test.each([
+  [ComputerShellFactKind.TakeoverDetected, "user_takeover"],
+  [ComputerShellFactKind.ElevatedWindowFocused, "elevated_window"],
+])("%s reports %s for the attached target", async (kind, reason) => {
+  const w = factsWorld(live);
+  w.emit(kind);
+  await until(() => w.log.reports.length === 1, "one report");
+  expect(w.log.reports).toEqual([{ targetId: "t1", reason }]);
+  expect(w.log.revokes).toEqual([]);
+});
+
+test("a closed target is not reported", async () => {
+  const w = factsWorld({ ...live, target: { id: "t1", phase: "closed" } });
+  w.emit(ComputerShellFactKind.TakeoverDetected);
+  await until(() => w.log.statusOf.length === 1, "status read");
+  await new Promise((r) => setTimeout(r, 20));
+  expect(w.log.reports).toEqual([]);
+});
+
+test("stop_all releases the held input and revokes the active grant", async () => {
+  const w = factsWorld(live);
+  w.emit(ComputerShellFactKind.StopAll);
+  await until(() => w.log.revokes.length === 1, "one revoke");
+  expect(w.log.revokes).toEqual([{ grantId: "g1", expectedRevision: 3 }]);
+  expect(w.log.released).toBe(1);
+});
+
+test("parseShellFact accepts the three facts and nothing else", () => {
+  expect(Object.values(ComputerShellFactKind).map((kind) => parseShellFact({ kind }))).toEqual(Object.values(ComputerShellFactKind));
+  expect(parseShellFact({ kind: "connected" })).toBeNull();
+  expect(parseShellFact(null)).toBeNull();
+});

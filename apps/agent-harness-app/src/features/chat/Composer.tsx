@@ -672,7 +672,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           </div>
         </InputGroupAddon>
       </InputGroup>
-      <ComposerStatusRow sessionId={sessionId} onOpenFolders={() => openModal(ComposerModalKind.Folders)} />
+      <ComposerStatusRow sessionId={sessionId} running={running} onOpenFolders={() => openModal(ComposerModalKind.Folders)} />
       {runner.feedback.kind === FeedbackKind.Usage ? (
         <p role="status" data-slot="command-usage" className="mt-1.5 px-1 text-xs text-muted-foreground">
           {runner.feedback.text}

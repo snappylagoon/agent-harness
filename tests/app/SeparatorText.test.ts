@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 
 import { dayText, gapText, separatorLabel } from "@agent-harness/app/features/chat/SeparatorText";
 
@@ -24,8 +25,23 @@ describe("the words of a separator", () => {
     [{ kind: "settings_changed", model: { from: "p:a", to: "p:b" }, reasoning: null }, "Model changed: a to b"],
     [{ kind: "settings_changed", model: null, reasoning: { from: "xhigh", to: null } }, "Reasoning: xHigh to Default"],
     [{ kind: "settings_changed", model: { from: "p:a", to: "p:b" }, reasoning: { from: "high", to: "low" } }, "Model changed: a to b · Reasoning: High to Low"],
+    [{ kind: "branch_changed", path: "C:/w/shop", from: "main", to: "dev" }, "Branch changed: main to dev"],
+    [{ kind: "branch_changed", path: "C:/w/shop", from: null, to: "dev" }, "Branch changed: detached to dev"],
+    [{ kind: "folder_added", path: "C:/w/api", branch: "main" }, "Folder added: C:/w/api (main)"],
+    [{ kind: "folder_added", path: "C:/w/notes", branch: null }, "Folder added: C:/w/notes"],
     [{ kind: "day_gap", fromDay: "2026-12-02", toDay: "2026-12-05", days: 3 }, "Saturday 5 December 2026 (3 days later)"],
   ] as const)("%o reads %s", (separator, text) => {
     expect(separatorLabel(separator as never, name)).toBe(text);
+  });
+});
+
+describe("the live feed keeps the separators it knows", () => {
+  test.each([
+    [{ kind: "branch_changed", path: "C:/w/shop", from: "main", to: "dev" }, 1],
+    [{ kind: "folder_added", path: "C:/w/api", branch: null }, 1],
+    [{ kind: "not_a_kind" }, 0],
+  ])("%o: %i kept", (separator, kept) => {
+    const state = reduceFeed(emptyLiveTurn("hi", "t1"), { e: { kind: "turn.separator", separator } } as never);
+    expect(state.separators).toHaveLength(kept);
   });
 });

@@ -32,6 +32,7 @@ describe("HarnessField", () => {
   test("lists the default and the four harnesses, and only the ready one is enabled", async () => {
     world(null);
     await waitFor(() => expect(select().options.length).toBe(5));
+    expect(option("").textContent).toBe("agha (default)");
     expect([...select().options].map((o) => [o.value, o.disabled])).toEqual([["", false], ["claude_code", false], ["codex", true], ["grok", true], ["antigravity", true]]);
   });
 

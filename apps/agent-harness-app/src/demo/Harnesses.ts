@@ -73,7 +73,7 @@ export function createHarnesses(deps: HarnessesDeps): Script {
         }),
       };
     },
-    "harnesses.signIn": (params) => {
+    "harnesses.sign_in": (params) => {
       const id = String((params as { harnessId: string }).harnessId) as HarnessId;
       const seed = SEEDS[id];
       if (seed === undefined) throw fail(WireErrorCode.InvalidParams, `No harness ${id}`);

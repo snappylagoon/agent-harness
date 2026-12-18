@@ -1,4 +1,4 @@
-Status: Plan. Slice c0 is built (the words, the wire contract and the target state machine; docs/COMPUTER.md); the rest is not built. Reshaped 2026-12-18 to the plugin architecture: the tool half is a bundled plugin `computer-tools`, built like `browser-tools`; the journal, the gate, the relay and the native owner stay in core and shell. Open decisions are in section 10.
+Status: Plan. Slices c0 to c2 are built, and c3 (the agent clicks, types and presses keys behind the gate; docs/COMPUTER.md) is built; drive mode stays unreachable (`COMPUTER_DRIVE_REACHABLE` is `false`) until the stop control of c4 lands; the rest is not built. Reshaped 2026-12-18 to the plugin architecture: the tool half is a bundled plugin `computer-tools`, built like `browser-tools`; the journal, the gate, the relay and the native owner stay in core and shell. Open decisions are in section 10.
 
 # Computer use: plan (reshaped 2026-12-18)
 

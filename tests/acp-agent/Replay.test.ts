@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { AcpSessionUpdateKind, AcpToolCallStatus } from "../../packages/acp/src";
-import { acpModeState, commandsToAvailable, modeOfSettings, transcriptToUpdates } from "../../packages/acp-agent/src";
+import { type AcpModeId, acpModeState, commandsToAvailable, modeOfSettings, transcriptToUpdates } from "../../packages/acp-agent/src";
 
 const msg = (sequence: number, role: string, content: unknown[]) => ({ sequence, message: { role, content } });
 const turn = (messages: unknown[], toolCalls: unknown[] = []) => ({ turn: { id: "t" }, messages, toolCalls });
@@ -53,7 +53,7 @@ describe("commandsToAvailable", () => {
 });
 
 describe("modes", () => {
-  it.each([
+  it.each<[string, Parameters<typeof modeOfSettings>[0] | null, AcpModeId]>([
     ["nothing", null, "manual"],
     ["a mode", { settings: { effective: { agent: { permissions: { mode: "auto" } } } } }, "auto"],
     ["an unknown mode", { settings: { effective: { agent: { permissions: { mode: "x" } } } } }, "manual"],

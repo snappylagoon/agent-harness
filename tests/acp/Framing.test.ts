@@ -10,7 +10,7 @@ function run(chunks: string[]): FrameEvent[] {
 const kinds = (evs: FrameEvent[]) => evs.map((e) => (e.ok ? "ok" : e.error.kind));
 
 describe("ndjson framer", () => {
-  const table: [string, string[], string[]][] = [
+  const table: [string, string[], ("ok" | FrameErrorKind)[]][] = [
     ["one frame", [`${req(1)}\n`], ["ok"]],
     ["frame split across chunks", [req(1).slice(0, 7), `${req(1).slice(7)}\n`], ["ok"]],
     ["several frames in one chunk", [`${req(1)}\n${req(2)}\n${req(3)}\n`], ["ok", "ok", "ok"]],
@@ -50,7 +50,7 @@ describe("ndjson framer", () => {
 });
 
 describe("ndjson framer: a peer that omits the jsonrpc member", () => {
-  const table: [string, string, boolean, string][] = [
+  const table: [string, string, boolean, "ok" | FrameErrorKind][] = [
     ["strict: missing header refused", `{"id":1,"method":"m"}\n`, false, FrameErrorKind.InvalidMessage],
     ["lenient: missing header read", `{"id":1,"method":"m"}\n`, true, "ok"],
     ["lenient: a response without it", `{"id":1,"result":{}}\n`, true, "ok"],

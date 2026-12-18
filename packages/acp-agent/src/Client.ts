@@ -19,7 +19,7 @@ export interface AcpHostClient {
     transcript(input: { sessionId: string; limit: number; cursor?: string }): Promise<Page>;
     readonly settings: {
       get(input: { sessionId: string }): Promise<unknown>;
-      update(input: { sessionId: string; config: unknown }): Promise<unknown>;
+      update(input: { sessionId: string; config?: Record<string, unknown> }): Promise<unknown>;
     };
   };
   readonly turns: {
@@ -27,11 +27,11 @@ export interface AcpHostClient {
     cancel(input: { sessionId: string; turnId: string }): Promise<unknown>;
     follow(input: { sessionId: string; turnId: string; after?: string }, options: { signal: AbortSignal }): AcpFeed;
     get(input: { sessionId: string; turnId: string }): Promise<{ readonly turn: { readonly state: string } }>;
-    answer(input: { sessionId: string; turnId: string; askId: string; approved: boolean; duration: unknown }): Promise<unknown>;
+    answer(input: { sessionId: string; turnId: string; askId: string; approved: boolean; duration: "once" | "turn" | "session" }): Promise<unknown>;
   };
   readonly approvals: {
     watch(input: { sessionId: string }, options: { signal: AbortSignal }): AsyncIterable<unknown>;
-    answer(input: { sessionId: string; askId: string; raisedSessionId?: string; approved: boolean; duration: unknown }): Promise<unknown>;
+    answer(input: { sessionId: string; askId: string; raisedSessionId?: string; approved: boolean; duration: "once" | "turn" | "session" }): Promise<unknown>;
   };
   readonly commands: { list(input: { sessionId: string }): Promise<Page> };
   readonly skills: { list(input: { sessionId: string }): Promise<Page> };

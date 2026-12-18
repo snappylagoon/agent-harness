@@ -692,7 +692,7 @@ export interface IHost {
   resumeComputerTarget(input: { caller: AiCaller; targetId: string }): Promise<ReturnType<typeof automationCatalogue.computerTargetView>>;
   /** The native shell reports a takeover or an elevated window; only the bound controller's targets change. */
   reportComputerTakeover(input: { caller: AiCaller; targetId: string; reason: typeof ComputerTargetReason.UserTakeover | typeof ComputerTargetReason.ElevatedWindow; targetEpoch?: number }): Promise<ReturnType<typeof automationCatalogue.computerTargetView>>;
-  computerStatus(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.computerStatus>;
+  computerStatus(input: { caller: AiCaller; sessionId?: string }): ReturnType<typeof automationCatalogue.computerStatus>;
   pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
   listBrowserGrants(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserGrants>;
   createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }): Promise<ReturnType<typeof automationCatalogue.browserConsentView>>;
@@ -1701,7 +1701,7 @@ class Host implements IHost {
   }
   async resumeComputerTarget(input: { caller: AiCaller; targetId: string }) { return automationCatalogue.computerTargetView(await this.withEnv(env => automationCatalogue.resumeComputerTarget(env, input, this.computerAutomationRelay.authority()))); }
   async reportComputerTakeover(input: { caller: AiCaller; targetId: string; reason: typeof ComputerTargetReason.UserTakeover | typeof ComputerTargetReason.ElevatedWindow; targetEpoch?: number }) { return automationCatalogue.computerTargetView(await this.withEnv(env => automationCatalogue.reportComputerTakeover(env, input, this.computerAutomationRelay.authority()))); }
-  async computerStatus(input: { caller: AiCaller; sessionId: string }) {
+  async computerStatus(input: { caller: AiCaller; sessionId?: string }) {
     const scope = this.computerAutomationRelay.authority();
     const unavailable = computerStatusReason({ os: process.platform === "win32", elevated: false, controller: scope.controller !== null });
     return this.withEnv(env => automationCatalogue.computerStatus(env, { ...input, ...(unavailable === undefined ? {} : { unavailable }) }, scope));

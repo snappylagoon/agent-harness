@@ -10,7 +10,7 @@ Computer use is off until all of these are true:
 
 - The plugin row `computer-tools` is `enabled: true`. It ships `enabled: false` in `config/plugins.yaml` and `config/plugins.desktop.yaml`, and it is not in the consumer config.
 - The person grants one window. The approved `computer_attach` call is the grant (see Consent).
-- The host runs on Windows and is not elevated, and the app has bound its native controller. `computer.status` and Settings > Computer name what is missing.
+- The host runs on Windows and is not elevated, and the app has bound its native controller. `computer.status` and Settings > Computer name what is missing. The app binds the controller at start and after each bus reconnect, in the window that owns the chats, with no action pending (`features/native/Halves.ts`); the host offers no `computer_*` tool until then.
 
 There is no `computer.enabled` setting: the plugin row plus the grant is the switch. Until a person sets the row to `enabled: true`, the tools are not offered.
 
@@ -116,7 +116,7 @@ REST methods on the host, routes in `COMPUTER_ROUTES` (`packages/protocol/src/me
 
 | Method | Route | Scope | What it does |
 |---|---|---|---|
-| `computer.status` | `GET /api/v1/harness/computer/status` (`session_id`) | `computer:read` and session view | `{ available, reason?, grant, target }`. `reason` is `os`, `elevated_host` or `no_controller`. `grant` is the one live grant of the session (id, session_id, revision, mode, window_id, screenshots, expires_at, state), or `null`. `target` is `{ id, phase, reason? }` (reason only while it waits), or `null`. The state is derived at read; no flag is stored. |
+| `computer.status` | `GET /api/v1/harness/computer/status` (`session_id`, optional) | `computer:read`, and session view when a session is named | `{ available, reason?, grant, target }`. `reason` is `os`, `elevated_host` or `no_controller`. `grant` is the one live grant of the session (id, session_id, revision, mode, window_id, screenshots, expires_at, state), or `null`. `target` is `{ id, phase, reason? }` (reason only while it waits), or `null`. The state is derived at read; no flag is stored. With no `session_id` it answers the host-wide `available` and `reason`, and `grant` and `target` are `null` (Settings > Computer in its own window reads this). |
 | `computer.grants.revoke` | `POST .../computer/grants/{grant_id}/revoke` (`expected_revision`) | `computer:authorize` and a person with session Admin | The grant is revoked, queued and claimed actions stop, the target closes, and the relay reconciles. A service caller is refused `forbidden_scope`. |
 | `computer.resume` | `POST .../computer/targets/{target_id}/resume` | `computer:authorize` and a person | A target that waits for the person becomes ready with its snapshot dropped (every ref is stale). A target that does not wait is returned unchanged. |
 | `computer.takeover.report` | `POST .../computer/targets/{target_id}/takeover` (`reason` is `user_takeover` or `elevated_window`, optional `target_epoch`) | `computer:control` | The app's native controller reports what the shell saw. Inert for a foreign, stale, closed or already waiting target. |
@@ -259,7 +259,7 @@ The app drains queued actions through the REST API. There is no native bridge. T
 `features/computer/Automation.ts` owns the drain (`createComputerActionConsumer`, `connectComputerActions`). `features/events/useBusInvalidation.ts` wires it next to the browser drain, in the Tauri build only. The steps for one action:
 
 1. A `computer.action_changed` fact with state `queued` (deduped by revision), or the per-session pending read on connect, gap and reconnect, queues the action id once.
-2. The consumer binds the native channel and the controller once. It claims the action. A null claim ends the action.
+2. The consumer has bound the native channel and the controller already (at start, see above; a bind at the first action is the fallback). It claims the action. A null claim ends the action.
 3. If the deadline is past, it posts a `refused` receipt `expired` and does not perform.
 4. It calls `computer_control` `perform` and posts the receipt. An error from the shell becomes a `refused` receipt `native_unavailable`. Nothing is dispatched in this slice, so it is never `uncertain`.
 5. A terminal `refused` or `uncertain` fact cancels the action. A disconnect, reset or stop aborts the queued actions. An action that was consumed is never replayed on reconnect.

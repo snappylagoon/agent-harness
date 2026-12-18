@@ -1,6 +1,6 @@
 # Native half of a plugin: one shared lifecycle
 
-Status: Plan, 2026-12-18. Slices n0 to n2 are built on `feature/native-half`; n3 to n5 are not built.
+Status: Plan, 2026-12-18. Slices n0 to n2 are built on `feature/native-half` (`features/native/Halves.ts`, `computer.status` with an optional session); n3 to n5 are not built.
 
 ## 1. Why
 

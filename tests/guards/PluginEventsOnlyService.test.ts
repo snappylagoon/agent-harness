@@ -12,7 +12,7 @@ const SOURCE_HOMES = [TYPES, "packages/host/src/PluginEvents.ts", "packages/even
 const PREFIX_HOMES = [TYPES, "packages/kernel/src/PluginEvents.ts"];
 
 test("no plugin source imports a bus type: the host events service is the only path", () => {
-  const BUS_IMPORT = /import\s+(?:type\s+)?\{[^}]*\b(?:Bus|StoredBus|MemoryBus)\b[^}]*\}\s+from\s+"@agent-harness\/(?:event-bus|storage)(?:\/[^"]*)?"/;
+  const BUS_IMPORT = /import\s+(?:type\s+)?\{[^}]*\b(?:Bus|StoredBus|MemoryBus)\b[^}]*\}\s+from\s+"@[\w-]+\/(?:event-bus|storage)(?:\/[^"]*)?"/;
   const strays = sourceFiles().filter((file) => PLUGIN_SOURCE.test(file.path) && BUS_IMPORT.test(file.code)).map((file) => file.path);
   expect(strays, "a plugin must call ctx.pluginEvents, never a bus: the service checks the capability and stamps the event").toEqual([]);
 });

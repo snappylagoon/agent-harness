@@ -20,6 +20,9 @@ import { BOARD_COLUMNS, ISSUE_STATE, TASKS_VIEWS, assigneeLabel, assigneesOf, fi
 import type { BoardColumn, BoardIssue, BoardScope, IssueStateId, TasksView } from "./Board";
 import { DragPhase, applyMove, positionPlan } from "./BoardDrag";
 import { CARD_SURFACE, CardFace, ColumnHeader, DropPlaceholder, NewTaskRow } from "./BoardParts";
+import { FadeScroll } from "@/components/ui/fade-scroll";
+import { BOARD_STRIP_CLASS, CARD_CONTAIN } from "./BoardStyle";
+import { BOARD_THIN_SCROLLBAR } from "./BoardScroll";
 import { IssueDialog } from "./IssueDialog";
 import { useBoardDrag } from "./useBoardDrag";
 import { useCreateIssue, useIssues, useMoveIssue } from "./useBoard";
@@ -83,7 +86,7 @@ function CreateDialog({ open, onClose, scope, assignees }: { open: boolean; onCl
 
 function Card({ issue, onOpen, onMove, onPress, hidden, readOnly }: { issue: BoardIssue; onOpen: () => void; onMove: (to: BoardColumn) => void; onPress: (event: ReactPointerEvent<HTMLElement>) => void; hidden: boolean; readOnly: boolean }) {
   return (
-    <li data-slot="board-card" data-issue={issue.id} onPointerDown={readOnly ? undefined : onPress} className={`${CARD_SURFACE} relative ${readOnly ? "" : "cursor-grab"} ${hidden ? "invisible" : ""}`}>
+    <li data-slot="board-card" data-issue={issue.id} onPointerDown={readOnly ? undefined : onPress} className={`${CARD_SURFACE} ${CARD_CONTAIN} relative ${readOnly ? "" : "cursor-grab"} ${hidden ? "invisible" : ""}`}>
       <CardFace issue={issue} onOpen={onOpen} />
       {readOnly ? null : <div data-no-drag className="sr-only focus-within:not-sr-only"><MoveSelect issue={issue} onMove={onMove} /></div>}
     </li>
@@ -236,14 +239,15 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
           ))}
         </div>
       ) : (
-        <div
+        <FadeScroll
+          axis="x"
           ref={columnsRef}
           role="group"
           aria-label="Board columns"
           tabIndex={0}
           data-slot="board-columns"
           data-dragging={dragging === null ? undefined : ""}
-          className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto data-dragging:snap-none rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={`${BOARD_STRIP_CLASS} ${BOARD_THIN_SCROLLBAR}`}
         >
           {BOARD_COLUMNS.map((column) => {
             const cards = groups[column.id].filter((one) => one.id !== dragging?.cardId);
@@ -268,17 +272,17 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
                 className={`flex min-h-0 w-[85%] shrink-0 snap-start flex-col gap-1 rounded-xl border border-transparent bg-muted/50 p-2 transition-[background-color,border-color,opacity] sm:w-72 sm:max-w-80 ${dragging?.overColumn === column.id && column.id !== dragging.from ? "ring-2 ring-inset ring-[color-mix(in_oklch,var(--board-type)_60%,transparent)] bg-muted" : ""} ${allowed ? "" : "opacity-50"}`}
               >
                 <ColumnHeader state={column.id} label={column.label} count={groups[column.id].length} {...(readOnly || column.id !== ISSUE_STATE.Open ? {} : { onAdd: () => setCreating(true) })} />
-                <div data-slot="board-cards" className="flex min-h-24 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
+                <FadeScroll data-slot="board-cards" className={`flex min-h-24 min-w-0 flex-1 flex-col gap-2 overflow-y-auto ${BOARD_THIN_SCROLLBAR}`}>
                   {cards.length === 0 && slotAt < 0 ? <DropPlaceholder>{dragging === null ? "No tasks" : allowed ? "Drop tasks here" : "Cannot move here"}</DropPlaceholder> : null}
                   <ul className="flex flex-col gap-2">
                     {items}
                   </ul>
                   {readOnly || column.id !== ISSUE_STATE.Open ? null : <NewTaskRow onClick={() => setCreating(true)} />}
-                </div>
+                </FadeScroll>
               </section>
             );
           })}
-        </div>
+        </FadeScroll>
       )}
       {lifted === null ? null : createPortal(
         <div

@@ -1,4 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { samePath } from "@agent-harness/plugin-projects";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
 import { AutomationRunDriver } from "./automation/Driver";
@@ -76,6 +78,8 @@ import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
 import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
 import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
+import { branchesList, branchesSwitch } from "./methods/Branches";
+import type { BranchesInput, BranchesListOutput, BranchesSwitchInput, RepoBranches } from "./methods/Branches";
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
@@ -100,9 +104,10 @@ import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
 import type { ExportSessionInput, ExportSessionOutput } from "./methods/Export";
 import { BUILTIN_HOOKS } from "./BuiltinHooks";
 import { createGitReader } from "./GitReader";
+import { workspaceProbe } from "./WorkspaceProbe";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
-import { ProjectBindings, loadBinding } from "./ProjectBinding";
+import { ProjectBindings, loadBinding, repoPathOf } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
 import type { PluginDataBatchOpInput, PluginDataSchemaView } from "./methods/PluginData";
@@ -1345,6 +1350,10 @@ export interface IHost {
   branchChangesList(input: TurnChangesInput): Promise<BranchChangesListOutput>;
   /** The diff of one file of the branch against its base (`sessions.branch_changes.diff`). */
   branchChangesDiff(input: TurnChangesInput & { readonly path: string; readonly repo?: string | undefined }): Promise<BranchChangesDiffOutput>;
+  /** The local git branches of each repo folder the session reaches (`sessions.branches.list`). Needs `view`. */
+  branchesList(input: BranchesInput): Promise<BranchesListOutput>;
+  /** Switches one repo folder of the session to a local branch with a plain `git switch` (`sessions.branches.switch`). Needs the right to run the session; refused when dirty, held by another worktree, unknown, or while a turn runs. */
+  branchesSwitch(input: BranchesSwitchInput): Promise<RepoBranches>;
   /** The MCP servers declared and their state (docs/MCP.md). Refused `mcp_not_configured` with no `mcp-servers` plugin. */
   listMcpServers(): { readonly items: readonly McpServerListed[] };
   /** Connect a declared server by its id, or a new http server by URL. A server that does not connect stays declared, `failed`, and the refusal says why. */
@@ -1991,6 +2000,7 @@ class Host implements IHost {
       onTurnPending: (turnId) => this.runDetached(turnId),
       commands: commandGate(this),
       hooks: this.hooks,
+      workspaceProbe: workspaceProbe((id) => this.sessionGitFolders(id)),
       taskFolders: {
         create: (caller, projectId, name, parentSessionId) =>
           hostCreateProjectWorkspace(this, { caller, projectId, name, parent: { kind: LineageKind.Session, id: parentSessionId }, origin: LineageOrigin.Orchestrator }),
@@ -3906,6 +3916,27 @@ class Host implements IHost {
 
   branchChangesDiff(input: TurnChangesInput & { readonly path: string; readonly repo?: string | undefined }): Promise<BranchChangesDiffOutput> {
     return branchChangesDiff(this, input);
+  }
+
+  branchesList(input: BranchesInput): Promise<BranchesListOutput> {
+    return branchesList(this, input);
+  }
+
+  branchesSwitch(input: BranchesSwitchInput): Promise<RepoBranches> {
+    return branchesSwitch(this, input);
+  }
+
+  /** The git folders the session reaches: its project's repos (the task folder's worktrees when it is in one), else the folders given for chats. */
+  async sessionGitFolders(sessionId: string): Promise<readonly string[]> {
+    const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
+    const bound = session === null ? null : await this.bindings.refresh(session);
+    if (bound !== null) {
+      const repos = bound.repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repoPathOf(repo)] : []));
+      // a session in the project root is on the root folder's own branch when that folder is a git repo itself (a task folder is not: it is made of worktrees)
+      const rootIsRepo = bound.workspace === null && existsSync(join(bound.folder, ".git")) && !repos.some((repo) => samePath(repo, bound.folder));
+      return rootIsRepo ? [bound.folder, ...repos] : repos;
+    }
+    return sessionFolders(this.kernel.root, false).map((folder) => folder.path);
   }
 
   /** The per-turn snapshots (null without the `snapshotsDir` option). */

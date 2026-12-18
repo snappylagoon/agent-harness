@@ -75,7 +75,7 @@ function CommandInput({
 }) {
   return (
     <div data-slot="command-input-wrapper" className={cn("p-1 pb-0", wrapperClassName)}>
-      <InputGroup className="h-8! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!">
+      <InputGroup className="h-8! rounded-lg! border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2! has-[[data-slot=command-input]:focus-visible]:border-ring has-[[data-slot=command-input]:focus-visible]:ring-3 has-[[data-slot=command-input]:focus-visible]:ring-ring/50">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
@@ -107,11 +107,12 @@ function stuckHeadingHeight(list: HTMLElement): number {
 /** The list scrolls under the sticky group headings. Its edges feather by the rule of `useFadeScroll` (the rows under a stuck heading feather below it; the heading stays clear). */
 function CommandList({
   className,
+  scrollbar = false,
   style,
   onScroll,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.List>) {
+}: React.ComponentProps<typeof CommandPrimitive.List> & { /** Show a thin scrollbar (a long list, such as the branches); the default list hides it. */ scrollbar?: boolean }) {
   // the caller may hold the list too (the picker scrolls the highlighted row into view): the hook gives the node to both
   const fade = useFadeScroll<HTMLDivElement>({ inset: stuckHeadingHeight, ref, style, onScroll })
   return (
@@ -122,7 +123,8 @@ function CommandList({
       onScroll={fade.onScroll}
       style={fade.style}
       className={cn(
-        "no-scrollbar max-h-72 scroll-py-1 scroll-pt-(--command-heading-height) scroll-pb-6 [--command-heading-height:calc(var(--spacing)*7)] overflow-x-hidden overflow-y-auto outline-none",
+        scrollbar ? "[scrollbar-width:thin] [scrollbar-color:color-mix(in_oklab,var(--foreground)_35%,transparent)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border" : "no-scrollbar",
+        "max-h-72 scroll-py-1 scroll-pt-(--command-heading-height) scroll-pb-6 [--command-heading-height:calc(var(--spacing)*7)] overflow-x-hidden overflow-y-auto outline-none",
         className
       )}
       {...props}

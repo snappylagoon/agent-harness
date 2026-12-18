@@ -260,6 +260,7 @@
   max-width: 20rem;
 }
 .dock-theme .dv-default-tab-content {
+  white-space: nowrap; /* its own, so no parent rule can wrap a tab title */
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

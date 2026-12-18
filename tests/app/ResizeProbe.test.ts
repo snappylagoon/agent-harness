@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 
-import { ProbeCounter, ResizeTarget, buildReport, createResizeProbe, dragPath, installResizeProbe, percentile, reportMessage, runDrag } from "@agent-harness/app/lib/ResizeProbe";
+import { BudgetRule, ProbeCounter, ResizeTarget, budgetVerdict, buildReport, createResizeProbe, dragPath, installResizeProbe, percentile, reportMessage, runDrag } from "@agent-harness/app/lib/ResizeProbe";
 import type { ProbeEnv } from "@agent-harness/app/lib/ResizeProbe";
 
 import { releaseDom } from "./Dom";
@@ -57,7 +57,7 @@ describe("probe", () => {
     probe.count(ProbeCounter.PtyResize);
     longTask();
     const report = probe.disarm();
-    expect(report).toEqual({ durationMs: 78, frames: 3, p50: 16, p95: 30, p99: 30, maxFrameMs: 30, droppedFramesOver20ms: 1, longTasks: 1, counters: { dock_layout: 2, pty_resize: 1 } });
+    expect(report).toEqual({ durationMs: 78, frames: 3, p50: 16, p95: 30, p99: 30, maxFrameMs: 30, droppedFramesOver20ms: 1, droppedFrameRatio: 0.33, widthWritesPerFrame: 0, layoutCallsPerFrame: 0.67, longTasks: 1, counters: { dock_layout: 2, pty_resize: 1 } });
     probe.count(ProbeCounter.DockLayout);
     probe.arm();
     expect(probe.disarm().counters).toEqual({});
@@ -67,9 +67,37 @@ describe("probe", () => {
     expect(buildReport({ durationMs: 0, deltas: [], longTasks: 0, counters: {} })).toMatchObject({ frames: 0, p50: 0, p99: 0, maxFrameMs: 0 });
   });
 
+  test.each([
+    { name: "10 frames, 2 writes and 1 layout each", frames: 10, counters: { drag_width_write: 20, dock_layout: 10 }, writes: 2, layouts: 1 },
+    { name: "no frames", frames: 0, counters: { drag_width_write: 5, dock_layout: 5 }, writes: 0, layouts: 0 },
+  ])("per-frame numbers: $name", ({ frames, counters, writes, layouts }) => {
+    const report = buildReport({ durationMs: 1, deltas: Array(frames).fill(16), longTasks: 0, counters });
+    expect([report.widthWritesPerFrame, report.layoutCallsPerFrame]).toEqual([writes, layouts]);
+  });
+
+  test.each([
+    { name: "no frames", deltas: [], want: 0 },
+    { name: "1 of 4 over 20 ms", deltas: [16, 16, 16, 30], want: 0.25 },
+  ])("dropped frame ratio: $name", ({ deltas, want }) => {
+    expect(buildReport({ durationMs: 1, deltas, longTasks: 0, counters: {} }).droppedFrameRatio).toBe(want);
+  });
+
   test("the log message fits the client log limit", () => {
     const counters = Object.fromEntries(Object.values(ProbeCounter).map((name) => [name, 123456]));
     expect(reportMessage(buildReport({ durationMs: 1, deltas: [16], longTasks: 0, counters })).length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("budgetVerdict", () => {
+  const ok = { durationMs: 1, frames: 100, p50: 16, p95: 18, p99: 19, maxFrameMs: 19, droppedFramesOver20ms: 0, droppedFrameRatio: 0, widthWritesPerFrame: 2, layoutCallsPerFrame: 1, longTasks: 0, counters: {} };
+  test.each([
+    { name: "within budget", patch: {}, want: [] },
+    { name: "p95 over", patch: { p95: 21 }, want: [BudgetRule.P95] },
+    { name: "dropped ratio over", patch: { droppedFrameRatio: 0.06 }, want: [BudgetRule.Dropped] },
+    { name: "3 width writes per frame", patch: { widthWritesPerFrame: 3 }, want: [BudgetRule.WidthWrites] },
+    { name: "2 layout calls per frame", patch: { layoutCallsPerFrame: 2 }, want: [BudgetRule.LayoutCalls] },
+  ])("$name", ({ patch, want }) => {
+    expect(budgetVerdict({ ...ok, ...patch })).toEqual(want);
   });
 });
 
@@ -94,7 +122,7 @@ describe("run", () => {
     const report = await runDrag(createResizeProbe(), { target: ResizeTarget.Left, distancePx: 40, steps: 4, stepDelayMs: 1 });
     expect(seen.map((event) => event.type)).toEqual(["pointerdown", "pointermove", "pointermove", "pointermove", "pointermove", "pointerup"]);
     expect(seen.filter((event) => event.type === "pointermove").map((event) => event.x)).toEqual([20, 40, 20, 0]);
-    expect(report.frames).toBeGreaterThanOrEqual(0);
+    expect(report.frames).toBeGreaterThanOrEqual(0); // no budget is asserted: a test DOM cannot measure speed
   });
 
   test("the right handle is dragged the other way", async () => {

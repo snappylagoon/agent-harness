@@ -1,30 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { InputGroupButton } from "@/components/ui/input-group";
 import type { AgentClient } from "@agent-harness/client-sdk";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
 import { iconOf } from "../models/AiIcons";
+import { ChipRow, FILTER_CHIP } from "../models/ChipRow";
+import type { ChipSpec } from "../models/ChipRow";
 import { Mark } from "../models/ModelPicker";
+import { cn } from "cn";
 import type { DraftHarness, DraftModel } from "../models/Offerings";
-import { INHERIT_HARNESS } from "../sessions/HarnessChoices";
+import { DEFAULT_MARK_TITLE, INHERIT_HARNESS } from "../sessions/HarnessChoices";
 import { useHarnessStatus } from "../settings/UseHarnessStatus";
+import type { HarnessWire } from "../settings/HarnessesModel";
 import { Tip, TooltipGroup } from "../sidebar/Tip";
-import { LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
-import { HarnessPickEventType, IDLE_HARNESS_PICK, carryModel, composerHarnessChoices, effectiveHarness, harnessButtonLabel, layerWithHarness, reduceHarnessPick, shownHarness } from "./HarnessSelectorModel";
+import { HarnessPickEventType, IDLE_HARNESS_PICK, carryModel, composerHarnessChoices, effectiveHarness, harnessLabel, layerWithHarness, reduceHarnessPick, shownHarness } from "./HarnessSelectorModel";
 import type { HarnessPick } from "./HarnessSelectorModel";
 import { choiceOf, withChoice } from "./Settings";
 import type { ModelChoice } from "./Settings";
 
-// The Harness selector of the composer footer, next to the Model Selector: which program runs the session's loop (the default agent-harness loop, or a subscription
-// harness, docs/HARNESSES.md). It reads the same choices as the Session settings field (`harnessChoices`: a harness that is not ready is disabled with its hint) and
-// writes the same session settings layer key `harness` (`sessions.settings.update`, replace plus expectedVersion; the default removes the key). The pick is one state
-// (HarnessSelectorModel.ts): a pick made while a save is in flight waits and goes after it. On the landing there is no session: the choice is the caller's `draft`.
+// The Harness section of the Model Selector popover (docs/APP.md), between the model list and the Reasoning section: which program runs the session's loop (the built-in
+// harness "agha", or a subscription harness, docs/HARNESSES.md). It reads the same choices as the Session settings field (`harnessChoices`: a harness that is not ready is
+// disabled with its hint) and writes the same session settings layer key `harness` (`sessions.settings.update`, replace plus expectedVersion; the default removes the key). The
+// pick is one state (HarnessSelectorModel.ts): a pick made while a save is in flight waits and goes after it. On the landing there is no session: the choice is the caller's `draft`.
+// The selection is always shown by name; the built-in harness carries a soft "D" marker (`DefaultMark`).
 
 type Client = AgentClient;
 
@@ -38,12 +39,14 @@ async function carriedChoice(client: Client, harness: string, current: ModelChoi
   return { model, reasoning: model === "" || harness !== INHERIT_HARNESS ? "" : current.reasoning };
 }
 
-export function HarnessSelector({ sessionId, labels, draft, draftModel }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftHarness; draftModel?: DraftModel }) {
+export type HarnessPicker = { readonly chosen: string; readonly running: string; readonly choices: ReturnType<typeof composerHarnessChoices>; readonly wires: readonly HarnessWire[]; readonly apply: (value: string) => void };
+
+/** The state of the harness choice (one reducer, HarnessSelectorModel.ts): what is chosen and runs, the options, and the pick. The Model Selector owns it, so a save outlives the popover. */
+export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftHarness | undefined; draftModel?: DraftModel | undefined }): HarnessPicker {
   const client = useClient();
   const queries = useQueryClient();
   const status = useHarnessStatus();
   const wires = status.data?.harnesses ?? [];
-  const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<HarnessPick>(IDLE_HARNESS_PICK);
   const pickRef = useRef<HarnessPick>(IDLE_HARNESS_PICK);
   const labelsRef = useRef(labels);
@@ -51,7 +54,7 @@ export function HarnessSelector({ sessionId, labels, draft, draftModel }: { sess
   const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
   const layer = settings.data?.settings.config as Record<string, unknown> | undefined;
   const storedLayer = typeof layer?.["harness"] === "string" ? (layer["harness"] as string) : INHERIT_HARNESS;
-  // `chosen` is the layer value (the radio: "" is the default); `running` is the harness that runs, the inherited one when the layer has none
+  // `chosen` is the layer value ("" is the default); `running` is the harness that runs, the inherited one when the layer has none
   const chosen = draft === undefined ? shownHarness(pick, storedLayer) : draft.value;
   const running = chosen !== INHERIT_HARNESS ? chosen : draft === undefined ? effectiveHarness(settings.data?.settings.effective) : INHERIT_HARNESS;
 
@@ -84,7 +87,6 @@ export function HarnessSelector({ sessionId, labels, draft, draftModel }: { sess
     });
   };
   const apply = (value: string): void => {
-    setOpen(false);
     if (draft === undefined) {
       step({ type: HarnessPickEventType.Picked, value });
     } else {
@@ -93,32 +95,60 @@ export function HarnessSelector({ sessionId, labels, draft, draftModel }: { sess
     }
   };
 
-  const choices = composerHarnessChoices(wires, chosen === INHERIT_HARNESS ? null : chosen);
-  const name = harnessButtonLabel(running, wires);
-  const tip = running === INHERIT_HARNESS ? "Harness: default" : `Harness: ${name}`;
+  return { chosen, running, choices: composerHarnessChoices(wires, chosen === INHERIT_HARNESS ? null : chosen), wires, apply };
+}
+
+/** The soft "D" badge beside the name of the default harness; its tooltip says "Default". */
+export function DefaultMark({ className }: { className?: string }) {
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Tip label={tip}>
-        <DropdownMenuTrigger render={<InputGroupButton type="button" aria-label="Choose harness" data-slot="harness-selector" data-choice={running} />}>
-          {running === INHERIT_HARNESS ? <Mark name="" /> : <Mark name={name} icon={iconOf(undefined, running)} />}
-          <span className={`max-w-[min(8rem,24cqw)] truncate ${LABEL_HIDDEN[LabelTier.Harness]}`}>{name}</span>
-          <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Harness]} />
-        </DropdownMenuTrigger>
-      </Tip>
-      <DropdownMenuContent side="top" align="start" className="w-64">
-        <DropdownMenuRadioGroup value={chosen} onValueChange={apply} aria-label="Harness">
-          <TooltipGroup>
-            {choices.map((choice) => (
-              <DropdownMenuRadioItem key={choice.value} value={choice.value} disabled={choice.disabled} data-harness={choice.value}>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate">{choice.label}</span>
-                  {choice.hint === null ? null : <span className="truncate text-xs text-muted-foreground">{choice.hint}</span>}
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
-          </TooltipGroup>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Tip label={DEFAULT_MARK_TITLE}>
+      <span data-slot="default-mark" className={cn("inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] leading-none font-medium text-muted-foreground", className)}>D</span>
+    </Tip>
+  );
+}
+
+/** The chip id of the built-in harness: the toggle group ignores an empty value, and the built-in harness's own value is the empty string (the layer key is removed). */
+export const BUILTIN_CHIP_ID = "builtin";
+const chipId = (value: string): string => (value === "" ? BUILTIN_CHIP_ID : value);
+const chipValue = (id: string): string => (id === BUILTIN_CHIP_ID ? "" : id);
+
+/** The Harness section: the label and the selected name at the top, then one segment per choice (disabled ones say why in their description and tooltip). */
+export function HarnessSection({ picker }: { picker: HarnessPicker }) {
+  const { chosen, running, choices, wires, apply } = picker;
+  const shown = harnessLabel(running, wires);
+  // one chip per choice, the same chips as the provider filter of the model list: the soft "D" of the default sits after its name; a harness that is not ready is dimmed and says why
+  const chips: ChipSpec[] = choices.map((choice) => {
+    const label = harnessLabel(choice.value, wires);
+    return {
+      id: chipId(choice.value),
+      label: label.name,
+      mark: choice.isDefault ? <Mark name="" /> : <Mark name={label.name} icon={iconOf(undefined, choice.value)} />,
+      trailing: choice.isDefault ? <DefaultMark className="group-aria-pressed/chip:bg-primary-foreground/20 group-aria-pressed/chip:text-primary-foreground" /> : undefined,
+      disabled: choice.disabled,
+      hint: choice.hint ?? choice.label,
+    };
+  });
+  return (
+    <section aria-label="Harness" data-slot="harness-section" className="shrink-0 border-t px-3 py-2.5">
+      <div className="mb-2 flex items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Harness</span>
+        <span className="truncate font-medium" data-slot="harness-name">{shown.name}</span>
+        {shown.isDefault ? <DefaultMark /> : null}
+      </div>
+      <ChipRow
+        label="Harness"
+        overflowLabel="More harnesses"
+        marks
+        className="px-0 pb-0"
+        chipClassName={FILTER_CHIP}
+        value={chipId(chosen)}
+        chips={chips}
+        onSelect={(id) => {
+          const choice = choices.find((one) => one.value === chipValue(id));
+          if (choice !== undefined && !choice.disabled) apply(choice.value);
+        }}
+      />
+      {choices.map((choice) => (choice.hint !== null && choice.value === chosen ? <p key={choice.value} className="mt-1.5 truncate text-xs text-muted-foreground">{choice.hint}</p> : null))}
+    </section>
   );
 }

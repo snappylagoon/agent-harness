@@ -35,6 +35,7 @@ import { createSpeech } from "./Speech";
 import { createTerminals } from "./Terminals";
 import { createWebhooks } from "./Webhooks";
 import { createBranchChanges } from "./BranchChanges";
+import { createGitBranches } from "./GitBranches";
 import { createProjects } from "./Projects";
 import { createPrompts } from "./Prompts";
 import { createVersions } from "./Versions";
@@ -129,6 +130,8 @@ export type DemoTurn = {
   reasoning: string | null;
   /** What changed since the timeline's previous turn, decided when the turn started. */
   separators: DemoSeparator[];
+  /** The git folders of the session and their branches when the turn started: what the next turn's separators compare with. */
+  folders?: Record<string, string | null>;
   /** A copy made by a branch from a message, and on the last one the source it came from. */
   copied?: boolean;
   branchedFrom?: DemoBranch;
@@ -603,9 +606,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     const choice = demoChoiceOf(settings);
     const stamp = now();
     const previous = held.at(-1) ?? null;
+    const folders = Object.fromEntries((context.gitReposOf?.(session.id) ?? []).map((repo) => [repo.path, repo.branch]));
     const separators = demoSeparators(
-      previous === null ? null : { model: previous.model, reasoning: previous.reasoning, arrivedAt: previous.createdAt },
-      { ...choice, arrivedAt: stamp },
+      previous === null ? null : { model: previous.model, reasoning: previous.reasoning, arrivedAt: previous.createdAt, folders: previous.folders ?? {} },
+      { ...choice, arrivedAt: stamp, folders },
       previous?.branchedFrom !== undefined && held.every((one) => one.copied === true) ? previous.branchedFrom : null,
       options.timeZone,
     );
@@ -634,6 +638,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       endedAt: null,
       ...choice,
       separators,
+      folders,
     };
     turns.set(id, turn);
     session.members?.[timelineId]?.push(id);
@@ -1336,6 +1341,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   };
 
   const fake = createFakeLocal(script, streams, { validate: options.validate === true });
+  createGitBranches(context).attach(fake.client);
   const ai = createDemoAi([...MODELS.map((model) => ({ id: model.address, name: model.name, outputModalities: ["text"] })), { id: "demo:embed", name: "Demo Embed", outputModalities: ["embeddings"] }]);
   return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, linkIssue: issuesDemo.link, notifications: { publish: notifications.publish, raise: notifications.raise } });
 }

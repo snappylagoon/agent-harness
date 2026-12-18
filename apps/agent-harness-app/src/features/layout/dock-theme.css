@@ -79,16 +79,28 @@
   }
 }
 
-.dock-theme .dv-tabs-container {
+/* The same feather for the horizontal `.app-tabs` rows (the right sidebar's Files / Workspaces / plugin tabs): they scroll with no scrollbar and fade at the edge that hides tabs. */
+.dock-theme .dv-tabs-container,
+.app-tabs:not([aria-orientation="vertical"]) {
   mask-image: linear-gradient(to right, transparent, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent);
   animation: tab-strip-feather linear both;
   animation-timeline: scroll(self inline);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dock-theme .dv-tabs-container {
+  .dock-theme .dv-tabs-container,
+  .app-tabs:not([aria-orientation="vertical"]) {
     animation: none;
   }
+}
+
+/* While a sidebar edge is dragged (`data-resizing` on the left wrapper or on the right frame) the feather is off: the scroll-driven animation and the mask would repaint
+   every strip on every frame. Both return when the attribute goes, at the end of the drag. */
+[data-resizing] .dock-theme .dv-tabs-container,
+[data-resizing] .app-tabs:not([aria-orientation="vertical"]),
+[data-slot="right-sidebar-frame"][data-resizing] .app-tabs:not([aria-orientation="vertical"]) {
+  animation: none;
+  mask-image: none;
 }
 
 /* One geometry for every group's tab strip, in every scope (chats and projects draw the same dock): each part of the strip is one chrome row high and centres its

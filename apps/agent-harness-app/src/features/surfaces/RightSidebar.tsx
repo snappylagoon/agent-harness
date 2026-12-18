@@ -1,5 +1,5 @@
 import { FolderTreeIcon, GitBranchIcon } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { useEffect, useMemo } from "react";
 
 import { sidebarResizeHandleClass, sidebarWidthMotion } from "@/components/SidebarToggleIcon";
@@ -11,7 +11,7 @@ import { FileExplorer } from "../files/FileExplorer";
 import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
-import { KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
+import { RIGHT_WIDTH_VARIABLE, KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
 import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
 import { WindowControlsSpace } from "../shell/WindowControls";
 import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
@@ -36,34 +36,38 @@ export function RightSidebar() {
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);
   const { state, tab } = useRightSidebar();
-  // The drag writes the width on the frame and the aside (once per frame) and the handle's `aria-valuenow`; the store gets one `SetWidth` at release.
+  // The drag writes an inline `width` (px) on the frame and the aside (once per frame) and the handle's `aria-valuenow`, never the width variable; the store gets one `SetWidth` at release, then the inline widths React renders are put back.
   const drag = useResizeDrag((event) => {
     const handle = event.currentTarget;
     const frameNode = handle.closest<HTMLElement>("[data-slot=right-sidebar-frame]");
     const aside = frameNode?.querySelector<HTMLElement>("aside") ?? null;
+    const boxes = [frameNode, aside].flatMap((box) => (box ? [{ box, saved: box.style.width }] : []));
+    const restore = (): void => {
+      for (const { box, saved } of boxes) box.style.width = saved;
+    };
     const startX = event.clientX;
     const start = clampWidth(getRightSidebar().state.width, window.innerWidth);
     const widthAt = (x: number): number => clampWidth(start + startX - x, window.innerWidth);
     const paint = (next: number): void => {
       if (aside === null || !aside.isConnected) return; // the column was closed under the drag: nothing to draw
-      if (frameNode !== null) frameNode.style.width = `${next}px`;
-      if (aside !== null) aside.style.width = `${next}px`;
+      for (const { box } of boxes) {
+        box.style.width = `${next}px`;
+        probeCount(ProbeCounter.DragWidthWrite);
+      }
       handle.setAttribute("aria-valuenow", String(next));
     };
-    // `data-resizing` (no easing) stays until the next frame, so the width the commit sets is not eased towards.
-    const release = (): void => void requestAnimationFrame(() => frameNode?.removeAttribute("data-resizing"));
-    frameNode?.setAttribute("data-resizing", "true");
     return {
+      mark: frameNode,
       resize: (x) => paint(widthAt(x)),
       finish: (x) => {
         const next = widthAt(x);
         paint(next);
         dispatchRightSidebar({ kind: RightSidebarEventKind.SetWidth, width: next });
-        release();
+        restore();
       },
       cancel: () => {
-        paint(start);
-        release();
+        restore();
+        handle.setAttribute("aria-valuenow", String(start));
       },
     };
   });
@@ -92,7 +96,7 @@ export function RightSidebar() {
   const width = clampWidth(state.width, window.innerWidth);
   // One frame for every state, so its width animates with the left sidebar's tokens (none while the edge is dragged, see `data-resizing`, or under reduced motion) and ends at 0 when closed.
   const frame = (children: ReactNode) => (
-    <div data-slot="right-sidebar-frame" data-state={state.phase} style={{ width: isOpen ? width : 0 }} className={cn("relative flex min-h-0 shrink-0", sidebarWidthMotion(isOpen))}>
+    <div data-slot="right-sidebar-frame" data-state={state.phase} style={{ [RIGHT_WIDTH_VARIABLE]: `${width}px`, width: isOpen ? `var(${RIGHT_WIDTH_VARIABLE})` : 0 } as CSSProperties} className={cn("relative flex min-h-0 shrink-0", sidebarWidthMotion(isOpen))}>
       {children}
     </div>
   );
@@ -116,7 +120,7 @@ export function RightSidebar() {
   return frame(
     <>
       <div data-slot="right-sidebar-clip" className="flex min-h-0 w-full overflow-hidden">
-        <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width }} className="flex shrink-0 flex-col border-l bg-background">
+        <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width: `var(${RIGHT_WIDTH_VARIABLE})` }} className="flex shrink-0 flex-col border-l bg-background">
           <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
             {tabCount > 1 || withFiles ? (
               <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1 [--tab-strip-background:transparent]">

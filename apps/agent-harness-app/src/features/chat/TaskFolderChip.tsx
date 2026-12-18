@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { GitBranchIcon } from "lucide-react";
+import { FolderIcon } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
@@ -12,6 +12,7 @@ import {
   TASK_FOLDER_CHIP_SIZE,
   TASK_FOLDER_LABEL_CLASS,
   TaskFolderChipAction,
+  TaskFolderChipKind,
   TaskFolderPickEventKind,
   reduceTaskFolderPick,
   taskFolderChipView,
@@ -75,7 +76,8 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
     writer: bound.data?.writer ?? null,
     folders,
   });
-  if (view === null) return null;
+  // A started session in the project root has nothing to pick and nothing to warn about, and the git branch chip says where it works: no chip.
+  if (view === null || view.kind === TaskFolderChipKind.ProjectRoot) return null;
 
   const refresh = async (): Promise<void> => {
     await Promise.all([queries.invalidateQueries({ queryKey: keys.projects.all }), queries.invalidateQueries({ queryKey: keys.sessions.all })]);
@@ -85,7 +87,7 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
 
   const content = (
     <>
-      <GitBranchIcon aria-hidden="true" className={taskFolderIconTone(view.kind)} />
+      <FolderIcon aria-hidden="true" className={taskFolderIconTone(view.kind)} />
       <span className={TASK_FOLDER_LABEL_CLASS}>{view.label}</span>
     </>
   );

@@ -7,7 +7,7 @@ import { ManualClock } from "@agent-harness/core/Clock";
 import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
 import { SessionEventKind } from "@agent-harness/sessions/Events";
 import { SeparatorKind, calendarDay, describeSeparator, separatorsFor } from "@agent-harness/sessions/Separators";
-import type { SeparatorFacts } from "@agent-harness/sessions/Separators";
+import type { IWorkspaceProbe, SeparatorFacts, WorkspaceFolderFact } from "@agent-harness/sessions/Separators";
 import { LocalTraceStore } from "@agent-harness/sessions/Trace";
 import { branchFromMessage } from "@agent-harness/sessions/services/SessionBranching";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
@@ -99,17 +99,40 @@ describe("separatorsFor", () => {
   });
 });
 
+const withFolders = (folders: readonly WorkspaceFolderFact[] | null): SeparatorFacts => ({ ...facts("test:a", "high", NOON), folders });
+const repoA = { path: "C:\\work\\a", branch: "main" };
+
+describe("separatorsFor, folders and branches", () => {
+  test.each([
+    ["nothing changed", withFolders([repoA]), withFolders([{ path: "c:/work/a/", branch: "main" }]), []],
+    ["a branch moved (a path spelled another way is the same folder)", withFolders([repoA]), withFolders([{ path: "c:/work/a", branch: "dev" }]), [{ kind: SeparatorKind.BranchChanged, path: "c:/work/a", from: "main", to: "dev" }]],
+    ["a detached head", withFolders([repoA]), withFolders([{ ...repoA, branch: null }]), [{ kind: SeparatorKind.BranchChanged, path: repoA.path, from: "main", to: null }]],
+    ["a folder added", withFolders([repoA]), withFolders([repoA, { path: "/b", branch: "dev" }]), [{ kind: SeparatorKind.FolderAdded, path: "/b", branch: "dev" }]],
+    ["a folder removed tells nothing", withFolders([repoA, { path: "/b", branch: "dev" }]), withFolders([repoA]), []],
+    ["the previous turn had no record", withFolders(null), withFolders([repoA]), []],
+    ["the probe could not read", withFolders([repoA]), withFolders(null), []],
+  ] as const)("%s", (_name, before, now, expected) => {
+    expect(separatorsFor(before, now, null, "UTC")).toEqual(expected as never);
+  });
+
+  test("the first turn has none, and describeSeparator says both", () => {
+    expect(separatorsFor(null, withFolders([repoA]), null, "UTC")).toEqual([]);
+    expect(describeSeparator({ kind: SeparatorKind.FolderAdded, path: "/b", branch: null })).toBe("folder added: /b (branch none)");
+    expect(describeSeparator({ kind: SeparatorKind.BranchChanged, path: "/b", from: "main", to: "dev" })).toBe("branch changed in /b: main to dev");
+  });
+});
+
 const model = (name: string, reasoning?: string): AiAgentConfig => ({ generation: { text: { model: name, ...(reasoning === undefined ? {} : { reasoning }) } } }) as AiAgentConfig;
 
 /** A session whose model answers "one", "two", ...; every turn is traced. */
-async function world(timeZone = "UTC") {
+async function world(timeZone = "UTC", workspaceProbe: IWorkspaceProbe | null = null) {
   const made = fresh();
   const seeded = await seedSession(made.uow, { ownerId: "ann" });
   await made.uow.commit();
   const generator = new ScriptedGenerator(answer("one"), answer("two"), answer("three"), answer("four"));
   const trace = { store: new LocalTraceStore(mkdtempSync(join(tmpdir(), "separators-"))), flushSeconds: 0 };
   const clock = new ManualClock(made.clock.now(), timeZone);
-  const env = createSessionEnv({ uow: made.uow, clock, agents: sourceOf(generator, { clock }), heartbeatSeconds: 0, trace });
+  const env = createSessionEnv({ uow: made.uow, clock, agents: sourceOf(generator, { clock }), heartbeatSeconds: 0, trace, workspaceProbe });
   const send = async (sessionId: string, settings: AiAgentConfig | null = null): Promise<string> => {
     let turnId = "";
     for await (const item of generate(env, { caller: ann, sessionId, message: "hello", settings })) {
@@ -148,6 +171,29 @@ describe("a turn's separators in a running session", () => {
     ]);
     const told = (await w.traced(id, third)).filter((e) => e["kind"] === SessionEventKind.TurnSeparator);
     expect(told.map((e) => (e["separator"] as { kind: string }).kind)).toEqual([SeparatorKind.DayGap, SeparatorKind.SettingsChanged]);
+  });
+
+  test("folders are recorded on each turn; a moved branch and a new folder are told at the next turn, once, and a probe that fails tells nothing", async () => {
+    const answers: (readonly WorkspaceFolderFact[] | null)[] = [
+      [{ path: "/a", branch: "main" }],
+      [{ path: "/a", branch: "main" }],
+      [{ path: "/a", branch: "dev" }, { path: "/b", branch: "main" }],
+      null,
+    ];
+    const w = await world("UTC", { folders: async () => answers.shift() ?? null });
+    const id = w.session.id;
+    for (let turn = 0; turn < 4; turn += 1) {
+      await w.send(id, model("test:a"));
+    }
+    expect(await w.separators(id)).toEqual([
+      [],
+      [],
+      [
+        { kind: SeparatorKind.BranchChanged, path: "/a", from: "main", to: "dev" },
+        { kind: SeparatorKind.FolderAdded, path: "/b", branch: "main" },
+      ],
+      [],
+    ]);
   });
 
   test("a turn run again (a retry, a takeover) keeps its separators and tells nothing twice", async () => {

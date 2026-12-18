@@ -1,22 +1,23 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { HARNESS_HINT } from "@agent-harness/app/features/sessions/HarnessChoices";
-
 import { body, chat } from "./ComposerUi";
-import { cleanup, fireEvent, waitFor, waitUntilGone, within } from "./Dom";
+import { cleanup, fireEvent, waitFor, within } from "./Dom";
 
-// The composer's Harness selector on the demo world: its menu, the layer key it writes, and the model list under a harness. The pure rules are in HarnessSelectorModel.test.ts.
+// The Harness section of the model popover on the demo world: where it sits, its options, the layer key it writes, and the model list under a harness. The pure rules are in HarnessSelectorModel.test.ts.
 
-const trigger = (form: ReturnType<typeof within>) => form.getByRole("button", { name: "Choose harness" });
+const modelButton = (form: ReturnType<typeof within>) => form.getByRole("button", { name: "Choose model" });
 const layerOf = async (client: Awaited<ReturnType<typeof chat>>["client"], sessionId: string) => (await client.sessions.settings.get({ sessionId })).settings.config as Record<string, unknown>;
 
-async function openMenu(form: ReturnType<typeof within>): Promise<HTMLElement> {
-  fireEvent.click(trigger(form));
-  const menu = await waitFor(() => body().getByRole("menu"));
+async function openSection(form: ReturnType<typeof within>): Promise<{ popover: HTMLElement; section: HTMLElement }> {
+  fireEvent.click(modelButton(form));
+  const popover = (await waitFor(() => body().getByLabelText("Search models"))).closest("[data-slot=popover-content]") as HTMLElement;
+  const section = within(popover).getByRole("region", { name: "Harness" });
   // the rows come with `harnesses.status`
-  await waitFor(() => expect(within(menu).getAllByRole("menuitemradio").length).toBe(5));
-  return menu;
+  await waitFor(() => expect(section.querySelectorAll("[data-chip]").length).toBe(5));
+  return { popover, section };
 }
+
+const option = (section: HTMLElement, value: string) => section.querySelector<HTMLElement>(`[data-chip="${value}"]`)!;
 
 export function harnessSelectorTests(): void {
   beforeEach(() => {
@@ -24,40 +25,64 @@ export function harnessSelectorTests(): void {
   });
   afterEach(cleanup);
 
-  describe("the harness selector", () => {
-    test("it lists the default and the four harnesses; only the ready one is enabled, the others say why", async () => {
+  describe("the harness section of the model popover", () => {
+    test("the composer footer has no harness dropdown", async () => {
       const ui = await chat(false);
-      const menu = await openMenu(ui.form);
-      const rows = within(menu).getAllByRole("menuitemradio");
-      expect(rows.map((row) => [row.getAttribute("data-harness"), row.getAttribute("aria-disabled") === "true" || row.hasAttribute("data-disabled")])).toEqual([["", false], ["claude_code", false], ["codex", true], ["grok", true], ["antigravity", true]]);
-      expect(within(menu).getAllByText(HARNESS_HINT).length).toBe(1);
+      expect(ui.form.queryByRole("button", { name: "Choose harness" })).toBeNull();
     });
 
-    test("choosing a ready harness writes the layer key, and the default removes it", async () => {
+    test("the section sits between the model list and the Reasoning section", async () => {
       const ui = await chat(false);
-      const menu = await openMenu(ui.form);
-      fireEvent.click(within(menu).getByRole("menuitemradio", { name: /Claude Code/ }));
+      const { popover, section } = await openSection(ui.form);
+      const reasoning = within(popover).getByRole("region", { name: "Reasoning" });
+      expect(section.compareDocumentPosition(reasoning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(within(popover).getByLabelText("Search models").compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test("it lists agha and the four harnesses; only the ready one is enabled, the others say why", async () => {
+      const ui = await chat(false);
+      const { section } = await openSection(ui.form);
+      const rows = [...section.querySelectorAll<HTMLElement>("[data-chip]")];
+      expect(rows.map((row) => [row.getAttribute("data-chip"), row.hasAttribute("data-disabled")])).toEqual([["builtin", false], ["claude_code", false], ["codex", true], ["grok", true], ["antigravity", true]]);
+      expect(rows[0]?.textContent).toContain("agha");
+      expect(section.textContent).not.toContain("Default");
+      expect(option(section, "codex").getAttribute("aria-disabled")).toBe("true");
+    });
+
+    test("the selected harness is shown by name, agha with the soft D marker", async () => {
+      const ui = await chat(false);
+      const { section } = await openSection(ui.form);
+      expect(within(section).getByText("agha", { selector: "[data-slot=harness-name]" })).toBeTruthy();
+      expect(section.querySelector("[data-slot=default-mark]")).toBeTruthy();
+      expect(modelButton(ui.form).querySelector("[data-slot=harness-suffix]")?.textContent).toContain("agha");
+    });
+
+    test("choosing a ready harness writes the layer key, and agha removes it", async () => {
+      const ui = await chat(false);
+      const { section } = await openSection(ui.form);
+      fireEvent.click(option(section, "claude_code"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBe("claude_code"));
-      await waitUntilGone(() => body().queryByRole("menu"));
-      await waitFor(() => expect(trigger(ui.form).getAttribute("data-choice")).toBe("claude_code"));
-      const again = await openMenu(ui.form);
-      fireEvent.click(within(again).getByRole("menuitemradio", { name: /Session type default/ }));
+      await waitFor(() => expect(modelButton(ui.form).querySelector("[data-slot=harness-suffix]")?.textContent).toContain("Claude Code"));
+      fireEvent.click(option(section, "builtin"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBeUndefined());
+    });
+
+    test("a disabled harness does not write the layer key", async () => {
+      const ui = await chat(false);
+      const { section } = await openSection(ui.form);
+      fireEvent.click(option(section, "codex"));
+      expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBeUndefined();
     });
 
     test("with a harness chosen the model list holds only that harness's models, in one group", async () => {
       const ui = await chat(false);
-      const menu = await openMenu(ui.form);
-      fireEvent.click(within(menu).getByRole("menuitemradio", { name: /Claude Code/ }));
-      await waitFor(() => expect(trigger(ui.form).getAttribute("data-choice")).toBe("claude_code"));
+      const { popover, section } = await openSection(ui.form);
+      fireEvent.click(option(section, "claude_code"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBe("claude_code"));
-      fireEvent.click(ui.form.getByRole("button", { name: "Choose model" }));
-      const popover = await waitFor(() => body().getByLabelText("Search models"));
-      const list = popover.closest("[data-slot=popover-content]") as HTMLElement;
-      await waitFor(() => expect(within(list).getByRole("button", { name: "Opus" })).toBeTruthy());
-      expect(within(list).getByRole("button", { name: "Sonnet" })).toBeTruthy();
-      expect(within(list).getByRole("button", { name: "Haiku" })).toBeTruthy();
-      expect(within(list).queryByRole("button", { name: /Claude Sonnet 5\.5/ })).toBeNull();
+      await waitFor(() => expect(within(popover).getByRole("button", { name: "Opus" })).toBeTruthy());
+      expect(within(popover).getByRole("button", { name: "Sonnet" })).toBeTruthy();
+      expect(within(popover).getByRole("button", { name: "Haiku" })).toBeTruthy();
+      expect(within(popover).queryByRole("button", { name: /Claude Sonnet 5\.5/ })).toBeNull();
     });
   });
 }

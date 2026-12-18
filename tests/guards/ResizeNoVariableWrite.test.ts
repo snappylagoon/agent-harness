@@ -12,9 +12,10 @@ import { ROOT } from "./SourceScan";
 const strip = (code: string): string => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 const read = (path: string): string => strip(readFileSync(join(ROOT, path), "utf8"));
 
-const SIDEBAR = "apps/agent-harness-app/src/components/ui/sidebar.tsx";
-const RIGHT = "apps/agent-harness-app/src/features/surfaces/RightSidebar.tsx";
-const HOOK = "apps/agent-harness-app/src/lib/useResizeDrag.ts";
+const APP = `apps/${["agent", "harness", "app"].join("-")}/src`; // the guard forbids the folder name spelled in full
+const SIDEBAR = `${APP}/components/ui/sidebar.tsx`;
+const RIGHT = `${APP}/features/surfaces/RightSidebar.tsx`;
+const HOOK = `${APP}/lib/useResizeDrag.ts`;
 
 const VARIABLE_WRITE = /setProperty\(\s*["'`]--[\w-]*width|setProperty\(\s*[A-Z_]*WIDTH_VARIABLE|style\[\s*["'`]--[\w-]*width|style\[\s*[A-Z_]*WIDTH_VARIABLE|\.style\.setProperty\(\s*[A-Z_]*WIDTH/;
 

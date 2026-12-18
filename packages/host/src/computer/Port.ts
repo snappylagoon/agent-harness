@@ -1,5 +1,6 @@
 import type { AiCaller, ComputerAction, ComputerWindowIdentity } from "@agent-harness/core";
-import { ComputerActionKind, withTimeout, AiErrorCode, ComputerStatusReason } from "@agent-harness/core";
+import { ComputerActionKind, withTimeout, AiErrorCode, ComputerStatusReason, ComputerRefusalCode, ComputerRestrictionRule, computerRestrictionVerdict } from "@agent-harness/core";
+import type { ComputerProfileRestriction } from "@agent-harness/core";
 import { EventType, type Bus } from "@agent-harness/event-bus";
 import { ComputerUnavailableReason, Service } from "@agent-harness/kernel";
 import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerActionView, IComputerCaptureView } from "@agent-harness/kernel";
@@ -32,6 +33,18 @@ export function computerStatusReason(facts: { os: boolean; elevated: boolean; co
   if (host === ComputerUnavailableReason.Os) return ComputerStatusReason.Os;
   if (host === ComputerUnavailableReason.ElevatedHost) return ComputerStatusReason.ElevatedHost;
   return facts.controller ? undefined : ComputerStatusReason.NoController;
+}
+
+/**
+ * The refusal text of a profile restriction for a window to attach, or undefined when it allows it. Names the profile and the rule, never the pattern
+ * list; unknown window facts under a restriction are refused (fail closed). The restriction is a trusted host value, never shown to the model.
+ */
+export function computerProfileRefusal(restriction: ComputerProfileRestriction | undefined, window: { readonly title: string; readonly processName: string } | undefined): string | undefined {
+  if (restriction === undefined) return undefined;
+  if (window === undefined) return `rule: ${ComputerRefusalCode.ProfileRefused}: the application of this target is not known, and a profile restricts what can be attached`;
+  const verdict = computerRestrictionVerdict(restriction, window);
+  if (verdict.allowed) return undefined;
+  return `rule: ${ComputerRefusalCode.ProfileRefused}: ${window.processName === "" ? window.title : window.processName} ${verdict.rule === ComputerRestrictionRule.Deny ? "is in the deny list of" : "is not in the allow list of"} profile ${verdict.profileName}`;
 }
 
 /** The turn a computer generation may start for: the session and the services of its active turn. */
@@ -67,6 +80,8 @@ export interface ComputerPortDeps {
   readonly os?: () => boolean;
   /** True when the host runs elevated (the OS then lets it drive nothing safely). Default: false until the native side reports it. */
   readonly elevated?: () => boolean;
+  /** The title and process name of a window the person can see, or undefined when the host does not know them. With a profile restriction in force an unknown window is refused at attach (fail closed). */
+  readonly describeWindow?: (windowId: string) => { readonly title: string; readonly processName: string } | undefined;
   /** The trusted identity of the window an `attach` names (the native window list). Without it an implicit grant cannot be minted. */
   readonly resolveWindow?: (windowId: string) => ComputerWindowIdentity | undefined;
   /** The person's consent for pixels to reach the model, read at each use (the relay holds it). Default: off. */
@@ -139,7 +154,11 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
     restriction: readRestriction,
     async prepare(call) {
       check();
-      await readRestriction();
+      const restricted = (await readRestriction()) as ComputerProfileRestriction | undefined;
+      if (call.action.kind === ComputerActionKind.Attach && restricted !== undefined) {
+        const refusal = computerProfileRefusal(restricted, deps.describeWindow?.(String(call.action["windowId"])));
+        if (refusal !== undefined) throw new SessionRefused(AiErrorCode.InvalidInput, refusal);
+      }
       const signal = AbortSignal.any([call.signal ?? new AbortController().signal, AbortSignal.timeout(5000)]);
       if (WRITE_ACTIONS.includes(call.action.kind)) {
         // fail closed: a throw while reading the input or running the rules is a deny, never an allow

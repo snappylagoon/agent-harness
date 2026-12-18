@@ -110,6 +110,9 @@
       "name": "browser_profiles"
     },
     {
+      "name": "computer_profiles"
+    },
+    {
       "name": "traces"
     },
     {
@@ -48821,7 +48824,8 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin",
-                "browser_profile"
+                "browser_profile",
+                "computer_profile"
               ]
             }
           },
@@ -49006,7 +49010,8 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin",
-                "browser_profile"
+                "browser_profile",
+                "computer_profile"
               ]
             }
           },
@@ -49192,7 +49197,8 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin",
-                "browser_profile"
+                "browser_profile",
+                "computer_profile"
               ]
             }
           },
@@ -49361,7 +49367,8 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin",
-                "browser_profile"
+                "browser_profile",
+                "computer_profile"
               ]
             }
           },
@@ -49542,7 +49549,8 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin",
-                "browser_profile"
+                "browser_profile",
+                "computer_profile"
               ]
             }
           },
@@ -49723,7 +49731,8 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin",
-                "browser_profile"
+                "browser_profile",
+                "computer_profile"
               ]
             }
           },
@@ -54707,6 +54716,713 @@
             },
             "x-error-codes": [
               "browser_profile_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/computer-profiles": {
+      "get": {
+        "operationId": "computer_profiles_list",
+        "summary": "The computer access profiles (host-wide), by name; the model never reads them",
+        "tags": [
+          "computer_profiles"
+        ],
+        "x-method": "computer_profiles.list",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "A slug of the name unless `profile_id` named it at the first write"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "allow_list",
+                                  "deny_list"
+                                ]
+                              },
+                              "patterns": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "`process:<file name>` or `title:<glob>` (`*` matches any run), lowercase"
+                              },
+                              "revision": {
+                                "type": "string",
+                                "description": "12 hex characters of the sha256 of name, description, mode and patterns; moves only with them"
+                              },
+                              "created_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "updated_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "description",
+                              "mode",
+                              "patterns",
+                              "revision",
+                              "created_at",
+                              "updated_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "put": {
+        "operationId": "computer_profiles_put",
+        "summary": "Create or replace one computer access profile (host-wide). Its id is the slug of its name unless `profile_id` names the profile to replace, which is how a rename keeps the id",
+        "tags": [
+          "computer_profiles"
+        ],
+        "x-method": "computer_profiles.put",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "profile_id": {
+                    "description": "The profile to replace. Left out, the id is the slug of `name`",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Unique among the profiles"
+                  },
+                  "description": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "allow_list",
+                      "deny_list"
+                    ]
+                  },
+                  "patterns": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253
+                    },
+                    "description": "`process:<file name>` or `title:<glob>`: trimmed, lowercased, repeats dropped; a title needs a non-`*` character"
+                  }
+                },
+                "required": [
+                  "name",
+                  "mode",
+                  "patterns"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "profile": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "A slug of the name unless `profile_id` named it at the first write"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "allow_list",
+                                "deny_list"
+                              ]
+                            },
+                            "patterns": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "`process:<file name>` or `title:<glob>` (`*` matches any run), lowercase"
+                            },
+                            "revision": {
+                              "type": "string",
+                              "description": "12 hex characters of the sha256 of name, description, mode and patterns; moves only with them"
+                            },
+                            "created_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "updated_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "description",
+                            "mode",
+                            "patterns",
+                            "revision",
+                            "created_at",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "profile"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "409": {
+            "description": "Error: computer_profile_name_taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "computer_profile_name_taken"
+            ]
+          },
+          "422": {
+            "description": "Error: computer_profile_invalid_pattern, invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "computer_profile_invalid_pattern",
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/computer-profiles/{profile_id}": {
+      "get": {
+        "operationId": "computer_profiles_get",
+        "summary": "One computer access profile by id, or by name when no profile has that id",
+        "tags": [
+          "computer_profiles"
+        ],
+        "x-method": "computer_profiles.get",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile's id; when none has it, the profile with that name"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "profile": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "A slug of the name unless `profile_id` named it at the first write"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "allow_list",
+                                "deny_list"
+                              ]
+                            },
+                            "patterns": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "`process:<file name>` or `title:<glob>` (`*` matches any run), lowercase"
+                            },
+                            "revision": {
+                              "type": "string",
+                              "description": "12 hex characters of the sha256 of name, description, mode and patterns; moves only with them"
+                            },
+                            "created_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "updated_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "description",
+                            "mode",
+                            "patterns",
+                            "revision",
+                            "created_at",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "profile"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: computer_profile_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "computer_profile_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "computer_profiles_delete",
+        "summary": "Remove one computer access profile",
+        "tags": [
+          "computer_profiles"
+        ],
+        "x-method": "computer_profiles.delete",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "removed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: computer_profile_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "computer_profile_not_found"
             ]
           },
           "500": {
@@ -72517,6 +73233,9 @@
           "command_not_found",
           "command_read_only",
           "commands_not_configured",
+          "computer_profile_invalid_pattern",
+          "computer_profile_name_taken",
+          "computer_profile_not_found",
           "conflicting_resolutions",
           "empty_user_message",
           "escalation_unbound",
@@ -78037,6 +78756,7 @@
               "mcp_server",
               "ui_plugin",
               "browser_profile",
+              "computer_profile",
               "automation_script"
             ],
             "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"
@@ -78147,6 +78867,7 @@
               "mcp_server",
               "ui_plugin",
               "browser_profile",
+              "computer_profile",
               "automation_script"
             ],
             "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"

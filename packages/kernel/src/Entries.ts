@@ -365,7 +365,7 @@ export interface ISecretsService {
 }
 
 /** The file-backed kinds whose history is kept (`DocumentKind` of the protocol; the kernel names them as strings and imports nothing). */
-export type IVersionKind = "agent" | "prompt" | "skill" | "mcp_server" | "ui_plugin" | "browser_profile";
+export type IVersionKind = "agent" | "prompt" | "skill" | "mcp_server" | "ui_plugin" | "browser_profile" | "computer_profile";
 
 /** What a version records: who, from where, and how it relates to other versions. */
 export interface IVersionRecordOptions {

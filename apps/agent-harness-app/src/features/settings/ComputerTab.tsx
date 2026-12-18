@@ -4,6 +4,7 @@ import { dockChatSessionIds } from "../computer/Sessions";
 import { setComputerPrefs, useComputerPrefs } from "../computer/ComputerPrefs";
 import { useComputerStatuses } from "../computer/useComputerStatus";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
+import { ComputerProfilesSection } from "./ComputerProfilesSection";
 import { ComputerAvailabilityKind, computerPageView } from "./ComputerModel";
 
 export interface ComputerTabProps {
@@ -43,12 +44,8 @@ export function ComputerTab({ sessionIds }: ComputerTabProps) {
           </SettingsRow>
         </SettingsGroup>
       </SettingsCategory>
-      <SettingsCategory title="Allowed applications" description="A list of applications an agent may use. Not built yet.">
-        <SettingsGroup>
-          <SettingsRow label="Allowed applications" description="Coming in a later step. Nothing is stored here.">
-            <p aria-disabled="true" className="text-sm text-muted-foreground">Not available yet.</p>
-          </SettingsRow>
-        </SettingsGroup>
+      <SettingsCategory title="Allowed applications" description="Named allow and deny lists of windows an agent may use. A deny match refuses; an allow list refuses every window it does not name.">
+        <ComputerProfilesSection />
       </SettingsCategory>
     </div>
   );

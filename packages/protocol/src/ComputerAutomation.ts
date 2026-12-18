@@ -114,3 +114,77 @@ export function computerCapabilityFlags(value: unknown): ComputerCapabilityFlags
 export function computerControllerIdentityMatches(a: ComputerControllerIdentity, b: ComputerControllerIdentity): boolean {
   return a.tenant === b.tenant && a.sessionId === b.sessionId && a.targetId === b.targetId && a.controllerInstanceId === b.controllerInstanceId && a.controllerEpoch === b.controllerEpoch && a.leaseEpoch === b.leaseEpoch && a.grantId === b.grantId && a.expiresAt === b.expiresAt;
 }
+/** The caps of a computer access profile (docs/COMPUTER.md): the name and description are the host's to check, the pattern caps are `parseComputerProfilePatterns`'s. */
+export const COMPUTER_PROFILE_LIMITS = { nameChars: 80, descriptionChars: 300, patterns: 200, patternChars: 253 } as const;
+/** Why a profile pattern list is refused. */
+export const ComputerProfilePatternProblem = { Empty: "empty", TooLong: "too_long", Malformed: "malformed", TooMany: "too_many" } as const;
+export type ComputerProfilePatternProblem = (typeof ComputerProfilePatternProblem)[keyof typeof ComputerProfilePatternProblem];
+export type ComputerProfilePatternsResult =
+  | { readonly ok: true; readonly patterns: readonly string[] }
+  | { readonly ok: false; readonly problem: ComputerProfilePatternProblem; /** The entry at fault as written; empty for `too_many`. */ readonly pattern: string };
+const PROCESS_PREFIX = "process:";
+const TITLE_PREFIX = "title:";
+/** A window as a profile sees it: the title and the process file name. */
+export interface ComputerProfileWindow { readonly title: string; readonly processName: string }
+function patternWellFormed(pattern: string): boolean {
+  if (pattern.startsWith(PROCESS_PREFIX)) {
+    const name = pattern.slice(PROCESS_PREFIX.length);
+    return name !== "" && !/[\\/*?]/.test(name) && name === name.trim();
+  }
+  if (pattern.startsWith(TITLE_PREFIX)) return /[^*]/.test(pattern.slice(TITLE_PREFIX.length));
+  return false;
+}
+/** Cleans a profile's pattern list: each entry trimmed and lowercased, repeats dropped (first kept), then held to the grammar `process:<file name>` (exact, no path, no wildcard) or `title:<text>` (a glob where `*` matches any run, with at least one other character). Returns the cleaned list or the first problem. */
+export function parseComputerProfilePatterns(value: readonly string[]): ComputerProfilePatternsResult {
+  const cleaned: string[] = [];
+  for (const raw of value) {
+    const pattern = raw.trim().toLowerCase();
+    if (pattern === "") return { ok: false, problem: ComputerProfilePatternProblem.Empty, pattern: raw };
+    if (pattern.length > COMPUTER_PROFILE_LIMITS.patternChars) return { ok: false, problem: ComputerProfilePatternProblem.TooLong, pattern: raw };
+    if (!patternWellFormed(pattern)) return { ok: false, problem: ComputerProfilePatternProblem.Malformed, pattern: raw };
+    if (!cleaned.includes(pattern)) cleaned.push(pattern);
+  }
+  if (cleaned.length > COMPUTER_PROFILE_LIMITS.patterns) return { ok: false, problem: ComputerProfilePatternProblem.TooMany, pattern: "" };
+  return { ok: true, patterns: Object.freeze(cleaned) };
+}
+function globMatches(glob: string, text: string): boolean {
+  const parts = glob.split("*");
+  if (parts.length === 1) return glob === text;
+  const first = parts[0]!;
+  const last = parts[parts.length - 1]!;
+  if (!text.startsWith(first) || text.length < first.length + last.length || !text.endsWith(last)) return false;
+  let at = first.length;
+  const end = text.length - last.length;
+  for (const part of parts.slice(1, -1)) {
+    const found = text.indexOf(part, at);
+    if (found < 0 || found + part.length > end) return false;
+    at = found + part.length;
+  }
+  return true;
+}
+/** Whether a pattern names the window: `process:` compares the process file name exactly, `title:` is a glob on the title; both ignore case. A pattern of neither form names nothing. */
+export function computerProfilePatternMatches(pattern: string, window: ComputerProfileWindow): boolean {
+  const lowered = pattern.toLowerCase();
+  if (lowered.startsWith(PROCESS_PREFIX)) return window.processName.toLowerCase() === lowered.slice(PROCESS_PREFIX.length);
+  if (lowered.startsWith(TITLE_PREFIX)) return globMatches(lowered.slice(TITLE_PREFIX.length), window.title.toLowerCase());
+  return false;
+}
+/** The mode words of a profile, mirrored from `ComputerAccessProfileMode` of core (core depends on this package, not the other way). */
+export type ComputerProfileLike = { readonly mode: "allow_list" | "deny_list"; readonly patterns: readonly string[] };
+/** One attached access profile as the host resolved it: its identity and revision, its name (for the refusal text) and its list. Host-set, trusted, never a model argument. */
+export interface ComputerRestrictionProfile extends ComputerProfileLike { readonly id: string; readonly name: string; readonly revision: string }
+/** The profiles in force for one computer session. Deny wins; a miss on any allow list refuses (intersection); an empty allow list refuses everything; no profiles allows. */
+export interface ComputerProfileRestriction { readonly profiles: readonly ComputerRestrictionProfile[] }
+export const ComputerRestrictionRule = { Deny: "deny", NotInAllowList: "not_in_allow" } as const;
+export type ComputerRestrictionRule = (typeof ComputerRestrictionRule)[keyof typeof ComputerRestrictionRule];
+export type ComputerRestrictionVerdict = { readonly allowed: true } | { readonly allowed: false; readonly rule: ComputerRestrictionRule; readonly profileName: string };
+/** Whether the restriction lets a window be attached, and if not which profile refuses it and by which rule (never the patterns). */
+export function computerRestrictionVerdict(restriction: ComputerProfileRestriction | undefined, window: ComputerProfileWindow): ComputerRestrictionVerdict {
+  if (restriction === undefined) return { allowed: true };
+  const named = restriction.profiles.map(profile => ({ profile, named: profile.patterns.some(pattern => computerProfilePatternMatches(pattern, window)) }));
+  const denied = named.find(entry => entry.profile.mode === "deny_list" && entry.named);
+  if (denied !== undefined) return { allowed: false, rule: ComputerRestrictionRule.Deny, profileName: denied.profile.name };
+  const missed = named.find(entry => entry.profile.mode === "allow_list" && !entry.named);
+  if (missed !== undefined) return { allowed: false, rule: ComputerRestrictionRule.NotInAllowList, profileName: missed.profile.name };
+  return { allowed: true };
+}

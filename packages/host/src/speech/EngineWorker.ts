@@ -1,6 +1,9 @@
 // The engine child process (entered with `bun EngineWorker.ts`, or re-entering the compiled sidecar): it loads transcribe-cpp with the CPU
 // backend (the GPU backend only when the load asks for it: the host falls back to a CPU load when that fails) and answers the requests of `EngineProtocol.ts` one at a time. It is the only file that imports the native engine.
 // Bundled to `worker.js` in the engine folder by `scripts/PackageEngine.ts`; `transcribe-cpp` and `koffi` stay external and resolve from there.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { EngineBackend, EngineOp, LineSplitter, encodeLine, pcmFromB64 } from "./EngineProtocol";
 import type { EngineReply, EngineRequest } from "./EngineProtocol";
 
@@ -30,6 +33,11 @@ const WARM_UP_SAMPLES = 8000;
 async function handle(request: EngineRequest): Promise<EngineReply> {
   switch (request.op) {
     case EngineOp.Load: {
+      const resources = join(import.meta.dir, "native");
+      if (process.platform === "win32" && existsSync(join(resources, "koffi", `${process.platform}_${process.arch}`, "koffi.node"))) {
+        // Koffi supports a resourcesPath lookup. Keep its native addon below MAX_PATH too.
+        (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath = resources;
+      }
       engine = (await import(request.modulePath ?? "transcribe-cpp")) as Engine;
       await engine.initialize();
       model = await engine.TranscribeModel.load(request.modelPath, { backend: request.useGpu ? "auto" : "cpu" });

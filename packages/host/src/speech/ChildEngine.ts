@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AiErrorCode, SPEECH_IDLE_UNLOAD_MS } from "@agent-harness/core";
 
-import { ENGINE_TARGETS, targetKey } from "./Catalogue";
+import { ENGINE_TARGETS, WINDOWS_ENGINE_LIBRARY, packagedNativeDirectory, targetKey } from "./Catalogue";
 import { SpeechError } from "./Engine";
 import type { EngineAvailability, EngineExit, SpeechEngine, SpeechEngineDriver } from "./Engine";
 import { EngineBackend, EngineOp, LineSplitter, encodeLine, pcmToB64 } from "./EngineProtocol";
@@ -216,6 +216,7 @@ function installedEngine(packageName: string): string {
 export const ENGINE_DIR_ENV = "AGENT_HARNESS_ENGINE_DIR";
 /** Set in the child of a compiled sidecar so that the sidecar binary runs as plain Bun on the worker file. */
 export const BUN_BE_BUN_ENV = "BUN_BE_BUN";
+const TRANSCRIBE_LIBRARY_ENV = "TRANSCRIBE_LIBRARY";
 const WORKER_FILE = "worker.js";
 
 export type ChildEngineDriverOptions = Omit<ChildEngineOptions, "command" | "cwd" | "modulePath"> & {
@@ -271,7 +272,7 @@ export class ChildEngineDriver implements SpeechEngineDriver {
     const search = target === undefined ? null : this.search(target.package);
     const located = search?.found ?? null;
     const base = { loadTimeoutMs: this.options.loadTimeoutMs, requestTimeoutMs: this.options.requestTimeoutMs, maxRestarts: this.options.maxRestarts };
-    if (located === null) {
+    if (located === null || target === undefined) {
       return new ChildEngine({ ...base, env: this.options.env });
     }
     if (located.kind === "module") {
@@ -279,7 +280,10 @@ export class ChildEngineDriver implements SpeechEngineDriver {
     }
     // The packaged engine: Bun runs the bundled worker with the engine folder as its working directory. A compiled sidecar is not Bun, so it is asked to act as Bun.
     const asBun: Record<string, string> = isBun(this.execPath) ? {} : { [BUN_BE_BUN_ENV]: "1" };
-    return new ChildEngine({ ...base, command: [this.execPath, join(located.dir, WORKER_FILE)], cwd: located.dir, env: { ...asBun, ...this.options.env } });
+    const nativeLibrary: Record<string, string> = this.platform === "win32" ? {
+      [TRANSCRIBE_LIBRARY_ENV]: resolve(packagedNativeDirectory(located.dir, this.platform, target.package), WINDOWS_ENGINE_LIBRARY),
+    } : {};
+    return new ChildEngine({ ...base, command: [this.execPath, join(located.dir, WORKER_FILE)], cwd: located.dir, env: { ...asBun, ...this.options.env, ...nativeLibrary } });
   }
 
   private folders(): string[] {
@@ -293,7 +297,10 @@ export class ChildEngineDriver implements SpeechEngineDriver {
     const looked: string[] = [];
     for (const dir of this.folders()) {
       looked.push(dir);
-      const complete = ["transcribe-cpp", "koffi", packageName].every((name) => this.exists(join(dir, "node_modules", ...name.split("/"), "package.json")));
+      const native = packagedNativeDirectory(dir, this.platform, packageName);
+      const complete = ["transcribe-cpp", "koffi"].every((name) => this.exists(join(dir, "node_modules", name, "package.json")))
+        && this.exists(join(native, "package.json"))
+        && (this.platform !== "win32" || this.exists(join(native, WINDOWS_ENGINE_LIBRARY)));
       if (complete && this.exists(join(dir, WORKER_FILE))) {
         return { found: { kind: "folder", dir } };
       }

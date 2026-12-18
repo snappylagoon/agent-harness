@@ -89,6 +89,7 @@ export const SpeechVocabularyEntry = z.strictObject({
 /** What `speech.follow` pushes (the gap marker first: a loose event object must not swallow it). */
 export const SpeechStreamEvent = z.union([
   WatchGap,
+  z.object({ kind: z.literal("partial"), run, text: str, phrase_seq: z.number().int().min(1).meta({ description: "The number the open phrase will get; the next `phrase` replaces this draft" }) }),
   z.object({ kind: z.literal("phrase"), run, text: str }),
   z.object({ kind: z.literal("final"), run, text: str }),
   z.object({ kind: z.literal("empty"), run }),
@@ -222,7 +223,7 @@ export const speech = methodsOf([
   defineMethod({
     method: "speech.follow",
     transport: "ws",
-    summary: "The events of a dictation session: `phrase` (text), `final` (text), `empty` (nothing heard), `error` (code), `ended`; each carries the client's `run`",
+    summary: "The events of a dictation session: `partial` (text, phrase_seq: a draft of the open phrase, local models only), `phrase` (text), `final` (text), `empty` (nothing heard), `error` (code), `ended`; each carries the client's `run`",
     params: z.strictObject({ session_id: sessionId, after: str.optional() }),
     result: SubscriptionResult,
     errors: ["speech_session_not_found"],

@@ -208,6 +208,9 @@ export const messages: Messages = {
     ],
     "). Try again, or pick a smaller model in Settings > Voice. The log is speech/host.log in the app data folder."
   ],
+  "app.composer.dictationInterim": [
+    "Speech being recognised"
+  ],
   "app.composer.dictationInterrupted": [
     "Dictation was interrupted. Nothing was inserted."
   ],

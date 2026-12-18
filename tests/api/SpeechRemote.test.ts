@@ -68,7 +68,15 @@ let b: Running;
 beforeAll(async () => {
   process.env[TOKEN_ENV] = TOKEN;
   b = await open("b", TEXT_FROM_B, callsB);
+  // the shipped files have no card for the remote model (the local `speech/` cards are layered in only for `local:` addresses), so the user layer brings its own
   const user = [
+    "models:",
+    "  - id: openai/whisper-tiny",
+    "    name: Whisper tiny",
+    "    context_length: 448",
+    "    architecture: { input_modalities: [audio], output_modalities: [text] }",
+    "    top_provider: { max_completion_tokens: 448 }",
+    "    supported_parameters: []",
     "providers:",
     `  - id: hostb`,
     "    protocol: openai",

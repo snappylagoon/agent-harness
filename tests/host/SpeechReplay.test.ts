@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { SpeechEarly } from "@agent-harness/core/Speech";
 import { EnergyVad } from "@agent-harness/host/speech/Vad";
 
-import { ADAPTIVE_JSON, ADAPTIVE_REPORT, BASELINE_JSON, BASELINE_REPORT, FRAME_SAMPLES, SCENARIOS, buildAdaptiveComparison, buildBaseline, renderAdaptiveReport, clipFrames, countCuts, generateClip, percentile, renderReport, runReplay, wordErrorRate } from "../../scripts/SpeechReplay";
+import { ADAPTIVE_JSON, ADAPTIVE_REPORT, BASELINE_JSON, BASELINE_REPORT, EARLY_JSON, EARLY_REPORT, buildEarlyComparison, renderEarlyReport, FRAME_SAMPLES, SCENARIOS, buildAdaptiveComparison, buildBaseline, renderAdaptiveReport, clipFrames, countCuts, generateClip, percentile, renderReport, runReplay, wordErrorRate } from "../../scripts/SpeechReplay";
 import type { ClipPause } from "../../scripts/SpeechReplay";
 
 // The offline replay of dictation (scripts/SpeechReplay.ts): generated clips, metrics and the six clocks with the real SpeechService and a fake clock.
@@ -101,5 +102,27 @@ describe("SpeechReplay adaptive comparison", () => {
     const fresh = await buildAdaptiveComparison();
     expect(JSON.parse(readFileSync(join(root, ADAPTIVE_JSON), "utf8"))).toEqual(JSON.parse(JSON.stringify(fresh)));
     expect(readFileSync(join(root, ADAPTIVE_REPORT), "utf8")).toBe(renderAdaptiveReport(fresh));
+  }, 60_000);
+
+  test("a fresh run reproduces the committed early JSON and report", async () => {
+    const root = join(import.meta.dir, "..", "..");
+    const fresh = await buildEarlyComparison();
+    expect(JSON.parse(readFileSync(join(root, EARLY_JSON), "utf8"))).toEqual(JSON.parse(JSON.stringify(fresh)));
+    expect(readFileSync(join(root, EARLY_REPORT), "utf8")).toBe(renderEarlyReport(fresh));
+  }, 90_000);
+});
+
+describe("SpeechReplay early transcription", () => {
+  const seeds = [1, 2, 3];
+  test("early auto keeps the text and the phrases of early off, and is sooner after a quiet pause", async () => {
+    const off = await buildBaseline({ seeds, early: SpeechEarly.Off, local: true });
+    const auto = await buildBaseline({ seeds, early: SpeechEarly.Auto, local: true });
+    off.scenarios.forEach((row, index) => {
+      expect(auto.scenarios[index]!.rows.map((item) => item.transcript)).toEqual(row.rows.map((item) => item.transcript));
+      expect(auto.scenarios[index]!.summary.phrases).toBe(row.summary.phrases);
+    });
+    const p50 = (data: typeof off) => data.scenarios.find((row) => row.name === "quiet-room")!.summary.clocks.perceivedMs.p50!;
+    expect(p50(auto)).toBeLessThan(p50(off));
+    expect(auto.scenarios.every((row) => row.rows.every((item) => item.speculations !== undefined))).toBe(true);
   }, 60_000);
 });

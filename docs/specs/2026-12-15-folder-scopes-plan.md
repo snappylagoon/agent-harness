@@ -1,4 +1,4 @@
-Status: Plan, not built. Waiting for the answers in section 8.
+Status: Built, steps F1 to F5. The chat-scope part (the chat folder list) is superseded by [Chat folders: library, list per chat, project toggle](2026-12-18-chat-folder-scopes-plan.md).
 
 # Folder scopes: chat folders, project folders, shared-folder picker
 

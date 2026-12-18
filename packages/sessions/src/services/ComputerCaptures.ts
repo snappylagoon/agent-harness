@@ -34,7 +34,7 @@ async function pending(env: SessionEnv, actionId: string, scope: ComputerService
   const action = await env.uow.computerAutomation.get(actionId);
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== ComputerActionPhase.CapturePending || action.request.deadlineAt <= env.clock.now().getTime()
     || action.request.identity.controllerInstanceId !== scope.controller?.controllerInstanceId || action.request.identity.controllerEpoch !== scope.controller.controllerEpoch || !(await computerActionAuthorized(env, action, scope))) return conflict();
-  const target = await env.uow.computerAutomation.get(action.targetId);
+  const target = action.targetId === null ? null : await env.uow.computerAutomation.get(action.targetId);
   if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id) return conflict();
   return { ...action, state: action.state };
 }

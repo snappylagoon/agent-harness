@@ -1692,7 +1692,7 @@ The app binds its native computer controller and drains queued computer actions 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
 | `computer.controller.bind` | `controller_instance_id`, `controller_epoch` | `{}` | `automation_resource_not_found`, `version_conflict` | Idempotent for the same reference |
-| `computer.controller.unbind` | none | `{}` | `automation_resource_not_found` | Idempotent; later claims and receipts are refused |
+| `computer.controller.unbind` | `controller_instance_id` | `{}` | `automation_resource_not_found` | Idempotent; later claims and receipts are refused. An instance that is not the bound one changes nothing (the host logs it) |
 | `computer.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `automation_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current controller; at most 50 |
 | `computer.actions.claim` | `action_id`, `controller_instance_id`, `controller_epoch` | the controller request, or `null` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | A second claim answers `null`; the request carries identity, deadline, authority and the typed action |
 | `computer.takeover.report` | `target_id`, `reason` (`user_takeover`, `elevated_window`), `target_epoch` | `{ id, phase, reason? }` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | Inert for a foreign, stale, closed or already waiting target |

@@ -42,6 +42,8 @@ export type ModelListProps = {
   readonly filter?: (entry: ModelEntry) => boolean;
   /** Only when given the reasoning footer shows (the agent form omits it). */
   readonly reasoning?: ReasoningProp;
+  /** A section pinned under the list, above the reasoning footer (the composer's Harness section). */
+  readonly pinned?: ReactNode;
   readonly variant?: "popover" | "field";
   /** Namespaces the remembered chip; unset = the composer's own key. */
   readonly storageKey?: string;
@@ -151,7 +153,7 @@ export function ModelPicker({ value, onChange, emptyLabel, filter, reasoning, di
   );
 }
 
-export function ModelList({ input, entries: all, value, onChoose, emptyLabel, filter, reasoning, variant = "popover", storageKey }: ModelListProps) {
+export function ModelList({ input, entries: all, value, onChoose, emptyLabel, filter, reasoning, pinned, variant = "popover", storageKey }: ModelListProps) {
   const entries = useMemo(() => (filter === undefined ? all : all.filter(filter)), [all, filter]);
   const groups = useMemo(() => chipGroups(entries), [entries]);
   const field = variant === "field";
@@ -355,6 +357,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
           </button>
         )}
       </div>
+      {pinned}
       {reasoning === undefined ? null : <ReasoningControl selected={selected} modelName={selected === undefined ? "" : shortName(selected, groups.find((one) => one.id === selected.groupId))} effort={effort} onChange={reasoning.onChange} />}
     </div>
   );

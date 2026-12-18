@@ -1,6 +1,6 @@
 import { assertNever } from "@agent-harness/client-sdk";
 
-import { INHERIT_HARNESS, harnessChoices } from "../sessions/HarnessChoices";
+import { DEFAULT_HARNESS_NAME, INHERIT_HARNESS, harnessChoices } from "../sessions/HarnessChoices";
 import type { HarnessChoice } from "../sessions/HarnessChoices";
 import type { HarnessWire } from "../settings/HarnessesModel";
 import type { HarnessModelsRow } from "./Models";
@@ -17,9 +17,15 @@ export function effectiveHarness(effective: unknown): string {
   return typeof value === "string" ? value : INHERIT_HARNESS;
 }
 
-/** What the button says: the harness display name, or "Default" for the default loop. */
-export function harnessButtonLabel(value: string, wires: readonly HarnessWire[]): string {
-  return value === INHERIT_HARNESS ? "Default" : (wires.find((wire) => wire.harnessId === value)?.name ?? value);
+/** What is shown for a harness: always its name ("agha" for the unset value), and whether it is the default one (a soft marker goes beside the name). */
+export function harnessLabel(value: string, wires: readonly HarnessWire[]): { readonly name: string; readonly isDefault: boolean } {
+  return value === INHERIT_HARNESS ? { name: DEFAULT_HARNESS_NAME, isDefault: true } : { name: wires.find((wire) => wire.harnessId === value)?.name ?? value, isDefault: false };
+}
+
+/** The tooltip of the model button: the model and its level, then the harness that runs it (always; the default one says so in words). */
+export function modelButtonTip(base: string, value: string, wires: readonly HarnessWire[]): string {
+  const harness = harnessLabel(value, wires);
+  return `${base} · ${harness.name}${harness.isDefault ? " (default)" : ""}`;
 }
 
 /** The `harnesses.models` rows with their display names (from `harnesses.status`; the id when the name is not known). */

@@ -5,7 +5,7 @@ import { HarnessId } from "@agent-harness/core/Harnesses";
 import { useHarnessStatus } from "../settings/UseHarnessStatus";
 import { INHERIT_HARNESS, harnessChoices } from "./HarnessChoices";
 
-// The harness of one session: which program runs its loop. Unset, the session type's own harness runs ("Session type default"); a choice is the session layer's `harness`.
+// The harness of one session: which program runs its loop. Unset, the session type's own harness runs (the built-in harness, "agha"); a choice is the session layer's `harness`.
 
 export type HarnessFieldProps = {
   /** The layer's stored value, or null when the layer has none. */

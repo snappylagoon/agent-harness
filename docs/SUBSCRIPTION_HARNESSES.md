@@ -45,7 +45,7 @@ The Settings page (`apps/agent-harness-app/src/features/settings/HarnessesTab.ts
 
 ## Picking a harness
 
-- **Composer.** The **Harness selector** sits left of the Model Selector. It offers "Session type default" (our own loop) and the harnesses that are `ready`; one that is not ready is disabled and says why. See [APP.md](APP.md#the-composers-harness-selector-and-models-per-harness).
+- **Composer.** The **Harness** section of the Model Selector popover (above Reasoning) offers "agha" (our own loop, marked as the default) and the harnesses that are `ready`; one that is not ready is disabled and says why. See [APP.md](APP.md#the-composers-harness-selector-and-models-per-harness).
 - **Session settings.** The **Harness** field of the session settings dialog is the same choice. Both write the `harness` key of the session's settings layer (`sessions.settings.update`); resetting to the default removes the key. A new session takes the draft choice. The router picks by id and never falls back: an id that is not mounted fails the turn with a message that lists what is mounted.
 - **`claude_code` with no model** runs on the person's own login (the ambient route); the row needs no `allowAmbientLogin`. A signed-out login ends the turn `failed` with `cli_signed_out` and a message that names the Sign in button.
 - **`grok` and `antigravity`** need `allowAmbientLogin: true` on their row for the person's own login. The model the agent names is not forwarded: the vendor agent picks its own.

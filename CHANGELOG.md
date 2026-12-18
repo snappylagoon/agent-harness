@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added faster dictation (plan steps d0 to d7): text is inserted into the composer while the person speaks (setting `dictation.live_text`, default `true`), the phrase being spoken shows as a pending pill from the new speech event kind `SpeechEventKind.Partial` (`partial`, with `text` and `phrase_seq`), early transcription on local addresses (`dictation.early`, `auto` or `off`, default `auto`), the adaptive detector (`dictation.vad`, `energy` or `adaptive`, default `energy`), a warm start of the local engine at `speech.start`, and the replay script `bun run replay:speech` with the report `docs/specs/reports/2026-12-17-dictation-speed-report.md`.
+
 - Fixed `issue_read` showing only the board of the calling chat: it takes the optional `scope` (`IssueReadScope`: `project`, the default, or `session`), and a plain call lists every task of the project the chat is bound to, including tasks of other chats and never those of another project. `issue_write` is unchanged. The description of `issue_read` changed (gate row `issue_read_description`, a "built, not benchmarked" report).
 
 - Added the Links section to the task dialog and the worker name on the board card (step s5 of the orchestrator review plan): rows "Created in turn", "Worked by" and "Reviewed by" from the issue `links`, plain text when the viewer cannot open the session; the origin opens the chat at that turn; the demo backend gains the test hook `linkIssue`.

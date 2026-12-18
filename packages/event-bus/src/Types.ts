@@ -62,6 +62,8 @@ export const EventType = {
   ScriptToolsChanged: "script_tools.changed",
   /** A browser access profile was written or removed: `data` is `{ profile_id }`, ids only; no session, so no tenant (host-wide). */
   BrowserProfilesChanged: "browser_profiles.changed",
+  /** A computer access profile was written or removed: `data` is `{ profile_id }`, ids only; no session, so no tenant (host-wide). */
+  ComputerProfilesChanged: "computer_profiles.changed",
   UiPluginInstalled: "ui_plugin.installed",
   UiPluginRemoved: "ui_plugin.removed",
   UiPluginChanged: "ui_plugin.changed",

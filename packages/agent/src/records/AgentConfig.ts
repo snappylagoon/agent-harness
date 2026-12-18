@@ -280,6 +280,8 @@ export const AiAgentConfigSchema = z
       wait: AiWaitSettingsSchema.optional(),
       /** The browser access profile this layer names (docs/BROWSER_PROFILES.md); layers add theirs, none removes another's. */
       browser: z.strictObject({ profile: z.string().min(1).max(80).optional() }).readonly().optional(),
+      /** The computer access profile this layer names (docs/COMPUTER.md); layers add theirs, none removes another's. */
+      computer: z.strictObject({ profile: z.string().min(1).max(80).optional() }).readonly().optional(),
     }),
   )
   .readonly();
@@ -297,6 +299,7 @@ export const AGENT_CONFIG_MERGE_RULES: MergeRules = {
     tools: {},
     wait: {},
     browser: {},
+    computer: {},
   },
 };
 

@@ -18,6 +18,7 @@ import type { ISecretKeys, ISecrets } from "./Secrets";
 import type { ISessionSearchRepository } from "./Search";
 import type { ISessionMemoryLabelRepository } from "./MemoryLabels";
 import type { IBrowserProfileRepository } from "./BrowserProfiles";
+import type { IComputerProfileRepository } from "./ComputerProfiles";
 import type { ILineageRepository } from "./Lineage";
 import type { IToolGroupRepository } from "./ToolGroups";
 import type { IPluginDataRepository, IPluginTableRepository, PluginTableSpec } from "./PluginData";
@@ -94,6 +95,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   /** The lineage of task folders (`task_lineage`). */
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;
+  readonly computerProfiles: IComputerProfileRepository;
   readonly sessions: ISessionRepository;
   readonly timelines: ISessionTimelineRepository;
   readonly turns: ISessionTurnRepository;

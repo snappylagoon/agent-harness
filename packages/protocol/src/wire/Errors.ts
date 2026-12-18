@@ -51,7 +51,7 @@ const NOT_FOUND = [
   "self_edit_not_found",
   "session_not_found", "turn_not_found", "timeline_not_found", "message_not_found", "user_message_not_found", "request_not_found",
   "command_not_found", "ask_not_found", "feedback_not_found", "job_not_found", "memory_not_found", "memory_label_not_found", "tombstone_not_found", "session_type_not_found",
-  "settings_version_not_found", "operation_run_not_found", "file_not_found", "marketplace_not_found", "mcp_server_not_found", "workspace_folder_not_found", "project_not_found", "project_repo_not_found", "worktree_not_found", "skill_not_found", "tool_not_found", "tool_group_not_found", "browser_profile_not_found", "agent_not_found", "prompt_not_found", "version_not_found",
+  "settings_version_not_found", "operation_run_not_found", "file_not_found", "marketplace_not_found", "mcp_server_not_found", "workspace_folder_not_found", "project_not_found", "project_repo_not_found", "worktree_not_found", "skill_not_found", "tool_not_found", "tool_group_not_found", "browser_profile_not_found", "computer_profile_not_found", "agent_not_found", "prompt_not_found", "version_not_found",
   "issue_not_found", "plugin_data_not_found", "reaction_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found", "speech_session_not_found",
 ] as const;
 
@@ -66,7 +66,7 @@ const CONFLICT = [
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
   "turn_in_flight", "timeline_exists", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "approval_claimed", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
-  "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required",
+  "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "computer_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required",
   "checksum_mismatch", "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy", "harness_not_signed_out",
 ] as const;
 
@@ -88,7 +88,7 @@ const REFUSED = [
   "issue_invalid", "issue_review_required", "issue_review_refused", "webhook_url_invalid", "inbound_hook_invalid", "reaction_invalid", "no_session",
   "terminal_cwd_invalid", "terminal_shell_not_found", "protected_path", "harness_no_login_command",
   "speech_consent_required", "speech_model_missing",
-  "tool_group_derived", "browser_profile_invalid_pattern",
+  "tool_group_derived", "browser_profile_invalid_pattern", "computer_profile_invalid_pattern",
 ] as const;
 
 /** Overrides of the class default: `[status, codes]`. `file_limit_reached` is a refusal that answers 409. */

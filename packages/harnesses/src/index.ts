@@ -1,7 +1,13 @@
 import { CliHarness } from "@agent-harness/agent/harness/cli/index";
 import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
-import { aiHarnessCapabilities, namedEntry } from "@agent-harness/agent/harness/index";
-import type { AiHarnessCapabilities, AiHarnessEntry, AiHarnessRegistry, IAiHarness } from "@agent-harness/agent/harness/index";
+import {
+  aiHarnessCapabilities,
+  namedEntry,
+  type AiHarnessCapabilities,
+  type AiHarnessEntry,
+  type AiHarnessRegistry,
+  type IAiHarness,
+} from "@agent-harness/agent";
 import { ClaudeCodeBinding, PiBinding } from "./bindings";
 import { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarness";
 import { CodexBinding } from "./codex/Binding";

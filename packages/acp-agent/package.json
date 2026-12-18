@@ -13,7 +13,6 @@
   "dependencies": {
     "@agent-harness/acp": "workspace:*",
     "@agent-harness/agent": "workspace:*",
-    "@agent-harness/client-sdk": "workspace:*",
     "@agent-harness/core": "workspace:*",
     "@agent-harness/protocol": "workspace:*"
   },

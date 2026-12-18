@@ -6,9 +6,8 @@ import {
   type AcpRequestPermissionOutcome,
   type AcpSessionModeState,
 } from "@agent-harness/acp";
-import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
-import { AiPermissionMode } from "@agent-harness/agent/tools/Permissions";
-import { AiApprovalDuration } from "@agent-harness/core/ask/index";
+import { BuiltinTool, AiPermissionMode } from "@agent-harness/agent";
+import { AiApprovalDuration } from "@agent-harness/core";
 
 /**
  * The agha side of the ACP adapter: the one home of the strings that map agha to ACP. Every ACP wire string

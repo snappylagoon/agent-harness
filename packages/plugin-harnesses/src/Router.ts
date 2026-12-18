@@ -1,9 +1,7 @@
 import { Service, definePlugin } from "@agent-harness/kernel";
 import type { Context, IHarnessEntry } from "@agent-harness/kernel";
 
-import { AiHarnessRegistry } from "@agent-harness/agent/harness/Registry";
-import { aiHarnessCapabilities } from "@agent-harness/agent/harness/Port";
-import type { AiHarnessCapabilities, IAiHarness } from "@agent-harness/agent/harness/Port";
+import { AiHarnessRegistry, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarness } from "@agent-harness/agent";
 // by package name, not "./Errors": the router is bundled for reload, and a package import stays the host's one module, so
 // `instanceof HarnessRouteError` holds for whoever catches it (a relative import would be a private copy in the bundle)
 import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";

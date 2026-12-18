@@ -52,7 +52,8 @@ export type HarnessStatusView = {
   readonly canSignIn: boolean;
   readonly canInstall: boolean;
   readonly probeId: number;
-  readonly probedAt: string | null;
+  /** When it was last probed; absent before the first probe. */
+  readonly probedAt?: string;
 };
 
 /** The probe the host holds, and when each harness was last probed. Made at first use; nothing runs until a status call. */
@@ -186,6 +187,7 @@ export class HarnessesState {
     const flags = availabilityFlags(state);
     // `unprobed` is not a wire value: a call probes first, so it only shows when a probe could not be applied; read it as missing.
     const wireState = state.kind === UNPROBED ? HarnessAvailability.Missing : state.kind;
+    const probedAt = this.#probedAt.get(id);
     return {
       harnessId: id,
       name: descriptor.displayName,
@@ -200,7 +202,7 @@ export class HarnessesState {
       canSignIn: flags.canSignIn,
       canInstall: flags.canInstall,
       probeId: state.probeId,
-      probedAt: this.#probedAt.get(id) ?? null,
+      ...(probedAt === undefined ? {} : { probedAt }),
     };
   }
 }

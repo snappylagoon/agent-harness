@@ -1,7 +1,7 @@
 import { definePlugin } from "@agent-harness/kernel";
 import type { Context, IHarnessEntry } from "@agent-harness/kernel";
 
-import type { AiHarnessCapabilities, IAiHarness } from "@agent-harness/agent/harness/Port";
+import type { AiHarnessCapabilities, IAiHarness } from "@agent-harness/agent";
 
 /** Announced on the root context so a deployment (and a test) can watch the lifecycle of what a harness plugin built. */
 export interface IHarnessLifecycle {

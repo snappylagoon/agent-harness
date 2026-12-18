@@ -16,7 +16,7 @@ import {connectComputerActions} from "../computer/Automation";
 import type {ComputerActionFeed} from "../computer/Automation";
 import {connectComputerFacts} from "../computer/Facts";
 import {dockChatSessionIds} from "../computer/Sessions";
-import {dockOnScreen} from "../layout/useDockKeys";
+import {dockOnScreen,onDockChange} from "../layout/useDockKeys";
 import {eventHubOf} from "./EventHub";
 import {createNativeHalves} from "../native/Halves";
 import type {NativeHalves} from "../native/Halves";
@@ -167,7 +167,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
     clearTimeout(retryTimer);
     pending.clear();
     browser?.stop();
-    computer?.stop();halves?.stop();
+    void computer?.stop();void halves?.stop().catch(()=>undefined);
   };
 }
 
@@ -189,9 +189,10 @@ export function useBusInvalidation(): void {
         }
       };
       const stopFacts=shell?connectComputerFacts(client,shell,dockChatSessionIds,()=>invalidate([keys.computer.all])):undefined;
-      const halves=computer?createNativeHalves([{id:"computer",bind:computer.bind}],{bindWhen:dockOnScreen}):undefined;
+      const halves=computer?createNativeHalves([{id:"computer",bind:computer.bind,unbind:computer.unbind}],{bindWhen:dockOnScreen}):undefined;
       const stopBus=startBusInvalidation(client, invalidate, { swap,browser,computer,halves });
-      return ()=>{stopFacts?.();stopBus();};
+      const stopDock=halves?onDockChange(()=>halves.dockChanged()):undefined;
+      return ()=>{stopDock?.();stopFacts?.();stopBus();};
     },
     [client, swap, queries,mode],
   );

@@ -68,6 +68,14 @@ export async function authorizeComputer(env: SessionEnv, input: { caller: AiCall
   return stored.kind === "grant" ? stored : conflict();
 }
 export async function getComputerRecord(env: SessionEnv, input: { caller: AiCaller; id: string }, scope: Scope) { return owned(env, input.caller, input.id, scope, SessionAction.View); }
+/** The queued, unexpired actions of one session that are bound to the controller connected now: ids only, the app drains them by claim. */
+export async function pendingComputerActions(env: SessionEnv, input: { caller: AiCaller; sessionId: string; limit?: number }, scope: Scope) {
+  await session(env, input.caller, input.sessionId, scope, SessionAction.View);
+  const limit = input.limit ?? 50;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) invalid("computer reconciliation limit must be within fifty");
+  const records = await env.uow.computerAutomation.list("action", input.sessionId, 200);
+  return records.filter(record => record.kind === "action" && record.state.phase === ComputerActionPhase.Queued && record.request.deadlineAt > at(env) && record.request.identity.controllerInstanceId === scope.controller?.controllerInstanceId && record.request.identity.controllerEpoch === scope.controller.controllerEpoch).slice(0, limit).map(record => ({ actionId: record.id, state: ComputerActionPhase.Queued }));
+}
 /** Public consent view. It never exposes the process identity or the controller. Expiry and availability are derived. */
 export function computerGrantView(grant: ComputerGrant, scope: Scope, now: number) {
   const state = grant.state.phase === "revoked" ? ComputerConsentState.Revoked : grant.expiresAt <= now ? ComputerConsentState.Expired : live(grant, scope, now) ? ComputerConsentState.Approved : ComputerConsentState.Unavailable;

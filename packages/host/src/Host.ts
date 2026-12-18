@@ -17,7 +17,7 @@ import { HookDispatcher } from "@agent-harness/agent";
 import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerControllerRequest } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IDelegateOptions, IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -666,6 +666,12 @@ export interface IHost {
   readonly browserAutomationRelay: HostBrowserAutomationRelay;
   /** Private native relay of computer use (the controller reference only; no public grant methods yet). */
   readonly computerAutomationRelay: HostComputerAutomationRelay;
+  /** The app binds its native computer controller (the controller reference only). Refused while a window is retained for another controller. */
+  bindComputerController(input: { caller: AiCaller; controllerInstanceId: string; controllerEpoch: number }): Promise<Record<string, never>>;
+  unbindComputerController(input: { caller: AiCaller }): Promise<Record<string, never>>;
+  pendingComputerActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingComputerActions>;
+  claimComputerAction(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number }): Promise<ComputerControllerRequest | null>;
+  submitComputerReceipt(input: { caller: AiCaller; actionId: string; receipt: ComputerActionReceipt }): Promise<Record<string, never>>;
   pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
   listBrowserGrants(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserGrants>;
   createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }): Promise<ReturnType<typeof automationCatalogue.browserConsentView>>;
@@ -1614,6 +1620,38 @@ class Host implements IHost {
   readonly browserAutomationRelay = new HostBrowserAutomationRelay(work => this.withEnv(work), () => this.tenant);
   readonly computerAutomationRelay = new HostComputerAutomationRelay(work => this.withEnv(work), () => this.tenant);
   async pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingBrowserActions(env, input, this.browserAutomationRelay.authority())); }
+  /** The per-call fence of the computer relay: it aborts with the call and stays current only while the bound controller is the one named. */
+  private computerOperation(reference: { controllerInstanceId: string; controllerEpoch: number }) {
+    const controller = new AbortController();
+    const current = () => { const bound = this.computerAutomationRelay.authority().controller; return bound?.controllerInstanceId === reference.controllerInstanceId && bound.controllerEpoch === reference.controllerEpoch; };
+    return { signal: controller.signal, assertCurrent: async () => { if (!current()) { controller.abort(); throw new automationCatalogue.SessionConflict(AiErrorCode.VersionConflict, "native computer controller changed"); } } };
+  }
+  /** The relay throws plain errors for a refusal; the wire gets an existing code. */
+  private async computerRelay<T>(work: () => Promise<T>): Promise<T> {
+    try { return await work(); }
+    catch (error) {
+      if (error instanceof Error && error.constructor === Error) throw new SessionRefused(AiErrorCode.InvalidInput, error.message);
+      throw error;
+    }
+  }
+  async bindComputerController(input: { caller: AiCaller; controllerInstanceId: string; controllerEpoch: number }) {
+    try { this.computerAutomationRelay.bindController({ controllerInstanceId: input.controllerInstanceId, controllerEpoch: input.controllerEpoch }); }
+    catch (error) { throw new automationCatalogue.SessionConflict(AiErrorCode.VersionConflict, error instanceof Error ? error.message : "controller replacement refused"); }
+    return {};
+  }
+  async unbindComputerController(_input: { caller: AiCaller }) { this.computerAutomationRelay.bindController(null); return {}; }
+  async pendingComputerActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingComputerActions(env, input, this.computerAutomationRelay.authority())); }
+  async claimComputerAction(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number }) {
+    const reference = { controllerInstanceId: input.controllerInstanceId, controllerEpoch: input.controllerEpoch };
+    const operation = this.computerOperation(reference);
+    return this.computerRelay(async () => { await operation.assertCurrent(); return this.computerAutomationRelay.claim(reference, input.actionId, operation); });
+  }
+  async submitComputerReceipt(input: { caller: AiCaller; actionId: string; receipt: ComputerActionReceipt }) {
+    if (input.receipt.actionId !== input.actionId) throw new SessionRefused(AiErrorCode.InvalidInput, "the receipt names another action");
+    const operation = this.computerOperation(input.receipt.identity);
+    await this.computerRelay(async () => { await operation.assertCurrent(); await this.computerAutomationRelay.receipt(input.receipt, operation); });
+    return {};
+  }
   async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
   async createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }) {
     const detached = { caller: AiCallerSchema.parse(input.caller), sessionId: input.sessionId, requestId: input.requestId, navigation: { kind: "approved_origins" as const, origins: [...input.origins] }, screenshots: input.screenshots ?? false, expiresAt: input.expiresAt };

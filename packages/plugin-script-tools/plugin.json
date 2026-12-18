@@ -1,0 +1,14 @@
+{
+  "id": "script-tools",
+  "title": "Script tools",
+  "description": "Lets the model write tools as scripts. Keeps them in a user and a project folder.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools",
+    "hooks_gate",
+    "turn_tools"
+  ]
+}

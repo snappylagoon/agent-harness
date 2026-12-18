@@ -911,11 +911,14 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const terminals = createTerminals(context);
   const speech = createSpeech(context);
 
+  const market = createMarketplace(context, SKILLS).script;
   const raw: Script = {
     ...createAutomation(context, publish),
     ...files.script,
     ...commands.script,
-    ...createMarketplace(context, SKILLS).script,
+    ...market,
+    // a `<id>@community` ref is a community plugin of the commands part; any other ref is the marketplace part's
+    "marketplace.set_enabled": (params) => (params.ref.endsWith("@community") ? (commands.setCommunityEnabled(params) as never) : (market["marketplace.set_enabled"] as (params: unknown) => never)(params)),
     ...ui.script,
     ...notifications.script,
     "notifications.answer_self_edit": (params) => {

@@ -1,4 +1,4 @@
-Status: Plan (steps d0 and d1 built: replay harness and baseline in reports/2026-12-17-dictation-speed-baseline.md; adaptive detector, noise escape, silence guard and noise tags in docs/DICTATION.md, comparison in reports/2026-12-17-dictation-vad-adaptive.md; d2 to d7 not built). Faster dictation: text streams into the chat composer while the person speaks. Ideas from freefall's audio code (adaptive voice activity detection, noise escape, silence and noise-tag guard, early transcription) plus two gaps found in agha's own code (no live insertion, no engine warm-up). Steps d0 to d7; seven decisions to confirm in section 10.
+Status: Plan (steps d0 and d1 built: replay harness and baseline in reports/2026-12-17-dictation-speed-baseline.md; adaptive detector, noise escape, silence guard and noise tags in docs/DICTATION.md, comparison in reports/2026-12-17-dictation-vad-adaptive.md; d5 built: early transcription, local only, capped, no abort message (decision 5), numbers in reports/2026-12-17-dictation-early.md; d2 to d4, d6 and d7: see their own marks). Faster dictation: text streams into the chat composer while the person speaks. Ideas from freefall's audio code (adaptive voice activity detection, noise escape, silence and noise-tag guard, early transcription) plus two gaps found in agha's own code (no live insertion, no engine warm-up). Steps d0 to d7; seven decisions to confirm in section 10.
 
 # Faster dictation, streamed into the composer: plan — 2026-12-17
 
@@ -113,7 +113,7 @@ Each step is one observable behaviour, with tests and docs. Run scoped tests whi
 | d2 | The first phrase is not slowed by the load | `warm(model)` on the port, `speech.start` calls it for local addresses; tests with a fake that records the call order | S |
 | d3 | **Text appears in the composer phrase by phrase** | New app reducer (`Live` and `Buffer`), `Final` reconcile, caret and edit mapping, session change and cleared draft fall back; `dictation.live_text` setting | M |
 | d4 | The setting and the status show in Settings > Voice | switch, strings, docs | S |
-| d5 | A phrase closes sooner when the person stays quiet | Early transcription (local only), `dictation.early`; abort decision; tests with the fake clock | M |
+| d5 | A phrase closes sooner when the person stays quiet | Early transcription (local only), `dictation.early`; abort decision; tests with the fake clock. **Built:** no abort message, caps instead (phrase up to 8 s, one decode in flight, local addresses only); replay in [reports/2026-12-17-dictation-early.md](reports/2026-12-17-dictation-early.md) | M |
 | d6 | The phrase being spoken shows as a draft | `partial` event, host throttle, app pill, wire and docs, conformance | M to L |
 | d7 | Defaults and report | Choose defaults from d0 numbers, write the report in `docs/specs/reports/`, update DICTATION.md and the golden path map | S |
 

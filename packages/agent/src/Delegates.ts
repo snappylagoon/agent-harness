@@ -109,8 +109,8 @@ export type AiDelegate = {
   /**
    * `required`: the delegate's tool takes the `issue` (a number) beside `task`, and a call without a valid one fails.
    * `optional`: the tool takes an optional `issue`; a call without one runs and leaves no task, a given one must be a positive integer.
-   * A project chat's catalog delegates are `optional` (a built-in hook refuses a given number that is unknown or closed,
-   * `builtin:issue_before_delegation`). Left out, the tool takes the `task` only.
+   * A project chat's catalog delegates are `optional` (the bundled plugin `issue-gate` refuses a given number that is unknown or closed,
+   * `plugin:issue-gate:issue_before_delegation`). Left out, the tool takes the `task` only.
    */
   readonly issue?: "required" | "optional";
   /**

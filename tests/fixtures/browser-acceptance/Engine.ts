@@ -8,7 +8,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { serve, LAUNCH_TOKEN_ENV } from "@agent-harness/api/Serve";
 import { bundledOptions } from "@agent-harness/api/Modules";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
-import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
+import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
 import { browserAcceptanceArguments, browserAcceptanceServeArguments } from "./Arguments";
 import { AcceptanceStage, AcceptanceFailure, AcceptanceFailureCode, acceptanceFailure, acceptanceReady, assertAcceptanceController, postReleaseFixture } from "./Setup";

@@ -2,11 +2,12 @@
 
 export const CODE_REVIEW_PLUGIN = "code-review";
 
-/** The three collections of the plugin. */
+/** The four collections of the plugin. */
 export const ReviewCollection = {
   Reviews: "reviews",
   Items: "items",
   Findings: "findings",
+  Gates: "gates",
 } as const;
 export type ReviewCollection = (typeof ReviewCollection)[keyof typeof ReviewCollection];
 
@@ -126,3 +127,51 @@ export type DoneState = (typeof DoneState)[keyof typeof DoneState];
 
 /** The most findings a review keeps as "confirmed" in the next round's prompt (ocr: 30). */
 export const CONFIRMED_CAP = 30;
+
+/** How deep a review looks: `Quick` is one pass, `Standard` (the default) adds verification, `Deep` adds more passes. */
+export const ReviewDepth = { Quick: "quick", Standard: "standard", Deep: "deep" } as const;
+export type ReviewDepth = (typeof ReviewDepth)[keyof typeof ReviewDepth];
+export const DEFAULT_REVIEW_DEPTH: ReviewDepth = ReviewDepth.Standard;
+
+/** The verdict of the verification pass on one finding. */
+export const FindingVerdict = { Confirmed: "confirmed", Plausible: "plausible", Refuted: "refuted" } as const;
+export type FindingVerdict = (typeof FindingVerdict)[keyof typeof FindingVerdict];
+
+/** The state of the merge gate of one review head. `Passed`, `Blocked`, `Waived` and `Error` are settled until a new head or a rerun. */
+export const GateState = {
+  Pending: "pending",
+  Evaluating: "evaluating",
+  Passed: "passed",
+  Blocked: "blocked",
+  Waived: "waived",
+  Error: "error",
+} as const;
+export type GateState = (typeof GateState)[keyof typeof GateState];
+
+/** The events that move the gate. */
+export const GateEvent = {
+  ReviewFinalOk: "review_final_ok",
+  ReviewFinalFailed: "review_final_failed",
+  ReviewFinalSkipped: "review_final_skipped",
+  RulesPass: "rules_pass",
+  RulesBlock: "rules_block",
+  RulesError: "rules_error",
+  Waive: "waive",
+  NewHead: "new_head",
+  Rerun: "rerun",
+} as const;
+export type GateEvent = (typeof GateEvent)[keyof typeof GateEvent];
+
+/** Why a gate blocks. */
+export const BlockingReason = {
+  Finding: "finding",
+  CiFailed: "ci_failed",
+  RiskyPathUnreviewed: "risky_path_unreviewed",
+  OversizeIncomplete: "oversize_incomplete",
+  LedgerFailed: "ledger_failed",
+} as const;
+export type BlockingReason = (typeof BlockingReason)[keyof typeof BlockingReason];
+
+/** The state of a commit status, as the code host spells it. */
+export const CommitStatusState = { Success: "success", Failure: "failure", Error: "error", Pending: "pending" } as const;
+export type CommitStatusState = (typeof CommitStatusState)[keyof typeof CommitStatusState];

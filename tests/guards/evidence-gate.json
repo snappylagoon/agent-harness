@@ -25,6 +25,8 @@
   {"id":"browser_screenshot_description","kind":"tool_description","sha256":"9be8e9214f688587b085024544490d2cbcf36a6d2e1a7f8394a97c52aa3061ac","report":"docs/specs/reports/2026-12-14-visible-browser-tools-benchmark.md"},
   {"id":"browser_capture_get_description","kind":"tool_description","sha256":"3a2a390417a071f2502a0f8b8c3aa8f1a8a9dce053930a795168b7c671364b25","report":"docs/specs/reports/2026-12-14-visible-browser-tools-benchmark.md"},
   {"id":"browser_close_description","kind":"tool_description","sha256":"99f842654f5e4b593370498877ae2fd0afeb46b94682bc7d6ae16105ba0bff2f","report":"docs/specs/reports/2026-12-14-visible-browser-tools-benchmark.md"},
+  {"id":"review_description","kind":"tool_description","sha256":"fbaa4b41f77d142c7f0eaeb842ebd00271763c42cf67103d5f789774b2020368","report":"docs/specs/reports/2026-12-17-code-review-gate-tool-description.md"},
+  {"id":"pr_reviewer_agent_instructions","kind":"instructions","sha256":"6759ffa029253021179d2ca207cfccd1ad1c92da966485623ae8940928b71c08","report":"docs/specs/reports/2026-12-17-pr-reviewer-agent.md"},
   {"id":"reviewer_agent_instructions","kind":"instructions","sha256":"adeba22f8690f507a1c1d4f0cc894d99478956ec0284b4dc4450224b6c5610b3","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
   {"id":"issue_review_description","kind":"tool_description","sha256":"d719adbb4ff5601f77486efdb400321860408b728fcddc18453c58adda2301ef","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
   {"id":"delegate_review_requested","kind":"note","sha256":"5076945ce08177a6601256cd48415ebee7ad3e8cc67a3e5c776276c5aaa2b502","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},

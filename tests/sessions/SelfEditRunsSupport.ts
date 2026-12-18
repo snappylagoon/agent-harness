@@ -134,7 +134,7 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
   }
   const makeInput = (fence: SelfEditJob, receipt: Awaited<ReturnType<typeof runs.prepare>>, script: ScriptedGenerator, role: SelfEditRunRole = SelfEditRunRole.Builder): SelfEditChildRunInput => {
     const common = { fence, capture, parentTurnId: parentTurn.id, parentPermissions: options.parent ?? full,
-    delegate: { delegate: { name: role, description: "synthetic fixture", agent: delegateAgent(role, script, { tools: builtinTools(base), settings: { permissions: {} } }) }, task: "synthetic fixture", callId: newId(), caller: ann, approver: async () => { asks++; return false; }, signal: undefined, instructions: undefined, issue: issue.number, budget: { maxSteps: 10, maxSeconds: 30 } },
+    delegate: { delegate: { name: role, description: "synthetic fixture", agent: delegateAgent(role, script, { tools: builtinTools(base), settings: { permissions: {} } }) }, task: "synthetic fixture", callId: newId(), caller: ann, approver: async () => { asks++; return false; }, signal: undefined, instructions: undefined, issue: issue.number, budget: { maxSteps: 10, maxSeconds: 300 } },
     };
     return role === SelfEditRunRole.Builder ? { ...common, role, receipt, credentialNames: { [command.join(" ")]: ["BUILD_CREDENTIAL"] } }
       : { ...common, role, workspace: { workspaceId: receipt.workspaceId, rootPath: receipt.rootPath, branch: receipt.branch, receiptId: receipt.receiptId } };

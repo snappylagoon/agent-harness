@@ -176,7 +176,7 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
             </Button>
           </div>
           {/* a restore runs the host's guards again: a refusal (a widening, a fixed graph) stays in the dialog */}
-          {historyOpen ? <HistoryPanel source={source} invalidate={[keys.sessions.settings(sessionId), keys.sessions.all]} /> : null}
+          {historyOpen ? <HistoryPanel source={source} invalidate={[keys.sessions.settings(sessionId), keys.rowModel(sessionId), keys.sessions.all]} /> : null}
         </section>
 
         <SessionAgent sessionId={sessionId} />

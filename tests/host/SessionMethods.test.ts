@@ -125,6 +125,7 @@ describe("host session methods", () => {
     const input = { caller: ann, sessionId: session.id, turnId: turn.id };
     const started = await (method === "startEdit" ? host.startEdit({ ...input, message: "hello again" }) : host.startRegenerate(input));
     expect([started.turn.state, started.timeline.branchReason, started.session.activeTimelineId]).toEqual(["pending", reason, started.timeline.id]);
+    expect([started.sharedTurns, JSON.stringify(started.userMessage).includes(asked)]).toEqual([0, true]);
     expect(await ended(host, session.id, started.turn.id)).toBe("final_answer");
     const run = (await host.getTranscript({ caller: ann, sessionId: session.id, timelineId: started.timeline.id })).items.at(-1);
     expect(JSON.stringify(run?.messages[0]?.message)).toContain(asked);

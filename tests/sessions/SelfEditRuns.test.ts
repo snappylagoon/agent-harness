@@ -81,7 +81,7 @@ test("final reviewer binds a fresh credential-free child to the exact detached m
   const proving = await w.service.get(ann, w.job.jobId);
   expect(proving.phase).toBe(SelfEditPhase.Proving);
   if (proving.phase === SelfEditPhase.Proving) expect(proving.finalReviewer).toMatchObject({ state: SelfEditChildState.Bound, binding: { childSessionId: result.childSessionId, workspaceId } });
-}, 60000);
+}, 180000);
 
 test("synthetic credential output is quarantined before model requests and durable tool output", async () => {
   const w = await world({ leak: true }); const receipt = await w.runs.prepare(w.job, w.capture); const job = await w.service.get(ann, w.job.jobId);

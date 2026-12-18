@@ -79,6 +79,9 @@ import type { FilesViewInput, FilesViewOutput } from "./methods/FilesView";
 import type { FilesFindInput, FilesFindOutput } from "./methods/FilesFind";
 import { PLUGIN_OVERRIDES_ENV, PluginOverrides, readPluginOverrides, rowsWithPluginOverrides } from "./methods/PluginOverrides";
 import { resetPlugin, setPluginEnabled } from "./methods/PluginsManage";
+import { PluginGrants } from "./PluginGrants";
+import type { IGrantStore } from "./PluginGrants";
+import { approvePluginGrant, denyPluginGrant, revokePluginGrant } from "./methods/PluginGrants";
 import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiPluginStatus, uiPluginVersionRegistration, validateUiPlugin } from "./methods/UiPlugins";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
@@ -1241,6 +1244,11 @@ export interface IHost {
   readonly pluginOverrides: PluginOverrides;
   setPluginEnabled(input: { readonly id: string; readonly enabled: boolean }): ReturnType<typeof setPluginEnabled>;
   resetPlugin(input: { readonly id: string }): ReturnType<typeof resetPlugin>;
+  /** The plugin capability grants (`plugins.grants.*`, docs/PLUGIN_CAPABILITIES.md). */
+  readonly pluginGrants: PluginGrants;
+  approvePluginGrant(input: Parameters<typeof approvePluginGrant>[1]): ReturnType<typeof approvePluginGrant>;
+  denyPluginGrant(input: Parameters<typeof denyPluginGrant>[1]): ReturnType<typeof denyPluginGrant>;
+  revokePluginGrant(input: Parameters<typeof revokePluginGrant>[1]): ReturnType<typeof revokePluginGrant>;
   removeUiPlugin(input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]): ReturnType<typeof removeUiPlugin>;
   listUiPlugins(): ReturnType<typeof listUiPlugins>;
   /** Check a plugin folder or inline files; writes nothing. */
@@ -1507,12 +1515,26 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   const overridesPath = options.pluginOverrides ?? process.env[PLUGIN_OVERRIDES_ENV];
   const shippedRows = options.kernel === undefined ? rowsOfOptions(await rowsOf(options.plugins), options, bindings) : [];
   const pluginOverrides = new PluginOverrides(overridesPath, shippedRows);
+  const allow = typeof options.plugins === "string" ? loadPluginsConfig(options.plugins).allow : {};
+  let kernelRef: IKernel | undefined;
+  let hostRef: Host | undefined;
+  const pluginGrants = new PluginGrants({
+    withStore: async (work) => await hostRef?.withGrantStore(work),
+    plugins: () => kernelRef?.snapshot().plugins ?? [],
+    now: () => (kernelRef === undefined ? new Date() : liveClock(kernelRef.root).now()).getTime(),
+    allow,
+  });
   const kernel =
     options.kernel ??
-    (await bootHarness({ plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
-  const host = new Host(kernel, owned, options, bindings, pluginOverrides);
+    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginGrants.recordDenied, allow, plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
+  kernelRef = kernel;
+  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants);
+  hostRef = host;
   try {
     await host.open();
+    for (const id of await pluginGrants.hydrate()) {
+      await kernel.replace(id).catch(() => undefined);
+    }
   } catch (error) {
     await host.dispose();
     throw error;
@@ -1606,6 +1628,7 @@ class Host implements IHost {
     private readonly options: HostOptions,
     private readonly bindings: ProjectBindings,
     readonly pluginOverrides: PluginOverrides,
+    readonly pluginGrants: PluginGrants,
   ) {
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
@@ -3609,6 +3632,13 @@ class Host implements IHost {
 
   setPluginEnabled = (input: { readonly id: string; readonly enabled: boolean }) => setPluginEnabled(this, input);
   resetPlugin = (input: { readonly id: string }) => resetPlugin(this, input);
+  approvePluginGrant = (input: Parameters<typeof approvePluginGrant>[1]) => approvePluginGrant(this, input);
+  denyPluginGrant = (input: Parameters<typeof denyPluginGrant>[1]) => denyPluginGrant(this, input);
+  revokePluginGrant = (input: Parameters<typeof revokePluginGrant>[1]) => revokePluginGrant(this, input);
+  /** The plugin_grants repository of the host's unit (the grant service is its one caller). */
+  async withGrantStore<T>(work: (store: IGrantStore) => Promise<T>): Promise<T | undefined> {
+    return this.kernel.root.get("storage") === undefined ? undefined : await this.withEnv((env) => work((env.uow as unknown as { pluginGrants: IGrantStore }).pluginGrants));
+  }
   removeUiPlugin = (input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]) => removeUiPlugin(this, input, caller);
   listUiPlugins = () => listUiPlugins();
   validateUiPlugin = validateUiPlugin;

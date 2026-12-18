@@ -176,6 +176,9 @@ export const keys = {
     /** The computer access profile queries (`computer_profiles.list`, `.get`); `computer_profiles.changed` invalidates it. */
     computerProfiles: ["commands", "computer-profiles"] as const,
     plugins: ["commands", "plugins"] as const,
+    /** The community catalogue (`plugins.catalogue.list`: the Browse view of Extensions) and the community gate (`plugins.community_gate.get`); every install, update, removal and gate change invalidates both. */
+    communityCatalogue: ["commands", "community-catalogue"] as const,
+    communityGate: ["commands", "community-gate"] as const,
     /** The Prompts tab's library (`commands.list` with no session), one prompt's file (`commands.get`) and its export (`commands.export`); a save, an import or a delete invalidates `["commands"]`, so the composer's lists follow. */
     library: ["commands", "library"] as const,
     file: (id: string) => ["commands", "file", id] as const,

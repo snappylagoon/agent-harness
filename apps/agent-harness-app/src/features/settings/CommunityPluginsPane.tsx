@@ -11,6 +11,9 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
 import { CollectionToolbar, FilterGroup } from "./CollectionToolbar";
+import { CommunityGate, FlowKind, GATE_REASON } from "./CommunityBrowse";
+import { BrowseView, FlowDialog, GatePanel, UrlDialog, useCommunityFlow, useCommunityGate, useCommunityRefresh } from "./CommunityBrowseView";
+import type { RemovedCard } from "./CommunityBrowseView";
 import { SettingsGroup, SettingsRow } from "./Group";
 import { HistoryDialog } from "./HistoryDialog";
 import { capabilityStateWords, capabilityWords, communityViews } from "./PluginManager";
@@ -19,15 +22,16 @@ import { rowActivates } from "./RowActivation";
 import { settingsAddress } from "./SettingsNav";
 
 // The Community plugins sub-tab of Extensions (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that do not ship with the host. Two
-// views: Installed (from a marketplace) and Yours (made by you or by an agent). Browse and install come in a later step. A card has the trust, the version,
+// views: Installed (from a marketplace), Yours (made by you or by an agent) and Browse (the catalogue, with install, behind the community gate). A card has the trust, the version,
 // what the plugin asks for in plain words with Approve, Deny and Revoke for each, the switch, and Remove with Undo.
 
-const CommunityView = { Installed: "installed", Yours: "yours" } as const;
+const CommunityView = { Installed: "installed", Yours: "yours", Browse: "browse" } as const;
 type CommunityView = (typeof CommunityView)[keyof typeof CommunityView];
 
 const VIEWS: readonly { readonly value: CommunityView; readonly label: string }[] = [
   { value: CommunityView.Installed, label: "Installed" },
   { value: CommunityView.Yours, label: "Yours" },
+  { value: CommunityView.Browse, label: "Browse" },
 ];
 
 /** What each trust tier says in plain words. A community plugin is never `bundled`. */
@@ -39,7 +43,7 @@ export const TRUST_WORDS: Readonly<Record<PluginTrust, string>> = {
 };
 
 /** What the manager keeps to tell the person what just happened: a removed plugin can be put back at once. */
-type Removed = { readonly id: string; readonly name: string; readonly version: number };
+type Removed = ({ readonly kind: "ui"; readonly version: number } | ({ readonly kind: "catalogue" } & Pick<RemovedCard, "version">)) & { readonly id: string; readonly name: string };
 
 const statusVariant = (status: string): "secondary" | "destructive" | "outline" => (status === "failed" ? "destructive" : status === "active" || status === "mounted" ? "secondary" : "outline");
 
@@ -193,25 +197,58 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugin
   const [history, setHistory] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Removed | null>(null);
   const invalidate = () => queries.invalidateQueries({ queryKey: keys.ui.all });
+  const refresh = useCommunityRefresh();
+  const gate = useCommunityGate();
+  const flow = useCommunityFlow();
+  // the first step of Add from GitHub URL (the address) is open
+  const [adding, setAdding] = useState<boolean>(false);
+  const allowed = gate.gate === CommunityGate.Allowed;
   const remove = useMutation({
     mutationFn: (plugin: CommunityPlugin) => client.ui.plugins.remove({ id: plugin.id }),
     onSuccess: (result, plugin) => {
       if (result.application === "applied" && result.documentVersion !== undefined) {
-        setRemoved({ id: plugin.id, name: plugin.title, version: result.documentVersion });
+        setRemoved({ kind: "ui", id: plugin.id, name: plugin.title, version: result.documentVersion });
       }
     },
     onSettled: invalidate,
   });
   const undo = useMutation({
-    mutationFn: (gone: Removed) => client.ui.plugins.restore({ id: gone.id, version: gone.version }),
+    // a plugin of the catalogue comes back through an install of the version that was removed, which the person already trusted by removing it
+    mutationFn: async (gone: Removed) => {
+      if (gone.kind === "ui") {
+        await client.ui.plugins.restore({ id: gone.id, version: gone.version });
+      } else {
+        await client.marketplace.community.install({ id: gone.id, ...(gone.version === null ? {} : { version: gone.version }), trusted: true });
+      }
+    },
     onSuccess: () => setRemoved(null),
-    onSettled: invalidate,
+    onSettled: () => Promise.all([invalidate(), refresh()]),
   });
   const views = communityViews(plugins, search);
   const shown = view === CommunityView.Installed ? views.installed : views.yours;
+  const browsing = view === CommunityView.Browse;
   return (
     <div className="flex flex-col gap-6" aria-label="Community plugins">
-      <CollectionToolbar noun="community plugins" search={search} onSearch={setSearch} filters={<FilterGroup label="Community view" options={VIEWS} value={view} onChange={setView} />} />
+      {gate.gate === null ? null : (
+        <GatePanel
+          gate={gate.gate}
+          pending={gate.pending}
+          onSet={(next) => {
+            gate.set(next);
+            if (next === CommunityGate.Allowed) {
+              setView(CommunityView.Browse);
+            }
+          }}
+        />
+      )}
+      {gate.error === null || gate.error === undefined ? null : <ProblemAlert message={messageOf(gate.error)} />}
+      <CollectionToolbar
+        noun="community plugins"
+        search={search}
+        onSearch={setSearch}
+        filters={<FilterGroup label="Community view" options={VIEWS} value={view} onChange={setView} />}
+        {...(browsing ? { newLabel: "Add from GitHub URL", onNew: () => setAdding(true), newDisabled: !allowed, newHint: GATE_REASON } : {})}
+      />
       {removed === null ? null : (
         <div role="status" className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
           <span>Removed {removed.name}.</span>
@@ -222,7 +259,9 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugin
       )}
       {remove.isError ? <ProblemAlert message={messageOf(remove.error)} /> : null}
       {undo.isError ? <ProblemAlert message={messageOf(undo.error)} /> : null}
-      {shown.length > 0 ? (
+      {browsing ? (
+        <BrowseView search={search} gate={gate.gate ?? CommunityGate.Restricted} flow={flow} onRemoved={(card: RemovedCard) => setRemoved({ kind: "catalogue", ...card })} />
+      ) : shown.length > 0 ? (
         <SettingsGroup label={view === CommunityView.Installed ? "Installed" : "Yours"}>
           {shown.map((plugin) => (
             <CommunityRow key={plugin.id} plugin={plugin} settingsTab={settingsTabs.get(plugin.id)} onShow={onShow} onHistory={() => setHistory(plugin.id)} onRemove={() => remove.mutate(plugin)} />
@@ -234,7 +273,7 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugin
         <Empty className="border" aria-label="No installed plugins">
           <EmptyHeader>
             <EmptyTitle>No installed plugins yet</EmptyTitle>
-            <EmptyDescription>A plugin you install from a marketplace shows here. Browse and install come soon.</EmptyDescription>
+            <EmptyDescription>A plugin you install from a marketplace shows here. Open Browse to find one.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -247,6 +286,16 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugin
           </EmptyHeader>
         </Empty>
       )}
+      {adding ? (
+        <UrlDialog
+          onContinue={(url) => {
+            setAdding(false);
+            flow.open({ kind: FlowKind.Url, url });
+          }}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
+      <FlowDialog flow={flow} />
       {history === null ? null : <HistoryDialog kind="ui_plugin" documentKey={history} title={`History of ${history}`} invalidate={[keys.ui.all]} onRestored={() => void invalidate()} onClose={() => setHistory(null)} />}
     </div>
   );

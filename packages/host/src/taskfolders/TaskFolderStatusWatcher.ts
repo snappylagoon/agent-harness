@@ -149,7 +149,7 @@ export class TaskFolderStatusWatcher {
     this.clearTimer(entry, "suppressTimer");
     entry.suppressTimer = this.clock.setTimer(() => {
       entry.suppressTimer = null;
-      void this.refresh(projectId, name, RefreshReason.OwnWrite);
+      this.refreshQuietly(projectId, name, RefreshReason.OwnWrite);
     }, this.suppressMs);
   }
 
@@ -172,6 +172,15 @@ export class TaskFolderStatusWatcher {
     this.listeners.clear();
   }
 
+  /** A refresh nobody awaits: a folder removed under it makes the git read fail, and that is not an error to raise. */
+  private refreshQuietly(projectId: string, name: string, reason: RefreshReason): void {
+    this.refresh(projectId, name, reason).catch(() => undefined);
+  }
+
+  private runQuietly(entry: Entry, reason: RefreshReason): void {
+    this.run(entry, reason).catch(() => undefined);
+  }
+
   private async run(entry: Entry, reason: RefreshReason): Promise<TaskFolderStatus> {
     const running = this.read(entry, reason);
     const reading: Refresh = { kind: "reading", running, rerun: null };
@@ -181,7 +190,7 @@ export class TaskFolderStatusWatcher {
     } finally {
       entry.refresh = IDLE;
       const again = reading.rerun;
-      if (again !== null && !this.disposed && this.entries.get(keyOf(entry.projectId, entry.name)) === entry) void this.run(entry, again);
+      if (again !== null && !this.disposed && this.entries.get(keyOf(entry.projectId, entry.name)) === entry) this.runQuietly(entry, again);
     }
   }
 
@@ -208,7 +217,7 @@ export class TaskFolderStatusWatcher {
     this.clearTimer(entry, "debounce");
     entry.debounce = this.clock.setTimer(() => {
       entry.debounce = null;
-      void this.refresh(entry.projectId, entry.name, RefreshReason.Watcher);
+      this.refreshQuietly(entry.projectId, entry.name, RefreshReason.Watcher);
     }, this.debounceMs);
   }
 

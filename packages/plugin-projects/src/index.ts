@@ -2,10 +2,10 @@ export { GIT_FAILED, GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, locateGit, 
 export type { GitRunner, IGitLocateOptions, IGitOptions, PreparedGitInvocation } from "./Git";
 export { GIT_ASYNC_TIMEOUT_MS, GIT_CONCURRENCY, runGitAsync, setGitConcurrency } from "./GitAsync";
 export type { AsyncGitRunner, GitRunnerLike, IGitAsyncOptions } from "./GitAsync";
-export { IndeterminateWhy, markerAbove, probeGit } from "./Probe";
-export { GIT_COULD_NOT_RUN, GIT_NOT_FOUND_TEXT, GIT_TIMED_OUT_TEXT, probeOrMarker, readMarker } from "./Marker";
+export { IndeterminateWhy, markerAbove, probeGit, probeGitAsync } from "./Probe";
+export { GIT_COULD_NOT_RUN, GIT_NOT_FOUND_TEXT, GIT_TIMED_OUT_TEXT, probeOrMarker, probeOrMarkerAsync, readMarker } from "./Marker";
 export type { IMarkerRepo, MarkerProbe } from "./Marker";
-export type { IProbeOptions, ProbeResult } from "./Probe";
+export type { IProbeAsyncOptions, IProbeOptions, ProbeResult } from "./Probe";
 export { forgeOf, parseRemoteUrl, readRemotes, remoteOf } from "./Remotes";
 export type { IParsedRemote, IRemote } from "./Remotes";
 export { dedupeKeys, sameRepo } from "./Dedupe";

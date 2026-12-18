@@ -15,8 +15,8 @@ import { basename, join, relative, resolve, isAbsolute } from "node:path";
 import { WorkspaceFolderRefused, samePlace, validWorkspaceFolder } from "@agent-harness/agent";
 import { AiErrorCode, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource, ProjectRole, systemClock } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
-import { dedupeKeys, parseCloneUrl, probeOrMarker, readRemotes, redactUrl, runGit, sameRepo } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { dedupeKeys, parseCloneUrl, probeOrMarker, probeOrMarkerAsync, readRemotes, redactUrl, runGit, sameRepo } from "@agent-harness/plugin-projects";
+import type { GitRunner, GitRunnerLike } from "@agent-harness/plugin-projects";
 
 import { ProjectAction, projectAllowed, withProjectPeople } from "../Access";
 import type { IAccessPolicy } from "../Access";
@@ -39,7 +39,8 @@ export type ProjectServiceOptions = {
   /** The projects base, absolute: each project has its folder in it. The host resolves it. */
   readonly base: string;
   readonly clock?: Clock;
-  readonly runGit?: GitRunner;
+  /** Sync or async. `lookup` awaits it; the add, clone and remove paths need a sync one and refuse an async one. */
+  readonly runGit?: GitRunnerLike;
   readonly folders?: ProjectFolderRegistry | null;
 };
 
@@ -91,13 +92,58 @@ export function kindOfRepos(repos: readonly Pick<ProjectRepo, "kind">[]): Projec
   return repos.some((repo) => repo.kind === ProjectRepoKind.Git) ? ProjectKind.Coding : ProjectKind.Folder;
 }
 
+/** What `lookup` reads from the database: the visible projects and their repos. */
+export type LookupPlan = { readonly views: readonly ProjectView[] };
+
+/** A sync runner from one that may be async: a runner that returns a promise is a programming error on a sync path. */
+function syncRunner(run: GitRunnerLike): GitRunner {
+  return (args, cwd, options) => {
+    const out = run(args, cwd, options);
+    if (typeof out !== "string") {
+      void Promise.resolve(out).catch(() => undefined);
+      throw new Error("this project operation needs a sync git runner");
+    }
+    return out;
+  };
+}
+
+/**
+ * The git phase of `lookup`: for each path, the view of the project that holds the same repo (by the dedupe keys), or null; a path that is not a folder is null.
+ * One probe per repo, not per pair. It uses no unit of work, so the host can run it outside the lease. The probes are awaited one after another.
+ */
+export async function lookupFolders(plan: LookupPlan, paths: readonly string[], runGit: GitRunnerLike): Promise<(ProjectView | null)[]> {
+  const keyed: { view: ProjectView; keys: ReturnType<typeof dedupeKeys>[] }[] = [];
+  for (const view of plan.views) {
+    const keys: ReturnType<typeof dedupeKeys>[] = [];
+    for (const repo of view.repos) keys.push(dedupeKeys(repo.path, (await probeOrMarkerAsync(repo.path, { runGit })).probe));
+    keyed.push({ view, keys });
+  }
+  const found: (ProjectView | null)[] = [];
+  for (const path of paths) {
+    let keys: ReturnType<typeof dedupeKeys>;
+    try {
+      const real = validWorkspaceFolder(path);
+      keys = dedupeKeys(real, (await probeOrMarkerAsync(real, { runGit })).probe);
+    } catch {
+      found.push(null);
+      continue;
+    }
+    found.push(keyed.find((one) => one.keys.some((other) => sameRepo(keys, other)))?.view ?? null);
+  }
+  return found;
+}
+
 export class ProjectService {
   private readonly clock: Clock;
+  /** The runner for the sync paths (add, clone, remove). */
   private readonly git: GitRunner;
+  /** The runner for `lookup`: awaited, so an async one keeps the event loop free. */
+  private readonly lookupGit: GitRunnerLike;
 
   constructor(private readonly options: ProjectServiceOptions) {
     this.clock = options.clock ?? systemClock;
-    this.git = options.runGit ?? runGit;
+    this.lookupGit = options.runGit ?? runGit;
+    this.git = syncRunner(options.runGit ?? runGit);
   }
 
   private get projects() {
@@ -166,21 +212,16 @@ export class ProjectService {
 
   /** For each path, the project (visible to the caller) that holds the same repo, or null; a path that is not a folder is null. One probe per repo, not per pair. */
   async lookup(caller: AiCaller, paths: readonly string[]): Promise<(ProjectView | null)[]> {
-    const views: { view: ProjectView; keys: ReturnType<typeof dedupeKeys>[] }[] = [];
+    return await lookupFolders(await this.lookupPlan(caller), paths, this.lookupGit);
+  }
+
+  /** The DB phase of `lookup`: the visible projects with their repos, as plain data. The git phase is `lookupFolders`, which needs no unit of work. */
+  async lookupPlan(caller: AiCaller): Promise<LookupPlan> {
+    const views: ProjectView[] = [];
     for (const project of await this.list(caller)) {
-      const repos = await this.projects.listRepos(project.id);
-      views.push({ view: { project, repos }, keys: repos.map((repo) => dedupeKeys(repo.path, probeOrMarker(repo.path, { runGit: this.git }).probe)) });
+      views.push({ project, repos: await this.projects.listRepos(project.id) });
     }
-    return paths.map((path) => {
-      let keys: ReturnType<typeof dedupeKeys>;
-      try {
-        const real = validWorkspaceFolder(path);
-        keys = dedupeKeys(real, probeOrMarker(real, { runGit: this.git }).probe);
-      } catch {
-        return null;
-      }
-      return views.find((one) => one.keys.some((other) => sameRepo(keys, other)))?.view ?? null;
-    });
+    return { views };
   }
 
   /**

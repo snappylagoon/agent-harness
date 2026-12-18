@@ -61,6 +61,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly automationGrants: import("./AutomationRuns").IAutomationGrantRepository;
   readonly automationArtifacts: import("./AutomationRuns").IAutomationArtifactRepository;
   readonly browserAutomation: import("./BrowserAutomation").IBrowserAutomationRepository;
+  readonly computerAutomation: import("./ComputerAutomation").IComputerAutomationRepository;
   readonly sessionTypes: ISessionTypeRepository;
   /** A session's own settings layer, over its type's. */
   readonly sessionSettings: ISessionSettingsRepository;

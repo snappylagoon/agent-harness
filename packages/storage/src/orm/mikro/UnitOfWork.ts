@@ -9,6 +9,7 @@ import type { IClock } from "@agent-harness/core";
 import { MikroAutomationScriptRepository } from "./repositories/AutomationScripts";
 import { MikroAutomationRuns, MikroAutomationGrants, MikroAutomationArtifacts } from "./repositories/AutomationRuns";
 import { MikroBrowserAutomation } from "./repositories/BrowserAutomation";
+import { MikroComputerAutomation } from "./repositories/ComputerAutomation";
 import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
@@ -118,6 +119,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly automationGrants: ISessionUnitOfWork["automationGrants"];
   readonly automationArtifacts: ISessionUnitOfWork["automationArtifacts"];
   readonly browserAutomation: ISessionUnitOfWork["browserAutomation"];
+  readonly computerAutomation: ISessionUnitOfWork["computerAutomation"];
   readonly sessionTypes: ISessionTypeRepository;
   /** A session's own settings layer, over its type's. */
   readonly sessionSettings: ISessionSettingsRepository;
@@ -213,6 +215,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.automationRuns = new MikroAutomationRuns(unit);
     this.automationGrants = new MikroAutomationGrants(unit);
     this.browserAutomation = new MikroBrowserAutomation(unit);
+    this.computerAutomation = new MikroComputerAutomation(unit);
     this.automationArtifacts = new MikroAutomationArtifacts(unit);
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);

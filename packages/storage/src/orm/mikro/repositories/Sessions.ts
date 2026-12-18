@@ -254,6 +254,7 @@ export class MikroSessionRepository implements ISessionRepository {
       "session_views",
       "automation_scripts",
         "browser_automation_records",
+      "computer_automation_records",
       "automation_artifact_writes",
       "automation_artifacts",
       "automation_runs",

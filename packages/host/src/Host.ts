@@ -10,7 +10,7 @@ import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
 import { HostComputerAutomationRelay } from "./computer/Relay";
-import { ComputerAutomationService, computerStatusReason, noteComputerTurn } from "./computer/Port";
+import { ComputerAutomationService, computerStatusReason, noteComputerTurn, type ComputerWindowDirectory } from "./computer/Port";
 import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
@@ -611,6 +611,10 @@ export type HostOptions = {
   readonly versions?: false;
   /** Rule 3 of the computer action gate, the optional decider model (docs/COMPUTER.md). Default: none, so the decider is off and a write action the rules allow runs. */
   readonly computerDecider?: ComputerDeciderConfig;
+  /** What only the native side knows (window list, elevation) for computer use; default none (docs/COMPUTER.md, "The window directory seam"). */
+  readonly computerWindows?: ComputerWindowDirectory;
+  /** How long a turn waits for the app to bind its computer controller before `no_controller` (milliseconds). Default 5000. */
+  readonly computerBindWaitMs?: number;
   /** The agent ref of a session made through `host.createSession` with none: by session type, then `default`, then `agent`. */
   readonly sessionAgents?: SessionAgents;
   /** Seconds. Defaults: a cancel is looked for every 2 s, a running turn notes it is alive every 15 s (0: never). */
@@ -689,7 +693,8 @@ export interface IHost {
   readonly computerAutomationRelay: HostComputerAutomationRelay;
   /** The app binds its native computer controller (the controller reference only). Refused while a window is retained for another controller. */
   bindComputerController(input: { caller: AiCaller; controllerInstanceId: string; controllerEpoch: number }): Promise<Record<string, never>>;
-  unbindComputerController(input: { caller: AiCaller }): Promise<Record<string, never>>;
+  /** Unbind the controller of `controllerInstanceId`. An instance that is not the bound one changes nothing. */
+  unbindComputerController(input: { caller: AiCaller; controllerInstanceId: string }): Promise<Record<string, never>>;
   pendingComputerActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingComputerActions>;
   claimComputerAction(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number }): Promise<ComputerControllerRequest | null>;
   /** The bound controller uploads the PNG of a screenshot action (base64); it is verified against the receipt before it is kept. */
@@ -1699,10 +1704,15 @@ class Host implements IHost {
   }
   async bindComputerController(input: { caller: AiCaller; controllerInstanceId: string; controllerEpoch: number }) {
     try { this.computerAutomationRelay.bindController({ controllerInstanceId: input.controllerInstanceId, controllerEpoch: input.controllerEpoch }); }
-    catch (error) { throw new automationCatalogue.SessionConflict(AiErrorCode.VersionConflict, error instanceof Error ? error.message : "controller replacement refused"); }
+    catch (error) { console.warn(`computer controller bind refused: instance=${input.controllerInstanceId} epoch=${input.controllerEpoch}: ${error instanceof Error ? error.message : "controller replacement refused"}`); throw new automationCatalogue.SessionConflict(AiErrorCode.VersionConflict, error instanceof Error ? error.message : "controller replacement refused"); }
+    console.warn(`computer controller bound: instance=${input.controllerInstanceId} epoch=${input.controllerEpoch}`);
     return {};
   }
-  async unbindComputerController(_input: { caller: AiCaller }) { this.computerAutomationRelay.bindController(null); return {}; }
+  async unbindComputerController(input: { caller: AiCaller; controllerInstanceId: string }) {
+    const cleared = this.computerAutomationRelay.unbindController(input.controllerInstanceId);
+    console.warn(`computer controller unbind: instance=${input.controllerInstanceId} ${cleared ? "cleared" : "ignored (not the bound instance)"}`);
+    return {};
+  }
   async pendingComputerActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingComputerActions(env, input, this.computerAutomationRelay.authority())); }
   async claimComputerAction(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number }) {
     const reference = { controllerInstanceId: input.controllerInstanceId, controllerEpoch: input.controllerEpoch };
@@ -1733,7 +1743,7 @@ class Host implements IHost {
   async reportComputerTakeover(input: { caller: AiCaller; targetId: string; reason: typeof ComputerTargetReason.UserTakeover | typeof ComputerTargetReason.ElevatedWindow; targetEpoch?: number }) { return automationCatalogue.computerTargetView(await this.withEnv(env => automationCatalogue.reportComputerTakeover(env, input, this.computerAutomationRelay.authority()))); }
   async computerStatus(input: { caller: AiCaller; sessionId?: string }) {
     const scope = this.computerAutomationRelay.authority();
-    const unavailable = computerStatusReason({ os: process.platform === "win32", elevated: false, controller: scope.controller !== null });
+    const unavailable = computerStatusReason({ os: process.platform === "win32", elevated: this.options.computerWindows?.elevated?.() === true, controller: scope.controller !== null });
     return this.withEnv(env => automationCatalogue.computerStatus(env, { ...input, ...(unavailable === undefined ? {} : { unavailable }) }, scope));
   }
   async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
@@ -1916,8 +1926,13 @@ class Host implements IHost {
     // `ctx.computerAutomation`: the narrow computer port of the computer-tools plugin (docs/COMPUTER.md). The restriction is the computer profile the bound agent names, read lazily at the first prepare.
     if (this.kernel.root.get("computerAutomation") === undefined) {
       new ComputerAutomationService(this.kernel.root, {
-        relay: { authority: () => this.computerAutomationRelay.authority() },
+        relay: { authority: () => this.computerAutomationRelay.authority(), waitForController: (timeoutMs, signal) => this.computerAutomationRelay.waitForController(timeoutMs, signal) },
         bus: async () => await this.bus(),
+        ...(this.options.computerBindWaitMs === undefined ? {} : { bindWaitMs: this.options.computerBindWaitMs }),
+        log: (line) => console.warn(line),
+        ...(this.options.computerWindows?.elevated === undefined ? {} : { elevated: this.options.computerWindows.elevated }),
+        ...(this.options.computerWindows?.describeWindow === undefined ? {} : { describeWindow: this.options.computerWindows.describeWindow }),
+        ...(this.options.computerWindows?.resolveWindow === undefined ? {} : { resolveWindow: this.options.computerWindows.resolveWindow }),
         restriction: (turn, signal) => turn.services.run(
           { sessionId: turn.session.id, turnId: turn.services.turnId, signal },
           (env) => sessionComputerRestriction(env, turn.session, (name, error) => this.report({ kind: "note_skipped", name: `computer_profile:${name}`, error })),

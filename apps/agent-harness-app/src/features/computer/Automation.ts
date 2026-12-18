@@ -46,7 +46,7 @@ const MAX_CONSUMED = 256;
 export const refusedReceipt = (request: ComputerControllerRequest, code: typeof ComputerRefusalCode[keyof typeof ComputerRefusalCode]): ComputerActionReceipt =>
   ({ kind: ComputerReceiptKind.Refused, identity: request.identity, actionId: request.actionId, code });
 
-/** The instance id of the consumer that bound last: a late unbind of an older consumer must not remove the controller of a newer one. The host check of the id is step cu2. */
+/** The instance id of the consumer that bound last: a late unbind of an older consumer must not remove the controller of a newer one.. */
 let currentOwner: string | null = null;
 
 /** One consumer owned by the existing app bus subscription. Events carry IDs only. A claimed action is consumed once and never replayed on reconnect. */
@@ -130,7 +130,7 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
     if (currentOwner === instanceId) currentOwner = null;
     bound = null;
     consent.unbound();
-    await client.computer.controller.unbind({}).catch(() => undefined);
+    await client.computer.controller.unbind({ controllerInstanceId: instanceId }).catch(() => undefined);
   };
   return {
     enqueue, cancel, reset,

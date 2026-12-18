@@ -2063,7 +2063,7 @@
     "/api/v1/harness/computer/controller/unbind": {
       "post": {
         "operationId": "computer_controller_unbind",
-        "summary": "Unbind the native computer controller; later claims and receipts are refused",
+        "summary": "Unbind the native computer controller of this instance; later claims and receipts are refused. An instance that is not the bound one changes nothing",
         "tags": [
           "computer"
         ],
@@ -2079,13 +2079,21 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
-                "required": [],
+                "properties": {
+                  "controller_instance_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "controller_instance_id"
+                ],
                 "additionalProperties": false
               }
             }

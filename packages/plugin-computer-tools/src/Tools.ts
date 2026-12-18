@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
+import { ComputerUnavailableReason, definePlugin, registerTurnTools } from "@agent-harness/kernel";
 import type { IComputerAutomationPort, IComputerGeneration, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import { HostedTool, AiToolFiles, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
 import { AiErrorCode, AiFileSchema, ComputerActionKind, ComputerGrantMode, COMPUTER_CONTROLLER_LIMITS } from "@agent-harness/core";
@@ -37,6 +37,15 @@ function command(name: DescribedTool, raw: Record<string, unknown>, port?: Compu
   }
 }
 
+/** What the model reads for each reason computer control is unavailable (a tool result, not a tool description). */
+const UNAVAILABLE_TEXT: Readonly<Record<string, string>> = {
+  [ComputerUnavailableReason.NoTurn]: "no active turn for this call",
+  [ComputerUnavailableReason.NoController]: "the desktop app has not connected its computer controller yet",
+  [ComputerUnavailableReason.Os]: "this operating system is not supported",
+  [ComputerUnavailableReason.ElevatedHost]: "the host runs with elevated rights",
+};
+export const computerUnavailableText = (reason: string): string => UNAVAILABLE_TEXT[reason] ?? "computer control is not available";
+
 /** What a refused or stopped computer call says: the rule that refused (the error's own message, which never carries input or secrets) and what the person can do. No successful action is implied. */
 export function computerRefusalText(error: unknown): string {
   let rule = error instanceof Error && error.message !== "" ? error.message : "unknown rule";
@@ -53,20 +62,26 @@ export const computerToolCatalogue = (_query?: TurnToolsQuery): readonly TurnToo
   Object.entries(computerToolDescriptions).map(([name, description]) => ({ name, description, access: computerToolAccess(name) }));
 
 /** The port as the plugin reads it: `ctx.computerAutomation`, read at each use (the host provides it; a grant check runs at each verb). */
-interface ComputerPort { begin: IComputerAutomationPort["begin"]; redact(text: string): string; checkSecrets(text: string): void }
+interface ComputerPort { begin: IComputerAutomationPort["begin"]; beginWhenBound?: IComputerAutomationPort["beginWhenBound"]; redact(text: string): string; checkSecrets(text: string): void }
 
 /**
  * The computer tools of one turn, built on the port. Nothing here waits on the database. Port present but unavailable: the tools are still offered
  * and every call is refused loudly with the reason, never silently absent. The relay, the journal, the bus and the consent stay behind the port.
  */
 export function computerTurnTools(port: ComputerPort, session: { readonly id: string }, turnId: string | undefined, only?: readonly string[]) {
-  let started: ReturnType<ComputerPort["begin"]> | undefined;
-  const generation = (): IComputerGeneration => {
-    started ??= port.begin(session.id, turnId);
-    if ("unavailable" in started) throw new Error(`rule: ${ComputerRule.Unavailable}: ${started.reason}`);
+  /** Only a generation is kept for the turn. A refusal is never kept: a bind that arrives later (the app binds after the turn started) counts at the next call. */
+  let started: IComputerGeneration | undefined;
+  let pending: Promise<ReturnType<ComputerPort["begin"]>> | undefined;
+  const generation = async (signal: AbortSignal): Promise<IComputerGeneration> => {
+    if (started === undefined) {
+      pending ??= Promise.resolve(port.beginWhenBound === undefined ? port.begin(session.id, turnId) : port.beginWhenBound(session.id, turnId, signal)).finally(() => { pending = undefined; });
+      const result = await pending;
+      if ("unavailable" in result) throw new Error(`rule: ${ComputerRule.Unavailable}: ${result.reason}: ${computerUnavailableText(result.reason)}`);
+      started ??= result;
+    }
     return started;
   };
-  const live = (): IComputerGeneration | undefined => started === undefined || "unavailable" in started ? undefined : started;
+  const live = (): IComputerGeneration | undefined => started;
   const secrets: SecretRedactor = port;
   const tools = Object.entries(computerToolDescriptions).filter(([name]) => only === undefined || only.includes(name)).map(([key, description]) => {
     const name = key as DescribedTool;
@@ -74,7 +89,7 @@ export function computerTurnTools(port: ComputerPort, session: { readonly id: st
       if (!caller || where.conversationId !== session.id.replaceAll("-", "")) return aiToolError(AiToolErrorKind.Denied, AiErrorCode.NoSession, ComputerRule.NoBinding, false);
       let prepared = false;
       try {
-        const active = generation();
+        const active = await generation(where.signal);
         active.check();
         const parsed = command(name, raw, port);
         const actionId = await active.prepare({ callId: where.callId, caller, signal: where.signal, ...(parsed.targetId === undefined ? {} : { targetId: parsed.targetId }), action: parsed.action });

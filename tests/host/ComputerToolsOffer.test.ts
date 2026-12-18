@@ -30,7 +30,7 @@ const PLUGIN = { id: "computer-tools", module: "@agent-harness/plugin-computer-t
 const names = async (runtime: { tools(enabled: never): Promise<{ tool: { name: string } }[]> } | undefined): Promise<string[]> =>
   runtime === undefined ? [] : (await runtime.tools(aiToolListEverything() as never)).map((spec) => spec.tool.name).sort();
 const callOf = (tool: string, input: Record<string, unknown> = {}) => AiToolInvocationSchema.parse({ callId: `c_${tool}`, tool, input, enabled: aiToolListEverything(), caller: ann, conversationId: session.id.replaceAll("-", "") });
-async function kernelWith(rows: object[], port: unknown = fakeComputerPort(new FakeComputerEngine(), "no_owner"), allow?: Record<string, string[]>) {
+async function kernelWith(rows: object[], port: unknown = fakeComputerPort(new FakeComputerEngine(), "no_controller"), allow?: Record<string, string[]>) {
   const kernel = await bootHarness({ plugins: rows as never, baseUrl, reload: { cacheDir: scratch() }, ...(allow === undefined ? {} : { allow }) });
   if (port !== null) (kernel.root as unknown as { provide(key: string, value: unknown): void }).provide("computerAutomation", port);
   return kernel;
@@ -56,7 +56,7 @@ describe("the computer-tools plugin in a kernel", () => {
     await kernel.dispose();
   });
 
-  test.each(["os", "no_owner", "elevated_host"] as const)("(c) port unavailable (%s): the tools are listed and a call is refused naming the reason", async (reason) => {
+  test.each(["os", "no_turn", "no_controller", "elevated_host"] as const)("(c) port unavailable (%s): the tools are listed and a call is refused naming the reason", async (reason) => {
     const kernel = await kernelWith([PLUGIN], fakeComputerPort(new FakeComputerEngine(), reason));
     const plugged = await pluginTurnTools(kernel, session);
     expect(await names(plugged.runtime)).toEqual([...NAMES].sort());
@@ -67,7 +67,22 @@ describe("the computer-tools plugin in a kernel", () => {
     await kernel.dispose();
   });
 
-  test("(c2) no port at all: the plugin offers nothing", async () => {
+  test("(c1) a refusal is not kept for the turn: the first begin is refused no_controller, the second call of computer_apps gets a generation", async () => {
+    const port = fakeComputerPort(new FakeComputerEngine(), "no_controller", { refuseTimes: 1 });
+    const kernel = await kernelWith([PLUGIN], port);
+    const plugged = await pluginTurnTools(kernel, session);
+    await names(plugged.runtime);
+    const first = await plugged.runtime?.invoke(callOf("computer_apps"));
+    expect(first?.kind).toBe("failed");
+    expect(JSON.stringify(first)).toContain("the desktop app has not connected its computer controller yet");
+    const second = await plugged.runtime?.invoke(callOf("computer_apps"));
+    expect(JSON.stringify(second)).toContain("UNTRUSTED_SCREEN_CONTENT");
+    expect(port.begins).toBe(2);
+    await plugged.runtime?.aclose?.();
+    await kernel.dispose();
+  });
+
+  test("(c3) no port at all: the plugin offers nothing", async () => {
     const kernel = await kernelWith([PLUGIN], null);
     expect((await pluginTurnTools(kernel, session)).runtime).toBeUndefined();
     await kernel.dispose();

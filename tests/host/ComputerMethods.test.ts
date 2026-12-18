@@ -43,10 +43,44 @@ test("status shows the active grant mode, its busy target and the availability",
 
 test("status without a bound controller is unavailable with no_controller and shows no live grant", async () => {
   const w = await world();
-  await w.client.computer.controller.unbind({});
+  await w.client.computer.controller.unbind({ controllerInstanceId: REFERENCE.controllerInstanceId });
   if (process.platform !== "win32") return;
   const status = await w.status();
   expect(status).toMatchObject({ available: false, reason: "no_controller", grant: null, target: null });
+});
+
+test.each([
+  ["the bound instance clears the binding", "app_controller", null],
+  ["an instance that is not the bound one changes nothing", "old_consumer", "app_controller"],
+] as const)("unbind by %s", async (_name, asker, left) => {
+  const w = await world();
+  await w.client.computer.controller.unbind({ controllerInstanceId: asker });
+  expect(w.host.computerAutomationRelay.authority().controller?.controllerInstanceId ?? null).toBe(left);
+});
+
+test("bind A, bind B, unbind with A leaves B bound; unbind with B clears", async () => {
+  const w = await world();
+  await w.client.computer.controller.bind({ controllerInstanceId: "instance_b", controllerEpoch: 1 });
+  const bound = () => w.host.computerAutomationRelay.authority().controller?.controllerInstanceId ?? null;
+  await w.client.computer.controller.unbind({ controllerInstanceId: REFERENCE.controllerInstanceId });
+  expect(bound()).toBe("instance_b");
+  await w.client.computer.controller.unbind({ controllerInstanceId: "instance_b" });
+  expect(bound()).toBeNull();
+});
+
+test("the relay wait resolves when a controller binds, and gives false on timeout or abort", async () => {
+  const w = await world();
+  const relay = w.host.computerAutomationRelay;
+  relay.bindController(null);
+  const waiting = relay.waitForController(5000);
+  relay.bindController(REFERENCE);
+  expect(await waiting).toBe(true);
+  relay.bindController(null);
+  expect(await relay.waitForController(20)).toBe(false);
+  const abort = new AbortController();
+  const aborted = relay.waitForController(5000, abort.signal);
+  abort.abort();
+  expect(await aborted).toBe(false);
 });
 
 test("revoke is person only: a service caller is refused forbidden_scope and nothing changes", async () => {
@@ -88,7 +122,7 @@ test.each([
 test("a takeover report while no controller is bound is inert", async () => {
   const w = await world();
   await w.ready();
-  await w.client.computer.controller.unbind({});
+  await w.client.computer.controller.unbind({ controllerInstanceId: REFERENCE.controllerInstanceId });
   expect(await w.client.computer.takeover.report({ targetId: w.targetId, reason: "user_takeover" })).toEqual({ id: w.targetId, phase: "ready" });
 });
 

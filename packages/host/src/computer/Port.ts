@@ -2,11 +2,11 @@ import type { AiCaller, ComputerAction, ComputerWindowIdentity } from "@agent-ha
 import { ComputerActionKind, withTimeout, AiErrorCode, ComputerStatusReason, ComputerRefusalCode, ComputerRestrictionRule, computerRestrictionVerdict } from "@agent-harness/core";
 import type { ComputerProfileRestriction } from "@agent-harness/core";
 import { EventType, type Bus } from "@agent-harness/event-bus";
-import { ComputerUnavailableReason, Service } from "@agent-harness/kernel";
+import { ComputerUnavailableReason, Service, type ComputerUnavailableReasonName } from "@agent-harness/kernel";
 import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerActionView, IComputerCaptureView } from "@agent-harness/kernel";
 import type { Session, TurnServices, ComputerActionRecord } from "@agent-harness/sessions";
 import { SessionRefused, prepareComputerAction, cancelComputerAction, reconcileComputerActions, getComputerRecord, readComputerCapture, defaultContentHash } from "@agent-harness/sessions/services";
-import type { HostComputerAutomationRelay } from "./Relay";
+import { COMPUTER_BIND_WAIT_MS, type HostComputerAutomationRelay } from "./Relay";
 import type { SecretPlaceholders } from "../browser/Secrets";
 import { assessAction, gateErrorVerdict, type GateInput, type GateVerdict } from "./Gate";
 import { deciderAsk, type DeciderVerdict } from "./Decider";
@@ -16,7 +16,8 @@ import { deciderAsk, type DeciderVerdict } from "./Decider";
  * A plugin never gets `env`, the relay, the bus, the controller identity or a repository.
  *
  * `begin` answers at once, with no database wait. Unavailable reasons, in this order: os (not Windows), elevated_host (the host runs elevated),
- * no_owner (no turn id, no active turn, or no controller bound).
+ * no_turn (no turn id, no active turn for the session, or a turn id of another turn), then no_controller (no native controller bound).
+ * `beginWhenBound` waits a bounded time for a bind when the reason is no_controller, then asks `begin` again.
  * Generation states: active (controller captured at `begin`) -> stale (controller or tenant changed: `check` throws) -> done (`cancelAll`).
  * The restriction (a database read, 5 s) is read once at the first `prepare` or `restriction()`, never in `begin`.
  * Consent: the host sets `implicitConsent: true` inside the journal call; the call type has no such field.
@@ -27,7 +28,7 @@ export function computerHostUnavailable(os: boolean, elevated: boolean): typeof 
   if (!os) return ComputerUnavailableReason.Os;
   return elevated ? ComputerUnavailableReason.ElevatedHost : undefined;
 }
-/** Why `computer.status` says unavailable (a missing controller is the one reason a turn cannot see: it reads `no_owner` there), or undefined when computer use is available. */
+/** Why `computer.status` says unavailable (a missing controller reads `no_controller` there and in `begin`), or undefined when computer use is available. */
 export function computerStatusReason(facts: { os: boolean; elevated: boolean; controller: boolean }): typeof ComputerStatusReason[keyof typeof ComputerStatusReason] | undefined {
   const host = computerHostUnavailable(facts.os, facts.elevated);
   if (host === ComputerUnavailableReason.Os) return ComputerStatusReason.Os;
@@ -67,8 +68,23 @@ const DEFAULT_OPS: ComputerPortOps = { prepare: prepareComputerAction, cancel: c
 
 type Restriction = Awaited<ReturnType<IComputerGeneration["restriction"]>>;
 
+/**
+ * The seam for what only the native side knows: the windows the person can see, and whether the host runs elevated. The host has no window list of its own
+ * (the `apps` receipt carries no process creation time, which a grant needs), so there is no default: without a directory an `attach` is refused by the journal
+ * (`the window to grant is not resolved`), a profile restriction refuses an attach (the window is unknown), and `elevated` reads false. Nothing is faked.
+ */
+export interface ComputerWindowDirectory {
+  readonly elevated?: () => boolean;
+  readonly describeWindow?: (windowId: string) => { readonly title: string; readonly processName: string } | undefined;
+  readonly resolveWindow?: (windowId: string) => ComputerWindowIdentity | undefined;
+}
+
 export interface ComputerPortDeps {
-  readonly relay: Pick<HostComputerAutomationRelay, "authority">;
+  readonly relay: Pick<HostComputerAutomationRelay, "authority"> & Partial<Pick<HostComputerAutomationRelay, "waitForController">>;
+  /** How long `beginWhenBound` waits for a bind (milliseconds). Default `COMPUTER_BIND_WAIT_MS`. */
+  readonly bindWaitMs?: number;
+  /** One line per refusal of `begin`. Absent: nothing is logged. */
+  readonly log?: (line: string) => void;
   readonly bus: () => Promise<Bus>;
   /** Read at each use (the store may be absent). */
   readonly secrets?: () => SecretPlaceholders | undefined;
@@ -95,17 +111,26 @@ export function createComputerAutomationPort(deps: ComputerPortDeps): IComputerA
   const ops: ComputerPortOps = { ...DEFAULT_OPS, ...deps.ops };
   const lookup = deps.turn ?? ((sessionId: string) => activeTurns.get(sessionId));
   const supported = deps.os ?? (() => process.platform === "win32");
+  const refuse = (sessionId: string, reason: ComputerUnavailableReasonName) => { deps.log?.(`computer begin refused: reason=${reason} session=${sessionId}`); return { unavailable: true, reason } as const; };
+  const begin = (sessionId: string, turnId: string | undefined, quiet = false): ReturnType<IComputerAutomationPort["begin"]> => {
+    const no = (reason: ComputerUnavailableReasonName) => quiet ? { unavailable: true, reason } as const : refuse(sessionId, reason);
+    const host = computerHostUnavailable(supported(), deps.elevated?.() === true);
+    if (host !== undefined) return no(host);
+    if (turnId === undefined) return no(ComputerUnavailableReason.NoTurn);
+    const turn = lookup(sessionId);
+    if (turn === undefined || turn.services.sessionId !== turn.session.id || turn.session.id !== sessionId || turn.services.turnId !== turnId) return no(ComputerUnavailableReason.NoTurn);
+    const controller = deps.relay.authority().controller;
+    if (controller === null) return no(ComputerUnavailableReason.NoController);
+    return generation(deps, ops, turn, controller);
+  };
   return {
-    begin(sessionId, turnId) {
-      const host = computerHostUnavailable(supported(), deps.elevated?.() === true);
-      if (host !== undefined) return { unavailable: true, reason: host };
-      const none = { unavailable: true, reason: ComputerUnavailableReason.NoOwner } as const;
-      if (turnId === undefined) return none;
-      const turn = lookup(sessionId);
-      if (turn === undefined || turn.services.sessionId !== turn.session.id || turn.session.id !== sessionId || turn.services.turnId !== turnId) return none;
-      const controller = deps.relay.authority().controller;
-      if (controller === null) return none;
-      return generation(deps, ops, turn, controller);
+    begin: (sessionId, turnId) => begin(sessionId, turnId),
+    async beginWhenBound(sessionId, turnId, signal) {
+      const first = begin(sessionId, turnId, true);
+      if (!("unavailable" in first) || first.reason !== ComputerUnavailableReason.NoController || deps.relay.waitForController === undefined) return "unavailable" in first ? refuse(sessionId, first.reason) : first;
+      await deps.relay.waitForController(deps.bindWaitMs ?? COMPUTER_BIND_WAIT_MS, signal);
+      const second = begin(sessionId, turnId, true);
+      return "unavailable" in second ? refuse(sessionId, second.reason) : second;
     },
     checkSecrets(text) { deps.secrets?.()?.resolve(text); },
     redact(text) { return deps.secrets?.()?.redact(text) ?? text; },
@@ -229,7 +254,7 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
 
 /** Ids and state only: no tenant, caller, request id or controller evidence. */
 function actionView(record: ComputerActionRecord): IComputerActionView {
-  return { id: record.id, targetId: record.targetId, state: record.state as unknown as IComputerActionView["state"] };
+  return { id: record.id, ...(record.targetId === null ? {} : { targetId: record.targetId }), state: record.state as unknown as IComputerActionView["state"] };
 }
 
 /** `ctx.computerAutomation`: the port as a kernel service, so the guarded plugin context can hand out a checked view of it. */
@@ -240,6 +265,7 @@ export class ComputerAutomationService extends Service implements IComputerAutom
     this.port = createComputerAutomationPort(deps);
   }
   begin(sessionId: string, turnId?: string) { return this.port.begin(sessionId, turnId); }
+  beginWhenBound(sessionId: string, turnId: string | undefined, signal: AbortSignal) { return this.port.beginWhenBound!(sessionId, turnId, signal); }
   checkSecrets(text: string) { this.port.checkSecrets(text); }
   redact(text: string) { return this.port.redact(text); }
 }

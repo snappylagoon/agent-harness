@@ -163,8 +163,8 @@ import type { CreateWorkspaceInput, GetSessionProjectInput, ExternalWorktree, Wo
 import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
 import { disposeWorktreeWatch } from "./methods/ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
-import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
-import type { AddWorkspaceFolderInput, WorkspaceFolderWithProject } from "./methods/WorkspaceFolders";
+import { addWorkspaceFolder, cleanWorkspaceFolderLibrary, listWorkspaceFolders, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
+import type { AddWorkspaceFolderInput } from "./methods/WorkspaceFolders";
 import { addSessionFolder, listSessionFolders, removeSessionFolder, setSessionFolderAccess, setSessionProjectFolders } from "./methods/SessionFolders";
 import type { SessionFolderList, SessionFolderRow } from "./methods/SessionFolders";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
@@ -980,10 +980,8 @@ export interface IHost {
   exportCommand(commandId: string): { readonly text: string; readonly fileName: string };
   /** The folders given to the file tools besides each session's own, the same for every session; `workspace_folders_not_configured` with no list. */
   listWorkspaceFolders(): { readonly items: readonly { readonly path: string; readonly access: "ask" | "full" }[] };
-  /** The same list, each folder with the project it is in (`project`, absent for a folder in none). */
-  listWorkspaceFoldersWithProjects(input: { readonly caller: AiCaller }): Promise<{ readonly items: readonly WorkspaceFolderWithProject[] }>;
-  /** Give the file tools a folder (or change its access) and make its project (`coding` with git, else `folder`; one it is already in is kept; a project failure never fails the add). `full` access (writes there run without asking) is an operator's: `workspace_folder_forbidden`; `workspace_folder_invalid` for a path that is not a folder to give. */
-  addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<WorkspaceFolderWithProject>;
+  /** Give the file tools a folder (or change its access); it makes no project. `full` access (writes there run without asking) is an operator's: `workspace_folder_forbidden`; `workspace_folder_invalid` for a path that is not a folder to give. */
+  addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<{ readonly path: string; readonly access: "ask" | "full" }>;
   /** Take a folder away; `workspace_folder_not_found` when it was not given. */
   removeWorkspaceFolder(input: { readonly caller: AiCaller; readonly path: string }): Record<string, never>;
   /** The folders of one chat (the first call copies the library once) and its project-folders flag. */
@@ -1970,6 +1968,8 @@ class Host implements IHost {
         await seedMemoryLabels(env.uow, this.tenant);
       });
     }
+    // the library keeps no project repo any more: the one-time cleanup removes what the earlier version added (never fails the host)
+    await cleanWorkspaceFolderLibrary(this);
   }
 
   /**
@@ -3107,12 +3107,8 @@ class Host implements IHost {
     return listWorkspaceFolders(this);
   }
 
-  addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<WorkspaceFolderWithProject> {
+  async addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<{ readonly path: string; readonly access: "ask" | "full" }> {
     return addWorkspaceFolder(this, input);
-  }
-
-  listWorkspaceFoldersWithProjects(input: { readonly caller: AiCaller }): Promise<{ readonly items: readonly WorkspaceFolderWithProject[] }> {
-    return listWorkspaceFoldersWithProjects(this, input.caller);
   }
 
   removeWorkspaceFolder(input: { readonly caller: AiCaller; readonly path: string }): Record<string, never> {

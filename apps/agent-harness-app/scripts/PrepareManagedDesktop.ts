@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { devAwsEnv, devPortEnv, modelSource } from "./ModelSource";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
 import { packageEngine } from "../../../scripts/PackageEngine";
+import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
 import { codexBuildEnvironment } from "../../../packages/harnesses/src/codex/Runtime";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
@@ -28,7 +29,7 @@ const asset = (path: string) => ({ path: path.replaceAll("\\", "/"), digest: has
 const buildId = gitBuildId(root);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
   mkdirSync(join(stage, role));
-  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...codexBuildEnvironment(process.env) } : {});
+  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {});
 }
 // The engine runs with a cleared environment, so the model files are chosen here, at build time (ModelSource.ts, docs/MODELS.md, "Profiles"):
 // AGENT_HARNESS_MODEL_LABS / AGENT_HARNESS_MODEL_PROVIDERS, or AGENT_HARNESS_MODEL_PROFILE=<name> for config/profiles/<name>/, replace the shipped copies in config/.

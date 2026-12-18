@@ -287,6 +287,21 @@ export class AcpClient {
     return new AcpStartError(AiErrorCode.CliApiError, `the agent failed to start: ${message}${suffix}`);
   }
 
+  /** Set a session config option (`model`, `thought_level`, ...) while idle. Ignores unsupported option errors. */
+  async setConfigOption(configId: string, value: string): Promise<void> {
+    const current = this.session;
+    if (current.phase !== AcpSessionPhase.Idle) return;
+    try {
+      await this.connection.request(AcpAgentMethod.SessionSetConfigOption, {
+        sessionId: current.sessionId,
+        configId,
+        value,
+      });
+    } catch {
+      // An ACP agent that does not support a given config option keeps its default.
+    }
+  }
+
   /** Send a prompt. Resolves when the turn ended, the process was lost, or the agent answered with an error. */
   async prompt(turnId: string, text: string): Promise<AcpPromptOutcome> {
     const before = this.session;

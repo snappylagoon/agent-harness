@@ -112,17 +112,17 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     id: HarnessId.Antigravity,
     displayName: "Antigravity",
     executable: "agy",
-    windowsNames: ["agy.cmd", "agy.exe"],
+    windowsNames: ["agy.exe", "agy.cmd"],
     versionArgv: ["--version"],
     minimumVersion: "0.1.0",
-    recordedVersion: "0.1.0",
+    recordedVersion: "1.6.0",
     newerVersion: NewerVersionPolicy.Allowed,
-    // `agy` signs in interactively on first run; there is no separate login command.
-    loginArgv: [],
+    // `agy acp --login` logs in interactively with Google and exits (ACP terminal auth).
+    loginArgv: ["acp", "--login"],
     installHint: "Install the Antigravity CLI from antigravity.google/docs/cli",
     authStatusArgv: null,
     docsUrl: "https://antigravity.google/docs/cli",
-    // The models come from ACP discovery (`session/new`, steps h4 and h5); no list is known without a login.
+    // The models come from ACP discovery (`session/new`); no list is known without a login.
     models: [],
     modelDiscovery: { source: HarnessModelSource.Acp },
   },

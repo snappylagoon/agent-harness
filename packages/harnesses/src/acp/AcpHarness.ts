@@ -14,8 +14,15 @@
  * `stop()` asks the agent to cancel (the `session/cancel` notification). When it does not confirm in time, the client
  * kills the process tree (`taskkill /T /F` on Windows). With no turn running it kills at once.
  */
-import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { aiMessageSentText } from "@agent-harness/core";
+import {
+  AiCallErrorKind,
+  AiErrorCode,
+  AiResolvedTextSettingsSchema,
+  aiCallError,
+  aiMessageSentText,
+  aiReasoningEffortToStandard,
+} from "@agent-harness/core";
+import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   AiHost,
   failedEnd,
@@ -62,6 +69,10 @@ export type AcpHarnessOptions = {
   /** `resume` is the agent's session id from an earlier turn; it is used only with `session/load`. */
   readonly options?: Readonly<Record<string, unknown>> | null;
   readonly cancelTimeoutMs?: number;
+  /** Native model id chosen for the ACP agent (e.g. `gemini-4-neon`). When set (or `nativeModel: true`), bypasses gateway catalogue lookup. */
+  readonly model?: string | null;
+  /** When true, the ACP agent owns its model catalogue and `textSettings` resolves native model/reasoning settings directly. */
+  readonly nativeModel?: boolean;
   /** Tests: build the client over a scripted peer instead of a process. */
   readonly clientFactory?: (options: AcpClientOptions) => AcpClient;
 };
@@ -92,10 +103,32 @@ export class AcpHarness extends AiSignalHarness {
   private host: AiHost | null = null;
   private client: AcpClient | null = null;
   private turnId = "";
+  private selectedModel: string | null = null;
+  private selectedThoughtLevel: string | null = null;
 
   constructor(private readonly config: AcpHarnessOptions) {
     super();
     this.name = config.dialect.harness;
+    this.selectedModel = config.model ?? null;
+  }
+
+  async textSettings(model: string, values: Readonly<Record<string, unknown>>) {
+    if (this.config.nativeModel !== true) return null;
+    const chosen = typeof model === "string" && model !== "" && !model.includes(":") ? model : this.config.model ?? null;
+    this.selectedModel = chosen;
+    this.selectedThoughtLevel = null;
+    const result = AiResolvedTextSettingsSchema.safeParse({ modelId: chosen ?? model, maxOutputTokens: 8192, ...values });
+    if (!result.success) {
+      return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: `Invalid ${this.config.dialect.displayName} turn settings`, retryable: false });
+    }
+    if (result.data.reasoning !== undefined) {
+      const effort = adaptReasoningEffort(result.data.reasoning, { supportedEfforts: ["low", "medium", "high", "xhigh"] });
+      if (effort !== undefined) {
+        const standard = aiReasoningEffortToStandard(effort);
+        this.selectedThoughtLevel = standard === "max" ? "xhigh" : standard;
+      }
+    }
+    return result.data;
   }
 
   override stop(): void {
@@ -167,6 +200,12 @@ export class AcpHarness extends AiSignalHarness {
       }
       this.sessionId = opened.sessionId;
       this.resumeNote = opened.resumeNote;
+      if (this.selectedModel !== null && this.selectedModel !== "") {
+        await client.setConfigOption("model", this.selectedModel);
+      }
+      if (this.selectedThoughtLevel !== null && this.selectedThoughtLevel !== "") {
+        await client.setConfigOption("thought_level", this.selectedThoughtLevel);
+      }
       const text = opened.resumed ? firstUserText(context) : conversationPrompt(context);
       void client.prompt(turnId, text).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
       yield* this.read(host, mapper);

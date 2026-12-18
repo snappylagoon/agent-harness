@@ -1,6 +1,7 @@
 import { resolveExecutable } from "./Executable";
 export { resolveExecutable } from "./Executable";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
+import { antigravityRuntime } from "../acp/AntigravityRuntime";
 import { codexRuntime } from "../codex/Runtime";
 import { AvailabilityEventKind, INITIAL_AVAILABILITY, reduceAvailability, type HarnessAvailabilityState, type ProbeFinding } from "./Availability";
 import { descriptorOf, NewerVersionPolicy, type HarnessDescriptor } from "./Descriptors";
@@ -134,7 +135,13 @@ export class HarnessProbe {
     const pathEnv = options.path ?? process.env.PATH ?? process.env.Path ?? "";
     const missing: ProbeFinding = { kind: HarnessAvailability.Missing, installHint: descriptor.installHint };
     const exe = (options.resolve ?? resolveExecutable)(descriptor, pathEnv);
-    const runtime = descriptor.id === HarnessId.Codex && options.path === undefined && options.resolve === undefined ? codexRuntime() : null;
+    const runtime = options.path === undefined && options.resolve === undefined
+      ? descriptor.id === HarnessId.Codex
+        ? codexRuntime()
+        : descriptor.id === HarnessId.Antigravity
+          ? antigravityRuntime()
+          : null
+      : null;
     const command = runtime === null ? (exe === null ? null : [exe]) : runtime.command;
     if (command === null) {
       return missing;

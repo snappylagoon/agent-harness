@@ -21,3 +21,5 @@ export {
 export { ACP_TOOL_NAMES, AcpTurnSignals, endOfStopReason, outputOfCall, permissionOutcome, toolInputOf, toolNameOfKind } from "./AcpSignals";
 export { AcpAuthMethodId, AcpEnvName, GROK_DIALECT, acpChildEnvironment, agentInitializeParams, type AcpDialect } from "./Dialect";
 export { ANTIGRAVITY_DIALECT, ANTIGRAVITY_VERSION_GATES, antigravityArgv, antigravityDialect, antigravityVersionGate, type AntigravityVersionGate } from "./AntigravityDialect";
+export { ANTIGRAVITY_RUNTIME_BUILD_ENV, antigravityBuildEnvironment, antigravityBuildRuntime, antigravityRuntime, captureAntigravityRuntime, type AntigravityRuntime } from "./AntigravityRuntime";
+export { discoverAntigravityModels, parseAntigravityModels } from "./AntigravityAccount";

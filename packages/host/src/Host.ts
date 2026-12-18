@@ -5,7 +5,7 @@ import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { browserTools, type BrowserToolsPort } from "./browser/Tools";
-import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, SCRIPT_TOOL_TRUST, aiToolListEverything } from "@agent-harness/agent";
+import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import type { IScriptToolsService } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
@@ -98,7 +98,7 @@ import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiP
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
 import type { ExportSessionInput, ExportSessionOutput } from "./methods/Export";
-import { BUILTIN_HOOKS, scriptToolGateHook } from "./BuiltinHooks";
+import { BUILTIN_HOOKS } from "./BuiltinHooks";
 import { createGitReader } from "./GitReader";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
@@ -1723,13 +1723,7 @@ class Host implements IHost {
     setHostEnv((uow) => liveSessionEnv(this.kernel.root, uow, this.fixed()));
     this.client = registryClient(kernel.root);
     this.modelApi = new ModelApi({ client: this.client, offerings: async () => await listModels(this) });
-    const scriptTools = (): IScriptToolsService | undefined => kernel.root.get("script-tools") as IScriptToolsService | undefined;
-    this.hooks = dispatcherOf(options.hooks, [
-      scriptToolGateHook({
-        trustOf: (name, projectRoot) => scriptTools()?.trustOf(name, projectRoot) ?? SCRIPT_TOOL_TRUST.unknown,
-        projectRootOf: async (sessionId) => (await scriptTools()?.projectRootOf?.(sessionId)) ?? null,
-      }),
-    ]);
+    this.hooks = dispatcherOf(options.hooks);
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });

@@ -1,8 +1,7 @@
 import { BuiltinTool, HIGH_RISK_TOOLS, builtinHook, HookDecisionKind, HookEvent, HookKind, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
-import type { HookInput, ScriptToolTrust } from "@agent-harness/agent";
-import { SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
+import type { HookInput } from "@agent-harness/agent";
 import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionSettings } from "@agent-harness/agent";
-import { HARNESS_NAME, SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
+import { HARNESS_NAME } from "@agent-harness/core";
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS, UiPluginWriteOp } from "@agent-harness/protocol/wire";
@@ -18,7 +17,6 @@ import { basename, join } from "node:path";
  * |---|---|---|---|
  * | `builtin:secret_path_guard` | `pre_tool_use` | the shell tools (`HIGH_RISK_TOOLS.shell`) | a command that names a place of secrets (`.env`, a key, `.ssh`) is asked about: a person decides, whatever the mode, a folder given with full access or a standing approval; no model judges it |
  * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_write` op `install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
- * | `builtin:script_tool_gate` | `pre_tool_use` | `tool_write` op `create` or `update`, and `tool_run` or `script___*` of a tool whose trust is `needs_approval` | writing a script tool, or running one that is new to this workspace or changed, is always asked about: a person decides, whatever the mode, Auto decide (`auto`) or a standing approval; the script runs with the rights of the user |
  * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_write` op `scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_write` op `install` |
  * | `builtin:protected_paths` | `pre_tool_use` | the file tools that write and the shell tools | a call that names a protected path (`PROTECTED_PATHS`: the permission, scope and hook code, the guards, golden manifests, shipped agents, CI, auth, secrets and sidecar launch code) is asked about unless the effective mode is Full access; a call that names the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) is blocked |
  * | `builtin:secret_scrub` | `post_tool_use` | every tool | what looks like a secret in a result (`scrubPatterns`) is replaced by `[secret:detected:<kind>]` before the model reads it |
@@ -28,7 +26,6 @@ export const BUILTIN_HOOK_IDS = Object.freeze({
   SecretPathGuard: "builtin:secret_path_guard",
   SecretScrub: "builtin:secret_scrub",
   UiInstallGate: "builtin:ui_install_gate",
-  ScriptToolGate: "builtin:script_tool_gate",
   UiProtectedPaths: "builtin:ui_protected_paths",
   ProtectedPaths: "builtin:protected_paths",
 });
@@ -74,66 +71,6 @@ export function uiInstallDecision(input: unknown): { readonly decision: typeof H
   const plugin = named(given["id"] ?? manifest["id"] ?? folder);
   const version = named(given["version"] ?? manifest["version"]);
   return { decision: HookDecisionKind.Ask, reason: `installing the UI plugin "${plugin}" (version ${version}) changes what the app shows and can run code in it: a person decides` };
-}
-
-/** The ops of `tool_write` that put new script text on disk: each is always asked about. */
-const SCRIPT_TOOL_ASK_OPS: readonly string[] = ["create", "update"];
-
-/** What the gate needs to look up the trust of a tool: plain functions the host gives (the script tools plugin answers them); none means `unknown`, which lets the call through. */
-export type ScriptToolTrustFn = (name: string, projectRoot: string | null) => ScriptToolTrust | Promise<ScriptToolTrust>;
-export type ScriptToolProjectRootFn = (sessionId: string) => string | null | Promise<string | null>;
-
-/** The description and the first lines of the script in the call, cut short so the person sees what will run. */
-function scriptSummary(given: Record<string, unknown>): string {
-  const manifest = typeof given["manifest"] === "object" && given["manifest"] !== null ? (given["manifest"] as Record<string, unknown>) : {};
-  const description = typeof manifest["description"] === "string" ? manifest["description"] : typeof given["description"] === "string" ? given["description"] : "";
-  const source = typeof given["source"] === "string" ? given["source"] : typeof given["script"] === "string" ? given["script"] : "";
-  const head = source.trim().split(/\r?\n/).slice(0, 3).join(" / ").slice(0, 200);
-  return [description === "" ? "" : `description: ${description}`, head === "" ? "" : `source starts: ${head}`].filter((part) => part !== "").join("; ");
-}
-
-/**
- * The decision of the script tool gate. A `tool_write` with op `create` or `update` always asks (any other op, and `tool_read`, do not). A run
- * (`tool_run` with `name`, or a call of `script___<name>`) asks when `trust` says `needs_approval`; `trusted` and `unknown` go on. An `ask` from a hook is
- * forced (see `uiInstallDecision`): it is asked in every permission mode.
- */
-export function scriptToolDecision(input: { readonly toolName: string; readonly toolInput: unknown; readonly trust?: ScriptToolTrust }): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } | null {
-  const given = typeof input.toolInput === "object" && input.toolInput !== null && !Array.isArray(input.toolInput) ? (input.toolInput as Record<string, unknown>) : {};
-  const text = (value: unknown): string => (typeof value === "string" && value !== "" ? value : "unknown");
-  if (input.toolName === SCRIPT_TOOL_NAMES.write) {
-    if (typeof given["op"] !== "string" || !SCRIPT_TOOL_ASK_OPS.includes(given["op"])) {
-      return null;
-    }
-    const summary = scriptSummary(given);
-    return { decision: HookDecisionKind.Ask, reason: `${given["op"]} the script tool "${text(given["name"])}" (scope ${text(given["scope"])}): the script runs with the rights of the user${summary === "" ? "" : ` (${summary})`}: a person decides` };
-  }
-  const name = input.toolName === SCRIPT_TOOL_NAMES.run ? text(given["name"]) : input.toolName.startsWith(SCRIPT_TOOL_PREFIX) ? input.toolName.slice(SCRIPT_TOOL_PREFIX.length) : null;
-  if (name !== null && input.trust === SCRIPT_TOOL_TRUST.needsApproval) {
-    return { decision: HookDecisionKind.Ask, reason: `the script tool "${name}" is new to this workspace or changed since it was last approved, and it runs with the rights of the user: a person decides` };
-  }
-  return null;
-}
-
-/** The script tool gate as a hook, over the trust lookup of the host (the `script-tools` service; none means no trust information and a run goes on). */
-export function scriptToolGateHook(lookup: { readonly trustOf?: ScriptToolTrustFn; readonly projectRootOf?: ScriptToolProjectRootFn } = {}): HookInput {
-  return builtinHook({
-    id: BUILTIN_HOOK_IDS.ScriptToolGate,
-    event: HookEvent.PreToolUse,
-    kind: HookKind.Gate,
-    matcher: [SCRIPT_TOOL_NAMES.write, SCRIPT_TOOL_NAMES.run, `${SCRIPT_TOOL_PREFIX}*`],
-    handler: async (payload) => {
-      const p = payload as { tool_name?: string; tool_input?: unknown; session_id?: string | null };
-      const toolName = p.tool_name ?? "";
-      const given = typeof p.tool_input === "object" && p.tool_input !== null ? (p.tool_input as Record<string, unknown>) : {};
-      const name = toolName === SCRIPT_TOOL_NAMES.run ? given["name"] : toolName.startsWith(SCRIPT_TOOL_PREFIX) ? toolName.slice(SCRIPT_TOOL_PREFIX.length) : undefined;
-      let trust: ScriptToolTrust | undefined;
-      if (typeof name === "string" && lookup.trustOf !== undefined) {
-        const root = p.session_id === null || p.session_id === undefined || lookup.projectRootOf === undefined ? null : await lookup.projectRootOf(p.session_id);
-        trust = await lookup.trustOf(name, root);
-      }
-      return scriptToolDecision({ toolName, toolInput: p.tool_input, ...(trust === undefined ? {} : { trust }) }) ?? undefined;
-    },
-  });
 }
 
 /** The live plugins folder from the environment (the desktop app sets it to `<app data>/ui-plugins`); null when unset. */

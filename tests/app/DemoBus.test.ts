@@ -163,3 +163,17 @@ describe("turns.follow fault hook", () => {
     expect(lines).toBeGreaterThan(0);
   });
 });
+
+describe("the library folders publish workspace.folders_changed", () => {
+  test.each(["add", "remove"] as const)("workspace.folders.%s", async (method) => {
+    const { demo } = world();
+    const path = String.raw`C:\Work\notes`;
+    if (method === "remove") {
+      await demo.client.workspace.folders.add({ path });
+    }
+    const count = async (): Promise<number> => (await demo.client.events.read({ types: [EventType.WorkspaceFoldersChanged] })).events.length;
+    const before = await count();
+    await demo.client.workspace.folders[method]({ path });
+    expect(await count()).toBe(before + 1);
+  });
+});

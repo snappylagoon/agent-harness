@@ -71,6 +71,7 @@ export const CAPABILITY_POLICY: Record<PluginCapabilityName, Row> = {
   fs: hostScoped,
   native: hostRisk,
   secrets: hostRisk,
+  browser_automation: hostRisk,
   // marketplace: worker only (w9), plus an operator allow once w9 lands
   mcp_servers: hostRisk,
   replace_prompt: row(TierRule.Ask, TierRule.OperatorAllow, TierRule.Refused),

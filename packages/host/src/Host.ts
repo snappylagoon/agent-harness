@@ -5,6 +5,7 @@ import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { browserTools, type BrowserToolsPort } from "./browser/Tools";
+import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, SCRIPT_TOOL_TRUST, aiToolListEverything } from "@agent-harness/agent";
 import type { IScriptToolsService } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
@@ -1431,6 +1432,7 @@ export function registryAgentSource(
         { session, settings: config, folders: folder === null ? null : sessionFolders(root, project !== null, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
         { onSkip: onNoteSkipped },
       );
+      if (options.services !== undefined && browser !== undefined) noteBrowserTurn(session, options.services); // the browser port (`ctx.browserAutomation`) starts a generation for this turn
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
       // the profiles the session's type, agent and own settings name, resolved here and handed to the tools as a trusted input (never a model argument)
       const restriction = options.services === undefined || browser === undefined ? undefined : await options.services.run(
@@ -1789,6 +1791,17 @@ class Host implements IHost {
         tenant: () => this.tenant,
         grantedTopics: (plugin) => this.pluginGrants.grantedTopics(plugin),
         isMounted: (plugin) => this.kernel.snapshot().plugins.some((row) => row.id === plugin),
+      });
+    }
+    // `ctx.browserAutomation`: the narrow browser port of the browser-tools plugin (docs/PLUGIN_CAPABILITIES.md). The relay and the bus are read again at each use.
+    if (this.kernel.root.get("browserAutomation") === undefined) {
+      new BrowserAutomationService(this.kernel.root, {
+        relay: { authority: () => this.browserAutomationRelay.authority() },
+        bus: async () => await this.bus(),
+        restriction: (turn, signal) => turn.services.run(
+          { sessionId: turn.session.id, turnId: turn.services.turnId, signal },
+          (env) => sessionBrowserRestriction(env, turn.session, (name, error) => this.report({ kind: "note_skipped", name: `browser_profile:${name}`, error })),
+        ).then((resolved) => resolved.restriction, (error: unknown) => { this.report({ kind: "note_skipped", name: "browser_profile", error }); return undefined; }),
       });
     }
     // the storage seam must be there before anything reads it

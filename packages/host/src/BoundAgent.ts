@@ -12,7 +12,7 @@ import { AgentRole, AiErrorCode, agentRevision } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import { ASK_USER_QUESTION, type AiAgent, type AiDelegate, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
 import { isResolvedModel, resolveAddress } from "@agent-harness/core";
-import type { IKernel } from "@agent-harness/kernel";
+import type { IDelegateOptions, IKernel } from "@agent-harness/kernel";
 import { registryCatalogue } from "@agent-harness/plugin-providers";
 import type { AgentForOptions, AgentMissing, IAgentCatalog, Session, SessionAgent } from "@agent-harness/sessions";
 import { SessionRefused } from "@agent-harness/sessions/services";
@@ -154,9 +154,9 @@ export const catalogDelegateName = (id: string): string => `${CATALOG_DELEGATE_P
  * The catalog's agents the lead names in its `delegates` allowlist, as delegates of the lead (never the lead itself), each with its `description` as the routing text the model reads.
  * Every one runs in the background, so a delegation never blocks the chat. A lead that is unbound or names none is offered none. A delegate runs as
  * the agent (`agentId`: the child session is bound with role `delegate`); `placeholder` is what runs it only where no session host
- * does. `issue` `"optional"` (a project chat) makes each tool take an optional number of an issue (the bundled plugin `issue-gate` checks a given one); `null` (no project) leaves the issue and the task folder out. `maxRunning` is the cap of delegates running at once in the chat; unset, there is no cap. An agent this host cannot run (it names what is missing) is not offered; a name already taken by another delegate is left alone.
+ * does. `optionsOf` gives each delegate's `issue` and `taskFolder` options by catalog id (the host folds them from the plugins' delegate options, `PluginDelegates.ts`); `{}` leaves them out. `maxRunning` is the cap of delegates running at once in the chat; unset, there is no cap. An agent this host cannot run (it names what is missing) is not offered; a name already taken by another delegate is left alone.
  */
-export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, issue: "optional" | null = "optional"): AiDelegate[] {
+export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IDelegateOptions): AiDelegate[] {
   const catalog = hostAgentCatalog(root);
   const out: AiDelegate[] = [];
   for (const { id, entry } of root.agents.list()) {
@@ -170,7 +170,7 @@ export function catalogDelegates(root: Root, placeholder: AiAgent, taken: Readon
       continue;
     }
     const definition = entry.definition as AgentDefinition;
-    out.push({ name, description: definition.description, agent: placeholder, agentId: id, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...(issue === null ? {} : { issue, taskFolder: "optional" as const }), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
+    out.push({ name, description: definition.description, agent: placeholder, agentId: id, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...optionsOf(id), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
   }
   return out;
 }

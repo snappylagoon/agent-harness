@@ -502,6 +502,8 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     "plugins.grants.revoke": (params) => plugin(params.id),
     // the demo has no kill order and no safe mode: the answers say nothing changed
     "plugins.kill": (params) => ({ id: params.id, stages: [], persisted: false }),
+    // the demo keeps no audit trail
+    "plugins.audit.list": () => ({ items: [], next_cursor: null }),
     "plugins.safe_mode.set": (params) => ({ enabled: params.enabled, takes_effect: "restart", persisted: false }),
     "plugins.kill_all.set": (params) => ({ enabled: params.enabled }),
     "plugins.reset": (params) => {

@@ -88,6 +88,7 @@ import { PLUGIN_OVERRIDES_ENV, PluginOverrides, readPluginOverrides, rowsWithPlu
 import { resetPlugin, setPluginEnabled } from "./methods/PluginsManage";
 import { PluginGrants } from "./PluginGrants";
 import { PluginAudit } from "./PluginAudit";
+import { listPluginAudit } from "./methods/PluginAuditList";
 import { killPlugin, killPluginNow, readSafeModeFlag, setGlobalKillFlag, setGlobalKillNow, setSafeMode, setSafeModeNow } from "./methods/PluginKill";
 import type { IKillAllSet, IKilledPlugin, ISafeModeSet } from "./methods/PluginKill";
 import { PluginEventsService } from "./PluginEvents";
@@ -1279,6 +1280,8 @@ export interface IHost {
   /** Turn the global kill flag on or off. */
   setGlobalKill(enabled: boolean, actor: string): Promise<IKillAllSet>;
   killPluginFor(input: Parameters<typeof killPlugin>[1]): ReturnType<typeof killPlugin>;
+  /** The latest rows of the plugin audit trail, newest first (`plugins.audit.list`). */
+  listPluginAudit(input: Parameters<typeof listPluginAudit>[1]): ReturnType<typeof listPluginAudit>;
   setSafeModeFor(input: Parameters<typeof setSafeMode>[1]): ReturnType<typeof setSafeMode>;
   setGlobalKillFor(input: Parameters<typeof setGlobalKillFlag>[1]): ReturnType<typeof setGlobalKillFlag>;
   approvePluginGrant(input: Parameters<typeof approvePluginGrant>[1]): ReturnType<typeof approvePluginGrant>;
@@ -3747,6 +3750,7 @@ class Host implements IHost {
   setSafeMode = (enabled: boolean, actor: string) => setSafeModeNow(this, enabled, actor);
   setGlobalKill = (enabled: boolean, actor: string) => setGlobalKillNow(this, enabled, actor);
   killPluginFor = (input: Parameters<typeof killPlugin>[1]) => killPlugin(this, input);
+  listPluginAudit = (input: Parameters<typeof listPluginAudit>[1]) => listPluginAudit(this, input);
   setSafeModeFor = (input: Parameters<typeof setSafeMode>[1]) => setSafeMode(this, input);
   setGlobalKillFor = (input: Parameters<typeof setGlobalKillFlag>[1]) => setGlobalKillFlag(this, input);
   /** The plugin_grants repository of the host's unit (the grant service is its one caller). */

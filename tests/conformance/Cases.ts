@@ -189,6 +189,7 @@ export const CASES: readonly Case[] = [
   { method: "plugins.grants.approve", params: () => ({ id: "none", capability: "data:none" }), error: "invalid_input" },
   { method: "plugins.grants.deny", params: () => ({ id: "none", capability: "data:none" }), error: "invalid_input" },
   { method: "plugins.grants.revoke", params: () => ({ id: "none", capability: "data:none" }), error: "invalid_input" },
+  { method: "plugins.audit.list", params: () => ({}) },
   { method: "plugins.kill", params: () => ({ id: "none" }), error: "invalid_input" },
   // no such project: the binding, the host method and the code are on that path (tests/host/FilesTree.test.ts proves the rest)
   { method: "files.tree", params: () => ({ project_id: "none" }), error: "project_not_found" },

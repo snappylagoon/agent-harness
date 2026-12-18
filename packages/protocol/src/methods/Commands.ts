@@ -4,7 +4,7 @@ import { FILE_VIEW_DEFAULT_BYTES, FILE_VIEW_MAX_BYTES, LineEnding } from "../Fil
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
-import { page } from "../wire/Pagination";
+import { limitParam, page } from "../wire/Pagination";
 import { PluginOriginWire } from "../wire/PluginOrigin";
 import { Count, Id, OpenMap } from "../wire/Primitives";
 import { UiContributionsResult, UiSlotsResult } from "../wire/Ui";
@@ -166,6 +166,15 @@ const PluginGrantParams = z.strictObject({ id: str.min(1), capability: str.min(1
 const PluginGrantApproveParams = PluginGrantParams.extend({
   confirmation_id: str.min(1).optional().meta({ description: "For a capability that needs two approvals (`replace_seam`): the id of this confirmation; the second approval needs another id" }),
   expiry: z.enum(["none", "once", "session", "30_days"]).optional().meta({ description: "How long the grant lasts; default by capability and trust (high risk: once)" }),
+});
+const PluginAuditParams = z.strictObject({ limit: limitParam(1, 200, 50).meta({ description: "The most rows to return (default 50, at most 200)" }) });
+/** One fact of the audit trail as the wire shows it: who acted, the code hash and the grant hashes stay in the host. `kind` mirrors `PluginAuditKind` (packages/event-bus; the protocol has no workspace imports). */
+const PluginAuditRow = z.strictObject({
+  plugin: str.meta({ description: "The plugin id; empty for a fact about the host (safe mode, the global kill flag)" }),
+  capability: str.meta({ description: "The capability wire string; empty for a fact about the whole plugin" }),
+  tier: str.meta({ description: "The trust tier of the plugin when the fact happened" }),
+  kind: z.enum(["grant_transition", "capability_denied", "sensitive_use", "kill", "safe_mode"]),
+  at: z.number().int().meta({ description: "Epoch milliseconds" }),
 });
 const PluginKillParams = z.strictObject({ id: str.min(1) });
 const PluginKillStage = z.strictObject({ stage: z.enum(["hooks", "turn_tools", "services"]), error: str.optional().meta({ description: "The message of a stage that threw; the later stages still ran" }) });
@@ -522,6 +531,19 @@ export const commands = methodsOf([
     params: PluginKillParams,
     result: PluginKillResult,
     errors: ["invalid_input", "capability_denied"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.audit.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/plugins/audit`, status: 200 },
+    summary: "The latest facts of the plugin audit trail, newest first: plugin, capability, tier, kind and time. Never the actor, a hash or a payload",
+    params: PluginAuditParams,
+    result: page(PluginAuditRow),
+    errors: [],
     scope: Scope.ConfigAdmin,
     host: "NEW",
     hostStatus: "NEW",

@@ -64,3 +64,12 @@
     inset-inline: calc(var(--spacing) * 8);
   }
 }
+
+/* While a sidebar edge is dragged (`data-resizing` on the left wrapper) the history has no fade mask: the mask repaints on every frame of the reflow. `!important` is needed
+   because `useFadeScroll` writes the mask inline on the viewport. The mask returns when the attribute goes, at the end of the drag. */
+[data-resizing] [data-slot="message-scroller-viewport"] {
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  mask-size: auto !important;
+  -webkit-mask-size: auto !important;
+}

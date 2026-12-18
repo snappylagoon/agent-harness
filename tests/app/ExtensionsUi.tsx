@@ -218,6 +218,86 @@ export function extensionsTests(): void {
       expect(await view.findByRole("dialog", { name: "History of acme-board" }, WAIT)).toBeTruthy();
     });
 
+    const browse = async (view: ReturnType<typeof render>) => fireEvent.click(await view.findByRole("button", { name: "Browse" }, WAIT));
+    const turnOn = async (view: ReturnType<typeof render>) => fireEvent.click(await within(await view.findByRole("region", { name: "Turn on community plugins" }, WAIT)).findByRole("button", { name: "Turn on community plugins" }));
+    const dialogOf = async () => within(await waitFor(() => {
+      const open = document.body.querySelector<HTMLElement>("[role=dialog]");
+      expect(open).not.toBeNull();
+      return open!;
+    }, WAIT));
+
+    test("the gate screen shows while the gate is restricted, and Turn on opens Browse", async () => {
+      const { demo, view } = await community();
+      await turnOn(view);
+      expect((await found(view, "[data-catalogue-card=acme-weather]")).getAttribute("data-state")).toBe("available");
+      expect(demo.calls.find((call) => call.method === "plugins.community_gate.set")?.params).toEqual({ gate: "allowed" });
+      await waitFor(() => expect(view.container.querySelector("[data-community-gate=allowed]")).not.toBeNull(), WAIT);
+    });
+
+    test("while the gate is restricted, Browse shows the cards and the Install button is off with the reason", async () => {
+      const { view } = await community();
+      await browse(view);
+      const install = await found(view, "[data-catalogue-card=acme-weather] button[aria-label=\"Install Acme weather\"]");
+      expect((install as HTMLButtonElement).disabled).toBe(true);
+      expect(install.getAttribute("title")).toBe("Turn on community plugins first.");
+      expect(view.container.querySelector("[data-catalogue-card=acme-timer] button[aria-label=\"Remove Acme timer\"]")).not.toBeNull();
+    });
+
+    test("Install shows what the plugin asks for, and installs only after Approve, with the hash", async () => {
+      const { demo, view } = await community();
+      await turnOn(view);
+      fireEvent.click(await found(view, "[data-catalogue-card=acme-weather] button[aria-label=\"Install Acme weather\"]"));
+      const dialog = await dialogOf();
+      expect(await dialog.findByText("Connect to api.weather.example.", {}, WAIT)).toBeTruthy();
+      expect(dialog.getByText("Add screens and panels to this app.")).toBeTruthy();
+      expect(dialog.getAllByText(/stays refused until the app runs community code in a separate worker/)).toHaveLength(1);
+      expect(demo.calls.some((call) => call.method === "marketplace.community.install")).toBe(false);
+      fireEvent.click(dialog.getByRole("button", { name: "Approve and install" }));
+      await waitFor(() => expect(demo.calls.find((call) => call.method === "marketplace.community.install")?.params).toEqual({ id: "acme-weather", version: "1.2.0", sha256: "a1".repeat(32), trusted: true }), WAIT);
+      expect(await dialog.findByText(/^Installed Acme weather/, {}, WAIT)).toBeTruthy();
+      fireEvent.click(dialog.getAllByRole("button", { name: "Close" })[0]!);
+      await waitFor(() => expect(view.container.querySelector("[data-catalogue-card=acme-weather]")?.getAttribute("data-state")).toBe("installed_disabled"), WAIT);
+    });
+
+    test("Enable on an installed card calls marketplace.set_enabled with the community ref", async () => {
+      const { demo, view } = await community();
+      await turnOn(view);
+      fireEvent.click(await found(view, "[data-catalogue-card=acme-timer] button[aria-label=\"Enable Acme timer\"]"));
+      await waitFor(() => expect(view.container.querySelector("[data-catalogue-card=acme-timer]")?.getAttribute("data-state")).toBe("enabled"), WAIT);
+      expect(demo.calls.find((call) => call.method === "marketplace.set_enabled")?.params).toEqual({ ref: "acme-timer@community", enabled: true });
+    });
+
+    test("Remove on a card uninstalls it, and Undo installs the same version again with trust", async () => {
+      const { demo, view } = await community();
+      await turnOn(view);
+      fireEvent.click(await found(view, "[data-catalogue-card=acme-timer] button[aria-label=\"Remove Acme timer\"]"));
+      await waitFor(() => expect(view.container.querySelector("[data-catalogue-card=acme-timer]")?.getAttribute("data-state")).toBe("available"), WAIT);
+      expect(demo.calls.find((call) => call.method === "marketplace.community.uninstall")?.params).toEqual({ id: "acme-timer" });
+      fireEvent.click(await view.findByText("Undo"));
+      await waitFor(() => expect(demo.calls.find((call) => call.method === "marketplace.community.install")?.params).toEqual({ id: "acme-timer", version: "0.3.0", trusted: true }), WAIT);
+    });
+
+    test("Add from GitHub URL is off while restricted", async () => {
+      const { view } = await community();
+      await browse(view);
+      expect(((await view.findByRole("button", { name: "Add from GitHub URL" }, WAIT)) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("Add from GitHub URL shows the second warning and asks nothing until the person confirms", async () => {
+      const { demo, view } = await community();
+      await turnOn(view);
+      fireEvent.click(await view.findByRole("button", { name: "Add from GitHub URL" }, WAIT));
+      const first = await dialogOf();
+      fireEvent.change(first.getByLabelText("GitHub URL"), { target: { value: "https://github.com/acme/clock" } });
+      fireEvent.click(first.getByRole("button", { name: "Continue" }));
+      const warning = await dialogOf();
+      expect(await warning.findByText("This plugin was not reviewed. Nobody checked it.", {}, WAIT)).toBeTruthy();
+      expect(demo.calls.some((call) => call.method === "marketplace.community.add_url")).toBe(false);
+      fireEvent.click(warning.getByRole("button", { name: /I understand/ }));
+      expect(await warning.findByRole("button", { name: "Approve and install" }, WAIT)).toBeTruthy();
+      expect(demo.calls.filter((call) => call.method === "marketplace.community.add_url").map((call) => call.params)).toEqual([{ url: "https://github.com/acme/clock", trusted: false }]);
+    });
+
     test("with no plugin of yours, the view says how to ask the agent for one", async () => {
       const { view } = await community([], []);
       await yours(view);

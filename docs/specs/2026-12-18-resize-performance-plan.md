@@ -1,6 +1,6 @@
 # Faster sidebar resize: plan
 
-Status: Plan (nothing built). Phase 1 only (steps rz1 to rz5). Phases 2 and 3 are listed at the end and are not part of this work.
+Status: Phase 1 built (steps rz1 to rz5; real-window numbers not measured yet). Phase 1 only (steps rz1 to rz5). Phases 2 and 3 are listed at the end and are not part of this work.
 
 ## Why
 

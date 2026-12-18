@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { mapCaret, resolveTranscriptCommit, type DraftEdit, type TranscriptCommit } from "@agent-harness/app/features/dictation/Commit";
+import { describe, expect, test } from "bun:test";
+import { insertPhraseAt, mapCaret, resolveTranscriptCommit, type DraftEdit, type TranscriptCommit } from "@agent-harness/app/features/dictation/Commit";
 
 const insert = (draft: string, caret: number): TranscriptCommit => ({ kind: "insert", draft, caret });
 
@@ -39,4 +39,17 @@ test.each<[string, string, string, boolean, TranscriptCommit]>([
 
 test("mapCaret applies edits in order", () => {
   expect(mapCaret(5, [{ start: 0, deleted: 0, inserted: 4 }, { start: 20, deleted: 2, inserted: 0 }])).toBe(9);
+});
+
+describe("insertPhraseAt", () => {
+  test.each([
+    ["into an empty draft", "", 0, "Hello", { draft: "Hello", caret: 5, start: 0, end: 5 }],
+    ["after a word: a space before", "go", 2, "now", { draft: "go now", caret: 6, start: 2, end: 6 }],
+    ["before a word: a space after, left out of the span", "tail", 0, "head", { draft: "head tail", caret: 5, start: 0, end: 4 }],
+    ["a closing mark needs no space", "go", 2, ",", { draft: "go,", caret: 3, start: 2, end: 3 }],
+    ["the text is trimmed", "", 0, "  hi  ", { draft: "hi", caret: 2, start: 0, end: 2 }],
+    ["the index is clamped", "ab", 9, "c", { draft: "ab c", caret: 4, start: 2, end: 4 }],
+  ])("%s", (_n, draft, at, text, expected) => {
+    expect(insertPhraseAt(draft, at, text)).toEqual(expected);
+  });
 });

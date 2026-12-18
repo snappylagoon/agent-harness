@@ -112,6 +112,7 @@ describe("speech over REST", () => {
     { name: "download without consent", path: `${S}/download`, body: {}, status: 400, code: "invalid_params" },
     { name: "download with consent=false", path: `${S}/download`, body: { consent: false }, status: 400, code: "invalid_params" },
     { name: "start with the model missing", path: `${S}/sessions`, body: { run: 1 }, status: 422, code: "speech_model_missing", on: "missing" },
+    { name: "start with an unknown early mode", path: `${S}/sessions`, body: { run: 1, early: "always" }, status: 400, code: "invalid_params" },
     { name: "start with no engine", path: `${S}/sessions`, body: { run: 1 }, status: 503, code: "speech_not_available", on: "none" },
     { name: "stop of an unknown session", path: `${S}/sessions/nope/stop`, body: { run: 1 }, status: 404, code: "speech_session_not_found" },
     { name: "consent with an empty address", path: `${S}/consent`, body: { model: "", granted: true }, status: 400, code: "invalid_params" },

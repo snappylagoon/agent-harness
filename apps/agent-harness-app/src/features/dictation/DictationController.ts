@@ -5,13 +5,14 @@
 // One host session per run. The host echoes the run given to `speech.start` on every event and requires it on `speech.audio` and `speech.stop`,
 // so the session keeps that run (`hostRun`); a Retry opens a new reducer run but talks to the same host session.
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SpeechEventKind } from "@agent-harness/core/Speech";
+import { SpeechEventKind, type SpeechEarly, type SpeechVad } from "@agent-harness/core/Speech";
 import { ignoreUnknown } from "@agent-harness/protocol/Never";
 
 import type { AudioSource, AudioSourceError, Unsubscribe } from "./AudioSource";
 import { AudioSourceErrorKind } from "./AudioSource";
+import type { DraftEdit, Span } from "./Commit";
 import {
-  canCancel, canRetry, canStart, canStop, DictationEffectKind, DictationErrorReason, DictationEventKind as K, DictationPhase, HostFailure, initialDictation, isBusy,
+  canCancel, canRetry, canStart, canStop, DictationEffectKind, DictationErrorReason, DictationEventKind as K, DictationPhase, HostFailure, initialDictation, interimOf, isBusy, LiveMode,
   NO_SPEECH_CLEAR_MS, reduceDictation, type DictationEvent, type DictationState,
 } from "./DictationState";
 import { createFrameSender, FrameSenderFailureKind, type FrameSender, type FrameSenderFailure } from "./FrameSender";
@@ -20,7 +21,7 @@ import { toSourceError } from "./SourceFailure";
 
 /** The part of the client's `speech.*` the session uses. */
 export interface SpeechApi {
-  start(input: { model?: string; language?: string; run: number }): Promise<{ sessionId: string; run: number }>;
+  start(input: { model?: string; language?: string; vad?: SpeechVad; early?: SpeechEarly; run: number }): Promise<{ sessionId: string; run: number }>;
   audio(input: { sessionId: string; run: number; seq: number; pcmB64: string }): Promise<unknown>;
   stop(input: { sessionId: string; run: number; cancel?: boolean }): Promise<unknown>;
   follow(input: { sessionId: string }): AsyncIterable<unknown> & { close?(): unknown };
@@ -39,9 +40,14 @@ export interface DictationControllerDeps {
   language?: string;
   deviceId?: string;
   /** Read at the start of each session (Settings > Voice): wins over `language` and `deviceId`, so a change applies to the next dictation. */
-  voice?: () => { language: string | undefined; deviceId: string | null };
-  /** The final text of a finished recording. */
+  voice?: () => { language: string | undefined; deviceId: string | null; /** Insert each phrase while speaking (dictation.live_text). Read per session; absent means off. */ liveText?: boolean; /** Setting `dictation.vad`. */ vad?: SpeechVad; /** Setting `dictation.early`. */ early?: SpeechEarly };
+  /** The text of a finished recording that is not in the draft yet: the whole text (Buffer) or the rest after the phrases inserted live. Also a live phrase `onInsert` could not place. */
   onCommit(text: string): void;
+  /**
+   * Live: insert one phrase at the end of `at` (at the start caret of the recording when `at` is null). Returns the range it took, or null when there is no place for it
+   * (the session changed, the draft was cleared); the controller then falls back to Buffer and hands the phrase to `onCommit`, which puts it on the clipboard.
+   */
+  onInsert?(text: string, at: Span | null): Span | null;
   timers?: DictationTimers;
 }
 
@@ -54,6 +60,8 @@ export interface DictationView {
   canCancel: boolean;
   canRetry: boolean;
   error: DictationErrorReason | null;
+  /** The open phrase of a Live recording, not in the draft yet (a pending pill, fed by host `partial` events). "" otherwise. */
+  interim: string;
 }
 
 export interface DictationController {
@@ -66,6 +74,12 @@ export interface DictationController {
   cancel(): Promise<void>;
   retry(): Promise<void>;
   dismiss(): void;
+  /** The person edited the draft while recording (Live keeps its inserted range in step). */
+  draftEdited(edit: DraftEdit): void;
+  /** The draft was cleared while recording: the rest of the text goes to the clipboard. */
+  draftCleared(): void;
+  /** The person moved to another session while recording: the rest of the text goes to the clipboard. */
+  sessionChanged(): void;
   dispose(): Promise<void>;
 }
 
@@ -134,6 +148,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       canCancel: canCancel(state),
       canRetry: canRetry(state),
       error: state.phase === DictationPhase.Error ? state.reason : null,
+      interim: interimOf(state),
     };
   }
   const changed = (): void => {
@@ -147,6 +162,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     state = result.state;
     for (const effect of result.effects) {
       if (effect.kind === DictationEffectKind.Commit) deps.onCommit(effect.text);
+      else if (effect.kind === DictationEffectKind.InsertPhrase) insertPhrase(effect.text, effect.at);
       else if (effect.kind === DictationEffectKind.StartNoSpeechTimer) {
         const run = runOf(state);
         noSpeechTimer = timers.set(() => dispatch({ kind: K.NoSpeechExpired, run }), NO_SPEECH_CLEAR_MS);
@@ -160,6 +176,18 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       changed();
     }
     return !result.refused;
+  }
+
+  /** Live: the owner inserts the phrase and answers with the range; no place for it means Buffer from here on and the phrase goes the commit way. */
+  function insertPhrase(text: string, at: Span | null): void {
+    const run = runOf(state);
+    const took = deps.onInsert?.(text, at) ?? null;
+    if (took === null) {
+      deps.onCommit(text);
+      dispatch({ kind: K.DraftSessionChanged, run });
+      return;
+    }
+    dispatch({ kind: K.PhraseInserted, run, start: took.start, end: took.end });
   }
 
   function closeSession(): void {
@@ -229,6 +257,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     const kind = event.kind as SpeechEventKind | undefined;
     switch (kind) {
       case SpeechEventKind.Phrase: dispatch({ kind: K.Phrase, run, text }); return;
+      case SpeechEventKind.Partial: dispatch({ kind: K.Partial, run, text }); return;
       case SpeechEventKind.Final: dispatch({ kind: K.Final, run, text }); return;
       case SpeechEventKind.Empty: dispatch({ kind: K.Empty, run }); return;
       case SpeechEventKind.Error: hostFailure(s, typeof event.code === "string" ? event.code : null, typeof event.detail === "string" && event.detail !== "" ? event.detail : undefined); return;
@@ -299,9 +328,12 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     const stale = (): boolean => disposed || runOf(state) !== run || (state.phase !== DictationPhase.Preparing && state.phase !== DictationPhase.Stopping);
     const voice = deps.voice?.();
     const language = voice === undefined ? deps.language : voice.language;
+    const liveText = voice?.liveText === true;
+    const vad = voice?.vad;
+    const early = voice?.early;
     const deviceId = voice === undefined ? deps.deviceId : (voice.deviceId ?? undefined);
     try {
-      const started = await deps.speech.start({ ...(deps.model === undefined ? {} : { model: deps.model }), ...(language === undefined ? {} : { language }), run });
+      const started = await deps.speech.start({ ...(deps.model === undefined ? {} : { model: deps.model }), ...(language === undefined ? {} : { language }), ...(vad === undefined ? {} : { vad }), ...(early === undefined ? {} : { early }), run });
       if (stale()) {
         void deps.speech.stop({ sessionId: started.sessionId, run, cancel: true }).catch(() => undefined);
         return;
@@ -344,7 +376,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       await finishStop(s);
       return;
     }
-    dispatch({ kind: K.Ready, run });
+    dispatch({ kind: K.Ready, run, mode: liveText ? LiveMode.Live : LiveMode.Buffer });
   }
 
   return {
@@ -383,6 +415,15 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     },
     dismiss() {
       dispatch({ kind: K.Dismiss });
+    },
+    draftEdited(edit) {
+      dispatch({ kind: K.DraftEdited, run: runOf(state), edit });
+    },
+    draftCleared() {
+      dispatch({ kind: K.DraftCleared, run: runOf(state) });
+    },
+    sessionChanged() {
+      dispatch({ kind: K.DraftSessionChanged, run: runOf(state) });
     },
     async dispose() {
       if (disposed) return;

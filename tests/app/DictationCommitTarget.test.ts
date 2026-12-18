@@ -62,6 +62,33 @@ describe("apply", () => {
     expect(await b.target.apply("hello", true)).toBe(CommitOutcome.CopyFailed);
   });
 
+  test("a live phrase goes in at the start caret, the next at the end of the span, and neither counts as an edit of the person", () => {
+    const b = box("ab cd");
+    b.target.begin(2);
+    expect(b.target.insertLive("one", null, false)).toEqual({ start: 2, end: 6 });
+    expect(b.state.draft).toBe("ab one cd");
+    expect(b.target.insertLive("two", { start: 2, end: 6 }, false)).toEqual({ start: 6, end: 10 });
+    expect(b.state.draft).toBe("ab one two cd");
+    expect(b.target.track(b.state.draft)).toBeNull();
+  });
+
+  test("the edit of the person is returned by track", () => {
+    const b = box("ab");
+    b.target.begin(2);
+    expect(b.target.track("abc")).toEqual({ start: 2, deleted: 0, inserted: 1 });
+  });
+
+  test.each([
+    ["another session", "x", 1, null, true],
+    ["a cleared draft, first phrase", "", 3, null, false],
+    ["a cleared draft, later phrase", "", 0, { start: 0, end: 3 }, false],
+  ])("a live phrase has no place: %s", (_n, draft, caret, at, sessionChanged) => {
+    const b = box(draft);
+    b.target.begin(caret);
+    expect(b.target.insertLive("hi", at, sessionChanged)).toBeNull();
+    expect(b.state.draft).toBe(draft);
+  });
+
   test("empty text is nothing", async () => {
     const b = box("x");
     b.target.begin(1);

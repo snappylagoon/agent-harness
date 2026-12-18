@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SPEECH_MAX_QUEUED_FRAMES, SPEECH_SAMPLE_RATE, SpeechEventKind } from "@agent-harness/core/Speech";
+import { SPEECH_MAX_QUEUED_FRAMES, SPEECH_SAMPLE_RATE, SpeechEventKind, SpeechVad } from "@agent-harness/core/Speech";
 import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { bytesToBase64, decodeWav } from "@agent-harness/core/Wav";
 import { createHost } from "@agent-harness/host";
@@ -83,6 +83,31 @@ describe("SpeechService", () => {
     const started = service.start({ run: 1 });
     await feed(service, started, "SS......");
     expect(calls[0]!.model).toBe(DEFAULT_DICTATION_MODEL);
+  });
+
+  test("a phrase the detector calls speech but with no audible 30 ms window never reaches transcribe", async () => {
+    const calls: number[] = [];
+    const service = new SpeechService({ transcribe: async () => (calls.push(1), "x"), vad: () => ({ isSpeech: () => true }) });
+    const started = service.start({ run: 1 });
+    await feed(service, started, "....");
+    await service.stop({ ...started });
+    expect(calls).toEqual([]);
+    expect((await collect(service, started.sessionId)).map((event) => event.kind)).toEqual([SpeechEventKind.Empty, SpeechEventKind.Ended]);
+  });
+
+  test.each([
+    { name: "adaptive hears a soft voice (-42 dBFS)", vad: SpeechVad.Adaptive, transcribed: 1 },
+    { name: "energy (the default) does not", vad: undefined, transcribed: 0 },
+  ])("start vad: $name", async ({ vad, transcribed }) => {
+    const { service, calls } = setup(["soft"]);
+    const started = service.start({ run: 1, ...(vad === undefined ? {} : { vad }) });
+    const soft = pcmB64(260);
+    for (let seq = 0; seq < 3; seq += 1) {
+      service.audio({ sessionId: started.sessionId, run: started.run, seq, pcmB64: soft });
+    }
+    await service.stop({ ...started });
+    await collect(service, started.sessionId);
+    expect(calls.length).toBe(transcribed);
   });
 
   test("nothing heard: empty, then ended", async () => {

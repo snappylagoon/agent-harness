@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { AiErrorCode, SPEECH_MAX_KEEP_LOADED_S, SpeechModelState, SPEECH_MAX_VOCABULARY, SPEECH_MAX_VOCABULARY_TERM, isAiCallError } from "@agent-harness/core";
-import type { AiCaller, LocalTranscriber, SpeechBackend, SpeechQuality } from "@agent-harness/core";
+import type { AiCaller, LocalTranscriber, SpeechBackend, SpeechEarly, SpeechQuality, SpeechVad } from "@agent-harness/core";
 
 import { ConsentStore } from "../speech/Consent";
 import type { ModelEntry } from "../speech/Catalogue";
@@ -164,6 +164,15 @@ export class SpeechState {
     this.control?.configure(settings);
   }
 
+  /** Start loading the local model in the background. Never awaited, never throws: a failure is left to the first decode. */
+  warm(modelId: string): void {
+    try {
+      void this.transcriber?.warm?.(modelId).catch(() => undefined);
+    } catch {
+      // a synchronous failure of the engine is not a failure of the session
+    }
+  }
+
   /** Let the engine release a model's file before it is deleted. */
   async release(modelId: string): Promise<void> {
     await this.control?.release(modelId);
@@ -238,6 +247,8 @@ export async function hostSpeechModelRemove(state: SpeechState, input: CallerInp
 export type SpeechSessionOptions = {
   readonly removeFillers?: boolean | undefined;
   readonly vocabulary?: readonly VocabularyEntry[] | undefined;
+  readonly vad?: SpeechVad | undefined;
+  readonly early?: SpeechEarly | undefined;
   readonly useGpu?: boolean | undefined;
   readonly keepLoadedS?: number | undefined;
 };
@@ -265,10 +276,12 @@ export function hostSpeechStart(
   if (destination === SpeechDestination.Local) {
     state.requireLocalReady(localModelId(model));
   }
-  const started = state.service.start({ language: input.language, run: input.run ?? 0, model, removeFillers: input.removeFillers, vocabulary: input.vocabulary });
+  const started = state.service.start({ language: input.language, run: input.run ?? 0, model, removeFillers: input.removeFillers, vocabulary: input.vocabulary, vad: input.vad, early: input.early, local: destination === SpeechDestination.Local });
   if (destination === SpeechDestination.Local) {
     // the engine settings are the host's, the last session's value wins; a session without `use_gpu` is a CPU session, one without `keep_loaded_s` leaves the timer as it was
     state.configureEngine({ useGpu: input.useGpu === true, keepLoadedS: input.keepLoadedS });
+    // a local model loads in the background now, so the first phrase does not wait for it; a remote address never reaches this branch
+    state.warm(localModelId(model));
   }
   return started;
 }

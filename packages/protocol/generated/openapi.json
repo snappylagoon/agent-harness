@@ -59654,6 +59654,22 @@
                       "additionalProperties": false
                     }
                   },
+                  "vad": {
+                    "description": "The voice activity detector: energy (a fixed level) or adaptive (follows the noise floor of the room); absent means energy",
+                    "type": "string",
+                    "enum": [
+                      "energy",
+                      "adaptive"
+                    ]
+                  },
+                  "early": {
+                    "description": "Early transcription: auto starts a speculative transcription on a quiet phrase end (local models only); off never does; absent means auto",
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "off"
+                    ]
+                  },
                   "use_gpu": {
                     "default": false,
                     "description": "Try the GPU for a local model; on any load failure the CPU is used and `speech.status` `backend.gpu_fallback` says why. Absent means false",

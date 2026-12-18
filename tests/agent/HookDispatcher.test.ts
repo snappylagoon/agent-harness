@@ -243,9 +243,8 @@ describe("observe: emit never throws and never waits", () => {
     dispatcher.register({ id: "throws", event: HookEvent.PostCompact, handler: () => { throw new Error("boom"); } });
     dispatcher.register({ id: "fine", event: HookEvent.PostCompact, handler: () => void seen.push("fine") });
     const { records, record } = recorded();
-    const began = performance.now();
     expect(() => dispatcher.emit(HookEvent.PostCompact, payload(HookEvent.PostCompact, { turn_id: "t9" }), { record })).not.toThrow();
-    expect(performance.now() - began).toBeLessThan(40);
+    // No hook has run when emit returns: that proves emit did not wait, with no wall-clock limit that a loaded machine can break.
     expect(seen).toEqual([]);
     expect(await dispatcher.idle("t9", 2000)).toBe(true);
     expect(seen).toEqual(["fine", "slow"]);

@@ -1,6 +1,6 @@
 # Protocol
 
-`@agent-harness/protocol` (`packages/protocol`) is the contract between a client and the host: the 312 methods of the API, their params and results as zod schemas, the error table, the WebSocket messages, the feed events, the case rule between the wire and the SDK, and two generators (an OpenAPI document and a JSON Schema bundle). The API server, the SDK, the CLI and the desktop app all derive from it, so they cannot drift ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
+`@agent-harness/protocol` (`packages/protocol`) is the contract between a client and the host: the 315 methods of the API, their params and results as zod schemas, the error table, the WebSocket messages, the feed events, the case rule between the wire and the SDK, and two generators (an OpenAPI document and a JSON Schema bundle). The API server, the SDK, the CLI and the desktop app all derive from it, so they cannot drift ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
 
 It is a **library**, not a server: it holds data and schemas. It depends on `zod` and nothing else, imports no Node module and no other package of the repository, so it bundles for a webview. A guard test (`tests/protocol/Guards.test.ts`) keeps it that way. The reference for what each method means is [specs/PROTOCOL_CATALOGUE.md](specs/PROTOCOL_CATALOGUE.md); a test reads that document and fails when the registry disagrees with it.
 

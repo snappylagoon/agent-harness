@@ -5,6 +5,9 @@ import { isResizeHolding, resetResizeHoldForTests } from "@agent-harness/app/lib
 import { IDLE_DRAG, SETTLING_DRAG, ResizeDragEventKind as Kind, ResizeDragPhase as Phase, reduceResizeDrag, useResizeDrag } from "@agent-harness/app/lib/useResizeDrag";
 import type { ResizeDragEvent, ResizeDragState } from "@agent-harness/app/lib/useResizeDrag";
 
+import { Sidebar, SidebarProvider, SidebarRail } from "@agent-harness/app/components/ui/sidebar";
+import { DRAG_OVERLAY_SLOT } from "@agent-harness/app/lib/useResizeDrag";
+
 import { cleanup, fireEvent, render, releaseDom } from "./Dom";
 
 afterAll(() => releaseDom());
@@ -82,6 +85,7 @@ describe("the drag hook", () => {
     ["pointer cancel", () => fireEvent.pointerCancel(handle(), { pointerId: 1 })],
     ["lost capture", () => fireEvent.lostPointerCapture(handle(), { pointerId: 1 })],
     ["window blur", () => fireEvent.blur(window)],
+    ["Escape", () => fireEvent.keyDown(window, { key: "Escape" })],
     ["the tab hidden", () => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
       try { document.dispatchEvent(new Event("visibilitychange")); } finally { Reflect.deleteProperty(document, "visibilityState"); }
@@ -173,5 +177,71 @@ describe("the drag hook", () => {
     fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 1 });
     expect(document.body.style.getPropertyValue("user-select")).toBe("");
     expect(document.body.style.getPropertyValue("cursor")).toBe("");
+  });
+});
+
+// The pointer shield: a transparent full-viewport layer, there only while the phase is dragging.
+const shield = (): HTMLElement | null => document.querySelector<HTMLElement>(`[data-slot=${DRAG_OVERLAY_SLOT}]`);
+const ENDS: ReadonlyArray<readonly [string, (target: HTMLElement) => void]> = [
+  ["release", (target) => fireEvent.pointerUp(target, { pointerId: 1, clientX: 5 })],
+  ["Escape", () => fireEvent.keyDown(window, { key: "Escape" })],
+  ["pointer cancel", (target) => fireEvent.pointerCancel(target, { pointerId: 1 })],
+  ["lost capture", (target) => fireEvent.lostPointerCapture(target, { pointerId: 1 })],
+];
+
+describe("the pointer shield", () => {
+  test("absent before the press; present, fixed, topmost and transparent while dragging", () => {
+    render(<Probe log={[]} />);
+    expect(shield()).toBeNull();
+    press();
+    fireEvent.pointerMove(handle(), { pointerId: 1, clientX: 4 });
+    const style = shield()!.style;
+    expect([style.position, style.zIndex, style.cursor, style.userSelect]).toEqual(["fixed", "2147483647", "col-resize", "none"]);
+  });
+
+  test.each(ENDS)("%s removes the shield, the body cursor and the body selection lock", (_name, end) => {
+    render(<Probe log={[]} />);
+    press();
+    end(handle());
+    expect([shield(), document.body.style.cursor, document.body.style.userSelect]).toEqual([null, "", ""]);
+  });
+
+  test("unmount removes the shield", () => {
+    const view = render(<Probe log={[]} />);
+    press();
+    view.unmount();
+    expect(shield()).toBeNull();
+  });
+});
+
+// The left sidebar: the drag writes inline widths on the gap and the container only, never the variable on the wrapper.
+describe("the left sidebar rail", () => {
+  const box = (slot: string): HTMLElement => document.querySelector<HTMLElement>(`[data-slot=${slot}]`)!;
+  const wrapper = (): HTMLElement => box("sidebar-wrapper");
+  const rail = (): HTMLElement => box("sidebar-rail");
+  const inline = (): string[] => [box("sidebar-gap").style.width, box("sidebar-container").style.width];
+  const mount = () => render(<SidebarProvider><Sidebar><SidebarRail /></Sidebar></SidebarProvider>);
+
+  test("a move writes inline widths on the two boxes and no variable on the wrapper", async () => {
+    mount();
+    const before = wrapper().style.getPropertyValue("--sidebar-width");
+    fireEvent.pointerDown(rail(), { button: 0, pointerId: 1, clientX: 256 });
+    fireEvent.pointerMove(rail(), { pointerId: 1, clientX: 300 });
+    await nextFrame();
+    expect(inline()).toEqual(["300px", "300px"]);
+    expect(wrapper().style.getPropertyValue("--sidebar-width")).toBe(before);
+    expect(shield()).not.toBeNull();
+  });
+
+  test.each(ENDS)("%s leaves no inline width, no data-resizing and no shield", async (_name, end) => {
+    mount();
+    fireEvent.pointerDown(rail(), { button: 0, pointerId: 1, clientX: 256 });
+    fireEvent.pointerMove(rail(), { pointerId: 1, clientX: 300 });
+    await nextFrame();
+    end(rail());
+    await nextFrame();
+    await nextFrame();
+    expect(inline()).toEqual(["", ""]);
+    expect([wrapper().hasAttribute("data-resizing"), shield()]).toEqual([false, null]);
   });
 });

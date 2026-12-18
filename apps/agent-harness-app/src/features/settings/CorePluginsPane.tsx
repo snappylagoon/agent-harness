@@ -12,7 +12,7 @@ import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
 import { CollectionToolbar } from "./CollectionToolbar";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
-import { coreCategories, coreSwitch, isChanged } from "./PluginManager";
+import { coreCategories, coreSwitch, isChanged, nativeHalfText } from "./PluginManager";
 import type { CorePlugin } from "./PluginManager";
 import { rowActivates } from "./RowActivation";
 import { settingsAddress } from "./SettingsNav";
@@ -49,6 +49,7 @@ function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settings
                 Default: {plugin.enabled ? "off" : "on"} <DefaultMark />
               </span>
             ) : null}
+            {nativeHalfText(plugin) === null ? null : <span className="block" data-native-half={plugin.native?.available === true ? "ready" : "waiting"}>{nativeHalfText(plugin)}</span>}
             {mode === "locked" ? <span className="block">It provides a service the host needs, so it stays on.</span> : null}
             {failure === null ? null : <span className="block text-destructive">{messageOf(failure)}</span>}
           </>

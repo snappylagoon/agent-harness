@@ -33,7 +33,7 @@ export function createAutomation(context: DemoContext, publish: DemoBus["publish
     "browser.grants.list": params => { context.sessionOf(String(params.sessionId)); return { available: false, items: [] }; },
     "browser.grants.create": () => { throw fail(AiErrorCode.InvalidInput, "Native browser control is unavailable in this demo"); },
     "browser.grants.revoke": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser consent in this demo"); },
-    "computer.status": params => { context.sessionOf(String(params.sessionId)); return { available: false, reason: ComputerStatusReason.Os, grant: null, target: null }; },
+    "computer.status": params => { if (params.sessionId !== undefined) context.sessionOf(String(params.sessionId)); return { available: false, reason: ComputerStatusReason.Os, grant: null, target: null }; },
     "computer.grants.revoke": () => { throw fail(AiErrorCode.AutomationResourceNotFound, "No computer consent in this demo"); },
     "computer.resume": () => { throw fail(AiErrorCode.AutomationResourceNotFound, "No computer target in this demo"); },
     "computer.takeover.report": () => { throw fail(AiErrorCode.AutomationResourceNotFound, "No computer target in this demo"); },

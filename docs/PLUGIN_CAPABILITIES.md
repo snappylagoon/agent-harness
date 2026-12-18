@@ -107,6 +107,7 @@ A person acts through three methods, scope `config:admin`: `plugins.grants.appro
 
 ### `plugins.list`
 
+A row of a plugin that declares `browser_automation` or `computer_automation` also has `native: { kind, available, reason? }`: the host derives it from the capability and from whether the controller of that kind is bound now (`reason` is `no_controller`, or for computer use `os` or `elevated_host`). A plugin never sets it. Settings > Extensions shows it as one line on the row (docs/specs/2026-12-18-native-half-plan.md).
 Each row has the manifest facts: `title`, `description` (at most 120 characters), `category`, `author`, `repo` and `experimental`. The host reads `plugin.json` in the plugin package folder; without it, `package.json`; without both, it shows the id as `title`, an empty `description`, category `other`, no author, no repo and `experimental` false. Each row also has `kind`: `core` for the `bundled` tier, `community` for every other tier. The kernel derives it with `pluginKind(trust)`. A plugin never sets its kind.
 
 Each row also has `trust` (`bundled`, `user`, `marketplace`, `self_edited`) and `capabilities`: one entry per declared capability, `{ capability, state, enforced, needs_second }`. `state` is `granted`, `requested`, `denied`, `revoked`, `expired` or `refused`; only `granted` is in force. `enforced` is false for `network`, `fs`, `native` and `mcp_servers` (`ENFORCED_CAPABILITIES` in the kernel): no code path checks them yet, so a grant of them changes nothing.

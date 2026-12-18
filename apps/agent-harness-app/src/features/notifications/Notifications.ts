@@ -6,6 +6,7 @@ import { EventType } from "@agent-harness/event-bus";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { eventHubOf } from "../events/EventHub";
 import { native } from "../../native/Native";
 import { useHashPath } from "../../router/Router";
 import { markServerNotice } from "./AskNotices";
@@ -23,8 +24,6 @@ export const SELF_EDIT_EVENTS = { pattern: "self_edit.*", requested: EventType.S
 /** A window reports itself this often; the server forgets a client after 45 s. */
 export const PRESENCE_INTERVAL_MS = 15_000;
 
-const FIRST_PAUSE_MS = 1_000;
-const LONGEST_PAUSE_MS = 30_000;
 
 let windowClientId: string | null = null;
 
@@ -104,52 +103,28 @@ export async function showOsNotice(client: AgentClient, data: CreatedData): Prom
 }
 
 /**
- * Keep `events.subscribe` of `notification.*` open: the inbox is read again on each event (so a `notification.seen` from another window clears the badge here),
- * on a gap and after a reopen; a `notification.created` that names this window shows the OS notice. The stream reopens after it ends or fails, with a growing pause.
+ * Listen to `notification.*` on the window's one event stream (features/events/EventHub.ts): the inbox is read again on each event (so a `notification.seen`
+ * from another window clears the badge here), at each (re)open and after a gap; a `notification.created` that names this window shows the OS notice.
  */
 export function useNotificationEvents(): void {
   const client = useClient();
   const refresh = useInvalidateInbox();
   const latest = useRef(refresh);
   latest.current = refresh;
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let close: (() => void) | undefined;
-    let attempt = 0;
-    const open = async (): Promise<void> => {
-      try {
-        const stream = client.events.subscribe({ types: [NOTIFICATION_EVENTS.pattern] });
-        close = () => void stream.close();
-        if (attempt > 0) {
-          void latest.current(); // what changed while the stream was down
-        }
-        for await (const event of stream) {
-          if (stopped) {
-            return;
-          }
-          attempt = 1;
+  useEffect(
+    () =>
+      eventHubOf(client).on("notification.", {
+        onReset: () => void latest.current(),
+        onEvent: (event) => {
           void latest.current();
           const created = createdOf(event);
           if (created !== null && isOsClient(created, clientIdOfWindow())) {
             void showOsNotice(client, created).catch(() => undefined);
           }
-        }
-      } catch {
-        // an older host, or a transport with no stream: the badge is read again when the window is focused
-      }
-      if (!stopped) {
-        attempt += 1;
-        timer = setTimeout(() => void open(), Math.min(LONGEST_PAUSE_MS, FIRST_PAUSE_MS * 2 ** Math.min(attempt, 5)));
-      }
-    };
-    void open();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      close?.();
-    };
-  }, [client]);
+        },
+      }),
+    [client],
+  );
 }
 
 /** The session the open route shows, or null (`/sessions/:id`; `/sessions/all` is the list). */

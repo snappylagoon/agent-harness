@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { capabilityStateWords, capabilityWords, communityViews, coreCategories, coreSwitch, isChanged, isUserPluginOn, mergePlugins } from "@agent-harness/app/features/settings/PluginManager";
+import { capabilityStateWords, capabilityWords, communityViews, coreCategories, coreSwitch, isChanged, isUserPluginOn, mergePlugins, nativeHalfText } from "@agent-harness/app/features/settings/PluginManager";
 import type { CommunityPlugin, CorePlugin, SystemPlugin, UserPlugin } from "@agent-harness/app/features/settings/PluginManager";
 
 const system = (id: string, over: Partial<SystemPlugin> = {}): SystemPlugin => ({ id, module: `m/${id}`, registries: [], version: null, status: "mounted", origin: "builtin", enabled: true, canDisable: true, trust: "bundled", kind: "core", title: id, description: "", category: "other", author: null, repo: null, experimental: false, capabilities: [], ...over });
@@ -119,3 +119,12 @@ describe("capabilityWords", () => {
     expect(capabilityStateWords("refused")).toBe("Not allowed for this kind of plugin");
   });
 });
+
+test.each([
+  ["none", { enabled: true }, null],
+  ["off", { enabled: false, native: { kind: "computer", available: false, reason: "no_controller" } }, null],
+  ["ready", { enabled: true, native: { kind: "computer", available: true } }, "Its native part is ready."],
+  ["waiting", { enabled: true, native: { kind: "browser", available: false, reason: "no_controller" } }, "It waits for the desktop app to connect its native part. Open the desktop app and reload."],
+  ["not Windows", { enabled: true, native: { kind: "computer", available: false, reason: "os" } }, "It needs Windows for its native part."],
+  ["elevated", { enabled: true, native: { kind: "computer", available: false, reason: "elevated_host" } }, "It cannot run while the host has administrator rights."],
+] as const)("nativeHalfText: %s", (_name, plugin, text) => expect(nativeHalfText(plugin as never)).toBe(text));

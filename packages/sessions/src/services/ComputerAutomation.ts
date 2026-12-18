@@ -299,12 +299,15 @@ export function computerTargetView(target: ComputerTarget) {
   return { id: target.id, phase: target.state.phase, ...(target.state.phase === ComputerTargetPhase.AwaitingPerson ? { reason: target.state.reason } : {}) };
 }
 /** The settings view of computer use for one session. `unavailable` is what the host facts say (os, elevated host, no controller); the grant and the target are read, never stored flags. */
-export async function computerStatus(env: SessionEnv, input: { caller: AiCaller; sessionId: string; unavailable?: typeof ComputerStatusReason[keyof typeof ComputerStatusReason] }, scope: Scope) {
-  await session(env, input.caller, input.sessionId, scope, SessionAction.View);
+export async function computerStatus(env: SessionEnv, input: { caller: AiCaller; sessionId?: string; unavailable?: typeof ComputerStatusReason[keyof typeof ComputerStatusReason] }, scope: Scope) {
+  const { sessionId } = input;
+  // no session: the host-wide answer (availability only), for a page that has no chat
+  if (sessionId === undefined) return { available: input.unavailable === undefined, ...(input.unavailable === undefined ? {} : { reason: input.unavailable }), grant: null, target: null };
+  await session(env, input.caller, sessionId, scope, SessionAction.View);
   const now = at(env);
-  const grants = (await env.uow.computerAutomation.list("grant", input.sessionId, 200)).filter((record): record is ComputerGrant => record.kind === "grant").map(grant => ({ grant, view: computerGrantView(grant, scope, now) }));
+  const grants = (await env.uow.computerAutomation.list("grant", sessionId, 200)).filter((record): record is ComputerGrant => record.kind === "grant").map(grant => ({ grant, view: computerGrantView(grant, scope, now) }));
   const shown = grants.find(row => row.view.state === ComputerConsentState.Approved) ?? null;
-  const target = shown === null ? null : (await env.uow.computerAutomation.list("target", input.sessionId, 200)).find((record): record is ComputerTarget => record.kind === "target" && record.identity.grantId === shown.grant.id && record.state.phase !== ComputerTargetPhase.Closed) ?? null;
+  const target = shown === null ? null : (await env.uow.computerAutomation.list("target", sessionId, 200)).find((record): record is ComputerTarget => record.kind === "target" && record.identity.grantId === shown.grant.id && record.state.phase !== ComputerTargetPhase.Closed) ?? null;
   return {
     available: input.unavailable === undefined,
     ...(input.unavailable === undefined ? {} : { reason: input.unavailable }),

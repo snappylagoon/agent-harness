@@ -4,7 +4,7 @@ import { AiErrorCode, TerminalCwdSource } from "@agent-harness/core";
 import { resolveTerminalCwd } from "@agent-harness/host/terminals/Cwd";
 import type { CwdDeps } from "@agent-harness/host/terminals/Cwd";
 
-// `resolveTerminalCwd` is one function with five rows (explicit, session, project, first workspace folder, the base), refused outside the granted roots.
+// `resolveTerminalCwd` is one function with five rows (explicit, session, project, first folder the session reaches, the base), refused outside the granted roots.
 
 type World = { session?: string; project?: string; folders?: string[]; base: string; made?: string[]; fail?: boolean };
 
@@ -12,7 +12,7 @@ const deps = (platform: NodeJS.Platform, world: World): CwdDeps => ({
   platform,
   sessionFolder: async () => world.session ?? null,
   projectFolder: async () => world.project ?? null,
-  workspaceFolders: () => world.folders ?? [],
+  sessionFolders: async () => world.folders ?? [],
   workspacesBase: world.base,
   ensureFolder: (path) => {
     if (world.fail === true) {

@@ -13,7 +13,7 @@ import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import type { IScriptToolsService, ScriptToolListing } from "@agent-harness/agent";
 import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
-import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey } from "@agent-harness/kernel";
+import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import type { IPluginCapabilityRow } from "../PluginGrants";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
@@ -35,6 +35,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import type { IHost } from "../Host";
+import { mayOffer } from "../PluginTurnTools";
 import { sessionWorkspace } from "../Workspace";
 import { originOfRow, providesSeam } from "./PluginOverrides";
 import { groupIdsByTool } from "./ToolGroupResolve";
@@ -464,23 +465,55 @@ function referencesOf(host: IHost, rows: readonly { readonly id: string; readonl
 type SkillLinks = { readonly scope: "user" | "project" | null; readonly linkedTools: readonly string[] };
 const NO_LINKS: SkillLinks = { scope: null, linkedTools: [] };
 
-/** For each skill name the script tools that name it and their scope (the first tool's: the skill and its tools are written into one scope). */
-function linksOf(scripts: readonly ScriptToolListing[]): Map<string, SkillLinks> {
+/** For each skill name the script tools (and the plugin turn-tool rows) that name it and their scope (the first tool's: the skill and its tools are written into one scope). */
+function linksOf(scripts: readonly ScriptToolListing[], plugged: readonly PluggedToolRow[] = []): Map<string, SkillLinks> {
   const links = new Map<string, SkillLinks>();
+  const add = (skill: string, scope: "user" | "project" | null, name: string): void => {
+    const known = links.get(skill);
+    links.set(skill, { scope: known?.scope ?? scope, linkedTools: [...(known?.linkedTools ?? []), name] });
+  };
   for (const one of scripts) {
     if (one.skill !== null) {
-      const known = links.get(one.skill);
-      links.set(one.skill, { scope: known?.scope ?? one.scope, linkedTools: [...(known?.linkedTools ?? []), one.name] });
+      add(one.skill, one.scope, one.name);
+    }
+  }
+  for (const { row } of plugged) {
+    if (row.skill !== undefined && row.skill !== null) {
+      add(row.skill, row.scope ?? null, row.name);
     }
   }
   return links;
+}
+
+/** A turn-tool row a plugin listed, with the plugin that listed it. */
+export type PluggedToolRow = { readonly plugin: string; readonly row: TurnToolRow };
+
+/**
+ * The rows the `list` of each live `turn_tools` entry gives (same grant predicate as a turn). With a session its id is asked, else no project
+ * (the settings screens have none). A throw or rejection gives no rows for that entry and is logged; a list never fails because of them.
+ */
+export async function pluginTurnToolRows(host: IHost, sessionId?: string | null): Promise<readonly PluggedToolRow[]> {
+  const query: TurnToolsQuery = sessionId === undefined || sessionId === null ? { projectRoot: null } : { sessionId };
+  const plugins = host.kernel.snapshot().plugins;
+  const rows: PluggedToolRow[] = [];
+  for (const { id, entry, owner } of host.kernel.root.turnTools.list()) {
+    if (entry.list === undefined || owner === undefined || !mayOffer(plugins.find((plugin) => plugin.id === owner), true)) {
+      continue;
+    }
+    try {
+      rows.push(...(await entry.list(query)).map((row) => ({ plugin: owner, row })));
+    } catch (error) {
+      process.stderr.write(`plugin:${owner} turn tools "${id}" list failed: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+  }
+  return rows;
 }
 
 /** `skills.list`: the skills mounted now, with how many tools each refers to (in the session, when one is given). */
 export async function listSkills(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
   const rows = host.kernel.root.skills.list();
   const references = referencesOf(host, rows, await referenceScopeOf(host, input));
-  const links = linksOf(await scriptToolsOf(host, input.sessionId, input.caller));
+  const links = linksOf(await scriptToolsOf(host, input.sessionId, input.caller), await pluginTurnToolRows(host, input.sessionId));
   return {
     items: rows.map(({ id, entry, owner }) => {
       const origin = originOf(host, id, entry, owner);
@@ -513,7 +546,7 @@ export type SkillDetailed = SkillListed & {
 export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
   const scoped = await referenceScopeOf(host, input);
   const detailed = skillDetailed(host, name, scoped);
-  return { ...detailed, ...(linksOf(await scriptToolsOf(host, input.sessionId, input.caller)).get(name) ?? NO_LINKS) };
+  return { ...detailed, ...(linksOf(await scriptToolsOf(host, input.sessionId, input.caller), await pluginTurnToolRows(host, input.sessionId)).get(name) ?? NO_LINKS) };
 }
 
 function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): SkillDetailed {
@@ -747,7 +780,7 @@ export type ToolListed = {
 };
 
 /** The group ids of every mounted tool, by tool name: derived groups of the registry plus the host-wide custom ones. */
-async function toolGroupIds(host: IHost, scripts: readonly ScriptToolListing[] = []): Promise<Map<string, string[]>> {
+async function toolGroupIds(host: IHost, scripts: readonly ScriptToolListing[] = [], plugged: readonly PluggedToolRow[] = []): Promise<Map<string, string[]>> {
   const custom = await host.withEnv((env) => env.uow.toolGroups.list());
   const tools = host.kernel.root.tools.list().map(({ id, entry, owner }) => ({ name: id, access: entry.access ?? "write", plugin: owner ?? null, server: toolServerOf(id) }));
   // a script tool has no MCP server: its `___` is the prefix of the script tools, not a server separator
@@ -755,7 +788,9 @@ async function toolGroupIds(host: IHost, scripts: readonly ScriptToolListing[] =
   // the visible-browser tools are turn tools too (built per turn with the native controller): not in the registry, so without a row here their group (`topic:browser`) matched nothing
   const registered = new Set(tools.map(({ name }) => name));
   const browser = browserToolCatalogue().filter(({ name }) => !registered.has(name)).map(({ name, access }) => ({ name, access, plugin: null, server: null }));
-  return groupIdsByTool([...tools, ...turn, ...browser], custom);
+  const known = new Set([...registered, ...turn.map(({ name }) => name), ...browser.map(({ name }) => name)]);
+  const pluginRows = plugged.filter(({ row }) => !known.has(row.name)).map(({ plugin, row }) => ({ name: row.name, access: row.access, plugin, server: null }));
+  return groupIdsByTool([...tools, ...turn, ...browser, ...pluginRows], custom);
 }
 
 const SCRIPT_TOOLS_PLUGIN = "script-tools";
@@ -797,7 +832,8 @@ export function mergeScriptTools(lists: readonly (readonly ScriptToolListing[])[
 /** `tools.list`: the tools mounted, and for a session whether each is enabled in it. */
 export async function listTools(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
   const scripts = await scriptToolsOf(host, input.sessionId, input.caller);
-  const groups = await toolGroupIds(host, scripts);
+  const plugged = await pluginTurnToolRows(host, input.sessionId);
+  const groups = await toolGroupIds(host, scripts, plugged);
   return await host.withEnv(async (env) => {
     const session = input.sessionId === undefined || input.sessionId === null ? null : await loadSession(env, input.sessionId, input.caller);
     const enabled = session === null ? null : ((await sessionConfigOf(env, session)).agent?.tools?.enabled ?? null);
@@ -817,6 +853,19 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         name, description: one.description, access: one.access, enabled: one.state === "active" && (enabled === null || enabled.includes(name)), workspace: null, plugin: SCRIPT_TOOLS_PLUGIN, server: null,
         tokens: definitionTokens(name, { description: one.description }), tokensMethod: TokenCountMethod.Estimate, groups: groups.get(name) ?? [], scope: one.scope, linkedSkill: one.skill,
       }));
+    // the rows a plugin's turn-tools entry lists: never twice, never shadowing a core, browser or script tool
+    const taken = new Set([...names, ...turnTools.map(({ name }) => name), ...scriptTurnTools.map(({ name }) => name)]);
+    const pluggedTurnTools: ToolListed[] = [];
+    for (const { plugin, row } of plugged) {
+      if (taken.has(row.name)) {
+        continue;
+      }
+      taken.add(row.name);
+      pluggedTurnTools.push({
+        name: row.name, description: row.description, access: row.access, enabled: (row.state === undefined || row.state === "active") && (enabled === null || enabled.includes(row.name)), workspace: null, plugin, server: null,
+        tokens: definitionTokens(row.name, { description: row.description }), tokensMethod: TokenCountMethod.Estimate, groups: groups.get(row.name) ?? [], scope: row.scope ?? null, linkedSkill: row.skill ?? null,
+      });
+    }
     return {
       items: [...registered.map(({ id, entry, owner: plugin }) => ({
         name: id,
@@ -831,7 +880,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         groups: groups.get(id) ?? [],
         scope: null,
         linkedSkill: null,
-      })), ...turnTools, ...scriptTurnTools],
+      })), ...turnTools, ...scriptTurnTools, ...pluggedTurnTools],
     };
   });
 }

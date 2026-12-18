@@ -12,7 +12,7 @@ export const ComputerNativeCommand = {
   Command: "computer_command",
   Control: "computer_control",
 } as const;
-export const ComputerNativeOperation = { Capabilities: "capabilities", Perform: "perform", Cancel: "cancel", Reset: "reset" } as const;
+export const ComputerNativeOperation = { Capabilities: "capabilities", Perform: "perform", Cancel: "cancel", Capture: "capture", ReleaseCapture: "release_capture", Reset: "reset" } as const;
 
 /** One trusted-shell native channel for the computer read engine. The facts channel is opened once; its takeover and stop facts go to the person's controls (features/computer/Facts.ts). */
 export function nativeComputer(): ComputerAdapter {
@@ -39,6 +39,12 @@ export function nativeComputer(): ComputerAdapter {
       },
       async cancel(actionId) { await control({ kind: ComputerNativeOperation.Cancel, action_id: actionId }); },
       async reset() { await control({ kind: ComputerNativeOperation.Reset }); },
+      async capture(actionId) {
+        const value = await control({ kind: ComputerNativeOperation.Capture, action_id: actionId }).catch(() => null);
+        const data = (value as { data_base64?: unknown } | null)?.data_base64;
+        return typeof data === "string" ? data : null;
+      },
+      async releaseCapture(actionId) { await control({ kind: ComputerNativeOperation.ReleaseCapture, action_id: actionId }); },
     },
     shell: {
       onFact(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },

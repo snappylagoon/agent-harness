@@ -4,10 +4,7 @@ import { AcpConnection, AcpDiagnosticKind, acpDuplexFromNodeStreams } from "@age
 import { CliHarness } from "@agent-harness/agent/harness/cli/Harness";
 import type { CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
 import { aiCliExit, stopProcess } from "@agent-harness/agent/harness/cli/Process";
-import { launchable } from "@agent-harness/agent/harness/cli/WindowsShim";
-import { aiHarnessCapabilities } from "@agent-harness/agent/harness/Port";
-import type { AiHarnessCapabilities } from "@agent-harness/agent/harness/Port";
-import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
+import { launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices } from "@agent-harness/agent";
 import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";

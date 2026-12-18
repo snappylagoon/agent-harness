@@ -11,14 +11,14 @@ import {
   type AiMessage,
   AiToolSchema,
   type AiStreamEvent,
+  AiFileSchema,
+  AiCallErrorKind,
 } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { isAiTurn } from "@agent-harness/core/generation/Result";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/generation/Settings";
 import type { AiToolChoice } from "@agent-harness/core/generation/Settings";
-import { documentNameFrom } from "@agent-harness/core/Media";
-import { AiFileSchema } from "@agent-harness/core/Messages";
+import { documentNameFrom } from "@agent-harness/core/BrowserInput";
 import type { AiContent } from "@agent-harness/core/Messages";
 import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { CONTEXT_CODES, GatewayRequestError, isRecord, sse, str } from "../Codec";

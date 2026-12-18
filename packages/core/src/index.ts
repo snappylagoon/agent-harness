@@ -109,6 +109,8 @@ export { cacheHitRate, isAiCallError } from "./generation/Result";
 export { shown } from "./Truncate";
 export { REPO_PREFIX, mergedTags, modelTags, normalTag, normalTags } from "./MemoryTags";
 export type { AiCallError } from "./Errors";
+export { AiCallErrorKind } from "./Errors";
+export { envSecretResolver } from "./bindings/Credentials";
 export { AiToolSchema } from "./ToolDefinition";
 export { bedrockRuntimeClient } from "./bindings/bedrock/Binding";
 export { AiResolvedTextSettingsSchema, AiReasoningEffort } from "./generation/Settings";

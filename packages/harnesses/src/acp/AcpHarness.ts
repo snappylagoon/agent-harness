@@ -15,13 +15,18 @@
  * kills the process tree (`taskkill /T /F` on Windows). With no turn running it kills at once.
  */
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { aiMessageSentText } from "@agent-harness/core/Messages";
-import { AiHost, failedEnd } from "@agent-harness/agent/harness/Host";
-import { aiHarnessCapabilities, AiSignalHarness } from "@agent-harness/agent/harness/Port";
-import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
-import type { AiHarnessEnd, AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
-import type { AiAgentContext } from "@agent-harness/agent/records/Context";
-import { conversationPrompt } from "@agent-harness/agent/harness/cli/Prompt";
+import { aiMessageSentText } from "@agent-harness/core";
+import {
+  AiHost,
+  failedEnd,
+  aiHarnessCapabilities,
+  AiSignalHarness,
+  type IAiHarnessServices,
+  type AiHarnessEnd,
+  type AiHarnessSignal,
+  type AiAgentContext,
+  conversationPrompt,
+} from "@agent-harness/agent";
 import {
   AcpSessionUpdateKind,
   type AcpRequestPermissionParams,

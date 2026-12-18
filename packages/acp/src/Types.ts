@@ -187,16 +187,8 @@ export interface AcpToolCall {
   rawOutput?: unknown;
 }
 
-export interface AcpToolCallUpdateFields {
-  toolCallId: string;
-  title?: string | null;
-  kind?: AcpToolKind | null;
-  status?: AcpToolCallStatus | null;
-  content?: AcpToolCallContent[] | null;
-  locations?: AcpToolCallLocation[] | null;
-  rawInput?: unknown;
-  rawOutput?: unknown;
-}
+/** The fields a `tool_call_update` may change: each one optional, and `null` clears it. */
+export type AcpToolCallUpdateFields = { toolCallId: string } & { [K in Exclude<keyof AcpToolCall, "toolCallId">]?: AcpToolCall[K] | null };
 
 // ---- plan, commands, modes ----------------------------------------------------------------
 

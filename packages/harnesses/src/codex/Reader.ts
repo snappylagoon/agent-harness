@@ -1,5 +1,5 @@
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
-import { AiStopReason, AiUsageSchema } from "@agent-harness/core/generation/Result";
+import { AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import { mcpToolName } from "@agent-harness/core/McpNames";

@@ -1,5 +1,5 @@
 import { AcpStopReason, type AcpRequestPermissionOutcome, type AcpSessionUpdate, type AcpToolCallUpdateFields } from "@agent-harness/acp";
-import type { AiTurnEnd } from "@agent-harness/agent/records/TurnEnd";
+import type { AiTurnEnd } from "@agent-harness/agent";
 import { assertNever } from "@agent-harness/core";
 import { permissionAnswerOf, type PermissionAnswer } from "./Constants.ts";
 import { stopReasonOf, TurnEndResultKind, type TurnEndResult } from "./StopReason.ts";

@@ -31,6 +31,7 @@
   { "id": "app.composer.dictationStop", "message": "Stop dictation", "comment": "Composer microphone button accessible name while recording." },
   { "id": "app.composer.dictationCancel", "message": "Cancel dictation", "comment": "Composer action accessible name that discards the recording." },
   { "id": "app.composer.dictationPreparing", "message": "Preparing the microphone", "comment": "Composer microphone button accessible name while the recording starts." },
+  { "id": "app.composer.dictationInterim", "message": "Speech being recognised", "comment": "Accessible name of the pending text shown above the composer while dictation is still working on the current phrase." },
   { "id": "app.composer.dictationStopping", "message": "Transcribing", "comment": "Composer microphone button accessible name while the speech is turned into text." },
   { "id": "app.composer.dictationStartTip", "message": "Dictate ({chord})", "comment": "Tooltip of the microphone button; chord is the keyboard shortcut." },
   { "id": "app.composer.dictationStopTip", "message": "Stop and insert the text ({chord}); Esc cancels", "comment": "Tooltip of the microphone button while recording; chord is the keyboard shortcut." },

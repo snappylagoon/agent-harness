@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
+import { DEFAULT_DICTATION_MODEL, SpeechEarly, SpeechVad } from "@agent-harness/core/Speech";
 import { ShortcutBehaviour } from "@agent-harness/app/features/dictation/Shortcut";
 import {
   DEFAULT_VOICE_PREFS, LEGACY_DEFAULT_DICTATION_MODEL, VOICE_PREFS_VERSION, languageForWire, readVoicePrefs, resetVoicePrefs, setVoicePrefs, type PrefsStore,
@@ -31,6 +31,15 @@ describe("reading", () => {
     ["an empty device", { deviceId: "" }, { deviceId: null }],
     ["a device that is not text", { deviceId: 7 }, { deviceId: null }],
     ["an empty model", { model: "" }, { model: DEFAULT_VOICE_PREFS.model }],
+    ["live text that is not a boolean", { liveText: "yes" }, { liveText: true }],
+    ["live text off", { liveText: false }, { liveText: false }],
+    ["a valid detector", { vad: SpeechVad.Adaptive }, { vad: SpeechVad.Adaptive }],
+    ["an unknown detector", { vad: "loud" }, { vad: SpeechVad.Energy }],
+    ["a detector that is not text", { vad: 3 }, { vad: SpeechVad.Energy }],
+    ["early transcription off", { early: SpeechEarly.Off }, { early: SpeechEarly.Off }],
+    ["an unknown early value", { early: "always" }, { early: SpeechEarly.Auto }],
+    ["an early value that is not text", { early: true }, { early: SpeechEarly.Auto }],
+    ["a stored object without the new fields", { language: "pt" }, { vad: SpeechVad.Energy, early: SpeechEarly.Auto }],
     ["a model address", { model: "openai:whisper-1" }, { model: "openai:whisper-1" }],
     ["valid values", { language: "pt", deviceId: "mic-1", shortcutMode: ShortcutBehaviour.PushToTalk }, { language: "pt", deviceId: "mic-1", shortcutMode: ShortcutBehaviour.PushToTalk }],
   ])("%s", (_name, stored, expected) => {
@@ -55,6 +64,12 @@ describe("writing", () => {
     const store = memory();
     setVoicePrefs({ language: "fr" }, store);
     expect(setVoicePrefs({ deviceId: "mic-2" }, store)).toEqual({ ...DEFAULT_VOICE_PREFS, language: "fr", deviceId: "mic-2" });
+  });
+
+  test("the detector and early transcription are kept and read back", () => {
+    const store = memory();
+    setVoicePrefs({ vad: SpeechVad.Adaptive, early: SpeechEarly.Off }, store);
+    expect(readVoicePrefs(store)).toMatchObject({ vad: SpeechVad.Adaptive, early: SpeechEarly.Off });
   });
 
   test("a store that refuses still holds the choice in memory", () => {

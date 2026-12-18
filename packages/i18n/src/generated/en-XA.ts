@@ -208,6 +208,9 @@ export const messages: Messages = {
     ],
     "). Try áágááïïn, ôôr pïïck áá smáállëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë. Thëë lôôg ïïs spëëëëch/hôôst.lôôg ïïn thëë áápp dáátáá fôôldëër."
   ],
+  "app.composer.dictationInterim": [
+    "Spëëëëch bëëïïng rëëcôôgnïïsëëd"
+  ],
   "app.composer.dictationInterrupted": [
     "Dïïctáátïïôôn wáás ïïntëërrüüptëëd. Nôôthïïng wáás ïïnsëërtëëd."
   ],
@@ -702,6 +705,18 @@ export const messages: Messages = {
     ],
     ")"
   ],
+  "app.voice.early": [
+    "ËËáárly tráánscrïïptïïôôn"
+  ],
+  "app.voice.earlyAuto": [
+    "ÁÁüütôômáátïïc"
+  ],
+  "app.voice.earlyHelp": [
+    "Stáárts tôô tráánscrïïbëë áá phráásëë bëëfôôrëë yôôüü stôôp, sôô thëë tëëxt ááppëëáárs sôôôônëër. Lôôcáál môôdëëls ôônly: áá rëëmôôtëë môôdëël nëëvëër dôôëës thïïs. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
+  ],
+  "app.voice.earlyOff": [
+    "ÔÔff"
+  ],
   "app.voice.failedChecksum": [
     "Thëë dôôwnlôôáádëëd fïïlëë dïïd nôôt máátch ïïts chëëcksüüm, sôô ïït wáás dïïscáárdëëd. Try áágááïïn."
   ],
@@ -731,6 +746,12 @@ export const messages: Messages = {
   ],
   "app.voice.languageHelp": [
     "Thëë láángüüáágëë yôôüü spëëáák. ÁÁüütôômáátïïc lëëts thëë ëëngïïnëë dëëtëëct ïït. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
+  ],
+  "app.voice.liveText": [
+    "ÏÏnsëërt tëëxt whïïlëë spëëáákïïng"
+  ],
+  "app.voice.liveTextHelp": [
+    "ËËáách phráásëë ááppëëáárs ïïn thëë mëëssáágëë bôôx whëën ïït ïïs rëëcôôgnïïsëëd. ÔÔff: thëë tëëxt ááppëëáárs whëën yôôüü stôôp."
   ],
   "app.voice.micGuidanceTitle": [
     "ÏÏf thëë mïïcrôôphôônëë ïïs blôôckëëd"
@@ -835,6 +856,18 @@ export const messages: Messages = {
       "name"
     ],
     " (üünáávááïïlááblëë)"
+  ],
+  "app.voice.vad": [
+    "Spëëëëch dëëtëëctôôr"
+  ],
+  "app.voice.vadAdaptive": [
+    "ÁÁdáápts tôô rôôôôm nôôïïsëë"
+  ],
+  "app.voice.vadEnergy": [
+    "Fïïxëëd lëëvëël"
+  ],
+  "app.voice.vadHelp": [
+    "Hôôw thëë áápp tëëlls spëëëëch frôôm sïïlëëncëë. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
   ],
   "app.voice.withdraw": [
     "Wïïthdrááw pëërmïïssïïôôn"

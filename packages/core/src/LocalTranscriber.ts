@@ -15,4 +15,9 @@ export interface LocalTranscriber {
   availability(model?: string): LocalAvailability;
   /** Transcribe 16 kHz mono audio (Float32 in [-1, 1]). `language` is an ISO code, or null to detect it. */
   transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal, options?: LocalTranscribeOptions): Promise<string>;
+  /**
+   * Load the model (default: the default model) and run the warm-up, so the first `transcribe` does not wait for it. Never rejects the session:
+   * a failure resolves and the first `transcribe` reloads and reports it. Absent on an engine that cannot warm.
+   */
+  warm?(model?: string): Promise<void>;
 }

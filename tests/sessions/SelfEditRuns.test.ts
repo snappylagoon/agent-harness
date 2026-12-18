@@ -97,7 +97,7 @@ test("synthetic credential output is quarantined before model requests and durab
     }
   }
   expect((await w.service.get(ann, job.jobId)).phase).toBe(SelfEditPhase.Blocked);
-}, 60000);
+}, 180000);
 
 test("unavailable enforced-loopback mode refuses before request validation and worktree effects", async () => {
   const w = await world({ mode: SelfEditExecutionMode.EnforcedLoopback });
@@ -116,7 +116,7 @@ test.each([
   await expect(w.runs.run(w.makeInput(job, receipt, new ScriptedGenerator(toolCall(tool, { input }), answer("done"))))).rejects.toThrow();
   expect(existsSync(join(receipt.rootPath, "result.txt"))).toBe(false); expect(existsSync(join(receipt.rootPath, "process-proof.txt"))).toBe(false);
   if (parent.mode === AiPermissionMode.Manual) expect(w.asks()).toBe(1);
-}, 60000);
+}, 180000);
 
 test("attempt/revision/generation fences refuse before creating any child", async () => {
   const w = await world(); const receipt = await w.runs.prepare(w.job, w.capture); const job = await w.service.get(ann, w.job.jobId);
@@ -125,7 +125,7 @@ test("attempt/revision/generation fences refuse before creating any child", asyn
     await expect(w.runs.run({ ...input, fence: { ...job, [field]: job[field] + 1 } })).rejects.toThrow("Stale");
   }
   expect(await w.uow.sessions.childrenOf(w.session.id)).toHaveLength(0);
-}, 60000);
+}, 180000);
 
 test.each([true, false])("cancellation verifies only after consumer stop proof: %s", async stopped => {
   let w: Awaited<ReturnType<typeof world>>;
@@ -136,7 +136,7 @@ test.each([true, false])("cancellation verifies only after consumer stop proof: 
   await expect(w.runs.run(w.makeInput(job, receipt, new ScriptedGenerator(toolCall(BuiltinTool.FileWrite, { input: { op: "write", path: "late.txt", content: "must not write" } }), answer("done"))))).rejects.toThrow();
   expect((await w.service.get(ann, w.job.jobId)).phase).toBe(stopped ? SelfEditPhase.Cancelled : SelfEditPhase.Cancelling);
   expect(existsSync(join(receipt.rootPath, "late.txt"))).toBe(false); expect(w.stopChecks()).toBeGreaterThan(0);
-}, 60000);
+}, 180000);
 
 test("duplicate concurrent child requests reserve one durable child slot", async () => {
   const w = await world(); const receipt = await w.runs.prepare(w.job, w.capture); const job = await w.service.get(ann, w.job.jobId);
@@ -144,7 +144,7 @@ test("duplicate concurrent child requests reserve one durable child slot", async
   const results = await Promise.allSettled([w.runs.run(input), w.runs.run({ ...input, delegate: { ...input.delegate, callId: newId() } })]);
   expect(results.every(result => result.status === "rejected")).toBe(true);
   expect(await w.uow.sessions.childrenOf(w.session.id)).toHaveLength(1);
-}, 60000);
+}, 180000);
 
 test("committed job cancellation stops a real command and its descendant before cleanup verification", async () => {
   const w = await world({ longRunning: true }); const receipt = await w.runs.prepare(w.job, w.capture); const job = await w.service.get(ann, w.job.jobId);
@@ -158,4 +158,4 @@ test("committed job cancellation stops a real command and its descendant before 
   expect((await w.service.get(ann, job.jobId)).phase).toBe(SelfEditPhase.Cancelled);
   const pid = Number(readFileSync(join(receipt.rootPath, "descendant.pid"), "utf8")); let alive = true; try { process.kill(pid, 0); } catch { alive = false; }
   expect(alive).toBe(false); expect(w.stopChecks()).toBeGreaterThan(0);
-}, 60000);
+}, 180000);

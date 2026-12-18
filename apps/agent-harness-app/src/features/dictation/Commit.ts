@@ -48,16 +48,52 @@ const lastChar = (s: string): string => {
   return last;
 };
 
-function needsSpaceBefore(left: string, text: string): boolean {
+export function needsSpaceBefore(left: string, text: string): boolean {
   if (left === "" || /\s/u.test(left) || OPENING.test(left) || CJK.test(left)) return false;
   const first = firstChar(text);
   return !(CJK.test(first) || CLOSING.test(first));
 }
 
-function needsSpaceAfter(right: string, text: string): boolean {
+export function needsSpaceAfter(right: string, text: string): boolean {
   if (right === "" || /\s/u.test(right) || CLOSING.test(right) || CJK.test(right)) return false;
   const last = lastChar(text);
   return !(CJK.test(last) || OPENING.test(last));
+}
+
+/** A range of the draft in UTF-16 units: the text a live dictation inserted so far. */
+export interface Span {
+  start: number;
+  end: number;
+}
+
+export interface PhraseInsert {
+  draft: string;
+  /** Just after the inserted text and the space after it, if one was added. */
+  caret: number;
+  /** The range of the inserted text and the space before it; the space after it is left out, so the next phrase inserts at `end`. */
+  start: number;
+  end: number;
+}
+
+/** One phrase goes into the draft at `at` with the space rules of a commit (text is trimmed; the caller skips an empty one). */
+export function insertPhraseAt(draft: string, at: number, text: string): PhraseInsert {
+  const t = text.trim();
+  const index = Math.min(Math.max(at, 0), draft.length);
+  const before = draft.slice(0, index);
+  const after = draft.slice(index);
+  const lead = needsSpaceBefore(lastChar(before), t) ? " " : "";
+  const trail = needsSpaceAfter(firstChar(after), t) ? " " : "";
+  const end = index + lead.length + t.length;
+  return { draft: before + lead + t + trail + after, caret: end + trail.length, start: index, end };
+}
+
+/** The span after one edit of the draft. Before the span: it shifts. At or after its end: it stays. Touching it: the text is the person's now, the span grows or shrinks with the edit and the next phrase still goes after its end. */
+export function mapSpan(span: Span, edit: DraftEdit): Span {
+  const editEnd = edit.start + edit.deleted;
+  const delta = edit.inserted - edit.deleted;
+  if (editEnd <= span.start) return { start: span.start + delta, end: span.end + delta };
+  if (edit.start >= span.end) return span;
+  return { start: Math.min(span.start, edit.start), end: editEnd <= span.end ? span.end + delta : edit.start + edit.inserted };
 }
 
 /** The text goes into the draft at the mapped caret; to the clipboard when the session changed or the box was cleared. */

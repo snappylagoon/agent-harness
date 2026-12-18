@@ -25,13 +25,9 @@ import {
   type AcpRequestPermissionResult,
   type AcpToolCallUpdateFields,
 } from "@agent-harness/acp";
-import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
-import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
-import { aiTurnEndOf, type AiTurnEnd } from "@agent-harness/agent/records/TurnEnd";
-import { assertNever } from "@agent-harness/core";
-import { AiCallErrorKind, type AiCallError } from "@agent-harness/core/Errors";
-import { isAgentError } from "@agent-harness/client-sdk";
-import type { AgentClient } from "@agent-harness/client-sdk";
+import { AiAgentEventKind, AiTurnOutcome, aiTurnEndOf, type AiTurnEnd } from "@agent-harness/agent";
+import { assertNever, ignoreUnknown, type AiCallError, AiCallErrorKind } from "@agent-harness/core";
+import { isCodedError, type AcpHostClient } from "./Client.ts";
 import { WireTurnState } from "@agent-harness/protocol";
 import {
   ACP_AUTH_METHOD_ID,
@@ -82,7 +78,7 @@ import { newTranslateContext, translateFeedEvent, type FeedEvent, type Translate
  * that starts and fails at once (`START_FAILED_TURN`), so the prompt is answered by the one reducer.
  */
 export type AcpAgentHostOptions = {
-  readonly client: AgentClient;
+  readonly client: AcpHostClient;
   /** The connection to the editor (the CLI adapts stdin and stdout to it; a test passes one end of `createAcpPipePair`). */
   readonly duplex: AcpDuplex;
   /** The folder the process runs in: the default when a request has no usable cwd. */
@@ -150,7 +146,11 @@ export function promptText(blocks: readonly AcpContentBlock[]): string {
       case AcpContentBlockType.ResourceLink:
         parts.push(block.uri);
         break;
+      case AcpContentBlockType.Image:
+      case AcpContentBlockType.Audio:
+        break;
       default:
+        ignoreUnknown(block);
         break;
     }
   }
@@ -191,7 +191,7 @@ function rpcErrorOf(error: unknown): AcpRpcError {
   if (error instanceof AcpRpcError) {
     return error;
   }
-  if (isAgentError(error)) {
+  if (isCodedError(error)) {
     return new AcpRpcError(JsonRpcErrorCode.InternalError, error.message, { code: error.code });
   }
   return new AcpRpcError(JsonRpcErrorCode.InternalError, error instanceof Error ? error.message : String(error));
@@ -641,7 +641,7 @@ export async function runAcpAgent(options: AcpAgentHostOptions): Promise<number>
     }
     try {
       await client.sessions.get({ sessionId: id }).catch((error: unknown) => {
-        if (isAgentError(error) && error.code === "session_not_found") {
+        if (isCodedError(error) && error.code === "session_not_found") {
           throw invalidParams(`unknown session ${id}`);
         }
         throw error;

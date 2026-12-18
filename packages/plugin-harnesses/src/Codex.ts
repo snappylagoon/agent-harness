@@ -1,5 +1,4 @@
-import { CODEX_CAPABILITIES, CodexAppServerHarness } from "@agent-harness/harnesses";
-import { CodexBinding } from "@agent-harness/harnesses/bindings/index";
+import { CODEX_CAPABILITIES, CodexAppServerHarness, CodexBinding } from "@agent-harness/harnesses";
 import { cliHarnessConfig } from "./Cli";
 import { harnessPlugin } from "./Support";
 

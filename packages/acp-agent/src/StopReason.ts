@@ -1,9 +1,6 @@
 import { AcpStopReason } from "@agent-harness/acp";
-import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
-import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
-import type { AiTurnEnd } from "@agent-harness/agent/records/TurnEnd";
-import { assertNever } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiBudgetDimension, AiTurnOutcome, type AiTurnEnd } from "@agent-harness/agent";
+import { assertNever, AiCallErrorKind } from "@agent-harness/core";
 
 /** What a turn end means for the open `session/prompt`. */
 export const TurnEndResultKind = {

@@ -20,7 +20,7 @@
  */
 import { ACP_PROTOCOL_VERSION, type AcpInitializeParams, type AcpInitializeResult } from "@agent-harness/acp";
 import { HarnessId } from "@agent-harness/core";
-import { RUNTIME, cliEnvironment } from "@agent-harness/agent/harness/cli/Environment";
+import { RUNTIME, cliEnvironment } from "@agent-harness/agent";
 import { descriptorOf } from "../availability/Descriptors";
 
 /** Environment variable names this folder sets or refuses. One home for the literals. */

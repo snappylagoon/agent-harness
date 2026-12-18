@@ -112,6 +112,14 @@ export type {
   IAiSuspendingHarness,
 } from "./harness";
 export type { IAiPricer } from "./Pricer";
+export { AiHost, failedEnd } from "./harness/Host";
+export type { IAiCallsKnown } from "./harness/Host";
+export { conversationPrompt } from "./harness/cli/Prompt";
+export { launchable } from "./harness/cli/WindowsShim";
+export { Normaliser } from "./harness/cli/Normaliser";
+export { RUNTIME, cliEnvironment } from "./harness/cli/Environment";
+export { aiTurnEndOf, AiTurnEnd } from "./records/TurnEnd";
+export type { AiTurnEndParts } from "./records/TurnEnd";
 export {
   AI_ROUTING_DEFAULTS,
   AiAgentConfigSchema,

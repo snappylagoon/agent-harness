@@ -33,15 +33,18 @@ import {
   type AcpToolCallContent,
 } from "@agent-harness/acp";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { AiApprovalDuration } from "@agent-harness/core/ask/index";
+import { AiApprovalDuration, AiCallErrorKind } from "@agent-harness/core";
 import { aiCallError } from "@agent-harness/core/generation/index";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiHarnessEnd, aiToolStarted } from "@agent-harness/agent/harness/Signals";
-import type { AiHarnessEnd, AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
-import { Normaliser } from "@agent-harness/agent/harness/cli/Normaliser";
-import type { IAiCallsKnown } from "@agent-harness/agent/harness/Host";
-import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
-import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
+import {
+  aiHarnessEnd,
+  aiToolStarted,
+  type AiHarnessEnd,
+  type AiHarnessSignal,
+  AiBudgetDimension,
+  AiTurnOutcome,
+  Normaliser,
+  type IAiCallsKnown,
+} from "@agent-harness/agent";
 
 /** The name a tool of ACP kind `kind` has in our records: read-only kinds use the names the host pre-allows. */
 export function toolNameOfKind(kind: AcpToolKind | null | undefined): string {
@@ -93,7 +96,10 @@ export interface AcpTurnSignalsOptions {
   readonly address: string;
 }
 
-type CallState = { name: string; started: boolean; ended: boolean };
+/** Where a tool call is: seen, started (running, or approved by a person), ended (its result is in). */
+const CallPhase = { Open: "open", Started: "started", Ended: "ended" } as const;
+type CallPhase = (typeof CallPhase)[keyof typeof CallPhase];
+type CallState = { name: string; phase: CallPhase };
 
 export class AcpTurnSignals implements IAiCallsKnown {
   /** Updates this mapper had no signal for (plan, usage, commands, modes, ...), by kind. */
@@ -129,7 +135,7 @@ export class AcpTurnSignals implements IAiCallsKnown {
     for (const s of signals) {
       if (s.signal === "tool_started") {
         const call = this.calls.get(s.toolUseId);
-        if (call) call.started = true;
+        if (call && call.phase === CallPhase.Open) call.phase = CallPhase.Started;
       }
     }
   }
@@ -215,7 +221,7 @@ export class AcpTurnSignals implements IAiCallsKnown {
     let call = this.calls.get(id);
     if (call === undefined) {
       const name = toolNameOfKind(kind);
-      call = { name, started: false, ended: false };
+      call = { name, phase: CallPhase.Open };
       this.calls.set(id, call);
       out.push(...this.openMessage(false));
       out.push(...this.commitText());
@@ -226,20 +232,20 @@ export class AcpTurnSignals implements IAiCallsKnown {
         ]),
       );
     }
-    if (call.ended) return out;
+    if (call.phase === CallPhase.Ended) return out;
     const running = status === AcpToolCallStatus.InProgress;
     const done = status === AcpToolCallStatus.Completed || status === AcpToolCallStatus.Failed;
     if (running || done) {
       // a call that waits for a person is started by the host after a yes; a call nobody asked about starts here
       const made = this.normaliser.flushFor(id) ?? [];
       out.push(...made);
-      if (!call.started && !this.waitsForPerson.has(id)) {
-        call.started = true;
+      if (call.phase === CallPhase.Open && !this.waitsForPerson.has(id)) {
+        call.phase = CallPhase.Started;
         out.push(aiToolStarted(id));
       }
     }
     if (done) {
-      call.ended = true;
+      call.phase = CallPhase.Ended;
       out.push(
         ...this.normaliser.feed([
           { type: "tool_result", toolUseId: id, output: outputOfCall(content, rawOutput), isError: status === AcpToolCallStatus.Failed },

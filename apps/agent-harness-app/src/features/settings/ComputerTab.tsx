@@ -2,7 +2,7 @@ import { Switch } from "@/components/ui/switch";
 
 import { dockChatSessionIds } from "../computer/Sessions";
 import { setComputerPrefs, useComputerPrefs } from "../computer/ComputerPrefs";
-import { useComputerStatuses } from "../computer/useComputerStatus";
+import { useComputerStatuses, useHostComputerStatus } from "../computer/useComputerStatus";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import { ComputerProfilesSection } from "./ComputerProfilesSection";
 import { ComputerAvailabilityKind, computerPageView } from "./ComputerModel";
@@ -14,9 +14,12 @@ export interface ComputerTabProps {
 
 /** Settings > Computer. Opening the page changes nothing: it reads the status and shows one person preference. */
 export function ComputerTab({ sessionIds }: ComputerTabProps) {
-  const statuses = useComputerStatuses(sessionIds ?? dockChatSessionIds());
+  const ids = sessionIds ?? dockChatSessionIds();
+  const statuses = useComputerStatuses(ids);
+  // Settings opens in its own window with no chat: the host-wide status answers then
+  const host = useHostComputerStatus(ids.length === 0);
+  const view = computerPageView(ids.length === 0 ? [{ data: host.data, isError: host.isError }] : statuses.map((q) => ({ data: q.data, isError: q.isError })));
   const prefs = useComputerPrefs();
-  const view = computerPageView(statuses.map((q) => ({ data: q.data, isError: q.isError })));
   return (
     <div className="flex flex-col gap-8" aria-label="Computer" role="region">
       <SettingsCategory title="Availability" description="Whether an agent can use a window of this computer, and what is missing when it cannot.">

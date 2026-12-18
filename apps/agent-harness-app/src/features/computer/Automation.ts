@@ -122,20 +122,22 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
   const reset = (): void => { generation++; bound = null; consent.unbound(); for (const id of active.keys()) cancel(id); void port.reset().catch(() => undefined); };
   return {
     enqueue, cancel, reset,
-    /** Bind the controller now, so the host reports computer use as available before any action exists. A failure is retried at the next call. */
-    bind(): void { if (!stopped) void ensureBound().catch(() => undefined); },
+    /** Bind the controller now, so the host reports computer use as available before any action exists. Rejects when the bind fails (the native half registry records it). */
+    async bind(): Promise<void> { if (!stopped) await ensureBound(); },
     stop(): void { stopped = true; reset(); consent.stop(); void client.computer.controller.unbind({}).catch(() => undefined); },
   };
 }
 
 export interface ComputerActionFeed {
+  /** The native half: bind the controller with no action pending (features/native/Halves.ts). */
+  bind(): Promise<void>;
   fact(item: { readonly type?: unknown; readonly data?: unknown }): void;
   reconcile(): void;
   disconnect(): void;
   stop(): void;
 }
 /** Host facts wake private claims; they never carry command authority. The existing single bus owner supplies initial, reconnect, gap and disconnect signals. */
-export function connectComputerActions(client: AgentClient, port: ComputerAutomationPort, options: { readonly bindWhen?: () => boolean } = {}): ComputerActionFeed {
+export function connectComputerActions(client: AgentClient, port: ComputerAutomationPort): ComputerActionFeed {
   const consumer = createComputerActionConsumer(client, port);
   const revisions = new Map<string, number>();
   let generation = 0, stopped = false;
@@ -147,6 +149,7 @@ export function connectComputerActions(client: AgentClient, port: ComputerAutoma
   };
   const disconnect = (): void => { generation++; consumer.reset(); };
   return {
+    bind: () => consumer.bind(),
     fact(item) {
       if (stopped || item.type !== EventType.ComputerActionChanged || !item.data || typeof item.data !== "object") return;
       const data = item.data as Record<string, unknown>;
@@ -156,8 +159,6 @@ export function connectComputerActions(client: AgentClient, port: ComputerAutoma
     },
     reconcile() {
       if (stopped) return;
-      // the host reads no controller as `no_controller` and offers no tool, so the window that owns the chats binds at once, not at the first action
-      if (options.bindWhen?.() === true) consumer.bind();
       const current = ++generation;
       const sessions = dockChatSessionIds();
       for (const sessionId of sessions) {

@@ -4419,7 +4419,7 @@
     "/api/v1/harness/computer/status": {
       "get": {
         "operationId": "computer_status",
-        "summary": "View computer availability for a session: why it is unavailable, the live grant and the target, without controller identity",
+        "summary": "View computer availability: why it is unavailable, and with a session the live grant and the target, without controller identity. With no session it answers the host-wide availability and a null grant and target",
         "tags": [
           "computer"
         ],
@@ -4433,7 +4433,7 @@
           {
             "name": "session_id",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -42996,6 +42996,35 @@
                                   "additionalProperties": false
                                 },
                                 "description": "The capabilities the plugin declares and where each stands"
+                              },
+                              "native": {
+                                "description": "The native half the plugin needs (from its browser_automation or computer_automation capability) and whether it is available now; left out when the plugin has none",
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "browser",
+                                      "computer"
+                                    ]
+                                  },
+                                  "available": {
+                                    "type": "boolean"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                      "os",
+                                      "elevated_host",
+                                      "no_controller"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "available"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -43349,6 +43378,35 @@
                             "additionalProperties": false
                           },
                           "description": "The capabilities the plugin declares and where each stands"
+                        },
+                        "native": {
+                          "description": "The native half the plugin needs (from its browser_automation or computer_automation capability) and whether it is available now; left out when the plugin has none",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "browser",
+                                "computer"
+                              ]
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "os",
+                                "elevated_host",
+                                "no_controller"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "available"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -43718,6 +43776,35 @@
                             "additionalProperties": false
                           },
                           "description": "The capabilities the plugin declares and where each stands"
+                        },
+                        "native": {
+                          "description": "The native half the plugin needs (from its browser_automation or computer_automation capability) and whether it is available now; left out when the plugin has none",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "browser",
+                                "computer"
+                              ]
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "os",
+                                "elevated_host",
+                                "no_controller"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "available"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -44073,6 +44160,35 @@
                             "additionalProperties": false
                           },
                           "description": "The capabilities the plugin declares and where each stands"
+                        },
+                        "native": {
+                          "description": "The native half the plugin needs (from its browser_automation or computer_automation capability) and whether it is available now; left out when the plugin has none",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "browser",
+                                "computer"
+                              ]
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "os",
+                                "elevated_host",
+                                "no_controller"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "available"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -44427,6 +44543,35 @@
                             "additionalProperties": false
                           },
                           "description": "The capabilities the plugin declares and where each stands"
+                        },
+                        "native": {
+                          "description": "The native half the plugin needs (from its browser_automation or computer_automation capability) and whether it is available now; left out when the plugin has none",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "browser",
+                                "computer"
+                              ]
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "os",
+                                "elevated_host",
+                                "no_controller"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "available"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -45396,6 +45541,35 @@
                             "additionalProperties": false
                           },
                           "description": "The capabilities the plugin declares and where each stands"
+                        },
+                        "native": {
+                          "description": "The native half the plugin needs (from its browser_automation or computer_automation capability) and whether it is available now; left out when the plugin has none",
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "browser",
+                                "computer"
+                              ]
+                            },
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "os",
+                                "elevated_host",
+                                "no_controller"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "available"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [

@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Native half of a plugin: plan](2026-12-18-native-half-plan.md) | Plan, slices n0 to n2 built: one shared lifecycle for a plugin's native half (bind at start and reconnect, host-wide status with no chat, a registry and a guard); n3 to n5 (browser and dictation, a manifest field, one multiplexed stream) not built |
 | [Turn-boundary freeze: plan](2026-12-18-turn-boundary-freeze-plan.md) | Plan (steps fz1 to fz5): the chat panel freezes at turn start and end; root cause a nested lease in the turn transaction (15 s stall) plus the main area going `inert` during a background refresh; fixes, transition table and real-window checks. |
 | [Core and community plugins: plan](2026-12-18-core-community-plugins-plan.md) | Plan (nothing built): how Obsidian splits core and community plugins; the line by trust tier; one `plugin.json` manifest for both; core plugins in own repos (mirror, then pinned vendoring); catalogue and install state machine; steps cc0 to cc7 and 7 open decisions. |
 | [Faster sidebar resize: plan](2026-12-18-resize-performance-plan.md) | Plan (nothing built): the live resize made the app slow; phase 1 (steps rz1 to rz5): the width on two boxes, one dock measure per frame, masks paused while resizing, a pointer shield, the Tasks board (no snap, `content-visibility`), a frame budget and a guard; phases 2 (four-column grid) and 3 (virtual chat list) are not planned yet |

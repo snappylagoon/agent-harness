@@ -256,14 +256,12 @@ test("the person's flag is sent to the host after the bind", async () => {
   } finally { w.feed.stop(); }
 });
 
-test("the feed binds the controller at the first reconcile when the window owns the chats, with no action needed; a window with no chats never binds", async () => {
-  for (const [bindWhen, binds] of [[true, 1], [false, 0]] as const) {
-    const log = { binds: 0 };
-    const client = { computer: { consent: { screenshots: async () => ({}) }, controller: { bind: async () => { log.binds++; return {}; }, unbind: async () => ({}) }, actions: { pending: async () => ({ items: [] }) } } } as unknown as AgentClient;
-    const feed = connectComputerActions(client, { bind: async () => undefined, perform: async () => { throw new Error("none"); }, cancel: async () => undefined, reset: async () => undefined } as unknown as ComputerAutomationPort, { bindWhen: () => bindWhen });
-    feed.reconcile();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(log.binds).toBe(binds);
-    feed.stop();
-  }
+test("the feed binds the controller on request with no action, once, and rebinds after a disconnect", async () => {
+  const w = world();
+  await w.feed.bind(); await w.feed.bind();
+  expect(w.log.binds).toHaveLength(1);
+  w.feed.disconnect();
+  await w.feed.bind();
+  expect(w.log.binds).toHaveLength(2);
+  w.feed.stop();
 });

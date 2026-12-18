@@ -17,6 +17,9 @@ import type {ComputerActionFeed} from "../computer/Automation";
 import {connectComputerFacts} from "../computer/Facts";
 import {dockChatSessionIds} from "../computer/Sessions";
 import {dockOnScreen} from "../layout/useDockKeys";
+import {eventHubOf} from "./EventHub";
+import {createNativeHalves} from "../native/Halves";
+import type {NativeHalves} from "../native/Halves";
 
 // The ONE place where the host's event bus (`events.subscribe`) refreshes what the app shows. An event type maps to the query keys it makes stale
 // (`INVALIDATES`); the keys of a burst are joined and invalidated ONCE after a short quiet time, so no screen polls and no screen invalidates
@@ -55,7 +58,8 @@ export function invalidatesOf(type: string): readonly QueryKey[] {
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
 // as one pattern per topic family (`session.**`): the host takes at most 32 topic patterns, and the types are more than that. A type in a family with no entry above invalidates nothing.
-export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`)), `${PLUGIN_DATA_EVENT_PREFIX}**`];
+/** The families the one stream of a window carries: what has an invalidation row, plus the two the event hub hands to the notification and self-edit listeners. */
+export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`)), `${PLUGIN_DATA_EVENT_PREFIX}**`, "notification.**", "self_edit.**"];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 
@@ -65,8 +69,9 @@ type Item = { readonly kind?: unknown; readonly type?: unknown;readonly data?:un
  * Subscribe and call `invalidate` with the union of the keys of what happened, once per burst. Returns the function that stops it (aborts the
  * stream, drops what is pending). `invalidate` gets every key at once on the first look, on a `gap` and on a reconnect.
  */
-export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel;readonly browser?:BrowserActionFeed;readonly computer?:ComputerActionFeed } = {}): () => void {
-  const { swap,browser,computer } = options;
+export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel;readonly browser?:BrowserActionFeed;readonly computer?:ComputerActionFeed;readonly halves?:NativeHalves } = {}): () => void {
+  const { swap,browser,computer,halves } = options;
+  const hub = eventHubOf(client);
   const abort = new AbortController();
   const pending = new Map<string, QueryKey>();
   let burst = 0; // events marked since the last flush: a busy session (sub-agents) makes the next window longer
@@ -108,8 +113,8 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         last = (await client.events.read({ types, limit: 1 })).head;
       }
       if (abort.signal.aborted) return;
-      stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);browser?.disconnect();browser?.reconcile();computer?.disconnect();computer?.reconcile();}} });
-      browser?.reconcile();computer?.reconcile();
+      stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);hub.reset();browser?.disconnect();browser?.reconcile();computer?.disconnect();halves?.lost();computer?.reconcile();halves?.start();}} });
+      hub.reset();browser?.reconcile();computer?.reconcile();halves?.start();
       if (first) {
         first = false;
         mark(EVERYTHING); // what was fetched before the head was read
@@ -118,13 +123,13 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         attempt = 0;
         const one = item as Item;
         if (one.kind === "gap") {
-          mark(EVERYTHING);
-          browser?.disconnect();browser?.reconcile();computer?.disconnect();computer?.reconcile();
+          mark(EVERYTHING);hub.reset();
+          browser?.disconnect();browser?.reconcile();computer?.disconnect();halves?.lost();computer?.reconcile();halves?.start();
         } else if (one.type === EventType.HostRestarting) {
-          browser?.disconnect();computer?.disconnect();
+          browser?.disconnect();computer?.disconnect();halves?.lost();
           swap?.markPending(); // the stream is expected to drop next
         } else {
-          browser?.fact(one);computer?.fact(one);
+          browser?.fact(one);computer?.fact(one);hub.publish(one);
           mark(invalidatesOf(String(one.type)));
         }
       }
@@ -132,7 +137,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
       // a dropped connection, or a host with no such stream: opened again below
     }
     const seen = Number(stream?.cursor ?? 0);
-    if(!abort.signal.aborted){browser?.disconnect();computer?.disconnect();}
+    if(!abort.signal.aborted){browser?.disconnect();computer?.disconnect();halves?.lost();}
     if (Number.isSafeInteger(seen) && seen > last) {
       last = seen;
     }
@@ -162,7 +167,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
     clearTimeout(retryTimer);
     pending.clear();
     browser?.stop();
-    computer?.stop();
+    computer?.stop();halves?.stop();
   };
 }
 
@@ -175,7 +180,7 @@ export function useBusInvalidation(): void {
       const port=mode==="tauri"?native.browser()?.automation:undefined;
       const browser=port?connectBrowserActions(client,port):undefined;
       const computerPort=mode==="tauri"?native.computer()?.automation:undefined;
-      const computer=computerPort?connectComputerActions(client,computerPort,{bindWhen:dockOnScreen}):undefined;
+      const computer=computerPort?connectComputerActions(client,computerPort):undefined;
       const shell=mode==="tauri"?native.computer()?.shell:undefined;
       const invalidate=(list: readonly QueryKey[]): void => {
         for (const queryKey of list) {
@@ -184,7 +189,8 @@ export function useBusInvalidation(): void {
         }
       };
       const stopFacts=shell?connectComputerFacts(client,shell,dockChatSessionIds,()=>invalidate([keys.computer.all])):undefined;
-      const stopBus=startBusInvalidation(client, invalidate, { swap,browser,computer });
+      const halves=computer?createNativeHalves([{id:"computer",bind:computer.bind}],{bindWhen:dockOnScreen}):undefined;
+      const stopBus=startBusInvalidation(client, invalidate, { swap,browser,computer,halves });
       return ()=>{stopFacts?.();stopBus();};
     },
     [client, swap, queries,mode],

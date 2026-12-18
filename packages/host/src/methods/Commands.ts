@@ -15,6 +15,8 @@ import { CommandKind, CommandOrigin, CommandRequires, PluginCategory, PluginStat
 import type { PluginKind } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import type { IPluginCapabilityRow } from "../PluginGrants";
+import { nativeHalfOf } from "./NativeHalf";
+import type { PluginNativeHalf } from "./NativeHalf";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
 import { skillSummary } from "@agent-harness/agent";
@@ -874,6 +876,8 @@ export type PluginListed = {
   readonly trust: PluginTrust;
   /** What the plugin declares and where each stands (default closed: only a granted one is in force). */
   readonly capabilities: readonly IPluginCapabilityRow[];
+  /** The native half the plugin needs (browser or computer) and whether it is available now; left out when the plugin has none. */
+  readonly native?: PluginNativeHalf;
 };
 
 export type PluginListedData = {
@@ -948,6 +952,8 @@ export function listPlugins(host: IHost): { readonly items: readonly PluginListe
       const registries = keys.filter((key) => snapshot.registries[key].some((row) => row.owner === plugin.id));
       const versions = registries.flatMap((key) => (host.kernel.root.get(key) as { list(): { owner?: string; entry: { version?: string } }[] } | undefined)?.list().filter((row) => row.owner === plugin.id).flatMap((row) => (row.entry.version === undefined ? [] : [row.entry.version])) ?? []);
       const shipped = host.pluginOverrides.shippedEnabled(host.kernel, plugin.id);
+      const capabilities = host.pluginGrants.rowsOf(plugin.id);
+      const native = nativeHalfOf(capabilities, { browserBound: host.browserAutomationRelay.authority().controller !== null, computerBound: host.computerAutomationRelay.authority().controller !== null, windows: process.platform === "win32" });
       return {
         id: plugin.id,
         module: plugin.module,
@@ -961,7 +967,8 @@ export function listPlugins(host: IHost): { readonly items: readonly PluginListe
         canDisable: !providesSeam(plugin.provides),
         ...dataOfPlugin(host, plugin.id),
         trust: plugin.trust,
-        capabilities: host.pluginGrants.rowsOf(plugin.id),
+        capabilities,
+        ...(native === undefined ? {} : { native }),
       };
     }),
   };

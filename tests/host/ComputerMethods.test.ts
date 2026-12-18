@@ -104,3 +104,16 @@ test("a revoked grant closes a waiting target: resume no longer makes it ready",
   await w.client.computer.grants.revoke({ grantId: w.grantId, expectedRevision: (await w.status()).grant!.revision });
   expect(await w.client.computer.resume({ targetId: w.targetId })).toEqual({ id: w.targetId, phase: "closed" });
 });
+
+test("status with no session answers the host-wide availability and no grant or target; a bound controller makes it available on Windows", async () => {
+  const { host, url } = await startServer({}, { ownHost: false });
+  const client = createClient({ baseUrl: url, token: "agha_ann_secret" });
+  void host;
+  const before = await client.computer.status({});
+  expect(before).toMatchObject({ available: false, grant: null, target: null });
+  expect(before.reason).toBe(process.platform === "win32" ? "no_controller" : "os");
+  await client.computer.controller.bind(REFERENCE);
+  const after = await client.computer.status({});
+  expect(after.available).toBe(process.platform === "win32");
+  expect([after.grant, after.target]).toEqual([null, null]);
+});

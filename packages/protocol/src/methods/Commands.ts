@@ -169,6 +169,7 @@ const PluginView = z.object({
   data: PluginDataView.optional().meta({ description: "The data the plugin declared (`ctx.data`); left out when it declared none" }),
   trust: z.enum(["bundled", "user", "marketplace", "self_edited"]).meta({ description: "The trust tier, from where the plugin comes from; a plugin never sets it" }),
   capabilities: z.array(PluginCapabilityView).meta({ description: "The capabilities the plugin declares and where each stands" }),
+  native: z.strictObject({ kind: z.enum(["browser", "computer"]), available: z.boolean(), reason: z.enum(["os", "elevated_host", "no_controller"]).optional() }).optional().meta({ description: "The native half the plugin needs (from its browser_automation or computer_automation capability) and whether it is available now; left out when the plugin has none" }),
 });
 const PluginGrantParams = z.strictObject({ id: str.min(1), capability: str.min(1).meta({ description: "A capability the plugin declares, as its wire string" }) });
 const PluginGrantApproveParams = PluginGrantParams.extend({

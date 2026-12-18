@@ -33,6 +33,8 @@ export type CorePlugin = {
   readonly data: SystemPlugin["data"];
   /** Whether the plugin adds a tab to Settings. */
   readonly hasSettings: boolean;
+  /** The native half it needs and whether it is available now; absent when it has none. */
+  readonly native: SystemPlugin["native"];
 };
 
 /** A community plugin: a `plugins.list` row of kind community and/or a `ui.plugins.list` row, merged by id. */
@@ -84,6 +86,7 @@ const toCore = (row: SystemPlugin, settingsIds: ReadonlySet<string>): CorePlugin
   registries: row.registries,
   data: row.data,
   hasSettings: settingsIds.has(row.id),
+  native: row.native,
 });
 
 const toCommunity = (row: SystemPlugin | undefined, ui: UserPlugin | undefined, settingsIds: ReadonlySet<string>): CommunityPlugin => {
@@ -137,6 +140,17 @@ export function mergePlugins(system: readonly SystemPlugin[], ui: readonly UserP
   return { core: byTitle(core), community: byTitle(community) };
 }
 
+/** The line a row shows about the native half of a plugin (browser or computer): nothing for a plugin with none or one that is off, "Native part ready." or what it waits for. */
+export function nativeHalfText(plugin: Pick<SystemPlugin, "enabled" | "native">): string | null {
+  const half = plugin.native;
+  if (half === undefined || !plugin.enabled) return null;
+  if (half.available) return "Its native part is ready.";
+  switch (half.reason) {
+    case "os": return "It needs Windows for its native part.";
+    case "elevated_host": return "It cannot run while the host has administrator rights.";
+    default: return "It waits for the desktop app to connect its native part. Open the desktop app and reload.";
+  }
+}
 /** The order of the core groups, and their names in plain words. */
 export const CATEGORY_ORDER: readonly PluginCategory[] = ["computer", "browser", "voice", "models", "data", "review", "integration", "other"];
 export const CATEGORY_LABELS: Record<PluginCategory, string> = {

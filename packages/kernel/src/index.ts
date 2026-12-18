@@ -1,7 +1,9 @@
 export { Context, Service } from "@deepseek-ai/cordis";
 export { CAPABILITY_SCOPES, PluginCapability, formatCapability, parseCapability } from "./Capabilities";
 export type { CapabilityParse, ParsedCapability, PluginCapabilityName } from "./Capabilities";
-export { CAPABILITY_POLICY, GrantExpiry, PluginTrust, RowSource, TierRule, defaultExpiry, isRefusedNow, tierRule, trustFromSource } from "./Trust";
+export { CAPABILITY_POLICY, GrantExpiry, PluginKind, PluginTrust, RowSource, TierRule, defaultExpiry, isRefusedNow, pluginKind, tierRule, trustFromSource } from "./Trust";
+export { DESCRIPTION_MAX, MANIFEST_FILE, ManifestErrorCode, ManifestMismatchCode, ManifestSource, PluginCategory, checkManifestAgainstCode, idFromPackageName, loadPluginManifest, manifestFolderOf, parsePluginManifest } from "./Manifest";
+export type { ManifestError, ManifestLoad, ManifestMismatch, ManifestParse, PluginManifest } from "./Manifest";
 export type { PluginSource } from "./Trust";
 export { BUNDLED_GRANTOR, GrantEventKind, GrantStatus, effectiveCapabilities, grantStep, isGranted } from "./Grants";
 export type { GrantEvent, GrantState } from "./Grants";

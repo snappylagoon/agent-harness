@@ -109,3 +109,19 @@ export function defaultExpiry(capability: PluginCapabilityName, trust: PluginTru
   }
   return HIGH_RISK.has(capability) ? GrantExpiry.Once : GrantExpiry.Days30;
 }
+
+/** Where a plugin comes from: `core` ships with the host, `community` does not. */
+export const PluginKind = { Core: "core", Community: "community" } as const;
+export type PluginKind = (typeof PluginKind)[keyof typeof PluginKind];
+
+/** The one place that derives the kind. A plugin never sets its own kind. */
+export function pluginKind(trust: PluginTrust): PluginKind {
+  switch (trust) {
+    case PluginTrust.Bundled:
+      return PluginKind.Core;
+    case PluginTrust.User:
+    case PluginTrust.Marketplace:
+    case PluginTrust.SelfEdited:
+      return PluginKind.Community;
+  }
+}

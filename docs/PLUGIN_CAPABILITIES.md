@@ -107,6 +107,8 @@ A person acts through three methods, scope `config:admin`: `plugins.grants.appro
 
 ### `plugins.list`
 
+Each row has the manifest facts: `title`, `description` (at most 120 characters), `category`, `author`, `repo` and `experimental`. The host reads `plugin.json` in the plugin package folder; without it, `package.json`; without both, it shows the id as `title`, an empty `description`, category `other`, no author, no repo and `experimental` false. Each row also has `kind`: `core` for the `bundled` tier, `community` for every other tier. The kernel derives it with `pluginKind(trust)`. A plugin never sets its kind.
+
 Each row also has `trust` (`bundled`, `user`, `marketplace`, `self_edited`) and `capabilities`: one entry per declared capability, `{ capability, state, enforced, needs_second }`. `state` is `granted`, `requested`, `denied`, `revoked`, `expired` or `refused`; only `granted` is in force. `enforced` is false for `network`, `fs`, `native` and `mcp_servers` (`ENFORCED_CAPABILITIES` in the kernel): no code path checks them yet, so a grant of them changes nothing.
 
 A plugins row has an optional `source` (`marketplace` or `agent`, `RowSource` in the kernel) that the host sets. The kernel derives the tier with `trustFromSource`: `marketplace` gives `marketplace`, `agent` gives `self_edited`. With no `source`, a module in the program map or a package is `bundled` and a path is `user`. A file row cannot claim `bundled`. The host code that builds a row from a marketplace install or an agent self-edit does not exist yet: the row field is the contract, and `plugins.list` shows the tier the kernel snapshot carries.

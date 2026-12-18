@@ -105,20 +105,85 @@ In this slice there is no screen for the person to approve one action. A `confir
 
 The Rust side of the engine is described under its own heading below.
 
+## Platform state (slice c3)
+
+The app reads windows. It does not drive them. Only the observe actions run: `apps`, `attach`, `snapshot` and `close`.
+
+| Target | State |
+|---|---|
+| Windows | Read only, through UI Automation. The four observe actions work. `click`, `type`, `key` and `screenshot` answer a `refused` receipt with `unsupported_target`. The capability flags for them are false. |
+| macOS, Linux, any other target | Every command answers `native_unavailable` (`NoneEngine`, `EngineCapabilities::NONE`). This code is behind `cfg` and is not compiled on Windows. |
+
+A refusal is always a receipt. A Rust error happens only for a malformed operation or for a caller that is not the trusted main window.
+
+## Native engine
+
+The code is in `apps/agent-harness-app/src-tauri/src/computer/`.
+
+| File | Content |
+|---|---|
+| `engine.rs` | The trait `ComputerEngine` (`capabilities`, `list_windows`, `attach`, `snapshot`, `close`), `EngineError` and its wire refusal code, the `refusal` words, the pure rules (`filter_windows`, `same_window`, `check_attach`, `strip_format_chars`, `clamp_chars`, `build_snapshot`) and the limits that mirror `COMPUTER_CONTROLLER_LIMITS`. |
+| `windows.rs` | Window identity and listing. The decisions are pure. The Win32 calls only read facts. |
+| `uia.rs` | The accessibility tree as plain data (`UiaNode`) and the pure rules that make a bounded snapshot with element refs. |
+| `uia_win.rs` | The thin UI Automation layer (Windows only). It reads one window into a `UiaNode` tree and decides nothing. |
+| `mod.rs` | `Controller` (attach state, target epoch, receipts), the worker thread that owns the engine, and the three Tauri commands. |
+| `fixture-tree.json` | A fixed Notepad-like tree that the unit tests read. |
+| `fake.rs` | `FakeEngine`, tests only. |
+
+Rules that the code keeps:
+
+- **Process identity.** A window is named by window id, process id and process creation time. A process id that the OS gave to a new process (same id, other creation time) is refused as `stale_target`.
+- **Element refs and epochs.** A snapshot gives each node a ref `e<epoch>-<n>`. The target epoch starts at 1 and grows on every attach. A snapshot with another epoch than the attached one is refused. A ref of an older epoch is `stale_element`.
+- **Password fields** are never read. `build_snapshot` skips them.
+- **Format characters.** Unicode Cf characters are stripped from names and values. Names and the total text are clamped. `truncated` tells the model that the snapshot is cut.
+- **Layer order.** An open menu or dialog is listed before the rest of the window, each part depth first. The walk has a hard cap on nodes and depth before any rule runs.
+- **Elevated windows.** A window of an elevated process is refused as `elevated_window` when the app is not elevated.
+- **One attached window.** `attach` replaces the window that was attached.
+
+### The Windows crate
+
+The `windows` crate (`=0.62.2`, `[target.'cfg(windows)'.dependencies]` in `Cargo.toml`) has these features: `Win32_System_Com`, `Win32_Foundation`, `Win32_Security`, `Win32_System_Threading`, `Win32_System_Ole`, `Win32_System_Variant`, `Win32_UI_Accessibility` and `Win32_UI_WindowsAndMessaging`. Slice c3 added all of them except `Win32_System_Com`.
+
+### The Tauri commands
+
+All three check that the caller is the trusted main window.
+
+| Command | Arguments | Result |
+|---|---|---|
+| `computer_connect` | `adapter_id`, `facts` (a channel) | Sends one `connected` fact with the capability flags. |
+| `computer_command` | `adapter_id`, `command` | `{kind:"release_all"}` drops the attached window. It is fine when nothing is attached. |
+| `computer_control` | `operation` | `{kind:"capabilities"}` gives the capability flags. `{kind:"perform", request}` gives the receipt for a controller request. `{kind:"cancel", action_id}` cancels one action. `{kind:"reset"}` drops the attached window and any work in flight. |
+
+The app names them in one place: `ComputerNativeCommand` in `apps/agent-harness-app/src/native/Computer.ts`.
+
+## The drain (slice c3)
+
+The app drains queued actions through the REST API. There is no native bridge. The scope is `computer:control`.
+
+| Method | Route | Use |
+|---|---|---|
+| `computer.controller.bind` | `POST /api/v1/harness/computer/controller` | Bind the controller reference (`controller_instance_id`, `controller_epoch`). Queued actions go to this reference only. |
+| `computer.controller.unbind` | `POST /api/v1/harness/computer/controller/unbind` | Unbind. Later claims and receipts are refused. |
+| `computer.actions.pending` | `GET /api/v1/harness/computer/actions/pending` | The queued action ids of one session. |
+| `computer.actions.claim` | `POST /api/v1/harness/computer/actions/{action_id}/claim` | The request, or null when the action is not claimable. |
+| `computer.actions.receipt` | `POST /api/v1/harness/computer/actions/{action_id}/receipt` | One receipt per action. |
+
+`features/computer/Automation.ts` owns the drain (`createComputerActionConsumer`, `connectComputerActions`). `features/events/useBusInvalidation.ts` wires it next to the browser drain, in the Tauri build only. The steps for one action:
+
+1. A `computer.action_changed` fact with state `queued` (deduped by revision), or the per-session pending read on connect, gap and reconnect, queues the action id once.
+2. The consumer binds the native channel and the controller once. It claims the action. A null claim ends the action.
+3. If the deadline is past, it posts a `refused` receipt `expired` and does not perform.
+4. It calls `computer_control` `perform` and posts the receipt. An error from the shell becomes a `refused` receipt `native_unavailable`. Nothing is dispatched in this slice, so it is never `uncertain`.
+5. A terminal `refused` or `uncertain` fact cancels the action. A disconnect, reset or stop aborts the queued actions. An action that was consumed is never replayed on reconnect.
+
+Each action has one state: `queued`, `claimed`, `performing`, `reported` or `dropped`. One pure function (`nextComputerActionState`) owns the transitions. `reported` and `dropped` are final.
+
+## How to test
+
+- Rust: `cargo test computer` in `apps/agent-harness-app/src-tauri`. The decisions run on the fake engine and on `fixture-tree.json`. No OS call is needed.
+- App: `bun test tests/app/ComputerActionConsumer.test.ts`.
+- Real Windows UI Automation code cannot be proven in CI. There is no manual proof test yet. A person must attach a real window and read it by hand before the engine is called verified.
+
 ## Not built
 
-The tools `computer_click`, `computer_type`, `computer_key` and `computer_screenshot`, the decider of the gate (rule 3), the consent methods and screens, the native Windows engine (`src-tauri`), and the app screens are not built. No tool runs and no window is read or controlled. The journal and the port exist (slice c1), but nothing binds a native controller yet.
-
-## Native engine seam
-
-This section covers the native side as built in slice c2. It holds the seam only. No OS call exists yet.
-
-The code is in `apps/agent-harness-app/src-tauri/src/computer/`. The trait `ComputerEngine` (`engine.rs`) has five calls: `capabilities`, `list_windows`, `attach` (by window identity: window id, process id and process creation time), `snapshot` (bounded nodes with `element_ref`, `role` and `name`, and a `truncated` flag) and `close`. A failed call returns an `EngineError`. Its `code()` is the wire refusal code (`native_unavailable`, `stale_target`, `stale_element`, `elevated_window`, `unsupported_target`). These strings have one home on the native side, the `refusal` module.
-
-`EngineCapabilities` has the flags `can_observe`, `can_drive`, `can_screenshot` and `reports_elevated`. A target without native code (macOS, Linux) uses `EngineCapabilities::NONE` and answers `native_unavailable`.
-
-Every decision is a pure function with a unit test: `filter_windows` (drops the own process and invisible windows, caps the list), `same_window` and `check_attach` (stale or elevated), `strip_format_chars` (Unicode Cf characters), `clamp_chars` and `build_snapshot` (skips password fields, caps nodes and name text, sets `truncated`). The limits mirror `COMPUTER_CONTROLLER_LIMITS`.
-
-`FakeEngine` (`fake.rs`, tests only) has a scripted window list and tree, deterministic ids and one-shot failure injection (`Unavailable`, `StaleTarget`).
-
-The real engine, built on Windows UI Automation with the `windows` crate, comes in slice c3.
+The tools `computer_click`, `computer_type`, `computer_key` and `computer_screenshot` have no native action behind them (drive is not built, and the stop control does not exist). Screenshots, takeover detection, the decider of the gate (rule 3) and the consent screens are not built. The consent methods exist on the host only.

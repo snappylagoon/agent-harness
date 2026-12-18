@@ -1,4 +1,5 @@
 import type { BrowserAdapter } from "../features/browser/Contract";
+import type { ComputerAdapter } from "../features/computer/Automation";
 // What the UI asks of the operating system, behind one small interface. A plain page gets the browser's own behaviour; the Tauri
 // connection (native/Tauri.ts) replaces it with notifications, the opener and file dialogs of the shell plugins. Screens import
 // these functions and never a Tauri package, so they run and are tested in a browser and in demo mode.
@@ -9,6 +10,8 @@ export type PickPathOptions = { readonly kind: "folder" | "file"; readonly title
 export type Native = {
   /** Bridge-free desktop content adapter, absent in a plain web build. */
   browser?: BrowserAdapter;
+  /** The computer action shell (Windows read engine), absent in a plain web build. */
+  computer?: ComputerAdapter;
   /** A system notification (the approval queue calls this when something new waits). */
   notify(title: string, body: string, onClick?: () => void): Promise<void>;
   /** Open a link outside the app, after the person confirmed it. */
@@ -84,6 +87,7 @@ let current: Native = browserNative;
 
 export const native = {
   browser: (): BrowserAdapter | undefined => current.browser,
+  computer: (): ComputerAdapter | undefined => current.computer,
   notify: (title: string, body: string, onClick?: () => void): Promise<void> => current.notify(title, body, onClick),
   openExternal: (url: string): Promise<void> => current.openExternal(url),
   openPath: (path: string): Promise<boolean> => current.openPath(path),

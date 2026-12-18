@@ -3,6 +3,8 @@ import { newId } from "@agent-harness/core/BrowserInput";
 import { ComputerActionReceiptWireSchema, ComputerControllerRequestWireSchema, computerActionReceipt } from "@agent-harness/protocol/ComputerAutomation";
 import { fromWire, toWire } from "@agent-harness/protocol";
 import type { ComputerAdapter } from "../features/computer/Automation";
+import { ComputerShellCommandKind, parseShellFact } from "../features/computer/Shell";
+import type { ComputerShellFactKind } from "../features/computer/Shell";
 
 /** The Tauri command names and operation kinds: the one home (src-tauri/src/computer/mod.rs reads the same words). */
 export const ComputerNativeCommand = {
@@ -12,12 +14,17 @@ export const ComputerNativeCommand = {
 } as const;
 export const ComputerNativeOperation = { Capabilities: "capabilities", Perform: "perform", Cancel: "cancel", Reset: "reset" } as const;
 
-/** One trusted-shell native channel for the computer read engine. The facts channel is opened once and carries nothing the drain acts on. */
+/** One trusted-shell native channel for the computer read engine. The facts channel is opened once; its takeover and stop facts go to the person's controls (features/computer/Facts.ts). */
 export function nativeComputer(): ComputerAdapter {
   const facts = new Channel<unknown>();
-  facts.onmessage = () => undefined;
+  const listeners = new Set<(kind: ComputerShellFactKind) => void>();
+  facts.onmessage = (message) => {
+    const kind = parseShellFact(message);
+    if (kind !== null) for (const listener of [...listeners]) listener(kind);
+  };
   const adapterId = newId();
   let connection: Promise<void> | null = null;
+  const command = (kind: string): Promise<void> => invoke<void>(ComputerNativeCommand.Command, { adapterId, command: { kind } });
   const control = (operation: Record<string, unknown>): Promise<unknown> => invoke(ComputerNativeCommand.Control, { operation });
   return {
     automation: {
@@ -32,6 +39,11 @@ export function nativeComputer(): ComputerAdapter {
       },
       async cancel(actionId) { await control({ kind: ComputerNativeOperation.Cancel, action_id: actionId }); },
       async reset() { await control({ kind: ComputerNativeOperation.Reset }); },
+    },
+    shell: {
+      onFact(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+      releaseAll: () => command(ComputerShellCommandKind.ReleaseAll),
+      resume: () => command(ComputerShellCommandKind.Resume),
     },
   };
 }

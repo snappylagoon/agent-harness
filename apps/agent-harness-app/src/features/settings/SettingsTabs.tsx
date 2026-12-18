@@ -21,6 +21,7 @@ import { SETTINGS_TABS, builtinTabId } from "./SettingsNav";
 import type { SettingsOption } from "./SettingsNav";
 import { splitWarnings } from "./Settings";
 import { VoiceTab } from "./VoiceTab";
+import { ComputerTab } from "./ComputerTab";
 import { WebhooksTab } from "./WebhooksTab";
 import { ToolsTab } from "./ToolsTab";
 
@@ -53,6 +54,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   files: (ctx) => (ctx.report === null ? null : <FilesAndEmbedding report={ctx.report} />),
   harnesses: () => <HarnessesTab />,
   voice: () => <VoiceTab />,
+  computer: () => <ComputerTab />,
   experimental: (ctx) => <Experimental warnings={ctx.report === null ? null : splitWarnings(ctx.report.warnings).experimental} />,
 };
 

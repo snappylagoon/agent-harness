@@ -193,6 +193,8 @@ The host keeps an append-only trail of plugin facts. `PluginAudit` (`packages/ho
 
 The payload holds small facts and hashes, never a secret, a prompt or an argument. `sensitive_use` is recorded for `secrets`, `native` and `network` only.
 
+The read method is `plugins.audit.list { limit? }` (scope `config:admin`, `GET /plugins/audit`, 50 rows by default, at most 200). It answers the latest stored `plugin.audit` events, newest first, as rows of five fields: `plugin`, `capability`, `tier`, `kind` and `at`. It never shows the payload, the actor or a hash. A service caller with `config:admin` may read it. The `plugin.audit` events themselves need `config:admin` on the event log too.
+
 ### Safe mode
 
 Safe mode means only bundled plugins mount. A plugin of any other tier is refused at mount with `capability_denied`. It starts with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`, `safeModeFromEnv`, one home in `packages/kernel/src/Kill.ts`; the UI plugin store reads the same name). The operator method `plugins.safe_mode.set { enabled }` (scope `config:admin`) keeps the choice; it takes effect when the host restarts. Each change is recorded as a `safe_mode` audit fact.

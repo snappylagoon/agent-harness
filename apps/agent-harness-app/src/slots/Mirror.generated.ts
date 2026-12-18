@@ -310,6 +310,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "plugins.grants.deny": "config:admin",
   "plugins.grants.revoke": "config:admin",
   "plugins.kill": "config:admin",
+  "plugins.audit.list": "config:admin",
   "plugins.safe_mode.set": "config:admin",
   "plugins.kill_all.set": "config:admin",
   "plugins.reset": "config:admin",

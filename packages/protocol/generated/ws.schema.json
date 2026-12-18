@@ -7761,6 +7761,35 @@
           "properties": {
             "kind": {
               "type": "string",
+              "const": "partial"
+            },
+            "run": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The client's run counter, echoed on every event of the session"
+            },
+            "text": {
+              "type": "string"
+            },
+            "phrase_seq": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The number the open phrase will get; the next `phrase` replaces this draft"
+            }
+          },
+          "required": [
+            "kind",
+            "run",
+            "text",
+            "phrase_seq"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
               "const": "phrase"
             },
             "run": {

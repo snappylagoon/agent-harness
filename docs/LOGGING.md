@@ -22,6 +22,8 @@ Rules: a kind is a row of `HostLogKind`, never a string at the call site; thresh
 | `loop_lag` | warn | The event loop was late by more than `HostLogThresholdMs.LoopLag` (checked every 100 ms) | `driftMs`, `inFlight`, `ops` (the oldest in-flight requests: `op`, `ms`) |
 | `memory` | info | Every 30 s | `rssMb`, `heapUsedMb`, `inFlight` |
 | `slow_request` | warn | A REST call (by its logical method, for example `sessions.list`), a model API route (`METHOD /path`) or a WebSocket call (`ws <method>`) took `HostLogThresholdMs.SlowRequest` or more | `op`, `ms`, `status`, `requestId` |
+| `git_call` | warn | A git call took `HostLogThresholdMs.SlowGit` or more | `op`, `lane`, `cwd`, `ms` |
+| `git_queue` | warn | A git call waited `HostLogThresholdMs.SlowGit` or more in its queue, or left the queue with a time-out (`timedOut`). `lane` is `default` or `snapshot` | `op`, `lane`, `waitMs`, `queued` |
 | `client_event` | warn or error | The app reported something (see below) | `source: "app"`, `callerId`, `event`, `name`, `message`, `ms`, `status` |
 
 The monitors are in `apps/agent-harness-api/src/Vitals.ts`; their timers are unref'd. The in-flight table is `Requests.ts` (`RequestTracker`): one entry per request with its operation name and start time. Streams (SSE) and the WebSocket upgrade are not timed as requests.

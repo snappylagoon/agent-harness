@@ -38,6 +38,24 @@ describe("Live reducer rows", () => {
     expect(reduceDictation(buffer, ev(K.Partial, { text: "hel" })).state).toBe(buffer);
     expect(interimOf(buffer)).toBe("");
   });
+  test("a Partial of another run is ignored", () => {
+    const state = live({ interim: "a" });
+    expect(reduceDictation(state, { kind: K.Partial, run: 4, text: "old" }).state).toBe(state);
+  });
+  test.each([
+    ["Phrase", ev(K.Phrase, { text: "done" })],
+    ["Stop", ev(K.Stop)],
+    ["Cancel", ev(K.Cancel)],
+    ["DeviceLost", ev(K.DeviceLost)],
+    ["Interrupted", ev(K.Interrupted)],
+  ])("%s leaves no interim text", (_n, event) => {
+    expect(interimOf(reduceDictation(live({ interim: "open" }), event).state)).toBe("");
+  });
+  test("a Partial never enters the delivered text or an effect", () => {
+    const result = reduceDictation(live({ delivered: "abc" }), ev(K.Partial, { text: "xyz" }));
+    expect(result.effects).toEqual([]);
+    expect(result.state).toMatchObject({ delivered: "abc", interim: "xyz" });
+  });
   test.each([[K.DraftCleared], [K.DraftSessionChanged]])("%s turns Live into Buffer and keeps what was delivered", (kind) => {
     expect(reduceDictation(live({ committed: { start: 0, end: 3 }, delivered: "abc" }), ev(kind)).state).toEqual({ phase: P.Listening, run: 5, mode: LiveMode.Buffer, queuedPhrases: [], delivered: "abc" });
     expect(reduceDictation(liveStopping({ delivered: "abc" }), ev(kind)).state).toMatchObject({ phase: P.Stopping, mode: LiveMode.Buffer, delivered: "abc" });

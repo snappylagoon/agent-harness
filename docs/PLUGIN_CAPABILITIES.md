@@ -184,7 +184,7 @@ A turn-tools entry may give `list(query)`, with `query` as `{ sessionId }` or `{
 
 ### Plugin events in the app
 
-The event `plugin.<id>.changed` refreshes the plugins list and the tool and skill lists in the app (the invalidation table in `apps/agent-harness-app/src/features/events/invalidation/index.ts`). `plugin.audit` has no screen: it is read on demand.
+The event `plugin.<id>.changed` refreshes the plugins list, the tool and skill lists and the tool groups in the app (the invalidation table in `apps/agent-harness-app/src/features/events/invalidation/index.ts`). `plugin.audit` has no screen: it is read on demand.
 
 ### Trust from the source
 

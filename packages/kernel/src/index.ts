@@ -18,6 +18,7 @@ export {
   CommandsRegistry,
   HarnessesRegistry,
   HooksRegistry,
+  TurnToolsRegistry,
   ModelsRegistry,
   ProjectTypesRegistry,
   PromptsRegistry,
@@ -31,7 +32,9 @@ export {
   UiRegistry,
   uiOwnerOf,
 } from "./Services";
-export type { IHookEntry, RegistryKey, SeamKey } from "./Services";
+export type { IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolsResult } from "./Services";
+export { registerTurnTools } from "./TurnTools";
+export type { IPluginTurnToolsSpec } from "./TurnTools";
 export { HOOK_TIMEOUT_MS, registerHook } from "./Hooks";
 export type { IPluginHookSpec } from "./Hooks";
 export { UI_CONTRACT, UI_SLOT_SINCE } from "@agent-harness/protocol/wire";

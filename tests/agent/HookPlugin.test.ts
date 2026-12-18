@@ -153,7 +153,7 @@ describe("budget, breaker, cancel and removal", () => {
     expect(seen).toBe(1);
   });
 
-  test("the breaker trips after N failures, skips the plugin, and enablePlugin resets it", async () => {
+  test("the breaker trips after N failures, blocks the plugin's gate, and enablePlugin resets it", async () => {
     const d = new HookDispatcher({ pluginBreakerThreshold: 3 });
     let failing = true;
     addPlugin(d, plug("p", "g", () => { if (failing) { throw new Error("boom"); } return undefined; }));
@@ -162,10 +162,61 @@ describe("budget, breaker, cancel and removal", () => {
     }
     expect(d.pluginStatus("p")).toMatchObject({ consecutiveFailures: 3, disabled: true });
     failing = false;
-    expect((await d.gate(HookEvent.PreToolUse, pre())).decision).toBe("defer");
+    expect((await d.gate(HookEvent.PreToolUse, pre())).decision).toBe("block");
     expect(d.enablePlugin("p")).toBe(true);
     expect(d.pluginStatus("p")).toMatchObject({ consecutiveFailures: 0, disabled: false });
     expect((await d.gate(HookEvent.PreToolUse, pre())).ran).toBe(1);
+  });
+
+  test.each<[string, "gate" | "observer", boolean]>([
+    ["closed gate: its own verdict", "gate", false],
+    ["open gate: block naming the plugin, handler not called", "gate", true],
+    ["closed observer: runs", "observer", false],
+    ["open observer: skipped, no verdict, handler not called", "observer", true],
+  ])("the breaker, %s", async (_name, kind, open) => {
+    const d = new HookDispatcher({ pluginBreakerThreshold: 1 });
+    let calls = 0;
+    let failing = open;
+    const handler: HookHandler = () => { calls += 1; if (failing) { throw new Error("boom"); } return { decision: HookDecisionKind.Ask }; };
+    if (kind === "gate") {
+      addPlugin(d, plug("p", "g", handler));
+      await d.gate(HookEvent.PreToolUse, pre());
+    } else {
+      d.registerPlugin("p", { id: "plugin:p:o", event: HookEvent.PreToolUse, handler });
+      d.emit(HookEvent.PreToolUse, pre());
+      await d.idle("turn-1", 1000);
+    }
+    expect(d.pluginStatus("p").disabled).toBe(open);
+    failing = false;
+    calls = 0;
+    if (kind === "gate") {
+      const verdict = await d.gate(HookEvent.PreToolUse, pre());
+      expect(verdict.decision).toBe(open ? HookDecisionKind.Block : HookDecisionKind.Ask);
+      if (open) {
+        expect(verdict.reason).toContain("plugin p");
+        expect(verdict.reason).toContain("disabled");
+      }
+    } else {
+      d.emit(HookEvent.PreToolUse, pre());
+      await d.idle("turn-1", 1000);
+    }
+    expect(calls).toBe(open ? 0 : 1);
+  });
+
+  test("a built-in block wins over a plugin ask in the same call", async () => {
+    const d = new HookDispatcher();
+    d.register(builtinHook(gate("core", says(block))));
+    addPlugin(d, plug("p", "g", says({ decision: HookDecisionKind.Ask })));
+    expect((await d.gate(HookEvent.PreToolUse, pre())).decision).toBe(HookDecisionKind.Block);
+  });
+
+  test("unmatched calls spend no budget", async () => {
+    const d = new HookDispatcher({ maxPluginInvocationsPerTurn: 2 });
+    addPlugin(d, plug("p", "g", says({ decision: HookDecisionKind.Ask }), { matcher: "other" }));
+    for (let at = 0; at < 60; at += 1) {
+      await d.gate(HookEvent.PreToolUse, pre());
+    }
+    expect(d.pluginStatus("p").invocations).toBe(0);
   });
 
   test("a success resets the consecutive count", async () => {

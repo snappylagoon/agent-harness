@@ -39,6 +39,10 @@ export type BranchInOutput = {
   readonly timeline: SessionTimeline;
   /** How many turns it holds from its parent: the prefix, copied as membership. */
   readonly sharedTurns: number;
+  /** The turn answered again (read here, so the caller need not read it twice). */
+  readonly target: SessionTurn;
+  /** The last turn the branch shares (the target's parent); null when it shares nothing. */
+  readonly last: SessionTurn | null;
 };
 
 /** The branch itself, for a session that is already loaded, locked and checked: it shares the turns before the target. */
@@ -46,21 +50,33 @@ export async function branchIn(
   env: SessionEnv,
   session: Session,
   caller: AiCaller,
-  options: { readonly source: SessionTimeline; readonly targetTurnId: string; readonly reason: BranchReason },
+  options: {
+    readonly source: SessionTimeline;
+    readonly targetTurnId: string;
+    readonly reason: BranchReason;
+    /** The id the client chose for the new timeline (so it can draw the branch before the answer comes); a taken one is `timeline_exists`. */
+    readonly timelineId?: string | null;
+  },
 ): Promise<BranchInOutput> {
   const { source, targetTurnId, reason } = options;
-  const held = [...(await env.uow.turns.onTimeline(source.id))];
-  const at = held.findIndex((turn) => turn.id === targetTurnId);
-  const target = held[at];
-  if (at < 0 || target === undefined) {
+  // point reads, not the whole timeline: the target, and with it the turn before it (depths run 1, 2, 3 ... on a timeline)
+  const row = await env.uow.turns.get(targetTurnId);
+  const page = row === null ? [] : (await env.uow.turns.onTimelinePage(source.id, { afterDepth: row.depth - 2, limit: 2 })).turns;
+  const target = page.find((turn) => turn.id === targetTurnId);
+  if (target === undefined) {
     throw new SessionRefused("turn_not_on_timeline", "that turn is not on the timeline being branched");
+  }
+  if (options.timelineId !== undefined && options.timelineId !== null && (await env.uow.timelines.get(options.timelineId)) !== null) {
+    throw new SessionConflict("timeline_exists", "a timeline with that id exists already");
   }
   if (!sessionTurnStateTerminal(target.state)) {
     throw new SessionConflict("turn_not_terminal", "a turn that has not ended has nothing to branch from");
   }
   // the last turn the branch shares is the target's parent; the first turn has none, and shares nothing
-  const last: SessionTurn | null = at > 0 ? (held[at - 1] ?? null) : null;
+  const first = page[0];
+  const last: SessionTurn | null = first !== undefined && first.id !== target.id ? first : null;
   const timeline = newSessionTimeline({
+    ...(options.timelineId !== undefined && options.timelineId !== null ? { id: options.timelineId } : {}),
     sessionId: session.id,
     parentTimelineId: source.id,
     branchedFromTurnId: last !== null ? last.id : null,
@@ -71,7 +87,7 @@ export async function branchIn(
   const shared = await env.uow.timelines.copyMembership(source.id, timeline.id, {
     throughDepth: last !== null ? last.depth : 0,
   });
-  return { timeline, sharedTurns: shared };
+  return { timeline, sharedTurns: shared, target, last };
 }
 
 // ── branch from a message ──────────────────────────────────────────────────────

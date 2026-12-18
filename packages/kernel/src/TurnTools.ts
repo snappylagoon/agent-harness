@@ -19,5 +19,5 @@ export interface IPluginTurnToolsSpec extends ITurnToolsEntry {
 export function registerTurnTools(ctx: Context, spec: IPluginTurnToolsSpec): () => void {
   const row = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? "host";
   const id = `plugin:${row}:${spec.id.replace(/^(?:plugin|builtin):/, "")}`;
-  return ctx.turnTools.register(id, { factory: spec.factory }, ctx);
+  return ctx.turnTools.register(id, { factory: spec.factory, ...(spec.list === undefined ? {} : { list: spec.list }) }, ctx);
 }

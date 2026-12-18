@@ -1,7 +1,7 @@
 import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
 
 // A plugin that declares turn_tools and registers one factory. What it offers per plugin id is read from `globalThis.ttConfig` at each turn:
-// { names, throws, delayMs, hangCleanup }. Each factory call, cleanup, close and abort is kept in `globalThis.ttLog`.
+// { names, throws, delayMs, hangCleanup, rows, listThrows }. Each factory call, cleanup, close and abort is kept in `globalThis.ttLog`.
 const g = globalThis as Record<string, unknown>;
 const log = (g["ttLog"] ??= []) as string[];
 
@@ -13,6 +13,13 @@ export default definePlugin({
     const id = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? "?";
     registerTurnTools(ctx, {
       id: "t",
+      list: () => {
+        const own = ((g["ttConfig"] ?? {}) as Record<string, { rows?: never[]; listThrows?: boolean }>)[id];
+        if (own?.listThrows === true) {
+          throw new Error("list failed");
+        }
+        return own?.rows ?? [];
+      },
       factory: async (_session, services, signal) => {
         const config = ((g["ttConfig"] ?? {}) as Record<string, { names: string[]; throws?: boolean; delayMs?: number; hangCleanup?: boolean }>)[id] ?? { names: [] };
         log.push(`factory:${id}:${services.turnId ?? ""}`);

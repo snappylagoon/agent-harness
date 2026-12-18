@@ -5,7 +5,7 @@ import type { Context } from "@deepseek-ai/cordis";
 
 import { MarketplaceAdmin } from "./Admin";
 import { MarketplaceError, MarketplaceErrorCode, MarketplaceStore, Scope } from "./Store";
-import type { IMarketplacePolicy } from "./Store";
+import type { FetchLike, IMarketplacePolicy } from "./Store";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {
@@ -32,6 +32,8 @@ export interface IMarketplaceOptions {
   readonly project?: string;
   /** What this deployment allows (managed policy): see `IMarketplacePolicy`. */
   readonly policy?: IMarketplacePolicy;
+  /** The network seam of the engine installer (default: the global `fetch`). */
+  readonly fetch?: FetchLike;
 }
 
 const text = (name: string, description: string, required: boolean): ICommandArgument => ({ name, description, required, type: CommandArgumentType.String });
@@ -69,7 +71,7 @@ export default definePlugin<IMarketplaceOptions>({
   inject: ["commands"],
   capabilities: [PluginCapability.ContributeCommands],
   apply(ctx, options) {
-    const store = new MarketplaceStore({ stateDir: options.stateDir, project: options.project ?? null, ...(options.policy === undefined ? {} : { policy: options.policy }), onChange: () => ctx.emit("marketplace/changed") });
+    const store = new MarketplaceStore({ stateDir: options.stateDir, project: options.project ?? null, ...(options.policy === undefined ? {} : { policy: options.policy }), ...(options.fetch === undefined ? {} : { fetch: options.fetch }), onChange: () => ctx.emit("marketplace/changed") });
     new MarketplaceService(ctx, store);
     const effects = ["plugins.changed"];
     const done = (message: string): ICommandOutcome => ({ ok: true, message, effects });

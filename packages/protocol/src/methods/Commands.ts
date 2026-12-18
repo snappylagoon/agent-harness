@@ -181,7 +181,7 @@ const PluginAuditRow = z.strictObject({
   plugin: str.meta({ description: "The plugin id; empty for a fact about the host (safe mode, the global kill flag)" }),
   capability: str.meta({ description: "The capability wire string; empty for a fact about the whole plugin" }),
   tier: str.meta({ description: "The trust tier of the plugin when the fact happened" }),
-  kind: z.enum(["grant_transition", "capability_denied", "sensitive_use", "kill", "safe_mode"]),
+  kind: z.enum(["grant_transition", "capability_denied", "sensitive_use", "kill", "safe_mode", "community_gate"]),
   at: z.number().int().meta({ description: "Epoch milliseconds" }),
 });
 const PluginKillParams = z.strictObject({ id: str.min(1) });

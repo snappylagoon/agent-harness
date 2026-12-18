@@ -36,6 +36,8 @@ import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
 import { mountPluginHooks } from "./PluginHooks";
+import { pluginTurnTools } from "./PluginTurnTools";
+import type { PluggedTools } from "./PluginTurnTools";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
 import { SpeechError } from "./speech/Engine";
@@ -1349,6 +1351,10 @@ export function registryAgentSource(
   /** The meter note's reader of a session (methods/MeterReader.ts); absent: the meter tells nothing. */
   meterOf?: (session: Session) => () => Promise<MeterReading | null>,
   browser?: BrowserToolsPort,
+  /** The plugin turn tools of a turn (`PluginTurnTools.ts`); the names of the other sources are passed so a plugin never shadows them. Absent: none. */
+  pluginTools?: (session: Session, turnId: string | undefined, reserved: ReadonlySet<string>) => Promise<PluggedTools>,
+  /** Told which plugin owns each tool the plugins offer in a turn (provenance); the map fills as the tools are listed. */
+  onToolOwners?: (session: Session, owners: ReadonlyMap<string, string>) => void,
 ): IAgentSource {
   return {
     agentFor: async (session, config, options) => {
@@ -1403,9 +1409,24 @@ export function registryAgentSource(
         const offered = scripts === undefined ? [] : (await scripts.tools(aiToolListEverything())).map((spec) => spec.tool.name);
         process.stderr.write(`[script-tools] session ${session.id} turn tools: ${offered.join(",") || "(none)"}\n`);
       }
-      const sources = [agent.turnTools, catalogue, visibleBrowser, scripts].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
+      // the plugin turn tools (`turn_tools`, PluginTurnTools.ts): one more source of the union; its aclose runs the plugins' cleanups (turn end, cancel and failure)
+      const reserved = new Set<string>();
+      if (pluginTools !== undefined) {
+        for (const runtime of [agent.turnTools, catalogue, visibleBrowser, scripts]) {
+          for (const spec of runtime === undefined ? [] : await runtime.tools(aiToolListEverything()).catch(() => [])) {
+            reserved.add(spec.tool.name);
+          }
+        }
+      }
+      const pluggedTools = pluginTools === undefined ? undefined : await pluginTools(session, options.services?.turnId, reserved);
+      const plugged = pluggedTools?.runtime;
+      if (pluggedTools !== undefined) {
+        onToolOwners?.(session, pluggedTools.owners);
+      }
+      const sources = [agent.turnTools, catalogue, visibleBrowser, scripts, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
-      const made = await registryAgent(root, {
+      // a throw while the arguments are made also runs the cleanups: it is inside the promise chain
+      const made = await Promise.resolve().then(() => registryAgent(root, {
         name: "agent",
         redactToolResults: secretsToolRedactor(root),
         ...agent,
@@ -1420,15 +1441,15 @@ export function registryAgentSource(
         settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), config), config),
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
-      }).catch(async error => { await catalogue?.aclose(); throw error; });
+      })).catch(async error => { await catalogue?.aclose(); await plugged?.aclose?.(); throw error; });
       return bound === null ? made : builtAgent(made, { revision: bound.revision, definition: bound.definition });
     },
   };
 }
 
 /** `registryAgentSource` with the host's overlay: a session bound to an agent of the catalog runs as it (`BoundAgent.ts`), any other as before. */
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, browser?: BrowserToolsPort): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, browser);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, browser?: BrowserToolsPort, pluginTools?: Parameters<typeof registryAgentSource>[9], onToolOwners?: Parameters<typeof registryAgentSource>[10]): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, browser, pluginTools, onToolOwners);
 }
 
 /** The one dispatcher of the host: the one given, or a new one holding the hooks given. It always holds the built-in guards (`BuiltinHooks.ts`), ahead of the others. */
@@ -1604,6 +1625,14 @@ class Host implements IHost {
 
   private readonly stopConfigHooks: () => void;
   private readonly stopPluginHooks: () => void;
+  /** Provenance of the plugin turn tools: the owner plugin of each tool of a session's latest turn (`toolOwner`). */
+  private readonly toolOwners = new Map<string, ReadonlyMap<string, string>>();
+
+  /** The plugin that offers the tool `name` in the latest turn of `sessionId`; undefined for a core tool or another source. */
+  toolOwner(sessionId: string, name: string): string | undefined {
+    return this.toolOwners.get(sessionId)?.get(name);
+  }
+
   private readonly stopUiWatch: () => void;
   private readonly stopScriptToolsWatch: () => void;
 
@@ -1804,7 +1833,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() })),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() }, (session, turnId, reserved) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

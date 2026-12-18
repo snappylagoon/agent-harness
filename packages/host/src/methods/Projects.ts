@@ -3,12 +3,13 @@ import { dirname, join, resolve } from "node:path";
 import { WorkspaceAccess, workspaceFolderStore } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
 import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
+import { runGitAsync, type GitRunner } from "@agent-harness/plugin-projects";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
-import { MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
+import { lookupFolders, MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { ISessionUnitOfWork, LineageRecord } from "@agent-harness/sessions";
-import type { ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import type { ProjectWorkspaceServiceOptions, ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { writerOf } from "../ProjectBinding";
@@ -56,9 +57,17 @@ function registryOf(host: ProjectsHost): ProjectFolderRegistry | null {
   return { add: (path) => void store.add(path, WorkspaceAccess.Ask), remove: (path) => void store.remove(path) };
 }
 
+/**
+ * The runner the sync paths (add, clone, remove, create) get: the host's own runner, or none (the service then uses its sync runner) when the host
+ * runs the async default. The async default serves the git phases that run outside the lease (`lookupFolders`, `listFromPlan`).
+ */
+function syncGitOf(host: ProjectsHost): GitRunner | undefined {
+  return host.projectsGit === runGitAsync ? undefined : (host.projectsGit as GitRunner);
+}
+
 async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Promise<T>): Promise<T> {
   const folders = registryOf(host);
-  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders })));
+  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: syncGitOf(host), folders })));
 }
 
 export type CallerInput = { readonly caller: AiCaller };
@@ -150,13 +159,14 @@ const TASK_FOLDER_EVENT = { [TaskFolderPublishKind.Created]: EventType.TaskFolde
  * (`approvalsOf`); the app runs an approved command in a terminal pane.
  */
 async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorkspaceService) => Promise<T>): Promise<T> {
-  const folders = registryOf(host);
-  return await host.withEnv((env) => {
-    const access = liveAccess(host.kernel.root);
-    const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders });
-    const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
-    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish, scanner: worktreeWatchOf(host).scanner }));
-  });
+  return await host.withEnv((env) => work(workspaceServiceOf(host, env)));
+}
+
+function workspaceServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork; readonly hooks: ProjectWorkspaceServiceOptions["hooks"] }, git: GitRunner | undefined = syncGitOf(host)): ProjectWorkspaceService {
+  const access = liveAccess(host.kernel.root);
+  const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: git, folders: registryOf(host) });
+  const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
+  return new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish, scanner: worktreeWatchOf(host).scanner, ...(git === undefined ? {} : { runGit: git }) });
 }
 
 export async function hostCreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {
@@ -172,7 +182,22 @@ export async function hostProjectWorkspaceStatus(host: ProjectsHost, input: Call
 }
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
-  return [...(await runWorkspaces(host, (service) => service.list(input.caller, input.projectId)))];
+  // the database phase holds the lease and commits; the git phase (scan, probe) runs after it, with the host's async runner and no lease
+  const { service, plan } = await host.withEnv(async (env) => {
+    const one = workspaceServiceOf(host, env, host.projectsGit as GitRunner);
+    return { service: one, plan: await one.listPlan(input.caller, input.projectId) };
+  });
+  const moved: { repo: ProjectRepo; root: string }[] = [];
+  const states = await service.listFromPlan(plan, async (repo, root) => void moved.push({ repo, root }));
+  // a moved git root is stored in a short lease of its own; a failure is ignored (the next call probes again)
+  if (moved.length > 0) {
+    await host.withEnv(async (env) => {
+      for (const { repo, root } of moved) {
+        if (repo.detected !== null) await env.uow.projects.updateRepo({ ...repo, detected: { ...repo.detected, gitRoot: root } }).catch(() => undefined);
+      }
+    }).catch(() => undefined);
+  }
+  return [...states];
 }
 
 export async function hostListProjectExternalWorktrees(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<{ external: ExternalWorktree[]; warnings: string[] }> {
@@ -212,7 +237,9 @@ export async function hostEnsureFolderProject(host: ProjectsHost, input: CallerI
 /** For each path, the project it is in (that the caller may view) or null. A host that cannot read its projects gives null for all. */
 export async function hostFolderProjects(host: ProjectsHost, input: CallerInput & { readonly paths: readonly string[] }): Promise<(FolderProject | null)[]> {
   try {
-    return (await run(host, (service) => service.lookup(input.caller, input.paths))).map((view) => (view === null ? null : folderProjectOf(view)));
+    // the database phase holds the lease and commits; the git probes run after it, with no lease and off the event loop
+    const plan = await host.withEnv((env) => new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: syncGitOf(host), folders: registryOf(host) }).lookupPlan(input.caller));
+    return (await lookupFolders(plan, input.paths, host.projectsGit)).map((view) => (view === null ? null : folderProjectOf(view)));
   } catch {
     return input.paths.map(() => null);
   }

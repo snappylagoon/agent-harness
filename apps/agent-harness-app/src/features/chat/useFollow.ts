@@ -99,17 +99,21 @@ export function useFollow(client: AgentClient, sessionId: string): Follower {
               return;
             }
             const feed = line as unknown as FeedLine;
-            ended = ended || feed.e["kind"] === FeedKind.feedEnd;
             queued.push(feed);
+            if (feed.e["kind"] === FeedKind.feedEnd && !ended) {
+              // the end line is the end: hand off now, do not wait for the stream to close
+              ended = true;
+              flush();
+              onEnded?.();
+              continue;
+            }
             frame ??= nextFrame(flush);
           }
           if (stopped) {
             return;
           }
           flush();
-          if (ended) {
-            onEnded?.();
-          } else {
+          if (!ended) {
             fail("the live view of the turn stopped before it ended");
           }
         } catch (error) {

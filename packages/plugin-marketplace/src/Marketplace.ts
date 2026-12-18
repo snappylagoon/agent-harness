@@ -1,4 +1,4 @@
-import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin } from "@agent-harness/kernel";
+import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { ICommandArgument, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 import type { Context } from "@deepseek-ai/cordis";
@@ -67,6 +67,7 @@ function shipped(contents: { skills: number; commands: number; scripts: readonly
 export default definePlugin<IMarketplaceOptions>({
   name: "marketplace",
   inject: ["commands"],
+  capabilities: [PluginCapability.ContributeCommands],
   apply(ctx, options) {
     const store = new MarketplaceStore({ stateDir: options.stateDir, project: options.project ?? null, ...(options.policy === undefined ? {} : { policy: options.policy }), onChange: () => ctx.emit("marketplace/changed") });
     new MarketplaceService(ctx, store);

@@ -63,6 +63,7 @@ export function liveEmbedding(ctx: Context): () => MemoryEmbedding | null {
 /** Plugin `embedding`: provides the `embedding` seam. */
 export default definePlugin<EmbeddingOptions>({
   name: "embedding",
+  capabilities: [],
   apply(ctx, options) {
     new EmbeddingService(ctx, options);
   },

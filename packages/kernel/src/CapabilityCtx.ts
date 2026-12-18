@@ -61,7 +61,23 @@ export const REGISTRY_CAPABILITY: Partial<Record<RegistryKey, PluginCapabilityNa
   prompts: PluginCapability.ContributePrompts,
 };
 
-const CONTRIBUTE: readonly PluginCapabilityName[] = Object.values(REGISTRY_CAPABILITY);
+/**
+ * The legacy set: what a bundled plugin with no `capabilities` field gets. The six `contribute_*` names only; never `turn_tools`
+ * or a `hooks_*` name. A plugin that has the field gets exactly what it lists (plus its `data` folding), nothing implicit.
+ */
+export const LEGACY_CAPABILITIES: readonly PluginCapabilityName[] = [
+  PluginCapability.ContributeTools,
+  PluginCapability.ContributeSkills,
+  PluginCapability.ContributeAgents,
+  PluginCapability.ContributeCommands,
+  PluginCapability.ContributeUi,
+  PluginCapability.ContributePrompts,
+];
+
+/** The one warning for a bundled plugin that declares no `capabilities`. */
+export function legacyCapabilitiesWarning(pluginId: string): string {
+  return `bundled plugin "${pluginId}" declares no capabilities: it gets the legacy set (contribute_* only); list its capabilities explicitly`;
+}
 
 /** What a plugin declares: the `capabilities` field and the `data` declaration. */
 export interface IDeclaring {
@@ -116,9 +132,8 @@ export interface IEffectiveInput {
  * The effective set of a plugin: declared, allowed for the tier, and granted or pre-approved by the operator. Default closed: no
  * grant source and no allow entry leaves a non-bundled plugin with nothing.
  *
- * Choice for bundled plugins: a bundled plugin with no `capabilities` field is treated as declaring every `contribute_*` (the
- * bundled plugins under packages/plugin-* register tools, skills, commands and so on and none declares them yet). Bundled is
- * auto-granted, so it keeps working; a bundled plugin that does declare `capabilities` gets exactly those.
+ * Choice for bundled plugins: a bundled plugin with no `capabilities` field is treated as declaring the legacy set (`LEGACY_CAPABILITIES`: every `contribute_*`, no
+ * `turn_tools`, no `hooks_*`; the kernel warns once per plugin). Bundled is auto-granted, so it keeps working; a bundled plugin that does declare `capabilities` gets exactly those.
  * A name with an argument (`data:a`, `data:b`) is granted only when every declared wire of that name is granted.
  * An operator entry is also a ceiling: a capability outside it is not in the set.
  */
@@ -127,7 +142,7 @@ export function effectiveSetOf(input: IEffectiveInput): PluginCapabilityName[] {
   const bundleHash = input.bundleHash ?? "";
   const declared = declaredCapabilities(plugin);
   if (trust === PluginTrust.Bundled && plugin.capabilities === undefined) {
-    for (const name of CONTRIBUTE) {
+    for (const name of LEGACY_CAPABILITIES) {
       if (!declared.includes(name)) {
         declared.push(name);
       }

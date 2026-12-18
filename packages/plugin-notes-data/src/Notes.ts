@@ -9,6 +9,7 @@ import type { INotesOptions } from "./Manifest";
 export default definePlugin<INotesOptions>({
   name: NOTES_PLUGIN,
   inject: ["data"],
+  capabilities: [],
   async apply(ctx, options) {
     await dataOf(ctx as Context).collection(NOTES_PLUGIN, notesManifest(options ?? {}));
   },

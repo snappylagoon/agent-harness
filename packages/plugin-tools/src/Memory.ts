@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 
 import { registryClient } from "@agent-harness/plugin-providers/Resolve";
@@ -76,6 +76,7 @@ function storageOf(ctx: Context): IStorageSeam {
 export default definePlugin<MemoryToolOptions>({
   name: "tools-memory",
   inject: ["tools", "embedding"],
+  capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
     const given = MemoryToolOptionsSchema.parse(options);
     const scope = MemoryScopeSchema.parse(given.scope);

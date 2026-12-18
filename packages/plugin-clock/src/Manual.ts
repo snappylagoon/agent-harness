@@ -44,6 +44,7 @@ export class ManualClockService extends Service implements IClockService {
 /** Plugin `clock-manual`: provides `clock` from a manual clock (tests). */
 export default definePlugin<IManualClockOptions>({
   name: "clock-manual",
+  capabilities: [],
   apply(ctx, options) {
     new ManualClockService(ctx, options);
   },

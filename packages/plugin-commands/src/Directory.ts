@@ -1,4 +1,4 @@
-import { LastGoodSet, Service, definePlugin, watchFiles, CommandOrigin } from "@agent-harness/kernel";
+import { LastGoodSet, Service, definePlugin, watchFiles, CommandOrigin, PluginCapability } from "@agent-harness/kernel";
 import type { Context, ICommandEntry, ICommandsWorkspaceService, IWorkspaceCommand } from "@agent-harness/kernel";
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
 import { join, resolve } from "node:path";
@@ -149,6 +149,7 @@ class WorkspaceCommands extends Service implements ICommandsWorkspaceService {
 export default definePlugin<ICommandsDirectoryOptions>({
   name: "commands-directory",
   inject: ["commands"],
+  capabilities: [PluginCapability.ContributeCommands],
   apply(ctx, options) {
     const prefix = options.prefix ?? "";
     const directories = [...(options.directory === undefined ? [] : [options.directory]), ...(options.directories ?? [])];

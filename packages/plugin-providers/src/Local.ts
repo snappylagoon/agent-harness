@@ -16,6 +16,7 @@ export type LocalOptions = z.input<typeof LocalOptionsSchema>;
 export default definePlugin<LocalOptions>({
   name: "provider-local",
   inject: ["providers"],
+  capabilities: [],
   apply(ctx, raw) {
     LocalOptionsSchema.parse(raw ?? {});
     serveProtocols(ctx, [TRANSCRIBE_CPP], () => "Local transcription", undefined, {

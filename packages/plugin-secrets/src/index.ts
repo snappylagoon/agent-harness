@@ -121,6 +121,7 @@ export function liveAllowsPlaintext(ctx: Context): boolean {
 /** Plugin `secrets`: provides the `secrets` seam over the `env` and `file` providers, or a store the program built. */
 export default definePlugin<SecretsPluginOptions>({
   name: "secrets",
+  capabilities: [],
   apply(ctx, options) {
     new SecretsService(ctx, options);
   },

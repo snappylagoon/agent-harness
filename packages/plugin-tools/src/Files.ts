@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
@@ -43,6 +43,7 @@ function storageOf(ctx: Context): IStorageSeam {
 export default definePlugin<FileToolOptions>({
   name: "tools-files",
   inject: ["tools"],
+  capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
     const given = FileToolOptionsSchema.parse(options);
     // the conversation of the call being run: inside a turn, the tools read through the turn's own unit (a second one would wait for its lease)

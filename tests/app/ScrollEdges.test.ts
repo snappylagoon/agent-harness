@@ -104,3 +104,18 @@ describe("fadeMaskFor", () => {
     expect(style?.["maskPosition"]).toBe("0 0, 0 100%");
   });
 });
+
+describe("the apron ratio (feather over size): 0 at an edge, growing to 1", () => {
+  test.each([
+    ["at the very bottom", 600, 400, 1000, 0, 1],
+    ["at the very top", 0, 400, 1000, 1, 0],
+    ["10px above the bottom", 590, 400, 1000, 10 / 24, 1],
+    ["10px below the top", 10, 400, 1000, 1, 10 / 24],
+    ["far from both edges", 300, 400, 1000, 1, 1],
+    ["content fits", 0, 400, 400, 0, 0],
+  ])("%s", (_name, scrollTop, clientHeight, scrollHeight, bottom, top) => {
+    const result = feather({ scrollTop, clientHeight, scrollHeight });
+    expect(Math.min(1, result.bottom / 24)).toBeCloseTo(bottom);
+    expect(Math.min(1, result.top / 24)).toBeCloseTo(top);
+  });
+});

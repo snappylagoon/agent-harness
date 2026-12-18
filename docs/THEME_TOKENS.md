@@ -65,7 +65,7 @@ property utilities. They are not aliases to identically named `@theme` variables
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |
 | `--radius-selector` | `calc(var(--radius) * 0.8)` | Reserved for selector adapters |
 | `--radius-box` | `calc(var(--radius) * 1.4)` | Reserved for container adapters |
-| `--composer-radius` | `var(--radius-xl)` (14px by default, matching the main content area) | Chat composer's outer InputGroup surface |
+| `--composer-radius` | `16px` | Chat composer's outer InputGroup surface |
 | `--composer-action-radius` | `9999px` | Composer Send, Queue, Save edit and Cancel edit buttons |
 | `--size-field` | Eight Tailwind spacing units (32px by default) | Input height |
 | `--size-selector` | Four Tailwind spacing units (16px by default) | Reserved for selector adapters |

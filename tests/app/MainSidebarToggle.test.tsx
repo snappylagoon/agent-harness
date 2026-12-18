@@ -14,3 +14,8 @@ test("the routed header toggle and the existing shortcut share the sidebar state
   fireEvent.keyDown(window, { key: "b", ctrlKey: true });
   expect(sidebar.getAttribute("data-state")).toBe("expanded");
 });
+
+test.each([[true, true], [false, false]])("the main surface is inert only while pending (%s)", (pending, inert) => {
+  const view = render(<SidebarProvider><Sidebar collapsible="offcanvas" /><MainArea title="Search" fullBleed={false} outlet={<p>Results</p>} pending={pending} /></SidebarProvider>);
+  expect(view.getByText("Results").closest("[inert]") !== null).toBe(inert);
+});

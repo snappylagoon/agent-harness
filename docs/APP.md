@@ -63,7 +63,7 @@ The demo world keeps sessions, turns and approvals in memory and writes a real t
 
 The computer action drain (`features/computer/Automation.ts`, observe only, Tauri build only) sits next to the browser drain in the same bus subscription. It claims queued computer actions through the `computer.*` REST methods, runs them in the shell (`native.computer()`, `src/native/Computer.ts`) and posts the receipts. See [COMPUTER.md](COMPUTER.md).
 
-The one bus invalidation path (`features/events/useBusInvalidation.ts`, `INVALIDATES`) maps `tool_groups.changed` to the `commands` tools queries of every session (`keys.commands.toolsAll`) and the tool group queries (`keys.commands.toolGroups`), and `browser_profiles.changed` to the browser profile queries (`keys.commands.browserProfiles`).
+A window holds one `events.subscribe` stream: the bus owner. It hands every event to the event hub (`features/events/EventHub.ts`); notifications (`notification.`) and self-edit approvals (`self_edit.`) listen there, and the hub tells them at each (re)open and after a gap so they read again. The native halves of plugins (`features/native/Halves.ts`) bind at the same moments, in the window that owns the chats (docs/COMPUTER.md). The one bus invalidation path (`features/events/useBusInvalidation.ts`, `INVALIDATES`) maps `tool_groups.changed` to the `commands` tools queries of every session (`keys.commands.toolsAll`) and the tool group queries (`keys.commands.toolGroups`), and `browser_profiles.changed` to the browser profile queries (`keys.commands.browserProfiles`).
 
 | Say or do | What the world does |
 |---|---|

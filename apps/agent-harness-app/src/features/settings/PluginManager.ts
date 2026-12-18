@@ -48,3 +48,15 @@ export function filterPlugins(groups: ManagedGroups, search: string): ManagedGro
     builtin: groups.builtin.filter((plugin) => matchesSearch(search, ...systemPluginTexts(plugin))),
   };
 }
+
+/** The line a row shows about the native half of a plugin (browser or computer): nothing for a plugin with none or one that is off, "Native part ready." or what it waits for. */
+export function nativeHalfText(plugin: Pick<SystemPlugin, "enabled" | "native">): string | null {
+  const half = plugin.native;
+  if (half === undefined || !plugin.enabled) return null;
+  if (half.available) return "Its native part is ready.";
+  switch (half.reason) {
+    case "os": return "It needs Windows for its native part.";
+    case "elevated_host": return "It cannot run while the host has administrator rights.";
+    default: return "It waits for the desktop app to connect its native part. Open the desktop app and reload.";
+  }
+}

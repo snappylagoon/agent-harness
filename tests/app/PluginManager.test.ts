@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { filterPlugins, groupPlugins, isUserPluginOn } from "@agent-harness/app/features/settings/PluginManager";
+import { filterPlugins, groupPlugins, isUserPluginOn, nativeHalfText } from "@agent-harness/app/features/settings/PluginManager";
 import type { SystemPlugin, UserPlugin } from "@agent-harness/app/features/settings/PluginManager";
 
 const system = (id: string, origin: SystemPlugin["origin"], enabled = true): SystemPlugin => ({ id, module: `m/${id}`, registries: [], version: null, status: enabled ? "mounted" : "disabled", origin, enabled, canDisable: true, trust: "bundled", capabilities: [] });
@@ -43,3 +43,12 @@ describe("filterPlugins", () => {
     expect(ids(search)).toEqual(expected);
   });
 });
+
+test.each([
+  ["none", { enabled: true }, null],
+  ["off", { enabled: false, native: { kind: "computer", available: false, reason: "no_controller" } }, null],
+  ["ready", { enabled: true, native: { kind: "computer", available: true } }, "Its native part is ready."],
+  ["waiting", { enabled: true, native: { kind: "browser", available: false, reason: "no_controller" } }, "It waits for the desktop app to connect its native part. Open the desktop app and reload."],
+  ["not Windows", { enabled: true, native: { kind: "computer", available: false, reason: "os" } }, "It needs Windows for its native part."],
+  ["elevated", { enabled: true, native: { kind: "computer", available: false, reason: "elevated_host" } }, "It cannot run while the host has administrator rights."],
+] as const)("nativeHalfText: %s", (_name, plugin, text) => expect(nativeHalfText(plugin as never)).toBe(text));

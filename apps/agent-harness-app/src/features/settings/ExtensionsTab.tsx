@@ -22,7 +22,7 @@ import type { DetailField } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 import { HistoryDialog } from "./HistoryDialog";
 import { CollectionToolbar } from "./CollectionToolbar";
-import { changeNote, filterPlugins, groupPlugins, isUserPluginOn } from "./PluginManager";
+import { changeNote, filterPlugins, groupPlugins, isUserPluginOn, nativeHalfText } from "./PluginManager";
 import type { SystemPlugin, UserPlugin } from "./PluginManager";
 
 /** The extension whose detail is open: a plugin of the person, or a shipped one. */
@@ -137,6 +137,7 @@ function SystemRow({ plugin, onShow }: { plugin: SystemPlugin; onShow: Show }) {
         <>
           {changed ? changeNote(plugin) : plugin.registries.length === 0 ? "Registers nothing." : `Registers: ${plugin.registries.join(", ")}.`}
           {locked ? <span className="block">It provides a service the host needs, so it stays on.</span> : null}
+          {nativeHalfText(plugin) === null ? null : <span className="block" data-native-half={plugin.native?.available === true ? "ready" : "waiting"}>{nativeHalfText(plugin)}</span>}
           {failure === null ? null : <span className="block text-destructive">{messageOf(failure)}</span>}
         </>
       }

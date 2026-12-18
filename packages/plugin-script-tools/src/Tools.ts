@@ -7,8 +7,8 @@ import { definePlugin, PluginCapability, registerHook, registerTurnTools } from 
 import { Service } from "@deepseek-ai/cordis";
 
 import { SCRIPT_TOOL_GATE_MATCHER, scriptToolDecision } from "./Gate";
-import { MAX_EXPOSED_NAME, buildScriptTurnTools } from "./Exposure";
-import { listedToolsOf, scriptTurnToolsFactory, scriptTurnToolsList } from "./TurnToolsEntry";
+import { MAX_EXPOSED_NAME } from "./Exposure";
+import { scriptTurnToolsFactory, scriptTurnToolsList } from "./TurnToolsEntry";
 import { executeTool, schemaProblem } from "./Execute";
 import type { IExecuteDeps, RunScript } from "./Execute";
 import { SKILL_NAME_RULE, ToolManifestSchema, TOOL_ACCESS, TOOL_INTERPRETERS } from "./Manifest";
@@ -25,7 +25,7 @@ import type { IToolCall } from "@agent-harness/kernel";
  *
  * Three fixed tools, usable in the turn that writes them: `tool_read` (ops `list`, `get`; read), `tool_write` (ops `create`, `update`, `disable`, `enable`, `delete`;
  * write, a person approves every call) and `tool_run` (`name`, `args`; access read with approval `call`: asked before every call, for that call only, so no
- * session-long yes can ever cover another script). And the service `script-tools`, whose `turnTools` offers every active tool as `script___<name>` from the next turn.
+ * session-long yes can ever cover another script). Every active tool is offered as `script___<name>` from the next turn through the turn tools entry. The service `script-tools` only carries the writer operations of the skills plugin (`createTools`, `deleteTools`, `unlinkSkill`).
  */
 
 declare module "@deepseek-ai/cordis" {
@@ -75,28 +75,12 @@ class ScriptToolsService extends Service implements IScriptToolsService {
   constructor(
     ctx: ConstructorParameters<typeof Service>[0],
     private readonly impl: {
-      turnTools(sessionId: string): ReturnType<IScriptToolsService["turnTools"]>;
-      trustOf(name: string, projectRoot: string | null): ScriptToolTrust;
-      rootOf(conversationId: string | null): string | null;
-      list: NonNullable<IScriptToolsService["list"]>;
       createTools: NonNullable<IScriptToolsService["createTools"]>;
       deleteTools: NonNullable<IScriptToolsService["deleteTools"]>;
       unlinkSkill: NonNullable<IScriptToolsService["unlinkSkill"]>;
     },
   ) {
     super(ctx, "script-tools");
-  }
-  turnTools(session: { readonly id: string }): ReturnType<IScriptToolsService["turnTools"]> {
-    return this.impl.turnTools(session.id);
-  }
-  trustOf(name: string, projectRoot: string | null): ScriptToolTrust {
-    return this.impl.trustOf(name, projectRoot);
-  }
-  projectRootOf(sessionId: string): string | null {
-    return this.impl.rootOf(sessionId.replaceAll("-", ""));
-  }
-  list(projectRoot: string | null): ReturnType<NonNullable<IScriptToolsService["list"]>> {
-    return this.impl.list(projectRoot);
   }
   createTools(...args: Parameters<NonNullable<IScriptToolsService["createTools"]>>): Promise<string[]> {
     return this.impl.createTools(...args);
@@ -457,7 +441,6 @@ export default definePlugin<IScriptToolsOptions>({
     };
 
     const service = new ScriptToolsService(ctx, {
-      list: async (projectRoot) => listedToolsOf({ userDir, projectRoot }),
       createTools: async (scopeName, projectRoot, tools, author, skill) => {
         const scope = scopeOf({ scope: scopeName });
         const roots: IToolRoots = { userDir, projectRoot };
@@ -504,13 +487,6 @@ export default definePlugin<IScriptToolsOptions>({
         }
         return names;
       },
-      turnTools: (sessionId) => {
-        const conversationId = sessionId.replaceAll("-", "");
-        const roots = rootsOf(conversationId);
-        return buildScriptTurnTools(listTools(roots), deps, { projectRoot: roots.projectRoot, cwd: sessionFolder(conversationId) });
-      },
-      trustOf,
-      rootOf,
     });
     void service;
 

@@ -1,13 +1,11 @@
 import { WorkspaceFolderErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { WorkspaceAccess, WorkspaceFolderRefused, workspaceFolderStore } from "@agent-harness/agent";
+import { WorkspaceAccess, WorkspaceFolderRefused, samePlace, workspaceFolderStore } from "@agent-harness/agent";
 import type { WorkspaceFolder } from "@agent-harness/agent";
 import { SessionForbidden, SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { isOperator } from "./Config";
-import { hostEnsureFolderProject, hostFolderProjects } from "./Projects";
-import type { FolderProject } from "./Projects";
 
 /**
  * The host's methods for the folders given to the file tools besides each session's own (docs/PLUGINS.md, "Folders you add"): a list kept in one file
@@ -16,12 +14,9 @@ import type { FolderProject } from "./Projects";
  * Who may: anyone who may write sessions adds, changes and removes a folder, and what the model may do there is `ask` (a write asks first, as in its own folder).
  * `full` access (a write there runs without asking) is the widening only an operator may do, as running a session without asking is (`workspace_folder_forbidden`).
  *
- * Adding a folder also makes its project (docs/PROJECTS.md): `coding` when it holds git, `folder` otherwise, nothing new when it is already in one.
- * The project step never fails the add. Removing a folder leaves its project.
+ * The list is the library: adding a folder makes no project, and a repo added to a project is not written here. A remove touches this list only.
+ * One time, `cleanWorkspaceFolderLibrary` removes what the earlier version wrote for project repos (a folder a project repo holds, with `ask` access).
  */
-
-/** A folder given to the file tools, with the project it is in when there is one. */
-export type WorkspaceFolderWithProject = WorkspaceFolder & { readonly project?: FolderProject };
 
 export type AddWorkspaceFolderInput = { readonly caller: AiCaller; readonly path: string; readonly access: WorkspaceAccess };
 
@@ -33,37 +28,25 @@ function storeOf(host: IHost) {
   return workspaceFolderStore(file);
 }
 
-/** The folders with the project each is in (a lookup by the repos' dedupe keys); a folder in none has no `project`. */
-export async function listWorkspaceFoldersWithProjects(host: IHost, caller: AiCaller): Promise<{ readonly items: readonly WorkspaceFolderWithProject[] }> {
-  const { items } = listWorkspaceFolders(host);
-  const projects = await hostFolderProjects(host, { caller, paths: items.map((folder) => folder.path) });
-  return { items: items.map((folder, index) => (projects[index] === null ? folder : { ...folder, project: projects[index] as FolderProject })) };
-}
-
 export function listWorkspaceFolders(host: IHost): { readonly items: readonly WorkspaceFolder[] } {
   return { items: storeOf(host).list() };
 }
 
-export async function addWorkspaceFolder(host: IHost, input: AddWorkspaceFolderInput): Promise<WorkspaceFolderWithProject> {
+export function addWorkspaceFolder(host: IHost, input: AddWorkspaceFolderInput): WorkspaceFolder {
   const store = storeOf(host);
   const existing = store.list().find((folder) => folder.path.toLowerCase() === input.path.toLowerCase());
   // making a folder more permissive than it is (a new one with `full`, or `ask` to `full`) is the operator's
   if (input.access === WorkspaceAccess.Full && existing?.access !== WorkspaceAccess.Full && !isOperator(host, input.caller)) {
     throw new SessionForbidden(WorkspaceFolderErrorCode.Forbidden, "only an operator may let the file tools write in a folder without asking: add it with ask access");
   }
-  let folder: WorkspaceFolder;
   try {
-    folder = store.add(input.path, input.access);
+    return store.add(input.path, input.access);
   } catch (error) {
     if (error instanceof WorkspaceFolderRefused) {
       throw new SessionRefused(WorkspaceFolderErrorCode.Invalid, error.message);
     }
     throw error;
   }
-  const project = await hostEnsureFolderProject(host, { caller: input.caller, path: folder.path });
-  // the project links the folder as a repo with `ask` access: the access the caller gave is put back
-  folder = store.add(folder.path, folder.access);
-  return project === null ? folder : { ...folder, project };
 }
 
 export function removeWorkspaceFolder(host: IHost, input: { readonly caller: AiCaller; readonly path: string }): Record<string, never> {
@@ -72,4 +55,39 @@ export function removeWorkspaceFolder(host: IHost, input: { readonly caller: AiC
     throw new SessionNotFound(WorkspaceFolderErrorCode.NotFound, `'${input.path}' is not one of the folders given to the file tools`);
   }
   return {};
+}
+
+/**
+ * The one-time cleanup of the library (docs/PLUGINS.md, "Folders you add"): it removes a library path only when a project repo holds the same path and its access is
+ * `ask`, lists what it removes in the log, and sets a marker in the file so it runs once. It never fails the host: on an error it skips and leaves the marker unset.
+ * It reads the repo paths through the unit of work and runs no git.
+ */
+export async function cleanWorkspaceFolderLibrary(host: IHost): Promise<readonly string[]> {
+  const file = host.workspaceFoldersFile;
+  if (file === null) {
+    return [];
+  }
+  try {
+    const store = workspaceFolderStore(file);
+    if (store.isCleaned) {
+      return [];
+    }
+    const repoPaths = await host.withEnv(async (env) => {
+      const paths: string[] = [];
+      for (const project of await env.uow.projects.list(host.tenant)) {
+        for (const repo of await env.uow.projects.listRepos(project.id)) {
+          paths.push(repo.path);
+        }
+      }
+      return paths;
+    });
+    const removed = store.cleanup((path) => repoPaths.some((repo) => samePlace(repo, path)));
+    if (removed.length > 0) {
+      console.warn(`workspace folder library cleanup: removed ${removed.length} project repo path(s) that the earlier version had added: ${removed.join(", ")}`);
+    }
+    return removed;
+  } catch (error) {
+    console.warn(`workspace folder library cleanup skipped: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  }
 }

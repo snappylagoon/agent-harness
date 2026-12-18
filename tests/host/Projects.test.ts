@@ -8,7 +8,7 @@ import { PROJECTS_ENV, ProjectKind } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
 import { projectsBaseOf } from "@agent-harness/host/methods/Projects";
-import { GitError, runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/plugin-projects";
 
 // The projects methods of the host over a temporary projects base and temporary git repositories: the service's own rules are in
 // tests/sessions/Projects.test.ts; this proves the host runs it committed, with the access policy, the base and the folder list.
@@ -69,8 +69,8 @@ describe("a project over its life", () => {
 
     const repo = await host.addProjectRepo({ caller: ann, projectId: made.project.id, path: gitRepo(dir, "web") });
     expect(repo).toMatchObject({ name: "web", kind: "git" });
-    // the repo's folder is given to the file tools, and the committed project is read back by the slug
-    expect(host.listWorkspaceFolders().items.map((folder) => folder.path.toLowerCase())).toContain(repo.path.toLowerCase());
+    // the repo stays in the project: it is not written into the library of workspace folders (tests/host/LibraryLeak.test.ts)
+    expect(host.listWorkspaceFolders().items).toEqual([]);
     const got = await host.getProject({ caller: ann, projectId: "my-app" });
     expect(got.project.kind).toBe(ProjectKind.Coding);
     expect(got.repos.map((one) => one.id)).toEqual([repo.id]);
@@ -219,70 +219,5 @@ describe("the projects base", () => {
     ["the working directory", undefined, {}, resolve("projects")],
   ])("comes from %s", (_name, option, env, expected) => {
     expect(projectsBaseOf(option, env)).toBe(expected);
-  });
-});
-
-describe("adding a folder makes its project", () => {
-  test("a git folder with remotes is a coding project, and adding it again makes no second one", async () => {
-    const { host, dir } = await open();
-    const path = gitRepo(dir, "web");
-    runGit(["remote", "add", "origin", "https://github.com/acme/web.git"], path);
-    const first = await host.addWorkspaceFolder({ caller: ann, path, access: "ask" });
-    expect(first.project).toMatchObject({ kind: ProjectKind.Coding });
-    const detail = await host.getProject({ caller: ann, projectId: first.project!.id });
-    expect(detail.repos[0]!.detected?.remotes[0]).toMatchObject({ name: "origin", forge: "github", owner: "acme", repo: "web" });
-    const again = await host.addWorkspaceFolder({ caller: ann, path, access: "ask" });
-    expect(again.project).toEqual(first.project);
-    expect(await host.listProjects({ caller: ann })).toHaveLength(1);
-  });
-
-  test("a git folder is a coding project even when git cannot be run", async () => {
-    const { host, dir } = await open({
-      projectsGit: () => {
-        throw new GitError("spawn git ENOENT", [], false);
-      },
-    });
-    const path = gitRepo(dir, "web");
-    const folder = await host.addWorkspaceFolder({ caller: ann, path, access: "ask" });
-    expect(folder.project?.kind).toBe(ProjectKind.Coding);
-    const detected = (await host.getProject({ caller: ann, projectId: folder.project!.id })).repos[0]!.detected;
-    expect(detected).toMatchObject({ probe: "marker", branch: "main" });
-  });
-
-  test("a plain folder is a folder project", async () => {
-    const { host, dir } = await open();
-    const path = join(dir, "notes");
-    mkdirSync(path);
-    expect((await host.addWorkspaceFolder({ caller: ann, path, access: "ask" })).project?.kind).toBe(ProjectKind.Folder);
-  });
-
-  test("a folder that is a repo of a project already gets that project, and the access given is kept", async () => {
-    const { host, dir } = await open();
-    const made = await host.createProject({ caller: ann, name: "Mine", repos: [gitRepo(dir, "api")] });
-    const folder = await host.addWorkspaceFolder({ caller: ann, path: made.repos[0]!.path, access: "full" });
-    expect([folder.project?.id, folder.access]).toEqual([made.project.id, "full"]);
-    expect(await host.listProjects({ caller: ann })).toHaveLength(1);
-  });
-
-  test("the list says which project each folder is in, and removing a folder leaves its project", async () => {
-    const { host, dir } = await open();
-    const inProject = join(dir, "a");
-    mkdirSync(inProject);
-    const added = await host.addWorkspaceFolder({ caller: ann, path: inProject, access: "ask" });
-    const listed = (await host.listWorkspaceFoldersWithProjects({ caller: ann })).items;
-    expect(listed.map((folder) => folder.project?.id)).toEqual([added.project!.id]);
-    await host.removeWorkspaceFolder({ caller: ann, path: inProject });
-    expect(await host.listProjects({ caller: ann })).toHaveLength(1);
-  });
-
-  test("a project that cannot be made never fails the add", async () => {
-    const { host, dir } = await open();
-    const path = join(dir, "notes");
-    mkdirSync(path);
-    // the projects base is a file, so the project folder cannot be made
-    writeFileSync(host.projectsBase, "");
-    const folder = await host.addWorkspaceFolder({ caller: ann, path, access: "ask" });
-    expect(folder.project).toBeUndefined();
-    expect(host.listWorkspaceFolders().items.map((one) => one.path.toLowerCase())).toEqual([resolve(path).toLowerCase()]);
   });
 });

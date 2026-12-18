@@ -4,7 +4,8 @@
  * applies a profile (slice 2). Each put records a `browser_profile` version and each delete a tombstone first, so a profile can be restored.
  */
 
-import { AgentRole, AiErrorCode, BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileRevision, browserProfileSlug } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileSlug } from "@agent-harness/core";
+import { browserProfileRevision } from "@agent-harness/core/BrowserProfileRevision";
 import type { AiCaller, VersionSource } from "@agent-harness/core";
 import type { IVersionApplier } from "@agent-harness/kernel";
 import { BROWSER_PROFILE_LIMITS, BrowserProfilePatternProblem, parseBrowserProfilePatterns } from "@agent-harness/protocol/BrowserAutomation";

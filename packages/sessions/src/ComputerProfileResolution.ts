@@ -3,7 +3,8 @@
  * session layer yet), and nothing a request says is read. Pure: the caller looks the names up.
  */
 
-import { SkillReferenceStatus, computerProfileRevision } from "@agent-harness/core";
+import { SkillReferenceStatus } from "@agent-harness/core";
+import { computerProfileRevision } from "@agent-harness/core/ComputerProfileRevision";
 import type { ComputerAccessProfileMode } from "@agent-harness/core";
 import type { ComputerProfileRestriction, ComputerRestrictionProfile } from "@agent-harness/core";
 import type { ComputerProfileRecord } from "./records";

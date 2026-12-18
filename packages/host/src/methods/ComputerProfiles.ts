@@ -4,7 +4,8 @@
  * the model: only the host applies a profile, at attach. Each put records a `computer_profile` version and each delete a tombstone first.
  */
 
-import { AgentRole, AiErrorCode, ComputerAccessProfileMode, ComputerProfileErrorCode, computerProfileRevision, computerProfileSlug, COMPUTER_PROFILE_LIMITS, ComputerProfilePatternProblem, parseComputerProfilePatterns } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, ComputerAccessProfileMode, ComputerProfileErrorCode, computerProfileSlug, COMPUTER_PROFILE_LIMITS, ComputerProfilePatternProblem, parseComputerProfilePatterns } from "@agent-harness/core";
+import { computerProfileRevision } from "@agent-harness/core/ComputerProfileRevision";
 import type { AiCaller, VersionSource } from "@agent-harness/core";
 import type { IVersionApplier } from "@agent-harness/kernel";
 import { agentLayerOf, computerProfileName, newComputerProfile, resolveComputerRestriction } from "@agent-harness/sessions";

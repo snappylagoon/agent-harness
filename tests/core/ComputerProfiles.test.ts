@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { ComputerAccessProfileMode, computerProfileRevision, computerProfileSlug } from "@agent-harness/core";
+import { ComputerAccessProfileMode, computerProfileSlug } from "@agent-harness/core";
+import { computerProfileRevision } from "@agent-harness/core/ComputerProfileRevision";
 
 const base = { name: "Editors", description: "text", mode: ComputerAccessProfileMode.AllowList, patterns: ["process:notepad.exe"] };
 

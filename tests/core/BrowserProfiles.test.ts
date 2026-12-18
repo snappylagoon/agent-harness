@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { BrowserAccessProfileMode, browserProfileRevision, browserProfileSlug } from "@agent-harness/core";
+import { BrowserAccessProfileMode, browserProfileSlug } from "@agent-harness/core";
+import { browserProfileRevision } from "@agent-harness/core/BrowserProfileRevision";
 
 const base = { name: "News", description: "reading", mode: BrowserAccessProfileMode.AllowList, patterns: ["a.com"] };
 

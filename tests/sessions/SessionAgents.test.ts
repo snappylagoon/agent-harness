@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { AgentRole, AiCallerSchema, browserProfileRevision, parseAgentYaml } from "@agent-harness/core";
+import { AgentRole, AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
+import { browserProfileRevision } from "@agent-harness/core/BrowserProfileRevision";
 import type { AgentDefinition } from "@agent-harness/core";
 import type { AgentCatalogEntry, AgentMissing, IAgentCatalog } from "@agent-harness/sessions";
 import { SessionConfigSchema, SessionTurnState, newBrowserProfile, newSessionAgent, newSessionSettings } from "@agent-harness/sessions/records/index";

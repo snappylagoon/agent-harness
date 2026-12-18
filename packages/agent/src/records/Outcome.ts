@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/protocol/Never";
 
 /**
  * How a turn ends: the engine's part of the turn's state.

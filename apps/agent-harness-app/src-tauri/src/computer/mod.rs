@@ -5,6 +5,7 @@ pub(crate) mod engine;
 #[cfg(test)]
 pub(crate) mod fake;
 pub(crate) mod input;
+pub(crate) mod takeover;
 pub(crate) mod uia;
 #[cfg(windows)]
 mod uia_win;
@@ -103,7 +104,7 @@ fn refused(request: &RequestWire, code: &str) -> Value {
     receipt(request, "refused", json!({ "code": code }))
 }
 
-/// The wire flags of an engine (`ComputerCapabilityFlags`). Takeover detection is not built.
+/// The wire flags of an engine (`ComputerCapabilityFlags`). Takeover detection is reported by the engines that listen for the person's input (`takeover.rs`).
 pub(crate) fn capability_flags(caps: EngineCapabilities) -> Value {
     json!({
         "snapshot": caps.can_observe,
@@ -112,7 +113,7 @@ pub(crate) fn capability_flags(caps: EngineCapabilities) -> Value {
         "key": caps.can_drive,
         "screenshot": caps.can_screenshot,
         "elevated_detection": caps.reports_elevated,
-        "takeover_detection": false,
+        "takeover_detection": caps.reports_takeover,
     })
 }
 
@@ -195,6 +196,11 @@ impl Controller {
             }
             Err(e) => refused(req, e.code()),
         }
+    }
+
+    /// The person gave the window back: listen for takeover again.
+    pub(crate) fn resume(&mut self) {
+        self.engine.resume_takeover();
     }
 
     pub(crate) fn capability_flags(&self) -> Value {
@@ -291,6 +297,7 @@ impl Drop for Controller {
 enum Job {
     Perform { request: Value, reply: Sender<Result<Value, String>> },
     Reset { reply: Sender<()> },
+    Resume { reply: Sender<()> },
 }
 
 /// One thread that owns the engine (COM wants one apartment) and runs the jobs in order.
@@ -328,6 +335,10 @@ impl Worker {
                             controller.reset();
                             let _ = reply.send(());
                         }
+                        Job::Resume { reply } => {
+                            controller.resume();
+                            let _ = reply.send(());
+                        }
                     }
                 }
             })
@@ -353,6 +364,12 @@ impl Worker {
             }
             set.insert(action_id);
         }
+    }
+
+    pub(crate) fn resume(&self) -> Result<(), String> {
+        let (reply, answer) = channel();
+        self.jobs.send(Job::Resume { reply }).map_err(|e| e.to_string())?;
+        answer.recv_timeout(JOB_TIMEOUT).map_err(|e| e.to_string())
     }
 
     pub(crate) fn reset(&self) -> Result<(), String> {
@@ -403,11 +420,17 @@ enum Operation {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum CommandWire {
     ReleaseAll,
+    /// The person gave the window back: re-arm the takeover detector.
+    Resume,
 }
 
 #[tauri::command]
 pub async fn computer_connect(window: WebviewWindow, adapter_id: String, facts: Channel<Value>) -> Result<(), String> {
     trusted(&window)?;
+    let sink = facts.clone();
+    takeover::set_fact_sink(move |fact| {
+        let _ = sink.send(fact);
+    });
     let flags = tauri::async_runtime::spawn_blocking(|| worker().flags()).await.map_err(|e| e.to_string())?;
     facts.send(json!({ "kind": "connected", "adapter_id": adapter_id, "capabilities": flags })).map_err(|e| e.to_string())
 }
@@ -418,6 +441,7 @@ pub async fn computer_command(window: WebviewWindow, adapter_id: String, command
     let _ = adapter_id;
     match serde_json::from_value::<CommandWire>(command).map_err(|e| format!("unknown computer command: {e}"))? {
         CommandWire::ReleaseAll => tauri::async_runtime::spawn_blocking(|| worker().reset()).await.map_err(|e| e.to_string())?,
+        CommandWire::Resume => tauri::async_runtime::spawn_blocking(|| worker().resume()).await.map_err(|e| e.to_string())?,
     }
 }
 
@@ -746,11 +770,12 @@ mod tests {
 
     #[test]
     fn capability_flags_have_the_wire_shape() {
-        let observe = EngineCapabilities { can_observe: true, can_drive: false, can_screenshot: false, reports_elevated: true };
+        let observe = EngineCapabilities { can_observe: true, can_drive: false, can_screenshot: false, reports_elevated: true, reports_takeover: false };
         assert_eq!(
             capability_flags(observe),
             json!({ "snapshot": true, "click": false, "type": false, "key": false, "screenshot": false, "elevated_detection": true, "takeover_detection": false })
         );
+        assert_eq!(capability_flags(EngineCapabilities { reports_takeover: true, ..observe })["takeover_detection"], true);
         assert_eq!(capability_flags(EngineCapabilities::NONE)["snapshot"], false);
     }
 
@@ -761,6 +786,7 @@ mod tests {
         let far = now_ms() + 60_000;
         let receipt = worker.perform(request(json!({ "kind": "apps" }), "w1", 1, far)).unwrap();
         assert_eq!(receipt["kind"], "apps");
+        worker.resume().unwrap();
         worker.reset().unwrap();
         assert!(worker.perform(json!({})).is_err());
     }

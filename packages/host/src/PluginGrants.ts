@@ -11,6 +11,7 @@
 import { AiErrorCode } from "@agent-harness/core";
 import {
   ENFORCED_CAPABILITIES,
+  PluginCapability,
   GrantEventKind,
   GrantExpiry,
   GrantStatus,
@@ -313,6 +314,23 @@ export class PluginGrants implements IGrantSource {
       const record = this.cache.get(keyOf(pluginId, hash, wire)) ?? null;
       const state = this.stateIn(plugin.trust, parsed.name, wire, pluginId, record);
       return [{ capability: wire, state, enforced: ENFORCED_CAPABILITIES.has(parsed.name), needsSecond: this.firsts.has(keyOf(pluginId, hash, wire)) }];
+    });
+  }
+
+  /** The topics of the `events_subscribe:<topic>` grants the plugin holds now (one grant per wire: a topic is never widened). */
+  grantedTopics(pluginId: string): readonly string[] {
+    const plugin = this.deps.plugins().find((candidate) => candidate.id === pluginId);
+    if (plugin === undefined) {
+      return [];
+    }
+    const hash = plugin.bundle ?? "";
+    return plugin.capabilities.flatMap((wire) => {
+      const parsed = parseCapability(wire);
+      if (!parsed.ok || parsed.name !== PluginCapability.EventsSubscribe || parsed.scope === undefined) {
+        return [];
+      }
+      const state = this.stateIn(plugin.trust, parsed.name, wire, pluginId, this.get(pluginId, hash, wire));
+      return state === PluginCapabilityState.Granted ? [parsed.scope[0] as string] : [];
     });
   }
 

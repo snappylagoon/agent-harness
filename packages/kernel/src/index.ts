@@ -42,6 +42,8 @@ export type {
   IAgentRequires,
   IClockService,
   IDataService,
+  IEventsService,
+  IPluginEventView,
   ICommandArgument,
   ICommandContext,
   ICommandEntry,

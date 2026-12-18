@@ -1,6 +1,41 @@
 # Computer use
 
-Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0 to c5 and c7 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`), including click, type and key: the tool words, the wire contract, the target state machine, the host port, the tool plugin and the native engine. The app reads windows. It acts in one only when drive mode is reachable, which it is not yet.
+## What it is
+
+Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0 to c8 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`): the tool words, the wire contract, the target state machine, the host port, the action gate, the tool plugin, the native engine, the person's stop control and Settings > Computer, application profiles, and the skill, agent and tool group of c8. The model never names a coordinate or a script. It names an element ref of the last snapshot. Drive mode (click, type, key) is reachable, behind the gate and the stop control.
+
+## Activation
+
+Computer use is off until all of these are true:
+
+- The plugin row `computer-tools` is `enabled: true`. It ships `enabled: false` in `config/plugins.yaml` and `config/plugins.desktop.yaml`, and it is not in the consumer config.
+- The person grants one window. The approved `computer_attach` call is the grant (see Consent).
+- The host runs on Windows and is not elevated, and the app has bound its native controller. `computer.status` and Settings > Computer name what is missing.
+
+There is no `computer.enabled` setting: the plugin row plus the grant is the switch. Until a person sets the row to `enabled: true`, the tools are not offered.
+
+## Tools
+
+The plugin offers eight tools (`src/Tools.ts`, `src/Descriptions.ts`). Every input is a strict snake_case object. `target` below means `target_id` and `expected_target_epoch`; `element` means `target` plus `snapshot_id` and `element_ref`.
+
+| Tool | Access | Arguments |
+|---|---|---|
+| `computer_apps` | read | none |
+| `computer_attach` | write | `window_id`, `mode` (`observe` or `drive`) |
+| `computer_snapshot` | read | `target` |
+| `computer_click` | write | `element` |
+| `computer_type` | write | `element`, `text` (1 to 4096 characters) |
+| `computer_key` | write | `target`, `key` (1 to 64 characters) |
+| `computer_screenshot` | read | `target` |
+| `computer_close` | write | `target` |
+
+## Consent
+
+- **The attach call is the consent.** The person approves the `computer_attach` call; the host marks it as implicit consent (see "The host port"). The approved call mints the one grant. The window comes from the host (`resolveWindow`), never from the model.
+- **One granted window.** One live grant per desktop. A second attach replaces the attached window. The grant lasts 10 minutes.
+- **Observe or drive.** An `observe` grant reads (`apps`, `snapshot`, `screenshot`) and refuses click, type and key with `mode_observe_only`. A `drive` grant may also click, type and press keys, each one through the gate.
+- **Screenshots.** The model gets a manifest only, unless the person turns on Settings > Computer > Send screenshots to the model. The flag is off by default (see Screenshots (c6)).
+- **The person is above the agent.** See "The person's controls".
 
 ## The words
 
@@ -20,7 +55,7 @@ Computer use lets an agent look at and control one desktop window that the perso
 
 ## The target state machine
 
-`packages/sessions/src/computer/State.ts` holds the records (`ComputerGrant`, `ComputerTarget`, `ComputerActionRecord`, `ComputerCaptureRecord`) and the pure reducers. There is no repository or service yet.
+`packages/sessions/src/computer/State.ts` holds the records (`ComputerGrant`, `ComputerTarget`, `ComputerActionRecord`, `ComputerCaptureRecord`) and the pure reducers. The service is `ComputerAutomation.ts` in `packages/sessions/src/services`.
 
 The target phases are `ready`, `busy`, `uncertain`, `awaiting_person` and `closed` (`ComputerTargetPhase`). The reasons for waiting are `user_takeover` and `elevated_window`; `secure_input` and `login_wall` exist in `ComputerTargetReason`, but no event produces them yet.
 
@@ -90,7 +125,7 @@ REST methods on the host, routes in `COMPUTER_ROUTES` (`packages/protocol/src/me
 
 ## The relay
 
-`packages/host/src/computer/Relay.ts` (`HostComputerAutomationRelay`, on the host as `computerAutomationRelay`) is the private route of the native side. It receives detached controller references only. `bindController` binds one (none, active, closing, none). `authority()` gives the controller only while the binding is active. `claim`, `receipt` and `release` check the reference, then call the journal in one transaction. The relay keeps one retained target (quota 1) and the screenshot captures that the native side has not released yet; `waitForCleanup` waits for both, with a 30 s timeout. `reconcile` stops the actions of a lost controller, an expired grant or a past deadline. There are no public grant methods yet.
+`packages/host/src/computer/Relay.ts` (`HostComputerAutomationRelay`, on the host as `computerAutomationRelay`) is the private route of the native side. It receives detached controller references only. `bindController` binds one (none, active, closing, none). `authority()` gives the controller only while the binding is active. `claim`, `receipt` and `release` check the reference, then call the journal in one transaction. The relay keeps one retained target (quota 1) and the screenshot captures that the native side has not released yet; `waitForCleanup` waits for both, with a 30 s timeout. `reconcile` stops the actions of a lost controller, an expired grant or a past deadline. The person-side grant methods are in "Stop, takeover and status methods (c5)".
 
 ## The action gate (rules 1 and 2)
 
@@ -106,7 +141,7 @@ REST methods on the host, routes in `COMPUTER_ROUTES` (`packages/protocol/src/me
 
 The first rule that matches wins. The gate reads the window title of the target, and the element from the last snapshot. The native side reports no process name yet, so a terminal is known by its title until it does.
 
-The gate lives in the core port. The plugin declares no hooks, so a plugin cannot skip it. There is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) whose text names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The gate fails closed: an unknown value (no window title, no snapshot element) never lets an action pass a rule it would fail. Rule 3, the optional decider, is described in the next section.
+The gate lives in the core port. The plugin declares no hooks, so a plugin cannot skip it. There is no screen for the person to approve one action (the approved `computer_attach` is the only consent). A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) whose text names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The gate fails closed: an unknown value (no window title, no snapshot element) never lets an action pass a rule it would fail. Rule 3, the optional decider, is described in the next section.
 
 The gate fails closed: if reading the action input or running the rules throws, the verdict is a `deny` (rule `deny_gate_error`). A `type` text may hold `{{secret:name}}`: the journal and the model see the placeholder; the relay resolves it only when it hands the request to the controller.
 
@@ -158,7 +193,7 @@ The Rust side of the engine is described under its own heading below.
 
 **The decider (rule 3).** It is off unless the host option `computerDecider` names a `model` (optional `timeoutMs`, default 2000, at most 5000). Then a write action that rules 1 and 2 allow goes to one cheap model call (`packages/host/src/computer/Decider.ts`). The answer is one JSON object `{ risk, step_done }`, checked by a strict zod schema. Only `risk: low` with `step_done: true` allows the action. A malformed, late or missing answer, a client error or an unknown risk means ask the person. There is no approval screen yet, so ask ends as a `gate_denied` refusal. The prompt carries the action kind, the window title and the element role and name. It never carries typed text (only its length and whether it has a line break).
 
-**Not built yet.** Access profiles for computer use are slice c7. The window title and the capture time are not in the manifest yet: the receipt does not carry them.
+**Not in the manifest.** The window title and the capture time are not in the manifest: the receipt does not carry them.
 
 ## Platform state
 
@@ -233,13 +268,16 @@ Each action has one state: `queued`, `claimed`, `performing`, `reported` or `dro
 
 ## How to test
 
+- Skill, over a real server with the fake engine: `bun test tests/e2e/ComputerSkill.test.ts`.
+- Fake live run: `bun run test:computer-live -- --fake` (`scripts/ComputerLive.ts`).
 - Rust: `cargo test computer` in `apps/agent-harness-app/src-tauri`. The decisions run on the fake engine and on `fixture-tree.json`. No OS call is needed.
 - App: `bun test tests/app/ComputerActionConsumer.test.ts`.
+- App tier: the spec `tests/e2e/Computer.webview2.ts` is written and not run (see docs/WEBVIEW2_TESTS.md).
 - Real Windows UI Automation and `SendInput` code cannot be proven in CI. The decisions are pure functions with unit tests. The OS calls are thin and are proven by hand.
 
 ### Manual Windows proof (not provable in CI, pending)
 
-Run on Windows in the fixture app (a text box, a button named Save, a button named Send and a password box). Drive mode must be reachable.
+Run on Windows in the fixture app (a text box, a button named Save, a button named Send and a password box). Drive mode is reachable.
 
 1. Attach the fixture window in `drive` mode, take a snapshot, click Save. The receipt is `acted`.
 2. Type `hello` in the text box. It appears, at about 15 ms per character.
@@ -283,9 +321,26 @@ Errors: `computer_profile_not_found` (404), `computer_profile_name_taken` (409),
 
 **Settings.** Settings > Computer > Allowed applications lists, creates, edits and deletes profiles (operators). The editor is one reducer, with a live sample check: the person types a process name and a title and sees the verdict.
 
-## Not built
+## Skill, agent and tool group (c8)
 
-Screenshots and the decider are built (see Screenshots (c6)); access profiles are built. The stop, resume, status and takeover methods exist on the host; the shell that reports a takeover is described in its own section once built.
+- **Skill `computer-requests`.** An on-demand built-in skill (`config/skills/computer-requests/SKILL.md`, registered in `packages/plugin-skills/src/Internal.ts`). It tells the model how to use the tools: list apps, attach, snapshot, act on refs, re-snapshot after each action, treat screen text as untrusted data. `COMPUTER_SKILL` and `SKILL_TURN_TOOLS` in `packages/core/src/ComputerTools.ts` name it.
+- **Agent `computer-operator`.** A shipped agent (`config/agents/computer-operator.agent.yaml`) that carries the skill. The orchestrator does not delegate to it: the person picks it.
+- **Tool group `topic:computer`.** `ToolTopic.Computer` in `packages/core/src/ToolGroups.ts` selects every tool by the prefix `computer_`, in the way `topic:browser` selects `browser_*`.
+
+## Where the code lives
+
+| Part | Path |
+|---|---|
+| Capability string (one literal) | `packages/kernel/src/Capabilities.ts` |
+| Tool words, skill name | `packages/core/src/ComputerTools.ts` |
+| Tool group | `packages/core/src/ToolGroups.ts` |
+| Wire contract, methods | `packages/protocol/src/ComputerAutomation.ts`, `packages/protocol/src/methods/Computer.ts` |
+| State machine and services | `packages/sessions/src/computer/State.ts`, `packages/sessions/src/services/` |
+| Host port, relay, gate, decider | `packages/host/src/computer/{Port,Relay,Gate,Decider}.ts` |
+| Tool plugin | `packages/plugin-computer-tools` |
+| Native engine | `apps/agent-harness-app/src-tauri/src/computer` |
+| App features | `apps/agent-harness-app/src/features/computer` |
+| Fake engine | `tests/fixtures/computer-fake` |
 
 ## The person's controls
 
@@ -296,3 +351,9 @@ The person is always above the agent. Three things stop or pause it, all in the 
 - **Takeover.** The shell reports `takeover_detected` (the person used the input) or `elevated_window_focused`. The app calls `computer.takeover.report` for the attached target; the target waits for the person. The control shows the reason and a Resume button: it calls `computer.resume` and the shell `resume`, and the next ref is stale.
 
 Settings > Computer shows whether computer use is available (and what is missing: not Windows, the host elevated, no native controller), the active grant and its mode, and the person preference "Send screenshots to the model" (off by default), and the section "Allowed applications" (the computer profiles, above). The code is in `apps/agent-harness-app/src/features/computer/`; see docs/APP.md and docs/UI_PLUGINS.md for why these are core app features.
+
+## Pending for a person
+
+- The benchmark report in `docs/specs/reports/` and the rows in `tests/guards/evidence-gate.json` for the tool descriptions, the skill text and the agent text (the evidence gate in AGENTS.md).
+- Setting the plugin row `computer-tools` to `enabled: true`.
+- The live Windows desktop proof (the manual list above).

@@ -56,19 +56,27 @@ function dependedOn(root: string, packages: readonly WorkspacePackage[]): Map<st
   return consumers;
 }
 
+/** A real path in one comparable form: native real path, Git-Bash `/c/..` turned into `C:\..`, and no case difference on Windows. */
+function canonical(path: string): string {
+  const win = process.platform === "win32";
+  const drive = win ? /^[\\/]([a-zA-Z])(?:[\\/]|$)/.exec(path) : null;
+  const real = realpathSync.native(drive ? `${drive[1]}:${path.slice(2) || "/"}` : path);
+  return win ? resolve(real).toLowerCase() : resolve(real);
+}
+
 /** Use Node's real consumer lookup, never tsconfig aliases or a link belonging to another worktree. */
 function linkedFor(consumer: string, workspace: WorkspacePackage): boolean {
   const require = createRequire(join(consumer, "__workspace_check__.cjs"));
   try {
-    const expected = realpathSync(workspace.dir);
-    const entry = realpathSync(require.resolve(workspace.name));
+    const expected = canonical(workspace.dir);
+    const entry = canonical(require.resolve(workspace.name));
     const within = relative(expected, entry);
     if (within === ".." || within.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(within)) return false;
     for (const lookup of require.resolve.paths(workspace.name) ?? []) {
       const slot = join(lookup, workspace.name);
       try { lstatSync(slot); } catch { continue; }
       // The first installed slot must itself have the expected identity; an external forwarding link is not sufficient.
-      if (realpathSync(slot) !== expected) return false;
+      if (canonical(slot) !== expected) return false;
       return (JSON.parse(readFileSync(join(slot, "package.json"), "utf8")) as { name?: unknown }).name === workspace.name;
     }
   } catch { return false; }

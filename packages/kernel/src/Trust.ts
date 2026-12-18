@@ -4,6 +4,10 @@ import { PluginCapability, type PluginCapabilityName } from "./Capabilities";
 export const PluginTrust = { Bundled: "bundled", User: "user", Marketplace: "marketplace", SelfEdited: "self_edited" } as const;
 export type PluginTrust = (typeof PluginTrust)[keyof typeof PluginTrust];
 
+/** The two sources a host may put on a plugins row (`source`); a file row cannot claim `bundled` or `path`. */
+export const RowSource = { Marketplace: "marketplace", Agent: "agent" } as const;
+export type RowSource = (typeof RowSource)[keyof typeof RowSource];
+
 export type PluginSource = "bundled" | "path" | "marketplace" | "agent";
 
 export function trustFromSource(source: PluginSource): PluginTrust {

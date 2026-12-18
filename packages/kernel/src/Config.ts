@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 import { parseCapability } from "./Capabilities";
+import { RowSource } from "./Trust";
 
 /** Where a plugin runs. Absent means `process`. */
 export const PluginIsolation = { Process: "process", Worker: "worker" } as const;
@@ -27,6 +28,8 @@ export const PluginRowSchema = z
     options: z.record(z.string(), z.unknown()).default({}),
     enabled: z.boolean().default(true),
     isolation: z.enum([PluginIsolation.Process, PluginIsolation.Worker]).optional(),
+    /** Where the host got the plugin: `marketplace` or `agent`. Absent: the kernel derives the tier from the module. Set by the host, never raises trust. */
+    source: z.enum([RowSource.Marketplace, RowSource.Agent]).optional(),
   })
   .strict();
 

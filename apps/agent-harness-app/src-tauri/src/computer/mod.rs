@@ -1,9 +1,10 @@
 //! Computer use, native side: the engine seam, the real Windows read engine and the three fixed commands.
-//! Slice c3 observes only (apps, attach, snapshot, close). Click, type, key and screenshot are refused as `unsupported_target`.
+//! Slice c4 adds click, type and key behind the grant mode; screenshot is still refused as `unsupported_target`.
 //! Every refusal is a receipt, never a Rust error. The decisions are pure and run over any `ComputerEngine`; the OS calls are thin.
 pub(crate) mod engine;
 #[cfg(test)]
 pub(crate) mod fake;
+pub(crate) mod input;
 pub(crate) mod uia;
 #[cfg(windows)]
 mod uia_win;
@@ -52,21 +53,31 @@ impl WindowWire {
     }
 }
 
+/// The grant mode of the wire (`ComputerGrantMode`).
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum GrantMode {
+    Observe,
+    Drive,
+}
+
 #[derive(Deserialize)]
 struct AuthorityWire {
+    mode: GrantMode,
     window: WindowWire,
 }
 
-/// The actions of the wire (`ComputerActionKind`). Fields the observe slice does not read are ignored.
+/// The actions of the wire (`ComputerActionKind`). Fields an action does not read are ignored.
+/// There is no `Debug` on purpose: a `type` action carries text that must not reach a log.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ActionWire {
     Apps,
     Attach { window_id: String },
     Snapshot { expected_target_epoch: u64, max_nodes: usize, max_text_chars: usize },
-    Click,
-    Type,
-    Key,
+    Click { expected_target_epoch: u64, element_ref: String },
+    Type { expected_target_epoch: u64, element_ref: String, text: String },
+    Key { expected_target_epoch: u64, key: String },
     Screenshot,
     Close,
 }
@@ -141,7 +152,12 @@ pub(crate) struct Controller {
     target_epoch: u64,
     snapshots: u64,
     cancelled: Arc<Mutex<HashSet<String>>>,
+    /// Action ids whose input went out with an unknown outcome, and the code of it. The same id is answered from here and never run again.
+    uncertain: Vec<(String, &'static str)>,
 }
+
+/// How many uncertain action ids the controller remembers.
+const MAX_UNCERTAIN: usize = 64;
 
 impl Controller {
     pub(crate) fn new(engine: Box<dyn ComputerEngine>) -> Self {
@@ -150,15 +166,44 @@ impl Controller {
 
     /// `cancelled` is shared with the caller: an action id put there is refused before it reaches the engine.
     pub(crate) fn with_cancel(engine: Box<dyn ComputerEngine>, cancelled: Arc<Mutex<HashSet<String>>>) -> Self {
-        Controller { engine, attached: None, target_epoch: 0, snapshots: 0, cancelled }
+        Controller { engine, attached: None, target_epoch: 0, snapshots: 0, cancelled, uncertain: Vec::new() }
+    }
+
+    /// The receipt of a drive action: refusals first (mode, drive support, stale target), then the engine call.
+    /// A fault after dispatch is remembered and answered as `uncertain`; the action is never run twice.
+    fn drive(&mut self, req: &RequestWire, expected_epoch: u64, call: impl FnOnce(&mut dyn ComputerEngine) -> EngineResult<()>) -> Value {
+        if req.authority.mode != GrantMode::Drive {
+            return refused(req, refusal::MODE_OBSERVE_ONLY);
+        }
+        if !self.engine.capabilities().can_drive {
+            return refused(req, refusal::NATIVE_UNAVAILABLE);
+        }
+        if !self.attached_matches(req) || expected_epoch != self.target_epoch {
+            return refused(req, refusal::STALE_TARGET);
+        }
+        if let Some((_, code)) = self.uncertain.iter().find(|(id, _)| *id == req.action_id) {
+            return receipt(req, "uncertain", json!({ "code": code }));
+        }
+        match call(self.engine.as_mut()) {
+            Ok(()) => receipt(req, "acted", json!({ "target_epoch": self.target_epoch })),
+            Err(EngineError::Uncertain(code)) => {
+                if self.uncertain.len() >= MAX_UNCERTAIN {
+                    self.uncertain.remove(0);
+                }
+                self.uncertain.push((req.action_id.clone(), code));
+                receipt(req, "uncertain", json!({ "code": code }))
+            }
+            Err(e) => refused(req, e.code()),
+        }
     }
 
     pub(crate) fn capability_flags(&self) -> Value {
         capability_flags(self.engine.capabilities())
     }
 
-    /// Drop the attached window. Not an error when nothing is attached or the engine is unavailable.
+    /// Release held input and drop the attached window. Not an error when nothing is attached or the engine is unavailable.
     pub(crate) fn reset(&mut self) {
+        let _ = self.engine.release_input();
         self.attached = None;
         let _ = self.engine.close();
     }
@@ -220,15 +265,26 @@ impl Controller {
                     Err(e) => refused(&req, e.code()),
                 }
             }
+            ActionWire::Click { expected_target_epoch, element_ref } => self.drive(&req, *expected_target_epoch, |e| e.click(element_ref)),
+            ActionWire::Type { expected_target_epoch, element_ref, text } => self.drive(&req, *expected_target_epoch, |e| e.type_text(element_ref, text)),
+            ActionWire::Key { expected_target_epoch, key } => self.drive(&req, *expected_target_epoch, |e| e.press_key(key)),
             ActionWire::Close => {
+                let _ = self.engine.release_input();
                 self.attached = None;
                 match self.engine.close() {
                     Ok(()) => receipt(&req, "closed", json!({})),
                     Err(e) => refused(&req, e.code()),
                 }
             }
-            ActionWire::Click | ActionWire::Type | ActionWire::Key | ActionWire::Screenshot => refused(&req, refusal::UNSUPPORTED_TARGET),
+            ActionWire::Screenshot => refused(&req, refusal::UNSUPPORTED_TARGET),
         })
+    }
+}
+
+impl Drop for Controller {
+    /// Whatever ends the controller (a closed channel, a panic that unwinds), nothing stays pressed.
+    fn drop(&mut self) {
+        let _ = self.engine.release_input();
     }
 }
 
@@ -499,16 +555,153 @@ mod tests {
     }
 
     #[test]
-    fn drive_and_screenshot_actions_are_unsupported_in_this_slice() {
-        let table = [
-            json!({ "kind": "click", "expected_target_epoch": 1, "snapshot_id": "s", "element_ref": "e1-1" }),
-            json!({ "kind": "type", "expected_target_epoch": 1, "snapshot_id": "s", "element_ref": "e1-1", "text": "x" }),
-            json!({ "kind": "key", "expected_target_epoch": 1, "key": "Enter" }),
-            json!({ "kind": "screenshot", "expected_target_epoch": 1 }),
-        ];
-        for action in table {
-            assert_eq!(code(&run(&mut controller(), action)), ("refused", "unsupported_target"));
+    fn screenshot_is_unsupported_in_this_slice() {
+        let action = json!({ "kind": "screenshot", "expected_target_epoch": 1 });
+        assert_eq!(code(&run(&mut controller(), action)), ("refused", "unsupported_target"));
+    }
+
+    fn drive_controller() -> (Controller, Arc<Mutex<Vec<String>>>) {
+        let mut tree = vec![node(1, "OK"), node(2, "Cancel")];
+        tree.push(RawNode { element_ref: "e1-pw".into(), role: "edit".into(), name: "Secret".into(), value: None, is_password: true });
+        let engine = FakeEngine::new(99, vec![info("w1", 1, false)], tree);
+        let log = engine.log();
+        (Controller::new(Box::new(engine)), log)
+    }
+    fn drive_as(c: &mut Controller, action: Value, mode: &str, action_id: &str) -> Value {
+        let mut req = request(action, "w1", 1, 2000);
+        req["authority"]["mode"] = json!(mode);
+        req["action_id"] = json!(action_id);
+        c.perform(&req, NOW).unwrap()
+    }
+    fn drive(c: &mut Controller, action: Value) -> Value {
+        drive_as(c, action, "drive", "a1")
+    }
+    fn click(epoch: u64, element: &str) -> Value {
+        json!({ "kind": "click", "expected_target_epoch": epoch, "snapshot_id": "s", "element_ref": element })
+    }
+    fn type_in(epoch: u64, element: &str, text: &str) -> Value {
+        json!({ "kind": "type", "expected_target_epoch": epoch, "snapshot_id": "s", "element_ref": element, "text": text })
+    }
+    fn key(epoch: u64, key: &str) -> Value {
+        json!({ "kind": "key", "expected_target_epoch": epoch, "key": key })
+    }
+
+    #[test]
+    fn a_drive_action_on_the_attached_window_is_acted_with_the_target_epoch() {
+        for action in [click(1, "e1-1"), type_in(1, "e1-1", "hello"), key(1, "Ctrl+A")] {
+            let (mut c, _) = drive_controller();
+            attach(&mut c);
+            let receipt = drive(&mut c, action);
+            assert_eq!(receipt["kind"], "acted");
+            assert_eq!(receipt["target_epoch"], 1);
+            assert_eq!(receipt["action_id"], "a1");
         }
+    }
+
+    #[test]
+    fn drive_refusals_are_receipts_with_a_code() {
+        let table = [
+            ("observe grant", "observe", click(1, "e1-1"), "mode_observe_only"),
+            ("observe grant, type", "observe", type_in(1, "e1-1", "x"), "mode_observe_only"),
+            ("observe grant, key", "observe", key(1, "Enter"), "mode_observe_only"),
+            ("password field", "drive", type_in(1, "e1-pw", "x"), "password_field"),
+            ("stale epoch", "drive", click(2, "e1-1"), "stale_target"),
+            ("unknown element", "drive", click(1, "e9-9"), "stale_element"),
+            ("bad key", "drive", key(1, "Ctrl+Nope"), "not_actionable"),
+            ("empty text", "drive", type_in(1, "e1-1", ""), "not_actionable"),
+        ];
+        for (name, mode, action, want) in table {
+            let (mut c, _) = drive_controller();
+            attach(&mut c);
+            assert_eq!(code(&drive_as(&mut c, action, mode, "a1")), ("refused", want), "{name}");
+        }
+    }
+
+    #[test]
+    fn drive_without_an_attach_or_on_another_window_is_stale() {
+        let (mut c, _) = drive_controller();
+        assert_eq!(code(&drive(&mut c, key(1, "Enter"))), ("refused", "stale_target"));
+        attach(&mut c);
+        let mut other = request(key(1, "Enter"), "w2", 1, 2000);
+        other["authority"]["mode"] = json!("drive");
+        assert_eq!(code(&c.perform(&other, NOW).unwrap()), ("refused", "stale_target"));
+    }
+
+    #[test]
+    fn a_refused_drive_action_does_no_input() {
+        let (mut c, log) = drive_controller();
+        attach(&mut c);
+        drive_as(&mut c, click(1, "e1-1"), "observe", "a1");
+        drive(&mut c, type_in(1, "e1-pw", "x"));
+        drive(&mut c, click(2, "e1-1"));
+        assert!(log.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_uncertain_action_is_answered_again_and_never_replayed() {
+        let mut engine = FakeEngine::new(99, vec![info("w1", 1, false)], vec![node(1, "OK")]);
+        engine.inject_drive(fake::DriveFault::DispatchFails);
+        let log = engine.log();
+        let mut c = Controller::new(Box::new(engine));
+        attach(&mut c);
+        let first = drive(&mut c, click(1, "e1-1"));
+        assert_eq!(code(&first), ("uncertain", "mutation_outcome_unknown"));
+        let steps = log.lock().unwrap().len();
+        assert!(steps > 0);
+        let second = drive(&mut c, click(1, "e1-1"));
+        assert_eq!(code(&second), ("uncertain", "mutation_outcome_unknown"));
+        assert_eq!(log.lock().unwrap().len(), steps);
+        // Another action id is a new action and runs.
+        assert_eq!(drive_as(&mut c, click(1, "e1-1"), "drive", "a2")["kind"], "acted");
+    }
+
+    #[test]
+    fn a_secure_desktop_refuses_input() {
+        let mut engine = FakeEngine::new(99, vec![info("w1", 1, false)], vec![node(1, "OK")]);
+        engine.inject_drive(fake::DriveFault::SecureInput);
+        let mut c = Controller::new(Box::new(engine));
+        attach(&mut c);
+        assert_eq!(code(&drive(&mut c, key(1, "Enter"))), ("refused", "secure_input"));
+    }
+
+    #[test]
+    fn held_input_is_released_on_reset_close_and_drop() {
+        let (mut c, log) = drive_controller();
+        attach(&mut c);
+        c.reset();
+        assert!(log.lock().unwrap().iter().any(|s| s == "release_input"));
+        let (mut c, log) = drive_controller();
+        attach(&mut c);
+        run(&mut c, json!({ "kind": "close", "expected_target_epoch": 1 }));
+        assert!(log.lock().unwrap().iter().any(|s| s == "release_input"));
+        let (c, log) = drive_controller();
+        drop(c);
+        assert!(log.lock().unwrap().iter().any(|s| s == "release_input"));
+    }
+
+    #[test]
+    fn an_engine_without_drive_support_refuses_drive_as_unavailable() {
+        struct ObserveOnly(FakeEngine);
+        impl ComputerEngine for ObserveOnly {
+            fn capabilities(&self) -> EngineCapabilities {
+                EngineCapabilities { can_drive: false, ..self.0.capabilities() }
+            }
+            fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {
+                self.0.list_windows()
+            }
+            fn attach(&mut self, identity: &WindowIdentity) -> EngineResult<WindowInfo> {
+                self.0.attach(identity)
+            }
+            fn snapshot(&mut self) -> EngineResult<Snapshot> {
+                self.0.snapshot()
+            }
+            fn close(&mut self) -> EngineResult<()> {
+                self.0.close()
+            }
+        }
+        let mut c = Controller::new(Box::new(ObserveOnly(FakeEngine::new(99, vec![info("w1", 1, false)], vec![node(1, "OK")]))));
+        attach(&mut c);
+        assert_eq!(code(&drive(&mut c, click(1, "e1-1"))), ("refused", "native_unavailable"));
     }
 
     #[test]

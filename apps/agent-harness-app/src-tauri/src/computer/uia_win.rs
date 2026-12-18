@@ -1,12 +1,14 @@
 //! The thin UI Automation layer: it reads one window into the plain `UiaNode` tree and decides nothing.
 //! A password element is not read beyond its flag; its value and children are never requested.
+use super::input::{ElementFacts, Rect, StepResult};
 use super::uia::*;
-use ::windows::core::Interface;
+use ::windows::core::{Interface, BSTR};
 use ::windows::Win32::Foundation::HWND;
 use ::windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use ::windows::Win32::System::Ole::{SafeArrayDestroy, SafeArrayGetElement, SafeArrayGetLBound, SafeArrayGetUBound};
 use ::windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationTreeWalker, IUIAutomationValuePattern, UIA_ValuePatternId,
+    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
+    IUIAutomationTreeWalker, IUIAutomationValuePattern, UIA_InvokePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
 
 pub(crate) struct Automation {
@@ -89,4 +91,86 @@ fn runtime_id(element: &IUIAutomationElement) -> RuntimeId {
         let _ = SafeArrayDestroy(array);
     }
     ids
+}
+
+// Acting on elements: patterns only; every decision (which step, what next) is in `input.rs`.
+
+impl Automation {
+    /// The live element behind a runtime id of the latest snapshot, searched in the window under the same bounds as the read.
+    pub(crate) fn find(&self, hwnd: HWND, id: &RuntimeId) -> Option<IUIAutomationElement> {
+        let root = unsafe { self.automation.ElementFromHandle(hwnd).ok()? };
+        let mut budget = MAX_WALK_NODES;
+        self.search(&root, id, 0, &mut budget)
+    }
+
+    fn search(&self, element: &IUIAutomationElement, id: &RuntimeId, depth: usize, budget: &mut usize) -> Option<IUIAutomationElement> {
+        if *budget == 0 {
+            return None;
+        }
+        *budget -= 1;
+        if runtime_id(element) == *id {
+            return Some(element.clone());
+        }
+        if depth >= MAX_WALK_DEPTH {
+            return None;
+        }
+        let mut child = unsafe { self.walker.GetFirstChildElement(element) }.ok();
+        while let Some(current) = child {
+            if let Some(found) = self.search(&current, id, depth + 1, budget) {
+                return Some(found);
+            }
+            child = unsafe { self.walker.GetNextSiblingElement(&current) }.ok();
+        }
+        None
+    }
+}
+
+/// What the planner needs of a live element, and its bounding rectangle. An unreadable password flag counts as a password.
+pub(crate) fn facts(element: &IUIAutomationElement) -> (ElementFacts, Option<Rect>) {
+    let is_password = unsafe { element.CurrentIsPassword() }.map(|b| b.as_bool()).unwrap_or(true);
+    let enabled = unsafe { element.CurrentIsEnabled() }.map(|b| b.as_bool()).unwrap_or(false);
+    let offscreen = unsafe { element.CurrentIsOffscreen() }.map(|b| b.as_bool()).unwrap_or(false);
+    let value_settable_empty = !is_password && value_pattern(element).is_some_and(|p| {
+        let writable = unsafe { p.CurrentIsReadOnly() }.map(|b| !b.as_bool()).unwrap_or(false);
+        writable && unsafe { p.CurrentValue() }.map(|v| v.is_empty()).unwrap_or(false)
+    });
+    let rect = unsafe { element.CurrentBoundingRectangle() }.ok().map(|r| Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+    (ElementFacts { is_password, enabled, offscreen, value_settable_empty }, rect)
+}
+
+fn value_pattern(element: &IUIAutomationElement) -> Option<IUIAutomationValuePattern> {
+    unsafe { element.GetCurrentPattern(UIA_ValuePatternId) }.ok()?.cast().ok()
+}
+
+/// Invoke, else toggle, else select. A missing pattern is `NotSupported` (nothing happened); a failing one is `Failed`.
+pub(crate) fn invoke(element: &IUIAutomationElement) -> StepResult {
+    if let Some(pattern) = unsafe { element.GetCurrentPattern(UIA_InvokePatternId) }.ok().and_then(|p| p.cast::<IUIAutomationInvokePattern>().ok()) {
+        return done_or_failed(unsafe { pattern.Invoke() });
+    }
+    if let Some(pattern) = unsafe { element.GetCurrentPattern(UIA_TogglePatternId) }.ok().and_then(|p| p.cast::<IUIAutomationTogglePattern>().ok()) {
+        return done_or_failed(unsafe { pattern.Toggle() });
+    }
+    if let Some(pattern) = unsafe { element.GetCurrentPattern(UIA_SelectionItemPatternId) }.ok().and_then(|p| p.cast::<IUIAutomationSelectionItemPattern>().ok()) {
+        return done_or_failed(unsafe { pattern.Select() });
+    }
+    StepResult::NotSupported
+}
+
+pub(crate) fn set_value(element: &IUIAutomationElement, text: &str) -> StepResult {
+    match value_pattern(element) {
+        Some(pattern) => done_or_failed(unsafe { pattern.SetValue(&BSTR::from(text)) }),
+        None => StepResult::NotSupported,
+    }
+}
+
+pub(crate) fn focus(element: &IUIAutomationElement) -> StepResult {
+    done_or_failed(unsafe { element.SetFocus() })
+}
+
+fn done_or_failed(result: ::windows::core::Result<()>) -> StepResult {
+    if result.is_ok() {
+        StepResult::Done
+    } else {
+        StepResult::Failed
+    }
 }

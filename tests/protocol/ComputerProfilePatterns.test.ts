@@ -67,7 +67,7 @@ describe("computerRestrictionVerdict", () => {
   ])("%s", (_name, profiles, allowed, rule) => {
     const verdict = computerRestrictionVerdict(profiles === undefined ? undefined : { profiles: profiles as ComputerRestrictionProfile[] }, notepad);
     expect(verdict.allowed).toBe(allowed);
-    if (!verdict.allowed) expect(verdict.rule).toBe(rule as string);
+    if (!verdict.allowed) expect(verdict.rule as string).toBe(rule as string);
   });
 
   test("the refusal names the profile that refuses", () => {

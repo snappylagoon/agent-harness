@@ -1,0 +1,8 @@
+# Orca per-repo config (https://github.com/stablyai/orca, docs "orca.yaml").
+#
+# `references/` holds third-party clones used for research. It is gitignored (.gitignore) and large, so a new worktree must not
+# get a copy. Orca links it to the primary checkout instead: a junction on Windows, a symlink elsewhere. Edits through the
+# link change the primary checkout's folder. The folder must already exist in the primary checkout, else Orca skips it.
+worktree:
+  sharedDirectories:
+    - references

@@ -78,6 +78,8 @@
     "i18n:test": "bun test ./packages/i18n/tests/Foundation.test.ts ./packages/i18n/tests/React.test.tsx"
   },
   "dependencies": {
+    "@agent-harness/acp": "workspace:*",
+    "@agent-harness/acp-agent": "workspace:*",
     "@agent-harness/core": "workspace:*",
     "@agent-harness/agent": "workspace:*",
     "@agent-harness/harnesses": "workspace:*",

@@ -7,6 +7,7 @@
 import type { IMarketplaceAdminCall, IMarketplaceDone, IMarketplaceInspected, IMarketplaceListed, IMarketplaceUploaded, MarketplaceAdmin, MarketplaceKind, Scope } from "@agent-harness/plugin-marketplace";
 
 import type { IHost } from "../Host";
+import { isCommunityRef, setCommunityEnabled } from "./Community";
 
 /** The code of "the host mounts no marketplace": the other codes are the store's own, spelled `marketplace_<code>`. */
 export const MARKETPLACE_NOT_CONFIGURED = "marketplace_not_configured";
@@ -38,17 +39,22 @@ function adminOf(host: IHost): MarketplaceAdmin {
   return admin;
 }
 
+/** Throw `error`, a store refusal spelled for the wire. */
+export function spellRefusal(error: unknown): never {
+  // by name, not `instanceof`: the plugin is loaded by its path and may be a second copy of the module
+  if (error instanceof Error && error.name === "MarketplaceError") {
+    const { code, details } = error as Error & { code: string; details: Readonly<Record<string, unknown>> };
+    throw new MarketplaceRefused(`marketplace_${code}`, error.message, details);
+  }
+  throw error;
+}
+
 /** Run `work`, spelling a store refusal for the wire. */
 function refused<T>(work: () => T): T {
   try {
     return work();
   } catch (error) {
-    // by name, not `instanceof`: the plugin is loaded by its path and may be a second copy of the module
-    if (error instanceof Error && error.name === "MarketplaceError") {
-      const { code, details } = error as Error & { code: string; details: Readonly<Record<string, unknown>> };
-      throw new MarketplaceRefused(`marketplace_${code}`, error.message, details);
-    }
-    throw error;
+    return spellRefusal(error);
   }
 }
 
@@ -79,6 +85,11 @@ export function marketplaceUpload(host: IHost, input: { readonly name: string; r
   return refused(() => adminOf(host).upload(input.name, input.data));
 }
 
-export function marketplaceSetEnabled(host: IHost, input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone {
+/** A community plugin (`<id>@community`) is turned on or off by the install state, and mounted or unmounted now: that answer is a promise. Any other plugin answers at once. */
+export function marketplaceSetEnabled(host: IHost, input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone | Promise<IMarketplaceDone> {
+  adminOf(host);
+  if (isCommunityRef(host, input.ref)) {
+    return setCommunityEnabled(host, input.ref, input.enabled);
+  }
   return refused(() => adminOf(host).setEnabled({ ref: input.ref, enabled: input.enabled, ...(input.scope === undefined ? {} : { scope: input.scope }) }));
 }

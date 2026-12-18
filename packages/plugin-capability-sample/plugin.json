@@ -1,0 +1,16 @@
+{
+  "id": "capability-sample",
+  "title": "Capability sample",
+  "description": "A sample plugin. It shows hooks, turn tools, events and data. It scrubs a sample secret from tool results.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": true,
+  "capabilities": [
+    "hooks_gate",
+    "turn_tools",
+    "events_publish",
+    "events_subscribe:plugin.capability-sample.*",
+    "hooks_observe"
+  ]
+}

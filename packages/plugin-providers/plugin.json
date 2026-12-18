@@ -1,0 +1,10 @@
+{
+  "id": "providers",
+  "title": "Model providers",
+  "description": "Connects Anthropic, Google, OpenAI, OpenRouter, Bedrock, Ollama and local models.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "models",
+  "experimental": false,
+  "capabilities": []
+}

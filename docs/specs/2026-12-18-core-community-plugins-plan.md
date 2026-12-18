@@ -140,6 +140,10 @@ Community gate: `restricted` ↔ `allowed`, stored per person. In `restricted` n
 
 Rules for the steps: vertical slices; table-driven tests; scoped tests while developing; `bun run golden` to verify; no change to a system prompt or a tool description (evidence gate); docs updated with the code (`docs/PLUGINS.md`, `docs/PLUGIN_CAPABILITIES.md`, `docs/APP.md`).
 
+### Status of cc4
+
+cc4 is built: the engine installer and the install state machine (`plugin-marketplace`), and on the host the catalogue, the install calls, the gate and the mount of enabled community installs. Added methods: `plugins.catalogue.list`, `marketplace.community.inspect`, `.install`, `.update_check`, `.update`, `.uninstall`, `plugins.community_gate.get` and `.set`. `marketplace.set_enabled` handles `<id>@community`. New codes: `community_restricted` (403), `marketplace_release_failed` (502), `marketplace_hash_mismatch` and `marketplace_manifest_invalid`. Not built: `marketplace.community.add_url` (step cc5), and a default catalogue repository (open question 6): `createHost({ communityCatalogue })` names it, and the list is empty without it. A real network fetch is used only through the store's `FetchLike`; the tests use a table. How it works is in docs/PLUGINS.md, "Community plugins".
+
 ## 8. Not in this plan
 
 Ratings and downloads, a hosted catalogue (D2), plugin sandboxing (own specs), moving the UI plugins (`ui.plugins.*`) to the manifest (they join the Community "Yours" view only).

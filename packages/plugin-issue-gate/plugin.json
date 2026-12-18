@@ -1,0 +1,13 @@
+{
+  "id": "issue-gate",
+  "title": "Issue gate",
+  "description": "Checks the issue on a delegated task. It must be a real, open issue of the project. It also sets the delegate options.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "review",
+  "experimental": false,
+  "capabilities": [
+    "hooks_gate",
+    "delegate_options"
+  ]
+}

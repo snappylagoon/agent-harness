@@ -54,7 +54,7 @@ pub(crate) fn listable(windows: Vec<WindowInfo>, own_process_id: u32) -> Vec<Win
 }
 
 #[cfg(windows)]
-pub(crate) use engine_win::WindowsEngine;
+pub(crate) use engine_win::{foreground_blocks_us, WindowsEngine};
 
 #[cfg(windows)]
 mod engine_win {
@@ -155,6 +155,16 @@ mod engine_win {
         })
     }
 
+    /// True when the foreground window belongs to an elevated process and we are not elevated (the same check as `probe`).
+    /// No foreground window (a secure desktop) or an unreadable process is not reported here.
+    pub(crate) fn foreground_blocks_us() -> bool {
+        let hwnd = unsafe { GetForegroundWindow() };
+        if hwnd.0.is_null() {
+            return false;
+        }
+        process_facts(window_pid(hwnd)).is_some_and(|facts| blocks_as_elevated(facts.elevated, own_elevated()))
+    }
+
     unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let handles = &mut *(lparam.0 as *mut Vec<isize>);
         handles.push(hwnd.0 as isize);
@@ -247,6 +257,7 @@ mod engine_win {
         attached: Option<(WindowIdentity, isize)>,
         refs: RefTable,
         held: HeldInput,
+        watch: super::super::takeover::InputWatch,
     }
 
     impl WindowsEngine {
@@ -257,7 +268,7 @@ mod engine_win {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }
             let automation = uia_win::Automation::new().map_err(|_| EngineError::NativeUnavailable)?;
-            Ok(WindowsEngine { automation, own_process_id: unsafe { GetCurrentProcessId() }, own_elevated: own_elevated(), attached: None, refs: RefTable::default(), held: HeldInput::default() })
+            Ok(WindowsEngine { automation, own_process_id: unsafe { GetCurrentProcessId() }, own_elevated: own_elevated(), attached: None, refs: RefTable::default(), held: HeldInput::default(), watch: Default::default() })
         }
 
         fn live_window(&self, identity: &WindowIdentity) -> EngineResult<(WindowInfo, isize)> {
@@ -330,7 +341,7 @@ mod engine_win {
 
     impl ComputerEngine for WindowsEngine {
         fn capabilities(&self) -> EngineCapabilities {
-            EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: false, reports_elevated: true }
+            EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: false, reports_elevated: true, reports_takeover: true }
         }
 
         fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {
@@ -342,6 +353,7 @@ mod engine_win {
             let (live, handle) = self.live_window(identity)?;
             self.refs.clear();
             self.attached = Some((identity.clone(), handle));
+            self.watch.arm();
             Ok(live)
         }
 
@@ -387,7 +399,13 @@ mod engine_win {
             for step in self.held.release_all() {
                 let _ = self.exec(&step);
             }
+            // The hooks exist only while a window is attached: reset, close and drop all end here.
+            self.watch.disarm();
             Ok(())
+        }
+
+        fn resume_takeover(&mut self) {
+            self.watch.resume();
         }
     }
 

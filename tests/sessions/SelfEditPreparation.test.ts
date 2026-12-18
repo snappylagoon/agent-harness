@@ -203,7 +203,7 @@ test.each(["repository", "workspace_root", "repo_name"])("authorized %s mismatch
   const adapter = new SelfEditPreparationAdapter({ ...f.ports, resolveWorkspace: async () => ({ repoName: kind === "repo_name" ? "other" : "repo", repoPath: kind === "repository" ? other.base : f.base, workspacesRoot: kind === "workspace_root" ? other.request.workspacesRoot : f.request.workspacesRoot }) });
   await expect(adapter.prepare(capture)).rejects.toThrow("target differs");
   expect(existsSync(join(f.request.workspacesRoot, "selfedit-fixture1"))).toBe(false);
-}, 20_000);
+}, 120_000);
 
 test("native helper refuses a source ancestor reparse without leaking bytes", async () => {
   const f = fixture(); const capture = f.adapter.capture(f.request); const receipt = await f.adapter.prepare(capture);

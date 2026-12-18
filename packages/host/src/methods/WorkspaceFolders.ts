@@ -1,10 +1,12 @@
 import { WorkspaceFolderErrorCode } from "@agent-harness/core";
+import { EventType } from "@agent-harness/event-bus";
 import type { AiCaller } from "@agent-harness/core";
 import { WorkspaceAccess, WorkspaceFolderRefused, workspaceFolderStore } from "@agent-harness/agent";
 import type { WorkspaceFolder } from "@agent-harness/agent";
 import { SessionForbidden, SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
+import { publishHostEvent } from "./Changes";
 import { isOperator } from "./Config";
 import { hostEnsureFolderProject, hostFolderProjects } from "./Projects";
 import type { FolderProject } from "./Projects";
@@ -25,7 +27,7 @@ export type WorkspaceFolderWithProject = WorkspaceFolder & { readonly project?: 
 
 export type AddWorkspaceFolderInput = { readonly caller: AiCaller; readonly path: string; readonly access: WorkspaceAccess };
 
-function storeOf(host: IHost) {
+export function storeOf(host: IHost) {
   const file = host.workspaceFoldersFile;
   if (file === null) {
     throw new SessionRefused(WorkspaceFolderErrorCode.NotConfigured, "this host keeps no list of folders for the file tools: start it with a data folder");
@@ -38,6 +40,11 @@ export async function listWorkspaceFoldersWithProjects(host: IHost, caller: AiCa
   const { items } = listWorkspaceFolders(host);
   const projects = await hostFolderProjects(host, { caller, paths: items.map((folder) => folder.path) });
   return { items: items.map((folder, index) => (projects[index] === null ? folder : { ...folder, project: projects[index] as FolderProject })) };
+}
+
+/** Tell the readers the library changed (best effort, after the file was written). */
+export function announceWorkspaceFolders(host: IHost): Promise<void> {
+  return publishHostEvent(host, EventType.WorkspaceFoldersChanged, null, {});
 }
 
 export function listWorkspaceFolders(host: IHost): { readonly items: readonly WorkspaceFolder[] } {
@@ -63,6 +70,7 @@ export async function addWorkspaceFolder(host: IHost, input: AddWorkspaceFolderI
   const project = await hostEnsureFolderProject(host, { caller: input.caller, path: folder.path });
   // the project links the folder as a repo with `ask` access: the access the caller gave is put back
   folder = store.add(folder.path, folder.access);
+  await announceWorkspaceFolders(host);
   return project === null ? folder : { ...folder, project };
 }
 
@@ -71,5 +79,6 @@ export function removeWorkspaceFolder(host: IHost, input: { readonly caller: AiC
   if (!storeOf(host).remove(input.path)) {
     throw new SessionNotFound(WorkspaceFolderErrorCode.NotFound, `'${input.path}' is not one of the folders given to the file tools`);
   }
+  void announceWorkspaceFolders(host);
   return {};
 }

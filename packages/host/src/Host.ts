@@ -119,6 +119,8 @@ import type { PluginCollectionSummary } from "@agent-harness/plugin-data";
 import type { PluginRecord } from "@agent-harness/sessions";
 import { hostCreateSelfEditJob, hostGetSelfEditJob, hostCancelSelfEditJob, hostRetrySelfEditJob } from "./methods/SelfEdit";
 import type { SelfEditCallerInput } from "./methods/SelfEdit";
+import type { FolderScope } from "@agent-harness/core";
+import type { WorkspaceAccess } from "@agent-harness/agent";
 import type { HarnessId } from "@agent-harness/core";
 import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
@@ -163,6 +165,8 @@ import { disposeWorktreeWatch } from "./methods/ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
 import type { AddWorkspaceFolderInput, WorkspaceFolderWithProject } from "./methods/WorkspaceFolders";
+import { addSessionFolder, listSessionFolders, removeSessionFolder, setSessionFolderAccess, setSessionProjectFolders } from "./methods/SessionFolders";
+import type { SessionFolderList, SessionFolderRow } from "./methods/SessionFolders";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { envOnlyStore, liveAllowsPlaintext, liveRedactor, liveSecrets, scanRows, scrubPatterns } from "@agent-harness/plugin-secrets";
 import type { SecretsPluginOptions } from "@agent-harness/plugin-secrets";
@@ -982,6 +986,16 @@ export interface IHost {
   addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<WorkspaceFolderWithProject>;
   /** Take a folder away; `workspace_folder_not_found` when it was not given. */
   removeWorkspaceFolder(input: { readonly caller: AiCaller; readonly path: string }): Record<string, never>;
+  /** The folders of one chat (the first call copies the library once) and its project-folders flag. */
+  listSessionFolders(input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<SessionFolderList>;
+  /** Add a folder to the chat (`scope` global: also to the library, with no project). `full` access is an operator's. */
+  addSessionFolder(input: { readonly caller: AiCaller; readonly sessionId: string; readonly scope: FolderScope; readonly path: string; readonly access: WorkspaceAccess }): Promise<SessionFolderRow>;
+  /** Take a folder out of the chat (`scope` global: out of the library only; the chats keep their copies). */
+  removeSessionFolder(input: { readonly caller: AiCaller; readonly sessionId: string; readonly scope: FolderScope; readonly path: string }): Promise<Record<string, never>>;
+  /** Change the access of a folder of the chat, or of the library with `scope` global. */
+  setSessionFolderAccess(input: { readonly caller: AiCaller; readonly sessionId: string; readonly scope: FolderScope; readonly path: string; readonly access: WorkspaceAccess }): Promise<SessionFolderRow>;
+  /** Turn the chat's project folders on or off. */
+  setSessionProjectFolders(input: { readonly caller: AiCaller; readonly sessionId: string; readonly enabled: boolean }): Promise<{ readonly project_folders_enabled: boolean }>;
   /** Make a project: its folder under the projects base and the existing folders given as its repos. Committed; the access policy decides. */
   createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView>;
   /** A project named for the folder, with that folder as its one repo. */
@@ -3082,6 +3096,12 @@ class Host implements IHost {
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved> {
     return hostRemoveProjectWorkspace(this, input);
   }
+
+  listSessionFolders = (input: { readonly caller: AiCaller; readonly sessionId: string }) => listSessionFolders(this, input);
+  addSessionFolder = (input: Parameters<IHost["addSessionFolder"]>[0]) => addSessionFolder(this, input);
+  removeSessionFolder = (input: Parameters<IHost["removeSessionFolder"]>[0]) => removeSessionFolder(this, input);
+  setSessionFolderAccess = (input: Parameters<IHost["setSessionFolderAccess"]>[0]) => setSessionFolderAccess(this, input);
+  setSessionProjectFolders = (input: Parameters<IHost["setSessionProjectFolders"]>[0]) => setSessionProjectFolders(this, input);
 
   listWorkspaceFolders(): { readonly items: readonly { readonly path: string; readonly access: "ask" | "full" }[] } {
     return listWorkspaceFolders(this);

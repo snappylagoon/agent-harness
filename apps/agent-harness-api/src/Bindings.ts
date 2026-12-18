@@ -722,6 +722,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "speech.status": (c, p) => c.host.speechStatus({ caller: who(c), model: p.model }),
   "harnesses.status": (c, p) => c.host.harnessesStatus({ caller: who(c), refresh: p.refresh, harnessId: p.harnessId }),
   "harnesses.sign_in": (c, p) => c.host.harnessesSignIn({ caller: who(c), harnessId: p.harnessId }),
+  "harnesses.install": (c, p) => c.host.harnessesInstall({ caller: who(c), harnessId: p.harnessId }),
   "harnesses.models": (c, p) => c.host.harnessesModels({ caller: who(c), refresh: p.refresh, harnessId: p.harnessId }),
   "speech.download": (c, p) => c.host.speechDownload({ caller: who(c), consent: p.consent, modelId: p.modelId }),
   "speech.download_cancel": (c, p) => c.host.speechDownloadCancel({ caller: who(c), modelId: p.modelId }),

@@ -318,6 +318,12 @@
       "params": "harnesses.sign_in.params",
       "result": "harnesses.sign_in.result"
     },
+    "harnesses.install": {
+      "transport": "rest+ws",
+      "scope": "terminals:run",
+      "params": "harnesses.install.params",
+      "result": "harnesses.install.result"
+    },
     "harnesses.models": {
       "transport": "rest+ws",
       "scope": "*",
@@ -7969,6 +7975,10 @@
                 "type": "string",
                 "description": "How to install the CLI, for display"
               },
+              "install_command": {
+                "type": "string",
+                "description": "The CLI install command as one line, or empty when installed via a web guide (the Install button runs it in a terminal)"
+              },
               "login_command": {
                 "type": "string",
                 "description": "The sign-in command as one line, for display (the Sign in button runs it in a terminal)"
@@ -8009,6 +8019,7 @@
               "minimum_version",
               "recorded_version",
               "install_hint",
+              "install_command",
               "login_command",
               "docs_url",
               "can_start",
@@ -8045,6 +8056,53 @@
       "additionalProperties": false
     },
     "harnesses.sign_in.result": {
+      "type": "object",
+      "properties": {
+        "harness_id": {
+          "type": "string",
+          "enum": [
+            "claude_code",
+            "codex",
+            "grok",
+            "antigravity"
+          ]
+        },
+        "terminal_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The terminal that runs the login (the app shows it with `terminals.attach`)"
+        },
+        "command": {
+          "type": "string",
+          "description": "The login command line the terminal runs, for display"
+        }
+      },
+      "required": [
+        "harness_id",
+        "terminal_id",
+        "command"
+      ],
+      "additionalProperties": false
+    },
+    "harnesses.install.params": {
+      "type": "object",
+      "properties": {
+        "harness_id": {
+          "type": "string",
+          "enum": [
+            "claude_code",
+            "codex",
+            "grok",
+            "antigravity"
+          ]
+        }
+      },
+      "required": [
+        "harness_id"
+      ],
+      "additionalProperties": false
+    },
+    "harnesses.install.result": {
       "type": "object",
       "properties": {
         "harness_id": {

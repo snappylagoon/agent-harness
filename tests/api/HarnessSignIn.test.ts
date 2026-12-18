@@ -103,6 +103,16 @@ describe("harnesses.sign_in", () => {
     const ran = await signIn(harness, token);
     expect([ran.status, ran.json.error.code]).toEqual([status, code]);
   });
+
+  test.each([
+    { name: "a ready harness", harness: HarnessId.Codex, token: undefined, status: 409, code: AiErrorCode.HarnessNotInstallable },
+    { name: "a harness with no CLI install command", harness: HarnessId.Antigravity, token: undefined, status: 422, code: AiErrorCode.HarnessNoInstallCommand },
+    { name: "a caller who is not an operator", harness: HarnessId.Codex, token: "agha_bob_secret", status: 403, code: "session_forbidden" },
+    { name: "a token without terminals:run", harness: HarnessId.Codex, token: "agha_reader_secret", status: 403, code: "forbidden_scope" },
+  ])("harnesses.install: $name is refused with $code", async ({ harness, token, status, code }) => {
+    const ran = await call(running, "POST", `${H}/${harness}/install`, { ...(token === undefined ? {} : { token }) });
+    expect([ran.status, ran.json.error.code]).toEqual([status, code]);
+  });
 });
 
 describe("a stale probe", () => {

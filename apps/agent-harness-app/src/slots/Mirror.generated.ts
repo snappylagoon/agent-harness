@@ -438,6 +438,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "speech.follow": "speech:write",
   "harnesses.status": "*",
   "harnesses.sign_in": "terminals:run",
+  "harnesses.install": "terminals:run",
   "harnesses.models": "*",
   "projects.orchestrator.ensure": "sessions:write",
   "projects.create": "projects:write",

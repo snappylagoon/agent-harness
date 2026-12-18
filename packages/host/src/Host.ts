@@ -41,9 +41,9 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
-import { HarnessesState, hostHarnessesModels, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
+import { HarnessesState, hostHarnessesInstall, hostHarnessesModels, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
 import type { HarnessModelList } from "@agent-harness/harnesses";
-import type { HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
+import type { HarnessStatusView, HarnessesOptions, InstallResult, SignInResult } from "./methods/Harnesses";
 import { hostLookupSource } from "./HookLookups";
 import { mountPluginHooks } from "./PluginHooks";
 import { pluginDelegateOptions } from "./PluginDelegates";
@@ -1302,6 +1302,8 @@ export interface IHost {
   harnessesStatus(input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessStatusView[] }>;
   /** `harnesses.sign_in`: open a terminal that runs the login command of a signed out harness; when it ends the harness is probed again and `harness.availability_changed` is published if its state changed. Needs terminals on and an operator. */
   harnessesSignIn(input: { readonly caller: AiCaller; readonly harnessId: HarnessId; readonly cols?: number | undefined; readonly rows?: number | undefined }): Promise<SignInResult>;
+  /** `harnesses.install`: open a terminal that runs the install command of a missing or outdated harness; when it ends the harness is probed again and `harness.availability_changed` is published if its state changed. Needs terminals on and an operator. */
+  harnessesInstall(input: { readonly caller: AiCaller; readonly harnessId: HarnessId; readonly cols?: number | undefined; readonly rows?: number | undefined }): Promise<InstallResult>;
   /** `harnesses.models`: the models each ready harness offers, cached per probe id. */
   harnessesModels(input: { readonly caller: AiCaller; readonly refresh?: boolean | undefined; readonly harnessId?: HarnessId | undefined }): Promise<{ readonly harnesses: readonly HarnessModelList[] }>;
   /** Download a local speech model of the catalogue (default: the pinned default). Without `consent: true`: `speech_consent_required`, nothing is fetched. An unknown id: `invalid_input`. */
@@ -3873,6 +3875,10 @@ class Host implements IHost {
 
   harnessesSignIn(input: Parameters<IHost["harnessesSignIn"]>[0]): ReturnType<IHost["harnessesSignIn"]> {
     return hostHarnessesSignIn(this, this.harnesses(), this.terminals(), input);
+  }
+
+  harnessesInstall(input: Parameters<IHost["harnessesInstall"]>[0]): ReturnType<IHost["harnessesInstall"]> {
+    return hostHarnessesInstall(this, this.harnesses(), this.terminals(), input);
   }
 
   harnessesModels(input: Parameters<IHost["harnessesModels"]>[0]): ReturnType<IHost["harnessesModels"]> {

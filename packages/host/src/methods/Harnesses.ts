@@ -47,6 +47,7 @@ export type HarnessStatusView = {
   readonly minimumVersion: string;
   readonly recordedVersion: string;
   readonly installHint: string;
+  readonly installCommand: string;
   readonly loginCommand: string;
   readonly docsUrl: string;
   readonly canStart: boolean;
@@ -68,6 +69,8 @@ export class HarnessesState {
   readonly #announced = new Map<HarnessId, HarnessAvailability>();
   /** The open sign-in terminal per harness: one login at a time. */
   readonly #logins = new Map<HarnessId, string>();
+  /** The open install terminal per harness: one install at a time. */
+  readonly #installs = new Map<HarnessId, string>();
   readonly #watchers = new Set<Promise<void>>();
   readonly #stopping = new AbortController();
   readonly #announce: HarnessAnnouncer | null;
@@ -130,6 +133,43 @@ export class HarnessesState {
     }
     // login_finished applies only from signed_out, and a stale probe id is ignored by the reducer
     await this.probe.probe(id, {}, AvailabilityEventKind.LoginFinished);
+    this.#probedAt.set(id, new Date().toISOString());
+    await this.#publish(id);
+  }
+
+  /** The terminal of the install that is open for `id`, if any (checked against the registry by the caller). */
+  installTerminal(id: HarnessId): string | undefined {
+    return this.#installs.get(id);
+  }
+
+  /** Remember the install terminal of `id` and watch it: when it exits or is closed, probe again as `probe_result`. */
+  watchInstall(id: HarnessId, terminalId: string, state: TerminalsState): void {
+    this.#installs.set(id, terminalId);
+    const watching = this.#watchInstall(id, terminalId, state).finally(() => this.#watchers.delete(watching));
+    this.#watchers.add(watching);
+  }
+
+  async #watchInstall(id: HarnessId, terminalId: string, state: TerminalsState): Promise<void> {
+    try {
+      for (;;) {
+        const waited = await state.registry.waitFor(terminalId, { until: TerminalWaitUntil.Exit, timeoutMs: SIGN_IN_WAIT_MS, signal: this.#stopping.signal });
+        if (this.#stopping.signal.aborted) {
+          return;
+        }
+        if (waited.reason === TerminalWaitReason.Exit) {
+          break;
+        }
+      }
+    } catch {
+      // the terminal is already gone (closed before the wait began): the install is over
+    }
+    if (this.#installs.get(id) === terminalId) {
+      this.#installs.delete(id);
+    }
+    if (this.#stopping.signal.aborted) {
+      return;
+    }
+    await this.probe.probe(id, {}, AvailabilityEventKind.ProbeResult);
     this.#probedAt.set(id, new Date().toISOString());
     await this.#publish(id);
   }
@@ -207,6 +247,7 @@ export class HarnessesState {
       minimumVersion: descriptor.minimumVersion,
       recordedVersion: descriptor.recordedVersion,
       installHint: descriptor.installHint,
+      installCommand: descriptor.installArgv.join(" "),
       loginCommand: [descriptor.executable, ...descriptor.loginArgv].join(" "),
       docsUrl: descriptor.docsUrl,
       canStart: flags.canStart,
@@ -268,6 +309,50 @@ export async function hostHarnessesSignIn(host: Parameters<typeof hostCreateTerm
   const shell = pickShell(await ready.shells(), terminal.shell);
   ready.registry.input(terminal.id, new TextEncoder().encode(`${loginLine(command, shell.kind)}\r`));
   harnesses.watchLogin(input.harnessId, terminal.id, ready);
+  return { harnessId: input.harnessId, terminalId: terminal.id, command };
+}
+
+export type InstallInput = SignInInput;
+export type InstallResult = SignInResult;
+
+/**
+ * `harnesses.install`: open one terminal that runs the install command of a `missing` or `outdated` harness and watch it.
+ * Gate: terminals on and an operator (`terminals_not_configured`, `session_forbidden`). A harness with no CLI install command
+ * (`harness_no_install_command`) or in any other state (`harness_not_installable`) is refused. A second call while that
+ * install's terminal is open answers the same terminal.
+ */
+export async function hostHarnessesInstall(host: Parameters<typeof hostCreateTerminal>[0], harnesses: HarnessesState, terminals: TerminalsState | null, input: InstallInput): Promise<InstallResult> {
+  const ready = admit(host, terminals, input.caller);
+  const descriptor = descriptorOf(input.harnessId);
+  if (descriptor.installArgv.length === 0) {
+    throw new TerminalError(AiErrorCode.HarnessNoInstallCommand, `${descriptor.displayName} has no CLI install command: follow its install guide`, { harness_id: input.harnessId });
+  }
+  const command = descriptor.installArgv.join(" ");
+  const open = harnesses.installTerminal(input.harnessId);
+  if (open !== undefined) {
+    try {
+      if (ready.registry.get(open).status === TerminalStatus.Running) {
+        return { harnessId: input.harnessId, terminalId: open, command };
+      }
+    } catch {
+      // closed meanwhile: start a new one
+    }
+  }
+  const state = await harnesses.stateOf(input.harnessId);
+  if (!availabilityFlags(state).canInstall) {
+    throw new TerminalError(AiErrorCode.HarnessNotInstallable, `${descriptor.displayName} is ${state.kind === UNPROBED ? "not probed" : state.kind}: install is for a missing or outdated harness`, { harness_id: input.harnessId, state: state.kind });
+  }
+  const runtimeEnv =
+    input.harnessId === HarnessId.Codex
+      ? codexRuntime().env
+      : input.harnessId === HarnessId.Antigravity
+        ? antigravityRuntime().env
+        : undefined;
+  const create: CreateTerminalInput = { caller: input.caller, cols: input.cols ?? SIGN_IN_COLS, rows: input.rows ?? SIGN_IN_ROWS, title: `Install ${descriptor.displayName}`, ...(runtimeEnv === undefined ? {} : { runtimeEnv }) };
+  const terminal = await hostCreateTerminal(host, ready, create);
+  const shell = pickShell(await ready.shells(), terminal.shell);
+  ready.registry.input(terminal.id, new TextEncoder().encode(`${loginLine(command, shell.kind)}\r`));
+  harnesses.watchInstall(input.harnessId, terminal.id, ready);
   return { harnessId: input.harnessId, terminalId: terminal.id, command };
 }
 

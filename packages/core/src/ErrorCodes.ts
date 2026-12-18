@@ -164,6 +164,10 @@ export const AiErrorCode = {
   HarnessNotSignedOut: "harness_not_signed_out",
   /** `harnesses.sign_in` for a harness that has no separate login command (Antigravity signs in on first run). */
   HarnessNoLoginCommand: "harness_no_login_command",
+  /** `harnesses.install` for a harness whose state is not `missing` or `outdated`. */
+  HarnessNotInstallable: "harness_not_installable",
+  /** `harnesses.install` for a harness that has no CLI install command (installed via its docs/installer). */
+  HarnessNoInstallCommand: "harness_no_install_command",
   /** The host cannot dictate here: no speech engine for this platform or architecture (`speech.status` says why), or the engine did not load. */
   SpeechNotAvailable: "speech_not_available",
   /** `speech.download` was called without the person's consent (`consent: true`). Nothing is downloaded without it. */

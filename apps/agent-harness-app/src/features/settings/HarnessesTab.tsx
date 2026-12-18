@@ -6,7 +6,7 @@ import { HarnessAvailability } from "@agent-harness/core/Harnesses";
 
 import { LoadNotice } from "@/components/LoadNotice";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 import { LoadState, loadState } from "../../client/LoadState";
 import { useClient } from "../../client/ClientProvider";
@@ -16,7 +16,7 @@ import { useCopied } from "../../lib/UseCopied";
 import { showTerminal } from "../terminal/OpenTerminal";
 import { AiIcon } from "../models/AiIcon";
 import { SettingsCategory, SettingsGroup } from "./Group";
-import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPhase, actionText, harnessRows, signInButton, signInReducer, versionText } from "./HarnessesModel";
+import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPhase, actionText, harnessRows, installButton, signInButton, signInReducer, versionText } from "./HarnessesModel";
 import type { HarnessRow } from "./HarnessesModel";
 import { useHarnessStatus } from "./UseHarnessStatus";
 
@@ -75,6 +75,43 @@ function SignIn({ row, command }: { row: HarnessRow; command: string }) {
   );
 }
 
+/** The Install button of a missing/outdated row: opens a terminal running the CLI install command and watches availability. */
+function Install({ row, command }: { row: HarnessRow; command: string }) {
+  const client = useClient();
+  const [state, dispatch] = useReducer(signInReducer, SIGN_IN_IDLE);
+  useEffect(() => {
+    if (row.state !== HarnessAvailability.Missing && row.state !== HarnessAvailability.Outdated) {
+      dispatch({ kind: SignInEventKind.AvailabilityChanged });
+    }
+  }, [row.state]);
+  const button = installButton(state);
+  const start = async () => {
+    if (state.phase !== SignInPhase.Idle && state.phase !== SignInPhase.Failed) return;
+    dispatch({ kind: SignInEventKind.Click });
+    try {
+      const answer = await client.harnesses.install({ harnessId: row.harnessId as never });
+      dispatch({ kind: SignInEventKind.Opened, terminalId: answer.terminalId });
+      const shown = await showTerminal(client, answer.terminalId);
+      if (shown.kind === "closed") dispatch({ kind: SignInEventKind.Dismissed });
+      else if (shown.kind === "no_dock") notifyInfo("Install runs in a terminal. Open the terminal dock to see it.");
+      else if (shown.kind === "failed") notifyError(new Error(shown.message));
+    } catch (error) {
+      dispatch({ kind: SignInEventKind.Failed, message: error instanceof Error ? error.message : "Install failed" });
+      notifyError(error);
+    }
+  };
+  return (
+    <>
+      <Button variant="outline" className="h-(--chrome-control-height) shrink-0" disabled={button.disabled} onClick={() => void start()} title={command} data-slot="harness-install-button">
+        {button.label}
+      </Button>
+      {state.phase === SignInPhase.Waiting ? (
+        <Button variant="ghost" className="h-(--chrome-control-height) shrink-0" onClick={() => dispatch({ kind: SignInEventKind.Dismissed })}>Stop waiting</Button>
+      ) : null}
+    </>
+  );
+}
+
 function Row({ row }: { row: HarnessRow }) {
   const text = actionText(row.action);
   const action = row.action;
@@ -88,6 +125,19 @@ function Row({ row }: { row: HarnessRow }) {
       {action.kind === HarnessActionKind.SignIn && action.canRun ? <SignIn row={row} command={action.command} /> : null}
       {action.kind === HarnessActionKind.Install ? (
         <>
+          {action.canRun ? (
+            <Install row={row} command={action.command} />
+          ) : (
+            <a
+              className={`${buttonVariants({ variant: "outline" })} h-(--chrome-control-height) shrink-0`}
+              href={action.docsUrl}
+              target="_blank"
+              rel="noreferrer"
+              data-slot="harness-install-button"
+            >
+              Install
+            </a>
+          )}
           <CopyHint text={action.hint} />
           <a className="shrink-0 text-xs text-primary underline-offset-4 hover:underline" href={action.docsUrl} target="_blank" rel="noreferrer" data-slot="harness-install-guide">Install guide</a>
         </>

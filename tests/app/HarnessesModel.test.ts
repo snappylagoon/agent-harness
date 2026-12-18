@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { HarnessAvailability } from "@agent-harness/core/Harnesses";
-import { HarnessActionKind, HarnessTone, SIGNS_IN_ON_FIRST_RUN, SIGN_IN_IDLE, SignInEventKind, SignInPhase, UNKNOWN_HARNESS_STATE, actionText, harnessRow, signInButton, signInReducer, versionText } from "@agent-harness/app/features/settings/HarnessesModel";
+import { HarnessActionKind, HarnessTone, SIGNS_IN_ON_FIRST_RUN, SIGN_IN_IDLE, SignInEventKind, SignInPhase, UNKNOWN_HARNESS_STATE, actionText, harnessRow, installButton, signInButton, signInReducer, versionText } from "@agent-harness/app/features/settings/HarnessesModel";
 import type { HarnessWire, SignInEvent, SignInState } from "@agent-harness/app/features/settings/HarnessesModel";
 
 // The wire row of `harnesses.status` as a view row: the badge and the one action follow the state and the host's can_* answers.
@@ -52,8 +52,21 @@ describe("sign-in action", () => {
     expect(actionText(none.action)).toBe(SIGNS_IN_ON_FIRST_RUN);
   });
 
-  test("an install action carries the docs url", () => {
-    expect(harnessRow(wire({ state: "missing", canInstall: true })).action).toMatchObject({ kind: HarnessActionKind.Install, docsUrl: "https://example.test" });
+  test("an install action carries the docs url and canRun when installCommand is present", () => {
+    expect(harnessRow(wire({ state: "missing", canInstall: true, installCommand: "npm install -g @openai/codex" })).action).toEqual({
+      kind: HarnessActionKind.Install,
+      hint: "npm i -g @openai/codex",
+      command: "npm install -g @openai/codex",
+      canRun: true,
+      docsUrl: "https://example.test",
+    });
+    expect(harnessRow(wire({ state: "missing", canInstall: true, installCommand: "" })).action).toMatchObject({
+      kind: HarnessActionKind.Install,
+      canRun: false,
+      docsUrl: "https://example.test",
+    });
+    expect(installButton(SIGN_IN_IDLE)).toEqual({ label: "Install", disabled: false });
+    expect(installButton({ phase: SignInPhase.Waiting, terminalId: "t1" })).toEqual({ label: "Installing...", disabled: true });
   });
 });
 

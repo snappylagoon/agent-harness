@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { FEED_KINDS } from "@agent-harness/protocol";
 
+import { AiTurnOutcome } from "../../packages/agent/src/records/Outcome";
+
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import type { FeedLine, LiveTurn } from "@agent-harness/app/feed/Reducer";
@@ -21,6 +23,36 @@ describe("the kinds the UI reads are real feed kinds", () => {
   });
 });
 
+describe("the end of a turn as the host sends it", () => {
+  const real = [line(96, FeedKind.turnEnded, { state: "completed" }), line(97, FeedKind.turnPersisted, { state: "final_answer" }), line(97, FeedKind.feedEnd, { state: "final_answer" })];
+
+  test("feed.end repeats the seq of the last event and still ends the turn as answered, not live", () => {
+    const done = fold(real, { ...emptyLiveTurn("hi", "t1"), state: "running" });
+    expect(done.state).toBe("final_answer");
+    expect(viewOfLive(done, "t1").live).toBe(false);
+  });
+
+  test("a repeated end line changes nothing", () => {
+    const once = fold(real);
+    expect(fold(real, once)).toEqual(once);
+  });
+
+  test("an end line with no readable word never leaves the turn running", () => {
+    expect(fold([line(1, FeedKind.turnEnded)], { ...emptyLiveTurn("hi", "t1"), state: "running" }).state).toBe("final_answer");
+    expect(fold([line(1, FeedKind.turnEnded)], { ...emptyLiveTurn("hi", "t1"), state: "failed" }).state).toBe("failed");
+  });
+
+  test.each([
+    [AiTurnOutcome.Completed, "final_answer"],
+    [AiTurnOutcome.Exhausted, "exhausted"],
+    [AiTurnOutcome.Failed, "failed"],
+    [AiTurnOutcome.Canceled, "canceled"],
+    [AiTurnOutcome.Suspended, "awaiting_input"],
+  ])("turn.ended %s is shown as %s", (word, stage) => {
+    expect(fold([line(1, FeedKind.turnEnded, { state: word })]).state).toBe(stage);
+  });
+});
+
 describe("reduceFeed", () => {
   test("a streamed answer: deltas accumulate, the stored message replaces them, the end closes the turn", () => {
     const delta = (seq: number, value: string) => line(seq, FeedKind.modelDelta, { delta: { kind: "text", index: 0, text: value } });
@@ -28,7 +60,7 @@ describe("reduceFeed", () => {
     expect(streaming.streaming).toBe("Hello");
     expect(streaming.state).toBe("running");
 
-    const done = fold([line(4, FeedKind.messageAppended, { message: text("Hello") }), line(5, FeedKind.feedEnd, { state: "final_answer" })], streaming);
+    const done = fold([line(4, FeedKind.messageAppended, { message: text("Hello") }), line(5, FeedKind.turnPersisted, { state: "final_answer" }), line(5, FeedKind.feedEnd, { state: "final_answer" })], streaming);
     expect(done.streaming).toBe("");
     expect(done.parts).toEqual([{ kind: "text", text: "Hello" }]);
     expect(done.ended).toBe(true);
@@ -67,7 +99,7 @@ describe("reduceFeed", () => {
 
   test("a line at or below the last seq is dropped (a resume replay)", () => {
     const before = fold([line(2, FeedKind.turnStarted)]);
-    expect(fold([line(2, FeedKind.feedEnd, { state: "failed" })], before)).toBe(before);
+    expect(fold([line(2, FeedKind.turnEnded, { state: "failed" })], before)).toBe(before);
   });
 
   test("a kind the UI does not know changes nothing but the seq; a gap marks the view for a reload", () => {

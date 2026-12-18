@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./Async": "./src/Async.ts",
+    "./BrowserProfileRevision": "./src/BrowserProfileRevision.ts",
+    "./ComputerProfileRevision": "./src/ComputerProfileRevision.ts",
     "./ModelSelection": "./src/ModelSelection.ts",
     "./BrowserInput": "./src/BrowserInput.ts",
     "./SkillOrigin": "./src/SkillOrigin.ts",

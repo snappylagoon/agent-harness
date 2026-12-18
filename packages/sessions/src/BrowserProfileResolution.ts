@@ -4,7 +4,8 @@
  * says is read. Pure: the caller looks the names up.
  */
 
-import { SkillReferenceStatus, browserProfileRevision } from "@agent-harness/core";
+import { SkillReferenceStatus } from "@agent-harness/core";
+import { browserProfileRevision } from "@agent-harness/core/BrowserProfileRevision";
 import type { BrowserAccessProfileMode } from "@agent-harness/core";
 import type { BrowserProfileRestriction, BrowserRestrictionProfile } from "@agent-harness/core";
 import type { BrowserProfileRecord, SessionConfig } from "./records";

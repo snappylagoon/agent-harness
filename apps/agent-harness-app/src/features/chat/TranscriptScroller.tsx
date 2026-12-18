@@ -80,6 +80,7 @@ function ScrollToEnd({ jumps, onPress, style }: { readonly jumps: number; readon
   }, [jumps, scrollToEnd]);
   return (
     <MessageScrollerButton
+      className="rounded-full"
       style={style}
       onClick={(event) => {
         event.preventDefault();

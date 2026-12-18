@@ -30,7 +30,7 @@
 
 .main-surface {
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--main-content-radius);
   background: var(--background);
 }
 

@@ -52,6 +52,7 @@ const WANT: Record<IssueEventKind, string> = {
   updated: EventType.IssueUpdated,
   labeled: EventType.IssueUpdated,
   unlabeled: EventType.IssueUpdated,
+  linked: EventType.IssueUpdated,
 };
 
 describe("issue log rows publish bus events", () => {
@@ -105,6 +106,7 @@ describe("issue log rows publish bus events", () => {
     const uow = await store.storage.unitOfWork();
     await log(uow, issue.id, IssueEventKind.Commented, { text: "SECRET-COMMENT" });
     await log(uow, issue.id, IssueEventKind.Updated, { fields: ["title"] });
+    await log(uow, issue.id, IssueEventKind.Linked, { role: "worker", session_id: "SECRET-SESSION", turn_id: "SECRET-TURN" });
     await uow.commit();
     for (const one of await eventsAfter(before)) {
       expect(Object.keys(one.data)).not.toContain("title");

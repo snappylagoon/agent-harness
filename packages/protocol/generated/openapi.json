@@ -189,7 +189,8 @@
                             "error",
                             "unhandled_rejection",
                             "slow_fetch",
-                            "failed_fetch"
+                            "failed_fetch",
+                            "resize_probe"
                           ]
                         },
                         "name": {
@@ -51015,7 +51016,7 @@
             ]
           },
           "422": {
-            "description": "Error: issue_invalid",
+            "description": "Error: issue_invalid, issue_review_required",
             "content": {
               "application/json": {
                 "schema": {
@@ -51024,7 +51025,8 @@
               }
             },
             "x-error-codes": [
-              "issue_invalid"
+              "issue_invalid",
+              "issue_review_required"
             ]
           },
           "500": {
@@ -66486,6 +66488,8 @@
           "issue_conflict",
           "issue_invalid",
           "issue_not_found",
+          "issue_review_refused",
+          "issue_review_required",
           "issue_transition_invalid",
           "job_not_found",
           "kind_not_implemented",
@@ -76838,6 +76842,13 @@
             },
             "description": "Sorted"
           },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueLink"
+            },
+            "description": "Oldest first; an old issue has none"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -76877,9 +76888,56 @@
           "external_ref",
           "position",
           "labels",
+          "links",
           "created_at",
           "updated_at",
           "closed_at"
+        ],
+        "additionalProperties": false
+      },
+      "IssueLink": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "origin",
+              "worker",
+              "reviewer"
+            ]
+          },
+          "session_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "turn_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "role",
+          "session_id",
+          "turn_id",
+          "job_id",
+          "agent_ref",
+          "created_at"
         ],
         "additionalProperties": false
       },
@@ -76907,7 +76965,8 @@
               "labeled",
               "unlabeled",
               "commented",
-              "updated"
+              "updated",
+              "linked"
             ]
           },
           "actor_kind": {

@@ -5,6 +5,8 @@ import { join } from "node:path";
 
 import { REVIEW_TOOL_DESCRIPTION, ReviewDepth, reviewerInstructions } from "@agent-harness/plugin-code-review";
 import type { ShellSpec } from "@agent-harness/agent/tools/Shell";
+import { DELEGATE_REVIEW_ATTRIBUTE } from "@agent-harness/agent";
+import { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION } from "@agent-harness/sessions";
 import { bashDescription } from "@agent-harness/agent/tools/Bash";
 import { environmentNote } from "@agent-harness/host/EnvironmentNote";
 import { GIT_NOTE_HEADER, renderGitNote } from "@agent-harness/host/GitNote";
@@ -64,6 +66,10 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   ...Object.fromEntries(Object.entries(browserToolDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
   repository_agent_instructions: () => fileText("AGENTS.md"),
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
+  reviewer_agent_instructions: () => fileText("config/agents/reviewer.agent.yaml"),
+  issue_read_description: () => ISSUE_READ_DESCRIPTION,
+  issue_review_description: () => ISSUE_REVIEW_DESCRIPTION,
+  delegate_review_requested: () => DELEGATE_REVIEW_ATTRIBUTE,
   system_prompt: () => fileText("config/system_prompt.md"),
   bash_description: () => bashDescription(shell),
   // `write_file` and `edit_file` became ops of `file_write` (docs/specs/reports/2026-12-17-file-tools-merge.md): their rows stay, their source is gone

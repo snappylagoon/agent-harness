@@ -80,14 +80,22 @@ export function useCreateIssue(scope: BoardScope) {
   });
 }
 
-/** Moves a card to a column (Done closes it as completed). */
+/** A neighbour whose `position` changes with a drop (the column had no gap between the cards). */
+export type PositionShift = { issue: BoardIssue; position: number };
+export type MoveInput = { issue: BoardIssue; to: BoardColumn; /** The place in the column (`issues.update` `position`); left out for a move by menu. */ position?: number; shifts?: readonly PositionShift[] };
+
+/** Moves a card to a column (Done closes it as completed); a card dropped in its own column only changes its position. */
 export function useMoveIssue() {
   const client = useClient();
   const refresh = useRefresh();
   const fail = useWriteFailure();
   return useMutation({
-    mutationFn: ({ issue, to }: { issue: BoardIssue; to: BoardColumn }) =>
-      client.issues.update({ issueId: issue.id, ...moveTarget(to), expectedUpdatedAt: issue.updatedAt }),
+    mutationFn: async ({ issue, to, position, shifts = [] }: MoveInput) => {
+      for (const shift of shifts) {
+        await client.issues.update({ issueId: shift.issue.id, position: shift.position, expectedUpdatedAt: shift.issue.updatedAt });
+      }
+      return client.issues.update({ issueId: issue.id, ...(to === issue.state ? {} : moveTarget(to)), ...(position === undefined ? {} : { position }), expectedUpdatedAt: issue.updatedAt });
+    },
     onSuccess: refresh,
     onError: fail,
   });

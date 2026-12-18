@@ -55,7 +55,14 @@ export type AiJobRecord = {
   readonly error: string | null;
   /** A sub-agent job's session (docs section 2). */
   readonly childSessionId: string | null;
+  /** A sub-agent job's issue number, when the host derived it from the child session (read time; no stored field). */
+  readonly issue?: number | null;
+  /** The host asks for a review of this result (docs/ISSUES.md): the result then carries `review="requested"`. */
+  readonly review?: boolean;
 };
+
+/** The attribute of a `<delegate_result>` that asks the lead to launch a reviewer on the issue. */
+export const DELEGATE_REVIEW_ATTRIBUTE = 'review="requested"';
 
 /** What a tool gives a host to start. */
 export type AiJobStart = {
@@ -153,6 +160,7 @@ export function jobResultText(
   job: Pick<AiJobRecord, "id" | "tool" | "state" | "output" | "error" | "childSessionId"> & {
     readonly callId?: string | null;
     readonly issue?: number | null;
+    readonly review?: boolean;
   },
 ): string {
   const status = delegateStatusOf(job);
@@ -168,6 +176,7 @@ export function jobResultText(
     `status="${status}"`,
     ...(job.childSessionId === null ? [] : [`session="${job.childSessionId}"`]),
     ...(job.issue == null ? [] : [`issue="${job.issue}"`]),
+    ...(job.review === true && job.issue != null ? [DELEGATE_REVIEW_ATTRIBUTE] : []),
   ];
   return `<delegate_result ${attributes.join(" ")}>
 ${job.tool} ${job.state}

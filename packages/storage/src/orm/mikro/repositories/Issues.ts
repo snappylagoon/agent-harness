@@ -2,12 +2,12 @@
 
 import { IssueEventKind } from "@agent-harness/core";
 import { EventType, type EventTypeName } from "@agent-harness/event-bus";
-import type { Issue, IssueEvent, IssueFilter, IssueLabel, IIssueRepository } from "@agent-harness/sessions";
-import { IssueEntity, IssueEventEntity, IssueLabelEntity } from "../Entities";
+import type { Issue, IssueEvent, IssueFilter, IssueLabel, IssueLink, IIssueRepository } from "@agent-harness/sessions";
+import { IssueEntity, IssueEventEntity, IssueLabelEntity, IssueLinkEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 
-/** The bus type of each issue log kind: the log is finer than the bus, so five kinds are one `issue.updated` (docs/ISSUES.md). */
+/** The bus type of each issue log kind: the log is finer than the bus, so six kinds are one `issue.updated` (docs/ISSUES.md). */
 export const ISSUE_EVENT_TYPES = {
   [IssueEventKind.Created]: EventType.IssueCreated,
   [IssueEventKind.Commented]: EventType.IssueCommented,
@@ -17,6 +17,7 @@ export const ISSUE_EVENT_TYPES = {
   [IssueEventKind.Updated]: EventType.IssueUpdated,
   [IssueEventKind.Labeled]: EventType.IssueUpdated,
   [IssueEventKind.Unlabeled]: EventType.IssueUpdated,
+  [IssueEventKind.Linked]: EventType.IssueUpdated,
 } as const satisfies Record<IssueEventKind, EventTypeName>;
 
 export class MikroIssueRepository implements IIssueRepository {
@@ -76,6 +77,21 @@ export class MikroIssueRepository implements IIssueRepository {
     return issueIds.length === 0 ? [] : await this.unit.rows<IssueLabel>(IssueLabelEntity, { issueId: { $in: [...issueIds] } });
   }
 
+  async addLink(link: IssueLink): Promise<boolean> {
+    const { issueId, role, sessionId, turnId } = link;
+    if ((await this.unit.count(IssueLinkEntity, { issueId, role, sessionId, turnId })) > 0) return false;
+    await this.unit.insert(IssueLinkEntity, link);
+    return true;
+  }
+
+  async listLinks(issueId: string): Promise<readonly IssueLink[]> {
+    return await this.unit.rows<IssueLink>(IssueLinkEntity, { issueId }, { orderBy: { createdAt: "asc" } });
+  }
+
+  async listLinksOf(issueIds: readonly string[]): Promise<readonly IssueLink[]> {
+    return issueIds.length === 0 ? [] : await this.unit.rows<IssueLink>(IssueLinkEntity, { issueId: { $in: [...issueIds] } }, { orderBy: { createdAt: "asc" } });
+  }
+
   async appendEvent(event: IssueEvent): Promise<void> {
     event.seq = (await this.unit.count(IssueEventEntity, { issueId: event.issueId })) + 1;
     await this.unit.insert(IssueEventEntity, event);
@@ -106,6 +122,7 @@ export class MikroIssueRepository implements IIssueRepository {
     const ids = (await this.unit.rows<Issue>(IssueEntity, { tenant, projectId })).map((row) => row.id);
     if (ids.length > 0) {
       await this.unit.delete(IssueLabelEntity, { issueId: { $in: ids } });
+      await this.unit.delete(IssueLinkEntity, { issueId: { $in: ids } });
       await this.unit.delete(IssueEventEntity, { issueId: { $in: ids } });
     }
     await this.unit.delete(IssueEntity, { tenant, projectId });

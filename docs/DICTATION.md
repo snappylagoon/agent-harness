@@ -92,7 +92,7 @@ A language list is base codes; the helper `speechLanguageSupported(language, lan
 | `remove_fillers` | false | Take "um", "uh", "er" and "ah" out as whole words, any case, with the comma after them; a filler that opened a sentence passes its capital on (`removeFillers` in `speech/TextCleanup.ts`, pure) |
 | `vocabulary` | none | At most 200 entries `{ term, heard_as? }`. With `heard_as`: whole-word, case-insensitive occurrences of it become `term` (`applyVocabulary`, one pass, the longest phrase wins). Without it, the term is a spelling hint: it goes to the local engine as the `prompt` (never to a remote model) and the worker uses it when the loaded model takes it (`vocabulary` of a model with that feature, else the whisper initial prompt, else nothing) |
 | `vad` | `energy` | The voice activity detector: `energy` (`EnergyVad`, a fixed level) or `adaptive` (`AdaptiveEnergyVad`, follows the noise floor). The app setting `dictation.vad` (`energy` or `adaptive`, default `energy`) carries it |
-| `early` | `auto` | Early transcription: `auto` (local models only; a remote model never speculates) or `off`. The app setting `dictation.early` carries it. The host stores and validates it; the behaviour comes with the early-transcription step |
+| `early` | `auto` | Early transcription: `auto` (local models only; a remote model never speculates) or `off`. The app setting `dictation.early` carries it. Early transcription is built (see [Early transcription](#early-transcription)) |
 | `use_gpu` | false | Try the GPU backend for a local model. On any load failure (an error or a crash) the host loads on the CPU and keeps the reason; `speech.status` `backend` shows `use_gpu`, `active` and `gpu_fallback`. The GPU is not tried again until the setting is turned off and on. Absent means false |
 | `keep_loaded_s` | unchanged (900) | Seconds the engine stays loaded while idle, 0 to 86400. Host-wide: the last value wins. 0 unloads right after each phrase |
 
@@ -113,6 +113,17 @@ The cutter (`VadCutter`, `speech/Vad.ts`) turns 100 ms frames into phrases with 
 - **Steady-noise escape** (`NoiseEscape`, a cutter option; on for `adaptive` sessions with 10 frames and 4 dB, off for `energy`). When 10 consecutive speech frames of an open phrase stay within 4 dB of each other (a fan or hum; speech varies by syllable), the phrase is closed without that run, and the detector takes the run's level as its floor, so the hum does not keep a phrase open until the 30 s maximum.
 - **Silence guard** (`hasAudibleWindow`). A closed phrase with no 30 ms window above -55 dBFS is dropped before the engine: never transcribed, no timing report.
 - **Noise tags** (`stripNoiseTags`, in `cleanTranscript`, always on). `[..]`, `(..)`, `*..*` and music notes are removed from the text and the spacing tidied; a phrase of only tags becomes empty and is dropped. Text in other scripts is untouched.
+
+## Early transcription
+
+Early transcription starts a decode before the phrase closes, so the text is ready sooner. It is built for local models only (`EarlyTranscription.ts`, driven by `SpeechService`).
+
+- **When it starts.** An open phrase has had 250 ms of quiet after speech. The service decodes the audio so far, without the quiet tail, and does not wait for it. Later frames keep flowing.
+- **The caps.** A snapshot is taken only for a phrase up to 8 s. One decode is in flight at a time: when a decode was discarded but has not ended, no new one starts until it ends. A remote address never speculates (the session stores `local`, fixed at start). Session option `early: off` never speculates.
+- **The use rule.** The text is used only if the audio after the snapshot stays quiet through the hangover or the flush at stop: the phrase then is not decoded again. Any frame above the floor plus a margin drops the speculation, and the phrase is decoded as before. A speculation that fails is ignored; the real decode runs and reports its own error.
+- **No abort.** The engine worker has no abort message. A discarded speculative decode runs to its end and can delay the next real decode. This is the reason for the caps; no abort message was added.
+- **Setting.** `dictation.early` (`auto` or `off`, default `auto`; `auto` means local only) goes on `speech.start` as `early`.
+- **Measured (synthetic).** With the stand-in decode time, the replay shows about 300 ms sooner `perceived_ms` p50 for a phrase that closes in quiet (at most about 350 ms: hangover minus 250 ms), with the same text, phrase count and cuts. Speculations that the person talks over are discarded, and the report counts them. See [the report](specs/reports/2026-12-17-dictation-early.md); `bun scripts/SpeechReplay.ts --early` renders it again. The real-engine check is in step d7.
 
 ## Destination and consent
 

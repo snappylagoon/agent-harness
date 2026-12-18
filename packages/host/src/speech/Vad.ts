@@ -156,6 +156,11 @@ export class VadCutter {
     return this.lastSpeech;
   }
 
+  /** The audio of the open phrase so far, without its quiet tail (what a close would return now), or null when none is open or it has too little speech. Read-only. */
+  peek(): Float32Array | null {
+    return this.open === null || this.speechFrames < this.options.minSpeechFrames ? null : joinFrames(this.open.slice(0, this.keepFrames));
+  }
+
   /** One frame in; the phrase it closed, if any. */
   push(frame: Float32Array): Float32Array | null {
     const speech = this.vad.isSpeech(frame, { phraseOpen: this.open !== null });

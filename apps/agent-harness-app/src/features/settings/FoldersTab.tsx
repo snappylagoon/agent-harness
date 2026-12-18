@@ -22,7 +22,7 @@ import { native } from "../../native/Native";
 import { matchesSearch } from "./Collection";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { folderAccessFor, loadPermissionChoice } from "../chat/PermissionMode";
-import { ACCESS_LABEL, ACCESS_LEGEND, KIND_LABEL, type FolderAccess, type GivenFolder } from "./Folders";
+import { ACCESS_LABEL, ACCESS_LEGEND, type FolderAccess, type GivenFolder } from "./Folders";
 import { useWorkspaceFolders } from "./FolderLists";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
@@ -60,13 +60,11 @@ export function AddFolderForm({ onAdded }: { onAdded: () => void }) {
   const [path, setPath] = useState("");
   // a person who works in full access is offered the folder with full access too (`PermissionMode.ts`)
   const [access, setAccess] = useState<FolderAccess>(() => folderAccessFor(loadPermissionChoice()));
-  // the engine also makes the folder a project (Coding with git, else Folder): the projects list is read again
   const add = useMutation({
     mutationFn: async () => await client.workspace.folders.add({ path: path.trim(), access }),
     onSuccess: async (added) => {
-      notifySuccess(added.project === undefined ? `Added ${added.path}` : `Added ${added.path} as a ${KIND_LABEL[added.project.kind]} project`);
+      notifySuccess(`Added ${added.path}`);
       setPath("");
-      await queries.invalidateQueries({ queryKey: keys.projects.all });
       await queries.invalidateQueries({ queryKey: keys.workspaceFolders });
       onAdded();
     },
@@ -135,7 +133,6 @@ function FoldersTable({ folders, busy, onShow, onAccess, onRemove }: { folders: 
         <TableRow>
           <TableHead>Folder</TableHead>
           <TableHead>Access</TableHead>
-          <TableHead>Project</TableHead>
           <TableHead className="text-right">Actions</TableHead>
         </TableRow>
       </TableHeader>
@@ -144,7 +141,6 @@ function FoldersTable({ folders, busy, onShow, onAccess, onRemove }: { folders: 
           <TableRow key={folder.path} data-folder={folder.path} data-access={folder.access} onActivate={() => onShow(folder)}>
             <TableCell className="align-top whitespace-normal"><PathButton folder={folder} onShow={onShow} /></TableCell>
             <TableCell className="align-top"><AccessSelect folder={folder} disabled={busy} onChange={(access) => onAccess(folder, access)} /></TableCell>
-            <TableCell className="align-top text-sm" data-project-kind={folder.project?.kind ?? "none"}>{folder.project === undefined ? "—" : KIND_LABEL[folder.project.kind]}</TableCell>
             <TableCell className="text-right align-top">
               <Button type="button" size="sm" variant="outline" aria-label={`Remove ${folder.path}`} disabled={busy} onClick={() => onRemove(folder)}>
                 <Trash2Icon aria-hidden="true" data-icon="inline-start" />
@@ -166,7 +162,6 @@ function FoldersGrid({ folders, busy, onShow, onAccess, onRemove }: { folders: r
           <PathButton folder={folder} onShow={onShow} />
           <div className="flex flex-wrap gap-1">
             <Badge variant={folder.access === "full" ? "outline" : "secondary"} className="w-fit">{ACCESS_LABEL[folder.access]}</Badge>
-            {folder.project === undefined ? null : <Badge variant="outline" className="w-fit">{KIND_LABEL[folder.project.kind]}</Badge>}
           </div>
           <div className="mt-auto flex items-center justify-between gap-2">
             <AccessSelect folder={folder} disabled={busy} onChange={(access) => onAccess(folder, access)} />
@@ -246,7 +241,6 @@ export function FoldersTab() {
         fields={detail.shown === null ? [] : [
           { label: "Path", value: detail.shown.path, mono: true, copy: true, wide: true },
           { label: "Access", value: ACCESS_LABEL[detail.shown.access] },
-          { label: "Project kind", value: detail.shown.project === undefined ? "No project" : KIND_LABEL[detail.shown.project.kind] },
         ]}
       />
       <Dialog open={adding} onOpenChange={setAdding}>

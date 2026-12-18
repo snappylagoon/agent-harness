@@ -45,6 +45,9 @@ test("a task folder event refreshes the workspaces list and its status of every 
     expect(heads.some((head) => JSON.stringify(key).startsWith(head))).toBe(true);
   }
 });
+test("plugin.<id>.changed refreshes the tool groups", () => {
+  expect(invalidatesOf("plugin.notes.changed")).toContainEqual(keys.commands.toolGroups);
+});
 test.each([
   ["plugin.notes.note.create", PLUGIN_FAMILY_INVALIDATES],
   [EventType.PluginEnabled, []],

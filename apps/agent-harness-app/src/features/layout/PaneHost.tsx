@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { KanbanIcon } from "lucide-react";
 import type { DockviewApi, IDockviewHeaderActionsProps } from "dockview-react";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { MainSidebarToggle } from "@/layout/MainSidebarToggle";
@@ -48,7 +48,9 @@ import { rendererOf, sameArrangement, sizesKey, toDockview } from "./DockviewAda
 import type { ExternalDrop } from "./DockviewView";
 import { setFocusedPane } from "./FocusedPane";
 import type { DockTree, LayoutDoc, LayoutScope, PaneId } from "./Layout";
-import { chatPanesToSuspend, closePane, focusPane, groupOfPane, groupsOf, mergeLibraryLayout, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
+import { chatPanesToSuspend, closePane, focusPane, groupOfPane, groupsOf, isDraftPane, mergeLibraryLayout, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
+// The new-session landing, in the draft chat pane (the "New session" tab): loaded when the first draft opens.
+const NewSessionScreen = lazy(() => import("../../screens/sessions/NewSessionScreen").then((module) => ({ default: module.NewSessionScreen })));
 import { updateLayout, useLayout } from "./LayoutStore";
 import type { PaneContextValue } from "./PaneContext";
 import { PaneContext, paneIsReadOnly as paneIsReadOnlyOf } from "./PaneContext";
@@ -270,7 +272,9 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   const terminals = useTerminalsAvailable();
   const focus = (): void => updateLayout(scope, (current) => (current.active === paneId ? current : focusPane(current, paneId)));
   let body: ReactNode = null;
-  if (ref?.kind === PaneKind.Chat && sessionId !== null) {
+  if (isDraftPane(ref)) {
+    body = <Suspense fallback={null}><NewSessionScreen /></Suspense>;
+  } else if (ref?.kind === PaneKind.Chat && sessionId !== null) {
     body = suspended ? (
       <SuspendedChat sessionId={sessionId} />
     ) : (

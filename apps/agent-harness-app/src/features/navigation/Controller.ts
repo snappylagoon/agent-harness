@@ -5,7 +5,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../../client/Query";
 import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { Axis, LayoutScopeKind, PaneKind } from "../layout/Constants";
-import { SessionActivation, activateSession, closePane, focusPane, groupsOf, newChatPaneId, openPane, openSessionPane, sessionPaneOf, splitActive, updatePaneRef } from "../layout/Layout";
+import { SessionActivation, activateSession, closePane, focusPane, groupsOf, isDraftPane, newChatPaneId, openDraftPane, openPane, openSessionPane, sessionPaneOf, splitActive, updatePaneRef } from "../layout/Layout";
 import { openGrid } from "../layout/SplitGrid";
 import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
@@ -23,6 +23,7 @@ const RESUME_KEY = "navigation.last_route";
 export type HistoryMode = "push" | "replace" | "observed";
 export const selectionPath = (doc: LayoutDoc): string => {
   const ref = doc.active === null ? undefined : doc.panes[doc.active];
+  if (isDraftPane(ref)) return newSessionPath(doc.scope);
   return ref?.kind === PaneKind.Chat && ref.sessionId !== undefined ? sessionPath(doc.scope, ref.sessionId) : doc.active === null ? workspacePath(doc.scope) : panePath(doc.scope, doc.active);
 };
 export function resumePath(): string {
@@ -223,7 +224,11 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         });
       }
       if (route.kind === WorkspaceRouteKind.New) {
-        target = newSessionPath(route.scope);
+        // "New session" is a tab of the dock (a draft chat pane), never a page that replaces it: the open tabs stay.
+        const { scope } = route;
+        applying = true;
+        try { updateLayout(scope, openDraftPane); } finally { applying = false; }
+        target = newSessionPath(scope);
       } else if (route.kind === WorkspaceRouteKind.Workspace) {
         if (route.selection.kind !== "session") {
           const doc = getLayout(route.scope);
@@ -310,7 +315,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     if (applying || relocating > 0) return;
     // The person is looking at the displayed view even while a lookup runs: a tab they focus then wins over the lookup (the lookup is cancelled, its late answer is dropped by its request id).
     const shown = displayedNavigation(state);
-    if (shown === null || shown.route.kind !== WorkspaceRouteKind.Workspace) return;
+    if (shown === null || (shown.route.kind !== WorkspaceRouteKind.Workspace && shown.route.kind !== WorkspaceRouteKind.New)) return;
     const doc = getLayout(shown.route.scope);
     const target = selectionPath(doc);
     if (target === shown.target) return;

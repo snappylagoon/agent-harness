@@ -1,6 +1,8 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { AiCaller } from "@agent-harness/core";
 
+import type { IDelegatesEntry } from "./Delegates";
+
 import type {
   IAccessService,
   IAgentEntry,
@@ -35,7 +37,7 @@ import { Registry } from "./Registry";
 import type { IRegistryChange } from "./Registry";
 
 /** The registry services, by key. Booting mounts one plugin per class; plugins inject the key and `register`. */
-export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools"] as const;
+export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools", "delegates"] as const;
 export type RegistryKey = (typeof REGISTRY_KEYS)[number];
 
 /** The terminal state of a browser action as a plugin sees it: the phase and, once terminal, the receipt (its `kind` and plain fields). Structural: the plugin turns it into the model-facing text. */
@@ -65,6 +67,8 @@ export interface IBrowserCall {
   /** Who called the tool (the tool invocation gives it). */
   readonly caller: AiCaller;
   readonly pageId?: string;
+  /** The abort signal of the tool call: an abort while the action is prepared rolls the prepare back. */
+  readonly signal?: AbortSignal;
   /** The action, already checked by the plugin (`{ kind: "open", url }` and so on). */
   readonly action: { readonly kind: string; readonly [field: string]: unknown };
 }
@@ -131,8 +135,11 @@ export interface TurnServices {
   log(message: string): void;
 }
 
-/** What a `list` of turn tools is asked for: a session's tools, or (the settings screens have no session) the tools of no project. */
-export type TurnToolsQuery = { readonly sessionId: string } | { readonly projectRoot: string | null };
+/**
+ * What a `list` of turn tools is asked for: a session's tools, the tools of one project (null: no project), or (the settings screens have no session)
+ * the tools of every project in `projectRoots` together with the user scope.
+ */
+export type TurnToolsQuery = { readonly sessionId: string } | { readonly projectRoot: string | null } | { readonly projectRoots: readonly string[] };
 
 /** One tool a plugin lists for `tools.list` without running a turn. `skill` links it to a skill; `state` other than `active` shows it off. */
 export interface TurnToolRow {
@@ -146,7 +153,7 @@ export interface TurnToolRow {
 
 /** What a plugin contributes to `turnTools`: a factory run at the start of each turn. Returning undefined offers nothing for that turn. */
 export interface ITurnToolsEntry {
-  /** The tools this entry would offer, for `tools.list` and `skills.list` (no turn runs). A throw or rejection lists nothing. */
+  /** The tools this entry would offer, for `tools.list` and `skills.list` (no turn runs), for the session, project or projects the query names. A throw or rejection lists nothing. */
   readonly list?: (query: TurnToolsQuery) => readonly TurnToolRow[] | Promise<readonly TurnToolRow[]>;
   readonly factory: (
     session: { readonly id: string },
@@ -177,6 +184,8 @@ declare module "@deepseek-ai/cordis" {
     hooks: Registry<IHookEntry>;
     /** The per-turn tools plugins contribute (docs/PLUGIN_CAPABILITIES.md, "Turn tools"), by `plugin:<row>:<id>`; the host unions them into the turn's tools. */
     turnTools: Registry<ITurnToolsEntry>;
+    /** The delegate options plugins contribute (docs/PLUGIN_CAPABILITIES.md, "Delegate options"), by `plugin:<row>:<id>`; the host folds them into the delegate tools of a turn. */
+    delegates: Registry<IDelegatesEntry>;
     /** The prompts that replace an operation's built-in text, by operation name. */
     prompts: Registry<IPromptEntry>;
     /** What a person starts by name (`/rename`): prompt templates, host actions, client actions. */
@@ -249,6 +258,11 @@ export class HooksRegistry extends Registry<IHookEntry> {
 export class TurnToolsRegistry extends Registry<ITurnToolsEntry> {
   constructor(ctx: Context) {
     super(ctx, "turnTools");
+  }
+}
+export class DelegatesRegistry extends Registry<IDelegatesEntry> {
+  constructor(ctx: Context) {
+    super(ctx, "delegates");
   }
 }
 export class ToolsRegistry extends Registry<IToolEntry> {
@@ -391,4 +405,5 @@ export const REGISTRY_SERVICES = {
   projectTypes: ProjectTypesRegistry,
   hooks: HooksRegistry,
   turnTools: TurnToolsRegistry,
+  delegates: DelegatesRegistry,
 } as const;

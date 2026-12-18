@@ -162,7 +162,6 @@ describe("registered on a dispatcher", () => {
   test("the list holds the two UI hooks beside the others", () => {
     expect(Object.values(BUILTIN_HOOK_IDS).sort()).toEqual([
       "builtin:protected_paths",
-      "builtin:script_tool_gate",
       "builtin:secret_path_guard",
       "builtin:secret_scrub",
       "builtin:ui_install_gate",

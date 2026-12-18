@@ -118,7 +118,7 @@ export function browserTurnTools(port: BrowserPort, session: { readonly id: stri
         }
         const parsed = command(name, raw);
         if (parsed.action.kind === "type") port.checkSecrets(String(parsed.action.text)); // refuse unknown placeholders early; the real value is resolved only at relay dispatch
-        const actionId = await active.prepare({ callId: where.callId, caller, ...(parsed.pageId === undefined ? {} : { pageId: parsed.pageId }), action: parsed.action });
+        const actionId = await active.prepare({ callId: where.callId, caller, signal: where.signal, ...(parsed.pageId === undefined ? {} : { pageId: parsed.pageId }), action: parsed.action });
         prepared = true;
         const output = JSON.stringify(browserActionToolView(await active.await(actionId, where.signal), port));
         return output.length <= 90_000 ? output : aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "Browser observation exceeds output ceiling", false);

@@ -5,8 +5,7 @@ import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
-import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, SCRIPT_TOOL_TRUST, aiToolListEverything } from "@agent-harness/agent";
-import type { IScriptToolsService } from "@agent-harness/agent";
+import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
@@ -18,7 +17,7 @@ import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
-import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
+import type { IDelegateOptions, IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
 import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
@@ -40,13 +39,11 @@ import type { HarnessModelList } from "@agent-harness/harnesses";
 import type { HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
 import { hostLookupSource } from "./HookLookups";
 import { mountPluginHooks } from "./PluginHooks";
+import { pluginDelegateOptions } from "./PluginDelegates";
 import { pluginTurnTools } from "./PluginTurnTools";
 import type { PluggedTools } from "./PluginTurnTools";
-import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
-import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
-import { SpeechError } from "./speech/Engine";
-import type { ModelStatus } from "./speech/ModelManager";
-import type { SpeechStreamItem } from "./speech/SpeechService";
+import { SpeechError, SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
+import type { ModelStatus, SpeechOptions, SpeechSessionOptions, SpeechStatusView, SpeechStreamItem } from "./methods/Speech";
 import { getPrompt, listPrompts, promptsApplier, resetPrompt, setPrompt } from "./methods/Prompts";
 import type { PromptDetailed, PromptListed, PromptWrittenView } from "./methods/Prompts";
 import { countTokens } from "./methods/Tokens";
@@ -98,7 +95,7 @@ import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiP
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
 import type { ExportSessionInput, ExportSessionOutput } from "./methods/Export";
-import { BUILTIN_HOOKS, scriptToolGateHook } from "./BuiltinHooks";
+import { BUILTIN_HOOKS } from "./BuiltinHooks";
 import { createGitReader } from "./GitReader";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
@@ -1391,6 +1388,8 @@ export function registryAgentSource(
   pluginTools?: (session: Session, turnId: string | undefined, reserved: ReadonlySet<string>, toolsEnabled: readonly string[] | null) => Promise<PluggedTools>,
   /** Told which plugin owns each tool the plugins offer in a turn (provenance); the map fills as the tools are listed. */
   onToolOwners?: (session: Session, owners: ReadonlyMap<string, string>) => void,
+  /** The plugin delegate options of a lead's catalog delegates (`PluginDelegates.ts`). Absent: the host default for every delegate. */
+  delegateOptions?: (scope: { readonly sessionId: string; readonly projectId: string | null; readonly leadId: string | null }, delegateIds: readonly string[]) => Promise<(agentId: string) => IDelegateOptions>,
 ): IAgentSource {
   return {
     agentFor: async (session, config, options) => {
@@ -1422,7 +1421,11 @@ export function registryAgentSource(
       if ((offerCatalog || project !== null || catalogLeadOf(bound).delegates.length > 0) && session.parentSessionId === null && root.agents.list().length > 0) {
         // a placeholder runs a catalog delegate only where no session host does; the child session runs it as the agent
         const placeholder = await registryAgent(root, { ...agent, name: "agent", tools: [], delegates: [], commit: options.commit, provenance: false });
-        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), catalogLeadOf(bound), config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, project === null ? null : "optional")];
+        const lead = catalogLeadOf(bound);
+        const delegateScope = { sessionId: session.id, projectId: project === null ? null : project.projectId, leadId: lead.id };
+        // what each delegate's tool takes: the plugins' options folded now (nothing where none spoke); no plugin source: nothing
+        const optionsOf = lead.delegates.length === 0 ? (): IDelegateOptions => ({}) : delegateOptions === undefined ? (): IDelegateOptions => ({}) : await delegateOptions(delegateScope, lead.delegates);
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, optionsOf)];
       }
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
       const notes = await composeNotes(
@@ -1432,18 +1435,10 @@ export function registryAgentSource(
       );
       if (options.services !== undefined) noteBrowserTurn(session, options.services); // the browser port (`ctx.browserAutomation`) starts a generation for this turn
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
-      // the script tools of the `script-tools` service (docs/SCRIPT_TOOLS.md): a per-turn source, unioned after the registry runtime, so the script___ tools show
-      // whatever tools.enabled of the agent says; it is built again at each turn start, so a tool created, updated, disabled or deleted shows at the next turn. No service: no source.
-      const scripts = await (root.get("script-tools") as IScriptToolsService | undefined)?.turnTools(session);
-      if (process.env["AGENT_HARNESS_DEBUG_SCRIPT_TOOLS"] === "1") {
-        // debug: which script tools this turn offers (empty: the service gave none)
-        const offered = scripts === undefined ? [] : (await scripts.tools(aiToolListEverything())).map((spec) => spec.tool.name);
-        process.stderr.write(`[script-tools] session ${session.id} turn tools: ${offered.join(",") || "(none)"}\n`);
-      }
-      // the plugin turn tools (`turn_tools`, PluginTurnTools.ts): one more source of the union; its aclose runs the plugins' cleanups (turn end, cancel and failure)
+      // the plugin turn tools (`turn_tools`, PluginTurnTools.ts), the script___ tools of the `script-tools` plugin among them (docs/SCRIPT_TOOLS.md; built again at each turn start): one more source of the union; its aclose runs the plugins' cleanups (turn end, cancel and failure)
       const reserved = new Set<string>();
       if (pluginTools !== undefined) {
-        for (const runtime of [agent.turnTools, catalogue, scripts]) {
+        for (const runtime of [agent.turnTools, catalogue]) {
           for (const spec of runtime === undefined ? [] : await runtime.tools(aiToolListEverything()).catch(() => [])) {
             reserved.add(spec.tool.name);
           }
@@ -1454,7 +1449,7 @@ export function registryAgentSource(
       if (pluggedTools !== undefined) {
         onToolOwners?.(session, pluggedTools.owners);
       }
-      const sources = [agent.turnTools, catalogue, scripts, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
+      const sources = [agent.turnTools, catalogue, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       // a throw while the arguments are made also runs the cleanups: it is inside the promise chain
       const made = await Promise.resolve().then(() => registryAgent(root, {
@@ -1479,8 +1474,8 @@ export function registryAgentSource(
 }
 
 /** `registryAgentSource` with the host's overlay: a session bound to an agent of the catalog runs as it (`BoundAgent.ts`), any other as before. */
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9]): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], delegateOptions?: Parameters<typeof registryAgentSource>[10]): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, delegateOptions);
 }
 
 /** The one dispatcher of the host: the one given, or a new one holding the hooks given. It always holds the built-in guards (`BuiltinHooks.ts`), ahead of the others. */
@@ -1717,13 +1712,7 @@ class Host implements IHost {
     setHostEnv((uow) => liveSessionEnv(this.kernel.root, uow, this.fixed()));
     this.client = registryClient(kernel.root);
     this.modelApi = new ModelApi({ client: this.client, offerings: async () => await listModels(this) });
-    const scriptTools = (): IScriptToolsService | undefined => kernel.root.get("script-tools") as IScriptToolsService | undefined;
-    this.hooks = dispatcherOf(options.hooks, [
-      scriptToolGateHook({
-        trustOf: (name, projectRoot) => scriptTools()?.trustOf(name, projectRoot) ?? SCRIPT_TOOL_TRUST.unknown,
-        projectRootOf: async (sessionId) => (await scriptTools()?.projectRootOf?.(sessionId)) ?? null,
-      }),
-    ]);
+    this.hooks = dispatcherOf(options.hooks);
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
@@ -1888,7 +1877,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners))),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

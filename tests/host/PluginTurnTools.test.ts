@@ -125,6 +125,25 @@ describe("plugin turn tools in the host", () => {
     await kernel.dispose();
   }, 60_000);
 
+  test("the list query: a session asks its id, no session with a caller asks the project roots, a failing project list or no caller asks no project", async () => {
+    config({ p: { names: [], rows: [] } });
+    const kernel = await world(["p"], { p: GRANT });
+    const caller = { id: "ann" } as never;
+    const projects = async () => [{ rootPath: "/p/one" }, { rootPath: "/p/two" }];
+    const cases: [string, Parameters<typeof pluginTurnToolRows>[1], unknown, () => Promise<unknown>, unknown][] = [
+      ["a session", "s-1", caller, projects, { sessionId: "s-1" }],
+      ["no session, a caller", null, caller, projects, { projectRoots: ["/p/one", "/p/two"] }],
+      ["no session, a failing project list", null, caller, async () => Promise.reject(new Error("no")), { projectRoot: null }],
+      ["no session, no caller", null, undefined, projects, { projectRoot: null }],
+    ];
+    for (const [, sessionId, who, listProjects, expected] of cases) {
+      (g["ttQueries"] as unknown[]).length = 0;
+      await pluginTurnToolRows({ kernel, listProjects } as never, sessionId, who as never);
+      expect(g["ttQueries"]).toEqual([expected]);
+    }
+    await kernel.dispose();
+  }, 60_000);
+
   test("list rows come from live granted entries (a throwing list gives none); toolsEnabled filters the union and the call", async () => {
     const row = { name: "r1", description: "d", access: "read", scope: "user", skill: "sk" };
     const listed: [string, Record<string, { names: string[]; rows?: unknown[]; listThrows?: boolean }>, Record<string, string[]> | undefined, unknown[]][] = [

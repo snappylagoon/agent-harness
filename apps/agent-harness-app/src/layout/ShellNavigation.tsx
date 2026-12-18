@@ -18,7 +18,6 @@ import { dragRegionProps } from "../features/shell/WindowFrame";
 import { useWindowFrame } from "../features/shell/WindowFrameState";
 import { keepSheetForNextArrivalAt } from "./SheetKeep";
 import { Link, matchRoute, navigate, useHashPath } from "../router/Router";
-import { ResizeHoldKind } from "../lib/ResizeHold";
 import { useResizeDrag } from "../lib/useResizeDrag";
 
 const controlClass = "flex h-(--chrome-control-height) w-full shrink-0 items-center rounded-lg text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-current:bg-sidebar-accent aria-current:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground";
@@ -36,7 +35,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const ownSidebar = matchRoute(routes, path)?.route.sidebar !== undefined;
   const shownWidth = isMobile ? RAIL_COLLAPSED_WIDTH : clampRailWidth(width);
   const expanded = shownWidth === RAIL_EXPANDED_WIDTH;
-  // A drag follows the pointer with no easing (`data-dragging`, set on the node, not as state); any other change of width (double click, keys) eases: slower to open than to close.
+  // A drag follows the pointer with no easing (`data-resizing`, set on the node by the drag hook, not as state); any other change of width (double click, keys) eases: slower to open than to close.
   // The rail has two widths, so the width changes only where the pointer crosses the midpoint: `resize` runs once per frame and commits only a change.
   const drag = useResizeDrag((event) => {
     event.preventDefault();
@@ -51,21 +50,13 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
         onWidthChange(next);
       }
     };
-    nav?.setAttribute("data-dragging", "true");
-    // The attribute stays one frame past the end, so the width the end commits is not eased towards.
-    const release = (): void => void requestAnimationFrame(() => nav?.setAttribute("data-dragging", "false"));
     return {
+      mark: nav, // `data-resizing` (no easing) from the press to one frame after the end
       resize: (x) => show(clampRailWidth(start + x - startX)),
-      finish: (x) => {
-        show(clampRailWidth(start + x - startX));
-        release();
-      },
-      cancel: () => {
-        show(start);
-        release();
-      },
+      finish: (x) => show(clampRailWidth(start + x - startX)),
+      cancel: () => show(start),
     };
-  }, { kind: ResizeHoldKind.Center });
+  });
   const newSession = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const newSessionLabel = engine.t(newSessionLabelId(newSession.kind));
   const tip = (label: string, control: ReactElement) => expanded ? control : <Tip label={label} side="right">{control}</Tip>;
@@ -74,7 +65,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
 
   return (
     <TooltipGroup>
-      <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} data-dragging="false" className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) data-[expanded=false]:duration-(--sidebar-close-duration) data-[expanded=false]:ease-(--sidebar-close-ease) data-[dragging=true]:transition-none motion-reduce:transition-none" style={{ width: shownWidth }}>
+      <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) data-[expanded=false]:duration-(--sidebar-close-duration) data-[expanded=false]:ease-(--sidebar-close-ease) data-resizing:transition-none motion-reduce:transition-none" style={{ width: shownWidth }}>
         <header className={rowClass} {...dragRegionProps(frame)}>
           {tip(engine.t("app.shell.home"), <Link to={home} aria-label={engine.t("app.shell.home")} onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label(engine.t("app.shell.home"))}</Link>)}
         </header>

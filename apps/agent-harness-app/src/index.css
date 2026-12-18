@@ -65,9 +65,10 @@
     }
 }
 
-/* While a sidebar edge is dragged (the drag hook sets `data-resizing` on the left wrapper and on the right frame) its width follows the pointer with no
-   easing. The width is written on those nodes only, once per frame; the layer hints and the containment hold only for the drag, so a focus ring or a
-   popover is never clipped at rest. */
+/* While a sidebar edge is dragged (the drag hook sets `data-resizing` on the left wrapper, the right frame and the shell rail) its width variable is written
+   once per frame and CSS lays the page out from it, live: the center, the transcript and the dock reflow every frame (nothing is frozen or pinned, and no rule here touches text wrapping or white-space of a descendant). The
+   widths do not ease while the attribute is on. The layer hints and the containment hold only for the drag, so a focus ring or a popover is never clipped at
+   rest. The sidebar body is its own layout and paint scope: its rows reflow inside it and never reach the center. */
 [data-resizing] [data-slot="sidebar-gap"],
 [data-resizing] [data-slot="sidebar-container"],
 [data-slot="right-sidebar-frame"][data-resizing] {
@@ -76,6 +77,9 @@
 }
 [data-resizing] [data-slot="sidebar-body"],
 [data-slot="right-sidebar-frame"][data-resizing] > [data-slot="right-sidebar-clip"] {
+  contain: layout paint;
+}
+[data-resizing] [data-slot="sidebar-inset"] {
   contain: layout paint;
 }
 
@@ -92,31 +96,6 @@
   padding-right: 2.5rem;
 }
 
-/* The center while the left sidebar or the shell rail is dragged (`lib/CenterFreeze.ts`). `data-center-frozen` is set once at the start of the drag with
-   `--center-frozen-width` (the width then): each child of the center keeps that width and sits against the right edge, and the center clips, so the
-   transcript, the composer and the dock do not re-wrap or move; only the left edge of the clip moves. Both go at release and the center reflows once.
-   `data-center-resizing` (any drag): no easing, no balanced or pretty wrapping, containment for the drag only. */
-[data-slot="sidebar-inset"][data-center-frozen] {
-  overflow: hidden;
-  align-items: flex-end;
-}
-[data-slot="sidebar-inset"][data-center-frozen] > * {
-  width: var(--center-frozen-width);
-  min-width: var(--center-frozen-width);
-  max-width: none;
-}
-[data-slot="sidebar-inset"][data-center-resizing] {
-  contain: layout paint;
-}
-[data-slot="sidebar-inset"][data-center-resizing] :where(*) {
-  text-wrap: wrap;
-  transition: none !important;
-}
-/* The right frame is a fixed width and never reflows during a drag: it is its own layout, paint and size scope while its edge is dragged. A popover
-   is rendered in a portal, so it is not clipped; a focus ring at the frame edge is (it is already clipped by the inner clip). */
-[data-slot="right-sidebar-frame"][data-resizing] {
-  contain: size layout paint;
-}
 
 /* A scrollbar that appears or goes does not shift the transcript text. */
 [data-slot="message-scroller-viewport"] {

@@ -3,7 +3,6 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { Sidebar, SidebarProvider, SidebarRail, useSidebar } from "@/components/ui/sidebar";
 import { useHashPath } from "../router/Router";
-import { createCenterFreeze } from "../lib/CenterFreeze";
 import { takeSheetKeep } from "./SheetKeep";
 import "./shell-surfaces.css";
 
@@ -37,7 +36,6 @@ export function ShellFrame({ before, navigation, navigationWidth = 0, settingsAc
 
 function ShellFrameContents({ before, navigation, left, main, right, children }: { before?: ReactNode; navigation?: ReactNode; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
   const { isMobile, openMobile } = useSidebar();
-  useEffect(() => createCenterFreeze().dispose, []); // the center is frozen during a left or rail drag
   return (
     <>
       <CloseSheetOnNavigate />

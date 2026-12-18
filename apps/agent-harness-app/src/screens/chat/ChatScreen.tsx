@@ -382,7 +382,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
   }, [turnAsk, sessionId, transcript.isSuccess, views, hidden]);
 
   const open = views[views.length - 1];
-  const running = open !== undefined && !isTerminal(open.state);
+  const running = open !== undefined && open.live;
   const archived = session.data !== undefined && isArchived(session.data.session);
   const transcriptState = loadState(transcript);
   const mutation = mutationOf({ send: send.isPending, regenerate: false, answer: answer.isPending, cancel: cancel.isPending, branch: branch.isPending });

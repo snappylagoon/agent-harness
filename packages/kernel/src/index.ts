@@ -6,6 +6,8 @@ export type { PluginSource } from "./Trust";
 export { BUNDLED_GRANTOR, GrantEventKind, GrantStatus, effectiveCapabilities, grantStep, isGranted } from "./Grants";
 export type { GrantEvent, GrantState } from "./Grants";
 export { CapabilityDeniedError, ENFORCED_CAPABILITIES, REGISTRY_CAPABILITY, capabilityDenied, declaredCapabilities, declaredWires, effectiveSetOf, guardCtx, requireCapability, trustOfModule } from "./CapabilityCtx";
+export { pluginEventsView, topicCovers } from "./PluginEvents";
+export type { IPluginEventsFacade, IPluginEventsOptions } from "./PluginEvents";
 export type { IDeclaring, IEffectiveInput, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 export { definePlugin } from "./Plugin";
 export type { IPlugin, IPluginDefinition, ServiceKey } from "./Plugin";

@@ -31,6 +31,8 @@ const attempts = new Map<string, Attempt>();
 
 export type OptimisticInput = {
   readonly sessionId: string;
+  /** The client's id of the first turn (`external_ref` of `turns.start`). */
+  readonly externalRef: string;
   readonly text: string;
   readonly fileNames: readonly string[];
   /** The store the attempts share; `runSend` reads and writes it. */
@@ -74,7 +76,7 @@ export function startOptimistic(input: OptimisticInput): void {
     if (step !== null) dispatchPending({ kind: PendingEventKind.Progress, sessionId, step });
   };
   attempts.set(sessionId, attempt);
-  dispatchPending({ kind: PendingEventKind.Submit, sessionId, text: input.text, fileNames: input.fileNames });
+  dispatchPending({ kind: PendingEventKind.Submit, sessionId, text: input.text, fileNames: input.fileNames, externalRef: input.externalRef });
   void attempt();
 }
 

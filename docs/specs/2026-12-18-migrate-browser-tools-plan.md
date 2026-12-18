@@ -1,6 +1,6 @@
 # Migrate the browser tools into a plugin: the tool half now, the native half later
 
-Status: Proposed, updated 2026-12-18 after the plugin foundation fixes; nothing built
+Status: bt0 to bt5 built (the tools are the bundled plugin `browser-tools`; the core `browser/Tools` and `browser/Fence` are deleted); bt6 and the bn steps deferred. Updated 2026-12-18.
 
 First written against `dev` at `7321a978`. Updated and every `file:line` cite read again against `dev` at `12d52752`, after [the plugin foundation fixes](2026-12-18-plugin-foundation-fixes-plan.md) (steps f0 to f10) were built. Each step still starts by reading again the code it names. This plan is the follow-up that [the computer use plan](2026-12-17-computer-use-plan.md) (section 2) and [the plugin capabilities plan](2026-12-17-plugin-capabilities-plan.md) (out of scope list) left open. Section 2 of the computer use plan says a plugin cannot own per-turn tools and has no hook registry. That is not true now: the `turnTools` and `hooks` registries are built (docs/PLUGIN_CAPABILITIES.md:113-133). The native part of that plan still holds.
 
@@ -30,6 +30,8 @@ Done means: the core file `packages/host/src/browser/Tools.ts` is deleted, one s
 ## What exists today
 
 ### The tool half
+
+Built in bt5: the rows below that cite `packages/host/src/browser/Tools.ts` and `Fence.ts` describe the code as it was at `12d52752`. It now lives in `packages/plugin-browser-tools/src/Tools.ts`, `Fence.ts` and `index.ts`, and the files that imported the host paths import the plugin.
 
 | Part | Where |
 |---|---|

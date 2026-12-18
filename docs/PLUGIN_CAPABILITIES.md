@@ -256,6 +256,10 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 
 The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks"]` and `capabilities: ["hooks_gate"]`, registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
 
+## Proof: browser tools (bt)
+
+The eight `browser_*` tools moved from the host core into the bundled plugin `browser-tools` (`packages/plugin-browser-tools`). It declares `capabilities: ["turn_tools", "browser_automation"]` and registers one turn-tools entry. The port (`ctx.browserAutomation`, gated by `browser_automation`) is a host service, not a plugin option and not part of `TurnServices`. The journal, relay, grants and bus stay in core, and the native half stays in the shell. Facts the move relies on: the host filters the plugged tools by `tools.enabled` (f4); a revoke is enforced at each call (f3); the factory limit is 2 s, so the profile restriction is read lazily at the first action. The guarded descriptions keep their ids and hashes in `tests/guards/evidence-gate.json`. The plan is [specs/2026-12-18-migrate-browser-tools-plan.md](specs/2026-12-18-migrate-browser-tools-plan.md) (bt0 to bt5 built; bt6 and the native steps deferred).
+
 ## Status
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
@@ -266,5 +270,6 @@ The issue-first guard moved from the host core into the bundled plugin `issue-ga
 - w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host).
 - w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages are filled by the w2 and w4 registries.
 - f0 to f6 built (foundation fixes): the gate rule, `plugins.audit.list` and its scope, the capability rule, per-call revoke and bounded cleanup, `list` and the enabled filter, the plugin event pattern in the app, trust from the source. f7 built: the workspace link check compares real paths. f8: the combined-run failures were stale expectations, no code change (`specs/reports/2026-12-18-combined-run-test-failures.md`). f10: this page.
+- bt0 to bt5 built: the `browser_automation` capability and port, the plugin `browser-tools`, the switch to the plugin copy, and the deletion of the core tools (the host `Tools.ts` and `Fence.ts` of the browser folder). bt6 and the native half are not built.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

@@ -25,6 +25,8 @@ The browser feature is a **core behaviour**: contract in `packages/protocol`, wo
 | Per-turn tools bound to a session, with consent and cleanup custody | Browser tools are **turn tools** built in `Host.ts` each turn, not registry entries. |
 | New safety hooks | Hooks are `BUILTIN_HOOKS` (`packages/host/src/BuiltinHooks.ts`), a protected path. There is no plugin hook registry. |
 
+Note (2026-12-18): the second row is out of date. The `turnTools` registry exists, and the browser tool half is now a bundled plugin (`browser-tools`, see [the migration plan](2026-12-18-migrate-browser-tools-plan.md)). The tool half can be a plugin; the native half cannot, because it is shell code.
+
 "Activate and deactivate" is still needed. It is a **capability and a setting**, like dictation, not a plugin row (section 5).
 
 Two optional pieces can stay in plugin land later: a marketplace bundle with the skill, command and agent; and a `plugin-mcp` row for an external computer-use server. Neither is the main path.

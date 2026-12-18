@@ -4,7 +4,7 @@ import { UNPROBED, type HarnessAvailabilityState } from "./Availability";
 import { HarnessModelSource, descriptorOf, type HarnessModelRow } from "./Descriptors";
 
 /** One model as `harnesses.models` lists it. */
-export type HarnessModelView = { readonly id: string; readonly name: string; readonly isDefault: boolean };
+export type HarnessModelView = { readonly id: string; readonly name: string; readonly isDefault: boolean; readonly reasoning?: HarnessModelRow["reasoning"] };
 
 /** The models of one harness, where they came from, and the harness state they were answered for. */
 export type HarnessModelList = {
@@ -23,7 +23,7 @@ export type HarnessModelDiscover = (id: HarnessId) => Promise<readonly HarnessMo
 
 const NO_DISCOVERY: HarnessModelDiscover = () => Promise.resolve(null);
 
-const viewOf = (row: HarnessModelRow): HarnessModelView => ({ id: row.id, name: row.name, isDefault: row.default === true });
+const viewOf = (row: HarnessModelRow): HarnessModelView => ({ id: row.id, name: row.name, isDefault: row.default === true, ...(row.reasoning === undefined ? {} : { reasoning: row.reasoning }) });
 
 /** `unprobed` is not a wire value: read it as missing, like `harnesses.status` does. */
 const wireState = (state: HarnessAvailabilityState): HarnessAvailability => (state.kind === UNPROBED ? HarnessAvailability.Missing : state.kind);

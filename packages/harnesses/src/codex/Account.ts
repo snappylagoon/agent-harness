@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { AcpConnection, acpDuplexFromNodeStreams } from "@agent-harness/acp";
 import { stopProcess } from "@agent-harness/agent";
+import { aiReasoningEffortFromStandard } from "@agent-harness/core";
 import type { HarnessModelRow } from "../availability/Descriptors";
 import { CODEX_CLIENT, CodexMethod } from "./Protocol";
 import { codexRuntime, type CodexRuntime } from "./Runtime";
@@ -35,7 +36,15 @@ export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()
       for (const item of Array.isArray(page.data) ? page.data : []) {
         const model = row(item);
         const id = typeof model.model === "string" ? model.model : model.id;
-        if (typeof id === "string" && model.hidden !== true && !seen.has(id)) { seen.add(id); models.push({ id, name: typeof model.displayName === "string" ? model.displayName : id, default: model.isDefault === true }); }
+        if (typeof id === "string" && model.hidden !== true && !seen.has(id)) {
+          const listed = model.supportedReasoningEfforts;
+          const normalize = (effort: string) => aiReasoningEffortFromStandard(effort) ?? effort;
+          const reasoning = Array.isArray(listed) && listed.every(item => typeof row(item).reasoningEffort === "string")
+            ? { supportedEfforts: [...new Set(listed.map(item => normalize(row(item).reasoningEffort as string)))], ...(typeof model.defaultReasoningEffort === "string" ? { defaultEffort: normalize(model.defaultReasoningEffort) } : {}) }
+            : undefined;
+          seen.add(id);
+          models.push({ id, name: typeof model.displayName === "string" ? model.displayName : id, default: model.isDefault === true, ...(reasoning === undefined ? {} : { reasoning }) });
+        }
       }
       const next = typeof page.nextCursor === "string" ? page.nextCursor : null;
       if (next !== null && cursors.has(next)) break;

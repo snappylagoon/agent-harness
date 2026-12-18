@@ -415,7 +415,7 @@ honest `capabilities`, implement `stop()` if it owns anything that runs, and reg
 All from code or `docs/MODEL_GATEWAY.md`.
 
 - **`model.requested` is our request, not the CLI's.** The CLI sends its own system prompt, tools and compaction. Temperature,
-  top-p, stop sequences, reasoning and `maxOutputTokens` do not reach the model on a CLI harness (index header).
+  top-p, stop sequences and `maxOutputTokens` do not reach the model on a CLI harness (index header). Codex account turns forward the selected native reasoning effort; other CLI routes retain their existing behavior.
 - **No graph, routing or forced tool choice** on CLI harnesses; step budget is judged when the CLI's model call starts (Claude
   also gets `--max-turns`; Pi has no equivalent); `maxCostUsd` counts priced tokens only, the vendor's cost is information.
 - **Results are text**: an image or blob a CLI returns becomes a string; a failed turn keeps the error message, not stderr.

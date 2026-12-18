@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { body, chat } from "./ComposerUi";
 import { cleanup, fireEvent, waitFor, within } from "./Dom";
@@ -26,6 +27,21 @@ export function harnessSelectorTests(): void {
   afterEach(cleanup);
 
   describe("the harness section of the model popover", () => {
+    test("Codex reasoning defaults and slider choices are saved with the model", async () => {
+      const demo = createDemoBackend({ validate: true });
+      await demo.client.harnesses.signIn({ harnessId: "codex" });
+      spyOn(demo.client.harnesses, "models").mockResolvedValue({ harnesses: [{ harnessId: "codex", state: "ready", source: "app_server", probeId: 2, models: [{ id: "native-one", name: "Native one", isDefault: true, reasoning: { supportedEfforts: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"], defaultEffort: "medium" } }] }] });
+      const ui = await chat(false, [], { connection: { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() } });
+      const { popover, section } = await openSection(ui.form);
+      fireEvent.click(option(section, "codex"));
+      await waitFor(async () => expect((await ui.client.sessions.get({ sessionId: ui.sessionId })).session.labels.reasoning).toBe("medium"));
+      const slider = within(popover).getByLabelText("Reasoning level");
+      expect(slider.getAttribute("aria-disabled")).not.toBe("true");
+      expect(popover.textContent).not.toContain("Reasoning levels unknown.");
+      fireEvent.keyDown(slider, { key: "End" });
+      await waitFor(async () => expect((await ui.client.sessions.get({ sessionId: ui.sessionId })).session.labels.reasoning).toBe("persistent"));
+      expect(popover.textContent).toContain("Persistent");
+    });
     test("the composer footer has no harness dropdown", async () => {
       const ui = await chat(false);
       expect(ui.form.queryByRole("button", { name: "Choose harness" })).toBeNull();

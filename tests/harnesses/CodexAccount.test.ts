@@ -9,8 +9,12 @@ describe("Codex account discovery", () => {
   });
   test("paginates, hides hidden models, deduplicates and stops repeated cursors", async () => {
     expect(await discoverCodexModels({ command: [process.execPath, join(import.meta.dir, "CodexAppServerStub.ts"), "account"], env: {} })).toEqual([
-      { id: "native-one", name: "Native one", default: true }, { id: "native-two", name: "native-two", default: false },
+      { id: "native-one", name: "Native one", default: true, reasoning: { supportedEfforts: ["off", "low", "medium", "high", "max", "ultra", "persistent"], defaultEffort: "medium" } }, { id: "native-two", name: "native-two", default: false },
     ]);
+  });
+  test("malformed reasoning metadata stays unknown", async () => {
+    const models = await discoverCodexModels({ command: [process.execPath, join(import.meta.dir, "CodexAppServerStub.ts"), "malformed-reasoning"], env: {} });
+    expect(models[0]?.reasoning).toBeUndefined();
   });
   test.each([null, {}, { account: null }, { account: { type: "apiKey" } }])("rejects non-ChatGPT account %j", (value) => expect(hasChatGptAccount(value)).toBe(false));
 });

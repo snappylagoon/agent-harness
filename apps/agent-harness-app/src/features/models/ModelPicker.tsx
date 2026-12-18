@@ -396,7 +396,8 @@ function ReasoningControl({ selected, modelName, effort, onChange }: { selected:
           : levels.length === 1
             ? "This model reasons at one level only."
             : null;
-  const spoken = (index: number): string => effortLabel(levels[index] ?? "");
+  const native = selected?.groupId.startsWith("harness:") === true;
+  const spoken = (index: number): string => effortLabel(levels[index] ?? "", native);
   return (
     <section aria-label="Reasoning" className="shrink-0 border-t px-3 py-2.5">
       <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
@@ -429,7 +430,7 @@ function ReasoningControl({ selected, modelName, effort, onChange }: { selected:
               className={cn("absolute whitespace-nowrap", level === effort ? "font-medium text-foreground" : "text-muted-foreground max-sm:hidden")}
               style={{ left: `${levels.length < 2 ? 0 : (index / (levels.length - 1)) * 100}%`, transform: `translateX(-${levels.length < 2 || index === 0 ? 0 : index === levels.length - 1 ? 100 : 50}%)` }}
             >
-              {effortLabel(level)}
+              {effortLabel(level, native)}
             </span>
           ))}
         </div>

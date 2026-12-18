@@ -7,6 +7,10 @@ const ready = (probeId: number): HarnessAvailabilityState => ({ kind: A.Ready, v
 const acpRows: HarnessModelRow[] = [{ id: "grok-4", name: "Grok 4", default: true }];
 
 describe("harnessModels", () => {
+  test("account reasoning capabilities survive the model view", () => {
+    const reasoning = { supportedEfforts: ["low", "high"], defaultEffort: "high" };
+    expect(harnessModels(HarnessId.Codex, ready(1), [{ id: "native", name: "Native", reasoning }]).models[0]?.reasoning).toEqual(reasoning);
+  });
   test.each([
     { name: "ready claude_code lists the descriptor rows", id: HarnessId.ClaudeCode, state: ready(1), found: null, source: HarnessModelSource.Descriptor, first: "sonnet", defaults: 1 },
     { name: "ready grok with discovered rows lists them", id: HarnessId.Grok, state: ready(1), found: acpRows, source: HarnessModelSource.Acp, first: "grok-4", defaults: 1 },

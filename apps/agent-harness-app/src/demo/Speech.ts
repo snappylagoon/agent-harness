@@ -14,6 +14,7 @@ const localId = (address: string): string => address.slice(address.indexOf(":") 
 
 export const DEMO_PHRASE = "this is a scripted phrase";
 const PHRASE_AFTER_FRAMES = 3;
+const PARTIAL_AT_FRAME = 2;
 const DOWNLOAD_STEP_PERCENT = 50;
 
 type DemoModel = { readonly id: string; readonly name: string; readonly description: string; readonly quality: Quality; readonly recommended: boolean; readonly languages: string[]; readonly sizeBytes: number; readonly licence: string };
@@ -141,6 +142,9 @@ export function createSpeech(context: DemoContext): DemoSpeech {
       const target = find(String(params.sessionId));
       target.frames += 1;
       target.expectedSeq = Number(params.seq) + 1;
+      if (target.frames === PARTIAL_AT_FRAME) {
+        emit(target, { kind: SpeechEventKind.Partial, run: target.run, text: DEMO_PHRASE.slice(0, 12), phraseSeq: 1 });
+      }
       if (target.frames === PHRASE_AFTER_FRAMES) {
         emit(target, { kind: SpeechEventKind.Phrase, run: target.run, text: DEMO_PHRASE });
       }

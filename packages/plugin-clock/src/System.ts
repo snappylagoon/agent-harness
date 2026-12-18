@@ -23,6 +23,7 @@ export class SystemClockService extends Service implements IClockService {
 /** Plugin `clock-system`: provides `clock` from the system clock. */
 export default definePlugin({
   name: "clock-system",
+  capabilities: [],
   apply(ctx) {
     new SystemClockService(ctx);
   },

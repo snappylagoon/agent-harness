@@ -1,4 +1,4 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 
@@ -22,6 +22,7 @@ export interface ICodeReviewOptions {
 export default definePlugin<ICodeReviewOptions>({
   name: CODE_REVIEW_PLUGIN,
   inject: ["data", "tools", "agents"],
+  capabilities: [PluginCapability.ContributeTools, PluginCapability.ContributeAgents],
   data: { collections: [ReviewCollection.Reviews, ReviewCollection.Items, ReviewCollection.Findings, ReviewCollection.Gates] },
   async apply(ctx, options) {
     const data = dataOf(ctx as Context);

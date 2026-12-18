@@ -8,6 +8,7 @@ import {
   gitBranchChipView,
   gitBranchFailureText,
   gitBranchLabel,
+  newSessionBranchView,
   pickableIn,
   reduceGitBranch,
 } from "@agent-harness/app/features/chat/GitBranchChipState";
@@ -133,5 +134,17 @@ describe("what a refused switch says", () => {
     [null, "host text"],
   ])("%p reads %p", (code, text) => {
     expect(gitBranchFailureText(code, "host text")).toBe(code === "other" || code === null ? "host text" : text);
+  });
+});
+
+describe("the chip of a session not started yet", () => {
+  test.each([
+    ["no repo", [], null],
+    ["a repo with no known branch", [{ name: "a", branch: null }], null],
+    ["one repo", [{ name: "a", branch: "main" }], "main"],
+    ["two repos: the first and a count", [{ name: "a", branch: "main" }, { name: "b", branch: "dev" }], "main +1"],
+    ["an unknown branch is left out", [{ name: "a", branch: null }, { name: "b", branch: "dev" }], "dev"],
+  ])("%s", (_name, repos, label) => {
+    expect(newSessionBranchView(repos)?.label ?? null).toBe(label);
   });
 });

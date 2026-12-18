@@ -81,6 +81,54 @@ describe("the git branch chip", () => {
     expect(chip.closest("[data-slot=composer-status-row]")).not.toBeNull();
   });
 
+  test("a chat in the project root shows the project root repo branch and can switch it", async () => {
+    const { demo, chip, sessionId } = await open();
+    expect(chip.textContent).toBe("main");
+    await openPopover(chip);
+    fireEvent.click(rowOf("feature/search"));
+    await waitFor(() => expect(chipOf(document.body)!.textContent).toBe("feature/search"), WAIT);
+    const api = (demo.client.sessions as unknown as { branches: { list(params: unknown): Promise<{ repos: { path: string; current: string }[] }> } }).branches;
+    expect((await api.list({ sessionId })).repos).toMatchObject([{ path: REPO, current: "feature/search" }]);
+  });
+
+  test.each([
+    ["a new session in the project root", undefined, "main"],
+    ["a new session with a task folder picked", "fix-1", "fix-1"],
+  ])("%s: a read-only chip shows the branch it will find", async (_name, folder, label) => {
+    const demo: Demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Shop", repos: [REPO] });
+    if (folder !== undefined) await demo.client.projects.workspaces.create({ projectId: project.id, name: folder });
+    window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+    window.location.hash = `#/projects/${project.id}/new`;
+    const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
+    if (folder !== undefined) {
+      press(await waitFor(() => view.container.querySelector<HTMLElement>("[data-slot=task-folder-chip]") ?? Promise.reject(new Error("no task folder chip yet")), WAIT));
+      fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitem", { name: folder }), WAIT));
+    }
+    current = "";
+    const chip = await waitFor(() => {
+      const found = chipOf(view.container);
+      if (found === null || found.textContent !== label) throw new Error("no branch chip yet");
+      return found;
+    }, WAIT);
+    expect(chip.getAttribute("data-state")).toBe("read_only");
+  });
+
+  test("a host without the branch methods (older than the picker): no chip, no crash", async () => {
+    const demo: Demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Shop", repos: [REPO] });
+    const { session } = await demo.client.sessions.create({ project: project.id });
+    delete (demo.client.sessions as unknown as { branches?: unknown }).branches;
+    window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+    window.location.hash = `#/sessions/${session.id}`;
+    current = session.id;
+    const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
+    // the task folder chip waits for the same project data: once it is there, the branch chip had its answer
+    await waitFor(() => expect(view.container.querySelector("[data-slot=task-folder-chip]")).not.toBeNull(), WAIT);
+    await new Promise((done) => setTimeout(done, 300));
+    expect(chipOf(view.container)).toBeNull();
+  });
+
   test("is not shown in a chat with no git repo", async () => {
     const demo = createDemoBackend({ validate: true });
     const { session } = await demo.client.sessions.create({});

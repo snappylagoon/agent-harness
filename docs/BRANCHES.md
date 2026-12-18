@@ -4,7 +4,19 @@ The git branches of the folders a session reaches. A person can see them, switch
 
 ## Which folders
 
-The git folders of a session: the repos of its project (the worktrees of its task folder when it is in one), else the folders given for chats (`workspace.folders`). A folder that is not a git repo is left out. `Host.sessionGitFolders` is the one place that says which.
+The git folders of a session. `Host.sessionGitFolders` is the one place that says which:
+
+| The session is | Folders |
+|---|---|
+| in the project root | the project root folder when it is a git repo itself (first), then the git repos linked to the project |
+| in a task folder | the worktrees of that task folder (never the root) |
+| in no project | the folders given for chats (`workspace.folders`) |
+
+A session in the project root is always on the branch of the root repo, and the picker switches it under the same guards as any other folder. A folder that is not a git repo is left out. A project whose root is not a repo and that links no git repo has none: the chip is not drawn.
+
+## The chip
+
+The app chip (docs/APP.md, "Git branch chip") is drawn when `sessions.branches.list` returns a repo. It is not drawn while the call loads, when it returns no repo, or when the host answers `unsupported` (a host or engine older than the picker has no such method: rebuild and restart the host and the desktop app). A session not started yet has no id to ask with: its chip is read only and shows the branch the project root repos were last found on (or the task folder picked); the branch can be switched once the session exists.
 
 ## Methods
 

@@ -173,6 +173,23 @@ export function focusPane(doc: LayoutDoc, id: PaneId): LayoutDoc {
   return group === undefined ? doc : { ...doc, dock: mapGroup(doc.dock, group.id, (one) => ({ ...one, active: id })), active: id };
 }
 
+const mapGroups = (tree: DockTree, change: (group: DockGroup) => DockGroup): DockTree => (tree.type === "group" ? change(tree) : { ...tree, children: tree.children.map((child) => mapGroups(child, change)) });
+
+/**
+ * The doc after the library reported its layout. `snapshot` was made from `rendered` (the doc the library last showed). When the store has not moved since, the snapshot is the answer.
+ * When it has, the library report is stale about what the store decided: the store wins on the panes and on the focus (the shown tab of each group and the focused pane); only the
+ * arrangement (splits, sizes, where a tab sits) comes from the library. If the set of panes differs, the store wins whole: the next sync will show it.
+ */
+export function mergeLibraryLayout(current: LayoutDoc, rendered: LayoutDoc, snapshot: LayoutDoc): LayoutDoc {
+  if (current === rendered) return snapshot;
+  const same = Object.keys(current.panes).length === Object.keys(snapshot.panes).length && Object.keys(current.panes).every((id) => snapshot.panes[id] !== undefined);
+  if (!same) return current;
+  const shown = new Map(groupsOf(current.dock).map((group) => [group.id, group.active]));
+  const dock = mapGroups(snapshot.dock, (group) => { const wanted = shown.get(group.id); return wanted !== undefined && wanted !== null && group.tabs.includes(wanted) ? { ...group, active: wanted } : group; });
+  const active = current.active !== null && groupOfPane({ ...snapshot, dock }, current.active) !== undefined ? current.active : snapshot.active;
+  return normalize({ ...snapshot, panes: current.panes, dock, active });
+}
+
 /** Add a pane at the end of the active group and focus it; a pane that exists is only focused. */
 export function openPane(doc: LayoutDoc, id: PaneId, ref: PaneRef): LayoutDoc {
   if (doc.panes[id] !== undefined) {
@@ -277,6 +294,29 @@ const chatPanesInOrder = (doc: LayoutDoc): PaneId[] => groupsOf(doc.dock).flatMa
 /** The session of the focused pane when it is a chat pane. */
 export const sessionOfFocusedPane = (doc: LayoutDoc): string | null => (doc.active === null ? null : (doc.panes[doc.active]?.sessionId ?? null));
 
+/**
+ * The chat pane that shows a session. With one pane it is that one. With several views of the same session the most recently used wins: the focused one, else one that is the
+ * shown tab of its group, else the first in reading order. (The doc keeps no clock: focus and the shown tab are the record of use.)
+ */
+export function sessionPaneOf(doc: LayoutDoc, sessionId: string): PaneId | undefined {
+  const matches = chatPanesInOrder(doc).filter((id) => doc.panes[id]?.sessionId === sessionId);
+  return matches.find((id) => id === doc.active) ?? matches.find((id) => groupOfPane(doc, id)?.active === id) ?? matches[0];
+}
+
+export const SessionActivation = { Focused: "focused", Opened: "opened", AlreadyActive: "already-active" } as const;
+export type SessionActivation = (typeof SessionActivation)[keyof typeof SessionActivation];
+
+/**
+ * The one command for "go to this session" (a sidebar row, a link, a key): its open tab is focused in whatever group holds it (also a hidden tab of a group), else a tab is opened.
+ * The outcome says which; "already-active" returns the same doc, so the caller that must make the library agree re-syncs it itself.
+ */
+export function activateSession(doc: LayoutDoc, sessionId: string, title?: string): { readonly doc: LayoutDoc; readonly outcome: SessionActivation } {
+  const existing = sessionPaneOf(doc, sessionId);
+  const next = openSessionPane(doc, sessionId, { mode: "open-or-activate", ...(title === undefined ? {} : { title }) });
+  const outcome = existing === undefined ? SessionActivation.Opened : doc.active === existing && groupOfPane(doc, existing)?.active === existing ? SessionActivation.AlreadyActive : SessionActivation.Focused;
+  return { doc: next, outcome };
+}
+
 /** The id of a new chat pane of a session: `chat:<session>`, then `chat:<session>:2`, and so on. */
 export function newChatPaneId(doc: LayoutDoc, sessionId: string): PaneId {
   let id = `chat:${sessionId}`;
@@ -291,7 +331,7 @@ export function newChatPaneId(doc: LayoutDoc, sessionId: string): PaneId {
  * `beside` opens a separate view in a split. The live render budget never removes or refuses tab identities.
  */
 export function openSessionPane(doc: LayoutDoc, sessionId: string, options: { readonly mode: "open-or-activate" | "focus-or-replace" | "beside"; readonly title?: string }): LayoutDoc {
-  const existing = chatPanesInOrder(doc).find((id) => doc.panes[id]?.sessionId === sessionId);
+  const existing = sessionPaneOf(doc, sessionId);
   if (existing !== undefined && options.mode !== "beside") {
     return focusPane(options.title === undefined || doc.panes[existing]?.title === options.title ? doc : updatePaneRef(doc, existing, { title: options.title }), existing);
   }
@@ -315,7 +355,7 @@ export function dropOrphanTasks(doc: LayoutDoc): LayoutDoc {
   return Object.entries(doc.panes).filter(([, ref]) => ref.kind === PaneKind.Tasks && ref.sessionId !== undefined).reduce((next, [id]) => removePane(next, id), doc);
 }
 /** First chat pane matching the session, never a Tasks or Changes association. */
-const chatPaneOf = (doc: LayoutDoc, sessionId: string): PaneId | undefined => chatPanesInOrder(doc).find((id) => doc.panes[id]?.sessionId === sessionId);
+const chatPaneOf = sessionPaneOf;
 
 /** A new session as the last tab of the focused group. */
 export const openNewChatPane = (doc: LayoutDoc, sessionId: string): LayoutDoc => openSessionPane(doc, sessionId, { mode: "open-or-activate" });

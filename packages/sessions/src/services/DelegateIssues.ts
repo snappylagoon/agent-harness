@@ -17,6 +17,7 @@ import type { Issue, IssueLink, SessionJob } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import { agentLayerOf, delegationReviewOf, effectiveSessionConfig } from "../SettingsLadder";
 import type { IssueActor, IssueService } from "./Issues";
+import { REVIEWED_AGENT, ReviewEventKind, RunKind, reviewStep } from "./ReviewRun";
 
 /** The label key the child session carries: the number of the issue it works on (no new column). */
 export const ISSUE_LABEL_KEY = "issue";
@@ -47,17 +48,6 @@ export function delegateBrief(issue: Pick<Issue, "number" | "title" | "body">, t
     task,
   ].join("\n");
 }
-
-/** A delegation on an `in_review` issue is a REVIEW RUN: it judges the finished work and never pulls the issue back to `in_progress`. */
-export function isReviewRun(issue: Pick<Issue, "state">): boolean {
-  return issue.state === IssueState.InReview;
-}
-
-/** The most review runs a task gets; after that a result carries no request and a person decides. */
-export const MAX_REVIEW_ROUNDS = 2;
-
-/** The catalog agent whose finished result may carry a review request. */
-export const REVIEWED_AGENT = "builder";
 
 /** The session and turn a link points to; null when the issue has no such link (an old issue). */
 export type LinkedTurn = { readonly sessionId: string; readonly turnId: string };
@@ -111,11 +101,14 @@ export function cappedText(text: string, max: number, scrub: Scrub = (value) => 
  */
 export function settleOf(delegate: string, status: AiTurnOutcome, said: string, scrub: Scrub = (text) => text, review = false): IssueSettle {
   const result = cappedText(said, RESULT_ROOM, scrub);
+  // the reducer decides the state; the comment texts stay here
+  const { decision } = reviewStep({ issueState: review ? IssueState.InReview : IssueState.InProgress, rounds: 0 }, { kind: ReviewEventKind.TurnEnd, run: review ? RunKind.Review : RunKind.Work, outcome: status });
+  const state = decision.kind === ReviewEventKind.TurnEnd ? decision.state : null;
   if (review && status === AiTurnOutcome.Completed) {
-    return { state: null, comment: `${delegate} finished its review.${result === "" ? "" : `\n\n${result}`}` };
+    return { state, comment: `${delegate} finished its review.${result === "" ? "" : `\n\n${result}`}` };
   }
   if (status === AiTurnOutcome.Completed) {
-    return { state: IssueState.InReview, comment: `${delegate} finished.${result === "" ? "" : `\n\n${result}`}` };
+    return { state, comment: `${delegate} finished.${result === "" ? "" : `\n\n${result}`}` };
   }
   const why: Record<Exclude<AiTurnOutcome, typeof AiTurnOutcome.Completed>, string> = {
     [AiTurnOutcome.Failed]: "failed",
@@ -123,7 +116,7 @@ export function settleOf(delegate: string, status: AiTurnOutcome, said: string, 
     [AiTurnOutcome.Exhausted]: "ran out of its budget before it finished",
     [AiTurnOutcome.Suspended]: "stopped to wait for a person, which a sub-agent cannot do",
   };
-  return { state: null, comment: `${delegate} ${why[status]}; the issue stays ${review ? "in review" : "in progress"}.${result === "" ? "" : `\n\nIt had said:\n${result}`}` };
+  return { state, comment: `${delegate} ${why[status]}; the issue stays ${review ? "in review" : "in progress"}.${result === "" ? "" : `\n\nIt had said:\n${result}`}` };
 }
 
 /**
@@ -195,16 +188,16 @@ export async function delegateResultNotes(uow: ISessionUnitOfWork, job: Pick<Ses
     const child = await uow.sessions.get(job.childSessionId);
     const number = Number(child?.labels[ISSUE_LABEL_KEY]);
     if (child === null || !Number.isInteger(number) || number < 1) return NO_NOTES;
-    if (job.state !== AiJobState.Succeeded || child.agentRef !== REVIEWED_AGENT || !(await reviewRequiredFor(uow, job.sessionId))) {
-      return { issue: number, review: false };
-    }
+    const settingReviewer = job.state === AiJobState.Succeeded && child.agentRef === REVIEWED_AGENT && (await reviewRequiredFor(uow, job.sessionId));
+    if (!settingReviewer) return { issue: number, review: false };
     const lead = await uow.sessions.get(job.sessionId);
     const bound = await uow.sessionProjects.get(job.sessionId);
     if (lead === null || bound === null) return { issue: number, review: false };
     const issue = await uow.issues.getByNumber(lead.tenant, bound.projectId, number);
-    if (issue === null || !isReviewRun(issue)) return { issue: number, review: false };
+    if (issue === null) return { issue: number, review: false };
     const rounds = (await uow.issues.listLinks(issue.id)).filter((link) => link.role === IssueLinkRole.Reviewer).length;
-    return { issue: number, review: rounds < MAX_REVIEW_ROUNDS };
+    const { decision } = reviewStep({ issueState: issue.state, rounds }, { kind: ReviewEventKind.ResultRequest, jobState: job.state, agent: child.agentRef, settingReviewer });
+    return { issue: number, review: decision.kind === ReviewEventKind.ResultRequest && decision.review };
   } catch (error) {
     console.warn(`the issue notes of job result could not be read: ${error instanceof Error ? error.message : String(error)}`);
     return NO_NOTES;

@@ -39,3 +39,6 @@ export function readPoint(value: unknown): Point | null {
  * that read the session from the address once (and never listened to the address) would otherwise keep showing the chat it was first mounted in.
  */
 export const sidebarEntryKey = (entryId: string, ctx: { readonly sessionId?: string; readonly projectId?: string }): string => `${entryId}|${ctx.sessionId ?? ""}|${ctx.projectId ?? ""}`;
+
+/** The CSS variable that holds the right column's width on its frame: the frame and the aside read it, and a drag writes it once per frame. */
+export const RIGHT_WIDTH_VARIABLE = "--right-sidebar-width";

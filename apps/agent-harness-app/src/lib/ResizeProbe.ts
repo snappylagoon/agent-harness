@@ -12,10 +12,6 @@ export const ProbeCounter = {
   SidebarRender: "sidebar_render",
   RightSidebarRender: "right_sidebar_render",
   PtyResize: "pty_resize",
-  /** The center is frozen at the start of a left or rail drag (expected: 1 per drag). */
-  CenterFreeze: "center_freeze",
-  /** The freeze is removed, so the center reflows once to its final width (expected: 1 per drag, at release). */
-  CenterRelease: "center_release",
 } as const;
 export type ProbeCounter = (typeof ProbeCounter)[keyof typeof ProbeCounter];
 

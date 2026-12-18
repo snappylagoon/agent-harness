@@ -39,6 +39,7 @@ describe("aiIconFor", () => {
     ["the harness codex", { provider: "codex" }, "openai"],
     ["the harness grok", { provider: "grok" }, "xai"],
     ["the harness antigravity (own icon)", { provider: "antigravity" }, "antigravity"],
+    ["the harness antigravity by modelId", { modelId: "antigravity" }, "antigravity"],
   ])("%s", (_name, query, key) => {
     expect(keyOf(query)).toBe(key);
   });

@@ -1,4 +1,4 @@
-import { Axis, Direction, LAYOUT_VERSION, LayoutScopeKind, MAX_CHAT_PANES, PaneKind, isPaneKind } from "./Constants";
+import { Axis, Direction, LAYOUT_VERSION, LayoutScopeKind, MAX_CHAT_PANES, MAX_CLOSED_TABS, PaneKind, isPaneKind } from "./Constants";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
 // The dock layout as plain data, and the named actions that change it. Pure: no React, no storage. Every action returns a normalized doc (a doc is
@@ -31,12 +31,16 @@ export type DockGroup = { readonly type: "group"; readonly id: string; readonly 
 export type DockSplit = { readonly type: "split"; readonly direction: Axis; readonly sizes: readonly number[]; readonly children: readonly DockTree[] };
 export type DockTree = DockSplit | DockGroup;
 
+export type ClosedTab = { readonly id: PaneId; readonly ref: PaneRef; readonly groupId: string; readonly index: number };
+
 export type LayoutDoc = {
   readonly v: typeof LAYOUT_VERSION;
   readonly scope: LayoutScope;
   readonly dock: DockTree;
   readonly panes: Readonly<Record<PaneId, PaneRef>>;
   readonly active: PaneId | null;
+  /** Manual close actions, oldest first. */
+  readonly closedTabs?: readonly ClosedTab[];
   /** Completed once per project workspace; closing the session tab retains this marker. */
   readonly projectSetup?: { readonly sessionId: string };
 };
@@ -147,6 +151,10 @@ function validPane(pane: unknown): pane is PaneRef {
   return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean");
 }
 
+function validClosedTab(value: unknown): value is ClosedTab {
+  return isRecord(value) && typeof value.id === "string" && typeof value.groupId === "string" && Number.isSafeInteger(value.index) && (value.index as number) >= 0 && validPane(value.ref);
+}
+
 /** A saved doc, read defensively: anything that is not a valid doc of this version (corrupt, unknown `v`, wrong shape) gives `defaultLayout(scope)`. Never throws. */
 export function parseLayout(raw: unknown, scope: LayoutScope, sessionExists?: (sessionId: string) => boolean): LayoutDoc {
   try {
@@ -155,7 +163,8 @@ export function parseLayout(raw: unknown, scope: LayoutScope, sessionExists?: (s
     }
     const active = typeof raw.active === "string" ? raw.active : null;
     const projectSetup = scope.kind === LayoutScopeKind.Project && isRecord(raw.projectSetup) && typeof raw.projectSetup.sessionId === "string" && raw.projectSetup.sessionId.length > 0 ? { sessionId: raw.projectSetup.sessionId } : undefined;
-    return normalize({ v: LAYOUT_VERSION, scope, dock: raw.dock as DockTree, panes: raw.panes as Record<PaneId, PaneRef>, active, ...(projectSetup === undefined ? {} : { projectSetup }) }, sessionExists);
+    const closedTabs = Array.isArray(raw.closedTabs) ? raw.closedTabs.filter(validClosedTab).filter(({ ref }) => ref.sessionId === undefined || sessionExists?.(ref.sessionId) !== false).slice(-MAX_CLOSED_TABS) : undefined;
+    return normalize({ v: LAYOUT_VERSION, scope, dock: raw.dock as DockTree, panes: raw.panes as Record<PaneId, PaneRef>, active, ...(closedTabs === undefined ? {} : { closedTabs }), ...(projectSetup === undefined ? {} : { projectSetup }) }, sessionExists);
   } catch {
     return defaultLayout(scope);
   }
@@ -187,7 +196,7 @@ export function mergeLibraryLayout(current: LayoutDoc, rendered: LayoutDoc, snap
   const shown = new Map(groupsOf(current.dock).map((group) => [group.id, group.active]));
   const dock = mapGroups(snapshot.dock, (group) => { const wanted = shown.get(group.id); return wanted !== undefined && wanted !== null && group.tabs.includes(wanted) ? { ...group, active: wanted } : group; });
   const active = current.active !== null && groupOfPane({ ...snapshot, dock }, current.active) !== undefined ? current.active : snapshot.active;
-  return normalize({ ...snapshot, panes: current.panes, dock, active });
+  return normalize({ ...snapshot, panes: current.panes, closedTabs: current.closedTabs, dock, active });
 }
 
 /** Add a pane at the end of the active group and focus it; a pane that exists is only focused. */
@@ -204,6 +213,28 @@ export function closePane(doc: LayoutDoc, id: PaneId): LayoutDoc {
   if (isProjectTasksPane(doc, id)) return doc;
   const closed = removePane(doc, id);
   return doc.panes[id]?.kind === PaneKind.Chat ? dropOrphanTasks(closed) : closed;
+}
+
+/** Manual close -> push one history entry; protected/unknown tab -> unchanged. Automatic removals use closePane. */
+export function closeTab(doc: LayoutDoc, id: PaneId): LayoutDoc {
+  const ref = doc.panes[id];
+  const group = groupOfPane(doc, id);
+  if (ref === undefined || group === undefined || ref.pinned === true) return doc;
+  const next = closePane(doc, id);
+  if (next === doc) return doc;
+  return { ...next, closedTabs: [...(doc.closedTabs ?? []), { id, ref, groupId: group.id, index: group.tabs.indexOf(id) }].slice(-MAX_CLOSED_TABS) };
+}
+
+/** Reopen -> pop and focus; a missing group uses the active group, and reused ids never overwrite live panes. */
+export function reopenClosedTab(doc: LayoutDoc): LayoutDoc {
+  const entry = doc.closedTabs?.at(-1);
+  if (entry === undefined) return doc;
+  let id = entry.id;
+  let suffix = 1;
+  while (doc.panes[id] !== undefined) id = `${entry.id}:reopened:${suffix++}`;
+  const target = groupsOf(doc.dock).find((group) => group.id === entry.groupId) ?? activeGroup(doc);
+  const index = Math.min(entry.index, target.tabs.length);
+  return normalize({ ...doc, closedTabs: doc.closedTabs!.slice(0, -1), panes: { ...doc.panes, [id]: entry.ref }, dock: mapGroup(doc.dock, target.id, (group) => ({ ...group, tabs: [...group.tabs.slice(0, index), id, ...group.tabs.slice(index)], active: id })), active: id });
 }
 
 function removePane(doc: LayoutDoc, id: PaneId): LayoutDoc {

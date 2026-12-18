@@ -41,9 +41,10 @@ function save(scope: LayoutScope): void {
   }
 }
 
-/** Replace the layout of `scope` (saved after a short wait). */
+/** Replace the layout of `scope`: history changes save immediately, other changes after a short wait. */
 export function setLayout(scope: LayoutScope, doc: LayoutDoc): void {
   const key = keyOf(scope);
+  const previous = docs.get(key);
   const setup = doc.projectSetup ?? docs.get(key)?.projectSetup;
   const next = reconcileProjectTasks(setup !== undefined && scope.kind === LayoutScopeKind.Project && doc.projectSetup === undefined ? { ...doc, projectSetup: setup } : doc);
   if (docs.get(key) === next) return;
@@ -52,7 +53,8 @@ export function setLayout(scope: LayoutScope, doc: LayoutDoc): void {
   if (pending !== undefined) {
     clearTimeout(pending);
   }
-  timers.set(key, setTimeout(() => save(scope), LAYOUT_WRITE_DELAY_MS));
+  if (previous?.closedTabs !== next.closedTabs) save(scope);
+  else timers.set(key, setTimeout(() => save(scope), LAYOUT_WRITE_DELAY_MS));
   notify();
 }
 
@@ -139,8 +141,9 @@ export function closeSessionPanes(sessionId: string): void {
     const scope: LayoutScope = key === "dock.global" ? { kind: LayoutScopeKind.Global, id: "" } : { kind: LayoutScopeKind.Project, id: key.slice("dock.project.".length) };
     const doc = getLayout(scope);
     const matches = Object.entries(doc.panes).filter(([, ref]) => ref.kind === PaneKind.Chat && ref.sessionId === sessionId);
-    if (matches.length === 0) continue;
-    updateLayout(scope, (current) => matches.reduce((next, [paneId]) => closePane(next, paneId), current));
+    const closedTabs = doc.closedTabs?.filter(({ ref }) => ref.sessionId !== sessionId);
+    if (matches.length === 0 && closedTabs?.length === doc.closedTabs?.length) continue;
+    updateLayout(scope, (current) => ({ ...matches.reduce((next, [paneId]) => closePane(next, paneId), current), ...(closedTabs === undefined ? {} : { closedTabs }) }));
   }
 }
 

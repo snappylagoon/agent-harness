@@ -2,7 +2,7 @@ import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { DockCommand } from "./Constants";
 import { layoutLabel } from "./LayoutCommands";
 
-// The dock's keyboard commands. `DOCK_KEYMAP` is the DEFAULT table (pure): Ctrl+Alt chords on letters and arrows (no punctuation: AltGr types it on many layouts), not plain typing, and not Alt+Left (Back).
+// The dock's keyboard commands. `DOCK_KEYMAP` is the DEFAULT table (pure): Ctrl+Shift+T to reopen, and Ctrl+Alt chords on letters and arrows (no punctuation: AltGr types it on many layouts), not plain typing, and not Alt+Left (Back).
 // A person can rebind a command (`bindingsWith`, kept per window through `lib/PluginState.ts`); `validateChord` and `conflictsOf` keep a binding off a reserved app chord and off another command's chord,
 // and an override that fails either is ignored on load (the default wins). Esc is not in the table: it restores a maximised pane only (`restoresOnEscape`).
 // A focused terminal gets every key first (`features/terminal/TerminalKeys.ts`): only these chords and Escape twice reach the app from it.
@@ -15,6 +15,7 @@ export const DOCK_KEYMAP: readonly DockBinding[] = [
   { id: DockCommand.SplitRight, label: "Split right", keys: "Ctrl+Alt+R" },
   { id: DockCommand.SplitDown, label: "Split down", keys: "Ctrl+Alt+D" },
   { id: DockCommand.ClosePane, label: "Close pane", keys: "Ctrl+Alt+W" },
+  { id: DockCommand.ReopenClosedTab, label: "Reopen closed tab", keys: "Ctrl+Shift+T" },
   { id: DockCommand.FocusLeft, label: "Focus pane on the left", keys: "Ctrl+Alt+ArrowLeft" },
   { id: DockCommand.FocusRight, label: "Focus pane on the right", keys: "Ctrl+Alt+ArrowRight" },
   { id: DockCommand.FocusUp, label: "Focus pane above", keys: "Ctrl+Alt+ArrowUp" },

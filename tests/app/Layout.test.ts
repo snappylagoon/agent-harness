@@ -4,6 +4,8 @@ import { Axis, Direction, LAYOUT_MAX_CHARS, LayoutScopeKind, MAX_CHAT_PANES, Pan
 import {
   chatPanesToSuspend,
   closePane,
+  closeTab,
+  reopenClosedTab,
   defaultLayout,
   fileTabTitle,
   filePaneId,
@@ -31,7 +33,7 @@ import {
 } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree, LayoutDoc, PaneRef } from "@agent-harness/app/features/layout/Layout";
 import { paneIsReadOnly } from "@agent-harness/app/features/layout/PaneContext";
-import { flushLayouts, getLayout, installLayoutFlush, resetLayouts, setLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
+import { closeSessionPanes, flushLayouts, getLayout, installLayoutFlush, resetLayouts, setLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { reconcileProjectTasks } from "@agent-harness/app/features/layout/ProjectTasks";
 
 // The layout model (pure), its persisted store, and the chat strips as a layout.
@@ -226,6 +228,24 @@ describe("the persisted store", () => {
     resetLayouts();
     expect(getLayout(mine)).toEqual({ ...before, active: groupsOf(before.dock).find((group) => group.active !== null)?.active ?? null });
     expect(getLayout(mine)).toBe(getLayout(mine));
+  });
+
+  test("closed tab history reaches local storage immediately and survives a reload in its own scope", () => {
+    const mine = own("closed-tabs");
+    updateLayout(mine, (current) => closeTab(openPane(current, "a", chat("s-a")), "a"));
+    expect(JSON.parse(store[savedKey("closed-tabs")]!).closedTabs).toHaveLength(1);
+    resetLayouts();
+    updateLayout(mine, reopenClosedTab);
+    expect(getLayout(mine).active).toBe("a");
+    expect(getLayout(own("another-scope")).closedTabs).toBeUndefined();
+  });
+
+  test("archiving a previously closed session removes it from reopen history", () => {
+    const mine = own("archived-history");
+    updateLayout(mine, (current) => closeTab(openPane(current, "a", chat("archived")), "a"));
+    closeSessionPanes("archived");
+    const current = getLayout(mine);
+    expect(reopenClosedTab(current)).toBe(current);
   });
 
   test.each([

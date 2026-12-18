@@ -48,7 +48,7 @@ import { rendererOf, sameArrangement, sizesKey, toDockview } from "./DockviewAda
 import type { ExternalDrop } from "./DockviewView";
 import { setFocusedPane } from "./FocusedPane";
 import type { DockTree, LayoutDoc, LayoutScope, PaneId } from "./Layout";
-import { chatPanesToSuspend, closePane, focusPane, groupOfPane, groupsOf, isDraftPane, mergeLibraryLayout, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
+import { chatPanesToSuspend, closePane, closeTab, focusPane, groupOfPane, groupsOf, isDraftPane, mergeLibraryLayout, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
 // The new-session landing, in the draft chat pane (the "New session" tab): loaded when the first draft opens.
 const NewSessionScreen = lazy(() => import("../../screens/sessions/NewSessionScreen").then((module) => ({ default: module.NewSessionScreen })));
 import { updateLayout, useLayout } from "./LayoutStore";
@@ -408,7 +408,7 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   );
   const onFocusPane = useCallback((paneId: PaneId) => { if (!syncing.current) updateLayout(scope, (current) => current.active === paneId || current.panes[paneId] === undefined ? current : focusPane(current, paneId)); }, [scope]);
   const onExternalDrop = useCallback((drop: ExternalDrop) => navigate(sessionDropPath(drop.sessionId, drop.edge, drop.paneId)), []);
-  const onClosePane = useCallback((paneId: PaneId) => updateLayout(scope, (current) => closePane(current, paneId)), [scope]);
+  const onClosePane = useCallback((paneId: PaneId) => updateLayout(scope, (current) => closeTab(current, paneId)), [scope]);
   const onUpdate = useCallback((change: (current: LayoutDoc) => LayoutDoc) => updateLayout(scope, change), [scope]);
   const headerActions = useMemo(() => function HeaderActions(props: IDockviewHeaderActionsProps) {
     return <DockPlusMenu scope={scope} group={props.group} slot={DockPlusSlot.End} />;
@@ -442,7 +442,7 @@ function FallbackWorkspace({ doc, renderPane, onFocusPane, onClosePane }: { doc:
   return <section aria-label="Chat workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div data-workspace-tab-band className="flex h-(--chrome-height) shrink-0 border-b pl-(--chrome-height)">
     <div role="tablist" aria-label="Workspace tabs" className="flex min-w-0 flex-1 items-center overflow-x-auto lg:[scrollbar-width:none]">
-      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent">{isProjectTasksPane(doc, id) ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}<span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button>)}
+      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onMouseDown={(event) => { if (event.button === 1) event.preventDefault(); }} onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); event.stopPropagation(); onClosePane(id); } }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent">{isProjectTasksPane(doc, id) ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}<span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button>)}
     </div>
     </div>
     {tabs.map((id) => <div key={id} hidden={doc.active !== id} className={doc.active === id ? "dock-panel-frame flex min-h-0 min-w-0 flex-1" : "hidden"}><div className="main-surface flex min-h-0 min-w-0 flex-1 overflow-hidden"><PanelGeometry.Provider value={{visible:doc.active===id,revision:0}}>{renderPane(id)}</PanelGeometry.Provider></div></div>)}

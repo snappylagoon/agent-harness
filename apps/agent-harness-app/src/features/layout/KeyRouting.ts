@@ -21,6 +21,7 @@ export const APP_CHORDS: readonly string[] = RESERVED_APP_CHORDS;
  */
 export const TERMINAL_ESCAPE_APP_CHORDS: readonly string[] = ["Ctrl+K"];
 export const TERMINAL_ESCAPE_COMMANDS: readonly DockCommand[] = [
+  DockCommand.ReopenClosedTab,
   DockCommand.FocusLeft,
   DockCommand.FocusRight,
   DockCommand.FocusUp,

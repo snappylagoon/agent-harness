@@ -60,7 +60,7 @@ export interface DictationView {
   canCancel: boolean;
   canRetry: boolean;
   error: DictationErrorReason | null;
-  /** The open phrase of a Live recording, not in the draft yet (a pending pill; it is drawn once partial results exist). "" otherwise. */
+  /** The open phrase of a Live recording, not in the draft yet (a pending pill, fed by host `partial` events). "" otherwise. */
   interim: string;
 }
 
@@ -257,6 +257,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     const kind = event.kind as SpeechEventKind | undefined;
     switch (kind) {
       case SpeechEventKind.Phrase: dispatch({ kind: K.Phrase, run, text }); return;
+      case SpeechEventKind.Partial: dispatch({ kind: K.Partial, run, text }); return;
       case SpeechEventKind.Final: dispatch({ kind: K.Final, run, text }); return;
       case SpeechEventKind.Empty: dispatch({ kind: K.Empty, run }); return;
       case SpeechEventKind.Error: hostFailure(s, typeof event.code === "string" ? event.code : null, typeof event.detail === "string" && event.detail !== "" ? event.detail : undefined); return;

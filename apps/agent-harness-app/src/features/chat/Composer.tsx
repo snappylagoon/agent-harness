@@ -35,6 +35,7 @@ import type { ComposerBoxHandle } from "../editor/Controller";
 import { useFlag } from "../settings/Flags";
 import { imageNumbers, placeTokens } from "./ComposerTokens";
 import { DictationButton } from "../dictation/DictationButton";
+import { InterimPill } from "../dictation/InterimPill";
 import { useDictation } from "../dictation/useDictation";
 import { FOOTER_END, FOOTER_ROW, FOOTER_START } from "./ComposerCompact";
 import { AttachmentThumbnail, useAttachmentUrls } from "./AttachmentPreview";
@@ -533,6 +534,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           add(Array.from(event.dataTransfer.files));
         }}
       >
+        <InterimPill text={dictation.interim} />
         {chips.length === 0 ? null : (
           <InputGroupAddon align="block-start">
             <AttachmentGroup aria-label={engine.t("app.composer.files")} className="items-center pr-2 pt-2.5">

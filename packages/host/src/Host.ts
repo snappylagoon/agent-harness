@@ -355,6 +355,8 @@ import type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./method
 import { createLabel, deleteLabel, listLabels, updateLabel } from "./methods/MemoryLabels";
 import { browserProfilesApplier, deleteBrowserProfile, getBrowserProfile, listBrowserProfiles, putBrowserProfile, sessionBrowserRestriction } from "./methods/BrowserProfiles";
 import type { BrowserProfileView, PutBrowserProfileInput } from "./methods/BrowserProfiles";
+import { computerProfilesApplier, deleteComputerProfile, getComputerProfile, listComputerProfiles, putComputerProfile, sessionComputerRestriction } from "./methods/ComputerProfiles";
+import type { ComputerProfileView, PutComputerProfileInput } from "./methods/ComputerProfiles";
 import { deleteToolGroup, listToolGroups, putToolGroup } from "./methods/ToolGroups";
 import type { PutToolGroupInput, ToolGroupListed } from "./methods/ToolGroups";
 import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelInput } from "./methods/MemoryLabels";
@@ -1274,6 +1276,14 @@ export interface IHost {
   putBrowserProfile(input: PutBrowserProfileInput): Promise<{ readonly profile: BrowserProfileView }>;
   /** `browser_profiles.delete`: record a tombstone, then remove the profile; `browser_profile_not_found` when there is none. */
   deleteBrowserProfile(profileId: string, caller?: AiCaller): Promise<{ readonly removed: boolean }>;
+  /** `computer_profiles.list`: the computer access profiles, by name (docs/COMPUTER.md). */
+  listComputerProfiles(): Promise<{ readonly items: readonly ComputerProfileView[] }>;
+  /** `computer_profiles.get`: one profile by id, or by name; `computer_profile_not_found` when there is none. */
+  getComputerProfile(idOrName: string): Promise<{ readonly profile: ComputerProfileView }>;
+  /** `computer_profiles.put`: create or replace a profile and record its version; `computer_profile_name_taken`, `computer_profile_invalid_pattern`. */
+  putComputerProfile(input: PutComputerProfileInput): Promise<{ readonly profile: ComputerProfileView }>;
+  /** `computer_profiles.delete`: record a tombstone, then remove the profile; `computer_profile_not_found` when there is none. */
+  deleteComputerProfile(profileId: string, caller?: AiCaller): Promise<{ readonly removed: boolean }>;
   /** The plugins rows: what they are, never their options. */
   listPlugins(): { readonly items: readonly PluginListed[] };
   /** What plugins and `config/ui/` put in the app's slots, for a caller that holds these scopes (default: all). Docs: specs/UI_SLOTS.md. */
@@ -1848,12 +1858,15 @@ class Host implements IHost {
         ).then((resolved) => resolved.restriction, (error: unknown) => { this.report({ kind: "note_skipped", name: "browser_profile", error }); return undefined; }),
       });
     }
-    // `ctx.computerAutomation`: the narrow computer port of the computer-tools plugin (docs/COMPUTER.md). Access profiles for computer use are a later slice: no restriction yet.
+    // `ctx.computerAutomation`: the narrow computer port of the computer-tools plugin (docs/COMPUTER.md). The restriction is the computer profile the bound agent names, read lazily at the first prepare.
     if (this.kernel.root.get("computerAutomation") === undefined) {
       new ComputerAutomationService(this.kernel.root, {
         relay: { authority: () => this.computerAutomationRelay.authority() },
         bus: async () => await this.bus(),
-        restriction: async () => undefined,
+        restriction: (turn, signal) => turn.services.run(
+          { sessionId: turn.session.id, turnId: turn.services.turnId, signal },
+          (env) => sessionComputerRestriction(env, turn.session, (name, error) => this.report({ kind: "note_skipped", name: `computer_profile:${name}`, error })),
+        ).then((resolved) => resolved.restriction, (error: unknown) => { this.report({ kind: "note_skipped", name: "computer_profile", error }); return undefined; }),
       });
     }
     // the storage seam must be there before anything reads it
@@ -1893,11 +1906,13 @@ class Host implements IHost {
     }
     provider.register("skill", { applier: skillsApplier(this), hashOf: skillHashOf });
     provider.register("browser_profile", { applier: browserProfilesApplier(this) });
+    provider.register("computer_profile", { applier: computerProfilesApplier(this) });
     try {
       await provider.prime("prompt");
       await provider.prime("agent");
       await provider.prime("skill");
       await provider.prime("browser_profile");
+      await provider.prime("computer_profile");
     } catch (error) {
       console.warn(`the agents' version history could not be read: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -3797,6 +3812,22 @@ class Host implements IHost {
 
   deleteBrowserProfile(profileId: string, caller?: AiCaller): Promise<{ readonly removed: boolean }> {
     return deleteBrowserProfile(this, profileId, caller);
+  }
+
+  listComputerProfiles(): Promise<{ readonly items: readonly ComputerProfileView[] }> {
+    return listComputerProfiles(this);
+  }
+
+  getComputerProfile(idOrName: string): Promise<{ readonly profile: ComputerProfileView }> {
+    return getComputerProfile(this, idOrName);
+  }
+
+  putComputerProfile(input: PutComputerProfileInput): Promise<{ readonly profile: ComputerProfileView }> {
+    return putComputerProfile(this, input);
+  }
+
+  deleteComputerProfile(profileId: string, caller?: AiCaller): Promise<{ readonly removed: boolean }> {
+    return deleteComputerProfile(this, profileId, caller);
   }
 
   listPlugins(): { readonly items: readonly PluginListed[] } {

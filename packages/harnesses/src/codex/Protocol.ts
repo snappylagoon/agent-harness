@@ -1,4 +1,4 @@
-import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { HARNESS_NAME } from "@agent-harness/core";
 /**
  * The wire words of `codex app-server`: JSON-RPC over stdio, one JSON object per line, **without** the `"jsonrpc":"2.0"`
  * member (the connection is opened with `omitJsonRpcHeader`). Third-party wire format: spelled exactly as Codex spells it

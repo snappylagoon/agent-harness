@@ -1,0 +1,100 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { LockIcon, SettingsIcon } from "lucide-react";
+import { useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DefaultMark } from "@/components/ui/default-mark";
+import { Switch } from "@/components/ui/switch";
+import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
+import { messageOf } from "../../lib/Errors";
+import { navigate } from "../../router/Router";
+import { CollectionToolbar } from "./CollectionToolbar";
+import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
+import { coreCategories, coreSwitch, isChanged, nativeHalfText } from "./PluginManager";
+import type { CorePlugin } from "./PluginManager";
+import { rowActivates } from "./RowActivation";
+import { settingsAddress } from "./SettingsNav";
+
+// The Core plugins sub-tab of Extensions (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that ship with the host, grouped by category.
+// A row has the title and one line, a switch (a lock when the plugin must stay on), a gear when the plugin adds a tab to Settings, and, for a plugin the
+// person switched against what ships, a "Changed from default" badge with Reset.
+
+function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settingsTab: string | undefined; onShow: (id: string) => void }) {
+  const client = useClient();
+  const queries = useQueryClient();
+  const done = () => queries.invalidateQueries({ queryKey: keys.commands.plugins });
+  const toggle = useMutation({ mutationFn: () => client.plugins.setEnabled({ id: plugin.id, enabled: !plugin.enabled }), onSettled: done });
+  const reset = useMutation({ mutationFn: () => client.plugins.reset({ id: plugin.id }), onSettled: done });
+  const mode = coreSwitch(plugin);
+  const changed = isChanged(plugin);
+  const failure = toggle.error ?? reset.error;
+  return (
+    <div data-slot="extension-row" className="cursor-pointer hover:bg-muted/50" onClick={(event) => (rowActivates(event) ? onShow(plugin.id) : undefined)}>
+      <SettingsRow
+        label={
+          <span className="flex flex-wrap items-center gap-2" data-core-plugin={plugin.id} data-status={plugin.status} data-changed={changed ? "true" : undefined}>
+            {plugin.title}
+            {plugin.experimental ? <Badge variant="outline">Experimental</Badge> : null}
+            {plugin.status === "failed" ? <Badge variant="destructive">failed</Badge> : null}
+            {changed ? <Badge variant="secondary">Changed from default</Badge> : null}
+          </span>
+        }
+        description={
+          <>
+            {plugin.description === "" ? "No description." : plugin.description}
+            {changed ? (
+              <span className="mt-1 flex items-center gap-1">
+                Default: {plugin.enabled ? "off" : "on"} <DefaultMark />
+              </span>
+            ) : null}
+            {nativeHalfText(plugin) === null ? null : <span className="block" data-native-half={plugin.native?.available === true ? "ready" : "waiting"}>{nativeHalfText(plugin)}</span>}
+            {mode === "locked" ? <span className="block">It provides a service the host needs, so it stays on.</span> : null}
+            {failure === null ? null : <span className="block text-destructive">{messageOf(failure)}</span>}
+          </>
+        }
+      >
+        <div className="flex items-center gap-2">
+          {changed ? (
+            <Button type="button" size="sm" variant="outline" disabled={reset.isPending} aria-label={`Reset ${plugin.title} to default`} onClick={() => reset.mutate()}>
+              Reset
+            </Button>
+          ) : null}
+          {settingsTab === undefined ? null : (
+            <Button type="button" size="icon" variant="ghost" className="size-(--chrome-control-height)" aria-label={`Settings of ${plugin.title}`} title={`Settings of ${plugin.title}`} onClick={() => navigate(settingsAddress(settingsTab))}>
+              <SettingsIcon aria-hidden="true" />
+            </Button>
+          )}
+          {mode === "locked" ? (
+            <span role="img" aria-label={`${plugin.title} cannot be turned off`} title="It cannot be turned off" className="inline-flex size-(--chrome-control-height) items-center justify-center text-muted-foreground">
+              <LockIcon className="size-4" aria-hidden="true" />
+            </span>
+          ) : (
+            <Switch aria-label={`Enable ${plugin.title}`} checked={mode === "on"} disabled={toggle.isPending} onCheckedChange={() => toggle.mutate()} />
+          )}
+        </div>
+      </SettingsRow>
+    </div>
+  );
+}
+
+export function CorePluginsPane({ plugins, settingsTabs, onShow }: { plugins: readonly CorePlugin[]; settingsTabs: ReadonlyMap<string, string>; onShow: (id: string) => void }) {
+  const [search, setSearch] = useState("");
+  const groups = coreCategories(plugins, search);
+  return (
+    <div className="flex flex-col gap-6" aria-label="Core plugins">
+      <CollectionToolbar noun="core plugins" search={search} onSearch={setSearch} />
+      {plugins.length > 0 && groups.length === 0 ? <p className="text-sm text-muted-foreground">No core plugin matches “{search.trim()}”.</p> : null}
+      {groups.map((group) => (
+        <SettingsCategory key={group.category} title={group.label}>
+          <SettingsGroup label={group.label}>
+            {group.plugins.map((plugin) => (
+              <CoreRow key={plugin.id} plugin={plugin} settingsTab={settingsTabs.get(plugin.id)} onShow={onShow} />
+            ))}
+          </SettingsGroup>
+        </SettingsCategory>
+      ))}
+    </div>
+  );
+}

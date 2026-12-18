@@ -717,31 +717,6 @@ export function screenTests(): void {
         expect(within(dialog).getByRole("button", { name: "Remove agent-harness" })).toBeTruthy();
       });
 
-      test.each(["List view", "Grid view"])("the Plugins tab (%s): a click on a plugin opens its detail", async (view) => {
-        const ui = open("#/settings?tab=plugins");
-        const region = await waitFor(() => ui.view.getByRole("region", { name: "Plugin catalogue" }));
-        fireEvent.click(within(region).getByRole("button", { name: view }));
-        const entry = await waitFor(() => region.querySelector<HTMLElement>("[data-plugin=bedrock]")!);
-        expect(region.querySelector("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
-        fireEvent.click(entry.querySelector("code")!);
-        const dialog = await waitFor(() => ui.view.getByRole("dialog", { name: "bedrock" }));
-        for (const label of ["Module", "Version", "Status", "Origin", "Enabled", "Can be disabled", "Registers"]) {
-          expect(within(dialog).getByText(label)).toBeTruthy();
-        }
-      });
-
-      test("the Plugins tab lists each mounted plugin with its status, a failed one in red", async () => {
-        const ui = open("#/settings?tab=plugins");
-        const region = await waitFor(() => ui.view.getByRole("region", { name: "Plugin catalogue" }));
-        const failed = await waitFor(() => region.querySelector<HTMLElement>("[data-plugin=ollama]")!);
-        expect(failed.getAttribute("data-status")).toBe("failed");
-        expect(within(failed).getByText("failed").className).toContain("destructive");
-        expect(region.querySelector("[data-plugin=bedrock]")!.getAttribute("data-status")).toBe("mounted");
-        fireEvent.click(within(region).getByRole("button", { name: "Failed" }));
-        await waitFor(() => expect(region.querySelector("[data-plugin=bedrock]")).toBeNull());
-        expect(region.querySelector("[data-plugin=ollama]")).not.toBeNull();
-      });
-
       test("the Skills tab has the search box, the choice of list or grid and the Add skills button, then the skills in a table", async () => {
         const ui = open("#/settings");
         fireEvent.click(await waitFor(() => ui.view.getByRole("tab", { name: "Skills" })));

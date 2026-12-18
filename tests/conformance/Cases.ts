@@ -191,6 +191,8 @@ export const CASES: readonly Case[] = [
   { method: "plugins.grants.revoke", params: () => ({ id: "none", capability: "data:none" }), error: "invalid_input" },
   { method: "plugins.audit.list", params: () => ({}) },
   { method: "plugins.kill", params: () => ({ id: "none" }), error: "invalid_input" },
+  { method: "plugins.kill_all.set", params: () => ({ enabled: false }) },
+  { method: "plugins.safe_mode.set", params: () => ({ enabled: false }) },
   // no such project: the binding, the host method and the code are on that path (tests/host/FilesTree.test.ts proves the rest)
   { method: "files.tree", params: () => ({ project_id: "none" }), error: "project_not_found" },
   { method: "files.view", params: () => ({ project_id: "none", path: "/none/a.txt" }), error: "project_not_found" },
@@ -212,6 +214,16 @@ export const CASES: readonly Case[] = [
   { method: "marketplace.remove", params: () => ({ kind: "marketplace", ref: "none" }), error: "marketplace_not_configured" },
   { method: "marketplace.upload", params: () => ({ name: "kit.zip" }), body: new TextEncoder().encode("PK"), error: "marketplace_not_configured" },
   { method: "marketplace.set_enabled", params: () => ({ ref: "a@b", enabled: false }), error: "marketplace_not_configured" },
+  // community plugins: the world mounts no marketplace row, so the list and the actions answer the same code; the gate needs no marketplace
+  { method: "plugins.catalogue.list", params: () => ({}), error: "marketplace_not_configured" },
+  { method: "marketplace.community.inspect", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
+  { method: "marketplace.community.install", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
+  { method: "marketplace.community.add_url", params: () => ({ url: "acme/clock" }), error: "marketplace_not_configured" },
+  { method: "marketplace.community.update_check", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
+  { method: "marketplace.community.update", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
+  { method: "marketplace.community.uninstall", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
+  { method: "plugins.community_gate.get", params: () => ({}) },
+  { method: "plugins.community_gate.set", params: () => ({ gate: "restricted" }) },
   // the fake host mounts no `mcp-servers` plugin: each is proven by its refusal (the binding, the host method and the code are all on that path)
   { method: "mcp.servers.list", params: () => ({}), error: "mcp_not_configured" },
   { method: "mcp.servers.connect", params: () => ({ serverId: "docs", url: "https://mcp.example.com/mcp" }), error: "mcp_not_configured" },

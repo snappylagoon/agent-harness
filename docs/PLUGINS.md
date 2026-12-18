@@ -11,6 +11,93 @@ adds `definePlugin`, the `Registry` base, the service keys, `bootHarness` and th
 from `src/`: the entry interfaces are small structural shapes (`packages/kernel/src/Entries.ts`) that the plugins fill from
 the existing code.
 
+## Plugin manifest (plugin.json)
+
+A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginManifest(folder)`. The file is snake_case. An unknown key is an error.
+
+| Field | Required | Note |
+|---|---|---|
+| `id` | yes | kebab-case. It equals the `definePlugin` `name`. |
+| `title` | yes | One line. |
+| `description` | yes | One line, at most 120 characters. |
+| `version` | yes | The plugin version. |
+| `min_host_version` | no | The host refuses a plugin that needs a newer host. |
+| `author`, `homepage` | no | Free text and a URL. |
+| `repo` | no | `github:owner/repo`. |
+| `category` | no | `browser`, `computer`, `voice`, `review`, `data`, `models`, `integration` or `other` (the default). |
+| `experimental` | no | Boolean. The default is `false`. The list shows a badge. |
+| `capabilities` | no | The same strings as in `definePlugin`. The default is empty. |
+| `entry` | no | The module file, for example `dist/index.js`. |
+
+Without a `plugin.json`, the loader falls back to `package.json`. The `id` is the package `name` without the `@scope/` and `plugin-` prefixes. The title comes from the id. The description comes from `package.json`; the loader clips it to 120 characters with an ellipsis. The category is `other`. `manifestFolderOf(modulePath)` finds the package folder of a resolved source file. It stops at a `node_modules` folder.
+
+Every bundled `packages/plugin-*` folder holds a `plugin.json` with the `id`, `title`, `description`, `category`, `experimental` and `capabilities` that `plugins.list` shows. One file covers one package, even when the package holds several `definePlugin` names. `tests/kernel/BundledManifests.test.ts` checks them.
+
+The kind of a plugin is `core` or `community`. The kernel derives it from the trust with `pluginKind(trust)`: `bundled` gives `core`, every other trust gives `community`. A plugin never sets its own trust or kind. At load, `checkManifestAgainstCode(manifest, { name, capabilities })` lists a mismatch between the manifest and the code: an id that differs from the `definePlugin` name, and capabilities that differ as sets.
+
+## Core plugin folders emulate a repo
+
+Each core plugin lives in `packages/plugin-*`. The folder is shaped like the repo of a community plugin, so it can move to its own repo later with no change of layout.
+
+| Path | Purpose |
+|---|---|
+| `plugin.json` | The manifest (see above). The kernel reads it when it exists. |
+| `README.md` | What the plugin does, its capabilities and seams, how to build a release. |
+| `src/` | The sources. The entry is `src/index.ts`. |
+| `package.json` | The package name, version and exports. |
+
+A release is one folder: `plugin.json` (with `entry` set to `index.js`), the bundled entry `index.js`, and an optional `styles.css` (from the folder root or from `src/`). Packages `@agent-harness/*` stay external in the bundle.
+
+Build a release with the script:
+
+```
+bun scripts/PluginRelease.ts packages/plugin-clock [--out <dir>] [--dry-run] [--timeout <seconds>]
+```
+
+| Flag | Meaning |
+|---|---|
+| `--out <dir>` | The base folder. The release goes to `<dir>/<id>/`. The default is `dist/plugins`. |
+| `--dry-run` | List the files the script would write. No build and no write. It prints the hash of each source file. |
+| `--timeout <seconds>` | The default is 120. A step that runs longer prints `STALE: <step>` and the script exits non-zero. |
+
+The script prints one progress line per step with the elapsed seconds, and one `sha256  <file>` line per output file. Without a `plugin.json`, it derives the manifest from `package.json` with the loader fallback and writes it. It never uses the network and never writes outside the out folder.
+
+Self-containment rule: a plugin imports other packages only through their public entries. A relative import never leaves the package folder. The guard `tests/guards/PluginFolders.test.ts` enforces this.
+
+Later, the folders move to real repos (deferred step cc7). The host will vendor a pinned copy of a repo. The move copies the folder and keeps the layout. The kind stays derived from the trust by `pluginKind`. A plugin never sets its own kind.
+
+## Community plugins
+
+A community plugin is an engine install: a GitHub release with a `plugin.json` and one prebuilt JS file (docs/MARKETPLACE.md, "Community plugins"). The host mounts it. The engine installer only fetches, checks and records it.
+
+**The gate.** Each person has a community gate: `restricted` (the default) or `allowed`. `plugins.community_gate.get` reads it. `plugins.community_gate.set` changes it and writes an audit fact of kind `community_gate`. The host keeps it in `community-gate.json` beside the plugin overrides file (in memory when the host has no overrides file).
+
+| Gate | Boot | Install, update, enable | Browse and uninstall |
+|---|---|---|---|
+| `restricted` | No community plugin mounts. | Refused with `community_restricted` (403). | The list, `inspect` and `update_check` read. `uninstall` and disable work. |
+| `allowed` | The enabled ones mount. | Work. | Work. |
+
+Setting the gate acts at once: `restricted` unmounts every community plugin, and `allowed` mounts the enabled ones. Safe mode and the global kill always win: nothing community mounts while either is on, whatever the gate says.
+
+**The row.** At boot, `createHost` reads the install state of the `marketplace` row and adds one row (`marketplaceRows` in `packages/host/src/methods/Community.ts`) for each enabled engine install: `{ id, module: <absolute entry file>, source: "marketplace" }`. The kernel gives it trust `marketplace` and so kind `community`. The plugin never sets either. The row is not written to the plugins file or to the overrides file: the install state (`installed.json`, `enabled`) owns the switch. Its capabilities stay closed until `plugins.grants.approve` approves them.
+
+**The state of one plugin.** One pure reducer in `plugin-marketplace` (`reduceCommunity`) owns the states `available`, `downloading`, `awaiting_approval`, `installed_disabled`, `enabled`, `update_available`, `removing` and `failed`. The host keeps the states that the install state cannot show (in flight, `failed`, `update_available`) in memory. A stale call returns the state unchanged with `changed: false`.
+
+| Call | Does |
+|---|---|
+| `plugins.catalogue.list` | Lists the catalogue entries with `installed`, `update_available`, `state` and `actions`. |
+| `marketplace.community.inspect` | Shows the version, repo, capabilities and JS file hash. Keeps nothing. |
+| `marketplace.community.install` | Without `trusted`, answers `needs_trust` and keeps nothing. With it, keeps the files and the plugin is off. `sha256` pins the hash the person saw; another hash gives `marketplace_hash_mismatch`. |
+| `marketplace.community.add_url` | Installs from a GitHub URL (`https://github.com/owner/repo`, `github:owner/repo` or `owner/repo`) that the catalogue does not list. The id comes from the release `plugin.json`. Same flow as `install`: `needs_trust` first, then `trusted`. The record keeps the repo as its source. |
+| `marketplace.set_enabled` | For `<id>@community`, turns the plugin on or off in the install state and mounts or unmounts it now. |
+| `marketplace.community.update_check` | Looks at the newest release. A new version, hash or capability set gives `update_available`. |
+| `marketplace.community.update` | Moves to the newest release. It needs `trusted`; `needs_trust` says if the hash or the capabilities changed. An enabled plugin mounts again. |
+| `marketplace.community.uninstall` | Unmounts, then deletes the files and the record. |
+
+**URL installs.** A plugin added by URL has no catalogue review. The app shows a second warning before it asks for the approval. It gets the same trust (`marketplace`) and kind (`community`) as a catalogue plugin, and the same gate. `plugins.catalogue.list` lists only the catalogue entries: the app reads the URL-installed plugins from `plugins.list` (kind `community`). If the id is also in the catalogue, the URL must name the same repo, or the call is refused with `invalid_input`.
+
+The catalogue comes from `createHost({ communityCatalogue })`: a folder, `owner/repo` or a git URL with `community-plugins.json`. Without it the catalogue is empty. A catalogue that is a git source is read again after five minutes.
+
 ## Seams and registries
 
 Cordis allows one provider per service key. So there are two kinds of service:

@@ -61,6 +61,15 @@ describe("session/update to signals", () => {
     expect(kinds(out)).not.toContain("tool_started");
   });
 
+  test("an in-progress update arriving before session/request_permission does not start the call early", () => {
+    const m = mapper();
+    const out = [
+      ...m.update({ sessionUpdate: U.ToolCall, toolCallId: "c1", title: "git worktree list", kind: AcpToolKind.Execute, status: AcpToolCallStatus.InProgress }),
+    ];
+    expect(kinds(out)).toEqual(["model_started", "model_finished"]);
+    expect(kinds(out)).not.toContain("tool_started");
+  });
+
   test("plan and usage updates give no signal and are counted", () => {
     const m = mapper();
     expect(m.update({ sessionUpdate: U.Plan, entries: [] })).toEqual([]);

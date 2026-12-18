@@ -130,12 +130,15 @@ export class AcpTurnSignals implements IAiCallsKnown {
     return this.calls.has(toolUseId);
   }
 
-  /** Note that signals the host made (an approved call starts) already started calls. */
+  /** Note that signals the host made (an approved call starts, a denied call ends) already transitioned calls. */
   noteStarted(signals: readonly AiHarnessSignal[]): void {
     for (const s of signals) {
       if (s.signal === "tool_started") {
         const call = this.calls.get(s.toolUseId);
         if (call && call.phase === CallPhase.Open) call.phase = CallPhase.Started;
+      } else if (s.signal === "approval_decided" && !s.approved && s.toolUseId !== null && s.toolUseId !== undefined) {
+        const call = this.calls.get(s.toolUseId);
+        if (call) call.phase = CallPhase.Ended;
       }
     }
   }
@@ -236,15 +239,18 @@ export class AcpTurnSignals implements IAiCallsKnown {
     const running = status === AcpToolCallStatus.InProgress;
     const done = status === AcpToolCallStatus.Completed || status === AcpToolCallStatus.Failed;
     if (running || done) {
-      // a call that waits for a person is started by the host after a yes; a call nobody asked about starts here
+      // Flush the tool_use message as soon as the call progresses so the UI renders it,
+      // but defer `tool_started` until `done` (or host approval): ACP agents like Antigravity
+      // can send `in_progress` BEFORE `session/request_permission`, and moving a call to
+      // `running` early would break `running -> awaiting_reply`.
       const made = this.normaliser.flushFor(id) ?? [];
       out.push(...made);
-      if (call.phase === CallPhase.Open && !this.waitsForPerson.has(id)) {
+    }
+    if (done) {
+      if (call.phase === CallPhase.Open) {
         call.phase = CallPhase.Started;
         out.push(aiToolStarted(id));
       }
-    }
-    if (done) {
       call.phase = CallPhase.Ended;
       out.push(
         ...this.normaliser.feed([

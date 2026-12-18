@@ -2,6 +2,7 @@ export * from "./Envelope";
 export * from "./Errors";
 export * from "./Pagination";
 export * from "./Prefixes";
+export * from "./PluginKind";
 export * from "./PluginOrigin";
 export * from "./Primitives";
 export * from "./Ui";

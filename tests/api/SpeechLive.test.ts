@@ -218,6 +218,8 @@ beforeAll(async () => {
     "    protocol: openai",
     `    connection: { base_url: "${hostB.url}/api/v1/ai", attempts: 1, read_timeout: 120 }`,
     `    credential_ref: "secret:env:${TOKEN_ENV}"`,
+    "models:",
+    `  - { id: openai/whisper-tiny, name: "Whisper tiny", context_length: 448, architecture: { input_modalities: [audio], output_modalities: [text] }, top_provider: { max_completion_tokens: 448 }, supported_parameters: [] }`,
     "links:",
     `  - { id: "${REMOTE}", model: openai/whisper-tiny, key: remoteTiny }`,
     "",

@@ -1,5 +1,6 @@
-import { HookDecisionKind } from "@agent-harness/agent";
-import { definePlugin, registerHook } from "@agent-harness/kernel";
+import { AiToolSpecSchema, HookDecisionKind, aiToolCompleted } from "@agent-harness/agent";
+import type { AiToolInvocation, AiToolList } from "@agent-harness/agent";
+import { definePlugin, registerHook, registerTurnTools } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 import type { PluginCollection } from "@agent-harness/plugin-data";
@@ -7,9 +8,11 @@ import type { PluginCollection } from "@agent-harness/plugin-data";
 import { sampleNotesManifest } from "./Manifest";
 import { SAMPLE_CAPABILITIES, SampleIds, SamplePlugin } from "./Names";
 import { sampleScrub } from "./Scrub";
+import { runSampleTool, sampleToolRows, sampleToolSpec } from "./Tool";
+import type { SampleNoteRecord } from "./Tool";
 
-// The capability sample plugin (docs/PLUGIN_CAPABILITIES.md). This file grows one seam at a time: the hook and the data collection now,
-// the per-turn tool and the plugin events in the next steps. `capabilities` is exact: it lists all of them from the start; the data grant
+// The capability sample plugin (docs/PLUGIN_CAPABILITIES.md). This file grows one seam at a time: the hook, the data collection and the per-turn
+// tool `sample_note` (seam 2) now, the plugin events in the next step. `capabilities` is exact: it lists all of them from the start; the data grant
 // comes from the `data` declaration below, which the kernel folds in as `data:<collection>`.
 
 /** The part of a collection handle the counter needs. */
@@ -74,15 +77,53 @@ function registerScrubHook(ctx: Parameters<typeof registerHook>[0], notes: Sampl
   });
 }
 
+/** The part of a collection handle the tool needs. */
+export type SampleToolStore = Pick<PluginCollection, "create">;
+
+/**
+ * Seam 2: the per-turn tool. `list` is pure (the row `tools.list` shows before any turn). The factory gives one runtime for the turn: it offers
+ * `sample_note` when `enabled` lists it, and each call stores one record in scope `session` (the turn's session). It never throws: a bad input
+ * or a store failure is an error result, not an exception. A call after a revoke never reaches this runtime: the host refuses it first.
+ */
+function registerNoteTool(ctx: Parameters<typeof registerTurnTools>[0], notes: SampleToolStore): void {
+  registerTurnTools(ctx, {
+    id: SampleIds.TurnTools,
+    list: () => [...sampleToolRows()],
+    factory: (_session, services) => {
+      const store = {
+        async put(record: SampleNoteRecord) {
+          const created = await notes.create({ ...record }, { scope: { kind: "session", id: services.sessionId } });
+          return { id: created.id };
+        },
+      };
+      const runtime = {
+        async tools(enabled: AiToolList) {
+          if (!enabled.every && !enabled.names.has(sampleToolSpec.name)) {
+            return [];
+          }
+          const { name, description, input, access } = sampleToolSpec;
+          return [AiToolSpecSchema.parse({ tool: { name, description, inputSchema: input }, access })];
+        },
+        async invoke(call: AiToolInvocation) {
+          const result = await runSampleTool(call.input, store);
+          return aiToolCompleted(JSON.stringify(result));
+        },
+      };
+      return { tools: runtime as never };
+    },
+  });
+}
+
 export default definePlugin({
   name: SamplePlugin.Name,
-  inject: ["hooks", "data"],
+  inject: ["hooks", "data", "turnTools"],
   capabilities: [...SAMPLE_CAPABILITIES],
   data: { collections: [SampleIds.Collection] },
   async apply(ctx) {
     const data = dataOf(ctx as Context);
     const notes = await data.collection(SamplePlugin.Name, sampleNotesManifest() as never);
     registerScrubHook(ctx, notes);
+    registerNoteTool(ctx, notes);
     // An unmount keeps the data and sets the ledger state to `disabled` (docs/PLUGIN_DATA.md); the service does not do it by itself. Best effort.
     ctx.effect(() => () => void data.disable(SamplePlugin.Name, SampleIds.Collection).catch(() => undefined));
   },

@@ -38,7 +38,7 @@ const AWS_KEY = "AKIA" + "C".repeat(16);
 // A path row (the package is not a root dependency yet): its trust is user, so the grant is explicit.
 const SAMPLE_MODULE = "../../packages/plugin-capability-sample/src/Sample.ts";
 const SAMPLE_ROW = { id: SamplePlugin.Name, module: SAMPLE_MODULE };
-const GATE_ALLOW = [PluginCapability.HooksGate];
+const GATE_ALLOW = [PluginCapability.HooksGate, PluginCapability.TurnTools];
 const DATA_ALLOW = `${PluginCapability.Data}:${SampleIds.Collection}`;
 const SAMPLE_GRANT = { [SamplePlugin.Name]: [...GATE_ALLOW, DATA_ALLOW] };
 const TENANT = "default";

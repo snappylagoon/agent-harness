@@ -90,7 +90,7 @@ describe("through the real path", () => {
   }
 
   test("with a grant: after the built-ins, it blocks a delegate with an unknown issue, and a non-delegate tool never reaches it", async () => {
-    const { dispatcher, kernel, stop } = await world({ gate: [PluginCapability.HooksGate] });
+    const { dispatcher, kernel, stop } = await world({ gate: [PluginCapability.HooksGate, PluginCapability.DelegateOptions] });
     const ids = dispatcher.hooks().map((spec) => spec.id);
     expect(ids).toEqual([...BUILTIN_HOOKS.map((hook) => hook.id), "plugin:gate:issue_before_delegation"]);
     const blocked = await dispatcher.gate(HookEvent.PreToolUse, payload(`${CATALOG_DELEGATE_PREFIX}builder`, { task: "x", issue: 9 }));

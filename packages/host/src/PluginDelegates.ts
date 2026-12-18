@@ -2,18 +2,13 @@
  * The host's part of plugin delegate options (`docs/PLUGIN_CAPABILITIES.md`, "Delegate options"): when a lead's catalog delegates are built,
  * the entries of the kernel's `delegates` registry say what each delegate's tool takes (`issue`, `taskFolder`). Default closed: a plugin without
  * `delegate_options` has no entry. An entry that throws, is too slow or returns junk adds nothing and never fails the turn. Results are folded
- * field by field in install order and nothing can lower what another plugin set. A delegate no plugin spoke for gets the host default.
+ * field by field in install order and nothing can lower what another plugin set. A delegate no plugin spoke for takes nothing.
  */
 
 import { PluginCapability, PluginStatus, PluginTrust, pickDelegateOptions } from "@agent-harness/kernel";
 import type { IDelegateOfferScope, IDelegateOptions, IKernel } from "@agent-harness/kernel";
 
 import { TURN_TOOLS_MAX_TIMEOUT_MS, TURN_TOOLS_TIMEOUT_MS } from "./PluginTurnTools";
-
-/** What a delegate takes when no plugin spoke for it: in a project chat an optional issue and task folder, with no project neither. Removed when the bundled plugin owns it. */
-export function hostDefaultOptions(scope: Pick<IDelegateOfferScope, "projectId">): IDelegateOptions {
-  return scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" };
-}
 
 /** The one predicate of the grant: live, declares `delegate_options`, and under the global kill only bundled. */
 export function mayContribute(row: { readonly status: string; readonly capabilities: readonly string[]; readonly trust: string } | undefined, enabled: boolean): boolean {
@@ -90,7 +85,7 @@ export async function pluginDelegateOptions(
         clearTimeout(timer);
       }
     }
-    result.set(agentId, Object.keys(merged).length === 0 ? hostDefaultOptions(scope) : merged);
+    result.set(agentId, merged);
   }
   return (agentId) => result.get(agentId) ?? {};
 }

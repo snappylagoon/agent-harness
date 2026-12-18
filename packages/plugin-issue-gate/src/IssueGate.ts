@@ -1,14 +1,17 @@
 import { HookDecisionKind } from "@agent-harness/agent";
 import { ISSUE_WRITE, IssueState } from "@agent-harness/core";
-import { PluginCapability, definePlugin, registerHook } from "@agent-harness/kernel";
+import { PluginCapability, definePlugin, registerDelegateOptions, registerHook } from "@agent-harness/kernel";
 import type { IHookLookups } from "@agent-harness/kernel";
 
 // The issue-first guard (docs/ISSUES.md) as a bundled plugin: a delegation of a project chat may leave `issue` out; one that gives it
 // needs the number of an issue that exists in the chat's project and is not closed. A chat with no project, and a run with no session,
-// delegate freely. Any error of a lookup blocks (fail closed).
+// delegate freely. Any error of a lookup blocks (fail closed). The plugin also owns the `issue` and `task_folder` arguments of the catalog
+// delegate tools: in a project chat both are optional, with no project neither is offered (a host without this plugin offers neither).
 
 /** The local id of the hook; the registry id is `plugin:<row>:issue_before_delegation`. */
 export const ISSUE_GATE_HOOK_ID = "issue_before_delegation";
+/** The local id of the delegate options entry; the registry id is `plugin:<row>:issue_delegate_options`. */
+export const ISSUE_GATE_DELEGATE_OPTIONS_ID = "issue_delegate_options";
 /** The catalog delegate tools: `agent_<id>` (the host's CATALOG_DELEGATE_PREFIX, a test keeps both equal). */
 export const ISSUE_GATE_MATCHER = "agent_*";
 
@@ -50,8 +53,8 @@ export async function issueGateDecision(input: {
 
 export default definePlugin({
   name: "issue-gate",
-  inject: ["hooks"],
-  capabilities: [PluginCapability.HooksGate],
+  inject: ["hooks", "delegates"],
+  capabilities: [PluginCapability.HooksGate, PluginCapability.DelegateOptions],
   apply(ctx) {
     registerHook(ctx, {
       id: ISSUE_GATE_HOOK_ID,
@@ -62,6 +65,10 @@ export default definePlugin({
         const p = payload as { tool_input?: unknown; session_id?: string | null };
         return (await issueGateDecision({ toolInput: p.tool_input, sessionId: p.session_id ?? null, lookups: call.lookups })) ?? undefined;
       },
+    });
+    registerDelegateOptions(ctx, {
+      id: ISSUE_GATE_DELEGATE_OPTIONS_ID,
+      options: (scope) => (scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" }),
     });
   },
 });

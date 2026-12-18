@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 
+import { parseCapability } from "./Capabilities";
+
 /**
  * One row of `config/plugins.yaml`: a plugin to mount. The module is imported by specifier (a package name, or a path
  * relative to the config's base URL), and its default export (or `apply`) is the plugin.
@@ -18,8 +20,24 @@ export const PluginRowSchema = z
   })
   .strict();
 
+/** One wire string of the operator allow list: it must parse (`contribute_tools`, `data:notes`, `fs:/work:read`). */
+const CapabilityWireSchema = z.string().superRefine((wire, issues) => {
+  const parsed = parseCapability(wire);
+  if (!parsed.ok) {
+    issues.addIssue({ code: "custom", message: `invalid capability "${wire}": ${parsed.reason}` });
+  }
+});
+
 export const PluginsConfigSchema = z
-  .object({ plugins: z.array(PluginRowSchema).default([]) })
+  .object({
+    plugins: z.array(PluginRowSchema).default([]),
+    /**
+     * The operator allow list, `{ <plugin id>: [capability] }`: a ceiling (a plugin with an entry gets nothing beyond it) and
+     * a pre-approval (a listed capability needs no ask). The only part of this file that touches grants. A capability the
+     * tier refuses stays refused.
+     */
+    allow: z.record(z.string(), z.array(CapabilityWireSchema)).default({}),
+  })
   .strict()
   .superRefine((config, issues) => {
     const seen = new Set<string>();

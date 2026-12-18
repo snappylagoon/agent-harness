@@ -45,7 +45,7 @@ test.each([
   ["a receipt", (w: Awaited<ReturnType<typeof world>>) => w.client.computer.actions.receipt({ actionId: w.queued.id, receipt: w.attached("Notepad") })],
 ])("after unbind %s is refused version_conflict", async (_name, call) => {
   const w = await world();
-  await w.client.computer.controller.unbind({});
+  await w.client.computer.controller.unbind({ controllerInstanceId: REFERENCE.controllerInstanceId });
   await expect(call(w)).rejects.toMatchObject({ code: "version_conflict" });
 });
 
@@ -62,7 +62,7 @@ test("a receipt that names another action is refused invalid_input", async () =>
 const upload = (w: Awaited<ReturnType<typeof world>>, reference: typeof REFERENCE) => w.client.computer.captures.upload({ actionId: w.queued.id, ...reference, artifactId: "art", dataBase64: "AA==" });
 
 test.each([
-  ["the controller was unbound", async (w: Awaited<ReturnType<typeof world>>) => { await w.client.computer.controller.unbind({}); return REFERENCE; }],
+  ["the controller was unbound", async (w: Awaited<ReturnType<typeof world>>) => { await w.client.computer.controller.unbind({ controllerInstanceId: REFERENCE.controllerInstanceId }); return REFERENCE; }],
   ["the epoch is another one", async () => ({ ...REFERENCE, controllerEpoch: 2 })],
 ])("a capture upload is refused version_conflict when %s", async (_name, change) => {
   const w = await world();
@@ -82,7 +82,7 @@ test("the screenshot consent of the person is off by default, set by the method,
   expect(relay.screenshotsToModel).toBe(true);
   await w.client.computer.consent.screenshots({ enabled: true });
   expect(relay.screenshotsToModel).toBe(true);
-  await w.client.computer.controller.unbind({});
+  await w.client.computer.controller.unbind({ controllerInstanceId: REFERENCE.controllerInstanceId });
   expect(relay.screenshotsToModel).toBe(false);
   await w.bind();
   await w.client.computer.consent.screenshots({ enabled: true });

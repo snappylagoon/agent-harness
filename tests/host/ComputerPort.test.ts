@@ -34,7 +34,7 @@ describe("the computer port", () => {
     type Forbidden = "env" | "relay" | "bus" | "controller" | "identity" | "repository" | "uow";
     expectTypeOf<Extract<Members, Forbidden>>().toEqualTypeOf<never>();
     const { port } = fixture();
-    expect(Object.keys(port).sort()).toEqual(["begin", "checkSecrets", "redact"]);
+    expect(Object.keys(port).sort()).toEqual(["begin", "beginWhenBound", "checkSecrets", "redact"]);
     expect(Object.keys(generationOf(port)).sort()).toEqual(["await", "cancelAll", "capture", "check", "pixels", "prepare", "restriction"]);
   });
 
@@ -77,11 +77,58 @@ describe("the computer port", () => {
   test.each([
     ["not Windows", "turn1", { os: false }, "os"],
     ["a host that runs elevated", "turn1", { elevated: true }, "elevated_host"],
-    ["no controller", "turn1", { controller: null }, "no_owner"],
-    ["no turn id", undefined, {}, "no_owner"],
-    ["a turn id of another turn", "other", {}, "no_owner"],
+    ["no controller", "turn1", { controller: null }, "no_controller"],
+    ["no turn id", undefined, {}, "no_turn"],
+    ["a turn id of another turn", "other", {}, "no_turn"],
+    ["no turn id and no controller (the turn is named first)", undefined, { controller: null }, "no_turn"],
   ] as const)("begin answers unavailable with %s", (_name, turnId, options, reason) => {
     expect(fixture(options).port.begin("s1", turnId)).toEqual({ unavailable: true, reason });
+  });
+
+  describe("the wait for a late bind", () => {
+    /** A relay whose `waitForController` binds the controller after `afterMs`, or never. */
+    const lateFixture = (afterMs: number | null, bindWaitMs: number) => {
+      let current: typeof controller | null = null;
+      const lines: string[] = [];
+      const waiters: (() => void)[] = [];
+      const relay = {
+        authority: () => ({ tenant: "t", controller: current }),
+        waitForController: (timeoutMs: number, signal?: AbortSignal) => new Promise<boolean>(resolve => {
+          const finish = () => resolve(current !== null);
+          const timer = setTimeout(finish, timeoutMs);
+          signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(false); }, { once: true });
+          waiters.push(() => { clearTimeout(timer); finish(); });
+        }),
+      };
+      if (afterMs !== null) setTimeout(() => { current = controller; for (const wake of waiters) wake(); }, afterMs);
+      const session = { id: "s1", tenant: "t", sessionType: "chat" };
+      const services = { sessionId: "s1", turnId: "turn1", run: async (_scope: unknown, work: (env: unknown) => unknown) => work({}) };
+      const port = createComputerAutomationPort({ relay, bindWaitMs, log: line => lines.push(line), bus: async () => ({}) as Bus, turn: () => ({ session, services }), os: () => true, restriction: async () => undefined } as unknown as ComputerPortDeps);
+      return { port, lines };
+    };
+    test("a controller that binds inside the window gives a generation in the same turn", async () => {
+      const { port } = lateFixture(20, 2000);
+      const started = await port.beginWhenBound!("s1", "turn1", new AbortController().signal);
+      expect("unavailable" in started).toBe(false);
+    });
+    test("no bind inside the window ends no_controller after the wait, with one log line naming the reason and the session", async () => {
+      const { port, lines } = lateFixture(null, 30);
+      const began = Date.now();
+      expect(await port.beginWhenBound!("s1", "turn1", new AbortController().signal)).toEqual({ unavailable: true, reason: "no_controller" });
+      expect(Date.now() - began).toBeGreaterThanOrEqual(25);
+      expect(lines).toEqual(["computer begin refused: reason=no_controller session=s1"]);
+    });
+    test("an abort ends the wait at once with no_controller", async () => {
+      const { port } = lateFixture(null, 10_000);
+      const abort = new AbortController();
+      const pending = port.beginWhenBound!("s1", "turn1", abort.signal);
+      abort.abort();
+      expect(await pending).toEqual({ unavailable: true, reason: "no_controller" });
+    });
+    test("no turn does not wait", async () => {
+      const { port } = lateFixture(null, 10_000);
+      expect(await port.beginWhenBound!("s1", undefined, new AbortController().signal)).toEqual({ unavailable: true, reason: "no_turn" });
+    });
   });
 
   test("the restriction is not read in begin and is read once at the first prepare", async () => {

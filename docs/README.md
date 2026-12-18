@@ -10,6 +10,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 |---|---|
 | [AUTOMATION.md](AUTOMATION.md) | Session-owned immutable automation source catalogue, access/revision behavior and the currently unavailable managed execution gate |
 | [BROWSER.md](BROWSER.md) | Windows native Browser navigation, workspace profiles, typed agent control with real DeepSeek debug acceptance, file/permission decisions and verified activation/isolation limits |
+| [COMPUTER.md](COMPUTER.md) | Computer use, what is built after slice c0: the `computer_*` tool words, the wire contract (grant mode observe or drive, refusal codes), the target state machine and the grant liveness rule; no engine yet |
 | [GETTING_STARTED.md](GETTING_STARTED.md) | Build a program on the host only: the shortest path from nothing to a running agent |
 | [CONFIGURATION.md](CONFIGURATION.md) | Where a setting comes from: the four layers, `explain` and `doctor`; the one `operations.<aspect>` shape (six aspects, ten operations) |
 | [DECISION_MODELS.md](DECISION_MODELS.md) | Decision, rerank and extractions kinds: the wire, the backends, the executor chain and cascade rules (shadow mode, never an allow on failure), the operation mappings, recorded features, agreement and calibration, the evaluation script, promoting a shadow entry |

@@ -94,3 +94,17 @@ In this slice there is no screen for the person to approve one action. A `confir
 ## Not built
 
 The plugin `computer-tools`, the decider of the gate (rule 3), the consent methods and screens, the native Windows engine (`src-tauri`), the plugin rows in `config/` and the app screens are not built. No tool runs and no window is read or controlled. The journal and the port exist (slice c1), but nothing binds a native controller yet.
+
+## Native engine seam
+
+This section covers the native side as built in slice c2. It holds the seam only. No OS call exists yet.
+
+The code is in `apps/agent-harness-app/src-tauri/src/computer/`. The trait `ComputerEngine` (`engine.rs`) has five calls: `capabilities`, `list_windows`, `attach` (by window identity: window id, process id and process creation time), `snapshot` (bounded nodes with `element_ref`, `role` and `name`, and a `truncated` flag) and `close`. A failed call returns an `EngineError`. Its `code()` is the wire refusal code (`native_unavailable`, `stale_target`, `stale_element`, `elevated_window`, `unsupported_target`). These strings have one home on the native side, the `refusal` module.
+
+`EngineCapabilities` has the flags `can_observe`, `can_drive`, `can_screenshot` and `reports_elevated`. A target without native code (macOS, Linux) uses `EngineCapabilities::NONE` and answers `native_unavailable`.
+
+Every decision is a pure function with a unit test: `filter_windows` (drops the own process and invisible windows, caps the list), `same_window` and `check_attach` (stale or elevated), `strip_format_chars` (Unicode Cf characters), `clamp_chars` and `build_snapshot` (skips password fields, caps nodes and name text, sets `truncated`). The limits mirror `COMPUTER_CONTROLLER_LIMITS`.
+
+`FakeEngine` (`fake.rs`, tests only) has a scripted window list and tree, deterministic ids and one-shot failure injection (`Unavailable`, `StaleTarget`).
+
+The real engine, built on Windows UI Automation with the `windows` crate, comes in slice c3.

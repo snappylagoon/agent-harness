@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { samePath } from "@agent-harness/plugin-projects";
+import { runGitAsync, samePath } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
@@ -156,7 +157,7 @@ import {
 } from "./methods/Projects";
 import type { CallerInput as ProjectCaller, SessionProjectView } from "./methods/Projects";
 import type { LineageRecord } from "@agent-harness/sessions";
-import type { CreateWorkspaceInput, GetSessionProjectInput, ProjectServiceOptions, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, GetSessionProjectInput, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
 import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
 import { disposeWorktreeWatch } from "./methods/ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
@@ -473,7 +474,7 @@ type LeaseAware = ISessionUnitOfWork & { readonly holdsLease?: () => boolean; re
 export type HostAgent = Omit<IRegistryAgentSpec, "commit" | "name"> & { readonly name?: string };
 
 /** The git runner of the projects service. */
-type ProjectGitRunner = NonNullable<ProjectServiceOptions["runGit"]>;
+type ProjectGitRunner = GitRunnerLike;
 
 /** The loops `start()` runs. `false` leaves one out. */
 export type HostLoops = {
@@ -929,8 +930,8 @@ export interface IHost {
   readonly workspaceFoldersFile: string | null;
   /** The absolute projects base (`projects` option, `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory). */
   readonly projectsBase: string;
-  /** The `projectsGit` option, or undefined. */
-  readonly projectsGit: ProjectGitRunner | undefined;
+  /** The git runner of the projects: the `projectsGit` option, else the async runner (git never runs on the event loop). */
+  readonly projectsGit: ProjectGitRunner;
   /** The folder of the operation prompt overrides (`promptsDir`), or null when the host keeps none. */
   readonly promptsDir: string | null;
   /** The model catalogue's labs, models, providers and links with merged fields, origin, refusals and provenance, disabled and broken rows included (`models_not_configured`). */
@@ -2875,8 +2876,8 @@ class Host implements IHost {
     return this.options.workspaceFolders ?? null;
   }
 
-  get projectsGit(): ProjectGitRunner | undefined {
-    return this.options.projectsGit;
+  get projectsGit(): ProjectGitRunner {
+    return this.options.projectsGit ?? runGitAsync;
   }
 
   get projectsBase(): string {

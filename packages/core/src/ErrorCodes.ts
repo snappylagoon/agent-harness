@@ -122,6 +122,8 @@ export const AiErrorCode = {
   ProjectConflict: "project_conflict",
   /** The caller sees the project but may not change it. */
   ProjectForbidden: "project_forbidden",
+  /** The community gate is `restricted`: community plugins cannot be installed, updated, enabled or mounted until the person allows them (docs/PLUGINS.md). */
+  CommunityRestricted: "community_restricted",
   /** No project with this id (or slug) is visible to the caller. */
   ProjectNotFound: "project_not_found",
   /** A path a project or repo names is not usable: missing, not a folder, outside the allowed base, or not a git working tree. */

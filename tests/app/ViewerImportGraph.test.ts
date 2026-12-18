@@ -27,9 +27,10 @@ test("only the viewer's editor module and the editor core statically import Code
   expect(holders(STATIC_CODEMIRROR)).toEqual(["features/editor/EditorCore.tsx", "features/editor/EditorTheme.ts", "features/editor/Extensions.ts", "features/editor/Pills.ts", "features/editor/Profiles.ts", "features/viewer/ViewerCodeMirror.ts"]);
 });
 
+// The composer loads it lazily; the new-session warm-up (screens/sessions/Warmup.ts) preloads the same chunk by dynamic import.
 test("the composer reaches the editor core only through the dynamic import of its CodeMirror box", () => {
   expect(holders(/^import\s+(?!type\b)[^;]*?from\s+"[^"]*\/ComposerCodeMirror"/m)).toEqual([]);
-  expect(holders(/import\(\s*"[^"]*\/ComposerCodeMirror"\s*\)/)).toEqual(["features/chat/Composer.tsx"]);
+  expect(holders(/import\(\s*"[^"]*\/ComposerCodeMirror"\s*\)/)).toEqual(["features/chat/Composer.tsx", "screens/sessions/Warmup.ts"]);
 });
 
 test("only CodeViewer imports the editor module", () => {

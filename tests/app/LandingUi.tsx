@@ -82,7 +82,7 @@ export function landingTests(): void {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
       fireEvent.change(ui.view.getByLabelText("Message"), { target: { value: "hello from the landing" } });
       fireEvent.click(ui.view.getByLabelText("Send"));
-      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/));
+      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/[\w-]{8,64}$/));
       const [created] = (await ui.connection.client.sessions.list({})).items;
       expect(created!.labels).toEqual({ model: "demo:careful", reasoning: "xhigh" });
       const transcript = await ui.connection.client.sessions.transcript({ sessionId: created!.id });
@@ -94,7 +94,7 @@ export function landingTests(): void {
       const ui = open("#/sessions");
       fireEvent.change(await ui.view.findByLabelText("Message"), { target: { value: "no choice made" } });
       fireEvent.click(ui.view.getByLabelText("Send"));
-      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/));
+      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/[\w-]{8,64}$/));
       await waitFor(async () => expect((await ui.connection.client.sessions.list({})).items[0]!.labels).toEqual({ model: "demo:fast" }));
     });
 
@@ -115,7 +115,7 @@ export function landingTests(): void {
       await waitFor(async () => expect((await connection.client.sessions.list({})).items).toHaveLength(1));
       failing = false;
       fireEvent.click(ui.view.getByLabelText("Send"));
-      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/), { timeout: 3000 });
+      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/[\w-]{8,64}$/), { timeout: 3000 });
       expect((await connection.client.sessions.list({})).items).toHaveLength(1);
     });
 

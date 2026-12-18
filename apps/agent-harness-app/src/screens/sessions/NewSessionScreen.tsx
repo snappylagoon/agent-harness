@@ -20,6 +20,10 @@ import { hashParam } from "../../lib/Hash";
 import { notifyError } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
 import { Link, navigate, pathFor, useHashPath } from "../../router/Router";
+import { usePane } from "../../features/layout/PaneContext";
+import { bindDraftPane } from "../../features/layout/Layout";
+import { updateLayout } from "../../features/layout/LayoutStore";
+import { useResolvedWorkspace } from "../../features/navigation/WorkspaceNavigation";
 import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
 import { recentSessions } from "./Recent";
 import { IDLE_SEND, runSend, startRequest } from "./SendSteps";
@@ -35,6 +39,9 @@ import { useCreateSession } from "./useCreateSession";
 // The new-session landing (the sidebar's "Sessions"): the app's title with its version, the sessions used last as quick picks, and the
 // composer at the bottom. Sending the first message creates the session (the same call as the new-session dialog, with the model chosen in
 // the composer), starts its first turn and opens the chat.
+//
+// It is a tab of the dock (a draft chat pane, `Layout.ts`), so the open tabs stay: the first message binds that tab to the new session. Outside the dock
+// (no pane around it) there is no tab to bind, and the chat opens as a new tab, as before.
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
 
@@ -46,6 +53,8 @@ export function NewSessionScreen() {
   const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
   const [harness, setHarness] = useState("");
   const dock = useDock();
+  const pane = usePane();
+  const workspace = useResolvedWorkspace();
   const project = useSidebarProject();
   const list = useRecentSessions(project);
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
@@ -98,11 +107,14 @@ export function NewSessionScreen() {
       },
       onFailed: notifyError,
     });
+    // the draft tab becomes the chat of the new session where it stands; the address then finds that tab open
+    const { paneId } = pane;
+    if (paneId !== null && workspace !== null) updateLayout(workspace.scope, (doc) => bindDraftPane(doc, paneId, sessionId, "Untitled session"));
     navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
   };
 
   return (
-    <section aria-label="New session" className={`${CHAT_CONTAINER} main-surface routed-surface relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
+    <section aria-label="New session" className={`${CHAT_CONTAINER} ${pane.paneId === null ? "main-surface routed-surface " : ""}relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
       <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>
         <div className="m-auto flex w-full max-w-xl flex-col items-center gap-8 py-6">
           <div className="flex flex-col items-center gap-1 text-center">

@@ -4,6 +4,8 @@ Dictation puts speech into the message box of the app as text. It is a caller of
 
 ## Architecture
 
+The speech code in `packages/host/src/speech/` imports only core and itself. The host reaches it through `methods/Speech.ts` (type `SpeechPort`) and the package index. The guard `tests/guards/SpeechBoundary.test.ts` keeps both rules.
+
 ```
 mic - AudioSource (web or cpal) - 100 ms PCM16 frames - ws speech.audio -> host SpeechService
                                                                            | session reducer + VAD cut a phrase

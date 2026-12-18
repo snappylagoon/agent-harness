@@ -22,8 +22,6 @@ let failCreate = false;
 let rereads = 0;
 
 const fake = {
-  turnTools: () => undefined,
-  trustOf: () => "unknown",
   createTools: async (_scope: string, _root: string | null, tools: readonly { manifest: Record<string, unknown> }[], _author: unknown, skill: string | null) => {
     calls.push(`create:${tools.map((tool) => tool.manifest["name"]).join(",")}:${skill}`);
     if (failCreate) {

@@ -1,6 +1,6 @@
 # Script tools
 
-Status: built (steps s0, s1, w2, w3, w4 and this page). The live proof is in [the report](specs/reports/2026-12-17-script-tools-descriptions.md).
+Status: built (steps s0, s1, w2, w3, w4, and the migration to plugin capabilities, steps m0 to m4, m6 and m7; step m5, the rename of the bus event, is deferred). The live proof is in [the report](specs/reports/2026-12-17-script-tools-descriptions.md).
 
 Live proof: `bun scripts/ScriptToolsLive.ts --bundle-only` proves the compiled host mounts the plugin (passed); `bun scripts/ScriptToolsLive.ts` is the opt-in live scenario in Edge with `pc-aws-sso` / `apex-dev` (not completed: the SSO token was expired; see the report).
 
@@ -138,7 +138,7 @@ A tool is disabled by the marker file `.disabled` in its folder. The marker is n
 
 ## The plugin `script-tools` (step w2)
 
-`packages/plugin-script-tools/src/Tools.ts`, mounted in `config/plugins.desktop.yaml` and `BUNDLED_MODULES`. Options are plain data: `userDir`, `trustFile`, optional `dataDir` (default `tool-runs` beside the trust file), optional `projectRoot` and an injected `runner` for tests. The project root of a call is the working folder of its session (what a file tool reports as its `workspace`), unless `projectRoot` is set.
+`packages/plugin-script-tools/src/Tools.ts`, mounted in `config/plugins.desktop.yaml` and `BUNDLED_MODULES` (the list did not change in the migration). The plugin names its capabilities one by one: `contribute_tools`, `hooks_gate` and `turn_tools`. Nothing is implicit. It injects `tools`, `hooks` and `turnTools`. It is one plugin and one row: the three tools, the gate hook and the turn tools entry belong to the same row. Options are plain data: `userDir`, `trustFile`, optional `dataDir` (default `tool-runs` beside the trust file), optional `projectRoot` and an injected `runner` for tests. The project root of a call is the working folder of its session (what a file tool reports as its `workspace`), unless `projectRoot` is set.
 
 ### The fixed tools
 
@@ -163,13 +163,15 @@ The secret scrub of the result is the existing `builtin:secret_scrub` hook; the 
 
 ### Next-turn exposure
 
-Every `active` tool is also offered as the native tool `script___<name>`, with its own description, its `args_schema` as input schema and the access of its manifest. The plugin mounts the service `script-tools` (`IScriptToolsService`). Its `turnTools(session)` reads both scopes from disk at every call, so create, update, disable, enable and delete show at the next turn.
+Every `active` tool is also offered as the native tool `script___<name>`, with its own description, its `args_schema` as input schema and the access of its manifest. The plugin mounts the service `script-tools` (`IScriptToolsService`) and registers a turn tools entry with `registerTurnTools` (`packages/plugin-script-tools/src/TurnToolsEntry.ts`; the entry contract is in [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md), "Turn tools"). The factory of the entry reads both scopes from disk at the start of each turn, and the host unions its tools into the tools of the turn. So create, update, disable, enable and delete show at the next turn, with no restart.
 
-Why the per-turn path: the host unions the `script-tools` source after the registry runtime and builds it at each turn start (`registryAgentSource` in `packages/host/src/Host.ts`). So `tools.enabled` of an agent does not hide a script tool, and no restart is needed. A name over 55 characters is not offered (the wire name is at most 64 with the prefix).
+The tools are offered only while the gate hook is registered ("Approval"). The `script___` tools pass the same `tools.enabled` filter as every other plugged tool: a narrow `tools.enabled` of an agent hides them, and `tools.list` then shows `enabled: false` for them. A name over 55 characters is not offered (the wire name is at most 64 with the prefix). Tests: `tests/plugins/ScriptToolsTurnTools.test.ts`.
 
 ### Approval
 
-- `tool_write` asks every call. The gate hook `builtin:script_tool_gate` also asks for `create` and `update` in every permission mode and shows the source.
+- `tool_write` asks every call. The gate is the plugin hook `plugin:script-tools:script_tool_gate` (capability `hooks_gate`, narrow matcher `tool_write`, `tool_run`, `script___*`). It asks for `create` and `update` in every permission mode and shows the source. The older built-in gate is deleted.
+- The gate and the tools are one unit: when the gate hook is not registered, no `script___` tool is offered. An open breaker of the gate hook blocks the call (a gate fails closed).
+- A plugin may make 50 hook calls per turn. Only calls that the matcher matched count, so a call of another tool does not use the budget. Over 50 matched script calls in one turn, the gate blocks. See [HOOKS.md](HOOKS.md), "Plugin hooks".
 - `tool_run` is a read with approval `call`: it is asked before every call, for that call only. A write tool could be granted for a whole session by its tool name, and that grant would cover every script behind `tool_run`. A read with approval `call` offers only "once". (The registry entry field `approval: "call"` carries this.)
 - A native `script___<name>` tool has its own name, so a session grant covers one script only. A change of the script changes its hash, and the gate asks again when the trust record does not know the hash.
 - Trust (`Trust.ts`): `create` and `update` in the user scope record the new hash at once. The project scope is never pre-trusted: the first run on a machine and each changed hash give `needs_approval`. A run that passed the gate records the hash. `delete` revokes it. `trustOf(name, projectRoot)` of the service answers `trusted`, `needs_approval` or `unknown` (no such tool).
@@ -201,11 +203,19 @@ The scope of the skill is the scope of the tool. A project pair is written under
 
 ## In the lists of the app (step w4)
 
-Context: the script tools are turn tools, not registry tools, so the app needs its own read path. The service `script-tools` has one more optional method, `list(projectRoot)`. It returns `ScriptToolListing` rows (`name`, `description`, `access`, `scope`, `skill`, `state`) for the tools that load. A project tool shadows a user tool of the same name. The host reads it with the project root of the session (`projectRootOf`), or, when no session is given (the settings screens have none), the user scope plus the project scope of every project the caller can list (`listProjects`: each project's folder is a root). A project tool shadows a user tool; for a name two projects share, the first project listed keeps it. So the Tools tab shows project tools with the `workspace` badge. There is no wire change. No service, or a failing read, gives no rows.
+Context: the script tools are turn tools, not registry tools, so the lists read the `list(query)` of the plugin's `turn_tools` entry (see "Listing without a turn" in PLUGIN_CAPABILITIES.md; the host reads it in `pluginTurnToolRows`, `packages/host/src/methods/Commands.ts`). The host has no by-name read of the plugin. The query members are `sessionId`, `projectRoot` and `projectRoots`. The query is `{ sessionId }` (the user scope plus the project of the session), or, when no session is given (the settings screens have none), `{ projectRoots }` (the user scope plus the project scope of every project the caller can list through `listProjects`; a failing project list asks `{ projectRoot: null }`). The rows are `script___<name>` with `description`, `access`, `scope`, `skill` and `state` for the tools that load; a disabled tool is listed with its state. A project tool shadows a user tool of the same name; for a name two projects share, the first project listed keeps it; rows are sorted by name. So the Tools tab shows project tools with the `workspace` badge. There is no wire change. A failing `list` gives no rows.
 
 | Method | New fields |
 |---|---|
-| `tools.list` | One row per script tool, named `script___<name>`, plugin `script-tools`, no MCP server, in the `scripts` group (and in custom groups that match). `enabled` is false for a disabled tool. `scope` (`user` or `project`) and `linked_skill` are set for these rows and are `null` for every other tool. |
-| `skills.list`, `skills.get` | `linked_tools`: the names of the script tools whose manifest names the skill (empty for none). `scope`: the scope of the first linked tool, `null` for a skill with none. |
+| `tools.list` | One row per script tool, named `script___<name>`, plugin `script-tools`, no MCP server, in the `scripts` group (and in custom groups that match). `enabled` is false for a disabled tool and for a name that a narrow `tools.enabled` of the session leaves out. `scope` (`user` or `project`) and `linked_skill` are set for these rows and are `null` for every other tool. |
+| `skills.list`, `skills.get` | `linked_tools`: the bare names (without the `script___` prefix) of the script tools whose manifest names the skill (empty for none). `scope`: the scope of the first linked tool, `null` for a skill with none. |
 
 Bus: the event `script_tools.changed` (`EventType.ScriptToolsChanged`, host-wide, `data`: `name`, `scope`, `op`) is published when the plugin emits `script-tools/changed`, and when the `skills` registry changes (a skill written by `skill_write` links a tool; `name` and `scope` are then `null`, `op` is `skills`). Changes in one tick give one event. The app reads `tools.list` and `skills.list` again after it. Tests: `tests/host/ScriptToolsLists.test.ts`, `tests/plugins/ScriptToolsSkill.test.ts`.
+
+Bus note: the event keeps the name `script_tools.changed`. A rename to `plugin.script-tools.changed` (step m5) is deferred, so [EVENT_BUS.md](EVENT_BUS.md) is unchanged.
+
+## In the packaged app
+
+- `BUNDLED_MODULES` did not change: `@agent-harness/plugin-script-tools` was already in it, and the gate and the turn tools entry live in the same module.
+- The golden step G50 covers the plugin in the compiled host.
+- `bun scripts/ScriptToolsLive.ts --bundle-only` proves that the compiled host mounts the plugin.

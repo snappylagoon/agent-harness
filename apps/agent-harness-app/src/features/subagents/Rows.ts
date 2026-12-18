@@ -192,6 +192,9 @@ export function agentLabel(agentRef: string): string {
   return words === "" ? "Agent" : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
+/** A completed delegate's heading, shared by its transcript bubble and navigation preview. */
+export const agentResultLabel = (agentRef: string): string => `${agentLabel(agentRef)} result`;
+
 /** "General purpose · Sonnet 5.5 · 47.1k tokens": the parts that are known. */
 export function detailLine(parts: { readonly agent: string; readonly model: string | null; readonly tokens: number }): string {
   return [agentLabel(parts.agent), parts.model, parts.tokens > 0 ? `${tokenLabel(parts.tokens)} tokens` : null].filter((part): part is string => part !== null && part !== "").join(" · ");

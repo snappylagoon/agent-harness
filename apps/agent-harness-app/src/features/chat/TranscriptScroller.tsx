@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, UIEvent, WheelEvent } from "react";
 
-import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller } from "@/components/ui/message-scroller";
+import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller, useMessageScrollerScrollable } from "@/components/ui/message-scroller";
 import { TranscriptJumpProvider } from "./TranscriptJump";
 import { boxTakesWheel } from "../../lib/Clamp";
 import { END_EDGE, FOLLOWING, FollowEventType, followingOf, reduceFollow } from "./ScrollFollow";
@@ -75,6 +75,7 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
 /** Apply the follow transition before scrolling: top releases the pin, end restores it. Only the newest committed jump runs. */
 function ScrollControls({ jump, onPress, endStyle }: { readonly jump: ScrollJump | null; readonly onPress: (direction: JumpDirection) => void; readonly endStyle?: CSSProperties }) {
   const { scrollToStart, scrollToEnd } = useMessageScroller();
+  const scrollable = useMessageScrollerScrollable();
   const done = useRef(0);
   useEffect(() => {
     if (jump === null || jump.sequence === done.current) return;
@@ -86,14 +87,15 @@ function ScrollControls({ jump, onPress, endStyle }: { readonly jump: ScrollJump
     <>
       <MessageScrollerButton
         direction={JumpDirection.Start}
-        className="rounded-full"
+        hidden={!scrollable.end}
+        className="rounded-full shadow-sm"
         onClick={(event) => {
           event.preventDefault();
           onPress(JumpDirection.Start);
         }}
       />
       <MessageScrollerButton
-        className="rounded-full"
+        className="rounded-full shadow-sm"
         style={endStyle}
         onClick={(event) => {
           event.preventDefault();

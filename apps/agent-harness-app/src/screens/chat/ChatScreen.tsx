@@ -13,6 +13,7 @@ import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/mes
 import { TranscriptScroller } from "../../features/chat/TranscriptScroller";
 import { MessageRail } from "../../features/chat/MessageRailView";
 import { railMarkOf, railMarksOf } from "../../features/chat/MessageRail";
+import { useDelegatesOfRoot } from "../../features/subagents/useDelegates";
 import { emptyLiveTurn } from "../../feed/Reducer";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
@@ -390,7 +391,9 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const [widened, setWidened] = useState<{ readonly sessionId: string; readonly size: number }>({ sessionId, size: TRANSCRIPT_WINDOW });
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
-  const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views); }, [views]);
+  const railDelegates = useDelegatesOfRoot(sessionId).query.data;
+  const railAgentRefs = useMemo(() => new Map(railDelegates?.map(item => [item.id, item.agentRef]) ?? []), [railDelegates]);
+  const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views, railAgentRefs); }, [views, railAgentRefs]);
   /** A mark of a turn the window left out draws it first (the same as "Show earlier turns"). */
   const revealTurn = (turnId: string): void => {
     const at = views.findIndex((view) => view.turnId === turnId);
@@ -492,7 +495,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView))} inset={dock.height} onReveal={revealTurn} />}>
+        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />

@@ -69,7 +69,7 @@ test.each<[string, ComputerTargetState, number | null]>([
 
 const window = { windowId: "w", processId: 7, processCreationTime: 100 };
 const grant = { window, expiresAt: 1000, state: { phase: "approved" } as const };
-test.each<[string, Parameters<typeof computerGrantLiveness>, string]>([
+test.each<[string, Parameters<typeof computerGrantLiveness>, ReturnType<typeof computerGrantLiveness>]>([
   ["live", [grant, 999, window], "live"],
   ["revoked wins over everything", [{ ...grant, state: { phase: "revoked" } }, 5000, null], "revoked"],
   ["expired exactly at the boundary", [grant, 1000, window], "expired"],

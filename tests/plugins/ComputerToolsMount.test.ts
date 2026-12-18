@@ -46,7 +46,7 @@ describe.each(["plugins.yaml", "plugins.desktop.yaml"])("the row of config/%s", 
     expect(row.status).toBe("active");
     expect(row.trust).toBe(PluginTrust.Bundled);
     expect([...row.capabilities].sort()).toEqual([PluginCapability.ComputerAutomation, PluginCapability.TurnTools].sort());
-    expect([...COMPUTER_CAPABILITIES].sort()).toEqual([...row.capabilities].sort());
+    expect([...row.capabilities].sort()).toEqual([...COMPUTER_CAPABILITIES].sort());
     const entries = mounted.root.turnTools.list();
     expect(entries.map(({ id }) => id)).toEqual([`plugin:${ComputerPlugin.Name}:${ComputerPlugin.TurnTools}`]);
     expect(await entries[0]!.entry.list!({ sessionId: SESSION.id })).toEqual(NAMES.map((name) => ({ name, description: computerToolDescriptions[name as keyof typeof computerToolDescriptions], access: computerToolAccess(name) })));

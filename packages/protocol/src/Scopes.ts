@@ -29,6 +29,10 @@ export const Scope = {
   BrowserAuthorize: "browser:authorize",
   /** The app's native computer controller: bind, list, claim and answer computer actions of the person's own desktop. */
   ComputerControl: "computer:control",
+  /** The person's view of computer use for a session: availability, the live grant and the target. */
+  ComputerRead: "computer:read",
+  /** The person revokes a computer grant or hands a waiting window back. */
+  ComputerAuthorize: "computer:authorize",
   HistoryRead: "history:read",
   MemoryRead: "memory:read",
   MemoryWrite: "memory:write",
@@ -67,7 +71,9 @@ export type ScopeName = (typeof Scope)[keyof typeof Scope];
 export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: ScopeName; readonly methods: string }[] = [
   { access: "view (session-owned visible browser consent, action reconciliation and PNG captures)", scope: Scope.BrowserRead, methods: "browser.grants.list; browser.actions.pending; browser.captures.get, list, read" },
   { access: "admin and a person (grant or revoke visible browser authority)", scope: Scope.BrowserAuthorize, methods: "browser.grants.create, revoke" },
-  { access: "a person (the app's native desktop controller: bind, list queued actions, claim, receipt)", scope: Scope.ComputerControl, methods: "computer.controller.bind, unbind; computer.actions.pending, claim, receipt" },
+  { access: "a person (the app's native desktop controller: bind, list queued actions, claim, receipt, report a takeover)", scope: Scope.ComputerControl, methods: "computer.controller.bind, unbind; computer.actions.pending, claim, receipt; computer.takeover.report" },
+  { access: "view (session-owned computer availability, grant and target)", scope: Scope.ComputerRead, methods: "computer.status" },
+  { access: "admin and a person (revoke visible computer authority, resume a window that waits for the person)", scope: Scope.ComputerAuthorize, methods: "computer.grants.revoke; computer.resume" },
   { access: "run (request approved automation execution or cancellation)", scope: Scope.AutomationRun, methods: "automation.grants.request; automation.runs.start, cancel" },
   { access: "admin and a person (decide or revoke exact automation authority)", scope: Scope.AutomationAuthorize, methods: "automation.grants.decide, revoke" },
   { access: "view (automation execution status and approvals)", scope: Scope.AutomationRead, methods: "automation.grants.get, list; automation.runs.get, list; automation.artifacts.list, read" },

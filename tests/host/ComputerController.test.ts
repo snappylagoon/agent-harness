@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { AiCallerKind, ComputerActionKind, ComputerGrantMode, type ComputerActionReceipt } from "@agent-harness/core";
+import { AiCallerKind, ComputerActionKind, ComputerGrantMode } from "@agent-harness/core";
 import { prepareComputerAction } from "@agent-harness/sessions/services";
 import { createClient } from "@agent-harness/client-sdk";
 import { METHOD_LIST } from "@agent-harness/protocol/methods/index";
@@ -8,6 +8,8 @@ import { ANN, cleanup, startServer } from "../api/Support";
 
 setDefaultTimeout(30_000);
 afterEach(cleanup);
+/** The receipt as the SDK takes it (the camelCase wire type, not the readonly core type). */
+type WireReceipt = Parameters<ReturnType<typeof createClient>["computer"]["actions"]["receipt"]>[0]["receipt"];
 const REFERENCE = { controllerInstanceId: "app_controller", controllerEpoch: 1 };
 const WINDOW = { windowId: "w1", processId: 7, processCreationTime: 100 };
 
@@ -19,14 +21,13 @@ async function world() {
   const bind = () => client.computer.controller.bind(REFERENCE);
   await bind();
   const queued = await host.withEnv(env => prepareComputerAction(env, { caller: { ...ANN, kind: AiCallerKind.Service }, sessionId: session.id, requestId: "r1", action: { kind: ComputerActionKind.Attach, windowId: WINDOW.windowId, mode: ComputerGrantMode.Observe }, implicitConsent: true, window: WINDOW }, host.computerAutomationRelay.authority()));
-  const attached = (title: string): ComputerActionReceipt => ({ kind: "attached", identity: queued.request.identity, actionId: queued.id, targetEpoch: 1, window: WINDOW, title });
+  const attached = (title: string): WireReceipt => ({ kind: "attached", identity: queued.request.identity, actionId: queued.id, targetEpoch: 1, window: WINDOW, title });
   return { host, client, session, queued, bind, attached };
 }
 
-test("the five methods need the computer:control scope", () => {
-  const own = METHOD_LIST.filter(method => method.method.startsWith("computer."));
-  expect(own.map(method => method.method)).toEqual(["computer.controller.bind", "computer.controller.unbind", "computer.actions.pending", "computer.actions.claim", "computer.actions.receipt"]);
-  expect(own.every(method => method.scope === Scope.ComputerControl)).toBe(true);
+test("the controller methods and the takeover report need the computer:control scope", () => {
+  const own = METHOD_LIST.filter(method => method.scope === Scope.ComputerControl);
+  expect(own.map(method => method.method)).toEqual(["computer.controller.bind", "computer.controller.unbind", "computer.actions.pending", "computer.actions.claim", "computer.actions.receipt", "computer.takeover.report"]);
 });
 
 test("a bound controller sees the queued action, claims it once and has one receipt accepted", async () => {

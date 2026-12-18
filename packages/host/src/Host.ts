@@ -6,7 +6,7 @@ import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
 import { HostComputerAutomationRelay } from "./computer/Relay";
-import { ComputerAutomationService, noteComputerTurn } from "./computer/Port";
+import { ComputerAutomationService, computerStatusReason, noteComputerTurn } from "./computer/Port";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
@@ -17,7 +17,7 @@ import { HookDispatcher } from "@agent-harness/agent";
 import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerControllerRequest } from "@agent-harness/core";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerTargetReason, type ComputerControllerRequest } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IDelegateOptions, IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -672,6 +672,13 @@ export interface IHost {
   pendingComputerActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingComputerActions>;
   claimComputerAction(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number }): Promise<ComputerControllerRequest | null>;
   submitComputerReceipt(input: { caller: AiCaller; actionId: string; receipt: ComputerActionReceipt }): Promise<Record<string, never>>;
+  /** A person revokes a computer grant: open actions stop, the target closes and the relay reconciles. A service caller is refused by the journal. */
+  revokeComputerGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }): Promise<ReturnType<typeof automationCatalogue.computerGrantView>>;
+  /** A person gives a window that waits for them back. */
+  resumeComputerTarget(input: { caller: AiCaller; targetId: string }): Promise<ReturnType<typeof automationCatalogue.computerTargetView>>;
+  /** The native shell reports a takeover or an elevated window; only the bound controller's targets change. */
+  reportComputerTakeover(input: { caller: AiCaller; targetId: string; reason: typeof ComputerTargetReason.UserTakeover | typeof ComputerTargetReason.ElevatedWindow; targetEpoch?: number }): Promise<ReturnType<typeof automationCatalogue.computerTargetView>>;
+  computerStatus(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.computerStatus>;
   pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
   listBrowserGrants(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserGrants>;
   createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }): Promise<ReturnType<typeof automationCatalogue.browserConsentView>>;
@@ -1651,6 +1658,19 @@ class Host implements IHost {
     const operation = this.computerOperation(input.receipt.identity);
     await this.computerRelay(async () => { await operation.assertCurrent(); await this.computerAutomationRelay.receipt(input.receipt, operation); });
     return {};
+  }
+  async revokeComputerGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }) {
+    const scope = this.computerAutomationRelay.authority();
+    const grant = await this.withEnv(env => automationCatalogue.revokeComputerGrant(env, input, scope));
+    await this.computerAutomationRelay.reconcile();
+    return automationCatalogue.computerGrantView(grant, scope, Date.now());
+  }
+  async resumeComputerTarget(input: { caller: AiCaller; targetId: string }) { return automationCatalogue.computerTargetView(await this.withEnv(env => automationCatalogue.resumeComputerTarget(env, input, this.computerAutomationRelay.authority()))); }
+  async reportComputerTakeover(input: { caller: AiCaller; targetId: string; reason: typeof ComputerTargetReason.UserTakeover | typeof ComputerTargetReason.ElevatedWindow; targetEpoch?: number }) { return automationCatalogue.computerTargetView(await this.withEnv(env => automationCatalogue.reportComputerTakeover(env, input, this.computerAutomationRelay.authority()))); }
+  async computerStatus(input: { caller: AiCaller; sessionId: string }) {
+    const scope = this.computerAutomationRelay.authority();
+    const unavailable = computerStatusReason({ os: process.platform === "win32", elevated: false, controller: scope.controller !== null });
+    return this.withEnv(env => automationCatalogue.computerStatus(env, { ...input, ...(unavailable === undefined ? {} : { unavailable }) }, scope));
   }
   async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
   async createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }) {

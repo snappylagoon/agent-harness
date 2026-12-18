@@ -134,6 +134,7 @@ The host always registers the guards it owns as hooks (`packages/host/src/Builti
 
 A plugin adds a hook with `registerHook(ctx, spec)` (`@agent-harness/kernel`), which writes to the `hooks` registry; the host copies each entry to its shared dispatcher (`packages/host/src/PluginHooks.ts`, `dispatcher.registerPlugin`). The capability is `hooks_observe` for an observer and `hooks_gate` for a gate (a gate also covers an observer); with no grant the registration throws `capability_denied` and nothing is registered (docs/PLUGIN_CAPABILITIES.md).
 
+- **Example.** The proof plugin `capability-sample` registers the gate `plugin:capability-sample:acme_scrub` on `post_tool_use` with the narrow matcher `sample_*`; it scrubs a secret shape core does not know (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
 - **Id.** The registry id is `plugin:<row>:<id>`. A plugin cannot use a `builtin:` id: the prefix of its id is replaced, so `builtin:secret_scrub` becomes `plugin:<row>:secret_scrub`. `builtin` in the spec is dropped; only the host mints it.
 - **Order.** Built-ins, then plugin hooks in install order (the registry's order), then the hooks of an agent and of a run. A built-in `block` runs before a plugin `ask` and wins.
 - **Allow is defer.** A plugin's `allow` counts as `defer`: it never lifts a built-in's `ask` or `block`. A plugin's `ask` is an ask, forced like a built-in's (every mode, a standing approval does not skip it). A plugin's `block` blocks, and the reason names the plugin.

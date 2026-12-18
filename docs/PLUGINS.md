@@ -319,6 +319,8 @@ The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) regi
     module: "@agent-harness/plugin-issue-gate/IssueGate"
 ```
 
+The proof plugins `capability-sample` and `capability-sample-probe` (`packages/plugin-capability-sample`, rows `enabled: false`) show one plugin that uses the hooks, data, turn-tools and plugin-events seams with exact declared capabilities, and one that is refused what it did not declare (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
+
 ## Known limits
 
 - Hot reload of plugin **code** is the reloader's, for file rows. A row on the loader path (`cordis:<name>`, a package) is

@@ -310,6 +310,10 @@ The live run (s9: the live mode of `scripts/CapabilitySampleLive.ts` and a WebVi
 
 The eight `browser_*` tools moved from the host core into the bundled plugin `browser-tools` (`packages/plugin-browser-tools`). It declares `capabilities: ["turn_tools", "browser_automation"]` and registers one turn-tools entry. The port (`ctx.browserAutomation`, gated by `browser_automation`) is a host service, not a plugin option and not part of `TurnServices`. The journal, relay, grants and bus stay in core, and the native half stays in the shell. Facts the move relies on: the host filters the plugged tools by `tools.enabled` (f4); a revoke is enforced at each call (f3); the factory limit is 2 s, so the profile restriction is read lazily at the first action. The guarded descriptions keep their ids and hashes in `tests/guards/evidence-gate.json`. The plan is [specs/2026-12-18-migrate-browser-tools-plan.md](specs/2026-12-18-migrate-browser-tools-plan.md) (bt0 to bt5 built; bt6 and the native steps deferred).
 
+## Proof: computer tools (cu)
+
+The `computer_*` tools are a second plugin on the same pattern as the browser tools: the bundled plugin `computer-tools` (`packages/plugin-computer-tools`). It declares `capabilities: ["turn_tools", "computer_automation"]` and registers one turn-tools entry. The port (`ctx.computerAutomation`, gated by `computer_automation`) is a host service. The capability string has one literal, in `packages/kernel/src/Capabilities.ts`; the plugin spells every other name in its own `Names.ts`, and the tool names come from core. The plugin declares no hooks: the action gate lives in the host port. A guard (`tests/guards/ComputerToolsBoundary.test.ts`) keeps the plugin free of sessions, storage, event-bus and host imports. The row in `config/plugins.yaml` and `config/plugins.desktop.yaml` is `enabled: false` (not in the consumer config): the row plus the person's grant is the switch. The plan is [specs/2026-12-17-computer-use-plan.md](specs/2026-12-17-computer-use-plan.md). See [COMPUTER.md](COMPUTER.md).
+
 ## Status
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.

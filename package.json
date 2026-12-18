@@ -109,6 +109,7 @@
     "@agent-harness/plugin-prompts": "workspace:*",
     "@agent-harness/plugin-script-tools": "workspace:*",
     "@agent-harness/plugin-browser-tools": "workspace:*",
+    "@agent-harness/plugin-computer-tools": "workspace:*",
     "@agent-harness/script-runner": "workspace:*",
     "@agent-harness/plugin-secrets": "workspace:*",
     "@agent-harness/host": "workspace:*",

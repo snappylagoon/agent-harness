@@ -169,3 +169,8 @@ plugins:
   # The eight visible browser tools (docs/BROWSER.md), built on the browser automation port; with no native browser every call is refused with the reason.
   - id: browser-tools
     module: "@agent-harness/plugin-browser-tools/Tools"
+
+  # The computer tools (docs/COMPUTER.md): the computer_* turn tools on the computer automation port. Off by default: this row plus the person's grant is the switch.
+  - id: computer-tools
+    module: "@agent-harness/plugin-computer-tools/Tools"
+    enabled: false

@@ -1017,7 +1017,12 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "sessions.create": (params) => {
       // an agent that cannot be bound refuses before any session is made
       const agent = params.agent === undefined ? null : sessionAgents.resolve(params.agent);
-      const id = nextId("session");
+      // a client-made id (`session_id`) that is known returns its session, as the host does
+      const known = params.sessionId === undefined ? undefined : sessions.get(params.sessionId);
+      if (known !== undefined) {
+        return { session: sessionView(known), timeline: timelineView(known, known.activeTimelineId), created: false };
+      }
+      const id = params.sessionId ?? nextId("session");
       context.bindSession?.(id, params.project, params.workspace);
       const timelineId = nextId("timeline");
       const stamp = now();

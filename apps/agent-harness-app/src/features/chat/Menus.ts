@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { AgentClient } from "@agent-harness/client-sdk";
 
 import { useClient } from "../../client/ClientProvider";
-import { keys } from "../../client/Query";
+import { STALE_MS, keys } from "../../client/Query";
 
 // What the composer's pickers and the "+" menu list. Each list is a query that loads when it is wanted (`enabled`: a picker or a menu is open, or
 // a command line is being run) and is cached under a key of client/Query.ts, so the second opening costs nothing.
@@ -21,7 +21,7 @@ export function useCommandList(sessionId: string | null, enabled: boolean) {
 
 export function useSkillList(enabled: boolean) {
   const client = useClient();
-  return useQuery({ queryKey: keys.commands.skills, queryFn: async () => (await client.skills.list({})).items, enabled });
+  return useQuery({ queryKey: keys.commands.skills, queryFn: async () => (await client.skills.list({})).items, enabled, staleTime: STALE_MS.slow });
 }
 
 export function useToolList(sessionId: string | null, enabled: boolean) {

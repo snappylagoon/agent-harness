@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { aiToolListEverything } from "@agent-harness/agent";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
@@ -16,7 +17,7 @@ afterAll(() => rmSync(project, { recursive: true, force: true }));
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const g = globalThis as Record<string, unknown>;
 const log = (): string[] => (g["ttLog"] ??= []) as string[];
-const config = (value: Record<string, { names: string[]; throws?: boolean; delayMs?: number }>): void => void (g["ttConfig"] = value);
+const config = (value: Record<string, { names: string[]; throws?: boolean; delayMs?: number; hangCleanup?: boolean }>): void => void (g["ttConfig"] = value);
 beforeEach(() => {
   log().length = 0;
   config({});
@@ -92,5 +93,34 @@ describe("plugin turn tools in the host", () => {
       await plugged.runtime?.aclose?.();
       await kernel.dispose();
     }
+  }, 60_000);
+
+  test("a grant revoked mid-turn denies the next call and never reaches the plugin runtime", async () => {
+    config({ p: { names: ["t1"] } });
+    const kernel = await world(["p"], { p: GRANT });
+    const plugged = await pluginTurnTools(kernel, session);
+    await names(plugged.runtime);
+    const call = { tool: "t1", enabled: aiToolListEverything() } as never;
+    expect((await plugged.runtime?.invoke(call))?.kind).toBe("completed");
+    await kernel.unmount("p");
+    const denied = await plugged.runtime?.invoke(call);
+    expect(denied?.kind).toBe("failed");
+    expect(JSON.stringify(denied)).toContain(AiErrorCode.CapabilityDenied);
+    expect(log().filter((line) => line === "invoke:p")).toHaveLength(1);
+    await plugged.runtime?.aclose?.();
+    await kernel.dispose();
+  }, 60_000);
+
+  test("a cleanup that never returns is bounded, logged, and the runtime close still runs", async () => {
+    config({ p: { names: ["t1"], hangCleanup: true } });
+    const kernel = await world(["p"], { p: GRANT });
+    const reasons: [string, string][] = [];
+    const plugged = await pluginTurnTools(kernel, session, { cleanupTimeoutMs: 50, log: (source, reason) => reasons.push([source, reason]) });
+    const started = Date.now();
+    await plugged.runtime?.aclose?.();
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(reasons.some(([source, reason]) => source === "plugin:p" && reason.includes("timed out"))).toBe(true);
+    expect(log()).toContain("close:p");
+    await kernel.dispose();
   }, 60_000);
 });

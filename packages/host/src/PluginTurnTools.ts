@@ -3,7 +3,9 @@
  * `turnTools` registry run, and the tools they return are one more source of the turn's tool union. Default closed: a plugin without
  * `turn_tools` has no entry (the registry gate refused it) and is skipped here. A factory that throws or is too slow offers nothing for
  * that turn and never fails the turn. A tool name that a core tool, another source or an earlier plugin already has is not offered
- * (never shadowed). `aclose` runs every cleanup once: the agent closes its turn tools at the end, on cancel and on failure.
+ * (never shadowed). Each call re-checks the grant: a plugin that no longer holds `turn_tools` (revoked, unmounted, killed) gets
+ * `capability_denied` for the next call of the same turn. `aclose` runs every cleanup once, each cleanup and each runtime close bounded
+ * by a timeout (a timeout is logged and never holds the end of the turn): the agent closes its turn tools at the end, on cancel and on failure.
  */
 
 import { AiToolErrorKind, aiToolFailedWith } from "@agent-harness/agent";
@@ -15,11 +17,15 @@ import type { IKernel, TurnServices, TurnToolsResult } from "@agent-harness/kern
 /** Time a plugin's factory may take, by default and at most. */
 export const TURN_TOOLS_TIMEOUT_MS = 2000;
 export const TURN_TOOLS_MAX_TIMEOUT_MS = 5000;
+/** Bound of each cleanup and each runtime close at the end of a turn, by default and at most. */
+export const TURN_TOOLS_CLEANUP_TIMEOUT_MS = 5000;
 
 export interface PluginTurnToolsOptions {
   readonly turnId?: string;
   /** Factory timeout in ms; clamped to the hard maximum. */
   readonly timeoutMs?: number;
+  /** Bound of each cleanup and runtime close in ms; clamped to `TURN_TOOLS_CLEANUP_TIMEOUT_MS`. */
+  readonly cleanupTimeoutMs?: number;
   /** The global kill (`pluginHooks: false`): with it false only bundled plugins offer tools. */
   readonly enabled?: () => boolean;
   /** Tool names other sources of the turn already serve (never shadowed). */
@@ -32,6 +38,29 @@ export interface PluggedTools {
   readonly runtime: IAiToolRuntime | undefined;
   /** Tool name to plugin id, filled as the tools are listed (provenance). */
   readonly owners: ReadonlyMap<string, string>;
+}
+
+const TIMED_OUT = Symbol("timed out");
+
+/** Run `work` and give up after `ms` (the timer is always cleared). Resolves TIMED_OUT on timeout; rejects when `work` throws. */
+async function bounded(work: () => void | Promise<void>, ms: number): Promise<void | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), ms);
+  });
+  try {
+    return await Promise.race([Promise.resolve().then(work), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The one predicate of the grant: live, declares `turn_tools`, and under the global kill only bundled. Used at turn start and at each call. */
+function mayOffer(row: { readonly status: string; readonly capabilities: readonly string[]; readonly trust: string } | undefined, enabled: boolean): boolean {
+  if (row === undefined || row.status !== PluginStatus.Active || !row.capabilities.includes(PluginCapability.TurnTools)) {
+    return false;
+  }
+  return enabled || row.trust === PluginTrust.Bundled;
 }
 
 interface Held {
@@ -52,6 +81,8 @@ class PluggedRuntime implements IAiToolRuntime {
     private readonly reserved: ReadonlySet<string>,
     private readonly controller: AbortController,
     private readonly log: (source: string, reason: string) => void,
+    private readonly granted: (owner: string) => boolean,
+    private readonly cleanupMs: number,
   ) {}
 
   async open(): Promise<this> {
@@ -95,6 +126,11 @@ class PluggedRuntime implements IAiToolRuntime {
     if (route === undefined) {
       return aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.UnknownTool, `no plugin tool '${call.tool}' this turn`, false);
     }
+    if (!this.granted(route.owner)) {
+      const reason = `plugin '${route.owner}' no longer holds turn_tools`;
+      this.log(`plugin:${route.owner}`, reason);
+      return aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.CapabilityDenied, reason, false);
+    }
     return route.runtime.invoke(call);
   }
 
@@ -111,11 +147,19 @@ class PluggedRuntime implements IAiToolRuntime {
     this.controller.abort();
     for (const one of this.held) {
       try {
-        await one.cleanup?.();
+        if ((await bounded(() => one.cleanup?.(), this.cleanupMs)) === TIMED_OUT) {
+          this.log(`plugin:${one.owner}`, `cleanup timed out after ${this.cleanupMs} ms`);
+        }
       } catch (error) {
         this.log(`plugin:${one.owner}`, `cleanup failed: ${String(error)}`);
       }
-      await one.runtime.aclose?.().catch(() => undefined);
+      try {
+        if ((await bounded(() => one.runtime.aclose?.(), this.cleanupMs)) === TIMED_OUT) {
+          this.log(`plugin:${one.owner}`, `close timed out after ${this.cleanupMs} ms`);
+        }
+      } catch {
+        // a failing close never holds the end of the turn
+      }
     }
   }
 }
@@ -160,6 +204,7 @@ async function runFactory(
 export async function pluginTurnTools(kernel: Pick<IKernel, "root" | "snapshot">, session: { readonly id: string }, options: PluginTurnToolsOptions = {}): Promise<PluggedTools> {
   const log = options.log ?? (() => undefined);
   const ms = Math.min(Math.max(1, options.timeoutMs ?? TURN_TOOLS_TIMEOUT_MS), TURN_TOOLS_MAX_TIMEOUT_MS);
+  const cleanupMs = Math.min(Math.max(1, options.cleanupTimeoutMs ?? TURN_TOOLS_CLEANUP_TIMEOUT_MS), TURN_TOOLS_CLEANUP_TIMEOUT_MS);
   const plugins = kernel.snapshot().plugins;
   const reserved = new Set<string>([...kernel.root.tools.ids(), ...(options.reserved ?? [])]);
   const controller = new AbortController();
@@ -167,10 +212,7 @@ export async function pluginTurnTools(kernel: Pick<IKernel, "root" | "snapshot">
   for (const { id, entry, owner } of kernel.root.turnTools.list()) {
     const row = owner === undefined ? undefined : plugins.find((plugin) => plugin.id === owner);
     // default closed: the plugin must be live, declare turn_tools, and (under the global kill) be bundled
-    if (owner === undefined || row === undefined || row.status !== PluginStatus.Active || !row.capabilities.includes(PluginCapability.TurnTools)) {
-      continue;
-    }
-    if (options.enabled?.() === false && row.trust !== PluginTrust.Bundled) {
+    if (owner === undefined || !mayOffer(row, options.enabled?.() !== false)) {
       continue;
     }
     const callAbort = new AbortController();
@@ -193,5 +235,6 @@ export async function pluginTurnTools(kernel: Pick<IKernel, "root" | "snapshot">
   if (held.length === 0) {
     return { runtime: undefined, owners };
   }
-  return { runtime: new PluggedRuntime(held, owners, reserved, controller, log), owners };
+  const granted = (owner: string): boolean => mayOffer(kernel.snapshot().plugins.find((plugin) => plugin.id === owner), options.enabled?.() !== false);
+  return { runtime: new PluggedRuntime(held, owners, reserved, controller, log, granted, cleanupMs), owners };
 }

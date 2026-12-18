@@ -1,6 +1,6 @@
 # Faster sidebar resize: plan
 
-Status: Plan (nothing built). Phase 1 only (steps r1 to r5). Phases 2 and 3 are listed at the end and are not part of this work.
+Status: Plan (nothing built). Phase 1 only (steps rz1 to rz5). Phases 2 and 3 are listed at the end and are not part of this work.
 
 ## Why
 
@@ -29,7 +29,7 @@ The findings come from reading code (no measurement yet). The reports are in the
 
 ## Steps
 
-### r1: write the width on two boxes; add the shield
+### rz1: write the width on two boxes; add the shield
 
 Files: `components/ui/sidebar.tsx`, `features/surfaces/RightSidebar.tsx`, `lib/useResizeDrag.ts`, `tests/app/ResizeDrag.test.tsx`, `tests/app/ResizeCss.test.ts`.
 
@@ -38,7 +38,7 @@ Files: `components/ui/sidebar.tsx`, `features/surfaces/RightSidebar.tsx`, `lib/u
 - A clear full-screen shield (`position: fixed; inset: 0; z-index` above the panes, `cursor` set, `user-select: none`) exists only while the state is `dragging`. It is removed on release, cancel, lost capture and unmount. Use pointer capture on the handle as now.
 - Acceptance: a table test that a pointer move writes no custom property on the wrapper and writes the inline width on the two boxes; a test that the shield exists only in the `dragging` state; nothing is left after release, Esc, cancel or lost capture (no inline width, no `data-resizing`, no shield).
 
-### r2: one measure per frame in the dock; remove the useless hints
+### rz2: one measure per frame in the dock; remove the useless hints
 
 Files: `features/layout/SyncResize.ts`, `features/layout/DockviewAdapter.ts` (only if needed), `index.css`, `tests/app/ResizeHold.test.ts` (or the file that pins `SyncResize`).
 
@@ -46,7 +46,7 @@ Files: `features/layout/SyncResize.ts`, `features/layout/DockviewAdapter.ts` (on
 - Remove `will-change: width` and the `contain: layout paint` on `sidebar-inset` unless a measured gain is named in a comment (there is none yet).
 - Acceptance: a test that two size changes in one frame give one `layout()` call; the existing probe counters keep their budget (`dock_layout` at most one per frame).
 
-### r3: pause the fade masks while resizing
+### rz3: pause the fade masks while resizing
 
 Files: `features/layout/dock-theme.css`, `features/chat/chat-chrome.css` (or where the transcript mask lives), `components/ui/message-scroller.tsx` (only if a class is needed), `tests/app/ResizeCss.test.ts`.
 
@@ -54,7 +54,7 @@ Files: `features/layout/dock-theme.css`, `features/chat/chat-chrome.css` (or whe
 - Do not set `text-wrap` or `white-space` in any resizing rule (the guard test in `ResizeCss.test.ts` stays true).
 - Acceptance: a source-level test that the rules exist for `[data-resizing]` and are removed at rest.
 
-### r4: the Tasks board
+### rz4: the Tasks board
 
 Files: `features/board/BoardView.tsx`, `BoardStyle.ts`, `BoardParts.tsx`, `tests/app/BoardStyle.test.tsx`.
 
@@ -63,13 +63,13 @@ Files: `features/board/BoardView.tsx`, `BoardStyle.ts`, `BoardParts.tsx`, `tests
 - Do not freeze the board width and do not virtualise the columns.
 - Acceptance: tests that the classes are present; the existing `BoardDrag`, `BoardStyle`, board UI tests pass.
 
-### r5: a budget, counters, a guard and the docs (after r1 to r4)
+### rz5: a budget, counters, a guard and the docs (after rz1 to rz4)
 
 Files: `lib/ResizeProbe.ts`, `tests/app/ResizeProbe.test.ts`, a guard test, `docs/APP.md` ("Edge drags", "Resize hold"), `CHANGELOG.md`.
 
 - The probe report adds: the number of width writes per frame by the drag (must be at most 2 inline writes), the number of `api.layout()` per frame (at most 1), and a frame-time budget: p95 of the frame time at most 20 ms and dropped frames over 20 ms under 5 percent, for the real window (not asserted in the test DOM). Put the budget in `docs/APP.md` and as constants next to the probe.
 - A guard test (short): the drag code never writes a `--*-width` custom property while `dragging` (a source scan of `sidebar.tsx`, `RightSidebar.tsx`, `useResizeDrag.ts`).
-- Docs: `docs/APP.md` says how the width is written (two boxes, the variable at release), the shield, the paused masks, the board rules, and how to measure in a real window with `window.__resizeProbe.run({ target: "left" })` on a long chat and on the Tasks screen, and with the Chromium Performance panel (Recalculate Style "Elements affected", Layout events per frame, paint flashing). `CHANGELOG.md` gets one entry for the whole work. The other steps do not edit `docs/APP.md` or `CHANGELOG.md`: they put what they changed in their report and r5 writes it.
+- Docs: `docs/APP.md` says how the width is written (two boxes, the variable at release), the shield, the paused masks, the board rules, and how to measure in a real window with `window.__resizeProbe.run({ target: "left" })` on a long chat and on the Tasks screen, and with the Chromium Performance panel (Recalculate Style "Elements affected", Layout events per frame, paint flashing). `CHANGELOG.md` gets one entry for the whole work. The other steps do not edit `docs/APP.md` or `CHANGELOG.md`: they put what they changed in their report and rz5 writes it.
 
 ## Real-window checks (the person does these; the swarm cannot)
 

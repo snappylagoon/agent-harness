@@ -251,6 +251,7 @@ function computerPortView(port: IComputerAutomationPort, options: IGuardOptions)
     prepare: (call) => { need(); return inner.prepare(call); },
     await: (actionId, signal) => { need(); return inner.await(actionId, signal); },
     capture: (captureId, caller) => { need(); return inner.capture(captureId, caller); },
+    pixels: (captureId, caller) => { need(); return inner.pixels(captureId, caller); },
     cancelAll: () => { need(); return inner.cancelAll(); },
   });
   return {

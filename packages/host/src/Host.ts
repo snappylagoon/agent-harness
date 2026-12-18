@@ -7,6 +7,7 @@ import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
 import { HostComputerAutomationRelay } from "./computer/Relay";
 import { ComputerAutomationService, computerStatusReason, noteComputerTurn } from "./computer/Port";
+import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
@@ -590,6 +591,8 @@ export type HostOptions = {
   readonly agents?: IAgentSource;
   /** `false`: keep no version history of the agents, prompts, skills and MCP servers (a no-op recorder; `versions.*` answers `versions_not_configured`). Default: kept in the store. */
   readonly versions?: false;
+  /** Rule 3 of the computer action gate, the optional decider model (docs/COMPUTER.md). Default: none, so the decider is off and a write action the rules allow runs. */
+  readonly computerDecider?: ComputerDeciderConfig;
   /** The agent ref of a session made through `host.createSession` with none: by session type, then `default`, then `agent`. */
   readonly sessionAgents?: SessionAgents;
   /** Seconds. Defaults: a cancel is looked for every 2 s, a running turn notes it is alive every 15 s (0: never). */
@@ -671,6 +674,10 @@ export interface IHost {
   unbindComputerController(input: { caller: AiCaller }): Promise<Record<string, never>>;
   pendingComputerActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingComputerActions>;
   claimComputerAction(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number }): Promise<ComputerControllerRequest | null>;
+  /** The bound controller uploads the PNG of a screenshot action (base64); it is verified against the receipt before it is kept. */
+  uploadComputerCapture(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number; artifactId: string; dataBase64: string }): Promise<Record<string, never>>;
+  /** The person's consent for screenshot pixels to reach the model: in memory, off by default, cleared when the controller unbinds. */
+  setComputerScreenshotConsent(input: { caller: AiCaller; enabled: boolean }): Promise<Record<string, never>>;
   submitComputerReceipt(input: { caller: AiCaller; actionId: string; receipt: ComputerActionReceipt }): Promise<Record<string, never>>;
   /** A person revokes a computer grant: open actions stop, the target closes and the relay reconciles. A service caller is refused by the journal. */
   revokeComputerGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }): Promise<ReturnType<typeof automationCatalogue.computerGrantView>>;
@@ -1653,6 +1660,14 @@ class Host implements IHost {
     const operation = this.computerOperation(reference);
     return this.computerRelay(async () => { await operation.assertCurrent(); return this.computerAutomationRelay.claim(reference, input.actionId, operation); });
   }
+  async uploadComputerCapture(input: { caller: AiCaller; actionId: string; controllerInstanceId: string; controllerEpoch: number; artifactId: string; dataBase64: string }) {
+    const reference = { controllerInstanceId: input.controllerInstanceId, controllerEpoch: input.controllerEpoch };
+    const operation = this.computerOperation(reference);
+    const data = new Uint8Array(Buffer.from(input.dataBase64, "base64"));
+    await this.computerRelay(async () => { await operation.assertCurrent(); await this.computerAutomationRelay.capture({ ...reference, actionId: input.actionId, artifactId: input.artifactId }, data, operation); });
+    return {};
+  }
+  async setComputerScreenshotConsent(input: { caller: AiCaller; enabled: boolean }) { this.computerAutomationRelay.setScreenshotsToModel(input.enabled); return {}; }
   async submitComputerReceipt(input: { caller: AiCaller; actionId: string; receipt: ComputerActionReceipt }) {
     if (input.receipt.actionId !== input.actionId) throw new SessionRefused(AiErrorCode.InvalidInput, "the receipt names another action");
     const operation = this.computerOperation(input.receipt.identity);
@@ -1854,6 +1869,9 @@ class Host implements IHost {
         relay: { authority: () => this.computerAutomationRelay.authority() },
         bus: async () => await this.bus(),
         restriction: async () => undefined,
+        screenshots: () => this.computerAutomationRelay.screenshotsToModel,
+        // rule 3 is off unless a decider model is configured
+        ...(this.options.computerDecider?.model === undefined ? {} : { decider: (input, signal) => decideAction(input, { client: this.client, config: this.options.computerDecider! }, signal) }),
       });
     }
     // the storage seam must be there before anything reads it

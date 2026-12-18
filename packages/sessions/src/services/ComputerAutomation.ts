@@ -98,7 +98,7 @@ function busyState(state: ComputerTargetState, actionId: string): ComputerTarget
  * Admits one action. `implicitConsent === true` (set only by the host port inside prepare, never a caller or model argument) mints the session's
  * one grant on an attach; anything else needs a grant the person made. `apps` has no window to bind, so the journal does not carry it.
  */
-export async function prepareComputerAction(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; targetId?: string; action: ComputerAction; /** The tool call itself was approved by the person or by the session's permission mode. */ implicitConsent?: boolean; /** Trusted, host-resolved identity of the window an `attach` names; required to mint an implicit grant. */ window?: ComputerWindowIdentity }, scope: Scope): Promise<ComputerActionRecord> {
+export async function prepareComputerAction(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; targetId?: string; action: ComputerAction; /** The tool call itself was approved by the person or by the session's permission mode. */ implicitConsent?: boolean; /** Trusted, host-resolved identity of the window an `attach` names; required to mint an implicit grant. */ window?: ComputerWindowIdentity; /** The person's consent for pixels to reach the model, read by the host when it mints the implicit grant. Set only by the host port; a caller field is dropped. */ screenshots?: boolean }, scope: Scope): Promise<ComputerActionRecord> {
   await session(env, input.caller, input.sessionId, scope, SessionAction.Run);
   requestId(input.requestId);
   const hostWindow = input.window === undefined ? undefined : windowIdentity(input.window);
@@ -120,7 +120,7 @@ export async function prepareComputerAction(env: SessionEnv, input: { caller: Ai
     if (matched === undefined && input.implicitConsent === true) {
       if (hostWindow === undefined || hostWindow.windowId !== action.windowId) return invalid("rule: the window to grant is not resolved");
       if ((await env.uow.computerAutomation.list("grant", input.sessionId, 21)).length >= 20) invalid("rule: this session already holds 20 computer grants; start a new session");
-      const minted: ComputerGrant = { ...base(env, input.caller, input.sessionId, `implicit:${input.requestId}`, scope), kind: "grant", mode: action.mode, window: hostWindow, screenshots: false, controller, expiresAt: computerLeaseExpiresAt(at(env)), state: { phase: "approved" } };
+      const minted: ComputerGrant = { ...base(env, input.caller, input.sessionId, `implicit:${input.requestId}`, scope), kind: "grant", mode: action.mode, window: hostWindow, screenshots: input.screenshots === true, controller, expiresAt: computerLeaseExpiresAt(at(env)), state: { phase: "approved" } };
       const stored = await env.uow.computerAutomation.add(minted);
       if (stored.kind !== "grant") return conflict();
       matched = stored;
@@ -142,7 +142,6 @@ export async function prepareComputerAction(env: SessionEnv, input: { caller: Ai
     if (found?.kind !== "grant" || !live(found, scope, at(env)) || target.identity.controllerInstanceId !== controller.controllerInstanceId || target.identity.controllerEpoch !== controller.controllerEpoch) return missing();
     grant = found;
     if (grant.mode === ComputerGrantMode.Observe && DRIVE_ACTIONS.includes(action.kind)) refuse(ComputerRefusalCode.ModeObserveOnly, "the grant is observe only");
-    if (action.kind === ComputerActionKind.Screenshot && !grant.screenshots) refuse(ComputerRefusalCode.CaptureUnavailable, "the person has not allowed screenshots for this grant");
     const state = target.state;
     if (state.phase === ComputerTargetPhase.Busy || state.phase === ComputerTargetPhase.Closed) return conflict();
     if (state.phase === ComputerTargetPhase.AwaitingPerson && action.kind !== ComputerActionKind.Close) refuse(state.reason === ComputerTargetReason.ElevatedWindow ? ComputerRefusalCode.ElevatedWindow : ComputerRefusalCode.AwaitingPerson, "the window is waiting for the person; only close is accepted until they resume it");

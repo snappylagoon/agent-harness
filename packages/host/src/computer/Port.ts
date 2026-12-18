@@ -4,7 +4,7 @@ import { EventType, type Bus } from "@agent-harness/event-bus";
 import { ComputerUnavailableReason, Service } from "@agent-harness/kernel";
 import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerActionView, IComputerCaptureView } from "@agent-harness/kernel";
 import type { Session, TurnServices, ComputerActionRecord } from "@agent-harness/sessions";
-import { SessionRefused, prepareComputerAction, cancelComputerAction, reconcileComputerActions, getComputerRecord, defaultContentHash } from "@agent-harness/sessions/services";
+import { SessionRefused, prepareComputerAction, cancelComputerAction, reconcileComputerActions, getComputerRecord, readComputerCapture, defaultContentHash } from "@agent-harness/sessions/services";
 import type { HostComputerAutomationRelay } from "./Relay";
 import type { SecretPlaceholders } from "../browser/Secrets";
 import { assessAction, gateErrorVerdict, type GateInput, type GateVerdict } from "./Gate";
@@ -47,8 +47,10 @@ export interface ComputerPortOps {
   readonly cancel: typeof cancelComputerAction;
   readonly reconcile: typeof reconcileComputerActions;
   readonly record: typeof getComputerRecord;
+  /** The verified bytes of a ready capture. */
+  readonly readCapture: typeof readComputerCapture;
 }
-const DEFAULT_OPS: ComputerPortOps = { prepare: prepareComputerAction, cancel: cancelComputerAction, reconcile: reconcileComputerActions, record: getComputerRecord };
+const DEFAULT_OPS: ComputerPortOps = { prepare: prepareComputerAction, cancel: cancelComputerAction, reconcile: reconcileComputerActions, record: getComputerRecord, readCapture: readComputerCapture };
 
 type Restriction = Awaited<ReturnType<IComputerGeneration["restriction"]>>;
 
@@ -67,6 +69,8 @@ export interface ComputerPortDeps {
   readonly elevated?: () => boolean;
   /** The trusted identity of the window an `attach` names (the native window list). Without it an implicit grant cannot be minted. */
   readonly resolveWindow?: (windowId: string) => ComputerWindowIdentity | undefined;
+  /** The person's consent for pixels to reach the model, read at each use (the relay holds it). Default: off. */
+  readonly screenshots?: () => boolean;
   readonly ops?: Partial<ComputerPortOps>;
   /** Rule 3, the optional decider: asked only for a write action the deterministic gate allowed. Absent means off. A throw or any non-allow is ask, never allow. The host builds it from `decideAction` and a `ComputerDeciderConfig`. */
   readonly decider?: (input: GateInput, signal: AbortSignal) => Promise<DeciderVerdict>;
@@ -152,7 +156,7 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
         if (verdict.verdict !== "allow") throw new SessionRefused(AiErrorCode.InvalidInput, `rule: gate_denied: ${verdict.text}`);
       }
       const window = call.action.kind === ComputerActionKind.Attach ? deps.resolveWindow?.(String(call.action["windowId"])) : undefined;
-      const record = await services.run(scope(signal), env => { check(); return ops.prepare(env, { caller: call.caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: call.callId }), implicitConsent: true, ...(call.targetId === undefined ? {} : { targetId: call.targetId }), ...(window === undefined ? {} : { window }), action: call.action as unknown as ComputerAction }, deps.relay.authority()); });
+      const record = await services.run(scope(signal), env => { check(); return ops.prepare(env, { caller: call.caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: call.callId }), implicitConsent: true, screenshots: deps.screenshots?.() === true, ...(call.targetId === undefined ? {} : { targetId: call.targetId }), ...(window === undefined ? {} : { window }), action: call.action as unknown as ComputerAction }, deps.relay.authority()); });
       active.set(record.id, call.caller);
       return record.id;
     },
@@ -182,6 +186,20 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
       const found = await services.run(scope(AbortSignal.timeout(5000)), env => { check(); return ops.record(env, { caller, id: captureId }, deps.relay.authority()); });
       if (found.kind !== "capture" || found.sessionId !== session.id) throw new Error("computer capture unavailable");
       return { id: found.id, sha256: found.candidate.sha256, bytes: found.candidate.bytes, width: found.candidate.width, height: found.candidate.height, mediaType: found.candidate.mediaType } satisfies IComputerCaptureView;
+    },
+    async pixels(captureId, caller) {
+      try {
+        check();
+        return await services.run(scope(AbortSignal.timeout(5000)), async env => {
+          check();
+          const found = await ops.record(env, { caller, id: captureId }, deps.relay.authority());
+          if (found.kind !== "capture" || found.sessionId !== session.id || found.state.phase !== "ready") return null;
+          const grant = await ops.record(env, { caller, id: found.identity.grantId }, deps.relay.authority());
+          if (grant.kind !== "grant" || grant.sessionId !== session.id || grant.state.phase !== "approved" || grant.expiresAt <= Date.now() || !grant.screenshots) return null;
+          const read = await ops.readCapture(env, { caller, captureId }, deps.relay.authority());
+          return { mediaType: "image/png" as const, data: read.data };
+        });
+      } catch { return null; }
     },
     async cancelAll() {
       try { for (const [actionId, caller] of [...active]) await cancel(actionId, caller); }

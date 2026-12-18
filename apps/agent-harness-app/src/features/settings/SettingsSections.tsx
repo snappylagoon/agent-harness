@@ -3,13 +3,14 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DefaultMark } from "@/components/ui/default-mark";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
-import { effortLabel, entryOf } from "../chat/Models";
+import { effortLabel, entryOf, resolvedModel } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
 import { ModelPicker } from "../models/ModelPicker";
 import { navigate } from "../../router/Router";
@@ -25,6 +26,8 @@ import {
   AUTO_APPROVE_CHOICES,
   AUTO_APPROVE_PATH,
   BROWSER_PROFILE_PATH,
+  DEFAULT_MAX_ATTEMPTS,
+  DEFAULT_MAX_CONCURRENT,
   LIMIT_FIELDS,
   MAX_ATTEMPTS_PATH,
   MAX_CONCURRENT_PATH,
@@ -33,18 +36,21 @@ import {
   ON_DENY_PATH,
   REASONING_PATH,
   getIn,
+  isDefaultLimit,
   isNoLimit,
   limitOf,
   limitText,
   mergeDicts,
   parseCount,
   parseLimit,
+  reasoningChoicesOf,
   sameLimit,
   setIn,
   widensAutoApprove,
   withLimit,
 } from "./TypeSettings";
-import type { Dict, LimitField, LimitState } from "./TypeSettings";
+import { DEFAULT_CHOICE } from "./TypeSettings";
+import type { ChoiceSpec, Dict, LimitField, LimitState } from "./TypeSettings";
 
 // The sections of a settings document, shared by the session types editor (the type's layer) and the session settings dialog (a session's own
 // layer over its type's): the same `SessionConfig` shape, so the same fields. Both edit a draft of the whole sparse `config`; the "Advanced
@@ -71,7 +77,6 @@ export const OriginProvider = OriginContext.Provider;
 
 export type SectionName = "model" | "approvals" | "tasks" | "automations" | "memory" | "limits" | "tools" | "browser" | "advanced";
 
-const DEFAULT_CHOICE = "default";
 
 // ── the draft ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -176,7 +181,7 @@ function LimitRow({ field, state, onChange, onError, source }: { field: LimitFie
         className="w-32"
         aria-label={field.label}
         aria-invalid={!parsed.ok}
-        placeholder={off || field.fallback === null ? "Unlimited" : `Default ${field.fallback}`}
+        placeholder={off || field.fallback === null ? "Unlimited" : String(field.fallback)}
         disabled={off}
         value={off ? "" : text}
         onChange={(event) => {
@@ -189,6 +194,7 @@ function LimitRow({ field, state, onChange, onError, source }: { field: LimitFie
         }}
       />
       <span className="text-xs text-muted-foreground">{field.unit}</span>
+      {isDefaultLimit(field, state) ? <DefaultMark /> : null}
       {field.nullable ? (
         <div className="flex items-center gap-2 text-sm">
           <Switch
@@ -214,7 +220,7 @@ function LimitRow({ field, state, onChange, onError, source }: { field: LimitFie
 }
 
 /** A whole number of at least 1, or blank for the engine's own. */
-function CountRow({ label, help, value, onChange, onError, source }: { label: string; help: string; value: number | undefined; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode }) {
+function CountRow({ label, help, value, fallback, onChange, onError, source }: { label: string; help: string; value: number | undefined; /** What the engine uses when blank: shown in the box, marked as the default. */ fallback: number; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode }) {
   const [text, setText] = useState(value === undefined ? "" : String(value));
   const parsed = parseCount(label, text);
   useEffect(() => {
@@ -233,7 +239,7 @@ function CountRow({ label, help, value, onChange, onError, source }: { label: st
         className="w-32"
         aria-label={label}
         aria-invalid={!parsed.ok}
-        placeholder="Default"
+        placeholder={String(fallback)}
         value={text}
         onChange={(event) => {
           setText(event.target.value);
@@ -244,22 +250,26 @@ function CountRow({ label, help, value, onChange, onError, source }: { label: st
           }
         }}
       />
+      {value === undefined || value === fallback ? <DefaultMark /> : null}
     </SettingsRow>
   );
 }
 
-type Choice = { readonly value: string; readonly label: string; readonly disabled?: boolean };
+type Choice = ChoiceSpec & { readonly disabled?: boolean };
 
 function Choose({ label, help, value, choices, onChange, source }: { label: string; help: ReactNode; value: string; choices: readonly Choice[]; onChange: (value: string) => void; source: ReactNode }) {
   return (
     <SettingsRow label={label} description={help} source={source}>
-      <Select items={Object.fromEntries(choices.map((choice) => [choice.value, choice.label]))} value={value} onValueChange={(next) => onChange(next as string)}>
+      <Select items={Object.fromEntries(choices.map((choice) => [choice.value, choice.isDefault === true ? <>{choice.label}<DefaultMark /></> : choice.label]))} value={value} onValueChange={(next) => onChange(next as string)}>
         <SelectTrigger aria-label={label} className="w-64 max-w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           {choices.map((choice) => (
-            <SelectItem key={choice.value} value={choice.value} disabled={choice.disabled === true}>{choice.label}</SelectItem>
+            <SelectItem key={choice.value} value={choice.value} disabled={choice.disabled === true}>
+              {choice.label}
+              {choice.isDefault === true ? <DefaultMark variant="text" /> : null}
+            </SelectItem>
           ))}
         </SelectContent>
       </Select>
@@ -323,7 +333,9 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const reasoning = String(getIn(view, REASONING_PATH) ?? "");
   const chosen = entries.find((entry) => entry.address === model);
   const levels = chosen?.efforts ?? [];
-  const reasoningChoices = [{ value: DEFAULT_CHOICE, label: "Model default" }, ...(reasoning !== "" && !levels.some((level) => level === reasoning) ? [{ value: reasoning, label: effortLabel(reasoning) }] : []), ...levels.map((level) => ({ value: level, label: effortLabel(level) }))];
+  const defaultModel = origin === null ? undefined : getIn(origin.inherited, MODEL_PATH);
+  const defaultAddress = typeof defaultModel === "string" && defaultModel !== "" ? defaultModel : resolvedModel("", null, offerings.data ?? []);
+  const reasoningChoices = reasoningChoicesOf(reasoning, levels, chosen?.defaultEffort ?? null);
   const autoRename = getIn(view, AUTO_RENAME_PATH) === true;
   const reviewOn = delegationReviewOn(view);
   const labelsMode = memoryLabelsModeOf(view);
@@ -340,9 +352,9 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
         <Section title="Model" help="The model new sessions of this type start on. A session or a single message can still pick another.">
           <>
             <SettingsRow label="Default model" htmlFor="settings-default-model" description="The model of every turn that names none." source={source(MODEL_PATH)}>
-              <ModelPicker id="settings-default-model" ariaLabel="Default model" value={model} emptyLabel="Default model" onChange={(address) => edit(setIn(draft, MODEL_PATH, address === "" ? undefined : address))} />
+              <ModelPicker id="settings-default-model" ariaLabel="Default model" value={model} emptyLabel="The model in effect" {...(defaultAddress === "" ? {} : { defaultAddress })} onChange={(address) => edit(setIn(draft, MODEL_PATH, address === "" ? undefined : address))} />
             </SettingsRow>
-            <Choose label="Reasoning level" help="How hard the model thinks before it answers. The levels listed are the ones the chosen model honours." value={reasoning === "" ? DEFAULT_CHOICE : reasoning} choices={reasoningChoices} onChange={(value) => edit(setIn(draft, REASONING_PATH, value === DEFAULT_CHOICE ? undefined : value))} source={source(REASONING_PATH)} />
+            <Choose label="Reasoning level" help="How hard the model thinks before it answers. The levels listed are the ones the chosen model honours." value={reasoning === "" || reasoning === chosen?.defaultEffort ? DEFAULT_CHOICE : reasoning} choices={reasoningChoices} onChange={(value) => edit(setIn(draft, REASONING_PATH, value === DEFAULT_CHOICE ? undefined : value))} source={source(REASONING_PATH)} />
           </>
         </Section>
       ) : null}
@@ -413,8 +425,8 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
       {shown("tools") ? (
         <Section title="Tools" help="How the loop runs the tools it is given.">
           <>
-            <CountRow label="Calls at once" help="How many tool calls of one turn run at the same time (default 4)." value={typeof concurrent === "number" ? concurrent : undefined} onChange={(value) => edit(setIn(draft, MAX_CONCURRENT_PATH, value))} onError={report("maxConcurrent")} source={source(MAX_CONCURRENT_PATH)} />
-            <CountRow label="Tries per call" help="A tool call and the repairs asked for it (default 3)." value={typeof attempts === "number" ? attempts : undefined} onChange={(value) => edit(setIn(draft, MAX_ATTEMPTS_PATH, value))} onError={report("maxAttempts")} source={source(MAX_ATTEMPTS_PATH)} />
+            <CountRow label="Calls at once" help="How many tool calls of one turn run at the same time." value={typeof concurrent === "number" ? concurrent : undefined} fallback={DEFAULT_MAX_CONCURRENT} onChange={(value) => edit(setIn(draft, MAX_CONCURRENT_PATH, value))} onError={report("maxConcurrent")} source={source(MAX_CONCURRENT_PATH)} />
+            <CountRow label="Tries per call" help="A tool call and the repairs asked for it." value={typeof attempts === "number" ? attempts : undefined} fallback={DEFAULT_MAX_ATTEMPTS} onChange={(value) => edit(setIn(draft, MAX_ATTEMPTS_PATH, value))} onError={report("maxAttempts")} source={source(MAX_ATTEMPTS_PATH)} />
           </>
         </Section>
       ) : null}

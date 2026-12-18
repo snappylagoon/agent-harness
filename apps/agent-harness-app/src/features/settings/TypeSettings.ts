@@ -2,6 +2,8 @@
 // (`agent.budget.*`) as the person sees them: a default, "No limit", or a number. The editor keeps the whole document as it is stored, so a
 // key the form does not know about survives an edit; the "Advanced (JSON)" box shows and edits the same document.
 
+import { effortLabel } from "../chat/Models";
+
 export type Dict = Record<string, unknown>;
 
 const isDict = (value: unknown): value is Dict => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -118,9 +120,31 @@ export function parseLimit(field: LimitField, text: string): ParsedLimit {
   return { ok: true, state: { kind: "value", value } };
 }
 
+/** Whether a limit shows its default: it is left blank, or it is set to what the default already is. */
+export function isDefaultLimit(field: LimitField, state: LimitState): boolean {
+  return state.kind === "default" || (state.kind === "none" ? field.fallback === null : state.value === field.fallback);
+}
+
 export const sameLimit = (a: LimitState, b: LimitState): boolean => a.kind === b.kind && (a.kind !== "value" || a.value === (b as { value: number }).value);
 
 // ── the other sections ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The engine's own count of tool calls at once, and of tries per call, when a type says nothing. */
+export const DEFAULT_MAX_CONCURRENT = 4;
+export const DEFAULT_MAX_ATTEMPTS = 3;
+
+/** The value of the reasoning choice that clears the override. */
+export const DEFAULT_CHOICE = "default";
+
+/**
+ * The reasoning choices of a model: the one that clears the override names the level the model uses on its own (marked as the default); a level equal
+ * to it is that same choice, so it is not listed twice. A model that names no default level keeps a neutral name for it.
+ */
+export function reasoningChoicesOf(current: string, levels: readonly string[], defaultEffort: string | null): ChoiceSpec[] {
+  const own = defaultEffort === null ? null : { value: DEFAULT_CHOICE, label: effortLabel(defaultEffort), isDefault: true as const };
+  const listed = [...(current !== "" && current !== defaultEffort && !levels.includes(current) ? [current] : []), ...levels].filter((level) => level !== defaultEffort);
+  return [own ?? { value: DEFAULT_CHOICE, label: "The model's own level" }, ...listed.map((level) => ({ value: level, label: effortLabel(level) }))];
+}
 
 export const MODEL_PATH = "agent.generation.text.model";
 export const REASONING_PATH = "agent.generation.text.reasoning";
@@ -130,15 +154,18 @@ export const MAX_CONCURRENT_PATH = "agent.tools.maxConcurrent";
 export const BROWSER_PROFILE_PATH = "agent.browser.profile";
 export const MAX_ATTEMPTS_PATH = "agent.tools.maxAttempts";
 
-export const AUTO_APPROVE_CHOICES: readonly { readonly value: string; readonly label: string }[] = [
-  { value: "", label: "Ask before any tool that changes something" },
+/** A choice of a select; `isDefault` marks the one a blank value stands for (it shows its own name, marked as the default). */
+export type ChoiceSpec = { readonly value: string; readonly label: string; readonly isDefault?: true };
+
+export const AUTO_APPROVE_CHOICES: readonly ChoiceSpec[] = [
+  { value: "", label: "Ask before any tool that changes something", isDefault: true },
   { value: "read", label: "Run reading tools without asking" },
   { value: "write", label: "Run reading and writing tools without asking" },
   { value: "delete", label: "Run every tool without asking" },
 ];
 
-export const ON_DENY_CHOICES: readonly { readonly value: string; readonly label: string }[] = [
-  { value: "", label: "End the turn (default)" },
+export const ON_DENY_CHOICES: readonly ChoiceSpec[] = [
+  { value: "", label: "End the turn", isDefault: true },
   { value: "tell_model", label: "Tell the model and go on" },
 ];
 

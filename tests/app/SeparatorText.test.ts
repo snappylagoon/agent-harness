@@ -23,7 +23,7 @@ describe("the words of a separator", () => {
 
   test.each([
     [{ kind: "settings_changed", model: { from: "p:a", to: "p:b" }, reasoning: null }, "Model changed: a to b"],
-    [{ kind: "settings_changed", model: null, reasoning: { from: "xhigh", to: null } }, "Reasoning: xHigh to Default"],
+    [{ kind: "settings_changed", model: null, reasoning: { from: "xhigh", to: null } }, "Reasoning: xHigh to the model's own level"],
     [{ kind: "settings_changed", model: { from: "p:a", to: "p:b" }, reasoning: { from: "high", to: "low" } }, "Model changed: a to b · Reasoning: High to Low"],
     [{ kind: "branch_changed", path: "C:/w/shop", from: "main", to: "dev" }, "Branch changed: main to dev"],
     [{ kind: "branch_changed", path: "C:/w/shop", from: null, to: "dev" }, "Branch changed: detached to dev"],

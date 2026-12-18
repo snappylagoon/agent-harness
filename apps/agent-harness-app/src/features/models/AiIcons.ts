@@ -63,6 +63,7 @@ const FAMILY_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/(^|[^a-z])glm/, "zai"],
   [/(^|[^a-z])(kimi|moonshot)/, "moonshotai"],
   [/(^|[^a-z])grok/, "xai"],
+  [/(^|[^a-z])antigravity/, "antigravity"],
   [/(^|[^a-z])(nova|titan)/, "amazon"],
   [/(^|[^a-z])command(-|$)/, "cohere"],
   [/(^|[^a-z])phi-?\d/, "microsoft"],

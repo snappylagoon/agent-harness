@@ -115,7 +115,7 @@ export function HarnessSection({ picker }: { picker: HarnessPicker }) {
     return {
       id: chipId(choice.value),
       label: label.name,
-      mark: choice.isDefault ? <Mark name="" /> : <Mark name={label.name} icon={iconOf(undefined, choice.value)} />,
+      mark: choice.isDefault ? <Mark name="" /> : <Mark name={label.name} icon={iconOf({ providerId: choice.value }, choice.value)} />,
       trailing: choice.isDefault ? <DefaultMark className="group-aria-pressed/chip:bg-primary-foreground/20 group-aria-pressed/chip:text-primary-foreground" /> : undefined,
       disabled: choice.disabled,
       hint: choice.hint ?? choice.label,

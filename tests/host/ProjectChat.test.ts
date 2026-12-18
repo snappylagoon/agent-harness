@@ -7,7 +7,6 @@ import { AiCallerSchema, AiErrorCode, LineageKind, LineageOrigin, parseAgentYaml
 import { runGit } from "@agent-harness/plugin-projects";
 import { DEFAULT_PROJECT_AGENT, catalogDelegates, createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
-import { hostDefaultOptions } from "../../packages/host/src/PluginDelegates";
 import { ProjectBindings, projectNote } from "@agent-harness/host/ProjectBinding";
 import type { SessionBinding } from "@agent-harness/host/ProjectBinding";
 import { ProjectKind } from "@agent-harness/core";
@@ -205,7 +204,7 @@ describe("a delegate's task_folder", () => {
   ] as const)("%s: the catalog delegates take it only in a project chat", async (_name, projectId, expected) => {
     const host = await open();
     const lead = { id: "orchestrator", delegates: ["builder"] };
-    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, () => hostDefaultOptions({ projectId }));
+    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, () => (projectId === null ? {} : { issue: "optional", taskFolder: "optional" }));
     expect(made.map((one) => one.taskFolder)).toEqual([expected]);
   });
 

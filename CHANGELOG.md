@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed (public API, breaking): the eight `browser_*` tools moved to the bundled plugin `@agent-harness/plugin-browser-tools` (capabilities `turn_tools`, `browser_automation`; `browserToolDescriptions`, `browserToolAccess`, `browserToolCatalogue`, `browserActionToolView`, `browserRefusalText`, the fence helpers). Removed the host exports `browser/Tools` and `browser/Fence`. Tool names, descriptions and wire values are unchanged; `tools.list` rows show `plugin: "browser-tools"`. docs/BROWSER.md, docs/PLUGIN_CAPABILITIES.md.
+
 - Added the packages `@agent-harness/acp` (Agent Client Protocol framing, types and a fake peer, no external dependency) and `@agent-harness/acp-agent` (agha as an ACP agent over the client SDK) and the command `agha acp` (standard input and output, for Zed, JetBrains and other editors). docs/ACP.md, docs/CLI.md.
 
 - Added the harness `grok` (plugin `@agent-harness/plugin-harnesses/Grok`, export `grok`, in `BUNDLED_MODULES`): `grok agent stdio` over ACP (`AcpHarness`, `GROK_DIALECT`) on the person's own `grok login` (row option `allowAmbientLogin: true`) or an API key by reference (`apiKeySecret`, set as `XAI_API_KEY` in the child env only). Experimental; its desktop row in `config/plugins.desktop.yaml` is off. docs/HARNESSES.md.

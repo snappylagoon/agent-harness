@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { SpeechEventKind } from "@agent-harness/core";
 
-import { followSpeech } from "../../apps/agent-harness-api/src/Speech";
+import { followSpeech } from "@agent-harness/api/Speech";
 
 // A partial draft from the host reaches a speech.follow subscriber with phrase_seq on the wire (no server, a stub host).
 

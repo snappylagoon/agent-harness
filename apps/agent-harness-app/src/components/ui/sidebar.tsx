@@ -36,7 +36,6 @@ import {
 import { SidebarOpenEventKind, reduceSidebarOpen } from "@/components/ui/lib/sidebar-open"
 import { SidebarSide, SidebarToggleIcon, sidebarResizeHandleClass } from "@/components/SidebarToggleIcon"
 import { ProbeCounter, probeCount } from "@/lib/ResizeProbe"
-import { ResizeHoldKind } from "@/lib/ResizeHold"
 import { useResizeDrag } from "@/lib/useResizeDrag"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
@@ -324,43 +323,44 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
   const { state, width, setWidth, isMobile } = useSidebar()
   probeCount(ProbeCounter.SidebarRender)
   const collapsed = state === "collapsed"
-  // The drag writes the width on the gap and the container only (the nodes that read it), once per frame. The shared `--sidebar-width`
-  // variable, the React state and the storage are written once, at release (`setWidth`).
+  // The drag writes an inline `width` (px) on the two narrow boxes only (the gap and the container), once per frame; no custom property is
+  // written on the wrapper, and the flex center reflows live. At release the state and the storage are written once (`setWidth`: React writes
+  // `--sidebar-width` on the wrapper) and the inline widths are removed. A cancelled drag removes them too, so none is left stale.
   const drag = useResizeDrag((event) => {
     const rail = event.currentTarget
-    const root = rail.closest<HTMLElement>("[data-slot=sidebar]")
     const shell = rail.closest<HTMLElement>("[data-slot=sidebar-wrapper]")
-    const nodes = [
-      root?.querySelector<HTMLElement>(":scope > [data-slot=sidebar-gap]"),
-      root?.querySelector<HTMLElement>(":scope > [data-slot=sidebar-container]"),
-    ].filter((node): node is HTMLElement => node != null)
+    const boxes = ["sidebar-gap", "sidebar-container"].flatMap((slot) => {
+      const box = shell?.querySelector<HTMLElement>(`[data-slot=${slot}]`)
+      return box ? [box] : []
+    })
     const startX = event.clientX
     const start = width
     const widthAt = (x: number) => clampSidebarWidth(start + x - startX)
     const paint = (next: number) => {
-      for (const node of nodes) node.style.width = `${next}px`
+      for (const box of boxes) {
+        box.style.width = `${next}px`
+        probeCount(ProbeCounter.DragWidthWrite)
+      }
       rail.setAttribute("aria-valuenow", String(next))
     }
-    const release = () => {
-      for (const node of nodes) node.style.removeProperty("width")
-      // `data-resizing` (no easing) stays until the new width is drawn, so the content does not slide to the width it already follows
-      requestAnimationFrame(() => shell?.removeAttribute("data-resizing"))
+    const clear = () => {
+      for (const box of boxes) box.style.removeProperty("width")
     }
-    shell?.setAttribute("data-resizing", "true")
     return {
+      mark: shell,
       resize: (x) => paint(widthAt(x)),
       finish: (x) => {
         const next = widthAt(x)
         paint(next)
         setWidth(next)
-        release()
+        clear()
       },
       cancel: () => {
-        paint(start) // a cancelled drag goes back to the width it started with
-        release()
+        clear() // a cancelled drag goes back to the width it started with
+        rail.setAttribute("aria-valuenow", String(start))
       },
     }
-  }, { kind: ResizeHoldKind.Center })
+  })
 
   if (isMobile || collapsed) {
     return null // the sheet is not resizable, and a collapsed sidebar opens only from its toggle button

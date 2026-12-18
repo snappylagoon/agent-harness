@@ -44,6 +44,8 @@ export const EventType = {
   TurnFailed: "turn.failed",
   TurnCancelled: "turn.cancelled",
   TurnWaiting: "turn.waiting",
+  /** A repo folder of a session was switched to another git branch (`sessions.branches.switch`): `data` is `{ session_id, repo, from, to }` (`from` and `to` are null on a detached head). A client refetches the branch list. */
+  SessionBranchSwitched: "session.branch_switched",
   /** The snapshot of the folder after a turn is taken: `data` is `{ session_id, turn_id, files }`. */
   TurnChangesRecorded: "turn_changes.recorded",
   /** A turn's file changes were undone (the audit record): `data` is `{ session_id, turn_id, after, files, caller }`. */

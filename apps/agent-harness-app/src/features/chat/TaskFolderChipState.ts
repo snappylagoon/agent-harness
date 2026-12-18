@@ -12,7 +12,7 @@ import type { WorkspaceListItem } from "../workspaces/WorkspaceRows";
 
 /**
  * The size classes of the chip: the workspace chip of the status row under the composer card (`STATUS_ROW`). The label is always shown and cut with an ellipsis when the row is
- * short; the folders chip gives up width before it. It is never hidden: it carries the read-only and missing warnings (its `data-state`, aria-label and tooltip).
+ * short; the folders chip gives up width before it. It is hidden only for a started session in the project root (nothing to pick or warn about; the branch chip says where it works); otherwise it carries the read-only and missing warnings (its `data-state`, aria-label and tooltip).
  */
 export const TASK_FOLDER_CHIP_SIZE = STATUS_WORKSPACE_CHIP;
 export const TASK_FOLDER_LABEL_CLASS = "min-w-0 truncate";

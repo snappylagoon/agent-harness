@@ -5,7 +5,7 @@
  * what the session did around it: the session made, a request queued and applied, the turn written, taken by a worker,
  * prepared, and stored. Together they are a turn's trace, from the request to the response (`specs/agent-kit/06-sessions.md`):
  *
- *     session.created · request.queued · request.applied · turn.appended · turn.claimed · turn.separator (0 to 3)
+ *     session.created · request.queued · request.applied · turn.appended · turn.claimed · turn.separator (0 or more)
  *     · skill.loaded (0 or 1) · turn.prepared · <the loop's events> · turn.persisted · session.state_changed
  *
  * **One envelope.** Every event carries the loop's envelope (`id`, `kind`, `seq`, `at`, `agentId`, `conversationId`,

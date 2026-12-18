@@ -90,7 +90,7 @@ export { CommandExpansionKind, SkillExpansionKind, expandSkillMentions } from ".
 export type { CommandExpansion, CommandExpansionNote, ICommandGate, SkillExpansion, SkillExpansionNote } from "./Commands";
 // The session layer's event kinds, and the separators a turn can carry (a trace builder names them).
 export { SessionEventKind } from "./Events";
-export { describeSeparator, type TurnSeparator } from "./Separators";
+export { describeSeparator, type IWorkspaceProbe, type TurnSeparator, type WorkspaceFolderFact } from "./Separators";
 
 export type { ISelfEditJobs } from "./repositories/SelfEditJobs";
 export { BrowserRecordKind, BrowserActionPhase, BrowserPagePhase, nextBrowserAction, nextBrowserPage, observedBrowserPage, detectLoginWall } from "./browser/State";

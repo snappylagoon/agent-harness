@@ -53,13 +53,13 @@ await runSpec("harnesses", async (checks) => {
     }
   });
 
-  await checks.check("the composer's harness selector lists the four harnesses, and only a ready one is selectable", async () => {
+  await checks.check("the model popover's harness section lists the four harnesses, and only a ready one is selectable", async () => {
     await newChat(page);
-    const selector = page.locator('[data-slot="harness-selector"]').first();
-    await selector.waitFor({ state: "visible", timeout: 60_000 });
-    await selector.click();
+    const modelButton = page.getByRole("button", { name: "Choose model" }).first();
+    await modelButton.waitFor({ state: "visible", timeout: 60_000 });
+    await modelButton.click();
     for (const row of rows) {
-      const item = page.locator(`[role="menuitemradio"][data-harness="${row.harnessId}"]`).first();
+      const item = page.locator(`[data-chip="${row.harnessId}"]`).first();
       await item.waitFor({ state: "visible", timeout: 30_000 });
       const disabled = (await item.getAttribute("aria-disabled")) === "true" || (await item.getAttribute("data-disabled")) !== null;
       assert.equal(disabled, row.state !== HarnessAvailability.Ready, `${row.harnessId} is ${row.state} but disabled=${disabled}`);

@@ -82,6 +82,7 @@ export function boardTests(): void {
       openBoard(connection);
       fireEvent.click(await body().findByRole("button", { name: /Draft/ }));
       const dialog = await waitFor(() => body().getByRole("dialog"));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Edit task" }));
       fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Final" } });
       fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
       await waitFor(() => within(column("Open")).getByText("Final"));
@@ -110,7 +111,7 @@ export function boardTests(): void {
         const { connection } = await linked();
         openBoard(connection);
         const dialog = await openTask("Linked task");
-        const links = await waitFor(() => within(dialog).getByRole("region", { name: "Links" }));
+        const links = await waitFor(() => within(dialog).getByRole("region", { name: "Relationships" }));
         await waitFor(() => within(links).getByRole("button", { name: "Created in turn" }));
         expect(within(links).getByRole("button", { name: "Worked by builder" })).not.toBeNull();
       });
@@ -123,12 +124,12 @@ export function boardTests(): void {
         await waitFor(() => expect(window.location.hash).toContain(worker.id));
       });
 
-      test("an old task with no links has no Links section", async () => {
+      test("an old task with no links shows no relationships", async () => {
         const { connection } = await linked();
         openBoard(connection);
         const dialog = await openTask("Old task");
         await waitFor(() => within(dialog).getByRole("region", { name: "Activity" }));
-        expect(within(dialog).queryByRole("heading", { name: "Links" })).toBeNull();
+        expect(within(dialog).queryByText("Created in turn")).toBeNull();
       });
 
       test("the card shows the worker when it is not the assignee", async () => {

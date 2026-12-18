@@ -4,7 +4,11 @@ import { COMPACT_BELOW, FOOTER_END, FOOTER_ROW, FOOTER_START, LABEL_HIDDEN, Labe
 
 // The collapse of the composer footer is pure CSS (container queries on `@container/chat`): what is testable here is the class each tier writes and the row that never wraps. Layout itself was measured in a browser (docs/APP.md).
 describe("the compact composer footer", () => {
-  test.each([[LabelTier.Primary, "@max-[32rem]/chat:hidden"], [LabelTier.Harness, "@max-[40rem]/chat:hidden"]])("the %s labels hide with %s", (tier, expected) => {
+  test("the footer has one label tier (the model button): the harness is a section of the model popover", () => {
+    expect(Object.values(LabelTier)).toEqual(["primary"]);
+  });
+
+  test.each([[LabelTier.Primary, "@max-[32rem]/chat:hidden"]])("the %s labels hide with %s", (tier, expected) => {
     expect(LABEL_HIDDEN[tier]).toBe(expected);
   });
 
@@ -58,11 +62,5 @@ describe("the compact composer footer", () => {
   test("the folders chip gives up width before the workspace chip", () => {
     const factor = (chip: string): number => Number(/shrink-\[(\d+)\]/.exec(chip)?.[1] ?? 1);
     expect(factor(STATUS_FOLDERS_CHIP)).toBeGreaterThan(factor(STATUS_WORKSPACE_CHIP));
-  });
-});
-
-describe("the harness label tier", () => {
-  test("the harness label hides at a wider column than the model label, so it goes first", () => {
-    expect(parseFloat(COMPACT_BELOW[LabelTier.Harness])).toBeGreaterThan(parseFloat(COMPACT_BELOW[LabelTier.Primary]));
   });
 });

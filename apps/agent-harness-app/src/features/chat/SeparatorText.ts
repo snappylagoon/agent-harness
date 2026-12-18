@@ -1,3 +1,4 @@
+import { WorkspaceSeparatorKind } from "../../feed/Reducer";
 import type { TurnSeparator } from "../../feed/Reducer";
 import { effortLabel } from "./Models";
 
@@ -18,6 +19,8 @@ export const gapText = (days: number): string => (days === 1 ? "next day" : `${d
 
 const effortText = (effort: string | null): string => (effort === null ? "Default" : effortLabel(effort));
 
+const branchText = (branch: string | null): string => branch ?? "detached";
+
 /** The label of a divider, as one line; a branch is drawn by its own component (it links to the source session). */
 export function separatorLabel(separator: TurnSeparator, modelName: (address: string) => string): string {
   if (separator.kind === "day_gap") {
@@ -33,6 +36,12 @@ export function separatorLabel(separator: TurnSeparator, modelName: (address: st
       parts.push(`Reasoning: ${effortText(separator.reasoning.from)} to ${effortText(separator.reasoning.to)}`);
     }
     return parts.join(" · ");
+  }
+  if (separator.kind === WorkspaceSeparatorKind.BranchChanged) {
+    return `Branch changed: ${branchText(separator.from)} to ${branchText(separator.to)}`;
+  }
+  if (separator.kind === WorkspaceSeparatorKind.FolderAdded) {
+    return separator.branch === null ? `Folder added: ${separator.path}` : `Folder added: ${separator.path} (${separator.branch})`;
   }
   return "Branched from another session";
 }

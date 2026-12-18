@@ -15,7 +15,7 @@ import { ReasoningChoiceKind } from "../chat/Models";
 import type { ModelGroup } from "../chat/Models";
 import { ModelKey, modelKeyOf } from "../chat/ModelKeys";
 import { AiMark, AiMarkSize } from "./AiIcon";
-import { ChipRow } from "./ChipRow";
+import { ChipRow, FILTER_CHIP } from "./ChipRow";
 import type { ChipSpec } from "./ChipRow";
 import { AiIconScope, iconOf } from "./AiIcons";
 import type { AiIconQuery } from "./AiIcons";
@@ -42,6 +42,8 @@ export type ModelListProps = {
   readonly filter?: (entry: ModelEntry) => boolean;
   /** Only when given the reasoning footer shows (the agent form omits it). */
   readonly reasoning?: ReasoningProp;
+  /** A section pinned under the list, above the reasoning footer (the composer's Harness section). */
+  readonly pinned?: ReactNode;
   readonly variant?: "popover" | "field";
   /** Namespaces the remembered chip; unset = the composer's own key. */
   readonly storageKey?: string;
@@ -151,7 +153,7 @@ export function ModelPicker({ value, onChange, emptyLabel, filter, reasoning, di
   );
 }
 
-export function ModelList({ input, entries: all, value, onChoose, emptyLabel, filter, reasoning, variant = "popover", storageKey }: ModelListProps) {
+export function ModelList({ input, entries: all, value, onChoose, emptyLabel, filter, reasoning, pinned, variant = "popover", storageKey }: ModelListProps) {
   const entries = useMemo(() => (filter === undefined ? all : all.filter(filter)), [all, filter]);
   const groups = useMemo(() => chipGroups(entries), [entries]);
   const field = variant === "field";
@@ -355,6 +357,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
           </button>
         )}
       </div>
+      {pinned}
       {reasoning === undefined ? null : <ReasoningControl selected={selected} modelName={selected === undefined ? "" : shortName(selected, groups.find((one) => one.id === selected.groupId))} effort={effort} onChange={reasoning.onChange} />}
     </div>
   );
@@ -364,7 +367,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
 const providerOfGroup = (group: ModelGroup): string | null => group.entries[0]?.providerId ?? null;
 
 /** The chip row of an inline list (`field`) sizes the panel in a form, so its chips carry no mark: the group headings below do. */
-const CHIP = "rounded-full border border-input px-2.5 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
+const CHIP = FILTER_CHIP;
 
 
 /** The level of the chosen model as a slider pinned under the list: a step per level it honours, the names under the track. */

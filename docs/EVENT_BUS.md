@@ -28,6 +28,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 |---|---|
 | browser | `browser.action_changed`, `browser.grant_changed`, `browser.login_wall_detected` (a page shows a login wall and waits for the person: `session_id`, `page_id`, `origin`, `epoch` = the page record revision; published by the browser automation repository when a page enters `awaiting_person`), `browser.person_resumed` (the person handed that page back, same `data`; a page closed or cancelled while waiting is not a resume). Ids and small state only, never page text. [BROWSER.md](BROWSER.md) |
 | sessions | `session.created`, `session.updated`, `session.deleted` |
+| session branch | `session.branch_switched` (a repo folder of a session was switched to another git branch; `session_id`, `repo`, `from`, `to`; null on a detached head) |
 | turns | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled`, `turn.waiting` |
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
 | jobs and delegates | `job.started`, `job.finished`, `job.failed`, `delegate.started`, `delegate.finished` |

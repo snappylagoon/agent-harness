@@ -22,6 +22,7 @@
         "@agent-harness/plugin-agent": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
+        "@agent-harness/plugin-browser-tools": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-code-review": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
@@ -93,6 +94,7 @@
         "@agent-harness/openrouter": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
+        "@agent-harness/plugin-browser-tools": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
@@ -448,6 +450,20 @@
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/plugin-browser-tools": {
+      "name": "@agent-harness/plugin-browser-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -911,6 +927,8 @@
     "@agent-harness/plugin-agents": ["@agent-harness/plugin-agents@workspace:packages/plugin-agents"],
 
     "@agent-harness/plugin-auth": ["@agent-harness/plugin-auth@workspace:packages/plugin-auth"],
+
+    "@agent-harness/plugin-browser-tools": ["@agent-harness/plugin-browser-tools@workspace:packages/plugin-browser-tools"],
 
     "@agent-harness/plugin-clock": ["@agent-harness/plugin-clock@workspace:packages/plugin-clock"],
 

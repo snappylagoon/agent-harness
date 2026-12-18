@@ -27,6 +27,7 @@ export function consumerRows(dataDir: string | undefined): readonly Record<strin
     { id: "issue-gate", module: "@agent-harness/plugin-issue-gate/IssueGate" },
     { id: "delegate-talk", module: "@agent-harness/plugin-tools/DelegateTalk" },
     { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true } },
+    { id: "browser-tools", module: "@agent-harness/plugin-browser-tools/Tools" },
   ];
 }
 

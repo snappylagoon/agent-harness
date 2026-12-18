@@ -79,6 +79,8 @@
   },
   "dependencies": {
     "@agent-harness/core": "workspace:*",
+    "@agent-harness/acp": "workspace:*",
+    "@agent-harness/acp-agent": "workspace:*",
     "@agent-harness/agent": "workspace:*",
     "@agent-harness/harnesses": "workspace:*",
     "@agent-harness/sessions": "workspace:*",

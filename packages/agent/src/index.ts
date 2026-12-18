@@ -254,6 +254,7 @@ export {
   HookKind,
   HookStatus,
   TurnHooks,
+  builtinHook,
   hookEventName,
 } from "./hooks/index";
 export { ModelSwitchReason } from "./hooks/events/PreModelSwitch";

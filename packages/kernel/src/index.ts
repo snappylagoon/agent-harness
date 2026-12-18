@@ -5,7 +5,7 @@ export { CAPABILITY_POLICY, GrantExpiry, PluginTrust, TierRule, defaultExpiry, i
 export type { PluginSource } from "./Trust";
 export { BUNDLED_GRANTOR, GrantEventKind, GrantStatus, effectiveCapabilities, grantStep, isGranted } from "./Grants";
 export type { GrantEvent, GrantState } from "./Grants";
-export { CapabilityDeniedError, ENFORCED_CAPABILITIES, REGISTRY_CAPABILITY, capabilityDenied, declaredCapabilities, declaredWires, effectiveSetOf, guardCtx, requireCapability, trustOfModule } from "./CapabilityCtx";
+export { CapabilityDeniedError, ENFORCED_CAPABILITIES, REGISTRY_CAPABILITY, capabilityDenied, declaredCapabilities, declaredWires, effectiveSetOf, guardCtx, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
 export type { IDeclaring, IEffectiveInput, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 export { definePlugin } from "./Plugin";
 export type { IPlugin, IPluginDefinition, ServiceKey } from "./Plugin";
@@ -17,6 +17,7 @@ export {
   AgentsRegistry,
   CommandsRegistry,
   HarnessesRegistry,
+  HooksRegistry,
   ModelsRegistry,
   ProjectTypesRegistry,
   PromptsRegistry,
@@ -30,7 +31,9 @@ export {
   UiRegistry,
   uiOwnerOf,
 } from "./Services";
-export type { RegistryKey, SeamKey } from "./Services";
+export type { IHookEntry, RegistryKey, SeamKey } from "./Services";
+export { HOOK_TIMEOUT_MS, registerHook } from "./Hooks";
+export type { IPluginHookSpec } from "./Hooks";
 export { UI_CONTRACT, UI_SLOT_SINCE } from "@agent-harness/protocol/wire";
 export { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires } from "./Entries";
 export type {

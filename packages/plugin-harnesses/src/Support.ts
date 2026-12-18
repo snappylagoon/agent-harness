@@ -134,6 +134,7 @@ export function harnessPlugin(spec: IHarnessSpec) {
   return definePlugin<IHarnessPluginOptions>({
     name: spec.name,
     inject: ["harnesses"],
+    capabilities: [],
     apply(ctx, options = {}) {
       const id = options.id ?? spec.name;
       const leases = new HarnessLeases(ctx, id);

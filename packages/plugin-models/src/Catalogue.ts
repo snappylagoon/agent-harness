@@ -32,6 +32,7 @@ export type CatalogueOptions = z.input<typeof CatalogueOptionsSchema>;
 export default definePlugin<CatalogueOptions>({
   name: "models-catalogue",
   inject: ["models"],
+  capabilities: [],
   apply(ctx, raw) {
     const options = CatalogueOptionsSchema.parse(raw ?? {});
     const paths = locateModelFiles(options);

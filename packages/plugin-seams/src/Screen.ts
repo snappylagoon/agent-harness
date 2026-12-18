@@ -28,6 +28,7 @@ export function liveScreen(ctx: Context): ((text: string) => string) | null {
 /** Plugin `screen`: provides the `screen` seam from the function in its options (a host mounts it from code). */
 export default definePlugin<ScreenOptions>({
   name: "screen",
+  capabilities: [],
   apply(ctx, options) {
     new ScreenService(ctx, options.text);
   },

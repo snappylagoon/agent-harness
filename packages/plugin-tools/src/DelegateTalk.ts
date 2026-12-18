@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
@@ -44,6 +44,7 @@ function storageOf(ctx: Context): IStorageSeam {
 export default definePlugin<DelegateTalkOptions>({
   name: "delegate-talk",
   inject: ["tools"],
+  capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
     const given = DelegateTalkOptionsSchema.parse(options);
     const open = async (): Promise<LookupUnit> => {

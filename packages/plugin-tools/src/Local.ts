@@ -1,4 +1,4 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
 import type { IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
 import { LocalRuntime, tool } from "@agent-harness/agent/tools/Local";
@@ -19,6 +19,7 @@ export { tool };
 export default definePlugin<IRuntimeToolsOptions>({
   name: "tools-runtime",
   inject: ["tools"],
+  capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
     const runtime = options.runtime ?? LocalRuntime.of(...(options.declarations ?? []));
     await registerRuntime(ctx, runtime, options.prefix);

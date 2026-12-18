@@ -64,6 +64,7 @@ export class TraceArchive extends Service {
 export default definePlugin<ArchiveOptions>({
   name: "trace-archive",
   inject: ["provenance"],
+  capabilities: [],
   apply(ctx, raw) {
     const options = ArchiveOptionsSchema.parse(raw);
     new TraceArchive(ctx, options.dir);

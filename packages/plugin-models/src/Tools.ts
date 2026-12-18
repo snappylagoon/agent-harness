@@ -1,4 +1,4 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
 import { applyOps, CatalogueError, flatRows, readRows } from "./CatalogueEdit";
 import type { CatalogueKind, CatalogueOp } from "./CatalogueEdit";
@@ -54,6 +54,7 @@ function refusal(error: unknown): never {
 export default definePlugin<ModelToolsOptions>({
   name: "models-tools",
   inject: ["tools", "modelsFiles"],
+  capabilities: [PluginCapability.ContributeTools],
   apply(ctx, options) {
     ctx.tools.register(
       MODEL_CATALOGUE_TOOL,

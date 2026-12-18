@@ -20,6 +20,9 @@ pub(crate) enum DriveFault {
     SecureInput,
 }
 
+/// The size of the one fixed frame the fake engine returns.
+pub(crate) const FAKE_FRAME: (u32, u32) = (8, 6);
+
 pub(crate) struct FakeEngine {
     own_process_id: u32,
     windows: Vec<WindowInfo>,
@@ -101,7 +104,15 @@ impl FakeEngine {
 
 impl ComputerEngine for FakeEngine {
     fn capabilities(&self) -> EngineCapabilities {
-        EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: false, reports_elevated: true, reports_takeover: false }
+        EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: true, reports_elevated: true, reports_takeover: false }
+    }
+
+    fn screenshot(&mut self) -> EngineResult<Frame> {
+        self.take_failure()?;
+        if self.attached.is_none() {
+            return Err(EngineError::StaleTarget);
+        }
+        Ok(Frame { width: FAKE_FRAME.0, height: FAKE_FRAME.1, rgb: (0..FAKE_FRAME.0 * FAKE_FRAME.1 * 3).map(|n| (n % 251) as u8).collect() })
     }
 
     fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {

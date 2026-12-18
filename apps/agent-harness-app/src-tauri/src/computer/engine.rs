@@ -15,6 +15,7 @@ pub(crate) mod refusal {
     pub(crate) const NOT_ACTIONABLE: &str = "not_actionable";
     pub(crate) const SECURE_INPUT: &str = "secure_input";
     pub(crate) const MODE_OBSERVE_ONLY: &str = "mode_observe_only";
+    pub(crate) const CAPTURE_UNAVAILABLE: &str = "capture_unavailable";
 }
 
 /// Uncertain codes of the wire (`ComputerUncertainCode`): the engine acted and the outcome is not known. Never replayed.
@@ -87,6 +88,14 @@ pub(crate) struct SnapshotNode {
     pub value: Option<String>,
 }
 
+/// The raw pixels of the attached window: 8 bit RGB, rows top to bottom, no padding (`rgb.len() == width * height * 3`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Snapshot {
     pub nodes: Vec<SnapshotNode>,
@@ -107,6 +116,8 @@ pub(crate) enum EngineError {
     PasswordField,
     /// The foreground is a secure desktop (for example a UAC prompt): no input goes there.
     SecureInput,
+    /// The window cannot be captured now (minimised, empty, the OS refused) or the capture cannot fit the limits.
+    CaptureUnavailable,
     /// A fault after input was dispatched: the outcome is unknown and the controller never replays it. Holds an `uncertain` code.
     Uncertain(&'static str),
 }
@@ -122,6 +133,7 @@ impl EngineError {
             EngineError::NotActionable => refusal::NOT_ACTIONABLE,
             EngineError::PasswordField => refusal::PASSWORD_FIELD,
             EngineError::SecureInput => refusal::SECURE_INPUT,
+            EngineError::CaptureUnavailable => refusal::CAPTURE_UNAVAILABLE,
             EngineError::Uncertain(code) => code,
         }
     }
@@ -155,6 +167,10 @@ pub(crate) trait ComputerEngine {
     }
     /// Press a key or a key combination (`Ctrl+Shift+A`, `Enter`, `F5`).
     fn press_key(&mut self, _key: &str) -> EngineResult<()> {
+        Err(EngineError::NativeUnavailable)
+    }
+    /// The pixels of the attached window and of nothing else (never the desktop or another window).
+    fn screenshot(&mut self) -> EngineResult<Frame> {
         Err(EngineError::NativeUnavailable)
     }
     /// Release every key and button still held. Called on reset, close and drop. Nothing held is not an error.
@@ -252,6 +268,7 @@ mod tests {
             (EngineError::NotActionable, "not_actionable"),
             (EngineError::PasswordField, "password_field"),
             (EngineError::SecureInput, "secure_input"),
+            (EngineError::CaptureUnavailable, "capture_unavailable"),
             (EngineError::Uncertain(uncertain::MUTATION_OUTCOME_UNKNOWN), "mutation_outcome_unknown"),
             (EngineError::Uncertain(uncertain::CANCELLED_AFTER_DISPATCH), "cancelled_after_dispatch"),
         ];

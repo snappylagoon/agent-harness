@@ -38,7 +38,7 @@ export function ComputerTab({ sessionIds }: ComputerTabProps) {
       </SettingsCategory>
       <SettingsCategory title="What the model sees" description="Screenshots of a granted window go to the model only when you allow it. Until then the model gets the list of what is on the window.">
         <SettingsGroup>
-          <SettingsRow label="Send screenshots to the model" htmlFor="computer-screenshots" description="Off by default. Kept in this app only.">
+          <SettingsRow label="Send screenshots to the model" htmlFor="computer-screenshots" description="Off by default. This app tells the host your choice while it is open.">
             <Switch id="computer-screenshots" checked={prefs.screenshotsToModel} onCheckedChange={(checked) => setComputerPrefs({ screenshotsToModel: checked })} aria-label="Send screenshots to the model" />
           </SettingsRow>
         </SettingsGroup>

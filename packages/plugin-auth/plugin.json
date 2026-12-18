@@ -1,0 +1,10 @@
+{
+  "id": "auth",
+  "title": "Auth",
+  "description": "Checks who calls the API. It supports API tokens, static tokens and launch tokens, with lockout and audit events.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": []
+}

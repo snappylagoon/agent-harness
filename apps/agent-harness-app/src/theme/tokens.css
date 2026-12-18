@@ -59,7 +59,7 @@
     --radius-selector: calc(var(--radius) * 0.8);
     --radius-box: calc(var(--radius) * 1.4);
     /* Chat composer: its outer surface and primary action buttons can be themed independently. */
-    --composer-radius: calc(var(--radius) * 2.4);
+    --composer-radius: var(--radius-xl);
     --composer-action-radius: 9999px;
     --size-field: calc(var(--spacing, 0.25rem) * 8);
     --size-selector: calc(var(--spacing, 0.25rem) * 4);

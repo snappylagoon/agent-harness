@@ -17,6 +17,7 @@ import "./dock-theme.css";
 import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
 import type { LayoutDoc } from "./Layout";
 import { bindOverflowList } from "./OverflowList";
+import { bindTabReveal } from "./TabReveal";
 import { groupsOf, topRightGroup } from "./Layout";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
 import { followSize } from "./SyncResize";
@@ -171,6 +172,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   // The list of hidden tabs floats over the panes, as a menu does: the native browser surfaces step aside while it is open (the next pointerdown, Escape or Enter above also release).
   useEffect(() => (rootRef.current === null ? undefined : bindOverflowList(rootRef.current, { onOpen: beginMenu, onClose: () => { menuOcclusion.current?.(); menuOcclusion.current = null; } })), []);
   const [nativeLayoutRevision,setNativeLayoutRevision] = useState(0);
+  useEffect(() => (rootRef.current === null ? undefined : bindTabReveal(rootRef.current)), []);
   const docRef = useRef(doc);
   docRef.current = doc;
   // The library fires layout changes while it is taken down (an empty grid): once this view is gone none may reach the host, or a dock that closes would save its panes as none.

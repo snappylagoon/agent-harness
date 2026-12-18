@@ -315,7 +315,7 @@ export function issueTools(init: IssueToolsInit): IAiToolRuntime[] {
     }
   });
 
-  const review = validated(specs[ISSUE_REVIEW] as AiToolSpec, ReviewSchema, (input, caller, where) => {
+  const review = validated(specs[ISSUE_REVIEW] as AiToolSpec, ReviewSchema, async (input, caller, where) => {
     if (input.result === IssueReviewResult.Incomplete && input.text === undefined) {
       return aiToolError(AiToolErrorKind.Input, "invalid_input", "an incomplete review needs text: the findings", false);
     }

@@ -10,6 +10,8 @@ export type ComputerControllerReference = Pick<ComputerControllerIdentity, "cont
 export interface ComputerControllerOperation { readonly signal: AbortSignal; assertCurrent(): Promise<void> }
 /** The retained windows of one desktop: one granted window at a time. */
 export const COMPUTER_RELAY_LIMITS = { retainedTargets: 1 } as const;
+/** How long a turn waits for the app to bind its controller before computer use is refused `no_controller` (milliseconds). The app binds at start and after a reconnect; a turn that starts first waits this long. */
+export const COMPUTER_BIND_WAIT_MS = 5000;
 
 /**
  * Host-only relay of computer use, in the shape of the browser relay.
@@ -25,6 +27,8 @@ export class HostComputerAutomationRelay {
   /** The person's consent for pixels to reach the model: in memory, off by default, cleared when the controller unbinds or a new one binds. The app tells the host through `computer.consent.screenshots`. */
   private screenshots = false;
   private readonly captures: ComputerCaptureService;
+  /** Callers of `waitForController`: each is called once, when a controller binds. */
+  private readonly bindWaiters = new Set<() => void>();
   private targetsDrained = deferred<void>();
   private capturesDrained = deferred<void>();
   constructor(private readonly transaction: AutomationTransactions, private readonly tenant: () => string) {
@@ -39,7 +43,30 @@ export class HostComputerAutomationRelay {
     if ((this.targets.size > 0 || this.nativeCaptures.size > 0) && (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch)) throw new Error("native computer cleanup is unconfirmed; controller replacement refused");
     if (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch) this.screenshots = false;
     this.binding = { phase: "active", reference: Object.freeze({ controllerInstanceId: reference.controllerInstanceId, controllerEpoch: reference.controllerEpoch }) };
+    for (const wake of [...this.bindWaiters]) wake();
   };
+  /**
+   * Unbind for one controller instance. A request from an instance that is not the bound one changes nothing (a late unbind of an old consumer must not
+   * remove the binding of the new one). Returns true when the binding was cleared.
+   */
+  readonly unbindController = (controllerInstanceId: string): boolean => {
+    if (this.binding?.reference.controllerInstanceId !== controllerInstanceId) return false;
+    this.bindController(null);
+    return true;
+  };
+  /** Resolves true when a controller is (or gets) bound within `timeoutMs`, false on timeout or when `signal` aborts. Never rejects. */
+  waitForController(timeoutMs: number, signal?: AbortSignal): Promise<boolean> {
+    if (this.authority().controller !== null) return Promise.resolve(true);
+    if (signal?.aborted === true || timeoutMs <= 0) return Promise.resolve(false);
+    return new Promise<boolean>(resolve => {
+      const finish = (bound: boolean) => { clearTimeout(timer); signal?.removeEventListener("abort", onAbort); this.bindWaiters.delete(wake); resolve(bound); };
+      const wake = () => finish(this.authority().controller !== null);
+      const onAbort = () => finish(false);
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      this.bindWaiters.add(wake);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
+  }
   readonly closeInputs = async (): Promise<void> => { if (this.binding !== null) this.binding = { ...this.binding, phase: "closing" }; };
   /** The controller is given only while the binding is active. */
   authority(): ComputerServiceAuthority { return { tenant: this.tenant(), controller: this.binding?.phase === "active" ? this.binding.reference : null }; }

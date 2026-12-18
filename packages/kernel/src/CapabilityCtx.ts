@@ -260,6 +260,13 @@ function computerPortView(port: IComputerAutomationPort, options: IGuardOptions)
       const started = port.begin(sessionId, turnId);
       return "unavailable" in started ? started : generation(started);
     },
+    ...(port.beginWhenBound === undefined ? {} : {
+      beginWhenBound: async (sessionId: string, turnId: string | undefined, signal: AbortSignal) => {
+        need();
+        const started = await port.beginWhenBound!(sessionId, turnId, signal);
+        return "unavailable" in started ? started : generation(started);
+      },
+    }),
     checkSecrets: (text) => { need(); port.checkSecrets(text); },
     redact: (text) => { need(); return port.redact(text); },
   };

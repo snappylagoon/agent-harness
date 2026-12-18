@@ -124,7 +124,7 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
     enqueue, cancel, reset,
     /** Bind the controller now, so the host reports computer use as available before any action exists. Rejects when the bind fails (the native half registry records it). */
     async bind(): Promise<void> { if (!stopped) await ensureBound(); },
-    stop(): void { stopped = true; reset(); consent.stop(); void client.computer.controller.unbind({}).catch(() => undefined); },
+    stop(): void { stopped = true; reset(); consent.stop(); void client.computer.controller.unbind({ controllerInstanceId: instanceId }).catch(() => undefined); },
   };
 }
 

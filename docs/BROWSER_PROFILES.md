@@ -62,7 +62,7 @@ With no profile a public site is open to any public site, as before.
 
 ### Refusal
 
-The refusal code is `profile_refused` (`BrowserRefusalCode.ProfileRefused`, wire snake_case). Its text names the profile and the rule that matched (a deny pattern, or no allow pattern matched), never the whole list. It tells the person to change or detach the profile in Settings, never a route around it. `browserRefusalText` (`packages/host/src/browser/Tools.ts`) picks that hint before the consent hints.
+The refusal code is `profile_refused` (`BrowserRefusalCode.ProfileRefused`, wire snake_case). Its text names the profile and the rule that matched (a deny pattern, or no allow pattern matched), never the whole list. It tells the person to change or detach the profile in Settings, never a route around it. `browserRefusalText` (`packages/plugin-browser-tools/src/Tools.ts`) picks that hint before the consent hints.
 
 ### Host-set restriction
 
@@ -93,7 +93,7 @@ In short: every name that is set (type, agent, session) applies together; deny w
 
 **Snapshot.** Binding an agent records `browserProfile: { name, revision }` in the session agent's snapshot (revision `null` when no profile had the name). The revision is the content revision, so a changed profile is visible against what was bound. The agent's own revision hash includes the `browser_profile` field.
 
-**Host-side only.** The host resolves the restriction at turn build (`sessionBrowserRestriction`) and hands it to `browserTools` as a trusted parameter, which passes it to `prepareBrowserAction`. It is in no `browser_*` input schema, tool result or note: a request cannot attach, change or read a profile. The always-refused origin rules still run first and a profile never widens them.
+**Host-side only.** The host port resolves the restriction (`sessionBrowserRestriction`) and the plugin `browser-tools` reads it lazily at the first action of a turn (the turn-tools factory has a 2 s limit, so it must not wait for it); the port passes it to `prepareBrowserAction`. It is in no `browser_*` input schema, tool result or note: a request cannot attach, change or read a profile. The always-refused origin rules still run first and a profile never widens them.
 
 ## Pickers and consent
 

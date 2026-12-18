@@ -156,6 +156,9 @@
     },
     {
       "name": "workspace"
+    },
+    {
+      "name": "session"
     }
   ],
   "paths": {
@@ -76231,6 +76234,863 @@
             },
             "x-error-codes": [
               "workspace_folders_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/folders": {
+      "get": {
+        "operationId": "session_folders_list",
+        "summary": "The folders of one chat (first read copies the library once) and its project-folders flag",
+        "tags": [
+          "session"
+        ],
+        "x-method": "session.folders.list",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "description": "The absolute path on the machine the engine runs on"
+                              },
+                              "access": {
+                                "type": "string",
+                                "enum": [
+                                  "ask",
+                                  "full"
+                                ],
+                                "description": "`ask`: a write asks first. `full`: a write runs without asking"
+                              },
+                              "origin": {
+                                "type": "string",
+                                "enum": [
+                                  "global",
+                                  "chat"
+                                ],
+                                "description": "`global` when the path is also in the library, else `chat`"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "access",
+                              "origin"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "project_folders_enabled": {
+                          "type": "boolean",
+                          "description": "Whether the folders of the chat's project reach the file tools of this chat"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "project_folders_enabled"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "post": {
+        "operationId": "session_folders_add",
+        "summary": "Add a folder to the chat's list (or change its access); with `scope` global it is also put in the library. `full` access is an operator's",
+        "tags": [
+          "session"
+        ],
+        "x-method": "session.folders.add",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "An absolute path to a folder, as listed"
+                  },
+                  "access": {
+                    "default": "ask",
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "full"
+                    ]
+                  },
+                  "scope": {
+                    "default": "chat",
+                    "description": "`chat`: the change touches this chat's list only. `global`: it also (add) or only (remove, set_access) touches the library every chat starts from",
+                    "type": "string",
+                    "enum": [
+                      "chat",
+                      "global"
+                    ]
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The absolute path on the machine the engine runs on"
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "ask",
+                            "full"
+                          ],
+                          "description": "`ask`: a write asks first. `full`: a write runs without asking"
+                        },
+                        "origin": {
+                          "type": "string",
+                          "enum": [
+                            "global",
+                            "chat"
+                          ],
+                          "description": "`global` when the path is also in the library, else `chat`"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "access",
+                        "origin"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, workspace_folder_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "workspace_folder_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found, workspace_folder_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found",
+              "workspace_folder_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: workspace_folder_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "workspace_folder_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "session_folders_remove",
+        "summary": "Take a folder out of the chat's list; with `scope` global it leaves the library only (the chats keep their copies)",
+        "tags": [
+          "session"
+        ],
+        "x-method": "session.folders.remove",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "An absolute path to a folder, as listed"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "chat",
+              "description": "`chat`: the change touches this chat's list only. `global`: it also (add) or only (remove, set_access) touches the library every chat starts from",
+              "type": "string",
+              "enum": [
+                "chat",
+                "global"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, workspace_folder_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "workspace_folder_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found, workspace_folder_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found",
+              "workspace_folder_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: workspace_folder_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "workspace_folder_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "patch": {
+        "operationId": "session_folders_set_access",
+        "summary": "Change the access of a folder in the chat's list, or in the library with `scope` global. `full` access is an operator's",
+        "tags": [
+          "session"
+        ],
+        "x-method": "session.folders.set_access",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "An absolute path to a folder, as listed"
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "full"
+                    ]
+                  },
+                  "scope": {
+                    "default": "chat",
+                    "description": "`chat`: the change touches this chat's list only. `global`: it also (add) or only (remove, set_access) touches the library every chat starts from",
+                    "type": "string",
+                    "enum": [
+                      "chat",
+                      "global"
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "access"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The absolute path on the machine the engine runs on"
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "ask",
+                            "full"
+                          ],
+                          "description": "`ask`: a write asks first. `full`: a write runs without asking"
+                        },
+                        "origin": {
+                          "type": "string",
+                          "enum": [
+                            "global",
+                            "chat"
+                          ],
+                          "description": "`global` when the path is also in the library, else `chat`"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "access",
+                        "origin"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, workspace_folder_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "workspace_folder_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found, workspace_folder_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found",
+              "workspace_folder_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: workspace_folder_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "workspace_folder_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/folders/project": {
+      "put": {
+        "operationId": "session_folders_set_project_folders",
+        "summary": "Turn on or off the folders of the chat's project for the file tools of this chat",
+        "tags": [
+          "session"
+        ],
+        "x-method": "session.folders.set_project_folders",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "project_folders_enabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "project_folders_enabled"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
             ]
           }
         }

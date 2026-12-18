@@ -74,6 +74,7 @@ export {
 export { HARNESS_NAME } from "./Identity";
 export { McpErrorCode } from "./McpServers";
 export { WorkspaceFolderErrorCode } from "./WorkspaceFolders";
+export { FolderOrigin, FolderScope, SessionFolderMethod } from "./SessionFolders";
 export { ModelCatalogueErrorCode } from "./ModelCatalogueErrors";
 export { PromptErrorCode } from "./PromptErrors";
 export { CommandFileErrorCode } from "./CommandFileErrors";

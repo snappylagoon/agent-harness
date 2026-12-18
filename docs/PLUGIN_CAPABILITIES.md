@@ -114,6 +114,10 @@ Not in w1: trust for marketplace and agent plugins is derived by the kernel from
 
 `hooks_observe` and `hooks_gate` are enforced. A plugin registers a hook with `registerHook` into the `hooks` registry; the registry gate needs `hooks_gate` for a gate and `hooks_observe` or `hooks_gate` for an observer, and throws `capability_denied` otherwise (default closed: no grant, nothing registered). A bundled plugin is granted a capability only when it declares it. The host runs plugin hooks after the built-ins with the limits of docs/HOOKS.md ("Plugin hooks"): the id prefix `plugin:<row>:`, allow counts as defer, fail closed, 2 s and 5 s timeouts, 50 invocations per turn, a breaker, removal on unmount. Only the host mints a built-in (`builtinHook`). `createHost({ pluginHooks: false })` is the global kill.
 
+## Turn tools (w4)
+
+`turn_tools` is enforced. A plugin registers per-turn tools with `registerTurnTools(ctx, { id, factory })` into the `turnTools` registry; the id is forced to `plugin:<row>:<id>` and the registry gate throws `capability_denied` without a `turn_tools` grant (default closed: `contribute_tools` does not suffice). The factory runs at the start of each turn with `(session, services, signal)` and returns `{ tools, cleanup? }` or nothing. `TurnServices` is the never-list boundary: `sessionId`, `turnId`, `signal` and `log(message)` only, no host, kernel root, dispatcher or approval answers. The entries go when the plugin unmounts.
+
 ## Enforced and promised
 
 In-process code cannot be sandboxed. Planned enforcement (w1 and later):

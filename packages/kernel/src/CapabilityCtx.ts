@@ -48,9 +48,10 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.ReplaceSeam,
 ]);
 
-/** The capability a registry's `register` needs. A registry not listed (models, providers, harnesses, projectTypes) is not gated; `hooks` is gated by `requireHookCapability`, which needs the hook kind. */
+/** The capability a registry's `register` needs. A registry not listed (models, providers, harnesses, projectTypes) is not gated; `hooks` is gated by `requireHookCapability`, which needs the hook kind. `turnTools` needs `turn_tools`. */
 export const REGISTRY_CAPABILITY: Partial<Record<RegistryKey, PluginCapabilityName>> = {
   tools: PluginCapability.ContributeTools,
+  turnTools: PluginCapability.TurnTools,
   skills: PluginCapability.ContributeSkills,
   agents: PluginCapability.ContributeAgents,
   commands: PluginCapability.ContributeCommands,

@@ -146,6 +146,8 @@ export interface IComputerGeneration {
   await(actionId: string, signal: AbortSignal): Promise<IComputerActionView>;
   /** One durable capture of this session. */
   capture(captureId: string, caller: AiCaller): Promise<IComputerCaptureView>;
+  /** The PNG bytes of one ready capture of this session, only when the person's consent for pixels is on for the grant of that capture. Fails closed: null when the consent is off, the capture is not ready, or the capture, session or grant is stale, expired or revoked. */
+  pixels(captureId: string, caller: AiCaller): Promise<{ readonly mediaType: "image/png"; readonly data: Uint8Array } | null>;
   /** Cancel every action this generation still has in flight. */
   cancelAll(): Promise<void>;
 }

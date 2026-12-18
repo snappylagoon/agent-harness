@@ -108,4 +108,5 @@ export * from "./AutomationRuns";
 export * from "./AutomationArtifacts";
 export * from "./BrowserAutomation";
 export * from "./ComputerAutomation";
+export * from "./ComputerCaptures";
 export { TRUSTED_WAKE_METADATA } from "./TrustedWake";

@@ -225,6 +225,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "computer.actions.claim": (c, p) => c.host.claimComputerAction({ caller: automationCaller(c), actionId: p.actionId, controllerInstanceId: p.controllerInstanceId, controllerEpoch: p.controllerEpoch }),
   "computer.actions.receipt": (c, p) => c.host.submitComputerReceipt({ caller: automationCaller(c), actionId: p.actionId, receipt: p.receipt }),
   "computer.takeover.report": (c, p) => c.host.reportComputerTakeover({ caller: automationCaller(c), targetId: p.targetId, reason: p.reason, ...(p.targetEpoch === undefined ? {} : { targetEpoch: p.targetEpoch }) }),
+  "computer.captures.upload": (c, p) => c.host.uploadComputerCapture({ caller: automationCaller(c), actionId: p.actionId, controllerInstanceId: p.controllerInstanceId, controllerEpoch: p.controllerEpoch, artifactId: p.artifactId, dataBase64: p.dataBase64 }),
+  "computer.consent.screenshots": (c, p) => c.host.setComputerScreenshotConsent({ caller: automationCaller(c), enabled: p.enabled }),
   "computer.status": (c, p) => c.host.computerStatus({ caller: automationCaller(c), sessionId: p.sessionId }),
   "computer.grants.revoke": (c, p) => c.host.revokeComputerGrant({ caller: automationCaller(c), grantId: p.grantId, expectedRevision: p.expectedRevision }),
   "computer.resume": (c, p) => c.host.resumeComputerTarget({ caller: automationCaller(c), targetId: p.targetId }),

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { IComputerActionView, IComputerAutomationPort, IComputerGeneration, IComputerReceipt } from "@agent-harness/kernel";
 import { ComputerActionKind, ComputerReceiptKind, ComputerRefusalCode, ComputerUncertainCode } from "@agent-harness/core";
 
@@ -8,6 +9,10 @@ import { ComputerActionKind, ComputerReceiptKind, ComputerRefusalCode, ComputerU
 export interface FakeNode { readonly role: string; readonly name: string; readonly value?: string; readonly password?: true; readonly children?: readonly FakeNode[] }
 export interface FakeWindow { readonly windowId: string; readonly processId: number; readonly title: string; readonly processName: string; readonly tree: FakeNode }
 export interface FakeAction { readonly kind: string; readonly [field: string]: unknown }
+
+/** A valid 1x1 PNG: what the fake screenshot captures. */
+export const FAKE_PNG: Uint8Array = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+export const FAKE_CAPTURE = { artifactId: "fake_art", sha256: createHash("sha256").update(FAKE_PNG).digest("hex"), bytes: FAKE_PNG.byteLength, width: 1, height: 1, mediaType: "image/png" } as const;
 
 export const FAKE_WINDOWS: readonly FakeWindow[] = [
   { windowId: "w1", processId: 4101, title: "Notes", processName: "notes.exe", tree: { role: "window", name: "Notes", children: [{ role: "edit", name: "Body", value: "hello" }, { role: "button", name: "Save" }] } },
@@ -61,6 +66,11 @@ export class FakeComputerEngine {
         this.acted.push(action);
         return { targetId: current.targetId, receipt: { kind: ComputerReceiptKind.Acted, targetEpoch: current.epoch } };
       }
+      case ComputerActionKind.Screenshot: {
+        const current = this.attached;
+        if (current === undefined || current.targetId !== targetId || action["expectedTargetEpoch"] !== current.epoch) return refuse(ComputerRefusalCode.StaleTarget);
+        return { targetId: current.targetId, receipt: { kind: ComputerReceiptKind.Screenshot, targetEpoch: current.epoch, capture: FAKE_CAPTURE } };
+      }
       case ComputerActionKind.Close: {
         const current = this.attached;
         if (current === undefined || current.targetId !== targetId || action["expectedTargetEpoch"] !== current.epoch) return refuse(ComputerRefusalCode.StaleTarget);
@@ -73,9 +83,10 @@ export class FakeComputerEngine {
 }
 
 /** A port over the fake engine: `begin` gives a generation whose `prepare` runs the engine at once and `await` returns the terminal view. `unavailable` gives the refused begin. */
-export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" | "no_owner" | "elevated_host"): IComputerAutomationPort & { readonly prepared: FakeAction[]; readonly cancelled: number } {
+export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" | "no_owner" | "elevated_host", options: { readonly pixels?: boolean } = {}): IComputerAutomationPort & { readonly prepared: FakeAction[]; readonly cancelled: number } {
   const done = new Map<string, IComputerActionView>();
   const prepared: FakeAction[] = [];
+  const captures = new Map<string, typeof FAKE_CAPTURE>();
   const state = { prepared, cancelled: 0 };
   const generation: IComputerGeneration = {
     check: () => undefined,
@@ -84,11 +95,14 @@ export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" 
       prepared.push(call.action);
       const id = `a${prepared.length}`;
       const result = engine.run(call.action, call.targetId);
+      if (result.receipt.kind === ComputerReceiptKind.Screenshot) captures.set(`cc_${id}`, FAKE_CAPTURE);
       done.set(id, { id, ...(result.targetId === undefined ? {} : { targetId: result.targetId }), state: { phase: "terminal", receipt: result.receipt } });
       return id;
     },
     async await(actionId) { const view = done.get(actionId); if (view === undefined) throw new Error("computer action unavailable"); return view; },
-    async capture() { throw new Error("computer capture unavailable"); },
+    async capture(captureId) { const found = captures.get(captureId); if (found === undefined) throw new Error("computer capture unavailable"); return { id: captureId, sha256: found.sha256, bytes: found.bytes, width: found.width, height: found.height, mediaType: found.mediaType }; },
+    /** The pixels only when the fake person's consent is on (`options.pixels`), like the host port. */
+    async pixels(captureId) { return options.pixels === true && captures.has(captureId) ? { mediaType: "image/png" as const, data: FAKE_PNG } : null; },
     async cancelAll() { state.cancelled += 1; },
   };
   return {

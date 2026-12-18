@@ -158,3 +158,22 @@ test("receipts move the target machine: attached readies it, snapshot keeps refs
   expect(await phase()).toMatchObject({ phase: "ready", observation: { target: { targetEpoch: 3 }, snapshot: null } });
   await expect(prepare(w.env, { requestId: "r4", targetId, action: { kind: ComputerActionKind.Click, expectedTargetEpoch: 3, snapshotId: "sn", elementRef: "e1" } })).rejects.toThrow(/changed/);
 });
+
+test.each([
+  ["consent on", true, true],
+  ["consent off", false, false],
+  ["a non boolean", "yes", false],
+  ["absent", undefined, false],
+])("the implicit grant takes its pixel flag from the host input: %s", async (_name, screenshots, expected) => {
+  const w = world();
+  await prepare(w.env, { implicitConsent: true, window: win("w1"), ...(screenshots === undefined ? {} : { screenshots }) });
+  expect((await w.repository.approvedGrants(TENANT, 10))[0]!.screenshots).toBe(expected);
+});
+
+test("a screenshot is admitted on a grant without the pixel flag: the flag gates only the model", async () => {
+  const w = world();
+  const attachedAction = await attachReady(w);
+  const shot = await prepareComputerAction(w.env, { caller: agent, sessionId: "s1", requestId: "r_shot", targetId: identityOf(attachedAction).targetId, action: { kind: ComputerActionKind.Screenshot, expectedTargetEpoch: 1 } }, scope);
+  expect(shot.state.phase).toBe("queued");
+  expect(shot.request.authority.screenshots).toBe(false);
+});

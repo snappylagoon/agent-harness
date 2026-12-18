@@ -1661,6 +1661,8 @@ The app binds its native computer controller and drains queued computer actions 
 | `computer.actions.claim` | rest | `POST /api/v1/harness/computer/actions/{action_id}/claim` | `claimComputerAction` | EXISTS | computer:control |
 | `computer.actions.receipt` | rest | `POST /api/v1/harness/computer/actions/{action_id}/receipt` | `submitComputerReceipt` | EXISTS | computer:control |
 | `computer.takeover.report` | rest | `POST /api/v1/harness/computer/targets/{target_id}/takeover` | `reportComputerTakeover` | EXISTS | computer:control |
+| `computer.captures.upload` | rest | `POST /api/v1/harness/computer/captures/{action_id}` | `uploadComputerCapture` | EXISTS | computer:control |
+| `computer.consent.screenshots` | rest | `POST /api/v1/harness/computer/consent/screenshots` | `setComputerScreenshotConsent` | EXISTS | computer:authorize |
 | `computer.status` | rest | `GET /api/v1/harness/computer/status` | `computerStatus` | EXISTS | computer:read and session view |
 | `computer.grants.revoke` | rest | `POST /api/v1/harness/computer/grants/{grant_id}/revoke` | `revokeComputerGrant` | EXISTS | computer:authorize and person/session admin |
 | `computer.resume` | rest | `POST /api/v1/harness/computer/targets/{target_id}/resume` | `resumeComputerTarget` | EXISTS | computer:authorize and a person |
@@ -1672,6 +1674,8 @@ The app binds its native computer controller and drains queued computer actions 
 | `computer.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `automation_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current controller; at most 50 |
 | `computer.actions.claim` | `action_id`, `controller_instance_id`, `controller_epoch` | the controller request, or `null` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | A second claim answers `null`; the request carries identity, deadline, authority and the typed action |
 | `computer.takeover.report` | `target_id`, `reason` (`user_takeover`, `elevated_window`), `target_epoch` | `{ id, phase, reason? }` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | Inert for a foreign, stale, closed or already waiting target |
+| `computer.captures.upload` | `action_id`, `controller_instance_id`, `controller_epoch`, `artifact_id`, `data_base64` | `{}` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | The PNG of a screenshot action as base64 in a JSON body; verified against the receipt (signature, size, dimensions, sha256) |
+| `computer.consent.screenshots` | `enabled` | `{}` | `forbidden_scope` | The person's consent for pixels to reach the model; in memory, default off, cleared when the controller unbinds |
 | `computer.status` | `session_id` | `{ available, reason?, grant, target }` | `session_not_found`, `automation_resource_not_found` | `reason` is `os`, `elevated_host` or `no_controller`; no controller identity |
 | `computer.grants.revoke` | `grant_id`, `expected_revision` | the grant view | `forbidden_scope`, `version_conflict`, `automation_resource_not_found` | Person only; stops open actions and closes the target |
 | `computer.resume` | `target_id` | `{ id, phase, reason? }` | `forbidden_scope`, `automation_resource_not_found` | Person only; the snapshot is dropped |

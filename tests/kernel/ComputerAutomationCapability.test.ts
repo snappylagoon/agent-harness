@@ -30,6 +30,7 @@ describe("the guarded ctx.computerAutomation", () => {
     prepare: async () => "a1",
     await: async () => ({ id: "a1", state: { phase: "terminal" } }),
     capture: async () => ({ id: "c", sha256: "s", bytes: 1, width: 1, height: 1, mediaType: "image/png" }),
+    pixels: async () => null,
     cancelAll: async () => undefined,
   };
   const port: IComputerAutomationPort = { begin: () => generation, checkSecrets: () => undefined, redact: (text) => text };
@@ -51,6 +52,7 @@ describe("the guarded ctx.computerAutomation", () => {
     ["prepare", (g: IComputerGeneration) => g.prepare({ callId: "c", caller, action: { kind: "screenshot" } })],
     ["await", (g: IComputerGeneration) => g.await("a1", new AbortController().signal)],
     ["capture", (g: IComputerGeneration) => g.capture("c", caller)],
+    ["pixels", (g: IComputerGeneration) => g.pixels("c", caller)],
     ["cancelAll", (g: IComputerGeneration) => g.cancelAll()],
   ] as const)("a revoke acts at the next %s of a generation already begun", async (_name, verb) => {
     let held: readonly PluginCapabilityName[] = [Computer];

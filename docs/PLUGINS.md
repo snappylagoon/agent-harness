@@ -159,6 +159,8 @@ plugins:
 
 A file may also hold an operator allow list, `allow: { <plugin id>: [capability, ...] }`: a ceiling (a plugin with an entry gets nothing beyond it) and a pre-approval (a listed capability needs no ask). It is the only part of the file that touches grants. `plugins.list` shows each plugin's `trust` and its declared capabilities.
 
+A row may later get the option `isolation: process | worker` (default `process`; add-only). It is specified in docs/specs/2026-12-18-plugin-worker-isolation-spec.md and not built: today a row with `isolation` is an error, and `worker` will be refused with a clear error until the build is done.
+
 The file is validated with zod (`PluginsConfigSchema`; unknown fields and duplicate ids are errors that give the path, for
 example `plugins.0.module`). `loadPluginsConfig(path)` reads it, `parsePluginsYaml(text)` parses text. Editing the file and
 calling `kernel.sync(rows)` creates new rows, removes missing ones (and what they registered), remounts a plugin whose

@@ -33,6 +33,37 @@ Without a `plugin.json`, the loader falls back to `package.json`. The `id` is th
 
 The kind of a plugin is `core` or `community`. The kernel derives it from the trust with `pluginKind(trust)`: `bundled` gives `core`, every other trust gives `community`. A plugin never sets its own trust or kind. At load, `checkManifestAgainstCode(manifest, { name, capabilities })` lists a mismatch between the manifest and the code: an id that differs from the `definePlugin` name, and capabilities that differ as sets.
 
+## Core plugin folders emulate a repo
+
+Each core plugin lives in `packages/plugin-*`. The folder is shaped like the repo of a community plugin, so it can move to its own repo later with no change of layout.
+
+| Path | Purpose |
+|---|---|
+| `plugin.json` | The manifest (see above). The kernel reads it when it exists. |
+| `README.md` | What the plugin does, its capabilities and seams, how to build a release. |
+| `src/` | The sources. The entry is `src/index.ts`. |
+| `package.json` | The package name, version and exports. |
+
+A release is one folder: `plugin.json` (with `entry` set to `index.js`), the bundled entry `index.js`, and an optional `styles.css` (from the folder root or from `src/`). Packages `@agent-harness/*` stay external in the bundle.
+
+Build a release with the script:
+
+```
+bun scripts/PluginRelease.ts packages/plugin-clock [--out <dir>] [--dry-run] [--timeout <seconds>]
+```
+
+| Flag | Meaning |
+|---|---|
+| `--out <dir>` | The base folder. The release goes to `<dir>/<id>/`. The default is `dist/plugins`. |
+| `--dry-run` | List the files the script would write. No build and no write. It prints the hash of each source file. |
+| `--timeout <seconds>` | The default is 120. A step that runs longer prints `STALE: <step>` and the script exits non-zero. |
+
+The script prints one progress line per step with the elapsed seconds, and one `sha256  <file>` line per output file. Without a `plugin.json`, it derives the manifest from `package.json` with the loader fallback and writes it. It never uses the network and never writes outside the out folder.
+
+Self-containment rule: a plugin imports other packages only through their public entries. A relative import never leaves the package folder. The guard `tests/guards/PluginFolders.test.ts` enforces this.
+
+Later, the folders move to real repos (deferred step cc7). The host will vendor a pinned copy of a repo. The move copies the folder and keeps the layout. The kind stays derived from the trust by `pluginKind`. A plugin never sets its own kind.
+
 ## Seams and registries
 
 Cordis allows one provider per service key. So there are two kinds of service:

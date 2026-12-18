@@ -6,6 +6,9 @@ import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import type { ContextMeasure } from "@agent-harness/app/features/chat/Adapter";
 import { toolServerTotals } from "@agent-harness/app/features/settings/Collection";
 import { labelsForModel, turnSettings, withChoice } from "@agent-harness/app/features/chat/Settings";
+import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
+import { TurnStage } from "@agent-harness/app/feed/TurnStage";
+import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { cacheHitRate } from "@agent-harness/core/generation/Result";
 import { formatCacheHit, formatTokens } from "@agent-harness/app/lib/Format";
 
@@ -197,5 +200,13 @@ describe("a shell call in the chat", () => {
     expect(bashView({ ...call({}, ""), name: "file_read" })).toBeNull();
     expect(bashTitle("x".repeat(200))).toHaveLength(80);
     expect(bashTitle("first\nsecond")).toBe("first");
+  });
+});
+
+describe("the composer's running flag", () => {
+  test("a view that ended is not live, even when its state is unknown", () => {
+    const ended = { ...emptyLiveTurn("hi", "t1"), state: TurnStage.Unknown, ended: true };
+    expect(viewOfLive(ended, "t1").live).toBe(false);
+    expect(viewOfLive({ ...ended, ended: false }, "t1").live).toBe(true);
   });
 });

@@ -49,6 +49,21 @@
       "@agent-harness/kernel/*": [
         "./packages/kernel/src/*"
       ],
+      "@agent-harness/acp/*": [
+        "./packages/acp/src/*"
+      ],
+      "@agent-harness/acp-agent/*": [
+        "./packages/acp-agent/src/*"
+      ],
+      "@agent-harness/plugin-code-review/*": [
+        "./packages/plugin-code-review/src/*"
+      ],
+      "@agent-harness/plugin-issue-gate/*": [
+        "./packages/plugin-issue-gate/src/*"
+      ],
+      "@agent-harness/plugin-notes-data/*": [
+        "./packages/plugin-notes-data/src/*"
+      ],
       "@agent-harness/plugin-agent/*": [
         "./packages/plugin-agent/src/*"
       ],

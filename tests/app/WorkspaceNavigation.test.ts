@@ -5,8 +5,8 @@ import { createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { createWorkspaceNavigation, refreshTiming } from "@agent-harness/app/features/navigation/Controller";
 import { CHATS_PATH, GLOBAL_WORKSPACE, panePath, parseWorkspaceRoute, sessionPath, sessionsGridPath, workspacePath } from "@agent-harness/app/features/navigation/Routes";
-import { NavigationEventKind, NavigationPhase, navigationTransition } from "@agent-harness/app/features/navigation/State";
-import type { NavigationState } from "@agent-harness/app/features/navigation/State";
+import { NavigationEventKind, NavigationPhase, displayedNavigation, navigationTransition } from "@agent-harness/app/features/navigation/State";
+import type { NavigationEvent, NavigationState } from "@agent-harness/app/features/navigation/State";
 import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
 import { closePane, defaultLayout, focusPane, groupsOf, openPane, openSessionPane, splitActive } from "@agent-harness/app/features/layout/Layout";
 import { flushLayouts, getLayout, resetLayouts, setLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
@@ -142,16 +142,58 @@ describe("navigation lifecycle", () => {
     expect(navigationTransition(initial, kind === NavigationEventKind.Missing ? { kind, requestId: 1 } : { kind, requestId: 1, error: "late" })).toBe(initial);
   });
   const ready = { phase: NavigationPhase.Ready, requestId: 1, target: "/chats", route: parseWorkspaceRoute("/chats"), rootId: null } as const;
-  const refreshing: NavigationState = { phase: NavigationPhase.Resolving, requestId: 2, target: "/chats", previous: ready };
+  const resolving: NavigationState = { phase: NavigationPhase.Resolving, requestId: 2, target: "/chats", previous: ready };
+  const refreshing: NavigationState = { phase: NavigationPhase.Refreshing, requestId: 2, target: "/chats", view: ready };
+  const resolved = (requestId: number) => ({ kind: NavigationEventKind.Resolved, requestId, target: "/chats", route: ready.route, rootId: null });
   test.each([
-    ["refreshing", refreshing, { kind: NavigationEventKind.Stale, requestId: 2 }, { ...ready, stale: true }],
-    ["refreshing", refreshing, { kind: NavigationEventKind.Stale, requestId: 1 }, refreshing],
-    ["first load", initial, { kind: NavigationEventKind.Stale, requestId: 2 }, initial],
-    ["first load", initial, { kind: NavigationEventKind.Failed, requestId: 2, error: "x" }, { phase: NavigationPhase.Failed, requestId: 2, target: "/chats", error: "x" }],
-    ["stale ready", { ...ready, stale: true }, { kind: NavigationEventKind.Requested, requestId: 3, target: "/chats" }, { phase: NavigationPhase.Resolving, requestId: 3, target: "/chats", previous: { ...ready, stale: true } }],
-    ["refreshing", refreshing, { kind: NavigationEventKind.Resolved, requestId: 2, target: "/chats", route: ready.route, rootId: null }, { ...ready, requestId: 2 }],
-  ] as const)("transition table: %s + %j", (_name, from, event, to) => {
-    expect(navigationTransition(from as NavigationState, event)).toEqual(to);
+    ["ready + refresh of the same target", ready, { kind: NavigationEventKind.Requested, requestId: 2, target: "/chats", refresh: true }, refreshing],
+    ["stale ready + refresh clears stale", { ...ready, stale: true }, { kind: NavigationEventKind.Requested, requestId: 2, target: "/chats", refresh: true }, refreshing],
+    ["ready + other target", ready, { kind: NavigationEventKind.Requested, requestId: 2, target: "/projects" }, { phase: NavigationPhase.Resolving, requestId: 2, target: "/projects", previous: ready }],
+    ["ready + refresh of another target", ready, { kind: NavigationEventKind.Requested, requestId: 2, target: "/projects", refresh: true }, { phase: NavigationPhase.Resolving, requestId: 2, target: "/projects", previous: ready }],
+    ["refreshing + resolved", refreshing, resolved(2), { ...ready, requestId: 2 }],
+    ["refreshing + newer request of another target", refreshing, { kind: NavigationEventKind.Requested, requestId: 3, target: "/projects" }, { phase: NavigationPhase.Resolving, requestId: 3, target: "/projects", previous: ready }],
+    ["refreshing + failed keeps the view", refreshing, { kind: NavigationEventKind.Failed, requestId: 2, error: "x" }, { ...ready, stale: true }],
+    ["refreshing + stale", refreshing, { kind: NavigationEventKind.Stale, requestId: 2 }, { ...ready, stale: true }],
+    ["refreshing + missing", refreshing, { kind: NavigationEventKind.Missing, requestId: 2 }, { phase: NavigationPhase.Missing, requestId: 2, target: "/chats" }],
+    ["refreshing + stale of an older request", refreshing, { kind: NavigationEventKind.Stale, requestId: 1 }, refreshing],
+    ["resolving + stale", resolving, { kind: NavigationEventKind.Stale, requestId: 2 }, { ...ready, stale: true }],
+    ["resolving + stale of an older request", resolving, { kind: NavigationEventKind.Stale, requestId: 1 }, resolving],
+    ["first load + stale", initial, { kind: NavigationEventKind.Stale, requestId: 2 }, initial],
+    ["first load + failed", initial, { kind: NavigationEventKind.Failed, requestId: 2, error: "x" }, { phase: NavigationPhase.Failed, requestId: 2, target: "/chats", error: "x" }],
+    ["stale ready + new target", { ...ready, stale: true }, { kind: NavigationEventKind.Requested, requestId: 3, target: "/chats" }, { phase: NavigationPhase.Resolving, requestId: 3, target: "/chats", previous: { ...ready, stale: true } }],
+    ["resolving + resolved", resolving, resolved(2), { ...ready, requestId: 2 }],
+    ["stopped is terminal", { phase: NavigationPhase.Stopped, requestId: 2, target: "/chats" }, { kind: NavigationEventKind.Requested, requestId: 3, target: "/chats", refresh: true }, { phase: NavigationPhase.Stopped, requestId: 2, target: "/chats" }],
+  ] as const)("transition table: %s", (_name, from, event, to) => {
+    expect(navigationTransition(from as NavigationState, event as NavigationEvent)).toEqual(to);
+  });
+  test("a refresh of the open session never enters resolving, and a failing one ends ready and stale", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const a = (await demo.client.sessions.create({ title: "Live" })).session;
+    let fail = false;
+    const client = { ...demo.client, sessions: { ...demo.client.sessions, get: (input: { sessionId: string }) => { if (!fail) return demo.client.sessions.get(input); throw new AgentError({ code: "network_error", message: "down" }); } } } as AgentClient;
+    const { nav, queries } = owner(client);
+    await nav.request(sessionPath(GLOBAL_WORKSPACE, a.id));
+    const target = nav.snapshot().target;
+    const seen: { phase: string; shown: boolean }[] = [];
+    nav.subscribe(() => { const s = nav.snapshot(); seen.push({ phase: s.phase, shown: displayedNavigation(s) !== null }); });
+    await queries.fetchQuery({ queryKey: keys.sessions.get(a.id), queryFn: () => client.sessions.get({ sessionId: a.id }) });
+    await queries.invalidateQueries({ queryKey: keys.sessions.get(a.id) });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(seen.map((s) => s.phase)).toContain(NavigationPhase.Refreshing);
+    expect(seen.map((s) => s.phase)).not.toContain(NavigationPhase.Resolving);
+    expect(seen.every((s) => s.shown)).toBe(true);
+    expect(nav.snapshot()).toMatchObject({ phase: "ready", target });
+    seen.length = 0;
+    const logged = console.error;
+    console.error = () => {};
+    try {
+      fail = true;
+      await queries.invalidateQueries({ queryKey: keys.sessions.get(a.id) });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    } finally { console.error = logged; }
+    expect(seen.map((s) => s.phase)).not.toContain(NavigationPhase.Failed);
+    expect(seen.map((s) => s.phase)).not.toContain(NavigationPhase.Resolving);
+    expect(nav.snapshot()).toMatchObject({ phase: "ready", target, stale: true });
   });
   test("a failing background refresh keeps the ready view, retries twice and logs the error", async () => {
     const demo = createDemoBackend({ validate: true });

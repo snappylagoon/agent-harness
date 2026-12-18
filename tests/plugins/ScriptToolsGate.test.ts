@@ -73,7 +73,7 @@ describe("through the real path", () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const base = { session_id: null, tenant: "t1", turn_id: "t", at: "2031-05-06T07:08:09.000Z", seq: 1, event: HookEvent.PreToolUse, tool_use_id: "u", step: 1, access: null } as const;
   const payload = (tool: string, input: unknown, extra: Record<string, unknown> = {}): HookPayload => ({ ...base, tool_name: tool, tool_input: input, ...extra }) as unknown as HookPayload;
-  const GRANT = [PluginCapability.ContributeTools, PluginCapability.HooksGate];
+  const GRANT = [PluginCapability.ContributeTools, PluginCapability.HooksGate, PluginCapability.TurnTools];
 
   async function world(allow: Record<string, string[]> | undefined, withBlock = false) {
     const dispatcher = new HookDispatcher();

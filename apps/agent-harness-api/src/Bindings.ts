@@ -418,6 +418,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "plugins.grants.deny": (c, p) => c.host.denyPluginGrant({ caller: who(c), id: p["id"], capability: p["capability"] }),
   "plugins.grants.revoke": (c, p) => c.host.revokePluginGrant({ caller: who(c), id: p["id"], capability: p["capability"] }),
   "plugins.kill": (c, p) => c.host.killPluginFor({ caller: who(c), id: p["id"] }),
+  "plugins.audit.list": async (c, p) => pageOf(await c.host.listPluginAudit({ caller: who(c), limit: p.limit })),
   "plugins.safe_mode.set": (c, p) => c.host.setSafeModeFor({ caller: who(c), enabled: p["enabled"] }),
   "plugins.kill_all.set": (c, p) => c.host.setGlobalKillFor({ caller: who(c), enabled: p["enabled"] }),
   "ui.plugins.remove": (c, p) => c.host.removeUiPlugin({ id: p["id"] }, { id: who(c).id, source: "api" }),

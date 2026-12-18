@@ -10,7 +10,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { SEARCH_SKIPPED, samePlace, workspaceFolderStore } from "@agent-harness/agent";
+import { SEARCH_SKIPPED, samePlace } from "@agent-harness/agent";
 import { SessionForbidden } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
@@ -78,11 +78,9 @@ export async function rootsAndTaskFolder(host: IHost, input: FilesTreeInput): Pr
     if (own.path !== null) {
       found.push({ name: "workspace", path: own.path });
     }
-    const file = host.workspaceFoldersFile;
-    if (file !== null) {
-      for (const folder of workspaceFolderStore(file).list()) {
-        found.push({ name: basename(folder.path) || folder.path, path: folder.path, kind: "granted" });
-      }
+    // the session's reach: a chat's own list (and its project's repos when it asked for them), never the library
+    for (const folder of await host.sessionReach(input.sessionId)) {
+      found.push({ name: basename(folder.path) || folder.path, path: folder.path, kind: "granted" });
     }
   } else if (input.projectId !== undefined) {
     // refused as `getProject` refuses: a caller who cannot view the project lists nothing

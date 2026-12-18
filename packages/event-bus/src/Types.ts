@@ -112,7 +112,7 @@ export const EventActorKind = { Person: "person", Agent: "agent", System: "syste
 export type EventActorKind = (typeof EventActorKind)[keyof typeof EventActorKind];
 
 /** What a `plugin.audit` event records (docs/PLUGIN_CAPABILITIES.md, "Audit"). */
-export const PluginAuditKind = { GrantTransition: "grant_transition", CapabilityDenied: "capability_denied", SensitiveUse: "sensitive_use", Kill: "kill", SafeMode: "safe_mode" } as const;
+export const PluginAuditKind = { GrantTransition: "grant_transition", CapabilityDenied: "capability_denied", SensitiveUse: "sensitive_use", Kill: "kill", SafeMode: "safe_mode", CommunityGate: "community_gate" } as const;
 export type PluginAuditKind = (typeof PluginAuditKind)[keyof typeof PluginAuditKind];
 
 /** The `data` of a `plugin.audit` event (snake_case on the wire). Values are small facts and hashes: never a secret, a prompt or an argument. */

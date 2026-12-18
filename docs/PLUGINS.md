@@ -33,6 +33,35 @@ Without a `plugin.json`, the loader falls back to `package.json`. The `id` is th
 
 The kind of a plugin is `core` or `community`. The kernel derives it from the trust with `pluginKind(trust)`: `bundled` gives `core`, every other trust gives `community`. A plugin never sets its own trust or kind. At load, `checkManifestAgainstCode(manifest, { name, capabilities })` lists a mismatch between the manifest and the code: an id that differs from the `definePlugin` name, and capabilities that differ as sets.
 
+## Community plugins
+
+A community plugin is an engine install: a GitHub release with a `plugin.json` and one prebuilt JS file (docs/MARKETPLACE.md, "Community plugins"). The host mounts it. The engine installer only fetches, checks and records it.
+
+**The gate.** Each person has a community gate: `restricted` (the default) or `allowed`. `plugins.community_gate.get` reads it. `plugins.community_gate.set` changes it and writes an audit fact of kind `community_gate`. The host keeps it in `community-gate.json` beside the plugin overrides file (in memory when the host has no overrides file).
+
+| Gate | Boot | Install, update, enable | Browse and uninstall |
+|---|---|---|---|
+| `restricted` | No community plugin mounts. | Refused with `community_restricted` (403). | The list, `inspect` and `update_check` read. `uninstall` and disable work. |
+| `allowed` | The enabled ones mount. | Work. | Work. |
+
+Setting the gate acts at once: `restricted` unmounts every community plugin, and `allowed` mounts the enabled ones. Safe mode and the global kill always win: nothing community mounts while either is on, whatever the gate says.
+
+**The row.** At boot, `createHost` reads the install state of the `marketplace` row and adds one row (`marketplaceRows` in `packages/host/src/methods/Community.ts`) for each enabled engine install: `{ id, module: <absolute entry file>, source: "marketplace" }`. The kernel gives it trust `marketplace` and so kind `community`. The plugin never sets either. The row is not written to the plugins file or to the overrides file: the install state (`installed.json`, `enabled`) owns the switch. Its capabilities stay closed until `plugins.grants.approve` approves them.
+
+**The state of one plugin.** One pure reducer in `plugin-marketplace` (`reduceCommunity`) owns the states `available`, `downloading`, `awaiting_approval`, `installed_disabled`, `enabled`, `update_available`, `removing` and `failed`. The host keeps the states that the install state cannot show (in flight, `failed`, `update_available`) in memory. A stale call returns the state unchanged with `changed: false`.
+
+| Call | Does |
+|---|---|
+| `plugins.catalogue.list` | Lists the catalogue entries with `installed`, `update_available`, `state` and `actions`. |
+| `marketplace.community.inspect` | Shows the version, repo, capabilities and JS file hash. Keeps nothing. |
+| `marketplace.community.install` | Without `trusted`, answers `needs_trust` and keeps nothing. With it, keeps the files and the plugin is off. `sha256` pins the hash the person saw; another hash gives `marketplace_hash_mismatch`. |
+| `marketplace.set_enabled` | For `<id>@community`, turns the plugin on or off in the install state and mounts or unmounts it now. |
+| `marketplace.community.update_check` | Looks at the newest release. A new version, hash or capability set gives `update_available`. |
+| `marketplace.community.update` | Moves to the newest release. It needs `trusted`; `needs_trust` says if the hash or the capabilities changed. An enabled plugin mounts again. |
+| `marketplace.community.uninstall` | Unmounts, then deletes the files and the record. |
+
+The catalogue comes from `createHost({ communityCatalogue })`: a folder, `owner/repo` or a git URL with `community-plugins.json`. Without it the catalogue is empty. A catalogue that is a git source is read again after five minutes.
+
 ## Seams and registries
 
 Cordis allows one provider per service key. So there are two kinds of service:

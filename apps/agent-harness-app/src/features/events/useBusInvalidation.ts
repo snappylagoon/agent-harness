@@ -12,6 +12,8 @@ import { EVERYTHING, INVALIDATES, intersectTypes } from "./invalidation";
 import {native} from "../../native/Native";
 import {connectBrowserActions} from "../browser/Automation";
 import type {BrowserActionFeed} from "../browser/Automation";
+import {connectComputerActions} from "../computer/Automation";
+import type {ComputerActionFeed} from "../computer/Automation";
 
 // The ONE place where the host's event bus (`events.subscribe`) refreshes what the app shows. An event type maps to the query keys it makes stale
 // (`INVALIDATES`); the keys of a burst are joined and invalidated ONCE after a short quiet time, so no screen polls and no screen invalidates
@@ -60,8 +62,8 @@ type Item = { readonly kind?: unknown; readonly type?: unknown;readonly data?:un
  * Subscribe and call `invalidate` with the union of the keys of what happened, once per burst. Returns the function that stops it (aborts the
  * stream, drops what is pending). `invalidate` gets every key at once on the first look, on a `gap` and on a reconnect.
  */
-export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel;readonly browser?:BrowserActionFeed } = {}): () => void {
-  const { swap,browser } = options;
+export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel;readonly browser?:BrowserActionFeed;readonly computer?:ComputerActionFeed } = {}): () => void {
+  const { swap,browser,computer } = options;
   const abort = new AbortController();
   const pending = new Map<string, QueryKey>();
   let burst = 0; // events marked since the last flush: a busy session (sub-agents) makes the next window longer
@@ -103,8 +105,8 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         last = (await client.events.read({ types, limit: 1 })).head;
       }
       if (abort.signal.aborted) return;
-      stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);browser?.disconnect();browser?.reconcile();}} });
-      browser?.reconcile();
+      stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);browser?.disconnect();browser?.reconcile();computer?.disconnect();computer?.reconcile();}} });
+      browser?.reconcile();computer?.reconcile();
       if (first) {
         first = false;
         mark(EVERYTHING); // what was fetched before the head was read
@@ -114,12 +116,12 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         const one = item as Item;
         if (one.kind === "gap") {
           mark(EVERYTHING);
-          browser?.disconnect();browser?.reconcile();
+          browser?.disconnect();browser?.reconcile();computer?.disconnect();computer?.reconcile();
         } else if (one.type === EventType.HostRestarting) {
-          browser?.disconnect();
+          browser?.disconnect();computer?.disconnect();
           swap?.markPending(); // the stream is expected to drop next
         } else {
-          browser?.fact(one);
+          browser?.fact(one);computer?.fact(one);
           mark(invalidatesOf(String(one.type)));
         }
       }
@@ -127,7 +129,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
       // a dropped connection, or a host with no such stream: opened again below
     }
     const seen = Number(stream?.cursor ?? 0);
-    if(!abort.signal.aborted)browser?.disconnect();
+    if(!abort.signal.aborted){browser?.disconnect();computer?.disconnect();}
     if (Number.isSafeInteger(seen) && seen > last) {
       last = seen;
     }
@@ -157,6 +159,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
     clearTimeout(retryTimer);
     pending.clear();
     browser?.stop();
+    computer?.stop();
   };
 }
 
@@ -168,12 +171,14 @@ export function useBusInvalidation(): void {
     () => {
       const port=mode==="tauri"?native.browser()?.automation:undefined;
       const browser=port?connectBrowserActions(client,port):undefined;
+      const computerPort=mode==="tauri"?native.computer()?.automation:undefined;
+      const computer=computerPort?connectComputerActions(client,computerPort):undefined;
       return startBusInvalidation(client, (list) => {
         for (const queryKey of list) {
           // refetchType 'active': only what a screen shows is read again; the rest is marked stale and read when opened
           void queries.invalidateQueries({ queryKey, refetchType: "active" });
         }
-      }, { swap,browser });
+      }, { swap,browser,computer });
     },
     [client, swap, queries,mode],
   );

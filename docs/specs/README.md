@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Computer use never binds, and the turn-end chip: plan](2026-12-18-computer-use-bind-and-turn-end-plan.md) | Plan (steps cu1 to cu3): `no_owner` because the app binds once and only with the dock on screen, plus host defects (cached refusal, `apps` refused, missing grant deps); the "unknown state" chip because `completed` is not a turn state and `feed.end` repeats a seq; fixes and a bind state machine. |
 | [Native half of a plugin: plan](2026-12-18-native-half-plan.md) | Plan, slices n0 to n2 built: one shared lifecycle for a plugin's native half (bind at start and reconnect, host-wide status with no chat, a registry and a guard); n3 to n5 (browser and dictation, a manifest field, one multiplexed stream) not built |
 | [Turn-boundary freeze: plan](2026-12-18-turn-boundary-freeze-plan.md) | Plan (steps fz1 to fz5): the chat panel freezes at turn start and end; root cause a nested lease in the turn transaction (15 s stall) plus the main area going `inert` during a background refresh; fixes, transition table and real-window checks. |
 | [Core and community plugins: plan](2026-12-18-core-community-plugins-plan.md) | Plan (nothing built): how Obsidian splits core and community plugins; the line by trust tier; one `plugin.json` manifest for both; core plugins in own repos (mirror, then pinned vendoring); catalogue and install state machine; steps cc0 to cc7 and 7 open decisions. |

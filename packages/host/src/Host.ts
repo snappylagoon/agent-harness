@@ -1386,7 +1386,7 @@ export function registryAgentSource(
   meterOf?: (session: Session) => () => Promise<MeterReading | null>,
   browser?: BrowserToolsPort,
   /** The plugin turn tools of a turn (`PluginTurnTools.ts`); the names of the other sources are passed so a plugin never shadows them. Absent: none. */
-  pluginTools?: (session: Session, turnId: string | undefined, reserved: ReadonlySet<string>) => Promise<PluggedTools>,
+  pluginTools?: (session: Session, turnId: string | undefined, reserved: ReadonlySet<string>, toolsEnabled: readonly string[] | null) => Promise<PluggedTools>,
   /** Told which plugin owns each tool the plugins offer in a turn (provenance); the map fills as the tools are listed. */
   onToolOwners?: (session: Session, owners: ReadonlyMap<string, string>) => void,
 ): IAgentSource {
@@ -1452,7 +1452,7 @@ export function registryAgentSource(
           }
         }
       }
-      const pluggedTools = pluginTools === undefined ? undefined : await pluginTools(session, options.services?.turnId, reserved);
+      const pluggedTools = pluginTools === undefined ? undefined : await pluginTools(session, options.services?.turnId, reserved, enabled ?? null);
       const plugged = pluggedTools?.runtime;
       if (pluggedTools !== undefined) {
         onToolOwners?.(session, pluggedTools.owners);
@@ -1880,7 +1880,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() }, (session, turnId, reserved) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners))),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() }, (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

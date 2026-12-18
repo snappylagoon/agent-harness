@@ -2,7 +2,7 @@ import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { useRef } from "react";
 
 import { isResizeHolding, resetResizeHoldForTests } from "@agent-harness/app/lib/ResizeHold";
-import { IDLE_DRAG, ResizeDragEventKind as Kind, ResizeDragPhase as Phase, reduceResizeDrag, useResizeDrag } from "@agent-harness/app/lib/useResizeDrag";
+import { IDLE_DRAG, SETTLING_DRAG, ResizeDragEventKind as Kind, ResizeDragPhase as Phase, reduceResizeDrag, useResizeDrag } from "@agent-harness/app/lib/useResizeDrag";
 import type { ResizeDragEvent, ResizeDragState } from "@agent-harness/app/lib/useResizeDrag";
 
 import { cleanup, fireEvent, render, releaseDom } from "./Dom";
@@ -10,6 +10,7 @@ import { cleanup, fireEvent, render, releaseDom } from "./Dom";
 afterAll(() => releaseDom());
 afterEach(() => {
   cleanup();
+  document.body.removeAttribute("data-resizing");
   resetResizeHoldForTests();
 });
 
@@ -23,12 +24,19 @@ describe("the drag state machine", () => {
     ["idle ignores a finish", IDLE_DRAG, { kind: Kind.Finish, pointerId: 1 }, IDLE_DRAG],
     ["idle ignores an abandon", IDLE_DRAG, { kind: Kind.Abandon }, IDLE_DRAG],
     ["dragging + move stays", dragging, { kind: Kind.Move, pointerId: 1 }, dragging],
-    ["dragging + finish of the same pointer ends", dragging, { kind: Kind.Finish, pointerId: 1 }, IDLE_DRAG],
+    ["dragging + finish of the same pointer settles", dragging, { kind: Kind.Finish, pointerId: 1 }, SETTLING_DRAG],
     ["dragging ignores a finish of another pointer", dragging, { kind: Kind.Finish, pointerId: 2 }, dragging],
-    ["dragging + abandon without a pointer (blur, hidden, unmount) ends", dragging, { kind: Kind.Abandon }, IDLE_DRAG],
-    ["dragging + cancel of the same pointer ends", dragging, { kind: Kind.Abandon, pointerId: 1 }, IDLE_DRAG],
+    ["dragging + abandon without a pointer (blur, hidden, unmount) settles", dragging, { kind: Kind.Abandon }, SETTLING_DRAG],
+    ["dragging + cancel of the same pointer settles", dragging, { kind: Kind.Abandon, pointerId: 1 }, SETTLING_DRAG],
     ["dragging ignores a cancel of another pointer", dragging, { kind: Kind.Abandon, pointerId: 2 }, dragging],
     ["dragging ignores a second start", dragging, { kind: Kind.Start, pointerId: 2 }, dragging],
+    ["dragging ignores settled", dragging, { kind: Kind.Settled }, dragging],
+    ["idle ignores settled", IDLE_DRAG, { kind: Kind.Settled }, IDLE_DRAG],
+    ["settling + settled is idle", SETTLING_DRAG, { kind: Kind.Settled }, IDLE_DRAG],
+    ["settling + start drags again", SETTLING_DRAG, { kind: Kind.Start, pointerId: 3 }, { phase: Phase.Dragging, pointerId: 3 }],
+    ["settling ignores a move", SETTLING_DRAG, { kind: Kind.Move, pointerId: 1 }, SETTLING_DRAG],
+    ["settling ignores a finish", SETTLING_DRAG, { kind: Kind.Finish, pointerId: 1 }, SETTLING_DRAG],
+    ["settling ignores an abandon", SETTLING_DRAG, { kind: Kind.Abandon }, SETTLING_DRAG],
   ])("%s", (_name, state, event, expected) => {
     expect(reduceResizeDrag(state, event)).toEqual(expected);
   });
@@ -38,7 +46,7 @@ const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimation
 
 function Probe({ log, press = true }: { log: string[]; press?: boolean }) {
   const ref = useRef(null);
-  const handlers = useResizeDrag(() => (press ? { resize: (x) => void log.push(`resize ${x}`), finish: (x) => void log.push(`finish ${x}`), cancel: () => void log.push("cancel") } : null));
+  const handlers = useResizeDrag(() => (press ? { mark: document.body, resize: (x) => void log.push(`resize ${x}`), finish: (x) => void log.push(`finish ${x}`), cancel: () => void log.push("cancel") } : null));
   return <div ref={ref} data-testid="handle" {...handlers} />;
 }
 
@@ -115,6 +123,47 @@ describe("the drag hook", () => {
     render(<Probe log={log} />);
     fireEvent.pointerDown(handle(), { button: 2, pointerId: 1 });
     expect(isResizeHolding()).toBe(false);
+  });
+
+  test("data-resizing is on from the press, no easing; it goes one frame after the end, never before", async () => {
+    render(<Probe log={[]} />);
+    press();
+    expect(document.body.hasAttribute("data-resizing")).toBe(true);
+    fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 1 });
+    expect(document.body.hasAttribute("data-resizing")).toBe(true); // settling
+    await nextFrame();
+    await nextFrame();
+    expect(document.body.hasAttribute("data-resizing")).toBe(false);
+  });
+
+  test("a press while settling marks again and the old removal does not strip the new drag", async () => {
+    render(<Probe log={[]} />);
+    press();
+    fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 1 });
+    press();
+    await nextFrame();
+    await nextFrame();
+    expect(document.body.hasAttribute("data-resizing")).toBe(true);
+    fireEvent.pointerUp(handle(), { pointerId: 1, clientX: 1 });
+  });
+
+  test.each([
+    ["pointer cancel", () => fireEvent.pointerCancel(handle(), { pointerId: 1 })],
+    ["lost capture", () => fireEvent.lostPointerCapture(handle(), { pointerId: 1 })],
+  ])("%s leaves no data-resizing", async (_name, end) => {
+    render(<Probe log={[]} />);
+    press();
+    end();
+    await nextFrame();
+    await nextFrame();
+    expect(document.body.hasAttribute("data-resizing")).toBe(false);
+  });
+
+  test("unmounting mid-drag leaves no data-resizing", () => {
+    const view = render(<Probe log={[]} />);
+    press();
+    view.unmount();
+    expect(document.body.hasAttribute("data-resizing")).toBe(false);
   });
 
   test("the body is not selectable or re-cursored after the drag", () => {

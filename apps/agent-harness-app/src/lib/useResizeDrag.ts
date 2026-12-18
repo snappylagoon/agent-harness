@@ -1,40 +1,47 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef } from "react";
 
-import { beginResizeHold, ResizeHoldKind } from "./ResizeHold";
+import { beginResizeHold } from "./ResizeHold";
 
 // One drag of a panel edge that never touches React state. `pointermove` only stores the latest x; once per frame (requestAnimationFrame) the
-// session's `resize(x)` writes the width straight on the DOM nodes it holds. React state, storage and shared CSS variables are written once, in
-// the session's `finish(x)`, at pointer up. While the drag runs the resize hold (`ResizeHold.ts`) is on, so the dock, the native browser and the
-// terminal wait for it to end.
+// session's `resize(x)` writes ONE CSS custom property (the panel's width variable) on one node, and CSS lays the page out from it: the center, the
+// transcript and the dock reflow live. React state, storage and the other shared values are written once, in the session's `finish(x)`, at pointer
+// up. While the drag runs the resize hold (`ResizeHold.ts`) is on, but only what cannot follow live waits for it: the native browser panes and the
+// terminal PTY size. `data-resizing` is on the session's `mark` node from the press to one frame after the end (no easing while it is on).
 //
 // States and transitions (the pure `reduceResizeDrag`; any other pair is a stale event and changes nothing):
 //
 //   state     event                                              next
 //   idle      Start                                              dragging (pointer id kept)
 //   dragging  Move (same pointer)                                dragging (the shell keeps the latest x)
-//   dragging  Finish (pointer up of the same pointer)            idle: `finish(x)` commits
+//   dragging  Finish (pointer up of the same pointer)            settling: `finish(x)` commits
 //   dragging  Abandon (pointer cancel, lost capture, blur, tab hidden, unmount; a pointer id must match when given)
-//                                                                idle: `cancel()` puts the old width back
+//                                                                settling: `cancel()` puts the old width back
 //   dragging  Start                                              dragging (a second press on the handle is stale)
+//   settling  Settled (the frame after the end)                  idle: `data-resizing` goes
+//   settling  Start                                              dragging (the pending removal is done at once, the new drag marks again)
+//   settling  Move, Finish, Abandon                              settling (stale)
 
-export const ResizeDragPhase = { Idle: "idle", Dragging: "dragging" } as const;
+export const ResizeDragPhase = { Idle: "idle", Dragging: "dragging", Settling: "settling" } as const;
 export type ResizeDragPhase = (typeof ResizeDragPhase)[keyof typeof ResizeDragPhase];
 
 export type ResizeDragState =
   | { readonly phase: typeof ResizeDragPhase.Idle }
-  | { readonly phase: typeof ResizeDragPhase.Dragging; readonly pointerId: number | undefined };
+  | { readonly phase: typeof ResizeDragPhase.Dragging; readonly pointerId: number | undefined }
+  | { readonly phase: typeof ResizeDragPhase.Settling };
 
-export const ResizeDragEventKind = { Start: "start", Move: "move", Finish: "finish", Abandon: "abandon" } as const;
+export const ResizeDragEventKind = { Start: "start", Move: "move", Finish: "finish", Abandon: "abandon", Settled: "settled" } as const;
 export type ResizeDragEventKind = (typeof ResizeDragEventKind)[keyof typeof ResizeDragEventKind];
 
 export type ResizeDragEvent =
   | { readonly kind: typeof ResizeDragEventKind.Start; readonly pointerId: number | undefined }
   | { readonly kind: typeof ResizeDragEventKind.Move | typeof ResizeDragEventKind.Finish; readonly pointerId: number | undefined }
   /** `pointerId` is absent for events with no pointer (blur, hidden, unmount): they always apply. */
-  | { readonly kind: typeof ResizeDragEventKind.Abandon; readonly pointerId?: number | undefined };
+  | { readonly kind: typeof ResizeDragEventKind.Abandon; readonly pointerId?: number | undefined }
+  | { readonly kind: typeof ResizeDragEventKind.Settled };
 
 export const IDLE_DRAG: ResizeDragState = { phase: ResizeDragPhase.Idle };
+export const SETTLING_DRAG: ResizeDragState = { phase: ResizeDragPhase.Settling };
 
 export function reduceResizeDrag(state: ResizeDragState, event: ResizeDragEvent): ResizeDragState {
   switch (state.phase) {
@@ -43,16 +50,21 @@ export function reduceResizeDrag(state: ResizeDragState, event: ResizeDragEvent)
     case ResizeDragPhase.Dragging:
       switch (event.kind) {
         case ResizeDragEventKind.Finish:
-          return event.pointerId === state.pointerId ? IDLE_DRAG : state;
+          return event.pointerId === state.pointerId ? SETTLING_DRAG : state;
         case ResizeDragEventKind.Abandon:
-          return "pointerId" in event && event.pointerId !== undefined && event.pointerId !== state.pointerId ? state : IDLE_DRAG;
+          return "pointerId" in event && event.pointerId !== undefined && event.pointerId !== state.pointerId ? state : SETTLING_DRAG;
         default:
           return state; // Move keeps the state (the shell stores the x); a second Start is stale
       }
+    case ResizeDragPhase.Settling:
+      if (event.kind === ResizeDragEventKind.Settled) return IDLE_DRAG;
+      if (event.kind === ResizeDragEventKind.Start) return { phase: ResizeDragPhase.Dragging, pointerId: event.pointerId };
+      return state;
   }
 }
 
 /** A transparent full-viewport layer for the length of a drag: a native embed or webview under the pointer cannot swallow the pointer up. */
+export const RESIZING_ATTRIBUTE = "data-resizing";
 export const DRAG_OVERLAY_SLOT = "resize-drag-overlay";
 function showDragOverlay(): HTMLElement {
   const overlay = document.createElement("div");
@@ -65,6 +77,8 @@ function showDragOverlay(): HTMLElement {
 
 /** What a drag does to the page. `resize` runs at most once per frame; `finish` once at pointer up; `cancel` once when the drag is abandoned. */
 export type ResizeSession = {
+  /** The node that carries `data-resizing` (no easing) from the press to one frame after the end. */
+  readonly mark?: HTMLElement | null | undefined;
   /** Write the width for pointer x on the DOM nodes (a style write). No React state, no storage. */
   readonly resize: (x: number) => void;
   /** The pointer is released at x: write the final width and commit it (state, storage, shared variables). */
@@ -84,6 +98,7 @@ export type ResizeDragHandlers = {
 type Run = {
   drag: ResizeDragState;
   readonly session: ResizeSession;
+  readonly mark: HTMLElement | null;
   readonly element: HTMLElement;
   readonly endHold: () => void;
   readonly detach: () => void;
@@ -95,11 +110,21 @@ type Run = {
  * The handlers of one drag handle. `begin` runs on the primary-button press and returns the session (or null to ignore the press); it reads the
  * nodes it will write and the start width then. A press, the frames, the end paths and the unmount are all that touch the page.
  */
-export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => ResizeSession | null, options: { readonly kind?: ResizeHoldKind } = {}): ResizeDragHandlers {
-  const kind = options.kind ?? ResizeHoldKind.Other;
+export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => ResizeSession | null): ResizeDragHandlers {
   const beginRef = useRef(begin);
   beginRef.current = begin;
   const run = useRef<Run | null>(null);
+  // The settling phase: the mark stays one frame past the end so the width the commit sets is not eased towards. `flush` does the Settled step now.
+  const settling = useRef<{ readonly mark: HTMLElement | null; readonly frame: number } | null>(null);
+  const flush = useCallback(() => {
+    const pending = settling.current;
+    if (pending === null) {
+      return;
+    }
+    settling.current = null;
+    cancelAnimationFrame(pending.frame);
+    pending.mark?.removeAttribute(RESIZING_ATTRIBUTE);
+  }, []);
 
   const stop = useCallback((event: ResizeDragEvent & { readonly kind: typeof ResizeDragEventKind.Finish | typeof ResizeDragEventKind.Abandon }, x: number | null) => {
     const current = run.current;
@@ -107,7 +132,7 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
       return;
     }
     const next = reduceResizeDrag(current.drag, event);
-    if (next.phase !== ResizeDragPhase.Idle) {
+    if (next.phase !== ResizeDragPhase.Settling) {
       return; // a stale event, or another pointer
     }
     run.current = null;
@@ -125,11 +150,25 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
     } finally {
       // The hold ends after the commit, so what waited for it sees the final width.
       current.endHold();
+      const mark = current.mark;
+      settling.current = {
+        mark,
+        frame: requestAnimationFrame(() => {
+          settling.current = null;
+          mark?.removeAttribute(RESIZING_ATTRIBUTE);
+        }),
+      };
     }
   }, []);
 
-  // A drag still running when the handle goes away is abandoned.
-  useEffect(() => () => stop({ kind: ResizeDragEventKind.Abandon }, null), [stop]);
+  // A drag still running when the handle goes away is abandoned, and nothing is left marked.
+  useEffect(
+    () => () => {
+      stop({ kind: ResizeDragEventKind.Abandon }, null);
+      flush();
+    },
+    [stop, flush],
+  );
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -138,13 +177,16 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
       }
       // A run still held at a new press lost its end events (its handle went away under it): it is abandoned first.
       stop({ kind: ResizeDragEventKind.Abandon }, null);
+      flush();
       const element = event.currentTarget;
       const state = reduceResizeDrag(IDLE_DRAG, { kind: ResizeDragEventKind.Start, pointerId: event.pointerId });
       const session = beginRef.current(event);
       if (session === null) {
         return;
       }
-      const endHold = beginResizeHold(kind);
+      const mark = session.mark ?? null;
+      mark?.setAttribute(RESIZING_ATTRIBUTE, "true");
+      const endHold = beginResizeHold();
       const overlay = showDragOverlay();
       const abandon = (): void => stop({ kind: ResizeDragEventKind.Abandon }, null);
       const onHidden = (): void => {
@@ -169,14 +211,14 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
           // The capture is already gone, or this DOM has none.
         }
       };
-      run.current = { drag: state, session, element, endHold, detach, frame: null, pendingX: null };
+      run.current = { drag: state, session, mark, element, endHold, detach, frame: null, pendingX: null };
       try {
         element.setPointerCapture(pointerId);
       } catch {
         // No capture (a test DOM): the drag still follows the events it gets.
       }
     },
-    [stop, kind],
+    [stop, flush],
   );
 
   const onPointerMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {

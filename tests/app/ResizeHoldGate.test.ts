@@ -84,7 +84,7 @@ describe("createHoldGate", () => {
 });
 
 describe("followSize", () => {
-  test("no layout per size change during a hold; one layout after it, in a frame", () => {
+  test("the dock is laid out live: one layout per observed size, also during a hold, and none in a frame after it", () => {
     const frames: (() => void)[] = [];
     const g = globalThis as unknown as Record<string, unknown>;
     const saved = { raf: g["requestAnimationFrame"], caf: g["cancelAnimationFrame"], ro: g["ResizeObserver"] };
@@ -110,11 +110,10 @@ describe("followSize", () => {
         (element as { clientWidth: number }).clientWidth = width;
         notify(width);
       }
-      expect(sizes.length).toBe(2);
+      expect(sizes).toEqual([[300, 100], [310, 100], [320, 100], [330, 100], [340, 100]]);
       end();
-      expect(frames.length).toBe(1);
-      frames.shift()?.();
-      expect(sizes).toEqual([[300, 100], [310, 100], [340, 100]]);
+      expect(frames.length).toBe(0);
+      expect(sizes.length).toBe(5);
       stop();
     } finally {
       g["requestAnimationFrame"] = saved.raf;

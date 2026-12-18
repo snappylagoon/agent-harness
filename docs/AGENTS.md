@@ -32,9 +32,10 @@ delegates: [explorer, builder]  # optional: the catalog agents this agent may de
 deny_commands: ["git push*", "rm*"]   # optional: shell commands it never runs (fnmatch globs; a project or session adds more, never removes)
 shell_profile: read_only        # optional: default, or read_only (a shell call runs only when every command in it only reads)
 browser_profile: Work sites     # optional: the name of a browser access profile (docs/BROWSER_PROFILES.md); it applies together with the type's and the session's, never alone widening them
+computer_profile: Office apps  # optional: the name of a computer profile (docs/COMPUTER.md, "Application profiles (c7)"); only the agent layer names it, and it only narrows which window may be attached
 ```
 
-The keys `deny_commands`, `shell_profile` and `browser_profile` are snake_case, as wire strings are (the older keys such as `autoApprove` keep their spelling).
+The keys `deny_commands`, `shell_profile`, `browser_profile` and `computer_profile` are snake_case, as wire strings are (the older keys such as `autoApprove` keep their spelling).
 
 ## Rules
 

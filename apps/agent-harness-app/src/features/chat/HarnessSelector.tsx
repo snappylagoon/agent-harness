@@ -10,12 +10,11 @@ import { iconOf } from "../models/AiIcons";
 import { ChipRow, FILTER_CHIP } from "../models/ChipRow";
 import type { ChipSpec } from "../models/ChipRow";
 import { Mark } from "../models/ModelPicker";
-import { cn } from "cn";
+import { DefaultMark } from "@/components/ui/default-mark";
 import type { DraftHarness, DraftModel } from "../models/Offerings";
-import { DEFAULT_MARK_TITLE, INHERIT_HARNESS } from "../sessions/HarnessChoices";
+import { INHERIT_HARNESS } from "../sessions/HarnessChoices";
 import { useHarnessStatus } from "../settings/UseHarnessStatus";
 import type { HarnessWire } from "../settings/HarnessesModel";
-import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { HarnessPickEventType, IDLE_HARNESS_PICK, carryModel, composerHarnessChoices, effectiveHarness, harnessLabel, layerWithHarness, reduceHarnessPick, shownHarness } from "./HarnessSelectorModel";
 import type { HarnessPick } from "./HarnessSelectorModel";
 import { choiceOf, withChoice } from "./Settings";
@@ -96,15 +95,6 @@ export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { ses
   };
 
   return { chosen, running, choices: composerHarnessChoices(wires, chosen === INHERIT_HARNESS ? null : chosen), wires, apply };
-}
-
-/** The soft "D" badge beside the name of the default harness; its tooltip says "Default". */
-export function DefaultMark({ className }: { className?: string }) {
-  return (
-    <Tip label={DEFAULT_MARK_TITLE}>
-      <span data-slot="default-mark" className={cn("inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[10px] leading-none font-medium text-muted-foreground", className)}>D</span>
-    </Tip>
-  );
 }
 
 /** The chip id of the built-in harness: the toggle group ignores an empty value, and the built-in harness's own value is the empty string (the layer key is removed). */

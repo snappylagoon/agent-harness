@@ -1,4 +1,5 @@
 import { fail } from "@agent-harness/client-sdk/testing";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
@@ -290,10 +291,20 @@ const COMMUNITY_CAPABILITIES = [
   { capability: "hooks_observe", state: "requested" as const, enforced: true, needsSecond: false },
 ];
 
+/** The demo's community catalogue (plugins.catalogue.list): two entries, one not installed and one installed but off. What the person installs, enables or adds by URL stays in memory. */
+type CardState = "available" | "installed_disabled" | "enabled";
+type CatalogueRow = { id: string; title: string; author: string; description: string; repo: string; category: string; version: string; capabilities: string[]; sha256: string };
+type CatalogueEntry = CatalogueRow & { state: CardState };
+const COMMUNITY_CATALOGUE: readonly CatalogueRow[] = [
+  { id: "acme-weather", title: "Acme weather", author: "Acme", description: "Shows the weather in a panel.", repo: "github:acme/acme-weather", category: "other", version: "1.2.0", capabilities: ["contribute_ui", "network:api.weather.example"], sha256: "a1".repeat(32) },
+  { id: "acme-timer", title: "Acme timer", author: "Acme", description: "Adds a timer tool for the agent.", repo: "github:acme/acme-timer", category: "other", version: "0.3.0", capabilities: ["contribute_tools"], sha256: "b2".repeat(32) },
+];
+const CARD_ACTIONS: Record<CardState, readonly string[]> = { available: ["install"], installed_disabled: ["enable", "remove"], enabled: ["disable", "remove"] };
+
 /** The demo's rows that provide a seam: turning them off would stop the host, so they cannot be turned off. */
 const PLUGIN_SEAMS: ReadonlySet<string> = new Set(["clock", "storage"]);
 
-export function createCommands(context: DemoContext, hooks: CommandsHooks, versions: DemoVersions): { readonly script: Script } {
+export function createCommands(context: DemoContext, hooks: CommandsHooks, versions: DemoVersions): { readonly script: Script; readonly setCommunityEnabled: (params: { ref: string; enabled: boolean }) => unknown } {
   // the person's own prompts (editable, in memory) come after the static commands
   const files = createCommandFiles({ fixed: () => COMMANDS, view: viewOf });
   const all = (): readonly Command[] => [...COMMANDS, ...files.own()];
@@ -301,6 +312,36 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
   const switched = new Map<string, boolean>();
   // the person's answers to the capability requests of the community plugin (plugins.grants.*), in memory
   const answers = new Map<string, "granted" | "denied" | "revoked">();
+  // the community gate and the catalogue's installed plugins (in memory): restricted until the person turns it on
+  let gate: "restricted" | "allowed" = "restricted";
+  const catalogue = new Map<string, CatalogueEntry>(COMMUNITY_CATALOGUE.map((row) => [row.id, { ...row, state: row.id === "acme-timer" ? "installed_disabled" : "available" }]));
+  const entryOf = (id: string): CatalogueEntry => {
+    const row = catalogue.get(id);
+    if (row === undefined) {
+      throw fail("marketplace_not_found", `"${id}" is not in the community catalogue`);
+    }
+    return row;
+  };
+  const needGate = (): void => {
+    if (gate !== "allowed") {
+      throw fail(AiErrorCode.CommunityRestricted, "Community plugins are off. Turn them on first.");
+    }
+  };
+  const communityDone = (row: CatalogueEntry, message: string, changed: boolean, needsTrust: boolean) => ({
+    id: row.id,
+    state: needsTrust ? ("awaiting_approval" as const) : row.state,
+    actions: needsTrust ? ["approve", "decline"] : [...CARD_ACTIONS[row.state]],
+    changed,
+    message,
+    needsTrust: needsTrust ? { version: row.version, repo: row.repo, sha256: row.sha256, capabilities: row.capabilities, hashChanged: false, capabilitiesChanged: false } : null,
+  });
+  /** `marketplace.set_enabled` of a `<id>@community` ref: the demo's marketplace part hands these over (Backend.ts). */
+  const setCommunityEnabled = (params: { ref: string; enabled: boolean }) => {
+    needGate();
+    const row = entryOf(params.ref.replace(/@community$/, ""));
+    row.state = params.enabled ? "enabled" : "installed_disabled";
+    return { kind: "plugin", ref: params.ref, name: row.title, message: `${params.enabled ? "Enabled" : "Disabled"} ${row.title}.`, changed: true };
+  };
   const community = () => {
     const enabled = switched.get(COMMUNITY_ID) ?? true;
     return {
@@ -582,15 +623,49 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     "plugins.audit.list": () => ({ items: [], next_cursor: null }),
     "plugins.safe_mode.set": (params) => ({ enabled: params.enabled, takes_effect: "restart", persisted: false }),
     "plugins.kill_all.set": (params) => ({ enabled: params.enabled }),
-    // the demo has no community catalogue: the list is empty, the gate is restricted, and nothing can be installed
-    "plugins.catalogue.list": () => ({ gate: "restricted", items: [] }),
-    "plugins.community_gate.get": () => ({ gate: "restricted" }),
-    "plugins.community_gate.set": (params) => ({ gate: params.gate }),
-    "marketplace.community.inspect": (params) => { throw fail("marketplace_not_found", `"${params.id}" is not in the community catalogue`); },
-    "marketplace.community.install": (params) => { throw fail("marketplace_not_found", `"${params.id}" is not in the community catalogue`); },
-    "marketplace.community.update_check": (params) => { throw fail("marketplace_not_found", `${params.id} is not installed`); },
-    "marketplace.community.update": (params) => { throw fail("marketplace_not_found", `${params.id} is not installed`); },
-    "marketplace.community.uninstall": (params) => { throw fail("marketplace_not_found", `${params.id} is not installed`); },
+    "plugins.catalogue.list": (params) => ({
+      gate,
+      items: [...catalogue.values()]
+        .filter((row) => params.query === undefined || `${row.id} ${row.title} ${row.author} ${row.description}`.toLowerCase().includes(params.query.toLowerCase()))
+        .map((row) => ({ id: row.id, title: row.title, author: row.author, description: row.description, repo: row.repo, category: row.category, installed: row.state !== "available", updateAvailable: false, version: row.state === "available" ? null : row.version, enabled: row.state === "enabled", state: row.state, actions: [...CARD_ACTIONS[row.state]] })),
+    }),
+    "plugins.community_gate.get": () => ({ gate }),
+    "plugins.community_gate.set": (params) => ((gate = params.gate), { gate }),
+    "marketplace.community.inspect": (params) => {
+      const row = entryOf(params.id);
+      return { id: row.id, title: row.title, description: row.description, version: row.version, repo: row.repo, capabilities: row.capabilities, entry: "index.js", sha256: row.sha256, files: ["plugin.json", "index.js"], state: row.state };
+    },
+    "marketplace.community.install": (params) => {
+      needGate();
+      const row = entryOf(params.id);
+      if (!params.trusted) {
+        return communityDone(row, "Approve what it asks for to install it.", false, true);
+      }
+      row.state = "installed_disabled";
+      return communityDone(row, `Installed ${row.title}. It is off until you turn it on.`, true, false);
+    },
+    "marketplace.community.add_url": (params) => {
+      needGate();
+      const path = params.url.replace(/\/+$/, "").replace(/^(https:\/\/github\.com\/|github:)/, "");
+      const id = (path.split("/").pop() ?? "plugin").toLowerCase();
+      const row: CatalogueEntry = catalogue.get(id) ?? { id, title: id, author: "Unknown", description: "Added from a URL.", repo: `github:${path}`, category: "other", version: "0.1.0", capabilities: ["contribute_tools"], sha256: "c3".repeat(32), state: "available" };
+      if (!params.trusted) {
+        return communityDone(row, "Approve what it asks for to install it.", false, true);
+      }
+      row.state = "installed_disabled";
+      catalogue.set(id, row);
+      return communityDone(row, `Installed ${row.title}. It is off until you turn it on.`, true, false);
+    },
+    "marketplace.community.update_check": (params) => ({ ...communityDone(entryOf(params.id), "It is up to date.", false, false), latest: null }),
+    "marketplace.community.update": (params) => communityDone(entryOf(params.id), "It is up to date.", false, false),
+    "marketplace.community.uninstall": (params) => {
+      const row = entryOf(params.id);
+      row.state = "available";
+      if (!COMMUNITY_CATALOGUE.some((one) => one.id === row.id)) {
+        catalogue.delete(row.id);
+      }
+      return communityDone(row, `Removed ${row.title}.`, true, false);
+    },
     "plugins.reset": (params) => {
       plugin(params.id);
       switched.delete(params.id);
@@ -676,5 +751,5 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
   }
 
-  return { script };
+  return { script, setCommunityEnabled };
 }

@@ -280,7 +280,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
     ) : (
       <>
         <div className="flex min-h-0 min-w-0 flex-1">
-          <ChatView key={sessionId} sessionId={sessionId} />
+          <ChatView key={sessionId} sessionId={sessionId} visible={geometry.visible} />
         </div>
       </>
     );

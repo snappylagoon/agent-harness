@@ -46,10 +46,23 @@ const PLUGIN_CHANGED_SEGMENT = "changed";
 /** The row of the `plugin.<id>.changed` family, a plugin's own "my tools or skills changed" signal: the plugin list, the skills, every session's tools and the tool groups. */
 export const PLUGIN_CHANGED_INVALIDATES: readonly QueryKey[] = [keys.commands.plugins, keys.commands.skills, keys.commands.toolsAll, keys.commands.toolGroups];
 
+// Delegate/job facts can affect both child and parent; preserve their existing broad refresh until both owners are represented.
+const SCOPED_SESSION_EVENTS = new Set<string>([
+  EventType.SessionUpdated, EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled,
+  EventType.TurnWaiting, EventType.TurnCancelRequested, EventType.TurnSteered, EventType.TurnQueueChanged, EventType.TurnChangesRecorded,
+]);
+
 /** The keys an event type makes stale: its exact row, else the `plugin.<id>.changed` row, else the plugin data family row for a four-segment `plugin.` type. */
-export function invalidatesOf(type: string): readonly QueryKey[] {
+export function invalidatesOf(type: string, data?: unknown): readonly QueryKey[] {
   const exact = INVALIDATES[type];
-  if (exact !== undefined) return exact;
+  if (exact !== undefined) {
+    if (!SCOPED_SESSION_EVENTS.has(type)) return exact;
+    const sessionId = data !== null && typeof data === "object" && "session_id" in data ? data.session_id : null;
+    if (typeof sessionId !== "string" || sessionId.trim() === "") return exact;
+    const scoped = [...keys.sessions.boundaryOf(sessionId), keys.sessions.turnChanges(sessionId), keys.sessions.branchChanges(sessionId)];
+    // Replace only known session prefixes. Shared lists and whole-domain recovery stay broad.
+    return exact.map((key) => scoped.find((candidate) => key.length === 2 && candidate[0] === key[0] && candidate[1] === key[1]) ?? key);
+  }
   if (!type.startsWith(PLUGIN_DATA_EVENT_PREFIX)) return [];
   const segments = type.split(".");
   if (segments.length === 3 && segments[2] === PLUGIN_CHANGED_SEGMENT) return PLUGIN_CHANGED_INVALIDATES;
@@ -130,7 +143,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
           swap?.markPending(); // the stream is expected to drop next
         } else {
           browser?.fact(one);computer?.fact(one);hub.publish(one);
-          mark(invalidatesOf(String(one.type)));
+          mark(invalidatesOf(String(one.type), one.data));
         }
       }
     } catch {

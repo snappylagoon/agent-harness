@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/message-scroller";
 import { TranscriptScroller } from "../../features/chat/TranscriptScroller";
 import { MessageRail } from "../../features/chat/MessageRailView";
-import { railMarksOf } from "../../features/chat/MessageRail";
+import { railMarkOf, railMarksOf } from "../../features/chat/MessageRail";
+import { emptyLiveTurn } from "../../feed/Reducer";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
@@ -55,6 +56,7 @@ import { useFlag } from "../../features/settings/Flags";
 import { clearTurnAsk, useTurnAsk } from "../../features/board/OpenAtTurn";
 import { messageOf } from "../../lib/Errors";
 import { notifyError } from "../../lib/Toast";
+import { probeRender } from "../../lib/RenderProbe";
 import { navigate, pathFor } from "../../router/Router";
 import { Tip, TooltipGroup } from "../../features/sidebar/Tip";
 import { Slot } from "../../slots/Slot";
@@ -73,9 +75,23 @@ type Outgoing = { readonly text: string; readonly files: readonly File[]; readon
 
 /** `embedded`: shown in a tab of another chat's workspace, so the workspace owns its title band. */
 /** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
-type ChatViewProps = { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean };
+type ChatViewProps = { sessionId: string; visible?: boolean; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean };
 /** `first`: the first message of a new session, sent and not yet read back (`PendingSession.ts`, `settling`). */
 type FirstSend = { readonly sessionId: string; readonly text: string; readonly externalRef: string };
+
+/** Keep stored turn metadata until the live feed supplies it. */
+function withStoredContext(live: TurnView, stored?: TurnView): TurnView {
+  if (stored === undefined) return live;
+  return {
+    ...live,
+    trigger: live.trigger ?? stored.trigger,
+    jobId: live.jobId ?? stored.jobId,
+    delegateResults: live.delegateResults.length > 0 ? live.delegateResults : stored.delegateResults,
+    userText: live.userText === "" ? stored.userText : live.userText,
+    separators: live.separators.length > 0 ? live.separators : stored.separators,
+    startedAt: live.startedAt ?? stored.startedAt,
+  };
+}
 
 /** The chat of a session. While the session is one the client made and the host has not confirmed (the optimistic first message), the pending view shows the message; then the stored chat takes over in the same pane. */
 export function ChatView(props: ChatViewProps) {
@@ -84,7 +100,7 @@ export function ChatView(props: ChatViewProps) {
   return pending.kind === PendingSessionKind.Creating || pending.kind === PendingSessionKind.Failed ? <PendingChat state={pending} /> : <StoredChatView {...props} first={pending.kind === PendingSessionKind.Settling ? pending : null} />;
 }
 
-function StoredChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true, first = null }: ChatViewProps & { first?: FirstSend | null }) {
+function StoredChatView({ sessionId, visible = true, embedded = false, workspaceId = null, onShowChat, shortcut = true, first = null }: ChatViewProps & { first?: FirstSend | null }) {
   const client = useClient();
   const queries = useQueryClient();
   const [timelineId, setTimelineId] = useState<string | null>(null);
@@ -95,7 +111,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
   const [editAsked, setEditAsked] = useState(0);
   const sessionActions = useSessionActions();
   const traceLinks = useFlag("traceLinks");
-  const follower = useFollow(client, sessionId);
+  const follower = useFollow(client, sessionId, visible);
   const regen = useRegenBranch();
   const regenNonce = useRef(0);
   const answer = useAnswer();
@@ -303,18 +319,28 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.turnId, last?.state, follower.turnId]);
 
+  // Only membership and the user's opening text affect the history structure. Token deltas replace one displayed card below.
+  const liveId = follower.live === null ? null : follower.turnId;
+  const liveUserText = follower.live?.userText ?? "";
   const merged: TurnView[] = useMemo(() => {
-    const live = follower.live;
-    if (live === null || follower.turnId === null) {
+    probeRender("transcript-structure");
+    if (liveId === null) {
       return stored;
     }
-    const liveView = viewOfLive(live, follower.turnId);
-    const index = stored.findIndex((view) => view.turnId === follower.turnId);
+    const liveView = viewOfLive(emptyLiveTurn(liveUserText, liveId), liveId);
+    const index = stored.findIndex((view) => view.turnId === liveId);
     if (index === -1) {
       return [...stored, liveView];
     }
-    return stored.map((view, at) => (at === index ? { ...liveView, trigger: liveView.trigger ?? view.trigger, jobId: liveView.jobId ?? view.jobId, delegateResults: liveView.delegateResults.length > 0 ? liveView.delegateResults : view.delegateResults, userText: liveView.userText === "" ? view.userText : liveView.userText, separators: liveView.separators.length > 0 ? liveView.separators : view.separators, startedAt: liveView.startedAt ?? view.startedAt } : view));
-  }, [stored, follower.live, follower.turnId]);
+    return stored.map((view, at) => at === index ? withStoredContext(liveView, view) : view);
+  }, [stored, liveId, liveUserText]);
+
+  const liveBase = useMemo(() => liveId === null ? undefined : stored.find((view) => view.turnId === liveId), [stored, liveId]);
+  const liveView = useMemo(() => {
+    if (follower.live === null || liveId === null) return null;
+    const live = viewOfLive(follower.live, liveId);
+    return withStoredContext(live, liveBase);
+  }, [follower.live, liveId, liveBase]);
 
   // An optimistic branch is drawn after the turns of its seeded thread, until the server names the turn (or a read already holds it).
   const threadViews: TurnView[] = useMemo(() => {
@@ -332,18 +358,23 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
   // The first message of a new session is drawn at once (never a skeleton) until a read of the thread holds the turn the client named; the card keeps its key then.
   const firstRef = useRef<string | null>(null);
   if (first !== null) firstRef.current = first.externalRef;
-  const heldFirst = firstRef.current === null ? null : storedFirst(transcript.data?.items, firstRef.current);
+  const heldFirst = useMemo(() => firstRef.current === null ? null : storedFirst(transcript.data?.items, firstRef.current), [transcript.data, first?.externalRef]);
   // The read of a turn the host just started has no user message yet (it is written when the run begins): the person's text is put into that card until it has one.
-  const firstAt = heldFirst === null ? -1 : threadViews.findIndex((view) => view.turnId === heldFirst.id);
+  const firstAt = useMemo(() => heldFirst === null ? -1 : threadViews.findIndex((view) => view.turnId === heldFirst.id), [threadViews, heldFirst]);
   const views: TurnView[] = useMemo(() => {
     if (first === null) return threadViews;
     if (firstAt < 0) return [...threadViews, firstTurnView(first.externalRef, first.text)];
     return threadViews.map((view, at) => (at === firstAt ? withFirstText(view, first.text) : view));
   }, [threadViews, first, firstAt]);
-  const firstHasMessage = firstAt >= 0 && hasUserMessage(threadViews[firstAt]!);
+  const firstView = firstAt >= 0 ? threadViews[firstAt] : undefined;
+  const firstHasMessage = firstView !== undefined && hasUserMessage(liveView?.turnId === firstView.turnId ? liveView : firstView);
   useEffect(() => {
     if (first !== null && firstHasMessage) dispatchPending({ kind: PendingEventKind.Confirmed, sessionId, externalRef: first.externalRef });
   }, [first, firstHasMessage, sessionId]);
+  const presented = (view: TurnView): TurnView => {
+    const current = liveView?.turnId === view.turnId ? liveView : view;
+    return first !== null && heldFirst?.id === current.turnId ? withFirstText(current, first.text) : current;
+  };
   const slotKey = (turnId: string): string => slotOf(turnId, firstRef.current, heldFirst?.id ?? null) ?? slotKeyOf(regen.state, turnId);
 
   const modelName = useCallback((address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address, [offerings.data]);
@@ -352,7 +383,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
   const [widened, setWidened] = useState<{ readonly sessionId: string; readonly size: number }>({ sessionId, size: TRANSCRIPT_WINDOW });
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
-  const railMarks = useMemo(() => railMarksOf(views), [views]);
+  const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views); }, [views]);
   /** A mark of a turn the window left out draws it first (the same as "Show earlier turns"). */
   const revealTurn = (turnId: string): void => {
     const at = views.findIndex((view) => view.turnId === turnId);
@@ -381,7 +412,8 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turnAsk, sessionId, transcript.isSuccess, views, hidden]);
 
-  const open = views[views.length - 1];
+  const lastView = views[views.length - 1];
+  const open = lastView === undefined ? undefined : presented(lastView);
   const running = open !== undefined && open.live;
   const archived = session.data !== undefined && isArchived(session.data.session);
   const transcriptState = loadState(transcript);
@@ -453,7 +485,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
       <div className="flex min-h-0 flex-1">
         {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} inset={dock.height} onReveal={revealTurn} />}>
+        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView))} inset={dock.height} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
@@ -464,7 +496,8 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
                     {`Show earlier turns (${hidden})`}
                   </Button>
                 )}
-                {views.slice(hidden).map((view, offset) => {
+                {views.slice(hidden).map((storedView, offset) => {
+                  const view = presented(storedView);
                   const index = hidden + offset;
                   return (
                   <MessageScrollerItem key={slotKey(view.turnId)} messageId={slotKey(view.turnId)}>

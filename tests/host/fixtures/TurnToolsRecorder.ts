@@ -1,7 +1,7 @@
 import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
 
 // A plugin that declares turn_tools and registers one factory. What it offers per plugin id is read from `globalThis.ttConfig` at each turn:
-// { names, throws, delayMs }. Each factory call, cleanup, close and abort is kept in `globalThis.ttLog`.
+// { names, throws, delayMs, hangCleanup }. Each factory call, cleanup, close and abort is kept in `globalThis.ttLog`.
 const g = globalThis as Record<string, unknown>;
 const log = (g["ttLog"] ??= []) as string[];
 
@@ -14,7 +14,7 @@ export default definePlugin({
     registerTurnTools(ctx, {
       id: "t",
       factory: async (_session, services, signal) => {
-        const config = ((g["ttConfig"] ?? {}) as Record<string, { names: string[]; throws?: boolean; delayMs?: number }>)[id] ?? { names: [] };
+        const config = ((g["ttConfig"] ?? {}) as Record<string, { names: string[]; throws?: boolean; delayMs?: number; hangCleanup?: boolean }>)[id] ?? { names: [] };
         log.push(`factory:${id}:${services.turnId ?? ""}`);
         if (config.delayMs !== undefined) {
           await new Promise((resolve) => setTimeout(resolve, config.delayMs));
@@ -26,10 +26,16 @@ export default definePlugin({
         return {
           tools: {
             tools: async () => config.names.map((name) => ({ tool: { name, description: "d", inputSchema: { type: "object" } }, access: "read" })),
-            invoke: async () => ({ kind: "completed" }),
+            invoke: async () => {
+              log.push(`invoke:${id}`);
+              return { kind: "completed" };
+            },
             aclose: async () => void log.push(`close:${id}`),
           } as never,
-          cleanup: () => void log.push(`cleanup:${id}`),
+          cleanup: () => {
+            log.push(`cleanup:${id}`);
+            return config.hangCleanup === true ? new Promise<void>(() => undefined) : undefined;
+          },
         };
       },
     });

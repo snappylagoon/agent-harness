@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { SpeechEarly } from "@agent-harness/core/Speech";
 import { EnergyVad } from "@agent-harness/host/speech/Vad";
 
-import { ADAPTIVE_JSON, ADAPTIVE_REPORT, BASELINE_JSON, BASELINE_REPORT, EARLY_JSON, EARLY_REPORT, buildEarlyComparison, renderEarlyReport, FRAME_SAMPLES, SCENARIOS, buildAdaptiveComparison, buildBaseline, renderAdaptiveReport, clipFrames, countCuts, generateClip, percentile, renderReport, runReplay, wordErrorRate } from "../../scripts/SpeechReplay";
+import { FINAL_JSON, FINAL_REPORT, adaptiveRuleMet, buildFinalComparison, renderFinalReport, ADAPTIVE_JSON, ADAPTIVE_REPORT, BASELINE_JSON, BASELINE_REPORT, EARLY_JSON, EARLY_REPORT, buildEarlyComparison, renderEarlyReport, FRAME_SAMPLES, SCENARIOS, buildAdaptiveComparison, buildBaseline, renderAdaptiveReport, clipFrames, countCuts, generateClip, percentile, renderReport, runReplay, wordErrorRate } from "../../scripts/SpeechReplay";
 import type { ClipPause } from "../../scripts/SpeechReplay";
 
 // The offline replay of dictation (scripts/SpeechReplay.ts): generated clips, metrics and the six clocks with the real SpeechService and a fake clock.
@@ -125,4 +125,25 @@ describe("SpeechReplay early transcription", () => {
     expect(p50(auto)).toBeLessThan(p50(off));
     expect(auto.scenarios.every((row) => row.rows.every((item) => item.speculations !== undefined))).toBe(true);
   }, 60_000);
+});
+
+describe("SpeechReplay final report", () => {
+  const summary = (falseCuts: number, missingCuts: number, werMean: number, p95: number) => ({ phrases: 0, expectedPhrases: 0, clocks: { closeMs: { p50: 0, p95: 0 }, queueMs: { p50: 0, p95: 0 }, decodeMs: { p50: 0, p95: 0 }, eventMs: { p50: 0, p95: 0 }, perceivedMs: { p50: 0, p95: p95 } }, falseCuts, missingCuts, seedsWithCutErrors: 0, werMean, werMax: werMean });
+  test.each([
+    ["equal", summary(1, 1, 0.1, 900), true],
+    ["fewer cut errors", summary(0, 0, 0.1, 900), true],
+    ["more false cuts", summary(2, 1, 0.1, 900), false],
+    ["more missing cuts", summary(1, 2, 0.1, 900), false],
+    ["worse WER", summary(1, 1, 0.2, 900), false],
+    ["worse p95", summary(1, 1, 0.1, 901), false],
+  ])("adaptive rule (plan section 8): %s", (_name, adaptive, expected) => {
+    expect(adaptiveRuleMet(summary(1, 1, 0.1, 900), adaptive)).toBe(expected);
+  });
+
+  test("a fresh run reproduces the committed final JSON and report", async () => {
+    const root = join(import.meta.dir, "..", "..");
+    const fresh = await buildFinalComparison();
+    expect(JSON.parse(readFileSync(join(root, FINAL_JSON), "utf8"))).toEqual(JSON.parse(JSON.stringify(fresh)));
+    expect(readFileSync(join(root, FINAL_REPORT), "utf8")).toBe(renderFinalReport(fresh));
+  }, 90_000);
 });

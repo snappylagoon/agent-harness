@@ -107,7 +107,7 @@ The AI cleanup of a transcript (a language model rewriting it) is not built: it 
 
 ## Voice activity detection, silence guard and noise tags
 
-The cutter (`VadCutter`, `speech/Vad.ts`) turns 100 ms frames into phrases with a detector behind the `Vad` interface. The session option `vad` (setting `dictation.vad`) picks it: `energy` (default, fixed RMS threshold 0.01) or `adaptive`. The default stays `energy`: the replay in [reports/2026-12-17-dictation-vad-adaptive.md](specs/reports/2026-12-17-dictation-vad-adaptive.md) does not justify a change yet (d7 decides with the real engine). An injected detector factory (tests) wins over the option.
+The cutter (`VadCutter`, `speech/Vad.ts`) turns 100 ms frames into phrases with a detector behind the `Vad` interface. The session option `vad` (setting `dictation.vad`) picks it: `energy` (default, fixed RMS threshold 0.01) or `adaptive`. The default stays `energy`: the replay in [reports/2026-12-17-dictation-vad-adaptive.md](specs/reports/2026-12-17-dictation-vad-adaptive.md) does not justify a change, and neither does the final replay with early `auto` ([reports/2026-12-17-dictation-speed-report.md](specs/reports/2026-12-17-dictation-speed-report.md): the rule of the plan is not met in the noisy room and for the soft speaker, so the default stays `energy`). A real microphone gate is pending. An injected detector factory (tests) wins over the option.
 
 - **Adaptive detector** (`AdaptiveEnergyVad`). The level of a frame is `20 log10(rms)` in dBFS (floor -100). A frame is speech when its level is above `max(minDb, floor + marginDb)`; defaults `marginDb` 12, `minDb` -45, start floor -55. The noise floor is updated only by frames that are not speech and only while no phrase is open (the cutter passes `phraseOpen`): `floor = 0.95 floor + 0.05 level`. Speech never raises it; slow rising noise is followed while idle.
 - **Steady-noise escape** (`NoiseEscape`, a cutter option; on for `adaptive` sessions with 10 frames and 4 dB, off for `energy`). When 10 consecutive speech frames of an open phrase stay within 4 dB of each other (a fan or hum; speech varies by syllable), the phrase is closed without that run, and the detector takes the run's level as its floor, so the hum does not keep a phrase open until the 30 s maximum.
@@ -123,7 +123,7 @@ Early transcription starts a decode before the phrase closes, so the text is rea
 - **The use rule.** The text is used only if the audio after the snapshot stays quiet through the hangover or the flush at stop: the phrase then is not decoded again. Any frame above the floor plus a margin drops the speculation, and the phrase is decoded as before. A speculation that fails is ignored; the real decode runs and reports its own error.
 - **No abort.** The engine worker has no abort message. A discarded speculative decode runs to its end and can delay the next real decode. This is the reason for the caps; no abort message was added.
 - **Setting.** `dictation.early` (`auto` or `off`, default `auto`; `auto` means local only) goes on `speech.start` as `early`.
-- **Measured (synthetic).** With the stand-in decode time, the replay shows about 300 ms sooner `perceived_ms` p50 for a phrase that closes in quiet (at most about 350 ms: hangover minus 250 ms), with the same text, phrase count and cuts. Speculations that the person talks over are discarded, and the report counts them. See [the report](specs/reports/2026-12-17-dictation-early.md); `bun scripts/SpeechReplay.ts --early` renders it again. The real-engine check is in step d7.
+- **Measured (synthetic).** With the stand-in decode time, the replay shows about 300 ms sooner `perceived_ms` p50 for a phrase that closes in quiet (at most about 350 ms: hangover minus 250 ms), with the same text, phrase count and cuts. Speculations that the person talks over are discarded, and the report counts them. See [the report](specs/reports/2026-12-17-dictation-early.md); `bun scripts/SpeechReplay.ts --early` renders it again. The real-engine check is a pending gate (see "Not yet proven").
 
 ## Partial drafts
 
@@ -205,12 +205,17 @@ A recording has one capture mode (`LiveMode` in `DictationState.ts`, kept in the
 
 The controller (`DictationController.ts`) runs the reducer effect `InsertPhrase` through `onInsert(text, at)` and answers with the real range (`PhraseInserted`). The commit target (`CommitTarget.ts`, `insertLive`) inserts with the same space rules as a commit and does not count its own insert as an edit of the person. A phrase `onInsert` cannot place (session changed, draft cleared) goes to `onCommit` (the clipboard) and the recording continues as Buffer. The hook feeds the machine: `draftEdited`, `draftCleared` and `sessionChanged`.
 
-The view of the controller has `interim`, the open phrase of a Live recording that is not in the draft. Nothing sets it yet and the composer does not draw it: the pending pill comes with the partial results (a later step of the faster dictation plan).
+The view of the controller has `interim`, the open phrase of a Live recording that is not in the draft. A `partial` event sets it, a `phrase` or `final` event clears it, and the composer draws it as a pending pill (`InterimPill.tsx`) outside the draft.
+
+### Replay and measured effect
+
+`bun run replay:speech` (`scripts/SpeechReplay.ts`) replays synthetic clips through the real `SpeechService` with a fake clock and writes the reports in `docs/specs/reports/`; `--vad adaptive`, `--early` and `--final` render the comparisons. Before and after of the whole plan, with the defaults decision: [specs/reports/2026-12-17-dictation-speed-report.md](specs/reports/2026-12-17-dictation-speed-report.md). Warm start: `speech.start` on a local address calls `warm(model)` on the port, so the first phrase does not wait for the load. Defaults: `dictation.live_text` true, `dictation.vad` `energy`, `dictation.early` `auto`.
 
 ## Not yet proven (device gates)
 
 Automated tests use fakes. A person must still run these:
 
+- Faster dictation (pending live gates of [the speed report](specs/reports/2026-12-17-dictation-speed-report.md)): a real microphone in real room noise (adaptive against energy); the composer in WebView2 (live insertion, pending pill, cancel); the real engine with early transcription and partial drafts (the cost of a discarded speculation); the compiled sidecar; macOS and Linux.
 - Each platform (Windows x64, macOS arm64 and x64, Linux x64 and arm64) loads the bundled engine and transcribes a spoken sentence.
 - Each catalogue model other than Whisper Tiny loads in transcribe-cpp 0.6.0 and transcribes (Orca pinned these files for 0.4.x; the hashes and sizes are verified against Hugging Face, the load is not; Nemotron and Parakeet Unified are the least proven).
 - The GPU path (`use_gpu`): the tests use a stub worker; a real Vulkan or Metal load, its fallback to the CPU on a failing driver, and a native crash during a GPU load need a device. Only the CPU backend is measured (see the spike).

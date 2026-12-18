@@ -33,6 +33,7 @@ beforeAll(async () => {
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
     ] as never,
     agent: { model: "fake:scripted" },
+    projects: join(base, "projects-base"),
     embedding: "none",
     loops: { embedding: false, files: false, recovery: false, turns: false } as never,
   });
@@ -172,5 +173,54 @@ describe("sessions.branches.switch", () => {
       running = false;
     }
     expect(git(dir, "symbolic-ref", "--short", "HEAD")).toBe("main");
+  });
+});
+
+describe("Host.sessionGitFolders (the real host, a real project)", () => {
+  const norm = (paths: readonly string[]): string[] => paths.map((path) => path.replaceAll("\\", "/").toLowerCase());
+  const initRoot = (root: string): void => {
+    git(root, "init", "-q", "-b", "trunk");
+    for (const [key, value] of [["user.name", "t"], ["user.email", "t@t"]] as const) git(root, "config", key, value);
+    git(root, "commit", "-q", "--allow-empty", "-m", "init");
+    git(root, "branch", "dev");
+  };
+
+  test.each([
+    ["root without a repo of its own, one linked repo", false, true, (_root: string, linked: string) => [linked]],
+    ["root is a git repo, no linked repo", true, false, (root: string) => [root]],
+    ["root is a git repo and a linked repo: root first", true, true, (root: string, linked: string) => [root, linked]],
+    ["root is no repo, no linked repo: none", false, false, () => []],
+  ] as const)("a session in the project root: %s", async (_name, rootRepo, linkedRepo, expected) => {
+    const linked = repo("app");
+    const project = await host.createProject({ caller: ann, name: `Shop ${_name}`, repos: linkedRepo ? [linked] : [] });
+    if (rootRepo) initRoot(project.project.rootPath);
+    const id = (await host.createSession({ caller: ann, project: project.project.id })).session.id;
+    expect(norm(await host.sessionGitFolders(id))).toEqual(norm(expected(project.project.rootPath, linked)));
+  });
+
+  test("the root repo is listed with its branch and switched under the same rules", async () => {
+    const project = await host.createProject({ caller: ann, name: "Root branches", repos: [] });
+    const root = project.project.rootPath;
+    initRoot(root);
+    const id = (await host.createSession({ caller: ann, project: project.project.id })).session.id;
+    const listed = await host.branchesList({ caller: ann, sessionId: id });
+    expect(listed.repos.map((one) => [norm([one.path])[0], one.current])).toEqual([[norm([root])[0], "trunk"]]);
+    expect((await host.branchesSwitch({ caller: ann, sessionId: id, repo: root, branch: "dev" })).current).toBe("dev");
+    writeFileSync(join(root, "t.txt"), "x\n");
+    git(root, "add", "t.txt");
+    expect(await refusal(host.branchesSwitch({ caller: ann, sessionId: id, repo: root, branch: "trunk" }))).toBe(AiErrorCode.WorkingTreeDirty);
+    expect(await refusal(host.branchesSwitch({ caller: ann, sessionId: id, repo: join(root, "elsewhere"), branch: "trunk" }))).toBe(AiErrorCode.InvalidInput);
+  });
+
+  test("a session in a task folder keeps the task folder worktree, not the root", async () => {
+    const linked = repo("app");
+    const project = await host.createProject({ caller: ann, name: "Task folder", repos: [linked] });
+    initRoot(project.project.rootPath);
+    await host.createProjectWorkspace({ caller: ann, projectId: project.project.id, name: "fix-1" });
+    const id = (await host.createSession({ caller: ann, project: project.project.id, workspace: "fix-1" })).session.id;
+    const folders = norm(await host.sessionGitFolders(id));
+    expect(folders).toHaveLength(1);
+    expect(folders[0]).toContain("fix-1");
+    expect(folders[0]).not.toBe(norm([linked])[0]);
   });
 });

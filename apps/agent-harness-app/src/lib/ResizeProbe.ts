@@ -12,6 +12,7 @@ export const ProbeCounter = {
   SidebarRender: "sidebar_render",
   RightSidebarRender: "right_sidebar_render",
   PtyResize: "pty_resize",
+  DragWidthWrite: "drag_width_write",
 } as const;
 export type ProbeCounter = (typeof ProbeCounter)[keyof typeof ProbeCounter];
 
@@ -29,6 +30,13 @@ export const HANDLE_SELECTOR: Readonly<Record<ResizeTarget, readonly string[]>> 
 
 export const LONG_FRAME_MS = 20;
 
+/** The frame budget of a sidebar or dock drag. Asserted only in a real window on a real report (`budgetVerdict`), never in the test DOM, which cannot measure speed. */
+export const FRAME_BUDGET = { p95Ms: LONG_FRAME_MS, droppedFrameRatio: 0.05, maxWidthWritesPerFrame: 2, maxLayoutCallsPerFrame: 1 } as const;
+
+/** The rules of the budget a report can break. */
+export const BudgetRule = { P95: "p95", Dropped: "dropped", WidthWrites: "width_writes", LayoutCalls: "layout_calls" } as const;
+export type BudgetRule = (typeof BudgetRule)[keyof typeof BudgetRule];
+
 export type ProbeReport = {
   readonly durationMs: number;
   readonly frames: number;
@@ -37,6 +45,9 @@ export type ProbeReport = {
   readonly p99: number;
   readonly maxFrameMs: number;
   readonly droppedFramesOver20ms: number;
+  readonly droppedFrameRatio: number;
+  readonly widthWritesPerFrame: number;
+  readonly layoutCallsPerFrame: number;
   readonly longTasks: number;
   readonly counters: Readonly<Record<string, number>>;
 };
@@ -53,6 +64,9 @@ const round = (value: number): number => Math.round(value * 100) / 100;
 
 export function buildReport(input: { readonly durationMs: number; readonly deltas: readonly number[]; readonly longTasks: number; readonly counters: Readonly<Record<string, number>> }): ProbeReport {
   const { deltas } = input;
+  const frames = deltas.length;
+  const perFrame = (name: ProbeCounter): number => (frames === 0 ? 0 : round((input.counters[name] ?? 0) / frames));
+  const dropped = deltas.filter((delta) => delta > LONG_FRAME_MS).length;
   return {
     durationMs: round(input.durationMs),
     frames: deltas.length,
@@ -60,10 +74,23 @@ export function buildReport(input: { readonly durationMs: number; readonly delta
     p95: round(percentile(deltas, 95)),
     p99: round(percentile(deltas, 99)),
     maxFrameMs: round(deltas.length === 0 ? 0 : Math.max(...deltas)),
-    droppedFramesOver20ms: deltas.filter((delta) => delta > LONG_FRAME_MS).length,
+    droppedFramesOver20ms: dropped,
+    droppedFrameRatio: frames === 0 ? 0 : round(dropped / frames),
+    widthWritesPerFrame: perFrame(ProbeCounter.DragWidthWrite),
+    layoutCallsPerFrame: perFrame(ProbeCounter.DockLayout),
     longTasks: input.longTasks,
     counters: { ...input.counters },
   };
+}
+
+/** The budget rules a real-window report breaks (empty: within budget). Pure; the person calls it on a report from `window.__resizeProbe.run`. */
+export function budgetVerdict(report: ProbeReport): BudgetRule[] {
+  const broken: BudgetRule[] = [];
+  if (report.p95 > FRAME_BUDGET.p95Ms) broken.push(BudgetRule.P95);
+  if (report.droppedFrameRatio > FRAME_BUDGET.droppedFrameRatio) broken.push(BudgetRule.Dropped);
+  if (report.widthWritesPerFrame > FRAME_BUDGET.maxWidthWritesPerFrame) broken.push(BudgetRule.WidthWrites);
+  if (report.layoutCallsPerFrame > FRAME_BUDGET.maxLayoutCallsPerFrame) broken.push(BudgetRule.LayoutCalls);
+  return broken;
 }
 
 export type ProbeEnv = {
@@ -215,7 +242,7 @@ export async function runDrag(probe: ResizeProbe, options: RunOptions, root: Doc
 /** One short line of a report (at most 200 characters, the client log limit): the numbers, no content. */
 export function reportMessage(report: ProbeReport): string {
   const counters = Object.entries(report.counters).map(([name, value]) => `${name}=${value}`).join(" ");
-  return `frames=${report.frames} p50=${report.p50} p95=${report.p95} p99=${report.p99} max=${report.maxFrameMs} dropped=${report.droppedFramesOver20ms} longtasks=${report.longTasks} ${counters}`.slice(0, 200);
+  return `frames=${report.frames} p50=${report.p50} p95=${report.p95} p99=${report.p99} max=${report.maxFrameMs} dropped=${report.droppedFramesOver20ms} w/f=${report.widthWritesPerFrame} l/f=${report.layoutCallsPerFrame} longtasks=${report.longTasks} ${counters}`.slice(0, 200);
 }
 
 export const RESIZE_PROBE_LOG_PREFIX = "RESIZE_PROBE";

@@ -100,6 +100,7 @@ export class HarnessRouter extends Service {
 export default definePlugin({
   name: "harness-router",
   inject: ["harnesses"],
+  capabilities: [],
   apply(ctx) {
     new HarnessRouter(ctx);
   },

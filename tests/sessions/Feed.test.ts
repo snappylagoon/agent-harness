@@ -1,6 +1,12 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import { WITHHELD, pause, screenedLine } from "@agent-harness/sessions/services/SessionFeed";
+import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
+import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
+import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
+import { END, type FeedLine, feedLineOf, marker, seqOf } from "@agent-harness/sessions/Feed";
+import { SessionTurnState } from "@agent-harness/sessions/records/Turn";
+import { TURN_STATES } from "@agent-harness/protocol/wire/Views";
 
 test("pause removes its abort listener when the wait ends", async () => {
   const controller = new AbortController();
@@ -38,5 +44,45 @@ describe("a tool result in the feed", () => {
     expect(screenedLine(line, null)).toBe(line);
     const other = { v: 1, c: "commit", e: { kind: "model.response", text: "alice@example.com" } };
     expect(screenedLine(other, hide)).toBe(other);
+  });
+});
+
+describe("feedLineOf: turn.ended speaks the turn states", () => {
+  const ended = (state: unknown, exhaustedBy: unknown = null): FeedLine => ({ v: 1, c: "observe", e: { kind: AiAgentEventKind.TurnEnded, seq: 4, state, exhaustedBy } });
+  const rows: [string, unknown, unknown, string][] = [
+    ["completed", AiTurnOutcome.Completed, null, SessionTurnState.FinalAnswer],
+    ["exhausted", AiTurnOutcome.Exhausted, AiBudgetDimension.Steps, SessionTurnState.Exhausted],
+    ["failed", AiTurnOutcome.Failed, null, SessionTurnState.Failed],
+    ["canceled", AiTurnOutcome.Canceled, null, SessionTurnState.Canceled],
+    ["suspended", AiTurnOutcome.Suspended, null, SessionTurnState.AwaitingInput],
+    ["time limit", AiTurnOutcome.Exhausted, AiBudgetDimension.Seconds, SessionTurnState.TimedOut],
+  ];
+  test.each(rows)("%s", (_name, outcome, by, expected) => {
+    expect(feedLineOf(ended(outcome, by)).e["state"]).toBe(expected);
+  });
+
+  test("every outcome gives a word of TURN_STATES", () => {
+    for (const outcome of Object.values(AiTurnOutcome)) {
+      expect(TURN_STATES).toContain(feedLineOf(ended(outcome)).e["state"] as string);
+    }
+  });
+
+  test("an unknown word, a turn state and another line stay as they are", () => {
+    const unknown = ended("odd");
+    const known = ended(SessionTurnState.FinalAnswer);
+    const other: FeedLine = { v: 1, c: "commit", e: { kind: "tool.result", state: "completed" } };
+    expect(feedLineOf(unknown)).toBe(unknown);
+    expect(feedLineOf(known)).toBe(known);
+    expect(feedLineOf(other)).toBe(other);
+  });
+
+  test("the stored line is not changed", () => {
+    const line = ended(AiTurnOutcome.Completed);
+    feedLineOf(line);
+    expect(line.e["state"]).toBe(AiTurnOutcome.Completed);
+  });
+
+  test("a marker keeps the seq of the last event", () => {
+    expect(marker(END, { state: "final_answer", seq: 4 }).e["seq"]).toBe(seqOf(ended("x")));
   });
 });

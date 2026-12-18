@@ -52,6 +52,7 @@ export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
   G62: { title: "Orchestrator issue flow", description: "The orchestrator files an issue, delegates, the chat goes on, the result arrives." },
   G63: { title: "Read-only agents refuse a push", description: "Shipped explorer and reviewer cannot git push; a rule refuses it." },
   G64: { title: "Self-edit core candidate", description: "An agent edits a core string, boots a candidate, sees it, reads the log." },
+  G65: { title: "Chat folder scope", description: "A chat list is per chat; the project toggle changes its reach." },
 };
 
 /** The entry of an id; throws for an id that has none. */

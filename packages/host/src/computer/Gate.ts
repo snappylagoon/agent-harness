@@ -14,6 +14,8 @@ export const GateRule = {
   ConfirmKeyCombo: "confirm_key_combo",
   ConfirmLineBreak: "confirm_line_break",
   ConfirmNameFloor: "confirm_name_floor",
+  /** The gate itself failed (it threw): the action is denied, never allowed. */
+  DenyGateError: "deny_gate_error",
 } as const;
 export type GateRuleName = (typeof GateRule)[keyof typeof GateRule];
 
@@ -78,6 +80,9 @@ const NAME_FLOOR = new RegExp(`(?<![\\p{L}\\p{N}])(${GATE_WORDS.nameFloor.join("
 
 const deny = (rule: GateRuleName, what: string): GateVerdict => ({ verdict: "deny", rule, text: `rule ${rule}: ${what} was not done. The person can type it in the window themselves.` });
 const confirm = (rule: GateRuleName, what: string): GateVerdict => ({ verdict: "confirm", rule, text: `rule ${rule}: ${what} was not done. It needs the person to approve this action; the person can do it in the window themselves.` });
+
+/** The verdict when the gate could not read its input or crashed: fail closed. */
+export const gateErrorVerdict = (): GateVerdict => deny(GateRule.DenyGateError, "this action (the gate could not check it)");
 
 /** Rules 1 (hard deny) before rule 2 (always confirm). The first rule that matches wins; no match is allow. */
 export function assessAction(input: GateInput): GateVerdict {

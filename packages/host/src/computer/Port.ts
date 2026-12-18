@@ -1,5 +1,5 @@
 import type { AiCaller, ComputerAction, ComputerWindowIdentity } from "@agent-harness/core";
-import { ComputerActionKind, AiErrorCode, withTimeout } from "@agent-harness/core";
+import { ComputerActionKind, ComputerGrantMode, COMPUTER_DRIVE_REACHABLE, AiErrorCode, withTimeout } from "@agent-harness/core";
 import { EventType, type Bus } from "@agent-harness/event-bus";
 import { ComputerUnavailableReason, Service } from "@agent-harness/kernel";
 import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerActionView, IComputerCaptureView } from "@agent-harness/kernel";
@@ -7,7 +7,7 @@ import type { Session, TurnServices, ComputerActionRecord } from "@agent-harness
 import { SessionRefused, prepareComputerAction, cancelComputerAction, reconcileComputerActions, getComputerRecord, defaultContentHash } from "@agent-harness/sessions/services";
 import type { HostComputerAutomationRelay } from "./Relay";
 import type { SecretPlaceholders } from "../browser/Secrets";
-import { assessAction, type GateInput } from "./Gate";
+import { assessAction, gateErrorVerdict, type GateInput, type GateVerdict } from "./Gate";
 
 /**
  * The host side of `ctx.computerAutomation` (docs/COMPUTER.md): the narrow port a computer-tools plugin reads. Same shape as the browser port.
@@ -80,6 +80,9 @@ export function createComputerAutomationPort(deps: ComputerPortDeps): IComputerA
 type Controller = NonNullable<ReturnType<HostComputerAutomationRelay["authority"]>["controller"]>;
 const WRITE_ACTIONS: readonly string[] = [ComputerActionKind.Click, ComputerActionKind.Type, ComputerActionKind.Key];
 
+/** The refusal of a drive attach while the stop control is not built (`COMPUTER_DRIVE_REACHABLE`). */
+export const MODE_DRIVE_UNAVAILABLE = "rule: mode_drive_unavailable: the stop control is not built yet; attach in observe mode. The person can do the action in the window themselves.";
+
 function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: ComputerTurn, controller: Controller): IComputerGeneration {
   const { session, services } = turn;
   const active = new Map<string, AiCaller>();
@@ -121,9 +124,12 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
       check();
       await readRestriction();
       const signal = AbortSignal.any([call.signal ?? new AbortController().signal, AbortSignal.timeout(5000)]);
+      if (call.action.kind === ComputerActionKind.Attach && call.action["mode"] === ComputerGrantMode.Drive && !COMPUTER_DRIVE_REACHABLE) throw new SessionRefused(AiErrorCode.InvalidInput, MODE_DRIVE_UNAVAILABLE);
       if (WRITE_ACTIONS.includes(call.action.kind)) {
-        const verdict = assessAction(await gateInput(call, signal));
-        // deny never runs; confirm needs the person's approval, which c1 has no screen for: both end as a refusal that names the rule
+        // fail closed: a throw while reading the input or running the rules is a deny, never an allow
+        let verdict: GateVerdict;
+        try { verdict = assessAction(await gateInput(call, signal)); } catch { verdict = gateErrorVerdict(); }
+        // deny never runs; confirm needs the person's approval, which there is no screen for yet: both end as a refusal that names the rule
         if (verdict.verdict !== "allow") throw new SessionRefused(AiErrorCode.InvalidInput, `rule: gate_denied: ${verdict.text}`);
       }
       const window = call.action.kind === ComputerActionKind.Attach ? deps.resolveWindow?.(String(call.action["windowId"])) : undefined;

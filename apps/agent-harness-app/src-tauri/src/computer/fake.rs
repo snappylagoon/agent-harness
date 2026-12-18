@@ -101,7 +101,7 @@ impl FakeEngine {
 
 impl ComputerEngine for FakeEngine {
     fn capabilities(&self) -> EngineCapabilities {
-        EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: false, reports_elevated: true }
+        EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: false, reports_elevated: true, reports_takeover: false }
     }
 
     fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {

@@ -1660,6 +1660,10 @@ The app binds its native computer controller and drains queued computer actions 
 | `computer.actions.pending` | rest | `GET /api/v1/harness/computer/actions/pending` | `pendingComputerActions` | EXISTS | computer:control and session view |
 | `computer.actions.claim` | rest | `POST /api/v1/harness/computer/actions/{action_id}/claim` | `claimComputerAction` | EXISTS | computer:control |
 | `computer.actions.receipt` | rest | `POST /api/v1/harness/computer/actions/{action_id}/receipt` | `submitComputerReceipt` | EXISTS | computer:control |
+| `computer.takeover.report` | rest | `POST /api/v1/harness/computer/targets/{target_id}/takeover` | `reportComputerTakeover` | EXISTS | computer:control |
+| `computer.status` | rest | `GET /api/v1/harness/computer/status` | `computerStatus` | EXISTS | computer:read and session view |
+| `computer.grants.revoke` | rest | `POST /api/v1/harness/computer/grants/{grant_id}/revoke` | `revokeComputerGrant` | EXISTS | computer:authorize and person/session admin |
+| `computer.resume` | rest | `POST /api/v1/harness/computer/targets/{target_id}/resume` | `resumeComputerTarget` | EXISTS | computer:authorize and a person |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
@@ -1667,4 +1671,8 @@ The app binds its native computer controller and drains queued computer actions 
 | `computer.controller.unbind` | none | `{}` | `automation_resource_not_found` | Idempotent; later claims and receipts are refused |
 | `computer.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `automation_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current controller; at most 50 |
 | `computer.actions.claim` | `action_id`, `controller_instance_id`, `controller_epoch` | the controller request, or `null` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | A second claim answers `null`; the request carries identity, deadline, authority and the typed action |
+| `computer.takeover.report` | `target_id`, `reason` (`user_takeover`, `elevated_window`), `target_epoch` | `{ id, phase, reason? }` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | Inert for a foreign, stale, closed or already waiting target |
+| `computer.status` | `session_id` | `{ available, reason?, grant, target }` | `session_not_found`, `automation_resource_not_found` | `reason` is `os`, `elevated_host` or `no_controller`; no controller identity |
+| `computer.grants.revoke` | `grant_id`, `expected_revision` | the grant view | `forbidden_scope`, `version_conflict`, `automation_resource_not_found` | Person only; stops open actions and closes the target |
+| `computer.resume` | `target_id` | `{ id, phase, reason? }` | `forbidden_scope`, `automation_resource_not_found` | Person only; the snapshot is dropped |
 | `computer.actions.receipt` | `action_id`, `receipt` | `{}` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | One receipt per action: the same receipt again is accepted, a different one is refused `invalid_input` |

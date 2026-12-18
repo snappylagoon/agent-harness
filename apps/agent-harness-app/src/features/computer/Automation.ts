@@ -3,9 +3,8 @@ import { ComputerActionOutcome, ComputerActionPhase, ComputerReceiptKind, Comput
 import { EventType } from "@agent-harness/event-bus";
 import { newId } from "@agent-harness/core/BrowserInput";
 import type { AgentClient } from "@agent-harness/client-sdk";
-import { dockScope } from "../layout/useDockKeys";
-import { getLayout } from "../layout/LayoutStore";
-import { PaneKind } from "../layout/Constants";
+import { dockChatSessionIds } from "./Sessions";
+import type { ComputerShellPort } from "./Shell";
 
 /** The Tauri shell as the drain sees it. A computer target has no pane: the shell holds the one attached window. */
 export interface ComputerAutomationPort {
@@ -15,7 +14,7 @@ export interface ComputerAutomationPort {
   cancel(actionId: string): Promise<void>;
   reset(): Promise<void>;
 }
-export interface ComputerAdapter { readonly automation: ComputerAutomationPort }
+export interface ComputerAdapter { readonly automation: ComputerAutomationPort; /** The person's controls: the shell's facts and commands. */ readonly shell?: ComputerShellPort }
 
 /** The life of one action in this app. Reported and Dropped are final. */
 export const ComputerActionState = { Queued: "queued", Claimed: "claimed", Performing: "performing", Reported: "reported", Dropped: "dropped" } as const;
@@ -136,9 +135,7 @@ export function connectComputerActions(client: AgentClient, port: ComputerAutoma
     reconcile() {
       if (stopped) return;
       const current = ++generation;
-      const scope = dockScope();
-      if (scope === null) return;
-      const sessions = [...new Set(Object.values(getLayout(scope).panes).flatMap((p) => (p.kind === PaneKind.Chat && p.sessionId ? [p.sessionId] : [])))].slice(0, 16);
+      const sessions = dockChatSessionIds();
       for (const sessionId of sessions) {
         void client.computer.actions.pending({ sessionId, limit: 50 }).then((result) => {
           if (stopped || current !== generation) return;

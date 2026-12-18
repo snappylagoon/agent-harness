@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { COMPUTER_CONTROLLER_LIMITS, ComputerActionReceiptWireSchema, ComputerCapabilityFlagsWireSchema, ComputerControllerRequestWireSchema, ComputerRefusalCode, ComputerTargetReason, computerActionReceipt, computerCapabilityFlags, computerControllerIdentityMatches, computerControllerRequest, type ComputerControllerRequest } from "@agent-harness/protocol/ComputerAutomation";
+import { COMPUTER_CONTROLLER_LIMITS, ComputerActionReceiptWireSchema, ComputerCapabilityFlagsWireSchema, ComputerControllerRequestWireSchema, ComputerRefusalCode, ComputerTargetReason, computerActionReceipt, computerCapabilityFlags, computerControllerIdentityMatches, computerControllerRequest, type ComputerAction, type ComputerActionReceipt, type ComputerControllerRequest } from "@agent-harness/protocol/ComputerAutomation";
 import { toWire } from "@agent-harness/protocol";
 
 const window = { windowId: "w1", processId: 42, processCreationTime: 1_700_000_000_000 };
@@ -30,7 +30,7 @@ test.each(Object.keys(request().identity) as (keyof ComputerControllerRequest["i
 test("an equal identity matches", () => {
   expect(computerControllerIdentityMatches(request().identity, { ...request().identity })).toBe(true);
 });
-test.each([
+test.each<[string, ComputerAction]>([
   ["click", { kind: "click", expectedTargetEpoch: 1, snapshotId: "s", elementRef: "e" }],
   ["type", { kind: "type", expectedTargetEpoch: 1, snapshotId: "s", elementRef: "e", text: "hi" }],
   ["key", { kind: "key", expectedTargetEpoch: 1, key: "Enter" }],
@@ -39,7 +39,7 @@ test.each([
   expect(() => computerControllerRequest({ ...request("observe"), action })).toThrow();
   expect(computerControllerRequest({ ...request("drive"), action }).action.kind).toBe(action.kind);
 });
-test.each([
+test.each<[string, ComputerAction]>([
   ["apps", { kind: "apps" }],
   ["snapshot", { kind: "snapshot", expectedTargetEpoch: 1, maxNodes: 1, maxTextChars: 1 }],
   ["attach observe", { kind: "attach", windowId: "w1", mode: "observe" }],
@@ -70,7 +70,7 @@ test.each([
   ["uncertain", { kind: "uncertain", code: "mutation_outcome_unknown" }],
 ])("receipt %s round trips", (_name, body) => {
   const value = { ...base, ...body };
-  expect(computerActionReceipt(value)).toEqual(value);
+  expect(computerActionReceipt(value)).toEqual(value as ComputerActionReceipt);
 });
 test.each([
   ["a coordinate field", { kind: "acted", targetEpoch: 1, x: 3 }],

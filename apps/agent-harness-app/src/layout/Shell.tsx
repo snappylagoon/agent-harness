@@ -12,6 +12,7 @@ import { NotificationSync } from "../features/notifications/Inbox";
 import { WindowControls } from "../features/shell/WindowControls";
 import { SidebarFrame } from "../features/sidebar/SidebarFrame";
 import { FloatingLayer } from "../features/surfaces/FloatingLayer";
+import { ComputerStopControl } from "../features/computer/ComputerStopControl";
 import { RightSidebar } from "../features/surfaces/RightSidebar";
 import { ErrorBoundary } from "../lib/ErrorBoundary";
 import type { RouteDef } from "../router/Router";
@@ -89,6 +90,7 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
       </Suspense>
       <InspectHost />
       <FloatingLayer />
+      <ComputerStopControl />
       <Toaster />
       <WindowControls />
     </ShellFrame>

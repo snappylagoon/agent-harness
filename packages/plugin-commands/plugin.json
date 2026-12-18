@@ -1,0 +1,12 @@
+{
+  "id": "commands",
+  "title": "Commands",
+  "description": "Adds slash commands: built-in ones, your files and examples. They cover sessions, turns, memory, files and models.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_commands"
+  ]
+}

@@ -434,7 +434,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       if (skill === undefined) {
         throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
       }
-      return { skill: { ...skill, ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description), references: referencesOf(skill.name), body: skillBodyOf(skill.name), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
+      return { skill: { ...skill, ...countsOf(skill.name), ...skillTokensOf(skill.name, skill.description), references: referencesOf(skill.name), body: skillBodyOf(skill.name), scope: null, linkedTools: [], userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
     },
     "skills.put": (params) => {
       if (!context.operator) {
@@ -467,14 +467,14 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       const name = String(params.name);
       const tool = TOOLS.find((one) => one.name === name);
       if (tool !== undefined) {
-        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: toolTokensOf(name, tool.description, TOOL_SCHEMAS[name]), tokensMethod: TokenCountMethod.Estimate, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
+        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: toolTokensOf(name, tool.description, TOOL_SCHEMAS[name]), tokensMethod: TokenCountMethod.Estimate, scope: null, linkedSkill: null, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
       }
       // a tool of a demo MCP server: `<server>___<tool>`, as the servers' own list has it
       const listed = hooks.call("mcp.servers.list", {}) as { items: readonly { id: string; tools: readonly { name: string; description: string; access: string }[] }[] };
       for (const server of listed.items) {
         const found = server.tools.find((one) => one.name === name);
         if (found !== undefined) {
-          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: toolTokensOf(found.name, found.description), tokensMethod: TokenCountMethod.Estimate, usedBySkills: [] } };
+          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: toolTokensOf(found.name, found.description), tokensMethod: TokenCountMethod.Estimate, scope: null, linkedSkill: null, usedBySkills: [] } };
         }
       }
       throw fail("tool_not_found", `no tool named '${name}' is mounted`);
@@ -484,7 +484,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate, scope: null, linkedSkill: null })),
         nextCursor: null,
       };
     },

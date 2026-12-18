@@ -29,6 +29,7 @@ export const UsageGroup = {
   Type: "type",
   Trigger: "trigger",
   Source: "source",
+  Harness: "harness",
   Label: "label",
 } as const;
 export type UsageGroup = (typeof UsageGroup)[keyof typeof UsageGroup];

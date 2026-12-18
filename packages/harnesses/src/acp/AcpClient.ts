@@ -34,7 +34,7 @@ import {
   type AcpRequestPermissionResult,
   type AcpSessionUpdate,
 } from "@agent-harness/acp";
-import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { AiErrorCode, AiUsageSchema, type AiUsage } from "@agent-harness/core";
 import { spawnAcpProcess, type AcpProcess } from "./AcpProcess";
 import {
   AcpEffectKind,
@@ -90,9 +90,29 @@ export interface AcpOpened {
 }
 
 export type AcpPromptOutcome =
-  | { readonly kind: "stopped"; readonly stopReason: AcpStopReason }
+  | { readonly kind: "stopped"; readonly stopReason: AcpStopReason; readonly usage?: AiUsage | null }
   | { readonly kind: "lost"; readonly reason: string }
   | { readonly kind: "failed"; readonly message: string };
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
+
+/** Extract `AiUsage` from an ACP `session/prompt` result (`result.usage` or `result._meta.usage`), or `null` when absent. */
+export function usageOfAcpResult(result: unknown): AiUsage | null {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) return null;
+  const r = result as Record<string, unknown>;
+  const meta = typeof r._meta === "object" && r._meta !== null && !Array.isArray(r._meta) ? (r._meta as Record<string, unknown>) : null;
+  const raw = (typeof r.usage === "object" && r.usage !== null && !Array.isArray(r.usage) ? r.usage : meta?.usage) as Record<string, unknown> | undefined;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const inputTokens = num(raw.inputTokens ?? raw.input_tokens);
+  const outputTokens = num(raw.outputTokens ?? raw.output_tokens);
+  const cacheReadTokens = num(raw.cachedReadTokens ?? raw.cacheReadTokens ?? raw.cache_read_tokens ?? raw.cacheReadInputTokens);
+  const cacheWriteTokens = num(raw.cachedWriteTokens ?? raw.cacheCreationTokens ?? raw.cacheWriteTokens ?? raw.cache_write_tokens);
+  const reasoningTokens = num(raw.thoughtTokens ?? raw.reasoningTokens ?? raw.reasoning_tokens);
+  if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0 && reasoningTokens === 0) {
+    return null;
+  }
+  return AiUsageSchema.parse({ inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens });
+}
 
 export class AcpClient {
   private session: AcpSessionState = INITIAL_ACP_SESSION;
@@ -334,7 +354,8 @@ export class AcpClient {
       } else {
         this.dispatch({ kind: AcpSessionEventKind.StopReason, turnId, stopReason });
       }
-      return { kind: "stopped", stopReason };
+      const usage = usageOfAcpResult(result);
+      return { kind: "stopped", stopReason, ...(usage === null ? {} : { usage }) };
     } catch (error) {
       if (error instanceof AcpClosedError) return { kind: "lost", reason: this.describeExit(error.reason) };
       const message = error instanceof Error ? error.message : String(error);

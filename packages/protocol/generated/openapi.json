@@ -35350,6 +35350,7 @@
                 "type",
                 "trigger",
                 "source",
+                "harness",
                 "label",
                 "aspect",
                 "operation"

@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
+import { turnHarnessLabel } from "../../features/chat/MessageActions";
 import { GROUPS, GROUP_LABEL, capabilityBadges, chartRows, costText, estimate, priceRows, sumCosts } from "../../features/cost/Cost";
 import type { Group, Offering } from "../../features/cost/Cost";
 import { DetailDialog } from "../../features/inspect/DetailDialog";
@@ -217,7 +218,13 @@ function UsageReport() {
         <TableBody>
           {visible.map((row) => (
             <TableRow key={row.key ?? "all"}>
-              <TableCell>{groupBy === "label" && labelKey === MODEL_LABEL ? <ModelText address={row.key} empty="all sessions" /> : (row.key ?? "all sessions")}</TableCell>
+              <TableCell>
+                {groupBy === "label" && labelKey === MODEL_LABEL
+                  ? <ModelText address={row.key} empty="all sessions" />
+                  : groupBy === "harness"
+                    ? turnHarnessLabel(row.key)
+                    : (row.key ?? "all sessions")}
+              </TableCell>
               <TableCell>{row.sessions}</TableCell>
               <TableCell>{row.turns}</TableCell>
               <TableCell>{row.inputTokens}</TableCell>

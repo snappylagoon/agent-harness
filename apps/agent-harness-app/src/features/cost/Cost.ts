@@ -44,9 +44,9 @@ export function sumCosts(costs: readonly (string | null)[]): { total: string | n
   return { total: priced.length === 0 ? null : String(Number(priced.reduce((sum, cost) => sum + Number(cost), 0).toFixed(6))), unpriced: costs.length - priced.length };
 }
 
-export const GROUPS = ["none", "owner", "agent", "type", "trigger", "source", "label"] as const;
+export const GROUPS = ["none", "owner", "agent", "type", "trigger", "source", "harness", "label"] as const;
 export type Group = (typeof GROUPS)[number];
-export const GROUP_LABEL: Readonly<Record<Group, string>> = { none: "All", owner: "By owner", agent: "By agent", type: "By session type", trigger: "By trigger", source: "By source", label: "By label" };
+export const GROUP_LABEL: Readonly<Record<Group, string>> = { none: "All", owner: "By owner", agent: "By agent", type: "By session type", trigger: "By trigger", source: "By source", harness: "By harness", label: "By label" };
 
 /** The capabilities of an offering as badge texts: a true flag by its name, a text or number as `name: value`; false and empty ones are left out. */
 export function capabilityBadges(capabilities: Readonly<Record<string, unknown>>): string[] {

@@ -26,7 +26,8 @@ import { SelfEditCredentials } from "@agent-harness/sessions/selfedit/Process";
 import { reserveSelfEditChild } from "../../scripts/selfedit/Lock";
 
 const roots: string[] = [];
-export function cleanupSelfEditRunFixtures(): void { for (const root of roots.splice(0)) { if (!resolve(root).startsWith(resolve(join(tmpdir(), "selfedit-runs-")))) throw new Error("Unexpected synthetic cleanup root"); rmSync(root, { recursive: true, force: true }); } }
+/** A child or scanner can hold a folder for a moment on Windows (EBUSY): the removal retries for about 10 s instead of failing the test. */
+export function cleanupSelfEditRunFixtures(): void { for (const root of roots.splice(0)) { if (!resolve(root).startsWith(resolve(join(tmpdir(), "selfedit-runs-")))) throw new Error("Unexpected synthetic cleanup root"); rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 }); } }
 export const CANARY = "synthetic_self_edit_credential_8462";
 export const full = { mode: AiPermissionMode.Bypass };
 export const runGit = trustedWorktreeGit();

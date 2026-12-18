@@ -16,17 +16,20 @@ if (server === null) {
   console.warn("VectorIndexPgvector: skipped, Docker is not reachable (set PGVECTOR_URL to a pgvector server to run it)");
 }
 
+// A fresh database per test on a Docker server: seconds on a free machine, much more under load.
+const PGVECTOR_TEST_MS = 120_000;
+
 const clock = (): ManualClock => new ManualClock(new Date(Date.UTC(2026, 0, 1)));
 
 describe.skipIf(server === null)("the pgvector index", () => {
   const open = async () => await pgvectorUnit(server!, clock());
-  vectorIndexRules("pgvector", open);
+  vectorIndexRules("pgvector", open, PGVECTOR_TEST_MS);
 
   test("it ranks the whole candidate set: scanLimit is the most vectors ranked, nothing is reported cut", async () => {
     const found = await (await world(open)).vectorIndex.nearest(ask({}, { scanLimit: 1 }));
     expect(found).toMatchObject({ truncated: false });
     expect(found.hits.map((hit) => hit.ownerId)).toEqual(["ann"]);
-  });
+  }, PGVECTOR_TEST_MS);
 
   test("vectors of another size are not candidates, and do not break the ranking", async () => {
     const uow = await world(open);
@@ -34,7 +37,7 @@ describe.skipIf(server === null)("the pgvector index", () => {
     await uow.vectorIndex.put(newSessionVector({ ownerKind: "turn_summary", ownerId: "wide", tenant: "acme", sessionId: session.id, model: "m", vector: [1, 0, 0] }));
     await uow.commit();
     expect((await uow.vectorIndex.nearest(ask())).hits.map((hit) => hit.ownerId)).toEqual(["ann", "bob"]);
-  });
+  }, PGVECTOR_TEST_MS);
 
   test("a fact's neighbours go through it, bounded to the boundary and never the fact itself", async () => {
     const made = { clock: clock(), uow: await open() };
@@ -45,10 +48,10 @@ describe.skipIf(server === null)("the pgvector index", () => {
     const near = await facts.uow.memories.neighbours(boundaryOf(facts.session), [1, 0], "m", 5, "none", 10);
     expect(near.near.map(([fact]) => fact.statement)).toEqual(["tea", "coffee"]);
     expect(near.truncated).toBe(false);
-  });
+  }, PGVECTOR_TEST_MS);
 
   test("an HNSW index (approximate) answers the same on a small set", async () => {
     const uow = await world(async () => await pgvectorUnit(server!, clock(), [2]));
     expect((await uow.vectorIndex.nearest(ask())).hits.map((hit) => hit.ownerId)).toEqual(["ann", "bob"]);
-  });
+  }, PGVECTOR_TEST_MS);
 });

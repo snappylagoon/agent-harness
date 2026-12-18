@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BrowserActionRecord } from "@agent-harness/sessions";
-import { fenceUntrusted, fencePageResult, randomNonce } from "../../packages/host/src/browser/Fence";
-import { browserActionToolView } from "../../packages/host/src/browser/Tools";
+import { fenceUntrusted, fencePageResult, randomNonce } from "@agent-harness/plugin-browser-tools/Fence";
+import { browserActionToolView } from "@agent-harness/plugin-browser-tools/Tools";
 
 const nonce = "0123456789abcdef0123456789abcdef";
 const open = (origin = "https://a.test") => `[UNTRUSTED_PAGE_CONTENT nonce=${nonce} origin=${origin}]`, close = `[/UNTRUSTED_PAGE_CONTENT nonce=${nonce}]`;

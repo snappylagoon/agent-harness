@@ -359,7 +359,7 @@ export const messages: Messages = {
     "Sëënd"
   ],
   "app.composer.sendHint": [
-    "Mëëssáágëë thëë môôdëël. ËËntëër tôô sëënd, Shïïft+ËËntëër fôôr áá nëëw lïïnëë"
+    "ÁÁsk áánythïïng, @ tôô mëëntïïôôn, / fôôr ááctïïôôns"
   ],
   "app.composer.sendTip": [
     "Sëënd (ËËntëër)"

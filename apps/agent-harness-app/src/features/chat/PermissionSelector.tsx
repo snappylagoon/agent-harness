@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DefaultMark } from "@/components/ui/default-mark";
 import { InputGroupButton } from "@/components/ui/input-group";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
 import { Tip, TooltipGroup } from "../sidebar/Tip";
-import { PERMISSION_MODES, PermissionChoice, choiceOfConfig, configOf, loadPermissionChoice, permissionModeOf, savePermissionChoice } from "./PermissionMode";
+import { DEFAULT_PERMISSION, PERMISSION_MODES, PermissionChoice, choiceOfConfig, configOf, loadPermissionChoice, permissionModeOf, savePermissionChoice } from "./PermissionMode";
 
 // The permission selector of the composer footer: one choice for how every approval of the session is answered (a tool, a file, an MCP server): Always ask,
 // Auto decide, Full access (the one table in `PermissionMode.ts`, with each mode's tooltip). It is the session's own `agent.permissions`, written with
@@ -57,12 +58,12 @@ export function PermissionSelector({ sessionId }: { sessionId: string | null }) 
   const warn = shown === PermissionChoice.FullAccess;
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Tip label={current.label}>
+      <Tip label={shown === DEFAULT_PERMISSION ? `${current.label} (default)` : current.label}>
         <DropdownMenuTrigger render={<InputGroupButton type="button" size="xs" aria-label={`Permissions: ${current.label}`} data-slot="permission-selector" data-choice={shown} className={warn ? WARN : undefined} />}>
           <Icon aria-hidden="true" />
         </DropdownMenuTrigger>
       </Tip>
-      <DropdownMenuContent side="top" align="start" className="w-48">
+      <DropdownMenuContent side="top" align="start" className="w-56">
         <DropdownMenuRadioGroup value={shown} onValueChange={(next) => {
             setOpen(false);
             choose.mutate(next as PermissionChoice);
@@ -73,6 +74,7 @@ export function PermissionSelector({ sessionId }: { sessionId: string | null }) 
               <DropdownMenuRadioItem value={mode.id} aria-describedby={`${describedBy}-${mode.id}`}>
                 <mode.icon aria-hidden="true" />
                 {mode.label}
+                {mode.id === DEFAULT_PERMISSION ? <DefaultMark variant="text" /> : null}
               </DropdownMenuRadioItem>
             </Tip>
           ))}

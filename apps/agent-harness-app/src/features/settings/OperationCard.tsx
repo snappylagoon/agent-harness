@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DefaultMark } from "@/components/ui/default-mark";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +33,9 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
   const label = `${field.label}${field.path.length > 1 ? ` (${field.path[0]})` : ""}`;
   const set = (next: unknown): void => onChange(setOptionAt(value, scope, field.path, next));
   const shown = stored ?? fallback;
-  const hint = fallback === undefined ? undefined : `Default ${Array.isArray(fallback) ? fallback.join(", ") : String(fallback)}`;
+  const hint = fallback === undefined ? undefined : Array.isArray(fallback) ? fallback.join(", ") : String(fallback);
+  // the value in the box is the default one when nothing is stored, or what is stored says the same
+  const isDefault = fallback !== undefined && (stored === undefined || JSON.stringify(stored) === JSON.stringify(fallback));
   return (
     <SettingsRow label={label} description={field.description} {...(stored === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => set(undefined)}>Use the default</Button> })}>
       {field.kind === "boolean" ? <Switch aria-label={label} data-option={name} checked={shown === true} onCheckedChange={(checked) => set(checked)} /> : null}
@@ -46,6 +49,7 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
       {field.kind === "list" ? (
         <Textarea aria-label={label} className="w-64 max-w-full font-mono text-xs" rows={3} placeholder={hint ?? "One per line"} value={Array.isArray(stored) ? stored.join("\n") : ""} onChange={(event) => set(parseOption(field, event.target.value))} />
       ) : null}
+      {isDefault ? <DefaultMark /> : null}
     </SettingsRow>
   );
 }
@@ -77,6 +81,7 @@ function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, o
         {...(enabled === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => onChange(setEnabled(value, scope, undefined))}>Use the default</Button> })}
       >
         <Switch aria-label={`${prefix} enabled`} checked={typeof enabled === "boolean" ? enabled : enabledByDefault} onCheckedChange={(checked) => onChange(setEnabled(value, scope, checked))} />
+        {enabled === undefined || enabled === enabledByDefault ? <DefaultMark /> : null}
       </SettingsRow>
       <SettingsRow label="Executors" description="Tried in order: the next runs when one fails or is not confident enough." below={<ExecutorChain scope={scope} value={value} onChange={onChange} allowed={allowed} implemented={implemented} defaults={defaults} />} />
       <SettingsRow label="Budget" description="The most tokens one run may spend. Blank leaves it to the session's side-call limit.">

@@ -17,7 +17,7 @@ export function dayText(day: string): string {
 /** "next day", or "3 days later". */
 export const gapText = (days: number): string => (days === 1 ? "next day" : `${days} days later`);
 
-const effortText = (effort: string | null): string => (effort === null ? "Default" : effortLabel(effort));
+const effortText = (effort: string | null): string => (effort === null ? "the model's own level" : effortLabel(effort));
 
 const branchText = (branch: string | null): string => branch ?? "detached";
 

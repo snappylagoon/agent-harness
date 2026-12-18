@@ -21,8 +21,9 @@ import { ShortcutBehaviour } from "../dictation/Shortcut";
 import { VOICE_LANGUAGES, VOICE_LANGUAGE_AUTO, setVoicePrefs, useVoicePrefs } from "../dictation/VoicePrefs";
 import { tauriBridge } from "../dictation/useDictation";
 import { DICTATION_CHORD } from "../layout/Keymap";
+import { withDefaultText } from "../../lib/Defaults";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
-import { TranscriptionPickerKind, isLocalAddress, localModelId, microphoneChoices, sizeText, syncModelDownload, transcriptionPicker, type MicrophoneChoice } from "./VoiceModel";
+import { TranscriptionPickerKind, isLocalAddress, localModelId, defaultMicrophoneName, microphoneChoices, sizeText, syncModelDownload, transcriptionPicker, type MicrophoneChoice } from "./VoiceModel";
 
 // Settings > Voice: whether dictation can run here, the consent text, the model (download, progress, cancel, retry), the language, the microphone and the
 // shortcut. The model status is the composer's own query (`keys.speech.status`, one raw shape); the download machine is moved by what that status says.
@@ -121,10 +122,16 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
   }, [raw, deps?.env]);
 
   const [devices, setDevices] = useState<readonly MicrophoneChoice[]>([]);
+  const [defaultMicrophone, setDefaultMicrophone] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     void (deps?.listDevices ?? browserDevices)()
-      .then((all) => (cancelled ? undefined : setDevices(microphoneChoices(all))))
+      .then((all) => {
+        if (!cancelled) {
+          setDevices(microphoneChoices(all));
+          setDefaultMicrophone(defaultMicrophoneName(all));
+        }
+      })
       .catch(() => undefined);
     return () => {
       cancelled = true;
@@ -175,7 +182,7 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
           <SettingsRow label={t("app.voice.transcriptionModel")} htmlFor="voice-model" description={t("app.voice.transcriptionModelHelp")}>
             {picker.kind === TranscriptionPickerKind.Ready ? (
               <select id="voice-model" value={address} onChange={(event) => setVoicePrefs({ model: event.target.value })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-                {picker.choices.map((choice) => <option key={choice.address} value={choice.address}>{choice.available ? choice.label : t("app.voice.transcriptionUnavailable", { name: choice.label })}</option>)}
+                {picker.choices.map((choice) => <option key={choice.address} value={choice.address}>{choice.available ? (choice.address === DEFAULT_DICTATION_MODEL ? withDefaultText(choice.label) : choice.label) : t("app.voice.transcriptionUnavailable", { name: choice.label })}</option>)}
               </select>
             ) : (
               <span id="voice-model" role="status" className="text-sm">{picker.kind === TranscriptionPickerKind.Loading ? t("app.voice.transcriptionModelsLoading") : picker.kind === TranscriptionPickerKind.None ? t("app.voice.transcriptionModelsNone") : t("app.voice.transcriptionModelsFailed", { reason: listed.error instanceof Error ? listed.error.message : String(listed.error) })}</span>
@@ -226,7 +233,7 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
           </SettingsRow>
           <SettingsRow label={t("app.voice.microphone")} htmlFor="voice-microphone" description={t("app.voice.microphoneHelp")}>
             <select id="voice-microphone" value={prefs.deviceId ?? ""} onChange={(event) => setVoicePrefs({ deviceId: event.target.value === "" ? null : event.target.value })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-              <option value="">{t("app.voice.microphoneDefault")}</option>
+              <option value="">{defaultMicrophone === null ? t("app.voice.microphoneDefault") : withDefaultText(defaultMicrophone)}</option>
               {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label === "" ? t("app.voice.microphoneNumbered", { number: index + 1 }) : device.label}</option>)}
               {prefs.deviceId !== null && !devices.some((device) => device.deviceId === prefs.deviceId) ? <option value={prefs.deviceId}>{t("app.voice.microphoneMissing")}</option> : null}
             </select>

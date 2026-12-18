@@ -30,6 +30,9 @@ export const PERMISSION_MODES: readonly PermissionModeEntry[] = [
   { id: PermissionChoice.FullAccess, label: "Full access", tooltip: "All actions run without asking", icon: ShieldAlertIcon },
 ];
 
+/** The mode in effect when nothing is stored: the strictest. The menu marks it as the default. */
+export const DEFAULT_PERMISSION: PermissionChoice = PermissionChoice.Ask;
+
 export const PERMISSION_ORDER: readonly PermissionChoice[] = PERMISSION_MODES.map((mode) => mode.id);
 
 export const permissionModeOf = (choice: PermissionChoice): PermissionModeEntry => PERMISSION_MODES.find((mode) => mode.id === choice) ?? (PERMISSION_MODES[0] as PermissionModeEntry);

@@ -103,6 +103,9 @@
       "@agent-harness/plugin-browser-tools/*": [
         "./packages/plugin-browser-tools/src/*"
       ],
+      "@agent-harness/plugin-computer-tools/*": [
+        "./packages/plugin-computer-tools/src/*"
+      ],
       "@agent-harness/plugin-mcp/*": [
         "./packages/plugin-mcp/src/*"
       ],

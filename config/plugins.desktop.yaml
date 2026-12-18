@@ -155,6 +155,11 @@ plugins:
   - id: browser-tools
     module: "@agent-harness/plugin-browser-tools/Tools"
 
+  # --- computer tools (docs/COMPUTER.md): the computer_* turn tools on the computer automation port; off by default, the row plus the grant is the switch ---
+  - id: computer-tools
+    module: "@agent-harness/plugin-computer-tools/Tools"
+    enabled: false
+
   # --- MCP servers (docs/MCP.md): the MCP servers tab of the app's settings lists them and connects one by address; their tools join the model's as <server>___<tool> ---
   # No server is declared here: a person adds them in Settings, and the engine keeps them (and any on/off choice) in `stateDir`, relative to the sidecar's working folder (the app data folder).
   # To declare one yourself add `servers: { docs: { url: https://mcp.example.com/mcp, headers: { Authorization: "Bearer secret:env:DOCS_TOKEN" } } }`: a token is always the name of an environment variable, never the value.

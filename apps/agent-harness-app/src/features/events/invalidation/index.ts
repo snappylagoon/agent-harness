@@ -32,8 +32,7 @@ export const NO_UI_EFFECT: readonly string[] = [
   EventType.UiNativeShellCommandRequested,
   // handled by the stream loop itself (swap rebinding), no query
   EventType.HostRestarting,
-  // the file changes are read with the turn's diff on demand; the turn's own events refresh the transcript
-  EventType.TurnChangesRecorded,
+  // the file changes are read with the turn's diff on demand
   EventType.TurnChangesUndone,
   // plugins have their own `ui.watch` revision stream
   EventType.UiPluginInstalled,

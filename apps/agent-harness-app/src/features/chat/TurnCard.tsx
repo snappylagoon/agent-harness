@@ -18,6 +18,8 @@ import { SkillLoadedRows, SkillToolsRows } from "./SkillLoadedRow";
 import { TurnMessages } from "./TurnMessages";
 import { TurnChip } from "../changes/TurnChip";
 import { useNearViewport } from "./useNearViewport";
+import { usePublishBusy } from "./TurnBusy";
+import { probeRender } from "../../lib/RenderProbe";
 
 // One exchange: the messages (TurnMessages; an ask is answered in the composer's context menu), the state as a Badge, usage as Context, and the actions that make sense for
 // the turn's state as message actions (Button + Tooltip).
@@ -54,6 +56,8 @@ export type TurnCardProps = {
 };
 
 function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0 }: TurnCardProps) {
+  probeRender(`turn:${view.turnId}`);
+  usePublishBusy(sessionId, isLast, busy);
   const [editing, setEditing] = useState<string | null>(null);
   const { ref: articleRef, near } = useNearViewport<HTMLElement>();
   const terminal = isTerminal(view.state);
@@ -153,13 +157,12 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
 /**
  * A card draws again only when its own turn changes. `actions` is left out of the comparison on purpose: it is a fresh object of closures on every render of the
  * page, and what they call (`mutate` of the page's mutations, `setTimelineId`) is stable, while the turn they act on is `view`, which is compared. Without this
- * every card of a long thread draws again on each event of the page (a streamed token, the dock's height, a refetch).
+ * every card of a long thread draws again on each event of the page (a streamed token, the dock's height, a refetch). `busy` counts only for the last card: an
+ * older card uses it for the disabled state of its buttons, and those read it from the store of TurnBusy.tsx.
  */
 export const TurnCard = memo(TurnCardView, (before, after) => {
-  const { actions: _before, ...kept } = before;
-  const { actions: _after, ...next } = after;
-  void _before;
-  void _after;
-  const names = Object.keys(next) as (keyof typeof next)[];
-  return names.length === Object.keys(kept).length && names.every((name) => Object.is(next[name], kept[name]));
+  const skipped = (name: string): boolean => name === "actions" || (name === "busy" && !after.isLast);
+  const next = (Object.keys(after) as (keyof TurnCardProps)[]).filter((name) => !skipped(name));
+  const kept = (Object.keys(before) as (keyof TurnCardProps)[]).filter((name) => !skipped(name));
+  return next.length === kept.length && next.every((name) => Object.is(after[name], before[name]));
 });

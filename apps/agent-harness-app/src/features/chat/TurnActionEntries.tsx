@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { PencilIcon, RefreshCwIcon, RotateCcwIcon, SplitIcon } from "lucide-react";
 
 import { isRetryable } from "../../feed/TurnStage";
@@ -7,6 +8,7 @@ import type { SlotRegistry } from "../../slots/Slots";
 import { CopyAction, FeedbackActions, MessageAction, OptionsAction, VersionCycle } from "./MessageActions";
 import type { TurnActions } from "./TurnCard";
 import type { Cycles } from "./Versions";
+import { useRowBusy } from "./TurnBusy";
 
 // The actions under a message as built-ins of `chat.turn.assistant.actions` and `chat.turn.user.actions` (owner `app`). The order keeps the row as it
 // was: the built-ins sit below 0, so a plugin entry (order 0 or more) comes after them, and one with a negative order goes between. Send, stop of the
@@ -30,6 +32,11 @@ export type TurnRow = {
   /** The card is on screen or close to it: what is read only for a card that is seen (the person's rating) waits for this. */
   readonly near: boolean;
 };
+
+/** A message action that is off while a turn runs. An older card reads that from the store (TurnBusy.tsx), so it needs no new render when it flips. */
+function BusyAction({ row, sessionId, ...rest }: { row: TurnRow; sessionId: string; label: string; icon: ReactElement; onClick: () => void }) {
+  return <MessageAction {...rest} disabled={useRowBusy(sessionId, row.isLast, row.busy)} />;
+}
 
 /** Put the built-in message actions into `registry`. Returns the remover of all of them. */
 export function registerTurnActions(registry: SlotRegistry): () => void {
@@ -56,7 +63,7 @@ export function registerTurnActions(registry: SlotRegistry): () => void {
       slot: assistant,
       id: "app/assistant-regenerate",
       order: -50,
-      render: (ctx) => (ctx.row?.terminal && fromPerson(ctx.row) ? <MessageAction label="Regenerate" icon={<RefreshCwIcon />} disabled={ctx.row.busy} onClick={ctx.row.actions.onRegenerate} /> : null),
+      render: (ctx) => (ctx.row?.terminal && fromPerson(ctx.row) ? <BusyAction row={ctx.row} sessionId={ctx.sessionId} label="Regenerate" icon={<RefreshCwIcon />} onClick={ctx.row.actions.onRegenerate} /> : null),
     }),
     registry.register({
       slot: assistant,
@@ -64,7 +71,7 @@ export function registerTurnActions(registry: SlotRegistry): () => void {
       order: -40,
       render: (ctx) => {
         const messageId = ctx.row?.view.answerMessageId ?? null;
-        return ctx.row === undefined || messageId === null ? null : <MessageAction label="Branch from here" icon={<SplitIcon />} disabled={ctx.row.busy} onClick={() => ctx.row!.actions.onBranch(messageId)} />;
+        return ctx.row === undefined || messageId === null ? null : <BusyAction row={ctx.row} sessionId={ctx.sessionId} label="Branch from here" icon={<SplitIcon />} onClick={() => ctx.row!.actions.onBranch(messageId)} />;
       },
     }),
     registry.register({ slot: assistant, id: "app/assistant-options", order: -30, render: (ctx) => (ctx.row === undefined ? null : options(ctx.row, ctx.sessionId, ctx.sessionType)) }),
@@ -79,7 +86,7 @@ export function registerTurnActions(registry: SlotRegistry): () => void {
       slot: user,
       id: "app/user-edit",
       order: -30,
-      render: (ctx) => (ctx.row?.terminal && fromPerson(ctx.row) ? <MessageAction label="Edit" icon={<PencilIcon />} disabled={ctx.row.busy} onClick={() => ctx.row!.edit(ctx.row!.view.userText)} /> : null),
+      render: (ctx) => (ctx.row?.terminal && fromPerson(ctx.row) ? <BusyAction row={ctx.row} sessionId={ctx.sessionId} label="Edit" icon={<PencilIcon />} onClick={() => ctx.row!.edit(ctx.row!.view.userText)} /> : null),
     }),
     registry.register({ slot: user, id: "app/user-options", order: -20, render: (ctx) => (ctx.row === undefined ? null : options(ctx.row, ctx.sessionId, ctx.sessionType)) }),
     registry.register({

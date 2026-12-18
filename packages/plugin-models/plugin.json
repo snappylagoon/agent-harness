@@ -1,0 +1,12 @@
+{
+  "id": "models",
+  "title": "Model catalogue",
+  "description": "Lists the known models and their settings. Gives the model tools to read the catalogue.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "models",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools"
+  ]
+}

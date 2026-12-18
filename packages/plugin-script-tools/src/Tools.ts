@@ -1,11 +1,12 @@
 import { dirname, join, resolve } from "node:path";
 
 import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
-import { SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
+import { HookDecisionKind, HookEvent, HookKind, SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
 import type { IScriptToolsService, ISkillWriterService, ScriptToolListing, ScriptToolTrust } from "@agent-harness/agent";
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability, registerHook } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 
+import { SCRIPT_TOOL_GATE_MATCHER, scriptToolDecision } from "./Gate";
 import { MAX_EXPOSED_NAME, buildScriptTurnTools } from "./Exposure";
 import { executeTool, schemaProblem } from "./Execute";
 import type { IExecuteDeps, RunScript } from "./Execute";
@@ -107,10 +108,13 @@ class ScriptToolsService extends Service implements IScriptToolsService {
   }
 }
 
+/** The local id of the gate hook; the registry id is `plugin:<row>:script_tool_gate`. */
+export const SCRIPT_TOOL_GATE_HOOK_ID = "script_tool_gate";
+
 export default definePlugin<IScriptToolsOptions>({
   name: "script-tools",
-  inject: ["tools"],
-  capabilities: [PluginCapability.ContributeTools],
+  inject: ["tools", "hooks"],
+  capabilities: [PluginCapability.ContributeTools, PluginCapability.HooksGate],
   apply(ctx, options) {
     const userDir = resolve(options.userDir);
     const trust = new ToolTrust(options.trustFile);
@@ -136,6 +140,13 @@ export default definePlugin<IScriptToolsOptions>({
     };
     const rootOf = (conversationId: string | null): string | null => (options.projectRoot !== undefined ? options.projectRoot : sessionFolder(conversationId));
     const rootsOf = (conversationId: string | null): IToolRoots => ({ userDir, projectRoot: rootOf(conversationId) });
+    const trustOf = (name: string, projectRoot: string | null): ScriptToolTrust => {
+      const entry = listTools({ userDir, projectRoot }).tools.find((each) => each.name === name);
+      if (entry?.tool === undefined || entry.tool === null) {
+        return SCRIPT_TOOL_TRUST.unknown;
+      }
+      return trust.trustOf(entry.scope, projectRoot, name, entry.tool.manifest.sha256) === TrustVerdict.trusted ? SCRIPT_TOOL_TRUST.trusted : SCRIPT_TOOL_TRUST.needsApproval;
+    };
     const conversationOf = (call: IToolCall | undefined): string | null => (typeof call?.extras?.["conversationId"] === "string" ? call.extras["conversationId"] : null);
 
     /** Names a script tool cannot take: every registered tool (a hyphen for an underscore) and the three fixed ones. A name has no underscore, so it never reads as `<server>___<tool>`. */
@@ -502,15 +513,30 @@ export default definePlugin<IScriptToolsOptions>({
         const roots = rootsOf(conversationId);
         return buildScriptTurnTools(listTools(roots), deps, { projectRoot: roots.projectRoot, cwd: sessionFolder(conversationId) });
       },
-      trustOf: (name, projectRoot) => {
-        const entry = listTools({ userDir, projectRoot }).tools.find((each) => each.name === name);
-        if (entry?.tool === undefined || entry.tool === null) {
-          return SCRIPT_TOOL_TRUST.unknown;
-        }
-        return trust.trustOf(entry.scope, projectRoot, name, entry.tool.manifest.sha256) === TrustVerdict.trusted ? SCRIPT_TOOL_TRUST.trusted : SCRIPT_TOOL_TRUST.needsApproval;
-      },
+      trustOf,
       rootOf,
     });
     void service;
+
+    // The gate: a person decides every create or update of a script tool and every run of one that is new or changed. A failed read of the trust asks (never throws).
+    registerHook(ctx, {
+      id: SCRIPT_TOOL_GATE_HOOK_ID,
+      event: HookEvent.PreToolUse,
+      kind: HookKind.Gate,
+      matcher: [...SCRIPT_TOOL_GATE_MATCHER],
+      handler: async (payload) => {
+        try {
+          const p = payload as { tool_name?: string; tool_input?: unknown; session_id?: string | null };
+          const toolName = p.tool_name ?? "";
+          const given = typeof p.tool_input === "object" && p.tool_input !== null ? (p.tool_input as Record<string, unknown>) : {};
+          const name = toolName === SCRIPT_TOOL_NAMES.run ? given["name"] : toolName.startsWith(SCRIPT_TOOL_PREFIX) ? toolName.slice(SCRIPT_TOOL_PREFIX.length) : undefined;
+          const sessionId = p.session_id === null || p.session_id === undefined ? null : p.session_id;
+          const found = typeof name === "string" ? trustOf(name, sessionId === null ? null : rootOf(sessionId.replaceAll("-", ""))) : undefined;
+          return scriptToolDecision({ toolName, toolInput: p.tool_input, ...(found === undefined ? {} : { trust: found }) }) ?? undefined;
+        } catch (error) {
+          return { decision: HookDecisionKind.Ask, reason: `the script tool gate could not read the trust of the tool (${error instanceof Error ? error.message : String(error)}): a person decides` };
+        }
+      },
+    });
   },
 });

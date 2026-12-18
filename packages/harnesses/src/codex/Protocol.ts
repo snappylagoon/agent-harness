@@ -1,3 +1,4 @@
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 /**
  * The wire words of `codex app-server`: JSON-RPC over stdio, one JSON object per line, **without** the `"jsonrpc":"2.0"`
  * member (the connection is opened with `omitJsonRpcHeader`). Third-party wire format: spelled exactly as Codex spells it
@@ -158,4 +159,4 @@ export const CodexTool = {
 export const CODEX_RECORDED_AGAINST: readonly string[] = ["codex-cli 0.178."];
 
 /** Who we are to the server. */
-export const CODEX_CLIENT = { name: "agent-harness", title: "agent harness", version: "0.1.0" } as const;
+export const CODEX_CLIENT = { name: HARNESS_NAME, title: HARNESS_NAME.replace("-", " "), version: "0.1.0" } as const;

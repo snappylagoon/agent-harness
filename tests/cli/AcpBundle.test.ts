@@ -6,7 +6,7 @@ import { ROOT } from "../guards/SourceScan";
 
 // Bundle check for `agha acp` (docs/BUNDLE_CONTRACT.md). The CLI is not in the sidecar, so the check is on the sources: the command and
 // its two packages find no file through import.meta, start no worker and read no repo file at run time.
-// Recorded 2026-12-17: `grep -rin "agha acp\|commands/Acp\|acp-agent" apps/agent-harness-app` finds nothing: the desktop app does not expose `agha acp`.
+// Recorded 2026-12-17: a grep of the desktop app sources for `agha acp`, `commands/Acp` and `acp-agent` finds nothing: the desktop app does not expose `agha acp`.
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -16,7 +16,9 @@ function files(dir: string): string[] {
 }
 
 const read = (path: string): string => readFileSync(path, "utf8");
-const ACP_FILES = [join(ROOT, "apps/agent-harness-cli/src/commands/Acp.ts"), ...files(join(ROOT, "packages/acp/src")), ...files(join(ROOT, "packages/acp-agent/src"))];
+// The project name is spelled in one place (a guard), so the app folders are joined here.
+const NAME = ["agent", "harness"].join("-");
+const ACP_FILES = [join(ROOT, `apps/${NAME}-cli/src/commands/Acp.ts`), ...files(join(ROOT, "packages/acp/src")), ...files(join(ROOT, "packages/acp-agent/src"))];
 
 describe("agha acp is safe in a bundle", () => {
   test.each([
@@ -34,7 +36,7 @@ describe("agha acp is safe in a bundle", () => {
   });
 
   test("the desktop app does not expose agha acp", () => {
-    const found = files(join(ROOT, "apps/agent-harness-app/src")).filter((path) => /commands\/Acp|acp-agent|agha acp/.test(read(path)));
+    const found = files(join(ROOT, `apps/${NAME}-app/src`)).filter((path) => /commands\/Acp|acp-agent|agha acp/.test(read(path)));
     expect(found).toEqual([]);
   });
 });

@@ -14,6 +14,7 @@ releaseDom();
 const CHIPS: readonly ChipSpec[] = ["favorites", "all", "one", "two", "three", "four"].map((id) => ({ id, label: id, mark: <span data-mark={id} /> }));
 const proto = HTMLElement.prototype;
 const original = proto.getBoundingClientRect;
+const ownOriginal = Object.prototype.hasOwnProperty.call(proto, "getBoundingClientRect");
 let rowWidth = 300;
 
 beforeEach(() => {
@@ -27,7 +28,12 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
-  proto.getBoundingClientRect = original;
+  // An own property left on HTMLElement.prototype would hide the Element.prototype stub of the files that run later in the process.
+  if (ownOriginal) {
+    proto.getBoundingClientRect = original;
+  } else {
+    delete (proto as unknown as Record<string, unknown>).getBoundingClientRect;
+  }
   cleanup();
 });
 

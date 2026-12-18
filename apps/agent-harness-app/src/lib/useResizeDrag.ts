@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef } from "react";
 import { beginResizeHold } from "./ResizeHold";
 
 // One drag of a panel edge that never touches React state. `pointermove` only stores the latest x; once per frame (requestAnimationFrame) the
-// session's `resize(x)` writes ONE CSS custom property (the panel's width variable) on one node, and CSS lays the page out from it: the center, the
-// transcript and the dock reflow live. React state, storage and the other shared values are written once, in the session's `finish(x)`, at pointer
-// up. While the drag runs the resize hold (`ResizeHold.ts`) is on, but only what cannot follow live waits for it: the native browser panes and the
+// session's `resize(x)` writes an inline `width` (px) on the narrow boxes of the panel only (never a custom property on a wrapper), and the flex
+// layout reflows from them live. React state, storage and the width variable are written once, in the session's `finish(x)`, at pointer up, and the
+// session then removes (or restores) the inline widths. A pointer shield (a transparent full-viewport layer) exists only while the phase is dragging. While the drag runs the resize hold (`ResizeHold.ts`) is on, but only what cannot follow live waits for it: the native browser panes and the
 // terminal PTY size. `data-resizing` is on the session's `mark` node from the press to one frame after the end (no easing while it is on).
 //
 // States and transitions (the pure `reduceResizeDrag`; any other pair is a stale event and changes nothing):
@@ -15,7 +15,7 @@ import { beginResizeHold } from "./ResizeHold";
 //   idle      Start                                              dragging (pointer id kept)
 //   dragging  Move (same pointer)                                dragging (the shell keeps the latest x)
 //   dragging  Finish (pointer up of the same pointer)            settling: `finish(x)` commits
-//   dragging  Abandon (pointer cancel, lost capture, blur, tab hidden, unmount; a pointer id must match when given)
+//   dragging  Abandon (pointer cancel, lost capture, blur, tab hidden, Escape, unmount; a pointer id must match when given)
 //                                                                settling: `cancel()` puts the old width back
 //   dragging  Start                                              dragging (a second press on the handle is stale)
 //   settling  Settled (the frame after the end)                  idle: `data-resizing` goes
@@ -63,14 +63,14 @@ export function reduceResizeDrag(state: ResizeDragState, event: ResizeDragEvent)
   }
 }
 
-/** A transparent full-viewport layer for the length of a drag: a native embed or webview under the pointer cannot swallow the pointer up. */
+/** The pointer shield: a transparent full-viewport layer for the dragging phase only: a native embed, iframe or webview under the pointer cannot swallow the pointer up. */
 export const RESIZING_ATTRIBUTE = "data-resizing";
 export const DRAG_OVERLAY_SLOT = "resize-drag-overlay";
-function showDragOverlay(): HTMLElement {
+function showPointerShield(): HTMLElement {
   const overlay = document.createElement("div");
   overlay.setAttribute("data-slot", DRAG_OVERLAY_SLOT);
   overlay.setAttribute("aria-hidden", "true");
-  overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent;cursor:col-resize";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent;cursor:col-resize;user-select:none";
   document.body.appendChild(overlay);
   return overlay;
 }
@@ -187,20 +187,27 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
       const mark = session.mark ?? null;
       mark?.setAttribute(RESIZING_ATTRIBUTE, "true");
       const endHold = beginResizeHold();
-      const overlay = showDragOverlay();
+      const overlay = showPointerShield();
       const abandon = (): void => stop({ kind: ResizeDragEventKind.Abandon }, null);
       const onHidden = (): void => {
         if (document.visibilityState === "hidden") {
           abandon();
         }
       };
+      const onKey = (keyEvent: KeyboardEvent): void => {
+        if (keyEvent.key === "Escape") {
+          abandon();
+        }
+      };
       window.addEventListener("blur", abandon);
+      window.addEventListener("keydown", onKey);
       document.addEventListener("visibilitychange", onHidden);
       document.body.style.setProperty("user-select", "none");
       document.body.style.setProperty("cursor", "col-resize");
       const pointerId = event.pointerId;
       const detach = (): void => {
         window.removeEventListener("blur", abandon);
+        window.removeEventListener("keydown", onKey);
         document.removeEventListener("visibilitychange", onHidden);
         document.body.style.removeProperty("user-select");
         document.body.style.removeProperty("cursor");

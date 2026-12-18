@@ -176,7 +176,7 @@ export function surfacesTests(): void {
       pointer(handle(), "pointermove", window.innerWidth - 400, 10);
       await nextFrame();
       expect(width()).toBe(400);
-      expect(frame().style.getPropertyValue("--right-sidebar-width")).toBe("400px");
+      expect([frame().style.width, column()!.style.width, frame().style.getPropertyValue("--right-sidebar-width")]).toEqual(["400px", "400px", "320px"]); // inline widths, not the variable
       expect(frame().hasAttribute("data-resizing")).toBe(true);
       pointer(handle(), "pointermove", window.innerWidth - 10, 10);
       await nextFrame();

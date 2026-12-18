@@ -323,18 +323,25 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
   const { state, width, setWidth, isMobile } = useSidebar()
   probeCount(ProbeCounter.SidebarRender)
   const collapsed = state === "collapsed"
-  // The drag writes ONE variable, `--sidebar-width` on the wrapper, once per frame. The gap and the container read it (`w-(--sidebar-width)`)
-  // and the flex center reflows from it, live. No inline width is set on any node, so none can be left stale. The React state and the
-  // storage are written once, at release (`setWidth`): React writes the same value on the same node.
+  // The drag writes an inline `width` (px) on the two narrow boxes only (the gap and the container), once per frame; no custom property is
+  // written on the wrapper, and the flex center reflows live. At release the state and the storage are written once (`setWidth`: React writes
+  // `--sidebar-width` on the wrapper) and the inline widths are removed. A cancelled drag removes them too, so none is left stale.
   const drag = useResizeDrag((event) => {
     const rail = event.currentTarget
     const shell = rail.closest<HTMLElement>("[data-slot=sidebar-wrapper]")
+    const boxes = ["sidebar-gap", "sidebar-container"].flatMap((slot) => {
+      const box = shell?.querySelector<HTMLElement>(`[data-slot=${slot}]`)
+      return box ? [box] : []
+    })
     const startX = event.clientX
     const start = width
     const widthAt = (x: number) => clampSidebarWidth(start + x - startX)
     const paint = (next: number) => {
-      shell?.style.setProperty("--sidebar-width", `${next}px`)
+      for (const box of boxes) box.style.width = `${next}px`
       rail.setAttribute("aria-valuenow", String(next))
+    }
+    const clear = () => {
+      for (const box of boxes) box.style.removeProperty("width")
     }
     return {
       mark: shell,
@@ -343,8 +350,12 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
         const next = widthAt(x)
         paint(next)
         setWidth(next)
+        clear()
       },
-      cancel: () => paint(start), // a cancelled drag goes back to the width it started with
+      cancel: () => {
+        clear() // a cancelled drag goes back to the width it started with
+        rail.setAttribute("aria-valuenow", String(start))
+      },
     }
   })
 

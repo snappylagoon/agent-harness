@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { groupPlugins, isUserPluginOn } from "@agent-harness/app/features/settings/PluginManager";
+import { filterPlugins, groupPlugins, isUserPluginOn } from "@agent-harness/app/features/settings/PluginManager";
 import type { SystemPlugin, UserPlugin } from "@agent-harness/app/features/settings/PluginManager";
 
 const system = (id: string, origin: SystemPlugin["origin"], enabled = true): SystemPlugin => ({ id, module: `m/${id}`, registries: [], version: null, status: enabled ? "mounted" : "disabled", origin, enabled, canDisable: true, trust: "bundled", capabilities: [] });
@@ -21,5 +21,25 @@ describe("groupPlugins", () => {
     ["failed", false],
   ])("a %s UI plugin has its switch on: %s", (status, on) => {
     expect(isUserPluginOn(user("p", status))).toBe(on);
+  });
+});
+
+describe("filterPlugins", () => {
+  const groups = groupPlugins([system("computer-tools", "builtin"), system("skills", "system_modified"), system("agents", "builtin")], [user("pomodoro", "active")]);
+  const ids = (search: string): string[] => {
+    const found = filterPlugins(groups, search);
+    return [...found.yours, ...found.changed, ...found.builtin].map((plugin) => plugin.id);
+  };
+
+  test.each<[string, string, string[]]>([
+    ["an empty search keeps everything", "", ["pomodoro", "skills", "agents", "computer-tools"]],
+    ["a part of an id", "comp", ["computer-tools"]],
+    ["any case", "POMO", ["pomodoro"]],
+    ["every word, in any order", "tools computer", ["computer-tools"]],
+    ["the module path", "m/agents", ["agents"]],
+    ["the origin", "system_modified", ["skills"]],
+    ["nothing matches", "zzz", []],
+  ])("%s", (_name, search, expected) => {
+    expect(ids(search)).toEqual(expected);
   });
 });

@@ -1,4 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { matchesSearch } from "./Collection";
 
 // The pure part of the plugin manager on the Extensions tab (docs/specs/PLUGINS_MANAGER_PLAN.md): the two lists the host serves (`plugins.list`, the shipped
 // engine rows, and `ui.plugins.list`, the installed UI plugins) become three groups by the `origin` the host stamped on each row. The host decides the
@@ -32,3 +33,18 @@ export const isUserPluginOn = (plugin: UserPlugin): boolean => plugin.status ===
 
 /** What the person did to a changed system plugin, in words: it ships the other way round. */
 export const changeNote = (plugin: SystemPlugin): string => (plugin.enabled ? "Shipped off; you turned it on." : "Shipped on; you turned it off.");
+
+/** The words a search looks in for a plugin of the person: its id, name, origin, status and the ids of its entries. */
+export const userPluginTexts = (plugin: UserPlugin): readonly string[] => [plugin.id, plugin.name, plugin.origin, plugin.status, ...plugin.entries.map((entry) => entry.id)];
+
+/** The words a search looks in for a shipped plugin: its id, module, origin, status and the registries it fills. */
+export const systemPluginTexts = (plugin: SystemPlugin): readonly string[] => [plugin.id, plugin.module, plugin.origin, plugin.status, ...plugin.registries];
+
+/** The three groups cut to what the search matches (every word of it, in any order, any case). An empty search keeps everything. */
+export function filterPlugins(groups: ManagedGroups, search: string): ManagedGroups {
+  return {
+    yours: groups.yours.filter((plugin) => matchesSearch(search, ...userPluginTexts(plugin))),
+    changed: groups.changed.filter((plugin) => matchesSearch(search, ...systemPluginTexts(plugin))),
+    builtin: groups.builtin.filter((plugin) => matchesSearch(search, ...systemPluginTexts(plugin))),
+  };
+}

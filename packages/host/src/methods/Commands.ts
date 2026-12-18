@@ -13,7 +13,8 @@ import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import type { IScriptToolsService, ScriptToolListing } from "@agent-harness/agent";
 import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
-import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, RegistryKey } from "@agent-harness/kernel";
+import type { CommandValues, ICommandArgument, ICommandEntry, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey } from "@agent-harness/kernel";
+import type { IPluginCapabilityRow } from "../PluginGrants";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
 import { skillSummary } from "@agent-harness/agent";
@@ -855,6 +856,10 @@ export type PluginListed = {
   readonly canDisable: boolean;
   /** The data the plugin declared through `ctx.data`; left out when it declared none. */
   readonly data?: PluginListedData;
+  /** The trust tier, from the source (docs/PLUGIN_CAPABILITIES.md). */
+  readonly trust: PluginTrust;
+  /** What the plugin declares and where each stands (default closed: only a granted one is in force). */
+  readonly capabilities: readonly IPluginCapabilityRow[];
 };
 
 export type PluginListedData = {
@@ -910,6 +915,8 @@ export function listPlugins(host: IHost): { readonly items: readonly PluginListe
         enabled: plugin.enabled,
         canDisable: !providesSeam(plugin.provides),
         ...dataOfPlugin(host, plugin.id),
+        trust: plugin.trust,
+        capabilities: host.pluginGrants.rowsOf(plugin.id),
       };
     }),
   };

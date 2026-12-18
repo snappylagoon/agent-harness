@@ -102,7 +102,7 @@ export function createMarketplace(context: DemoContext, baseSkills: readonly Dic
           return entry.skills.map((skill) => ({ name: `${entry.plugin}:${skill}`, description: `${skill} from ${one.spec}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${entry.plugin}`, editable: false, referenceCount: 0, brokenCount: 0 }));
         }),
         ...imports.flatMap((one) => one.skills.map((skill) => ({ name: `${one.name}:${skill}`, description: `${skill} from ${one.source}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${one.name}`, editable: false, referenceCount: 0, brokenCount: 0 }))),
-      ].map((row: Record<string, unknown>) => ({ ...row, ...skillTokensOf(String(row["name"]), String(row["description"])) })),
+      ].map((row: Record<string, unknown>) => ({ ...row, ...skillTokensOf(String(row["name"]), String(row["description"])), scope: null, linkedTools: [] })),
       nextCursor: null,
     }),
     "marketplace.list": () => {

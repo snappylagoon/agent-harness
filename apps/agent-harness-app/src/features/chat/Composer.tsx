@@ -534,7 +534,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           add(Array.from(event.dataTransfer.files));
         }}
       >
-        <InterimPill text={dictation.interim} />
+        <InterimPill text={dictation.view.interim} />
         {chips.length === 0 ? null : (
           <InputGroupAddon align="block-start">
             <AttachmentGroup aria-label={engine.t("app.composer.files")} className="items-center pr-2 pt-2.5">

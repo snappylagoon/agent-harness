@@ -24,7 +24,7 @@ import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
 import { newSessionTurnTrace, sessionTurnResuming } from "../records";
-import { type TurnSeparator, branchedFromOf, factsOfLast, reasoningOf, separatorsFor } from "../Separators";
+import { type TurnSeparator, type WorkspaceFolderFact, branchedFromOf, factsOfLast, reasoningOf, separatorsFor, workspaceOfTurn } from "../Separators";
 import { withoutMemory } from "../SettingsLadder";
 import { trustedWakeOf, withTrustedWake } from "./TrustedWake";
 import type { TrustedWake } from "./TrustedWake";
@@ -51,6 +51,15 @@ import { INLINE, type TurnResult } from "./TurnTypes";
  * the lead's run, before the session approver below.
  */
 /** The `wake` option of `agentFor` for a turn a reaction woke; nothing for any other turn. */
+/** The workspace probe's answer; null when there is no probe or it failed (a separator is only a label: it never fails a turn). */
+async function probeFolders(env: SessionEnv, sessionId: string): Promise<readonly WorkspaceFolderFact[] | null> {
+  try {
+    return env.workspaceProbe === undefined || env.workspaceProbe === null ? null : await env.workspaceProbe.folders(sessionId);
+  } catch {
+    return null;
+  }
+}
+
 function wakeOption(metadata: Readonly<Record<string, string>>): { readonly wake?: TrustedWake } {
   const wake = trustedWakeOf(metadata);
   return wake === null ? {} : { wake };
@@ -282,11 +291,14 @@ export async function* executeClaimed(
     // what changed since the timeline's previous turn: decided once (a turn taken up again keeps what it had), and told
     // in the trace on its first run only
     const decided = turn.snapshot["separators"];
+    // the git folders and their branches, read once at the turn's first start and kept (a retry reads what was written)
+    const keptFolders = workspaceOfTurn(turn);
+    const folders = keptFolders ?? (await probeFolders(env, sessionId));
     const separators: TurnSeparator[] = Array.isArray(decided)
       ? (decided as TurnSeparator[])
       : separatorsFor(
           resumed || attempt > 1 ? null : factsOfLast(turns),
-          { model, reasoning: reasoningOf(effective), arrivedAt: request.queuedAt ?? turn.startedAt },
+          { model, reasoning: reasoningOf(effective), arrivedAt: request.queuedAt ?? turn.startedAt, folders },
           resumed || attempt > 1 ? null : branchedFromOf(session, turns),
           clockTimeZone(env.clock),
         );
@@ -294,6 +306,7 @@ export async function* executeClaimed(
     const skillLoaded = turn.snapshot["skill_loaded"] as SkillLoad | undefined;
     turn.snapshot = {
       separators,
+      ...(folders === null ? {} : { workspace: folders.map((folder) => ({ path: folder.path, branch: folder.branch })) }),
       ...(skillLoaded !== undefined ? { skill_loaded: skillLoaded } : {}),
       session_type: session.sessionType,
       graph: runtime !== null ? runtime.graph : null,

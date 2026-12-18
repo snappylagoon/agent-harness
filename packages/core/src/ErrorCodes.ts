@@ -256,6 +256,14 @@ export const AiErrorCode = {
   UnsupportedContent: "unsupported_content",
   /** `turn_changes.undo`: a file changed since the turn ended, or another session works in the same folder; nothing was written. */
   TurnChangesConflict: "turn_changes_conflict",
+  /** `sessions.branches.switch`: the branch is not a local branch of the repo. */
+  BranchNotFound: "branch_not_found",
+  /** `sessions.branches.switch`: another worktree of the repo has the branch checked out; nothing changed. */
+  BranchCheckedOutElsewhere: "branch_checked_out_elsewhere",
+  /** `sessions.branches.switch`: the repo has uncommitted changes to tracked files; nothing changed. */
+  WorkingTreeDirty: "working_tree_dirty",
+  /** `sessions.branches.switch`: a turn of the session runs, or the repo is changing; nothing changed. */
+  SwitchBusy: "switch_busy",
   /** `presence.set`: the client id is bound to another person (the API refuses it). */
   PresenceClientBound: "presence_client_bound",
   UnsupportedKind: "unsupported_kind",

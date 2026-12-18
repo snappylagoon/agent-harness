@@ -44,7 +44,13 @@ export type Part =
   | { readonly kind: "report"; readonly results: readonly DelegateResult[] };
 
 /** What changed since the timeline's previous turn (model, reasoning, a day gap, a branch): the engine's, as the transcript stores it. */
-export type TurnSeparator = MethodResult<"sessions.transcript">["items"][number]["separators"][number];
+export type TurnSeparator = MethodResult<"sessions.transcript">["items"][number]["separators"][number] | WorkspaceSeparator;
+
+/** The separators of a change in the session's folders. Typed here until the protocol's `TurnSeparator` has them (then they flow in from `MethodResult` and these go). A null branch is a detached head. */
+export const WorkspaceSeparatorKind = { FolderAdded: "folder_added", BranchChanged: "branch_changed" } as const;
+export type WorkspaceSeparator =
+  | { readonly kind: typeof WorkspaceSeparatorKind.FolderAdded; readonly path: string; readonly branch: string | null }
+  | { readonly kind: typeof WorkspaceSeparatorKind.BranchChanged; readonly path: string; readonly from: string | null; readonly to: string | null };
 
 export type Usage = { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number; readonly costUsd: string | null };
 
@@ -342,7 +348,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return withTool(state, asDict(event["call"]), "succeeded");
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
-      return ["settings_changed", "day_gap", "branched"].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
+      return ["settings_changed", "day_gap", "branched", ...Object.values(WorkspaceSeparatorKind)].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
     }
     case FeedKind.skillLoaded: {
       const names = (value: unknown): string[] => asArray(value).filter((name): name is string => typeof name === "string" && name !== "");

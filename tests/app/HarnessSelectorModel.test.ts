@@ -20,6 +20,7 @@ import type { HarnessWire } from "@agent-harness/app/features/settings/Harnesses
 
 const saving = (shown: string, inFlight: string, queued: string | null): HarnessPick => ({ kind: HarnessPickKind.Saving, shown, inFlight, queued });
 const failed = (attempted: string): HarnessPick => ({ kind: HarnessPickKind.Failed, attempted });
+const confirmed = (value: string): HarnessPick => ({ kind: HarnessPickKind.Confirmed, value });
 
 describe("the harness pick state", () => {
   test.each([
@@ -27,7 +28,11 @@ describe("the harness pick state", () => {
     ["failed, picked: save it", failed("codex"), { type: E.Picked, value: "grok" }, saving("grok", "grok", null), "grok"],
     ["saving, picked: the newest waits", saving("codex", "codex", null), { type: E.Picked, value: "" }, saving("", "codex", ""), null],
     ["saving, picked twice: only the last waits", saving("", "codex", ""), { type: E.Picked, value: "grok" }, saving("grok", "codex", "grok"), null],
-    ["saving, saved: idle", saving("codex", "codex", null), { type: E.Saved, value: "codex" }, IDLE_HARNESS_PICK, null],
+    ["saving, saved: hold until query observes it", saving("codex", "codex", null), { type: E.Saved, value: "codex" }, confirmed("codex"), null],
+    ["confirmed, old query data: keep the choice", confirmed("codex"), { type: E.Observed, value: "" }, confirmed("codex"), null],
+    ["confirmed, matching query data: idle", confirmed("codex"), { type: E.Observed, value: "codex" }, IDLE_HARNESS_PICK, null],
+    ["confirmed, another pick: save it", confirmed("codex"), { type: E.Picked, value: "grok" }, saving("grok", "grok", null), "grok"],
+    ["saving, query changes: keep optimistic choice", saving("codex", "codex", null), { type: E.Observed, value: "" }, saving("codex", "codex", null), null],
     ["saving, saved with one waiting: send it", saving("", "codex", ""), { type: E.Saved, value: "codex" }, saving("", "", null), ""],
     ["saving, failed: failed", saving("codex", "codex", null), { type: E.SaveFailed, value: "codex" }, failed("codex"), null],
     ["saving, failed with one waiting: send it", saving("grok", "codex", "grok"), { type: E.SaveFailed, value: "codex" }, saving("grok", "grok", null), "grok"],
@@ -42,6 +47,7 @@ describe("the harness pick state", () => {
     [IDLE_HARNESS_PICK, "codex", "codex"],
     [failed("grok"), "codex", "codex"],
     [saving("grok", "codex", "grok"), "codex", "grok"],
+    [confirmed("codex"), "", "codex"],
   ] as const)("the button shows %j over the session's %s as %s", (state, fromSession, shown) => {
     expect(shownHarness(state, fromSession)).toBe(shown);
   });

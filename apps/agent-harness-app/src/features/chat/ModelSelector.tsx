@@ -94,7 +94,7 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
           <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />
         </PopoverTrigger>
       </Tip>
-      <PopoverContent side="top" align="start" initialFocus={search} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
+      <PopoverContent side="top" align="end" initialFocus={search} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <ModelList
           input={search}
           entries={entries}

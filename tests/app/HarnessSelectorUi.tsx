@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { QueryClientProvider, createQueryClient, keys } from "@agent-harness/app/client/Query";
+import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
+import { HarnessSection, useHarnessPicker } from "@agent-harness/app/features/chat/HarnessSelector";
 
 import { body, chat } from "./ComposerUi";
-import { cleanup, fireEvent, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
 // The Harness section of the model popover on the demo world: where it sits, its options, the layer key it writes, and the model list under a harness. The pure rules are in HarnessSelectorModel.test.ts.
 
@@ -27,6 +30,32 @@ export function harnessSelectorTests(): void {
   afterEach(cleanup);
 
   describe("the harness section of the model popover", () => {
+    test("a saved harness does not flash back while an older query finishes", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const { session } = await demo.client.sessions.create({});
+      const get = demo.client.sessions.settings.get.bind(demo.client.sessions.settings);
+      const before = await get({ sessionId: session.id });
+      const queries = createQueryClient();
+      queries.setQueryData(keys.sessions.settings(session.id), before);
+      const oldRead = Promise.withResolvers<typeof before>();
+      const reads = spyOn(demo.client.sessions.settings, "get").mockImplementationOnce(() => oldRead.promise);
+      const seen: string[] = [];
+      function Probe() {
+        const picker = useHarnessPicker({ sessionId: session.id, labels: {} });
+        seen.push(picker.running);
+        return <HarnessSection picker={picker} />;
+      }
+      const screen = render(<QueryClientProvider client={queries}><ClientProvider value={{ client: demo.client, mode: "demo", label: "Demo" }}><Probe /></ClientProvider></QueryClientProvider>);
+      const section = await waitFor(() => screen.getByRole("region", { name: "Harness" }));
+      await waitFor(() => expect(option(section, "claude_code").getAttribute("aria-disabled")).not.toBe("true"));
+      void queries.invalidateQueries({ queryKey: keys.sessions.settings(session.id), exact: true });
+      await waitFor(() => expect(reads).toHaveBeenCalled());
+      fireEvent.click(option(section, "claude_code"));
+      await waitFor(async () => expect((await demo.client.sessions.get({ sessionId: session.id })).session.labels.model).toBe("sonnet"));
+      oldRead.resolve(before);
+      await waitFor(() => expect(queries.getQueryData<typeof before>(keys.sessions.settings(session.id))?.settings.config.harness).toBe("claude_code"));
+      expect(seen.slice(seen.indexOf("claude_code"))).not.toContain("");
+    });
     test("Codex reasoning defaults and slider choices are saved with the model", async () => {
       const demo = createDemoBackend({ validate: true });
       await demo.client.harnesses.signIn({ harnessId: "codex" });
@@ -95,6 +124,12 @@ export function harnessSelectorTests(): void {
     test("with a harness chosen the model list holds only that harness's models, in one group", async () => {
       const ui = await chat(false);
       const { popover, section } = await openSection(ui.form);
+      const provider = await waitFor(() => {
+        const chip = popover.querySelector<HTMLElement>('[aria-label="Filter models"] [data-chip^="provider:"]');
+        if (chip === null) throw new Error("providers not loaded");
+        return chip;
+      });
+      fireEvent.click(provider);
       fireEvent.click(option(section, "claude_code"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBe("claude_code"));
       await waitFor(() => expect(within(popover).getByRole("button", { name: "Opus" })).toBeTruthy());

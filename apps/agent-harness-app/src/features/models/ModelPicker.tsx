@@ -171,6 +171,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   const defaultEntry = defaultAddress === undefined ? undefined : all.find((one) => one.address === defaultAddress);
   const [favorites, setFavorites] = useState(loadFavorites);
   const [chip, setChip] = useState(() => startChip(loadChip(storageKey), groups, favorites));
+  const activeChip = startChip(chip, groups, favorites);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
 
@@ -189,7 +190,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
     ],
     [groups],
   );
-  const shown = useMemo(() => visibleGroups(entries, groups, chip, query, favorites), [entries, groups, chip, query, favorites]);
+  const shown = useMemo(() => visibleGroups(entries, groups, activeChip, query, favorites), [entries, groups, activeChip, query, favorites]);
   const rows = useMemo(() => displayOrder(shown), [shown]);
   const effort = carryEffort(selected, reasoning?.value ?? "");
 
@@ -256,7 +257,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
   };
 
   // the heading of a group is redundant under a chip of one provider
-  const headings = chip === FAVORITES_CHIP || chip === ALL_CHIP;
+  const headings = activeChip === FAVORITES_CHIP || activeChip === ALL_CHIP;
   let position = 0;
   return (
     <div ref={root} className={cn("flex min-w-0 flex-col", field ? "h-80" : "h-[min(30rem,calc(100vh-6rem))] min-h-72")} onKeyDown={onKeyDown}>
@@ -268,7 +269,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
           <InputGroupInput ref={input} aria-label="Search models" placeholder="Search models..." value={query} autoComplete="off" onChange={(event) => setQuery(event.target.value)} />
         </InputGroup>
       </div>
-      <ChipRow chips={chips} value={chip} onSelect={choose} marks={!field} chipClassName={CHIP} />
+      <ChipRow chips={chips} value={activeChip} onSelect={choose} marks={!field} chipClassName={CHIP} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto border-t px-2 pb-2">
         {unknown ? (
           // an address no enabled offering has stays as the value, savable as it is (never blank, never reset)
@@ -370,7 +371,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
         )}
       </div>
       {pinned}
-      {reasoning === undefined ? null : <ReasoningControl selected={selected} modelName={selected === undefined ? "" : shortName(selected, groups.find((one) => one.id === selected.groupId))} effort={effort} onChange={reasoning.onChange} />}
+      {reasoning === undefined ? null : <ReasoningControl selected={selected} modelName={selected === undefined ? "" : shortName(selected, groups.find((one) => one.id === selected.groupId))} effort={effort} onChange={reasoning.onChange} stable={pinned !== undefined} />}
     </div>
   );
 }
@@ -383,7 +384,7 @@ const CHIP = FILTER_CHIP;
 
 
 /** The level of the chosen model as a slider pinned under the list: a step per level it honours, the names under the track. */
-function ReasoningControl({ selected, modelName, effort, onChange }: { selected: ModelEntry | undefined; modelName: string; effort: string; onChange: (effort: string) => void }) {
+function ReasoningControl({ selected, modelName, effort, onChange, stable = false }: { selected: ModelEntry | undefined; modelName: string; effort: string; onChange: (effort: string) => void; stable?: boolean }) {
   const levels = selected?.efforts ?? [];
   const at = Math.max(0, levels.findIndex((level) => level === effort));
   const note =
@@ -435,7 +436,7 @@ function ReasoningControl({ selected, modelName, effort, onChange }: { selected:
           ))}
         </div>
       </div>
-      {note === null ? null : <p className="mt-1.5 text-xs text-muted-foreground">{note}</p>}
+      {note === null && !stable ? null : <p className={cn("mt-1.5 text-xs text-muted-foreground", stable && "min-h-8")}>{note}</p>}
     </section>
   );
 }

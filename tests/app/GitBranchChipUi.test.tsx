@@ -123,9 +123,9 @@ describe("the git branch chip", () => {
     window.location.hash = `#/sessions/${session.id}`;
     current = session.id;
     const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
-    // the task folder chip waits for the same project data: once it is there, the branch chip had its answer
-    await waitFor(() => expect(view.container.querySelector("[data-slot=task-folder-chip]")).not.toBeNull(), WAIT);
-    await new Promise((done) => setTimeout(done, 300));
+    // the composer status row is there once the composer mounted; the pause lets the branch query answer `unsupported`
+    await waitFor(() => expect(view.container.querySelector("[data-slot=composer-status-row]")).not.toBeNull(), WAIT);
+    await new Promise((done) => setTimeout(done, 600));
     expect(chipOf(view.container)).toBeNull();
   });
 

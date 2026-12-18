@@ -60,7 +60,7 @@ function StartedSessionBranchChip({ sessionId, running }: { sessionId: string; r
       <PopoverContent side="top" align="start" initialFocus={search} className="w-[min(20rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <Command shouldFilter={false} data-slot="git-branch-list">
           <CommandInput ref={search} placeholder={SEARCH_BRANCHES_TEXT} aria-label={SEARCH_BRANCHES_TEXT} value={state.phase === GitBranchPhase.Closed ? "" : state.query} onValueChange={(query) => dispatch({ kind: GitBranchEventKind.QueryChanged, query })} />
-          <CommandList>
+          <CommandList scrollbar>
             {view.empty ? <CommandEmpty>{NO_BRANCHES_TEXT}</CommandEmpty> : null}
             {view.repos.map((repo) =>
               repo.rows.length === 0 ? null : (

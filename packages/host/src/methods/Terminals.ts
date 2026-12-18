@@ -63,7 +63,7 @@ export function workspacesBaseOf(option: string | undefined): string {
   return resolve(option ?? (process.env[WORKSPACES_ENV] === undefined || process.env[WORKSPACES_ENV] === "" ? join(homedir(), "Documents", "Agent Harness") : (process.env[WORKSPACES_ENV] as string)));
 }
 
-type TerminalsHost = Pick<IHost, "kernel" | "getSession" | "getProject" | "sessionWorkspace" | "getSessionProject" | "workspaceFoldersFile" | "listWorkspaceFolders">;
+type TerminalsHost = Pick<IHost, "kernel" | "getSession" | "getProject" | "sessionWorkspace" | "getSessionProject" | "sessionReach">;
 
 export type CallerInput = { readonly caller: AiCaller };
 
@@ -117,7 +117,7 @@ export async function hostCreateTerminal(host: TerminalsHost, state: TerminalsSt
         const bound = sessionId === undefined ? null : (await host.getSessionProject({ caller, sessionId })).project;
         return bound?.rootPath ?? project?.rootPath ?? null;
       },
-      workspaceFolders: () => (host.workspaceFoldersFile === null ? [] : host.listWorkspaceFolders().items.map((folder) => folder.path)),
+      sessionFolders: async (sessionId) => (sessionId === undefined ? [] : (await host.sessionReach(sessionId)).map((folder) => folder.path)),
       workspacesBase: ready.workspacesBase,
       ensureFolder,
     },

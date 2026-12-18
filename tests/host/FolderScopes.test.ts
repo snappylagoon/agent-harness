@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
-import { foldersNote, sessionFolders } from "@agent-harness/host/Workspace";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { FILES } from "../support/FileTools";
 
@@ -48,7 +47,7 @@ async function open() {
         options: {
           tools: [...FILES],
           // the host's hooks, given by hand: the project session has one ask repo
-          sessionFolders: (context: { conversationId: string | null }) => (context.conversationId === PROJECT ? [{ path: repo, access: "ask" }] : []),
+          sessionFolders: (context: { conversationId: string | null }) => [{ path: context.conversationId === PROJECT ? repo : chat, access: context.conversationId === PROJECT ? "ask" : "full" }],
           projectBound: (context: { conversationId: string | null }) => context.conversationId === PROJECT,
         },
       },
@@ -76,11 +75,5 @@ describe("what a session reaches of the folders", () => {
     const paths = (tool?.folders?.({ conversationId }) ?? []).map((folder) => folder.path);
     expect([paths.includes(chat), paths.includes(repo), paths.includes(other)]).toEqual([chatReach, repoReach, false]);
     expect(tool?.unasked?.({ path: join(chat, "a.txt") }, { allow: [], conversationId })).toBe(writeUnasked);
-  });
-
-  test("the folders note of a project session lists no chat folder", async () => {
-    const { host, chat } = await open();
-    expect(foldersNote(sessionFolders(host.kernel.root, false)).text).toContain(chat);
-    expect(sessionFolders(host.kernel.root, true)).toEqual([]);
   });
 });

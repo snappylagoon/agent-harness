@@ -120,7 +120,8 @@ import type { PluginRecord } from "@agent-harness/sessions";
 import { hostCreateSelfEditJob, hostGetSelfEditJob, hostCancelSelfEditJob, hostRetrySelfEditJob } from "./methods/SelfEdit";
 import type { SelfEditCallerInput } from "./methods/SelfEdit";
 import type { FolderScope } from "@agent-harness/core";
-import type { WorkspaceAccess } from "@agent-harness/agent";
+import { WorkspaceAccess, sessionReach, workspaceFolderStore } from "@agent-harness/agent";
+import type { WorkspaceFolder } from "@agent-harness/agent";
 import type { HarnessId } from "@agent-harness/core";
 import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
@@ -128,7 +129,7 @@ import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { CallerInput as IssueCaller } from "./methods/Issues";
 import type { CreateIssueInput, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
 import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
-import { rowsWithCommands, rowsWithFolders, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithWorkspaces, sessionFolders, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
+import { rowsWithCommands, rowsWithFolders, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
 import {
   hostAddProject,
   hostAddProjectPerson,
@@ -937,6 +938,11 @@ export interface IHost {
   unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
   /** The file that keeps the folders given to the file tools (`workspaceFolders`), or null when the host keeps none. */
   readonly workspaceFoldersFile: string | null;
+  /**
+   * The folders a session reaches: a project session its project's repos and reference folders; a chat its own list (and its project's repos when
+   * its project folders toggle is on). Reads the database and refreshes what the file tools read; `uow` is the caller's unit when it holds the lease.
+   */
+  sessionReach(sessionId: string, uow?: ISessionUnitOfWork): Promise<readonly WorkspaceFolder[]>;
   /** The absolute projects base (`projects` option, `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory). */
   readonly projectsBase: string;
   /** The git runner of the projects: the `projectsGit` option, else the async runner (git never runs on the event loop). */
@@ -1489,6 +1495,16 @@ export function registryAgentSource(
         : await reading(async (uow) => await loadBinding(uow, session)) as Awaited<ReturnType<typeof loadBinding>>;
       bindings?.set(session.id, project);
       bindings?.setReferences(session.id, referencePathsOf(config));
+      // a chat (bound to no project) reaches its own list, read now for the same reason; a project session has none of it
+      if (bindings !== undefined) {
+        if (project !== null) {
+          bindings.chats.drop(session.id);
+        } else if (reading === undefined) {
+          await bindings.chats.refresh(session);
+        } else {
+          await reading(async (uow) => await bindings.chats.refresh(session, uow));
+        }
+      }
       // a session bound to an agent of the catalog: its overlay (`BoundAgent.ts`: instructions, skill and server selection, revision); null runs as before
       const bound = overlay === undefined ? null : await overlay(session, options);
       const kind = options.runtime === null ? null : graphKind(options.runtime.graph);
@@ -1519,7 +1535,7 @@ export function registryAgentSource(
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
       const notes = await composeNotes(
         NOTE_SOURCES,
-        { session, settings: config, folders: folder === null ? null : sessionFolders(root, project !== null, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
+        { session, settings: config, folders: folder === null ? null : bindings?.chats.get(session.id) ?? [], project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
         { onSkip: onNoteSkipped },
       );
       if (options.services !== undefined) { noteBrowserTurn(session, options.services); noteComputerTurn(session, options.services); } // the browser and computer ports (`ctx.browserAutomation`, `ctx.computerAutomation`) start a generation for this turn
@@ -1858,6 +1874,10 @@ class Host implements IHost {
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
     this.bindings.attach(async (session) => await this.withEnv(async (env) => await loadBinding(env.uow, session)));
+    this.bindings.chats.attach(
+      () => (this.workspaceFoldersFile === null ? [] : workspaceFolderStore(this.workspaceFoldersFile).list()),
+      async (work) => await this.withEnv(async (env) => await work(env.uow)),
+    );
     this.worker = options.worker ?? `${hostname()}-${process.pid}`;
     this.preferences = filePreferences(options.notificationPreferences ?? process.env[NOTIFICATION_PREFERENCES_ENV]);
     // the talk tools (agent_message, agent_ask_parent) deliver in this host's environment: its agent source, and its way to run the turn a message makes
@@ -2230,6 +2250,7 @@ class Host implements IHost {
     // the servers a client attached to this session go with it (best effort: a server that will not close must not keep the session)
     await this.kernel.root.get("mcp")?.detachSession(input.sessionId).catch(() => undefined);
     const output = await this.withEnv((env) => deleteSession(env, input));
+    this.bindings.chats.drop(input.sessionId);
     if (this.options.toolOutputDir !== undefined) {
       removeSessionToolOutput(this.options.toolOutputDir, input.sessionId);
     }
@@ -4012,7 +4033,22 @@ class Host implements IHost {
       const rootIsRepo = bound.workspace === null && existsSync(join(bound.folder, ".git")) && !repos.some((repo) => samePath(repo, bound.folder));
       return rootIsRepo ? [bound.folder, ...repos] : repos;
     }
-    return sessionFolders(this.kernel.root, false).map((folder) => folder.path);
+    return (await this.sessionReach(sessionId, uow)).map((folder) => folder.path);
+  }
+
+  async sessionReach(sessionId: string, uow?: ISessionUnitOfWork): Promise<readonly WorkspaceFolder[]> {
+    const session = uow === undefined ? await this.withEnv((env) => env.uow.sessions.get(sessionId)) : await uow.sessions.get(sessionId);
+    if (session === null) {
+      return [];
+    }
+    const bound = uow === undefined ? await this.bindings.refresh(session) : await loadBinding(uow, session);
+    if (bound === null) {
+      return await this.bindings.chats.refresh(session, uow);
+    }
+    this.bindings.chats.drop(sessionId);
+    const repos = bound.repos.map((repo) => ({ path: repo.path, access: repo.access }));
+    const references = this.bindings.referencesOf(sessionId).map((path) => ({ path, access: WorkspaceAccess.Ask }));
+    return sessionReach({ projectBound: true, projectFolders: [...repos, ...references], chatList: [], projectFoldersEnabled: false, chatProjectRepos: [] });
   }
 
   /** The per-turn snapshots (null without the `snapshotsDir` option). */

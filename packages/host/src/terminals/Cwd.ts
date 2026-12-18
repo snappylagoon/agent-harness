@@ -10,10 +10,11 @@ import { TerminalError } from "./Errors";
  *
  * 1. the chat's working folder (`sessionWorkspace`), source `session`;
  * 2. the project's folder (of the session, else the `project_id` given), source `project`;
- * 3. the "target root": the first folder given to the file tools, else the workspaces base (`Documents/Agent Harness` unless the host is
+ * 3. the "target root": the first folder the session reaches (none without a session), else the workspaces base (`Documents/Agent Harness` unless the host is
  *    told another), source `default`.
  *
- * The granted roots are the chat's folder, the project's folder, every workspace folder and the workspaces base. The folder is made when it is
+ * The granted roots are the chat's folder, the project's folder, the folders the session reaches and the workspaces base. A project session reaches its
+ * own repos only, so it does not accept a folder of a chat's list. The folder is made when it is
  * missing; what is there and is not a folder is `terminal_cwd_invalid`.
  */
 
@@ -26,8 +27,8 @@ export type CwdDeps = {
   readonly sessionFolder: (sessionId: string) => Promise<string | null>;
   /** The folder of the project (of the chat when `sessionId` is given, else the project itself), or null. */
   readonly projectFolder: (input: { readonly sessionId?: string; readonly projectId?: string }) => Promise<string | null>;
-  /** The folders given to the file tools. */
-  readonly workspaceFolders: () => readonly string[];
+  /** The folders the session reaches (a chat's list, a project session's repos); none without a session: the library is never a fallback. */
+  readonly sessionFolders: (sessionId: string | undefined) => Promise<readonly string[]>;
   readonly workspacesBase: string;
   /** Make the folder (and its parents) when it is missing; throws when something that is not a folder is there. */
   readonly ensureFolder: (path: string) => void;
@@ -59,12 +60,12 @@ export async function resolveTerminalCwd(input: CwdInput, deps: CwdDeps): Promis
   const { platform } = deps;
   const session = input.sessionId === undefined ? null : await deps.sessionFolder(input.sessionId);
   const project = await deps.projectFolder({ ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }), ...(input.projectId === undefined ? {} : { projectId: input.projectId }) });
-  const given = deps.workspaceFolders();
+  const given = await deps.sessionFolders(input.sessionId);
   let chosen: TerminalCwd;
   if (input.cwd !== undefined) {
     const granted = [session, project, ...given, deps.workspacesBase].filter((root): root is string => root !== null && root !== "");
     if (!isAbsolute(input.cwd, platform) || !granted.some((root) => isInside(input.cwd as string, root, platform))) {
-      throw new TerminalError(AiErrorCode.TerminalCwdInvalid, "the folder is not one the terminal may start in: name a folder of the chat, the project or a workspace folder", { cwd: input.cwd });
+      throw new TerminalError(AiErrorCode.TerminalCwdInvalid, "the folder is not one the terminal may start in: name a folder of the chat, the project or one the session reaches", { cwd: input.cwd });
     }
     chosen = { cwd: input.cwd, source: TerminalCwdSource.Explicit };
   } else if (session !== null) {

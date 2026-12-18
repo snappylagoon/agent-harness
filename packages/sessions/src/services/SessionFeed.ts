@@ -19,7 +19,7 @@ import type { AiCaller } from "@agent-harness/core/Caller";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused } from "../Errors";
 import { SessionEventKind } from "../Events";
-import { END, GAP, marker, seqOf } from "../Feed";
+import { END, GAP, feedLineOf, marker, seqOf } from "../Feed";
 import type { FeedLine } from "../Feed";
 import { SessionTurnState, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records";
 import { scrubDeep } from "../secrets/Scrub";
@@ -149,7 +149,7 @@ function screenedTool(line: FeedLine, screen: ((text: string) => string) | null)
 
 export async function* followTurn(env: SessionEnv, input: FollowTurnInput): AsyncGenerator<FeedLine, void, undefined> {
   for await (const line of followRaw(env, input)) {
-    yield summarizeFeedLine(screenedLine(line, env.screen, env.redactor), input.detail ?? "full");
+    yield summarizeFeedLine(screenedLine(feedLineOf(line), env.screen, env.redactor), input.detail ?? "full");
   }
 }
 

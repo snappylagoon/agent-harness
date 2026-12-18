@@ -95,6 +95,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 |---|---|
 | [TESTING.md](TESTING.md) | Where the tests are, which are kept and why, adding a test, hunting a flake |
 | [GOLDEN.md](GOLDEN.md) | The golden tests that gate a merge: the tiers, how to run them, the lanes, the report, the pending owner gates |
+| [FREEZE.md](FREEZE.md) | The turn-boundary freeze: how to read `lease_held` in `host.log` and how to run the freeze probe |
 | [REVIEW_GUIDE.md](REVIEW_GUIDE.md) | Review the sessions services, the drain and the tools plugin in a day |
 | [RELEASING.md](RELEASING.md) | Tags, what breaks a consumer, the changelog, taking an update |
 | [EXPERIMENTAL.md](EXPERIMENTAL.md) | What is experimental, what that promises, how to opt in |

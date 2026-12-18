@@ -24,6 +24,7 @@ export function consumerRows(dataDir: string | undefined): readonly Record<strin
     { id: "projects", module: "@agent-harness/plugin-projects/Detect" },
     { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { root: data, tools: [BuiltinTool.CurrentTime, ...DEFAULT_BUILTIN_TOOLS] } },
     { id: "issues", module: "@agent-harness/plugin-tools/Issues" },
+    { id: "issue-gate", module: "@agent-harness/plugin-issue-gate/IssueGate" },
     { id: "delegate-talk", module: "@agent-harness/plugin-tools/DelegateTalk" },
     { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true } },
   ];

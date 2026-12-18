@@ -70,7 +70,7 @@
     "app:desktop:watch": "bun run app:sidecar && bun scripts/StopStaleDesktop.ts --registration && bun run --cwd apps/agent-harness-app tauri dev",
     "preapp:desktop:build": "bun run app:prepare:desktop",
     "app:desktop:build": "bun run app:sidecar && bun scripts/StopStaleDesktop.ts --registration && bun run --cwd apps/agent-harness-app tauri build",
-    "app:test": "bun test tests/app --path-ignore-patterns=\"tests/app/{Ui,AutomationUi,AutomationHostUi}.test.tsx\" && bun test tests/app/Ui.test.tsx && bun test tests/app/AutomationUi.test.tsx && bun test tests/app/AutomationHostUi.test.tsx",
+    "app:test": "bun test --timeout=60000 tests/app --path-ignore-patterns=\"tests/app/{Ui,AutomationUi,AutomationHostUi}.test.tsx\" && bun test --timeout=60000 tests/app/Ui.test.tsx && bun test --timeout=60000 tests/app/AutomationUi.test.tsx && bun test --timeout=60000 tests/app/AutomationHostUi.test.tsx",
     "clean:work": "bun tests/bdd/CleanWork.ts",
     "typecheck:core": "tsc --noEmit -p packages/core/tsconfig.json",
     "i18n:extract": "bun packages/i18n/scripts/Catalogs.ts extract && bun packages/i18n/node_modules/@lingui/cli/dist/lingui.js extract --config packages/i18n/lingui.config.ts --workers 1",

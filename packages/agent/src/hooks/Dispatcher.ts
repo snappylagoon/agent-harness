@@ -537,8 +537,19 @@ export class HookDispatcher {
     const apply = async (entry: Entry): Promise<HookVerdict | null> => {
       const spec = entry.spec;
       const plugin = entry.plugin;
-      if (!matches(spec, descriptor.matcherField, payload) || entry.owner.isDisabled(entry)) {
+      if (!matches(spec, descriptor.matcherField, payload)) {
         return null;
+      }
+      if (plugin !== null && entry.owner.isDisabled(entry)) {
+        // the breaker is open: a plugin's gate fails closed (a block, not a failure: the handler does not run)
+        const reason = `plugin ${plugin} gate disabled by the circuit breaker: re-enable the plugin`;
+        await this.recordCompleted(scope, spec, HookDecisionKind.Block, 0);
+        if (!reasons.has(HookDecisionKind.Block)) {
+          reasons.set(HookDecisionKind.Block, reason);
+        }
+        best = HookDecisionKind.Block;
+        blockedBy = spec.id;
+        return finish();
       }
       ran += 1;
       const outcome = await this.invoke(entry, payload, scope, turn);
@@ -710,7 +721,7 @@ export class HookDispatcher {
     }
   }
 
-  /** A plugin's hook the breaker disabled: skipped, with no verdict. */
+  /** A plugin's hook the breaker disabled: a gate blocks (fails closed), an observer is skipped with no verdict. */
   private isDisabled(entry: Entry): boolean {
     return entry.plugin !== null && this.plugins.get(entry.plugin)?.disabled === true;
   }

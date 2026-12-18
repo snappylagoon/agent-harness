@@ -208,6 +208,9 @@ export const messages: Messages = {
     ],
     "). Try áágááïïn, ôôr pïïck áá smáállëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë. Thëë lôôg ïïs spëëëëch/hôôst.lôôg ïïn thëë áápp dáátáá fôôldëër."
   ],
+  "app.composer.dictationInterim": [
+    "Spëëëëch bëëïïng rëëcôôgnïïsëëd"
+  ],
   "app.composer.dictationInterrupted": [
     "Dïïctáátïïôôn wáás ïïntëërrüüptëëd. Nôôthïïng wáás ïïnsëërtëëd."
   ],

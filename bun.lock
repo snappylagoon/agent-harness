@@ -5,6 +5,8 @@
     "": {
       "name": "agent-harness",
       "dependencies": {
+        "@agent-harness/acp": "workspace:*",
+        "@agent-harness/acp-agent": "workspace:*",
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/api": "workspace:*",
         "@agent-harness/cli": "workspace:*",

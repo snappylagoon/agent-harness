@@ -7,6 +7,7 @@ import {
   AcpToolCallStatus,
   AcpToolKind,
   type AcpPermissionOption,
+  type AcpStopReason,
   type AcpSessionUpdate,
 } from "../../packages/acp/src";
 import { AiApprovalDuration } from "@agent-harness/core/ask/index";
@@ -70,7 +71,7 @@ describe("session/update to signals", () => {
 });
 
 describe("stop reason to end", () => {
-  test.each([
+  test.each<[AcpStopReason, ReturnType<typeof endOfStopReason>["status"]]>([
     [S.EndTurn, "completed"],
     [S.MaxTokens, "exhausted"],
     [S.MaxTurnRequests, "exhausted"],

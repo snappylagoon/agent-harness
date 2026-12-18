@@ -36,7 +36,7 @@ describe("scripted peer as the AGENT (fake vendor agent)", () => {
     const answers: unknown[] = [];
     const script: PeerStep[] = [
       step.expect(AcpAgentMethod.Initialize, { protocolVersion: ACP_PROTOCOL_VERSION }, { reply: { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: { loadSession: true } } }),
-      step.expect(AcpAgentMethod.SessionNew, { cwd: "/w" }, { reply: (p) => ({ sessionId: `s-${(p as { cwd: string }).cwd}` }) }),
+      step.expect(AcpAgentMethod.SessionNew, { cwd: "/w" }, { reply: (p: unknown) => ({ sessionId: `s-${(p as { cwd: string }).cwd}` }) }),
       step.expect(AcpAgentMethod.SessionPrompt, { sessionId: "s-/w", prompt: [{ type: AcpContentBlockType.Text, text: "hi" }] }, { label: "prompt" }),
       step.notify(AcpClientNotification.SessionUpdate, chunk("he")),
       step.notify(AcpClientNotification.SessionUpdate, chunk("llo")),

@@ -13,7 +13,7 @@ export { AiErrorCode } from "./ErrorCodes";
 export { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "./ContextReferenceKind";
 export { BINARY_SNIFF_BYTES, FILE_VIEW_DEFAULT_BYTES, FILE_VIEW_MAX_BYTES, LineEnding } from "./FileView";
 export { BROWSER_SKILL, BROWSER_TOOL_NAMES } from "./BrowserTools";
-export { COMPUTER_DRIVE_REACHABLE, COMPUTER_SKILL, COMPUTER_TOOL_NAMES, SKILL_TURN_TOOLS } from "./ComputerTools";
+export { COMPUTER_SKILL, COMPUTER_TOOL_NAMES, SKILL_TURN_TOOLS } from "./ComputerTools";
 export { SkillReferenceSource, SkillReferenceStatus } from "./SkillReferences";
 export { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX, TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, ToolTopic, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "./ToolGroups";
 export type { ToolTopicRow } from "./ToolGroups";
@@ -79,7 +79,7 @@ export type { BrowserController, BrowserControllerIdentity, BrowserControllerReq
 export { BrowserPageReleaseKind, browserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
 export { BrowserConsentState } from "@agent-harness/protocol/BrowserAutomation";
 export type { BrowserPageRelease, BrowserFixtureCleanupReference } from "@agent-harness/protocol/BrowserAutomation";
-export { ComputerActionKind, ComputerActionPhase, ComputerActionOutcome, ComputerConsentState, ComputerGrantMode, ComputerReceiptKind, ComputerRefusalCode, ComputerTargetReason, ComputerUncertainCode, COMPUTER_CONTROLLER_LIMITS, computerActionReceipt, computerCapabilityFlags, computerControllerIdentityMatches, computerControllerRequest } from "@agent-harness/protocol/ComputerAutomation";
+export { ComputerActionKind, ComputerActionPhase, ComputerActionOutcome, ComputerConsentState, ComputerGrantMode, ComputerReceiptKind, ComputerRefusalCode, ComputerStatusReason, ComputerTakeoverReport, ComputerTargetPhase, ComputerTargetReason, ComputerUncertainCode, COMPUTER_CONTROLLER_LIMITS, computerActionReceipt, computerCapabilityFlags, computerControllerIdentityMatches, computerControllerRequest } from "@agent-harness/protocol/ComputerAutomation";
 export type { ComputerAction, ComputerActionReceipt, ComputerApp, ComputerCapabilityFlags, ComputerCapture, ComputerControllerIdentity, ComputerControllerRequest, ComputerSnapshotNode, ComputerWindowIdentity } from "@agent-harness/protocol/ComputerAutomation";
 export { type IdFactory, newId, newShortId, sessionIdOfConversation } from "./Ids";
 export { COMMAND_NAME, CommandErrorCode, SKILL_MENTION_LIMITS, SessionActionErrorCode, commandInvocation, commandNameMatches, commandNameMatchesAny, skillMentions, skillMentionsWithArguments } from "./Commands";

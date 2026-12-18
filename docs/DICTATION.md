@@ -22,7 +22,7 @@ mic - AudioSource (web or cpal) - 100 ms PCM16 frames - ws speech.audio -> host 
 - **App** (`apps/agent-harness-app/src/features/dictation/`): the `AudioSource` is the web one (`WebAudioSource`, an audio worklet) or the native one (`NativeAudioSource`, see [APP.md](APP.md), "Native microphone capture"). The controller (`DictationController`, with the state in `DictationState`) sends 100 ms frames of 16 kHz mono PCM16 (3200 bytes, base64 in `pcm_b64`). Every event carries the client's `run`; an event with an old `run` is dropped.
 - **Host** (`packages/host/src/speech/`): `SpeechService` keeps the session (`SessionState`, a reducer) and the voice activity detector (`Vad`). The VAD hears every frame, so the live session stays on the host. For each phrase it builds a PCM16 mono 16 kHz WAV and calls `AiClient.transcribe` with the address of the session. The network cost with a remote address is the voiced phrases only.
 - **Timing hook** (internal, not a wire change): `SpeechServiceOptions.onPhraseTiming` is called once per decoded phrase with a `PhraseTiming` (`phraseSeq`, `speechEndMs`, `closedMs`, `decodeStartMs`, `decodeEndMs`, `samples`, `flushed`), all from the injected clock. It is off by default and an error in it is ignored. The latency replay uses it.
-- **Constants** are in `packages/core/src/Speech.ts` (`SPEECH_FRAME_BYTES`, `SpeechEventKind`, `SpeechDestination`, `DEFAULT_DICTATION_MODEL`).
+- **Constants** are in `packages/core/src/Speech.ts` (`SPEECH_FRAME_BYTES`, `SpeechEventKind` (with `partial`), `SPEECH_PARTIAL_EVERY_MS`, `SPEECH_PARTIAL_MAX_PHRASE_MS`, `SpeechDestination`, `DEFAULT_DICTATION_MODEL`).
 
 ## Backpressure of `speech.audio`
 
@@ -124,6 +124,16 @@ Early transcription starts a decode before the phrase closes, so the text is rea
 - **No abort.** The engine worker has no abort message. A discarded speculative decode runs to its end and can delay the next real decode. This is the reason for the caps; no abort message was added.
 - **Setting.** `dictation.early` (`auto` or `off`, default `auto`; `auto` means local only) goes on `speech.start` as `early`.
 - **Measured (synthetic).** With the stand-in decode time, the replay shows about 300 ms sooner `perceived_ms` p50 for a phrase that closes in quiet (at most about 350 ms: hangover minus 250 ms), with the same text, phrase count and cuts. Speculations that the person talks over are discarded, and the report counts them. See [the report](specs/reports/2026-12-17-dictation-early.md); `bun scripts/SpeechReplay.ts --early` renders it again. The real-engine check is in step d7.
+
+## Partial drafts
+
+While a phrase is open the host sends a draft of it, so the person sees text before the phrase closes (`PartialTranscription.ts`, driven by `SpeechService`).
+
+- **The event.** `partial` with `run`, `text` and `phrase_seq`: the number the open phrase will get. The `phrase` event with the same `phrase_seq` replaces it. A client shows a partial as a pending pill outside the draft; it is never inserted into the draft.
+- **Cadence.** The audio of the open phrase so far is decoded again at most once each second (`SPEECH_PARTIAL_EVERY_MS`, service option `partialEveryMs`; 0 or negative turns it off). The first draft comes one second after the phrase opens.
+- **The caps.** A phrase up to 10 s (`SPEECH_PARTIAL_MAX_PHRASE_MS`). None while a real decode is queued or running, or a speculative decode (early transcription) is held. One partial decode in flight at a time, also across a phrase boundary. A result that arrives after the phrase closed, after stop or after cancel is dropped.
+- **Local only.** A remote address never gets partials (the session stores `local`, fixed at start).
+- **A re-decode, not streaming.** Each partial decodes the whole open phrase again with the same engine call as a phrase. There is no engine streaming (`transcribe-cpp` streaming is not used). The cost grows with the phrase: a 6 s phrase decodes in about 1 s warm, and the engine has no abort, so a partial in flight can delay the real decode of the phrase that closes. The caps above bound this.
 
 ## Destination and consent
 

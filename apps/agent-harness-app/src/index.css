@@ -67,19 +67,15 @@
 
 /* While a sidebar edge is dragged (the drag hook sets `data-resizing` on the left wrapper, the right frame and the shell rail) its width variable is written
    once per frame and CSS lays the page out from it, live: the center, the transcript and the dock reflow every frame (nothing is frozen or pinned, and no rule here touches text wrapping or white-space of a descendant). The
-   widths do not ease while the attribute is on. The layer hints and the containment hold only for the drag, so a focus ring or a popover is never clipped at
+   widths do not ease while the attribute is on. No `will-change` and no containment on the center are used: no measured gain exists. The containment below holds only for the drag, so a focus ring or a popover is never clipped at
    rest. The sidebar body is its own layout and paint scope: its rows reflow inside it and never reach the center. */
 [data-resizing] [data-slot="sidebar-gap"],
 [data-resizing] [data-slot="sidebar-container"],
 [data-slot="right-sidebar-frame"][data-resizing] {
   transition: none !important;
-  will-change: width;
 }
 [data-resizing] [data-slot="sidebar-body"],
 [data-slot="right-sidebar-frame"][data-resizing] > [data-slot="right-sidebar-clip"] {
-  contain: layout paint;
-}
-[data-resizing] [data-slot="sidebar-inset"] {
   contain: layout paint;
 }
 

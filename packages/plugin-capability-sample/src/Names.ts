@@ -10,6 +10,8 @@ export const SamplePlugin = {
 export const SampleIds = {
   /** The `post_tool_use` gate hook id. */
   Hook: "acme_scrub",
+  /** The matcher of the gate hook: narrow, so the 50-per-turn plugin budget and the breaker only see the sample's own tools. */
+  HookMatcher: "sample_*",
   /** The turn-tools entry id. */
   TurnTools: "notes",
   /** The tool name. */

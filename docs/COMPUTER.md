@@ -35,6 +35,8 @@ The target phases are `ready`, `busy`, `uncertain`, `awaiting_person` and `close
 | awaiting_person | cancel | closed |
 | any | closed | closed (absorbing) |
 
+The service `reportComputerTakeover` (journal, `packages/sessions/src/services/ComputerAutomation.ts`) applies the two takeover events. It is a trusted controller path like claim and receipt: only the controller connected now, and only the one the target is bound to, may report; a report for a foreign controller, a closed target, a grant that is no longer live, or an older target epoch is inert and returns the target unchanged. Resume (`resumeComputerTarget`) and revoke (`revokeComputerGrant`) are person only: a service caller is refused with `forbidden_scope` by the journal, not by a binding.
+
 Every other pair is inert: a duplicate takeover, a takeover or elevated report for an older target epoch, a resume that is not waiting, an action_prepared when not ready, a receipt when not busy, and any event but `closed` on uncertain.
 
 The action reducer (`nextComputerAction`) goes queued, claimed, then terminal (or capture_pending, then terminal for a screenshot). The capture reducer (`nextComputerCapture`) goes awaiting_bytes, staged, stored, ready.
@@ -65,11 +67,24 @@ A new grant gets `computerLeaseExpiresAt(now)`, which is 10 minutes. A lease is 
 | `elevated_host` | the host runs elevated |
 | `no_owner` | no turn id, no active turn for the session, a turn id of another turn, or no native controller bound |
 
+The first two rows are one pure function, `computerHostUnavailable` (`Port.ts`); `computer.status` reads the same facts through `computerStatusReason` (below).
+
 A generation captures the controller at `begin`. `check` throws when the controller or the tenant changed. The access profile restriction is read once, at the first `prepare` or `restriction()`, never in `begin`. In this slice the host reads none (profiles for computer use are a later slice).
 
 **One grant per desktop.** The journal refuses a second live grant on the same desktop as `busy`, from any session.
 
 **Implicit consent is set by the host.** `prepare` passes `implicitConsent: true` to the journal inside the host. The plugin call type has no such field, and a field a caller adds is dropped. The call approval of the tool is the consent that mints the one grant of an `attach`. The window an `attach` names is resolved by the host (`resolveWindow`), never taken from the model. The call may carry a `targetId` for every action after the attach.
+
+## Stop, takeover and status methods (c5)
+
+REST methods on the host, routes in `COMPUTER_ROUTES` (`packages/protocol/src/methods/Computer.ts`). Wire fields are snake_case.
+
+| Method | Route | Scope | What it does |
+|---|---|---|---|
+| `computer.status` | `GET /api/v1/harness/computer/status` (`session_id`) | `computer:read` and session view | `{ available, reason?, grant, target }`. `reason` is `os`, `elevated_host` or `no_controller`. `grant` is the one live grant of the session (id, session_id, revision, mode, window_id, screenshots, expires_at, state), or `null`. `target` is `{ id, phase, reason? }` (reason only while it waits), or `null`. The state is derived at read; no flag is stored. |
+| `computer.grants.revoke` | `POST .../computer/grants/{grant_id}/revoke` (`expected_revision`) | `computer:authorize` and a person with session Admin | The grant is revoked, queued and claimed actions stop, the target closes, and the relay reconciles. A service caller is refused `forbidden_scope`. |
+| `computer.resume` | `POST .../computer/targets/{target_id}/resume` | `computer:authorize` and a person | A target that waits for the person becomes ready with its snapshot dropped (every ref is stale). A target that does not wait is returned unchanged. |
+| `computer.takeover.report` | `POST .../computer/targets/{target_id}/takeover` (`reason` is `user_takeover` or `elevated_window`, optional `target_epoch`) | `computer:control` | The app's native controller reports what the shell saw. Inert for a foreign, stale, closed or already waiting target. |
 
 ## The relay
 
@@ -91,7 +106,7 @@ The first rule that matches wins. The gate reads the window title of the target,
 
 The gate lives in the core port. The plugin declares no hooks, so a plugin cannot skip it. There is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) whose text names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The gate fails closed: an unknown value (no window title, no snapshot element) never lets an action pass a rule it would fail. The decider (rule 3) is not built.
 
-The gate fails closed: if reading the action input or running the rules throws, the verdict is a `deny` (rule `deny_gate_error`). While `COMPUTER_DRIVE_REACHABLE` (core, `ComputerTools.ts`) is false, the port refuses an `attach` in `drive` mode with `rule: mode_drive_unavailable` before any journal write; the step that builds the stop control flips it. A `type` text may hold `{{secret:name}}`: the journal and the model see the placeholder; the relay resolves it only when it hands the request to the controller.
+The gate fails closed: if reading the action input or running the rules throws, the verdict is a `deny` (rule `deny_gate_error`). A `type` text may hold `{{secret:name}}`: the journal and the model see the placeholder; the relay resolves it only when it hands the request to the controller.
 
 ## The plugin (c2)
 
@@ -111,7 +126,7 @@ The Rust side of the engine is described under its own heading below.
 
 `computer_click` and `computer_type` name an element ref of the last snapshot. `computer_key` names a key or combo. Each call passes the gate (above), then the journal, then the native side. All three need a `drive` grant.
 
-**Drive mode is not reachable yet.** `attach` with mode `drive` is refused with the rule text `mode_drive_unavailable` while the core constant `COMPUTER_DRIVE_REACHABLE` (`packages/core/src/ComputerTools.ts`) is `false`. The step that lands the stop control flips the constant. Until then `observe` is the only mode, and the three write tools are refused with `mode_observe_only`.
+**Drive mode is reachable.** The stop control exists (the methods below), so an `attach` in `drive` mode reaches the journal. A grant made in `observe` mode still refuses the three write tools with `mode_observe_only`.
 
 **`computer_type` text rules.**
 
@@ -226,4 +241,14 @@ Run on Windows in the fixture app (a text box, a button named Save, a button nam
 
 ## Not built
 
-`computer_screenshot` has no native action behind it. Drive mode is not reachable until the stop control exists (`COMPUTER_DRIVE_REACHABLE` is `false`). Screenshots, takeover detection, the decider of the gate (rule 3) and the consent screens are not built. The consent methods exist on the host only.
+`computer_screenshot` has no native action behind it. Screenshots, the decider of the gate (rule 3) and access profiles are not built. The stop, resume, status and takeover methods exist on the host; the shell that reports a takeover and the app screens that call them are described in their own sections once built.
+
+## The person's controls
+
+The person is always above the agent. Three things stop or pause it, all in the app:
+
+- **Stop control.** A fixed widget at the bottom of the window, shown while a computer grant is active. Stop releases every held key and button, then revokes the grant (`computer.grants.revoke`), so open actions stop and the target closes. If the host does not answer, the control says so and Stop can be tried again.
+- **Double Escape.** The shell reports `stop_all` when Escape is pressed twice within 500 ms. The app does the same as Stop for every active grant of the chats on screen.
+- **Takeover.** The shell reports `takeover_detected` (the person used the input) or `elevated_window_focused`. The app calls `computer.takeover.report` for the attached target; the target waits for the person. The control shows the reason and a Resume button: it calls `computer.resume` and the shell `resume`, and the next ref is stale.
+
+Settings > Computer shows whether computer use is available (and what is missing: not Windows, the host elevated, no native controller), the active grant and its mode, and the person preference "Send screenshots to the model" (off by default). The code is in `apps/agent-harness-app/src/features/computer/`; see docs/APP.md and docs/UI_PLUGINS.md for why these are core app features.

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
-import { ComputerActionPhase, ComputerActionReceiptWireSchema, ComputerControllerRequestWireSchema } from "../ComputerAutomation";
+import { ComputerActionPhase, ComputerActionReceiptWireSchema, ComputerConsentState, ComputerControllerRequestWireSchema, ComputerGrantMode, ComputerStatusReason, ComputerTakeoverReport, ComputerTargetPhase, ComputerTargetReason } from "../ComputerAutomation";
 
 /** The routes of the app's computer controller: the one home of the route words (docs/COMPUTER.md). The app drains queued actions through them; there is no native bridge. */
 export const COMPUTER_ROUTES = {
@@ -11,11 +11,18 @@ export const COMPUTER_ROUTES = {
   pending: `${HARNESS_PREFIX}/computer/actions/pending`,
   claim: `${HARNESS_PREFIX}/computer/actions/{action_id}/claim`,
   receipt: `${HARNESS_PREFIX}/computer/actions/{action_id}/receipt`,
+  grantRevoke: `${HARNESS_PREFIX}/computer/grants/{grant_id}/revoke`,
+  resume: `${HARNESS_PREFIX}/computer/targets/{target_id}/resume`,
+  takeover: `${HARNESS_PREFIX}/computer/targets/{target_id}/takeover`,
+  status: `${HARNESS_PREFIX}/computer/status`,
 } as const;
 
 const id = z.string().min(1).max(256);
 const reference = { controller_instance_id: id, controller_epoch: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) };
 const empty = z.strictObject({});
+const grant = z.strictObject({ id, session_id: id, revision: z.number().int().positive(), mode: z.enum(ComputerGrantMode), window_id: id, screenshots: z.boolean(), expires_at: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), state: z.enum(ComputerConsentState) });
+const target = z.strictObject({ id, phase: z.enum(ComputerTargetPhase), reason: z.enum(ComputerTargetReason).optional() });
+const consent = { transport: "rest", hostStatus: "EXISTS", errors: ["automation_resource_not_found", "session_not_found", "session_forbidden", "forbidden_scope", "invalid_input", "version_conflict"] } as const;
 const common = { transport: "rest", hostStatus: "EXISTS", scope: Scope.ComputerControl } as const;
 
 export const computer = methodsOf([
@@ -24,4 +31,8 @@ export const computer = methodsOf([
   defineMethod({ ...common, method: "computer.actions.pending", rest: { verb: "GET", route: COMPUTER_ROUTES.pending, status: 200 }, host: "pendingComputerActions", summary: "Reconcile bounded queued computer action IDs of this session for the bound controller; claims and authority stay private", params: z.strictObject({ session_id: id, limit: z.coerce.number().int().min(1).max(50).optional() }), result: z.object({ items: z.array(z.strictObject({ action_id: id, state: z.literal(ComputerActionPhase.Queued) })).max(50) }), errors: ["session_not_found", "automation_resource_not_found", "invalid_input"], idempotent: true }),
   defineMethod({ ...common, method: "computer.actions.claim", rest: { verb: "POST", route: COMPUTER_ROUTES.claim, status: 200 }, host: "claimComputerAction", summary: "Claim one queued computer action for the bound controller; answers the request, or null when it is not claimable", params: z.strictObject({ action_id: id, ...reference }), result: ComputerControllerRequestWireSchema.nullable(), errors: ["automation_resource_not_found", "invalid_input", "version_conflict"], idempotent: false }),
   defineMethod({ ...common, method: "computer.actions.receipt", rest: { verb: "POST", route: COMPUTER_ROUTES.receipt, status: 200 }, host: "submitComputerReceipt", summary: "Post the receipt of a claimed computer action; one receipt per action, a different one is refused", params: z.strictObject({ action_id: id, receipt: ComputerActionReceiptWireSchema }), result: empty, errors: ["automation_resource_not_found", "invalid_input", "version_conflict"], idempotent: false }),
+  defineMethod({ ...common, method: "computer.takeover.report", rest: { verb: "POST", route: COMPUTER_ROUTES.takeover, status: 200 }, host: "reportComputerTakeover", summary: "The native shell reports that the person took over the input or an elevated window took the focus; the target waits for the person. A stale, foreign or closed target is left unchanged", params: z.strictObject({ target_id: id, reason: z.enum(ComputerTakeoverReport), target_epoch: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }), result: target, errors: ["automation_resource_not_found", "invalid_input", "version_conflict"], idempotent: true }),
+  defineMethod({ ...consent, method: "computer.status", rest: { verb: "GET", route: COMPUTER_ROUTES.status, status: 200 }, host: "computerStatus", summary: "View computer availability for a session: why it is unavailable, the live grant and the target, without controller identity", params: z.strictObject({ session_id: id }), result: z.strictObject({ available: z.boolean(), reason: z.enum(ComputerStatusReason).optional(), grant: grant.nullable(), target: target.nullable() }), scope: Scope.ComputerRead, idempotent: true }),
+  defineMethod({ ...consent, method: "computer.grants.revoke", rest: { verb: "POST", route: COMPUTER_ROUTES.grantRevoke, status: 200 }, host: "revokeComputerGrant", summary: "A person with session Admin revokes computer consent: open actions stop and the target closes", params: z.strictObject({ grant_id: id, expected_revision: z.number().int().positive() }), result: grant, scope: Scope.ComputerAuthorize, idempotent: true }),
+  defineMethod({ ...consent, method: "computer.resume", rest: { verb: "POST", route: COMPUTER_ROUTES.resume, status: 200 }, host: "resumeComputerTarget", summary: "A person gives a waiting window back: the target is ready again without a snapshot, so the next ref is stale", params: z.strictObject({ target_id: id }), result: target, scope: Scope.ComputerAuthorize, idempotent: true }),
 ]);

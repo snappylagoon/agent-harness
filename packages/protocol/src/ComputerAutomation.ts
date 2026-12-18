@@ -5,6 +5,13 @@ import { fromWire, toWire } from "./case/Case";
 export const ComputerActionKind = { Apps: "apps", Attach: "attach", Snapshot: "snapshot", Click: "click", Type: "type", Key: "key", Screenshot: "screenshot", Close: "close" } as const;
 export const ComputerGrantMode = { Observe: "observe", Drive: "drive" } as const;
 export const ComputerConsentState = { Approved: "approved", Revoked: "revoked", Expired: "expired", Unavailable: "unavailable" } as const;
+/** Why `computer.status` says computer use is unavailable: an unsupported OS, an elevated host, or no connected native controller. */
+export const ComputerStatusReason = { Os: "os", ElevatedHost: "elevated_host", NoController: "no_controller" } as const;
+/** The reasons the native shell may report with `computer.takeover.report`: the person took over the input, or an elevated window took the focus. The other target reasons are not reported by the shell. */
+export const ComputerTakeoverReport = { UserTakeover: "user_takeover", ElevatedWindow: "elevated_window" } as const;
+/** The phases of a target as the status shows them. */
+export const ComputerTargetPhase = { Ready: "ready", Busy: "busy", Uncertain: "uncertain", AwaitingPerson: "awaiting_person", Closed: "closed" } as const;
+
 /** Why the target waits for the person. `login_wall` is reserved: no event produces it yet. */
 export const ComputerTargetReason = { UserTakeover: "user_takeover", ElevatedWindow: "elevated_window", SecureInput: "secure_input", LoginWall: "login_wall" } as const;
 export const ComputerActionPhase = { Queued: "queued", Claimed: "claimed", CapturePending: "capture_pending", Terminal: "terminal" } as const;

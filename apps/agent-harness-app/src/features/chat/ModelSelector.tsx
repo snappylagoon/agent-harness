@@ -14,9 +14,8 @@ import { useOfferings } from "../models/Offerings";
 import type { DraftHarness, DraftModel } from "../models/Offerings";
 import { useHarnessModels } from "../models/UseHarnessModels";
 import { useHarnessStatus } from "../settings/UseHarnessStatus";
-import { DefaultMark } from "@/components/ui/default-mark";
 import { HarnessSection, useHarnessPicker } from "./HarnessSelector";
-import { harnessLabel, harnessModelRows, modelButtonTip } from "./HarnessSelectorModel";
+import { harnessModelRows } from "./HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../sessions/HarnessChoices";
 import { MODEL_PATH, getIn } from "../settings/TypeSettings";
 import { carryEffort, chipGroups, effortLabel, entryOf, harnessEntries, resolvedModel, shortName } from "./Models";
@@ -84,8 +83,7 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
   const effort = carryEffort(entry, current.reasoning);
   const name = modelAddress === "" ? "Choose a model" : entry === undefined ? modelAddress : shortName(entry, groups.find((one) => one.id === entry.groupId));
   // what the icon-only button says when the name is hidden: the model and its reasoning level
-  const tip = modelButtonTip(effort === "" ? name : `${name} ${effortLabel(effort)}`, harness, picker.wires);
-  const harnessShown = harnessLabel(harness, picker.wires);
+  const tip = effort === "" ? name : `${name} ${effortLabel(effort)}`;
   return (
     <Popover>
       <Tip label={tip}>
@@ -93,11 +91,6 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
           {modelAddress === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? modelAddress} icon={iconOf(entry, modelAddress)} />}
           <span className={`max-w-[min(10rem,30cqw)] truncate ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</span>
           {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort)}</span>}
-          <span data-slot="harness-suffix" className={`flex min-w-0 items-center gap-1 text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>
-            <span aria-hidden>·</span>
-            <span className="max-w-[min(6rem,18cqw)] truncate">{harnessShown.name}</span>
-            {harnessShown.isDefault ? <DefaultMark /> : null}
-          </span>
           <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />
         </PopoverTrigger>
       </Tip>

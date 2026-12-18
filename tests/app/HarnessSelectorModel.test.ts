@@ -8,7 +8,6 @@ import {
   composerHarnessChoices,
   effectiveHarness,
   harnessLabel,
-  modelButtonTip,
   layerWithHarness,
   reduceHarnessPick,
   shownHarness,
@@ -68,13 +67,6 @@ describe("the composer's choices", () => {
     ["grok", "grok", false],
   ])("the harness %j shows as the name %s (default marker: %s), never as \"Default\"", (value, name, isDefault) => {
     expect(harnessLabel(value, wires)).toEqual({ name, isDefault });
-  });
-
-  test.each([
-    ["", "Claude Sonnet 5.5 Medium · agha (default)"],
-    ["codex", "Claude Sonnet 5.5 Medium · Codex"],
-  ])("the model button tooltip for harness %j is %s", (value, tip) => {
-    expect(modelButtonTip("Claude Sonnet 5.5 Medium", value, wires)).toBe(tip);
   });
 
   test("the first choice is the built-in harness, named agha, marked as the default", () => {

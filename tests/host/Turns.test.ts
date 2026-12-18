@@ -117,6 +117,8 @@ describe("turns: start, follow, read", () => {
     const seen = await lines;
     expect(seen.at(-1)).toMatchObject({ kind: "feed.end", state: "final_answer" });
     expect(seen.length).toBeGreaterThan(2);
+    expect(seen.find((e) => e["kind"] === "turn.ended")).toMatchObject({ state: "final_answer" });
+    expect(seen.at(-1)?.["seq"]).toBe(seen.at(-2)?.["seq"]);
     expect((await host.getTurn({ caller: ann, sessionId, turnId })).messages.length).toBeGreaterThan(1);
     expect((await host.listTurns({ caller: ann, sessionId })).items.map((turn) => turn.id)).toEqual([turnId]);
   });

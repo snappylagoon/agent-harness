@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { Connection } from "@agent-harness/app/connection/Connect";
-import { resetPending } from "@agent-harness/app/features/chat/PendingSession";
+import { pendingOf, resetPending } from "@agent-harness/app/features/chat/PendingSession";
 import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds";
 import { counting } from "./CountingClient";
 import { cleanup, fireEvent, releaseDom, render, setOnScreen, waitFor } from "./Dom";
@@ -23,7 +23,9 @@ const MESSAGE = "Hello optimistic world";
 const pendingText = (): string => document.querySelector("section[aria-label=Chat][data-state]")?.textContent ?? "";
 const storedText = (): string => document.querySelector("article[data-turn]")?.textContent ?? "";
 
-async function landing(options: { readonly hold?: Promise<void>; readonly failCreate?: boolean; readonly oldSessions?: number } = {}) {
+async function landing(options: { readonly hold?: Promise<void>; readonly holdTranscript?: Promise<void>;
+  /** The host writes the user message row when the run begins: the reads in this window return the turn with no messages (tests/sessions/FirstSend.test.ts). */
+  readonly noUserRow?: { reads: number }; readonly failCreate?: boolean; readonly oldSessions?: number } = {}) {
   const demo = createDemoBackend({ validate: false });
   for (let index = 0; index < (options.oldSessions ?? 0); index += 1) await demo.client.sessions.create({ title: `Old ${index}` });
   const counts = new Map<string, number>();
@@ -40,6 +42,17 @@ async function landing(options: { readonly hold?: Promise<void>; readonly failCr
       return new Proxy(value as object, {
         get(sessions, name, inside) {
           const method = Reflect.get(sessions, name, inside);
+          if (name === "transcript" && options.holdTranscript !== undefined) {
+            return async (params: unknown, call: unknown) => { await options.holdTranscript; return await (method as (a: unknown, b: unknown) => Promise<unknown>)(params, call); };
+          }
+          if (name === "transcript" && options.noUserRow !== undefined) {
+            return async (params: unknown, call: unknown) => {
+              const page = await (method as (a: unknown, b: unknown) => Promise<{ items: { messages: unknown[] }[] }>)(params, call);
+              const strip = options.noUserRow!.reads > 0;
+              options.noUserRow!.reads -= 1;
+              return strip ? { ...page, items: page.items.map((item) => ({ ...item, messages: [] })) } : page;
+            };
+          }
           if (name !== "create") return method;
           return async (params: unknown, call: unknown) => {
             created.push(params);
@@ -96,4 +109,39 @@ test("a failed create shows Retry, and the retry makes the session on the same i
   await waitFor(() => expect(created).toHaveLength(2), { timeout: 8000 });
   expect((created[1] as { sessionId?: string }).sessionId).toBe((created[0] as { sessionId?: string }).sessionId);
   await waitFor(async () => expect((await demo.client.sessions.list({})).items.length).toBe(1), { timeout: 8000 });
+}, 60000);
+
+test("the stored chat draws the person's message at once while the thread read is held: no skeleton, one card, kept when the read lands", async () => {
+  let release: () => void = () => undefined;
+  const holdTranscript = new Promise<void>((resolve) => { release = resolve; });
+  const { box, view, demo } = await landing({ holdTranscript });
+  fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+  const id = await waitFor(() => /sessions\/([A-Za-z0-9_-]+)/.exec(window.location.hash)![1]!, { timeout: 8000 });
+  // the host has the turn (create and start returned): the stored chat is open, the thread read is still held
+  await waitFor(async () => expect((await demo.client.turns.list({ sessionId: id })).items).toHaveLength(1), { timeout: 8000 });
+  await waitFor(() => expect(document.querySelector("section[aria-label='Chat panel']")).not.toBeNull(), { timeout: 8000 });
+  expect(document.querySelector("[aria-label='Loading the conversation']")).toBeNull();
+  expect(document.querySelector("header.chat-header")).not.toBeNull();
+  const card = await waitFor(() => { const found = document.querySelector("article[data-turn]"); if (found === null) throw new Error("no card"); return found; }, { timeout: 8000 });
+  expect(card.textContent).toContain(MESSAGE);
+  release();
+  // the real turn replaces the drawn one: the same DOM node, still one card
+  await waitFor(() => expect(document.querySelector("article[data-turn]")?.getAttribute("data-turn")).not.toMatch(/^first:/), { timeout: 8000 });
+  expect(document.querySelectorAll("article[data-turn]")).toHaveLength(1);
+  expect(document.querySelector("article[data-turn]")).toBe(card);
+  expect(document.querySelector("[aria-label='Loading the conversation']")).toBeNull();
+}, 60000);
+
+test("a read of the turn with no user message row yet still shows the person's text in the stored turn's own card", async () => {
+  const noUserRow = { reads: 1 };
+  const { box, demo } = await landing({ noUserRow });
+  fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
+  const id = await waitFor(() => /sessions\/([A-Za-z0-9_-]+)/.exec(window.location.hash)![1]!, { timeout: 8000 });
+  await waitFor(async () => expect((await demo.client.turns.list({ sessionId: id })).items).toHaveLength(1), { timeout: 8000 });
+  const card = await waitFor(() => { const found = document.querySelector("section[aria-label='Chat panel'] article[data-turn]"); if (found === null) throw new Error("no card"); return found; }, { timeout: 8000 });
+  expect(card.textContent).toContain(MESSAGE);
+  expect(document.querySelectorAll("article[data-turn]")).toHaveLength(1);
+  // the stored turn is the card (not a second one beside the drawn text), and the drawn text is kept until a read holds the message
+  expect(card.getAttribute("data-turn")).not.toMatch(/^first:/);
+  expect(pendingOf(id).kind).toBe("settling");
 }, 60000);

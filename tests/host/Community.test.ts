@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { CommunityGate } from "@agent-harness/host/methods/CommunityGate";
+import { parseGithubUrl } from "@agent-harness/host/methods/Community";
 import { AiAgent } from "@agent-harness/agent";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import type { FetchLike } from "@agent-harness/plugin-marketplace";
@@ -290,5 +291,55 @@ describe("the state", () => {
     expect(await host.communityUninstall({ id: "clock" })).toMatchObject({ state: "available", changed: true });
     expect(existsSync(join(w.stateDir, "cache", "engine", "clock"))).toBe(false);
     expect(host.communityCatalogueList({}).items[0]).toMatchObject({ installed: false, state: "available" });
+  });
+});
+
+describe("add from a GitHub URL", () => {
+  test.each([
+    ["https://github.com/acme/clock", REPO],
+    ["https://www.github.com/acme/clock.git", REPO],
+    ["https://github.com/acme/clock/", REPO],
+    ["github:acme/clock", REPO],
+    ["acme/clock", REPO],
+    ["  acme/clock  ", REPO],
+  ])("parses %s", (url, repo) => {
+    expect(parseGithubUrl(url)).toBe(repo);
+  });
+
+  test.each(["https://gitlab.com/acme/clock", "http://github.com/acme/clock", "https://github.com/acme", "acme", "", "acme/clock/extra", "../clock", "github:acme/.."])("refuses %p with invalid_input", async (url) => {
+    expect(await codeOf(() => parseGithubUrl(url))).toBe("invalid_input");
+  });
+
+  test("a restricted gate refuses it", async () => {
+    const host = await open(world());
+    expect(await codeOf(() => host.communityAddUrl({ url: "acme/clock", trusted: true }))).toBe("community_restricted");
+  });
+
+  test("a bad URL is refused before anything is fetched", async () => {
+    const host = await open(world());
+    await allow(host);
+    expect(await codeOf(() => host.communityAddUrl({ url: "https://example.com/acme/clock" }))).toBe("invalid_input");
+  });
+
+  test("without trusted it asks and keeps nothing; with trusted it is kept, off, and recorded from the repo", async () => {
+    const w = world();
+    const host = await open(w);
+    await allow(host);
+    const asked = await host.communityAddUrl({ url: "https://github.com/acme/clock" });
+    expect(asked).toMatchObject({ id: "clock", state: "available", changed: false, needsTrust: { version: "v1", repo: REPO, sha256: sha(code("v1")), capabilities: ["turn_tools"] } });
+    expect(existsSync(join(w.stateDir, "installed.json"))).toBe(false);
+    const done = await host.communityAddUrl({ url: "https://github.com/acme/clock", trusted: true, sha256: sha(code("v1")) });
+    expect(done).toMatchObject({ id: "clock", state: "installed_disabled", changed: true, needsTrust: null });
+    expect(clock(host)).toBeUndefined();
+    const record = (JSON.parse(readFileSync(join(w.stateDir, "installed.json"), "utf8")) as { plugins: Record<string, { source: string; enabled: boolean }> }).plugins["clock@community"];
+    expect(record).toMatchObject({ source: REPO, enabled: false });
+    await host.marketplaceSetEnabled({ ref: "clock@community", enabled: true });
+    expect(clock(host)).toMatchObject({ trust: "marketplace", status: "active" });
+  });
+
+  test("a hash that is not the approved one is refused", async () => {
+    const host = await open(world());
+    await allow(host);
+    expect(await codeOf(() => host.communityAddUrl({ url: "acme/clock", trusted: true, sha256: sha("other") }))).toBe("marketplace_hash_mismatch");
   });
 });

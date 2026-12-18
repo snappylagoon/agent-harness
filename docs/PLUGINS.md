@@ -88,10 +88,13 @@ Setting the gate acts at once: `restricted` unmounts every community plugin, and
 | `plugins.catalogue.list` | Lists the catalogue entries with `installed`, `update_available`, `state` and `actions`. |
 | `marketplace.community.inspect` | Shows the version, repo, capabilities and JS file hash. Keeps nothing. |
 | `marketplace.community.install` | Without `trusted`, answers `needs_trust` and keeps nothing. With it, keeps the files and the plugin is off. `sha256` pins the hash the person saw; another hash gives `marketplace_hash_mismatch`. |
+| `marketplace.community.add_url` | Installs from a GitHub URL (`https://github.com/owner/repo`, `github:owner/repo` or `owner/repo`) that the catalogue does not list. The id comes from the release `plugin.json`. Same flow as `install`: `needs_trust` first, then `trusted`. The record keeps the repo as its source. |
 | `marketplace.set_enabled` | For `<id>@community`, turns the plugin on or off in the install state and mounts or unmounts it now. |
 | `marketplace.community.update_check` | Looks at the newest release. A new version, hash or capability set gives `update_available`. |
 | `marketplace.community.update` | Moves to the newest release. It needs `trusted`; `needs_trust` says if the hash or the capabilities changed. An enabled plugin mounts again. |
 | `marketplace.community.uninstall` | Unmounts, then deletes the files and the record. |
+
+**URL installs.** A plugin added by URL has no catalogue review. The app shows a second warning before it asks for the approval. It gets the same trust (`marketplace`) and kind (`community`) as a catalogue plugin, and the same gate. `plugins.catalogue.list` lists only the catalogue entries: the app reads the URL-installed plugins from `plugins.list` (kind `community`). If the id is also in the catalogue, the URL must name the same repo, or the call is refused with `invalid_input`.
 
 The catalogue comes from `createHost({ communityCatalogue })`: a folder, `owner/repo` or a git URL with `community-plugins.json`. Without it the catalogue is empty. A catalogue that is a git source is read again after five minutes.
 

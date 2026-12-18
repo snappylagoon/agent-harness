@@ -400,6 +400,51 @@ export async function installCommunity(host: CommunityHost, input: { readonly id
   );
 }
 
+/** `https://github.com/owner/repo` (with an optional `.git`, slash or `www.`), `github:owner/repo` or `owner/repo` to `github:owner/repo`. Anything else is `invalid_input`. */
+export function parseGithubUrl(url: string): string {
+  const text = url.trim();
+  const slug = /^(?:https:\/\/(?:www\.)?github\.com\/|github:)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(text);
+  const owner = slug?.[1];
+  const name = slug?.[2];
+  if (owner === undefined || name === undefined || owner === "." || owner === ".." || name === "." || name === "..") {
+    throw refusal(AiErrorCode.InvalidInput, `"${url}" is not a GitHub repository: use https://github.com/owner/repo, github:owner/repo or owner/repo`, { url });
+  }
+  return `github:${owner}/${name}`;
+}
+
+/**
+ * `marketplace.community.add_url`: install from a GitHub repository that the catalogue does not list. The id comes from the release `plugin.json`
+ * (inspect first, then the same install flow and reducer as `install`). The install record keeps the repo as its source. The plugin still gets trust
+ * `marketplace`; there is no catalogue review.
+ */
+export async function addCommunityUrl(host: CommunityHost, input: { readonly url: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone> {
+  const repo = parseGithubUrl(input.url);
+  const store = storeOf(host);
+  requireAllowed(host);
+  const installer = installerOf(store);
+  let id: string;
+  try {
+    id = (await installer.inspect(repo, input.version)).id;
+  } catch (error) {
+    return spellRefusal(error);
+  }
+  requireFreeId(host, id);
+  const listed = entriesOf(host, store).find((one) => one.id === id);
+  const held = recordOf(store, id);
+  const other = listed !== undefined && listed.repo !== repo ? listed.repo : held?.source !== undefined && held.source !== repo ? held.source : undefined;
+  if (other !== undefined) {
+    throw refusal(AiErrorCode.InvalidInput, `a plugin named "${id}" already comes from ${other}`, { id, repo: other });
+  }
+  const current = stateOf(host, store, id);
+  const started = begin(current, CommunityEvent.Install);
+  if (started.state !== CommunityState.Downloading || started.flow !== CommunityFlow.Install) {
+    return doneOf(id, current, `${id} is ${current.state}: nothing to install`, false);
+  }
+  return await download(host, store, id, started, CommunityFlow.Install, () =>
+    installer.install(repo, { expectedId: id, ...(input.version === undefined ? {} : { version: input.version }), ...(input.sha256 === undefined ? {} : { expectedSha256: input.sha256 }), ...(input.trusted === true ? { trusted: true } : {}) }),
+  );
+}
+
 export interface ICommunityUpdateChecked extends ICommunityDone {
   /** The newest release, when an update is known. */
   readonly latest: { readonly version: string; readonly sha256: string; readonly capabilities: readonly string[] } | null;

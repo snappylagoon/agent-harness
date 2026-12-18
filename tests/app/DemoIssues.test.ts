@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { DEMO_ISSUE_TRANSITIONS, createIssues } from "@agent-harness/app/demo/Issues";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ISSUE_TRANSITIONS } from "@agent-harness/core";
+import { IssueLinkRole } from "@agent-harness/core/Issues";
 
 // A clock that moves on every read, so each write has a new updated_at.
 const setup = () => {
@@ -21,6 +22,15 @@ describe("demo issues", () => {
     expect(typeof createIssues).toBe("function");
   });
 
+  test("the link hook appends one link to the issue view", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Shop" });
+    const { id } = await demo.client.issues.create({ title: "A", projectId: project.id });
+    demo.linkIssue(id, { role: IssueLinkRole.Worker, sessionId: "s1", turnId: "t1", jobId: null, agentRef: "builder" });
+    const { links } = await demo.client.issues.get({ issueId: id });
+    expect(links.map((one) => [one.role, one.sessionId, one.agentRef])).toEqual([[IssueLinkRole.Worker, "s1", "builder"]]);
+  });
+
   test("create numbers per project, then moves through the states and is logged", async () => {
     const client = setup();
     const { project } = await board(client);
@@ -29,6 +39,7 @@ describe("demo issues", () => {
     const second = await client.issues.create({ title: "B", projectId: project.id });
     const elsewhere = await client.issues.create({ title: "C", projectId: other.id });
     expect([first.number, second.number, elsewhere.number, first.state, first.labels]).toEqual([1, 2, 1, "open", ["bug"]]);
+    expect(first.links).toEqual([]);
     await client.issues.update({ issueId: first.id, state: "in_progress" });
     const closed = await client.issues.update({ issueId: first.id, state: "closed", closeReason: "completed" });
     expect([closed.state, closed.closeReason, closed.closedAt === null]).toEqual(["closed", "completed", false]);

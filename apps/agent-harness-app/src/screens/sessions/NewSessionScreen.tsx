@@ -13,18 +13,21 @@ import type { ModelChoice } from "../../features/chat/Settings";
 import { ModelText } from "../../features/models/AiIcon";
 import { MODEL_LABEL, NO_CHOICE, labelsForModel, turnSettings } from "../../features/chat/Settings";
 import { useSidebarProject } from "../../features/sidebar/CurrentProject";
-import { useScopedSessions } from "../../features/sidebar/ScopedSessions";
+import { useRecentSessions } from "./useRecentSessions";
 import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
 import { formatRelative } from "../../lib/Format";
 import { hashParam } from "../../lib/Hash";
 import { notifyError } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
-import { Link, navigate, pathFor, pathOfHash, useHashPath } from "../../router/Router";
+import { Link, navigate, pathFor, useHashPath } from "../../router/Router";
 import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
 import { recentSessions } from "./Recent";
-import { runSend, startRequest } from "./SendSteps";
+import { IDLE_SEND, runSend, startRequest } from "./SendSteps";
+import type { SendStore } from "./SendSteps";
+import { newId } from "@agent-harness/core/BrowserInput";
+import { optimisticSession, seedSession, startOptimistic } from "./OptimisticSend";
+import { recordModel } from "../../features/chat/SessionModel";
 import type { ContextReference } from "../../slots/Slots";
-import { boxKey, boxSendStore } from "../../modules/ComposerApi";
 import { dispatchTaskFolderPick, useTaskFolderPick } from "../../features/chat/TaskFolderChip";
 import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState";
 import { useCreateSession } from "./useCreateSession";
@@ -43,7 +46,8 @@ export function NewSessionScreen() {
   const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
   const [harness, setHarness] = useState("");
   const dock = useDock();
-  const list = useScopedSessions(useSidebarProject());
+  const project = useSidebarProject();
+  const list = useRecentSessions(project);
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
 
   // The palette's "New session" (`#/sessions?new=1`) and the chat's New session button land here: the composer is focused on arrival (the
@@ -55,15 +59,26 @@ export function NewSessionScreen() {
     }
   }, [path]);
 
-  // The submit is three calls; a retry after a failure resumes at the step that failed, on the session already made (SendSteps.ts).
-  const submit = boxSendStore(boxKey(undefined));
+  // The submit is optimistic: the chat opens at once on a session id made here, and the three calls (create, attach, start) run in the background
+  // (OptimisticSend.ts). A failure shows Retry in the chat; a retry resumes at the step that failed, on the session already made (SendSteps.ts).
   const send = async (text: string, files: readonly File[], references?: readonly ContextReference[]): Promise<void> => {
-    const originRoute = pathOfHash(window.location.hash);
-    try {
-      const sessionId = await runSend<File>(
-        submit,
+    const sessionId = newId();
+    const store: SendStore = { current: IDLE_SEND };
+    let made: { readonly id: string; readonly labels: Readonly<Record<string, string>> } | null = null;
+    seedSession(queries, optimisticSession(sessionId, labelsForModel(choice.model, choice.reasoning)), project);
+    startOptimistic({
+      sessionId,
+      text,
+      fileNames: files.map((file) => file.name),
+      store,
+      run: () => runSend<File>(
+        store,
         {
-          create: async (idempotencyKey) => (await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey })).session.id,
+          create: async (idempotencyKey) => {
+            const created = await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey, sessionId });
+            made = created.session;
+            return created.session.id;
+          },
           attach: async (id, file, signal) => {
             return await client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal });
           },
@@ -74,17 +89,16 @@ export function NewSessionScreen() {
         },
         files,
         text,
-      );
-      if (sessionId !== null) dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
-      if (sessionId !== null && pathOfHash(window.location.hash) === originRoute) {
-        navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
-      }
-    } catch (error) {
-      notifyError(error);
-      throw error;
-    } finally {
-      if (files.length > 0) void queries.invalidateQueries({ queryKey: keys.files.all });
-    }
+      ),
+      onStarted: () => {
+        dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
+        if (files.length > 0) void queries.invalidateQueries({ queryKey: keys.files.all });
+        // a session made with no model choice records the model it runs on, after its turn started (SessionModel.ts)
+        if (made !== null) void recordModel(client, made).catch((error: unknown) => void notifyError(error));
+      },
+      onFailed: notifyError,
+    });
+    navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
   };
 
   return (

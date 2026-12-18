@@ -30,6 +30,7 @@ import { createTokens } from "./Tokens";
 import { createOperations } from "./Operations";
 import { createIssues } from "./Issues";
 import { createHarnesses } from "./Harnesses";
+import type { DemoIssues } from "./Issues";
 import { createSpeech } from "./Speech";
 import { createTerminals } from "./Terminals";
 import { createWebhooks } from "./Webhooks";
@@ -81,6 +82,8 @@ export type DemoBackend = FakeLocal & {
   readonly bus: DemoBus["bus"];
   /** Fault injection on delivery (drop, delay, duplicate, reorder), dropped connections and a failing `turns.follow`. The log stays true. */
   readonly faults: DemoBus["faults"];
+  /** Record a link on an issue (origin, worker or reviewer), for tests: the host does it when a turn creates or delegates one. */
+  readonly linkIssue: DemoIssues["link"];
   /** The demo inbox: a test plays another client with `publish`. */
   readonly notifications: Pick<DemoNotifications, "publish" | "raise">;
 };
@@ -94,6 +97,8 @@ export type DemoTool = { callId: string; toolUseId: string; name: string; input:
 export type DemoScript = { command: string; hold: boolean; fail: boolean; answer: string; tokens: number };
 
 export type DemoTurn = {
+  /** The client's id for the turn (a regenerate or an edit names it); null when it named none. */
+  externalRef?: string | null;
   id: string;
   sessionId: string;
   timelineId: string;
@@ -226,7 +231,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     trigger: turn.trigger ?? null,
     jobId: turn.jobId ?? null,
     agentRevision: null,
-    externalRef: null,
+    externalRef: turn.externalRef ?? null,
     state: turn.state,
     suspendedAt: null,
     suspension: {},
@@ -751,8 +756,13 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   /** The demo-only param `commands.run` adds to `turns.start`: the command a message was sent for (not on the wire). */
   const commandOf = (params: unknown): DemoCommandLine | undefined => (params as { commandLine?: DemoCommandLine }).commandLine;
 
-  const regenerate = (sessionId: string, turnId: string, text: string | null, onTimeline: string | undefined, settings?: unknown) => {
+  const regenerate = (sessionId: string, turnId: string, text: string | null, onTimeline: string | undefined, settings?: unknown, named?: { readonly timelineId?: string | undefined; readonly externalRef?: string | undefined }) => {
     const session = sessionOf(sessionId);
+    // the same `externalRef` again is the same branch: nothing is made twice
+    const seen = named?.externalRef === undefined ? undefined : [...turns.values()].find((turn) => turn.sessionId === sessionId && turn.externalRef === named.externalRef);
+    if (seen !== undefined) {
+      return { session: sessionView(session), timeline: timelineView(session, seen.timelineId), turn: turnView(seen), branchedFromTurnId: session.branches?.[seen.timelineId]?.from ?? null, userMessage: userMessageOf(seen.userText), sharedTurns: seen.depth - 1 };
+    }
     const original = turnOf(sessionId, turnId);
     if (!original.ended) {
       throw fail("turn_in_flight", "The turn has not ended");
@@ -765,15 +775,23 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     }
     // A branch holds what is before the turn, then its own turn in the turn's place.
     const prefix = held.slice(0, at);
-    const timelineId = nextId("timeline");
+    if (named?.timelineId !== undefined && session.timelines.includes(named.timelineId)) {
+      throw fail("timeline_exists", "A timeline with that id exists already");
+    }
+    const timelineId = named?.timelineId ?? nextId("timeline");
     const from = prefix[prefix.length - 1]?.id ?? null;
     session.timelines.push(timelineId);
     session.activeTimelineId = timelineId;
     session.members = { ...session.members, [timelineId]: prefix.map((turn) => turn.id) };
     session.branches = { ...session.branches, [timelineId]: { parent: source, from, reason: text === null ? "regenerate" : "edit" } };
     const turn = start(session, timelineId, text ?? original.userText, settings, text === null ? original.command : undefined);
-    return { session: sessionView(session), timeline: timelineView(session, timelineId), turn: turnView(turn), branchedFromTurnId: from };
+    if (named?.externalRef !== undefined) {
+      turn.externalRef = named.externalRef;
+    }
+    return { session: sessionView(session), timeline: timelineView(session, timelineId), turn: turnView(turn), branchedFromTurnId: from, userMessage: userMessageOf(turn.userText), sharedTurns: prefix.length };
   };
+
+  const userMessageOf = (text: string) => ({ id: null, role: "user" as const, content: [{ kind: "text" as const, text }] });
 
   /** One rating per message (or turn): the demo person's own. */
   type Rating = { turnId: string; messageId: string | null; rating: 1 | 2 | 3; comment: string | null };
@@ -883,6 +901,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const catalogue = createAgents(versions);
   const sessionAgents = createSessionAgents(context, catalogue);
   const projects = createProjects(context);
+  const issuesDemo = createIssues(context, projects);
   const projectOrchestrators = new Map<string, string>();
   const terminals = createTerminals(context);
   const speech = createSpeech(context);
@@ -943,7 +962,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       projectOrchestrators.set(projectId, made.session.id);
       return { session: made.session, created: true };
     },
-    ...createIssues(context, projects),
+    ...issuesDemo.script,
     ...(options.terminals === false ? {} : terminals.script),
     ...speech.script,
     ...createWebhooks(context),
@@ -1000,7 +1019,12 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "sessions.create": (params) => {
       // an agent that cannot be bound refuses before any session is made
       const agent = params.agent === undefined ? null : sessionAgents.resolve(params.agent);
-      const id = nextId("session");
+      // a client-made id (`session_id`) that is known returns its session, as the host does
+      const known = params.sessionId === undefined ? undefined : sessions.get(params.sessionId);
+      if (known !== undefined) {
+        return { session: sessionView(known), timeline: timelineView(known, known.activeTimelineId), created: false };
+      }
+      const id = params.sessionId ?? nextId("session");
       context.bindSession?.(id, params.project, params.workspace);
       const timelineId = nextId("timeline");
       const stamp = now();
@@ -1077,8 +1101,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const page = ahead.slice(0, params.limit ?? 20);
       return { timeline: timelineView(session, timelineId), items: page.map(transcriptTurn), nextCursor: ahead.length > page.length ? String(page[page.length - 1]!.depth) : null };
     },
-    "sessions.regenerate": (params) => regenerate(params.sessionId, params.turnId, null, params.timelineId, params.settings),
-    "sessions.edit_and_regenerate": (params) => regenerate(params.sessionId, params.turnId, messageText(params.message), params.timelineId, params.settings),
+    "sessions.regenerate": (params) => regenerate(params.sessionId, params.turnId, null, params.timelineId, params.settings, { timelineId: params.newTimelineId, externalRef: params.externalRef }),
+    "sessions.edit_and_regenerate": (params) => regenerate(params.sessionId, params.turnId, messageText(params.message), params.timelineId, params.settings, { timelineId: params.newTimelineId, externalRef: params.externalRef }),
     "sessions.branch_from_message": (params) => {
       const source = sessionOf(params.sessionId);
       const turn = [...turns.values()].find((candidate) => candidate.sessionId === source.id && candidate.answerMessageId === params.messageId);
@@ -1313,5 +1337,5 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const fake = createFakeLocal(script, streams, { validate: options.validate === true });
   const ai = createDemoAi([...MODELS.map((model) => ({ id: model.address, name: model.name, outputModalities: ["text"] })), { id: "demo:embed", name: "Demo Embed", outputModalities: ["embeddings"] }]);
-  return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, notifications: { publish: notifications.publish, raise: notifications.raise } });
+  return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, linkIssue: issuesDemo.link, notifications: { publish: notifications.publish, raise: notifications.raise } });
 }

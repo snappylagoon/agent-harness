@@ -1,6 +1,6 @@
 # PR review and merge gate: the ideas to keep
 
-Status: Proposal (nothing built). It picks, from [the options comparison](2026-12-17-code-review-options-comparison.md), the ideas to keep for a PR review plugin with a merge gate and depth settings. It does not change [the plan](2026-12-17-code-review-plugin-plan.md) yet: section 8 says what it would change. Numbers in section 2 are starting values taken from the sources. They are not measured on our models.
+Status: Built in `packages/plugin-code-review` as steps s0 to s7 on top of slice 1 (depths, gate, waiver, memory, verification, posting planner). Not built: any real GitHub posting or network call, the reviewer agent and its prompt text. Original proposal: It picks, from [the options comparison](2026-12-17-code-review-options-comparison.md), the ideas to keep for a PR review plugin with a merge gate and depth settings. It does not change [the plan](2026-12-17-code-review-plugin-plan.md) yet: section 8 says what it would change. Numbers in section 2 are starting values taken from the sources. They are not measured on our models.
 
 ## 1. The shape
 

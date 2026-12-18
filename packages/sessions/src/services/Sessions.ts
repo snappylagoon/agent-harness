@@ -51,6 +51,8 @@ export type CreateSessionInput = {
   readonly labels?: Readonly<Record<string, string>>;
   /** An event's id: the same (trigger, source, key) is the same session, returned and not made again. */
   readonly idempotencyKey?: string | null;
+  /** The id the new session takes, made by the client so it can show the chat before the host answers. A session with this id that the caller may view is returned (`created: false`); another person's is refused with `idempotency_key_taken`. */
+  readonly sessionId?: string;
   /** The client's name for the team the session runs for: opaque, copied onto every fact (a search's `teamRefs`). */
   readonly teamRef?: string | null;
   /** A catalog agent to bind the new session to (docs/AGENTS.md); refused as `bindSessionAgent` refuses, and then no session is made. */
@@ -76,6 +78,8 @@ export type CreateSessionOutput = {
  * delivery that was already seen returns the session it made (`created: false`), however many arrive, however close
  * together.
  */
+const CLIENT_SESSION_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
 export async function createSession(env: SessionEnv, input: CreateSessionInput): Promise<CreateSessionOutput> {
   requireInput(input.agentRef.length > 0, "agentRef must not be empty");
   requireNonEmpty("tenant", input.tenant);
@@ -93,6 +97,13 @@ export async function createSession(env: SessionEnv, input: CreateSessionInput):
   if (kind === null || !kind.active) {
     throw new SessionRefused("unknown_session_type", `no active session type '${sessionType}'`);
   }
+  requireInput(input.sessionId === undefined || CLIENT_SESSION_ID.test(input.sessionId), "sessionId must be 8 to 64 letters, digits, - or _");
+  if (input.sessionId !== undefined) {
+    const known = await uow.sessions.get(input.sessionId);
+    if (known !== null) {
+      return await alreadyMade(env, known, input.caller);
+    }
+  }
   const key = input.idempotencyKey ?? null;
   if (key !== null) {
     const seen = await uow.sessions.byKey(trigger, source, key, { tenant });
@@ -104,6 +115,7 @@ export async function createSession(env: SessionEnv, input: CreateSessionInput):
   const project = input.project === undefined ? null : await resolveSessionProject(env, input.caller, tenant, input.project, input.workspace);
   const title = input.title ?? null;
   const session = newSession({
+    ...(input.sessionId === undefined ? {} : { id: input.sessionId }),
     agentRef: input.agentRef,
     tenant,
     sessionType: kind.code,

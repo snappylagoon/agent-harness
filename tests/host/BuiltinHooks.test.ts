@@ -82,7 +82,9 @@ describe("the protected paths hook", () => {
 
   test("it is registered for the shell tools and the writing file tools, and reads the main checkout from the env", async () => {
     const hook = BUILTIN_HOOKS.find((one) => one.id === BUILTIN_HOOK_IDS.ProtectedPaths);
-    expect([hook?.event, hook?.kind, hook?.builtin]).toEqual([HookEvent.PreToolUse, "gate", true]);
+    const minted = new HookDispatcher();
+    minted.register(hook!);
+    expect([hook?.event, hook?.kind, minted.hooks()[0]?.builtin]).toEqual([HookEvent.PreToolUse, "gate", true]);
     expect(hook?.matcher).toEqual(expect.arrayContaining(["bash", "file_write", "move_file"]));
     const earlier = process.env[MAIN_CHECKOUT_ENV];
     process.env[MAIN_CHECKOUT_ENV] = MAIN;
@@ -159,8 +161,8 @@ describe("registered on a dispatcher", () => {
 
   test("the list holds the two UI hooks beside the others", () => {
     expect(Object.values(BUILTIN_HOOK_IDS).sort()).toEqual([
-      "builtin:issue_before_delegation",
       "builtin:protected_paths",
+      "builtin:script_tool_gate",
       "builtin:secret_path_guard",
       "builtin:secret_scrub",
       "builtin:ui_install_gate",

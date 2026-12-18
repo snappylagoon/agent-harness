@@ -39,6 +39,8 @@ export const AiErrorCode = {
   BadSecretReference: "bad_secret_reference",
   BudgetSpent: "budget_spent",
   Canceled: "canceled",
+  /** A capability check refused a plugin use: it did not declare it, or nobody granted it (docs/PLUGIN_CAPABILITIES.md). */
+  CapabilityDenied: "capability_denied",
   CatalogueUnavailable: "catalogue_unavailable",
   CliApiError: "cli_api_error",
   CliApprovalUnavailable: "cli_approval_unavailable",
@@ -182,6 +184,10 @@ export const AiErrorCode = {
   IssueNotFound: "issue_not_found",
   /** The state change is not in the transition table (`ISSUE_TRANSITIONS`). */
   IssueTransitionInvalid: "issue_transition_invalid",
+  /** A close of an `in_review` task by an agent is refused while `delegation.review` is `reviewer`: the review run closes it (`issue_review`). */
+  IssueReviewRequired: "issue_review_required",
+  /** `issue_review` called by a session without the matching issue label, or on an issue that is not `in_review`. */
+  IssueReviewRefused: "issue_review_refused",
   /** No webhook subscription with this id. */
   WebhookNotFound: "webhook_not_found",
   /** No inbound webhook hook with this name. */

@@ -154,9 +154,9 @@ export const catalogDelegateName = (id: string): string => `${CATALOG_DELEGATE_P
  * The catalog's agents the lead names in its `delegates` allowlist, as delegates of the lead (never the lead itself), each with its `description` as the routing text the model reads.
  * Every one runs in the background, so a delegation never blocks the chat. A lead that is unbound or names none is offered none. A delegate runs as
  * the agent (`agentId`: the child session is bound with role `delegate`); `placeholder` is what runs it only where no session host
- * does. `issueRequired` (a project chat) makes each tool take the number of an issue (`builtin:issue_before_delegation` checks it). `maxRunning` is the cap of delegates running at once in the chat; unset, there is no cap. An agent this host cannot run (it names what is missing) is not offered; a name already taken by another delegate is left alone.
+ * does. `issue` `"optional"` (a project chat) makes each tool take an optional number of an issue (the bundled plugin `issue-gate` checks a given one); `null` (no project) leaves the issue and the task folder out. `maxRunning` is the cap of delegates running at once in the chat; unset, there is no cap. An agent this host cannot run (it names what is missing) is not offered; a name already taken by another delegate is left alone.
  */
-export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, issueRequired = true): AiDelegate[] {
+export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, issue: "optional" | null = "optional"): AiDelegate[] {
   const catalog = hostAgentCatalog(root);
   const out: AiDelegate[] = [];
   for (const { id, entry } of root.agents.list()) {
@@ -170,7 +170,7 @@ export function catalogDelegates(root: Root, placeholder: AiAgent, taken: Readon
       continue;
     }
     const definition = entry.definition as AgentDefinition;
-    out.push({ name, description: definition.description, agent: placeholder, agentId: id, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...(issueRequired ? { issue: "required" as const, taskFolder: "optional" as const } : {}), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
+    out.push({ name, description: definition.description, agent: placeholder, agentId: id, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...(issue === null ? {} : { issue, taskFolder: "optional" as const }), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
   }
   return out;
 }

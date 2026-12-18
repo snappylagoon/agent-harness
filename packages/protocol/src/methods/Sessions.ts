@@ -6,6 +6,7 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { cursorParam, limitParam, page } from "../wire/Pagination";
 import { Count, Id, IsoInstant, StringMap } from "../wire/Primitives";
 import {
+  AiMessage,
   MessageInput,
   OperationRun,
   OperationRunDetail,
@@ -41,13 +42,22 @@ const regenerateParams = {
   instructions: str.optional(),
   stream: z.boolean().default(true),
   metadata: StringMap.optional(),
+  new_timeline_id: Id.optional().meta({ description: "The id the client chose for the new branch, so it can draw the branch before the answer comes; one that exists is refused (`timeline_exists`)" }),
+  external_ref: str.optional().meta({ description: "The client's id for the new turn, unique in the tenant: the same one sent again returns the first branch (nothing is written, nothing runs twice)" }),
 };
 
-const regenerateResult = z.object({ session: Session, timeline: TimelineView, turn: Turn, branched_from_turn_id: Id.nullable().meta({ description: "Null when the first turn is answered again" }) });
+const regenerateResult = z.object({
+  session: Session,
+  timeline: TimelineView,
+  turn: Turn,
+  branched_from_turn_id: Id.nullable().meta({ description: "Null when the first turn is answered again" }),
+  user_message: AiMessage.meta({ description: "The message the new turn answers (a regenerate: the old one's content with a null id, the loop names it)" }),
+  shared_turns: Count.meta({ description: "How many turns the new branch shares with the one it came from: the first ones of a client's copy are unchanged" }),
+});
 
 const regenerateErrors = [
   "turn_not_on_timeline", "turn_not_terminal", "user_message_not_found", "empty_user_message", "turn_in_flight", "no_agent_source",
-  "limit_reached", "session_state",
+  "limit_reached", "session_state", "timeline_exists", "external_ref_taken",
 ] as const;
 
 export const sessions = methodsOf([
@@ -65,6 +75,7 @@ export const sessions = methodsOf([
       labels: StringMap.optional(),
       team_ref: str.optional(),
       idempotency_key: str.optional(),
+      session_id: str.optional().meta({ description: "The id the new session takes (8 to 64 letters, digits, - or _), made by the client so it can show the chat at once. A session with this id that the caller may view is returned with created false; another person's id is refused as idempotency_key_taken" }),
       agent: str.optional().meta({ description: "A catalogue agent to bind the new session to (as `sessions.agent.bind`); when it is refused no session is made" }),
       project: str.optional().meta({ description: "A project (its id or its slug) the session works in; an unknown one is refused and no session is made" }),
       workspace: str.optional().meta({ description: "The task folder inside the project: a plain folder name (letters, digits, `-`, `_`, `.`); only with `project`" }),

@@ -138,20 +138,33 @@ export async function createTurn(
     /** Who started it (the host's caller): written as the `start` action `turn.started` reads. Absent when nobody asked (no row: null actor). */
     readonly starter?: TurnActor | null;
     readonly skillLoad?: SkillLoad;
+    /**
+     * A freshly branched timeline: its last turn and the spec to carry, known by the caller. The history is not read again
+     * (the prefix was checked when its turns ended) and the session was checked already, so this costs the same on a
+     * session of 400 turns as on one of 4.
+     */
+    readonly branched?: { readonly head: SessionTurn | null; readonly spec: AgentSpec | null };
   } = {},
 ): Promise<SessionTurn> {
   const claimFor = options.claimFor ?? null;
   const uow = env.uow;
-  await ensureCanRun(env, session);
-  const turns = [...(await uow.turns.onTimeline(timeline.id))];
-  hydrateTurns(turns, await uow.messages.ofTurns(turns.map((turn) => turn.id)));
-  const head = turns[turns.length - 1] ?? null;
+  let turns: readonly SessionTurn[] = [];
+  let head: SessionTurn | null;
+  if (options.branched !== undefined) {
+    head = options.branched.head;
+  } else {
+    await ensureCanRun(env, session);
+    const held = [...(await uow.turns.onTimeline(timeline.id))];
+    hydrateTurns(held, await uow.messages.ofTurns(held.map((turn) => turn.id)));
+    turns = held;
+    head = held[held.length - 1] ?? null;
+  }
   const now = env.clock.now();
   let request = given;
   if (request.agent === null) {
     // a message that names no spec (queued, or a steer a CLI turn did not take) runs with the timeline's latest; on a
     // coding timeline it is written on the turn, since that is what a worker routes on (the code sandbox runtime)
-    const latest = latestOnTurns(turns);
+    const latest = options.branched !== undefined ? options.branched.spec : latestOnTurns(turns);
     if (latest !== null && latest.codeSandbox !== null) {
       request = { ...request, agent: latest };
     }

@@ -11,11 +11,14 @@ import { isAgentError } from "@agent-harness/client-sdk";
 /** Codes that retrying cannot fix: a missing thing, a refusal, a bad request. */
 const NO_RETRY = /_not_found$|^invalid_|_forbidden$|^unauthenticated$|^unsupported$|^not_scripted$/;
 
+/** How long a read stays fresh before a screen asks again. The bus still marks a list stale the moment it changes, so a long window only spares the reads nothing changed. */
+export const STALE_MS = { default: 5_000, slow: 60_000, models: 300_000 } as const;
+
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        staleTime: 5_000,
+        staleTime: STALE_MS.default,
         refetchOnWindowFocus: true,
         retry: (count, error) => count < 2 && !(isAgentError(error) && NO_RETRY.test(error.code)),
       },
@@ -48,6 +51,8 @@ export const keys = {
   /** The transcription models the host serves (`ai.transcriptions.models`): the Voice settings' picker. */
   transcriptionModels: ["ai", "transcriptions", "models"] as const,
   models: ["models"] as const,
+  /** The model a session's row names when it has no label (`useRowModel`): outside `sessions`, so a session event does not read it again for every row of the sidebar. */
+  rowModel: (sessionId: string) => ["row-model", sessionId] as const,
   /** The estimated token counts of some texts (`tokens.count`): the live count under a text field. */
   tokens: { count: (texts: readonly string[]) => ["tokens", "count", texts] as const },
   /** The model catalogue's rows (`model_catalogue.read`): a successful edit reads them and `keys.models` again. */
@@ -62,6 +67,10 @@ export const keys = {
   sessions: {
     all: ["sessions"] as const,
     list: (filter: { readonly search?: string; readonly project?: string } = {}) => ["sessions", "list", filter] as const,
+    /** Every list of sessions whatever its filter (the prefix of `list`): what a created session makes stale, with no read of one session's own queries. */
+    lists: ["sessions", "list"] as const,
+    /** The few sessions "Last used" of the new-session landing shows (one small page, newest activity first). */
+    recent: (project: string) => ["sessions", "recent", project] as const,
     /** Every archived (closed) session with the project each is bound to: the Archived page of the Sessions settings. */
     archived: ["sessions", "archived"] as const,
     /** The attention tier of each session of a project (`sessions.attention`), for the sidebar's Smart sort; under `sessions`, so a turn or an approval event refreshes it. */

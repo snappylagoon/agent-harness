@@ -106,7 +106,7 @@ export { ContextKind, apportion, roughContextComponents } from "./ContextComposi
 export type { AiContextComponent, AiSystemPart, AiSystemPartKind } from "./ContextComposition";
 export { defaultClient } from "./bindings/Defaults";
 export { cacheHitRate, isAiCallError } from "./generation/Result";
-export { shown } from "./Truncate";
+export { shown, cutWithin } from "./Truncate";
 export { REPO_PREFIX, mergedTags, modelTags, normalTag, normalTags } from "./MemoryTags";
 export type { AiCallError } from "./Errors";
 export { AiCallErrorKind } from "./Errors";
@@ -178,6 +178,7 @@ export {
   TurnSummaryOptionsSchema,
 } from "./operations/Options";
 export type { HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
+export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationReview";
 export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
 export type { FactLabels } from "./MemoryLabels";
 

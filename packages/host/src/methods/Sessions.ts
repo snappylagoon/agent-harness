@@ -105,6 +105,10 @@ export async function getTranscriptOf(ctx: MethodsContext, input: GetTranscriptI
 async function startAgain(ctx: MethodsContext, input: AnswerAgainInput): Promise<HostStartAnswerAgainOutput> {
   const started = await ctx.withEnv((env) => startAnswerAgain(env, input));
   const turnId = started.turn.id;
+  if (started.replayed) {
+    // the client's retry found its branch: it runs (or ran) already
+    return started;
+  }
   ctx.detach(HostLoop.DetachedTurn, async () => {
     try {
       await ctx.withEnv((env) => executeTurn(env, { turnId, worker: ctx.worker }));

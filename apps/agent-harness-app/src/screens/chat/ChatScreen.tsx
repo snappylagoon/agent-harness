@@ -1,8 +1,10 @@
 import "./chat-chrome.css";
 
+import { PendingSessionKind, usePendingSession } from "../../features/chat/PendingSession";
+import { PendingChat } from "./PendingChat";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,7 +26,7 @@ import { ChatAside } from "./ChatAside";
 import { ThreadNotice } from "./ThreadNotice";
 import { useAnswer } from "../../features/approvals/Approvals";
 import { contextWindowOf } from "../../features/chat/Adapter";
-import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
+import { StableComposerSlot } from "../../features/surfaces/StableComposerSlot";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
 import { runSend, startRequest } from "../../features/chat/SendSteps";
 import type { AskAnswer } from "../../features/chat/ComposerContextMenu";
@@ -37,6 +39,9 @@ import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { useFollow } from "../../features/chat/useFollow";
+import { RegenEventKind, RegenKind, isOptimistic, pendingView, requestShown, seededThread, slotKeyOf } from "../../features/chat/RegenBranch";
+import type { RegenRequest } from "../../features/chat/RegenBranch";
+import { useRegenBranch } from "../../features/chat/useRegenBranch";
 import { useSessionWatch } from "../../features/chat/useSessionWatch";
 import { cyclesOf } from "../../features/chat/Versions";
 import { isArchived } from "../../features/sessions/Edit";
@@ -46,6 +51,7 @@ import { PresenceBar } from "../../features/notifications/PresenceBar";
 import { BackButton } from "../../features/sessions/BackButton";
 import { SessionPicker } from "../../features/sessions/SessionPicker";
 import { useFlag } from "../../features/settings/Flags";
+import { clearTurnAsk, useTurnAsk } from "../../features/board/OpenAtTurn";
 import { messageOf } from "../../lib/Errors";
 import { notifyError } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
@@ -63,7 +69,15 @@ type Outgoing = { readonly text: string; readonly files: readonly File[]; readon
 
 /** `embedded`: shown in a tab of another chat's workspace, so the workspace owns its title band. */
 /** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
-export function ChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean }) {
+type ChatViewProps = { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean };
+
+/** The chat of a session. While the session is one the client made and the host has not confirmed (the optimistic first message), the pending view shows the message; then the stored chat takes over in the same pane. */
+export function ChatView(props: ChatViewProps) {
+  const pending = usePendingSession(props.sessionId);
+  return pending.kind === PendingSessionKind.Draft ? <StoredChatView {...props} /> : <PendingChat state={pending} />;
+}
+
+function StoredChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: ChatViewProps) {
   const client = useClient();
   const queries = useQueryClient();
   const [timelineId, setTimelineId] = useState<string | null>(null);
@@ -75,6 +89,8 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
   const sessionActions = useSessionActions();
   const traceLinks = useFlag("traceLinks");
   const follower = useFollow(client, sessionId);
+  const regen = useRegenBranch();
+  const regenNonce = useRef(0);
   const answer = useAnswer();
   const offerings = useOfferings();
   const dock = useDock();
@@ -87,6 +103,8 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
   const threadKey = keys.sessions.thread(sessionId, timelineId);
   const transcript = useQuery({
     queryKey: threadKey,
+    // an optimistic branch is not on the server yet: its seeded thread is shown as it is until the server confirms (then one read of the news)
+    enabled: !isOptimistic(regen.state),
     queryFn: () => readTranscript(client, sessionId, timelineId, queries.getQueryData<Transcript>(threadKey)),
   });
 
@@ -168,18 +186,56 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     onSettled: (_result, _error, { files }) => files.length === 0 ? undefined : queries.invalidateQueries({ queryKey: keys.files.all }),
   });
 
-  const regenerate = useMutation({
-    mutationFn: async (input: { turnId: string; text: string | null }) => {
-      const base = { sessionId, turnId: input.turnId, ...(settings === undefined ? {} : { settings }) };
-      return input.text === null ? client.sessions.regenerate(base) : client.sessions.editAndRegenerate({ ...base, message: input.text });
-    },
-    onSuccess: (result, input) => {
-      setTimelineId(result.timeline.id);
-      watch(result.turn.id, input.text ?? "");
-      void refresh();
-    },
-    onError: notifyError,
-  });
+  /** A person moves to another branch: an optimistic branch still in flight is no longer the one they look at. */
+  const showTimeline = useCallback((id: string | null): void => {
+    regen.send({ type: RegenEventKind.Navigated });
+    setTimelineId(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * Regenerate (`text` null) or edit a turn: the branch is drawn in this frame (the thread of the new timeline is seeded with the turns before the target, a pending card
+   * follows them) and the call goes out with the ids the client chose. The server's answer confirms it in place; a refusal puts the old thread back.
+   */
+  const branchAgain = (turnId: string, text: string | null): void => {
+    const current = queries.getQueryData<Transcript>(threadKey);
+    if (current === undefined || isOptimistic(regen.current())) return;
+    const request: RegenRequest = { nonce: (regenNonce.current += 1), targetTurnId: turnId, text, baseTimelineId: timelineId, timelineId: crypto.randomUUID(), externalRef: crypto.randomUUID() };
+    const seeded = seededThread(current, request);
+    if (seeded === null) return;
+    const target = current.items.find((item) => item.turn.id === turnId);
+    const userText = pendingView(request, target === undefined ? null : viewOfStored(target)).userText;
+    queries.setQueryData(keys.sessions.thread(sessionId, request.timelineId), seeded);
+    regen.send({ type: RegenEventKind.Requested, request });
+    setTimelineId(request.timelineId);
+    const base = { sessionId, turnId, newTimelineId: request.timelineId, externalRef: request.externalRef, ...(settings === undefined ? {} : { settings }) };
+    const call = text === null ? client.sessions.regenerate(base) : client.sessions.editAndRegenerate({ ...base, message: text });
+    call.then(
+      (result) => {
+        const next = regen.send({ type: RegenEventKind.Accepted, nonce: request.nonce, turnId: result.turn.id, timelineId: result.timeline.id });
+        if (next.kind !== RegenKind.Confirmed) {
+          // the person went elsewhere: the branch exists, the versions list learns of it
+          void queries.invalidateQueries({ queryKey: keys.sessions.timelines(sessionId) });
+          return;
+        }
+        if (result.timeline.id !== request.timelineId) {
+          queries.setQueryData(keys.sessions.thread(sessionId, result.timeline.id), { ...seeded, timeline: result.timeline });
+          setTimelineId(result.timeline.id);
+        }
+        watch(result.turn.id, userText);
+        // one read of the news of the new branch (the thread key is enabled again), and what the branch changed in the lists
+        for (const key of [keys.sessions.timelines(sessionId), keys.sessions.get(sessionId), keys.sessions.queue(sessionId)]) void queries.invalidateQueries({ queryKey: key });
+      },
+      (error: unknown) => {
+        const next = regen.send({ type: RegenEventKind.Rejected, nonce: request.nonce, error });
+        queries.removeQueries({ queryKey: keys.sessions.thread(sessionId, request.timelineId) });
+        if (next.kind === RegenKind.Failed) {
+          setTimelineId(request.baseTimelineId);
+          notifyError(error);
+        }
+      },
+    );
+  };
 
   const cancel = useMutation({
     mutationFn: (turnId: string) => client.turns.cancel({ sessionId, turnId }),
@@ -222,7 +278,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last?.turnId, last?.state, follower.turnId]);
 
-  const views: TurnView[] = useMemo(() => {
+  const merged: TurnView[] = useMemo(() => {
     const live = follower.live;
     if (live === null || follower.turnId === null) {
       return stored;
@@ -234,6 +290,19 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     }
     return stored.map((view, at) => (at === index ? { ...liveView, trigger: liveView.trigger ?? view.trigger, jobId: liveView.jobId ?? view.jobId, delegateResults: liveView.delegateResults.length > 0 ? liveView.delegateResults : view.delegateResults, userText: liveView.userText === "" ? view.userText : liveView.userText, separators: liveView.separators.length > 0 ? liveView.separators : view.separators, startedAt: liveView.startedAt ?? view.startedAt } : view));
   }, [stored, follower.live, follower.turnId]);
+
+  // An optimistic branch is drawn after the turns of its seeded thread, until the server names the turn (or a read already holds it).
+  const views: TurnView[] = useMemo(() => {
+    const optimistic = requestShown(regen.state);
+    const confirmed = regen.state.kind === RegenKind.Confirmed ? regen.state.turnId : null;
+    // nothing to add once a read or the live view holds the turn of the request
+    if (optimistic === null || (confirmed !== null && merged.some((view) => view.turnId === confirmed)) || transcript.data?.items.some((item) => item.turn.externalRef === optimistic.externalRef)) {
+      return merged;
+    }
+    const base = queries.getQueryData<Transcript>(keys.sessions.thread(sessionId, optimistic.baseTimelineId))?.items.find((item) => item.turn.id === optimistic.targetTurnId);
+    return [...merged.filter((view) => confirmed === null || view.turnId !== confirmed), pendingView(optimistic, base === undefined ? null : viewOfStored(base))];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [merged, regen.state, transcript.data]);
 
   const modelName = useCallback((address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address, [offerings.data]);
 
@@ -248,11 +317,33 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     if (at >= 0 && at < hidden) setWidened({ sessionId, size: views.length - at });
   };
 
+  // A task's origin link opens this chat at a turn (`features/board/OpenAtTurn.ts`): draw the turn if the window left it out, scroll to it, then forget the ask.
+  const turnAsk = useTurnAsk();
+  useEffect(() => {
+    if (turnAsk === null || turnAsk.sessionId !== sessionId || !transcript.isSuccess) return;
+    const at = views.findIndex((view) => view.turnId === turnAsk.turnId);
+    if (at < 0) {
+      clearTurnAsk(turnAsk.nonce);
+      return;
+    }
+    if (at < hidden) {
+      revealTurn(turnAsk.turnId);
+      return;
+    }
+    const article = Array.from(document.querySelectorAll<HTMLElement>("[data-turn]")).find((one) => one.dataset.turn === turnAsk.turnId);
+    if (article !== undefined) {
+      article.scrollIntoView?.({ block: "start" });
+      clearTurnAsk(turnAsk.nonce);
+    }
+    // revealTurn only reads the views and the window; the ask, the views and the hidden count are what changes the answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turnAsk, sessionId, transcript.isSuccess, views, hidden]);
+
   const open = views[views.length - 1];
   const running = open !== undefined && !isTerminal(open.state);
   const archived = session.data !== undefined && isArchived(session.data.session);
   const transcriptState = loadState(transcript);
-  const mutation = mutationOf({ send: send.isPending, regenerate: regenerate.isPending, answer: answer.isPending, cancel: cancel.isPending, branch: branch.isPending });
+  const mutation = mutationOf({ send: send.isPending, regenerate: false, answer: answer.isPending, cancel: cancel.isPending, branch: branch.isPending });
   const mode = modeOf({ transcript: transcriptState, hasTurns: views.length > 0, archived, running, mutation });
   const busy = actionsOff(mode);
 
@@ -305,7 +396,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
         </TooltipGroup>
       </header>
       )}
-      <SessionSettingsDialog sessionId={overlay === Overlay.Settings ? sessionId : null} onClose={() => closeOverlay(Overlay.Settings)} shownTimelineId={timelineId ?? timelines.data?.activeTimelineId ?? null} onShowTimeline={setTimelineId} />
+      <SessionSettingsDialog sessionId={overlay === Overlay.Settings ? sessionId : null} onClose={() => closeOverlay(Overlay.Settings)} shownTimelineId={timelineId ?? timelines.data?.activeTimelineId ?? null} onShowTimeline={showTimeline} />
       {archived ? (
         <Alert className="m-4 flex w-auto items-center gap-2 py-1.5 @xl/chat:mx-6 @3xl/chat:mx-8" role="status">
           <ArchiveIcon className="shrink-0" />
@@ -334,7 +425,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
                 {views.slice(hidden).map((view, offset) => {
                   const index = hidden + offset;
                   return (
-                  <MessageScrollerItem key={view.turnId} messageId={view.turnId}>
+                  <MessageScrollerItem key={slotKeyOf(regen.state, view.turnId)} messageId={slotKeyOf(regen.state, view.turnId)}>
                     <TurnCard
                       view={view}
                       sessionId={sessionId}
@@ -347,12 +438,12 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
                       modelName={modelName}
                       sessionType={session.data?.session.sessionType ?? null}
                       actions={{
-                        onCancel: () => cancel.mutate(view.turnId),
+                        onCancel: () => (isOptimistic(regen.state) ? undefined : cancel.mutate(view.turnId)),
                         onRetry: () => send.mutate({ text: view.userText, files: [] }),
-                        onRegenerate: () => regenerate.mutate({ turnId: view.turnId, text: null }),
-                        onEdit: (text) => regenerate.mutate({ turnId: view.turnId, text }),
+                        onRegenerate: () => branchAgain(view.turnId, null),
+                        onEdit: (text) => branchAgain(view.turnId, text),
                         onBranch: (messageId) => branch.mutate(messageId),
-                        onShowTimeline: setTimelineId,
+                        onShowTimeline: showTimeline,
                       }}
                     />
                   </MessageScrollerItem>
@@ -363,7 +454,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <ComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+          <StableComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
         </ComposerDock>
         )}
         </div>

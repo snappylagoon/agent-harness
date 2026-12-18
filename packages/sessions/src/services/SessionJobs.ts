@@ -50,6 +50,7 @@ import {
   newSessionJob,
   sessionTurnStateTerminal,
 } from "../records";
+import { delegateResultNotes } from "./DelegateIssues";
 import { sendMessage, steerMessage } from "./SessionQueue";
 import { type SessionEnv, loadSession } from "./Support";
 
@@ -166,7 +167,7 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
   if (caller === null) {
     return NOT_DELIVERED;
   }
-  const text = jobResultText(job);
+  const text = jobResultText({ ...jobRecordOf(job), ...(await delegateResultNotes(uow, job)) });
   const key = `job:${job.id}`;
   const current = await uow.turns.current(session.id);
   if (current !== null && current.state === SessionTurnState.Pending && (await joinPendingTurn(env, current, text))) {
@@ -412,7 +413,12 @@ export class SessionJobHost implements IAiJobHost {
     await withUnit(this.env, async (env) => {
       await deliverJob(env, ended);
     });
-    const settled = jobRecordOf(ended, this.callers.get(stored.id) ?? null);
+    const notes = await withUnit(this.env, async (env) => {
+      const found = await delegateResultNotes(env.uow, ended);
+      await env.uow.commit();
+      return found;
+    });
+    const settled: AiJobRecord = { ...jobRecordOf(ended, this.callers.get(stored.id) ?? null), ...notes };
     for (const listener of [...this.listeners]) {
       try {
         await listener(settled);

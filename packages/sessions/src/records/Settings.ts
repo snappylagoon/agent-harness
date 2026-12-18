@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { AiAgentConfigSchema, OPERATIONS_MERGE_RULES, OperationsSettingsSchema, operationSettings } from "@agent-harness/agent";
 import { AGENT_CONFIG_MERGE_RULES } from "@agent-harness/agent/records/AgentConfig";
-import { DEFAULT_MEMORY_KINDS, HISTORY_STRATEGY, OPERATIONS, HistoryStrategySchema, MemoryLabelsMode, MemoryLabelsModeSchema, MemoryVisibilitySchema, RecallSourcesSchema } from "@agent-harness/core";
+import { DEFAULT_MEMORY_KINDS, HISTORY_STRATEGY, OPERATIONS, DelegationReviewMode, HistoryStrategySchema, MemoryLabelsMode, MemoryLabelsModeSchema, MemoryVisibilitySchema, RecallSourcesSchema } from "@agent-harness/core";
 import type { HistoryStrategy as HistoryStrategyValue, MemoryVisibility, RecallSources } from "@agent-harness/core";
 import { merged, sparseObject } from "@agent-harness/core/Base";
 import type { MergeRules } from "@agent-harness/core/Base";
@@ -180,6 +180,11 @@ export function referencePathsOf(config: SessionConfig): readonly string[] {
   return [...seen];
 }
 
+/** How a finished task is reviewed. Unset: `off`, because today a finished task waits in `in_review` for a person. */
+export const SessionDelegationSettingsSchema = sparseObject({
+  review: z.enum(DelegationReviewMode).optional(),
+}).readonly();
+
 export const SessionConfigSchema = sparseObject({
   /**
    * Who runs the session's loop: a name in the harness registry (checked when the layer is written: `unknown_harness`),
@@ -201,6 +206,7 @@ export const SessionConfigSchema = sparseObject({
   notes: SessionNotesSettingsSchema.optional(),
   files: SessionFilesSettingsSchema.optional(),
   references: SessionReferencesSettingsSchema.optional(),
+  delegation: SessionDelegationSettingsSchema.optional(),
 }).readonly();
 export type SessionConfig = z.infer<typeof SessionConfigSchema>;
 
@@ -218,6 +224,7 @@ export const SESSION_CONFIG_MERGE_RULES: MergeRules = {
     notes: {},
     files: {},
     references: {},
+    delegation: {},
   },
 };
 

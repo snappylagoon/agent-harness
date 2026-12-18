@@ -17,7 +17,7 @@ import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
-import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
+import { SEAM_KEYS, SAFE_MODE_ENV, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
 import { AuthError } from "@agent-harness/plugin-auth";
@@ -38,6 +38,10 @@ import { forwardRegistryChanges } from "./ConfigHooks";
 import { HarnessesState, hostHarnessesModels, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
 import type { HarnessModelList } from "@agent-harness/harnesses";
 import type { HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
+import { hostLookupSource } from "./HookLookups";
+import { mountPluginHooks } from "./PluginHooks";
+import { pluginTurnTools } from "./PluginTurnTools";
+import type { PluggedTools } from "./PluginTurnTools";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
 import { SpeechError } from "./speech/Engine";
@@ -82,11 +86,18 @@ import type { FilesViewInput, FilesViewOutput } from "./methods/FilesView";
 import type { FilesFindInput, FilesFindOutput } from "./methods/FilesFind";
 import { PLUGIN_OVERRIDES_ENV, PluginOverrides, readPluginOverrides, rowsWithPluginOverrides } from "./methods/PluginOverrides";
 import { resetPlugin, setPluginEnabled } from "./methods/PluginsManage";
+import { PluginGrants } from "./PluginGrants";
+import { PluginAudit } from "./PluginAudit";
+import { killPlugin, killPluginNow, readSafeModeFlag, setGlobalKillFlag, setGlobalKillNow, setSafeMode, setSafeModeNow } from "./methods/PluginKill";
+import type { IKillAllSet, IKilledPlugin, ISafeModeSet } from "./methods/PluginKill";
+import { PluginEventsService } from "./PluginEvents";
+import type { IGrantStore } from "./PluginGrants";
+import { approvePluginGrant, denyPluginGrant, revokePluginGrant } from "./methods/PluginGrants";
 import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiPluginStatus, uiPluginVersionRegistration, validateUiPlugin } from "./methods/UiPlugins";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
 import type { ExportSessionInput, ExportSessionOutput } from "./methods/Export";
-import { BUILTIN_HOOKS, issueBeforeDelegationHook, scriptToolGateHook } from "./BuiltinHooks";
+import { BUILTIN_HOOKS, scriptToolGateHook } from "./BuiltinHooks";
 import { createGitReader } from "./GitReader";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
@@ -467,6 +478,8 @@ export type HostOptions = {
   readonly plugins?: string | readonly IPluginRowInput[];
   /** The file of the person's overrides of the shipped plugin rows (default `AGENT_HARNESS_PLUGIN_OVERRIDES`; none: no override is kept). */
   readonly pluginOverrides?: string;
+  /** Mount only the bundled plugins (safe mode). Default: on when `AGENT_HARNESS_SAFE_MODE=1` or the safe mode flag file beside the overrides file exists. */
+  readonly safeMode?: boolean;
   /** The file of the notification preferences (default `AGENT_HARNESS_NOTIFICATION_PREFERENCES`; none: kept in memory). */
   readonly notificationPreferences?: string;
   /** Base for relative modules of `plugins`; default the working directory. */
@@ -518,6 +531,8 @@ export type HostOptions = {
   readonly harnesses?: HarnessesOptions;
   /** Hooks that react to, and at the guardrail points decide on, what every turn does (`docs/HOOKS.md`): a dispatcher you built and share, or the hooks to register on one. Default: none. */
   readonly hooks?: HookDispatcher | readonly HookInput[];
+  /** The global kill of plugin hooks (docs/HOOKS.md): `false` runs no hook of a plugin that is not bundled and refuses its new registrations. Default: true. */
+  readonly pluginHooks?: boolean;
   /** A folder for the traces of turns; mounts the `traceStore` seam. Default: no trace. */
   readonly trace?: TraceStoreOptions;
   /**
@@ -1253,6 +1268,22 @@ export interface IHost {
   readonly pluginOverrides: PluginOverrides;
   setPluginEnabled(input: { readonly id: string; readonly enabled: boolean }): ReturnType<typeof setPluginEnabled>;
   resetPlugin(input: { readonly id: string }): ReturnType<typeof resetPlugin>;
+  /** The plugin capability grants (`plugins.grants.*`, docs/PLUGIN_CAPABILITIES.md). */
+  readonly pluginGrants: PluginGrants;
+  /** The plugin audit trail (the host writes it; no plugin ctx has it). `audit.sensitiveUse` is the hook point for `secrets`, `native` and `network`. */
+  readonly pluginAudit: PluginAudit;
+  /** Kill one plugin (the kernel's kill order), keep it off for the next boot, record it. */
+  killPlugin(id: string, actor: string): Promise<IKilledPlugin>;
+  /** Keep the safe mode choice for the next boot; it takes effect on restart. */
+  setSafeMode(enabled: boolean, actor: string): ISafeModeSet;
+  /** Turn the global kill flag on or off. */
+  setGlobalKill(enabled: boolean, actor: string): Promise<IKillAllSet>;
+  killPluginFor(input: Parameters<typeof killPlugin>[1]): ReturnType<typeof killPlugin>;
+  setSafeModeFor(input: Parameters<typeof setSafeMode>[1]): ReturnType<typeof setSafeMode>;
+  setGlobalKillFor(input: Parameters<typeof setGlobalKillFlag>[1]): ReturnType<typeof setGlobalKillFlag>;
+  approvePluginGrant(input: Parameters<typeof approvePluginGrant>[1]): ReturnType<typeof approvePluginGrant>;
+  denyPluginGrant(input: Parameters<typeof denyPluginGrant>[1]): ReturnType<typeof denyPluginGrant>;
+  revokePluginGrant(input: Parameters<typeof revokePluginGrant>[1]): ReturnType<typeof revokePluginGrant>;
   removeUiPlugin(input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]): ReturnType<typeof removeUiPlugin>;
   listUiPlugins(): ReturnType<typeof listUiPlugins>;
   /** Check a plugin folder or inline files; writes nothing. */
@@ -1354,6 +1385,10 @@ export function registryAgentSource(
   /** The meter note's reader of a session (methods/MeterReader.ts); absent: the meter tells nothing. */
   meterOf?: (session: Session) => () => Promise<MeterReading | null>,
   browser?: BrowserToolsPort,
+  /** The plugin turn tools of a turn (`PluginTurnTools.ts`); the names of the other sources are passed so a plugin never shadows them. Absent: none. */
+  pluginTools?: (session: Session, turnId: string | undefined, reserved: ReadonlySet<string>) => Promise<PluggedTools>,
+  /** Told which plugin owns each tool the plugins offer in a turn (provenance); the map fills as the tools are listed. */
+  onToolOwners?: (session: Session, owners: ReadonlyMap<string, string>) => void,
 ): IAgentSource {
   return {
     agentFor: async (session, config, options) => {
@@ -1385,7 +1420,7 @@ export function registryAgentSource(
       if ((offerCatalog || project !== null || catalogLeadOf(bound).delegates.length > 0) && session.parentSessionId === null && root.agents.list().length > 0) {
         // a placeholder runs a catalog delegate only where no session host does; the child session runs it as the agent
         const placeholder = await registryAgent(root, { ...agent, name: "agent", tools: [], delegates: [], commit: options.commit, provenance: false });
-        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), catalogLeadOf(bound), config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, project !== null)];
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), catalogLeadOf(bound), config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, project === null ? null : "optional")];
       }
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
       const notes = await composeNotes(
@@ -1408,9 +1443,24 @@ export function registryAgentSource(
         const offered = scripts === undefined ? [] : (await scripts.tools(aiToolListEverything())).map((spec) => spec.tool.name);
         process.stderr.write(`[script-tools] session ${session.id} turn tools: ${offered.join(",") || "(none)"}\n`);
       }
-      const sources = [agent.turnTools, catalogue, visibleBrowser, scripts].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
+      // the plugin turn tools (`turn_tools`, PluginTurnTools.ts): one more source of the union; its aclose runs the plugins' cleanups (turn end, cancel and failure)
+      const reserved = new Set<string>();
+      if (pluginTools !== undefined) {
+        for (const runtime of [agent.turnTools, catalogue, visibleBrowser, scripts]) {
+          for (const spec of runtime === undefined ? [] : await runtime.tools(aiToolListEverything()).catch(() => [])) {
+            reserved.add(spec.tool.name);
+          }
+        }
+      }
+      const pluggedTools = pluginTools === undefined ? undefined : await pluginTools(session, options.services?.turnId, reserved);
+      const plugged = pluggedTools?.runtime;
+      if (pluggedTools !== undefined) {
+        onToolOwners?.(session, pluggedTools.owners);
+      }
+      const sources = [agent.turnTools, catalogue, visibleBrowser, scripts, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
-      const made = await registryAgent(root, {
+      // a throw while the arguments are made also runs the cleanups: it is inside the promise chain
+      const made = await Promise.resolve().then(() => registryAgent(root, {
         name: "agent",
         redactToolResults: secretsToolRedactor(root),
         ...agent,
@@ -1425,15 +1475,15 @@ export function registryAgentSource(
         settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), config), config),
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
-      }).catch(async error => { await catalogue?.aclose(); throw error; });
+      })).catch(async error => { await catalogue?.aclose(); await plugged?.aclose?.(); throw error; });
       return bound === null ? made : builtAgent(made, { revision: bound.revision, definition: bound.definition });
     },
   };
 }
 
 /** `registryAgentSource` with the host's overlay: a session bound to an agent of the catalog runs as it (`BoundAgent.ts`), any other as before. */
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, browser?: BrowserToolsPort): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, browser);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, browser?: BrowserToolsPort, pluginTools?: Parameters<typeof registryAgentSource>[9], onToolOwners?: Parameters<typeof registryAgentSource>[10]): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, browser, pluginTools, onToolOwners);
 }
 
 /** The one dispatcher of the host: the one given, or a new one holding the hooks given. It always holds the built-in guards (`BuiltinHooks.ts`), ahead of the others. */
@@ -1523,12 +1573,39 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   const overridesPath = options.pluginOverrides ?? process.env[PLUGIN_OVERRIDES_ENV];
   const shippedRows = options.kernel === undefined ? rowsOfOptions(await rowsOf(options.plugins), options, bindings) : [];
   const pluginOverrides = new PluginOverrides(overridesPath, shippedRows);
+  const allow = typeof options.plugins === "string" ? loadPluginsConfig(options.plugins).allow : {};
+  let kernelRef: IKernel | undefined;
+  let hostRef: Host | undefined;
+  const now = (): number => (kernelRef === undefined ? new Date() : liveClock(kernelRef.root).now()).getTime();
+  // the audit trail is the host's alone: it publishes `plugin.audit` on the host bus and no plugin ctx holds it
+  const pluginAudit = new PluginAudit({
+    publish: async (data) => {
+      if (hostRef !== undefined) {
+        await publishHostEvent(hostRef, EventType.PluginAudit, data.plugin === "" ? null : data.plugin, { ...data });
+      }
+    },
+    now,
+    plugins: () => kernelRef?.snapshot().plugins ?? [],
+  });
+  const pluginGrants = new PluginGrants({
+    withStore: async (work) => await hostRef?.withGrantStore(work),
+    plugins: () => kernelRef?.snapshot().plugins ?? [],
+    now,
+    allow,
+    audit: pluginAudit,
+  });
+  const safeMode = options.safeMode ?? (process.env[SAFE_MODE_ENV] === "1" || readSafeModeFlag(overridesPath));
   const kernel =
     options.kernel ??
-    (await bootHarness({ plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
-  const host = new Host(kernel, owned, options, bindings, pluginOverrides);
+    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
+  kernelRef = kernel;
+  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants, pluginAudit);
+  hostRef = host;
   try {
     await host.open();
+    for (const id of await pluginGrants.hydrate()) {
+      await kernel.replace(id).catch(() => undefined);
+    }
   } catch (error) {
     await host.dispose();
     throw error;
@@ -1594,6 +1671,15 @@ class Host implements IHost {
   private readonly hooks: HookDispatcher | null;
 
   private readonly stopConfigHooks: () => void;
+  private readonly stopPluginHooks: () => void;
+  /** Provenance of the plugin turn tools: the owner plugin of each tool of a session's latest turn (`toolOwner`). */
+  private readonly toolOwners = new Map<string, ReadonlyMap<string, string>>();
+
+  /** The plugin that offers the tool `name` in the latest turn of `sessionId`; undefined for a core tool or another source. */
+  toolOwner(sessionId: string, name: string): string | undefined {
+    return this.toolOwners.get(sessionId)?.get(name);
+  }
+
   private readonly stopUiWatch: () => void;
   private readonly stopScriptToolsWatch: () => void;
 
@@ -1622,6 +1708,8 @@ class Host implements IHost {
     private readonly options: HostOptions,
     private readonly bindings: ProjectBindings,
     readonly pluginOverrides: PluginOverrides,
+    readonly pluginGrants: PluginGrants,
+    readonly pluginAudit: PluginAudit,
   ) {
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
@@ -1638,20 +1726,11 @@ class Host implements IHost {
         trustOf: (name, projectRoot) => scriptTools()?.trustOf(name, projectRoot) ?? SCRIPT_TOOL_TRUST.unknown,
         projectRootOf: async (sessionId) => (await scriptTools()?.projectRootOf?.(sessionId)) ?? null,
       }),
-      issueBeforeDelegationHook(async (sessionId, number) =>
-        await this.withEnv(async (env) => {
-          const bound = await env.uow.sessionProjects.get(sessionId);
-          if (bound === null) {
-            return { project: false, state: null };
-          }
-          const issue = number === 0 ? null : await env.uow.issues.getByNumber(this.tenant, bound.projectId, number);
-          return { project: true, state: issue === null ? null : issue.state };
-        }),
-      ),
     ]);
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
+    this.stopPluginHooks = this.hooks === null ? () => undefined : mountPluginHooks(kernel, this.hooks, () => options.pluginHooks !== false, hostLookupSource((work) => this.withEnv(work), () => this.tenant));
     this.stopUiWatch = this.forwardUiChanges();
     this.stopScriptToolsWatch = this.forwardScriptToolChanges();
     if (options.onEvent !== undefined) {
@@ -1700,6 +1779,15 @@ class Host implements IHost {
     }
     const traceOptions = given.trace ?? followingTrace;
     await this.seam("traceStore", "TraceStore", { ...traceOptions }, traceOptions !== undefined, traceOptions !== undefined);
+    // `ctx.pluginEvents`: the plugins' publish and subscribe over this host's transactional bus (it is read again at each use, so a replaced store is followed)
+    if (this.kernel.root.get("pluginEvents") === undefined) {
+      new PluginEventsService(this.kernel.root, {
+        bus: async () => await this.bus(),
+        tenant: () => this.tenant,
+        grantedTopics: (plugin) => this.pluginGrants.grantedTopics(plugin),
+        isMounted: (plugin) => this.kernel.snapshot().plugins.some((row) => row.id === plugin),
+      });
+    }
     // the storage seam must be there before anything reads it
     void this.storage;
     // the encrypted `secret:db:` provider joins the store the seam holds, reading through the host's own unit
@@ -1792,7 +1880,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() })),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() }, (session, turnId, reserved) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,
@@ -2363,6 +2451,7 @@ class Host implements IHost {
     await this.automationDriver?.stopOwned();
     this.advance("dispose");
     this.stopConfigHooks();
+    this.stopPluginHooks();
     this.stopUiWatch();
     this.stopScriptToolsWatch();
     disposeStatusService(this);
@@ -3413,6 +3502,10 @@ class Host implements IHost {
   }
 
   async cancelTurn(input: turns.HostCancelInput): Promise<RequestCancelOutput> {
+    // a plugin hook still answering for the turn is discarded from here on (the dispatcher forgets it at the turn's end)
+    if (input.turnId !== undefined && input.turnId !== null) {
+      this.hooks?.cancelTurn(input.turnId);
+    }
     return await turns.cancelTurn(this.turnHost, input);
   }
 
@@ -3647,6 +3740,19 @@ class Host implements IHost {
 
   setPluginEnabled = (input: { readonly id: string; readonly enabled: boolean }) => setPluginEnabled(this, input);
   resetPlugin = (input: { readonly id: string }) => resetPlugin(this, input);
+  approvePluginGrant = (input: Parameters<typeof approvePluginGrant>[1]) => approvePluginGrant(this, input);
+  denyPluginGrant = (input: Parameters<typeof denyPluginGrant>[1]) => denyPluginGrant(this, input);
+  revokePluginGrant = (input: Parameters<typeof revokePluginGrant>[1]) => revokePluginGrant(this, input);
+  killPlugin = (id: string, actor: string) => killPluginNow(this, id, actor);
+  setSafeMode = (enabled: boolean, actor: string) => setSafeModeNow(this, enabled, actor);
+  setGlobalKill = (enabled: boolean, actor: string) => setGlobalKillNow(this, enabled, actor);
+  killPluginFor = (input: Parameters<typeof killPlugin>[1]) => killPlugin(this, input);
+  setSafeModeFor = (input: Parameters<typeof setSafeMode>[1]) => setSafeMode(this, input);
+  setGlobalKillFor = (input: Parameters<typeof setGlobalKillFlag>[1]) => setGlobalKillFlag(this, input);
+  /** The plugin_grants repository of the host's unit (the grant service is its one caller). */
+  async withGrantStore<T>(work: (store: IGrantStore) => Promise<T>): Promise<T | undefined> {
+    return this.kernel.root.get("storage") === undefined ? undefined : await this.withEnv((env) => work((env.uow as unknown as { pluginGrants: IGrantStore }).pluginGrants));
+  }
   removeUiPlugin = (input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]) => removeUiPlugin(this, input, caller);
   listUiPlugins = () => listUiPlugins();
   validateUiPlugin = validateUiPlugin;

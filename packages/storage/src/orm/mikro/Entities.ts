@@ -30,6 +30,7 @@ import { BROWSER_PROFILES_ENTITIES, BROWSER_PROFILES_ENTITY_OF_RECORD } from "./
 import { LINEAGE_ENTITIES, LINEAGE_ENTITY_OF_RECORD } from "./EntitiesLineage";
 import { TOOL_GROUPS_ENTITIES, TOOL_GROUPS_ENTITY_OF_RECORD } from "./EntitiesToolGroups";
 import { PLUGIN_DATA_ENTITIES, PLUGIN_DATA_ENTITY_OF_RECORD } from "./EntitiesPluginData";
+import { PLUGIN_GRANTS_ENTITIES } from "./EntitiesPluginGrants";
 
 export * from "./EntitiesAgents";
 export * from "./EntitiesAsks";
@@ -45,6 +46,7 @@ export * from "./EntitiesMemory";
 export * from "./EntitiesNotifications";
 export * from "./EntitiesOperations";
 export * from "./EntitiesPluginData";
+export * from "./EntitiesPluginGrants";
 export * from "./EntitiesProjects";
 export * from "./EntitiesRecords";
 export * from "./EntitiesSearch";
@@ -54,7 +56,7 @@ export * from "./EntitiesVersions";
 export * from "./EntitiesViews";
 
 /** Every entity, in the order `createSchema` may make them. */
-export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...LINEAGE_ENTITIES, ...BROWSER_PROFILES_ENTITIES, ...PLUGIN_DATA_ENTITIES];
+export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...LINEAGE_ENTITIES, ...BROWSER_PROFILES_ENTITIES, ...PLUGIN_DATA_ENTITIES, ...PLUGIN_GRANTS_ENTITIES];
 
 /** A record's fields, from its `newX` factory, with the entity that stores it: what the mapping check compares. */
 export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {

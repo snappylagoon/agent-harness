@@ -97,6 +97,7 @@ const CODE_DEFAULTS: Readonly<Dict> = {
   "files.maxPerSession": 20,
   "memory.autoRecord": true,
   "operations.memory.options.labels.mode": "create",
+  "delegation.review": "off",
 };
 const FILE_VALUES: Readonly<Dict> = { "agent.budget.maxSteps": 20 };
 const HOST_KEYS: Readonly<Record<string, unknown>> = { embedding: "none", tenant: "demo", storage: "memory", worker: "in-process" };

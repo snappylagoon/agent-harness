@@ -5,7 +5,7 @@ import type { RegistryKey } from "./Services";
 
 /** What the kernel knows of the plugin that provides a registry entry, at one moment. */
 export interface IProvenance {
-  /** The registry the entry is in (`tools`, `models`, `providers`, `harnesses`, `skills`, `prompts`, `commands`, `ui`, `agents`, `projectTypes`). */
+  /** The registry the entry is in (`tools`, `models`, `providers`, `harnesses`, `skills`, `prompts`, `commands`, `ui`, `agents`, `projectTypes`, `hooks`). */
   readonly registry: RegistryKey;
   /** The entry's id in that registry. */
   readonly id: string;

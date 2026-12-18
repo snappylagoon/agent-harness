@@ -1,0 +1,225 @@
+# Plugin capabilities
+
+Status: Partly built. Step w0 is built: the capability enum and parser, the trust tiers, the grant reducer and the error code. Nothing is enforced yet. Steps w1 to w10 are planned. See `specs/2026-12-17-plugin-capabilities-plan.md`.
+
+## Purpose
+
+A plugin can reach the same seams as core code. Every elevated seam sits behind a **capability**. A plugin **declares** a capability. The host **derives a trust tier** from where the code came from. A person **grants** the capability.
+
+The default is closed. A plugin with no grant gets no elevated capability. A `bundled` plugin gets its grants automatically.
+
+## Capabilities
+
+The enum is `PluginCapability` in `packages/kernel/src/Capabilities.ts`. The wire strings are snake_case. They have one home: that file.
+
+| Group | Wire strings |
+|---|---|
+| Contribute | `contribute_tools`, `contribute_skills`, `contribute_agents`, `contribute_commands`, `contribute_ui`, `contribute_prompts` |
+| Intercept | `hooks_observe`, `hooks_gate`, `turn_tools` |
+| Data | `data`, `files`, `vectors` |
+| Events | `events_publish`, `events_subscribe` |
+| Host | `native`, `network`, `fs`, `secrets`, `mcp_servers` |
+| Replace | `replace_prompt`, `replace_seam` |
+
+A scoped capability has the form `name:argument`. The scoped forms are:
+
+- `data:<collection>`
+- `events_subscribe:<topic>`
+- `native:<capability>`
+- `network:<host>`
+- `fs:<root>:read` or `fs:<root>:write`
+- `secrets:<ref>`
+- `replace_seam:<key>`
+
+### Parser rules
+
+`parseCapability` in `packages/kernel/src/Capabilities.ts` is the one parse function. It reads a string and returns a name and an optional argument. It refuses an unknown name. It refuses a scope on a name that takes none. It refuses an `fs` scope that does not end in `:read` or `:write`.
+
+`approve_for_user` and `unmount_others` are never grantable. They are not in the enum, so the parser refuses them.
+
+## Trust tiers
+
+The enum is `PluginTrust` in `packages/kernel/src/Trust.ts`: `bundled`, `user`, `marketplace`, `self_edited`.
+
+The host derives the tier from the source and the bundle hash with `trustFromSource`. The source is `bundled`, `path`, `marketplace` or `agent`. A plugin never sets its own tier.
+
+| Capability | bundled | user | marketplace | self_edited |
+|---|---|---|---|---|
+| `contribute_*` | auto | ask once | ask once | ask each version |
+| `hooks_observe`, `hooks_gate`, `turn_tools` | auto | ask | ask | ask |
+| `data`, `files`, `vectors` | auto | ask | ask | ask |
+| `events_*` | auto | ask | ask | ask |
+| `network`, `fs` | auto | ask, with host or root | worker only (w9) | refused outside its worktree |
+| `native`, `secrets`, `mcp_servers` | auto | ask, shown as high risk | worker only (w9), plus operator allow | refused |
+| `replace_prompt` | auto | ask | operator allow | refused (evidence gate) |
+| `replace_seam` | auto | ask, then a second confirmation | operator allow, plus a second confirmation | refused |
+
+A `self_edited` plugin gets the narrower of the two rule sets. Its grant is keyed to the bundle hash. The grant ends when the hash changes. The agent can never grant itself anything.
+
+### Effective set
+
+The effective set is the intersection of three sets:
+
+1. What the plugin declared.
+2. What the tier allows.
+3. What a person granted, or what the operator `allow` list names.
+
+Anything else is denied.
+
+## Grant lifecycle
+
+`GrantState` is a discriminated union. Its statuses are `requested`, `granted`, `denied`, `revoked` and `expired`. `grantStep(record, event)` in `packages/kernel/src/Grants.ts` is the single owner of the transitions. It is a pure function.
+
+| From | Event | To | Notes |
+|---|---|---|---|
+| (none) | `declared` | `requested` | `bundled` goes straight to `granted`. |
+| `requested` | `approved` | `granted` | Records `granted_by`, `granted_at`, `expires_at`. |
+| `requested` | `denied` | `denied` | The plugin mounts without it, or fails if it marked the capability `required`. |
+| `granted` | `revoked` | `revoked` | Takes effect at once. Contributions made under it are removed. |
+| `granted` | `expired` | `expired` | A clock event. |
+| `granted` | `code_changed` | `requested` | A new bundle hash resets every non-bundled grant. |
+| `denied`, `revoked`, `expired` | `declared` | `requested` | Only on a user action or a new version. |
+| any | `declaration_dropped` | `revoked` | The new manifest no longer asks for it. |
+
+A stale or duplicate event does nothing. Examples are an approval for a superseded request id, or for an old hash. `grantStep` returns the record unchanged. A cancelled ask stays `requested`.
+
+Default expiry: `once` or `session` for high-risk capabilities, 30 days for the rest, none for `bundled`.
+
+## Error code
+
+`capability_denied` is `AiErrorCode.CapabilityDenied` in `packages/core/src/ErrorCodes.ts`. A use of a capability outside the effective set throws it (w1: the registry gates and the guarded `ctx`). The kernel also tells the host through `onCapabilityDenied`; the host keeps the last 100 in memory (`PluginGrants.denials()`). The audit event on the bus is w6.
+
+## Grants in the host (w1)
+
+The kernel never imports storage. It reads grants through `IGrantSource`; the host supplies `PluginGrants` (`packages/host/src/PluginGrants.ts`), backed by the `plugin_grants` table (one row per plugin, bundle hash and capability wire string). It is the only caller of the repository writer `applyGrant`. It keeps the records in memory, because the kernel asks synchronously, and writes each change through, in order. A stale write (an old request id) is not applied.
+
+- **A declared capability is a request.** A plugin's `capabilities` field and its `data` declaration give the wire strings. The first use of one is its `declared` event: a non-bundled plugin starts `requested`; a bundled plugin is granted by the host (`granted_by = bundled`, no expiry). A capability the tier refuses now (`isRefusedNow`, for example `network`, `fs` or `native` for a marketplace plugin) gets no record and has no way to be approved.
+- **Default closed.** The effective set is declared, allowed for the tier, and granted or in the operator allow list. A plugin with no grant holds nothing elevated.
+- **Operator allow.** The plugins file takes `allow: { <plugin id>: [capability, ...] }`. It is a ceiling and a pre-approval at once; the list shows its entries as `granted`.
+- **A new bundle hash** (code changed, `code_changed`) returns the non-bundled grants of the old hash to `requested`. The old rows are purged. A bundled grant stays.
+- **Expiry** uses `defaultExpiry` and the host clock. `once` and `session` are time boxes (1 hour and 12 hours) until the ask UI (w2) tracks use. `get` turns a grant past its expiry into `expired`.
+- **Declaration dropped.** A recorded capability the plugin no longer declares is revoked.
+- **At start** the host reads the stored records, then remounts the plugins that hold a grant (they mounted before the storage was read).
+- **Second confirmation.** A `replace_seam` grant needs two approvals with two different `confirmation_id` values (`confirmStep`). After the first it stays `requested` with `needs_second`. The first id is kept in memory only: a restart loses it, which is the safe side. The same id twice counts once.
+
+A person acts through three methods, scope `config:admin`: `plugins.grants.approve` (`id`, `capability`, optional `confirmation_id` and `expiry`), `plugins.grants.deny` and `plugins.grants.revoke`. They refuse a service caller (the agent is never a person) and are not part of the plugin `ctx`. After an approval or a revoke the plugin is remounted, so the change is in force. The ask UI that calls them is w2.
+
+### `plugins.list`
+
+Each row also has `trust` (`bundled`, `user`, `marketplace`, `self_edited`) and `capabilities`: one entry per declared capability, `{ capability, state, enforced, needs_second }`. `state` is `granted`, `requested`, `denied`, `revoked`, `expired` or `refused`; only `granted` is in force. `enforced` is false for `network`, `fs`, `native` and `mcp_servers` (`ENFORCED_CAPABILITIES` in the kernel): no code path checks them yet, so a grant of them changes nothing.
+
+Not in w1: trust for marketplace and agent plugins is derived by the kernel from the module specifier (a path is `user`); the host does not yet say `marketplace` or `self_edited`.
+
+## Hooks (w2)
+
+`hooks_observe` and `hooks_gate` are enforced. A plugin registers a hook with `registerHook` into the `hooks` registry; the registry gate needs `hooks_gate` for a gate and `hooks_observe` or `hooks_gate` for an observer, and throws `capability_denied` otherwise (default closed: no grant, nothing registered). A bundled plugin is granted a capability only when it declares it. The host runs plugin hooks after the built-ins with the limits of docs/HOOKS.md ("Plugin hooks"): the id prefix `plugin:<row>:`, allow counts as defer, fail closed, 2 s and 5 s timeouts, 50 invocations per turn, a breaker, removal on unmount. Only the host mints a built-in (`builtinHook`). `createHost({ pluginHooks: false })` is the global kill.
+
+## Host lookups (w3)
+
+A plugin hook may read the host through `call.lookups` (the second argument of its handler): `getIssue(number)`, `listIssues({ status?, limit? })`, `getSession()` and `getProject()`. The kernel contract is `packages/kernel/src/HookLookups.ts` (names in `HostLookup`), the host source is `packages/host/src/HookLookups.ts`. There is no capability of its own: a lookup is part of hooks, so each call needs `hooks_observe` or `hooks_gate` and throws `capability_denied` (audited through `onCapabilityDenied`) otherwise. The check runs at each call, so a revoke acts at once. A lookup names no tenant, session or project: the host takes the tenant and the session from the hook payload, answers only when the tenant is the host's own, and reads only the project bound to that session. Another tenant, an unknown session or an unbound session gives `null` or an empty list, never other rows. The answers are plain views (`id`, `number`, `title`, `status`, `body`; session `id`, `title`, `projectId`; project `id`, `name`), with no entity or storage handle. Writes are not offered: the object has no write method. A future write needs its own method and an explicit `access: write` grant. Tests: `tests/kernel/HookLookups.test.ts`, `tests/host/PluginHookLookups.test.ts`.
+
+## Turn tools (w4)
+
+`turn_tools` is enforced. A plugin registers per-turn tools with `registerTurnTools(ctx, { id, factory })` into the `turnTools` registry; the id is forced to `plugin:<row>:<id>` and the registry gate throws `capability_denied` without a `turn_tools` grant (default closed: `contribute_tools` does not suffice). The factory runs at the start of each turn with `(session, services, signal)` and returns `{ tools, cleanup? }` or nothing. `TurnServices` is the never-list boundary: `sessionId`, `turnId`, `signal` and `log(message)` only, no host, kernel root, dispatcher or approval answers. The entries go when the plugin unmounts.
+
+In the host (`packages/host/src/PluginTurnTools.ts`, wired in `registryAgentSource`) the turn tools are one more source of the turn's tool union, built again at each turn start:
+
+- **Per turn, in install order.** The factory of each `turnTools` row runs when the turn starts. The owner must be live, declare `turn_tools` and, under the global kill (`pluginHooks: false`), be bundled; otherwise the entry is skipped and the factory is not called. A grant revoked later remounts the plugin, so its entries leave the registry and the next turn does not offer them.
+- **Narrow services.** The factory gets `TurnServices` only (session id, turn id, an abort signal, a log line), never the host or the kernel root.
+- **Fail closed.** A factory that throws or takes longer than 2 s (hard maximum 5 s) offers nothing for that turn; the reason is logged as `plugin:<id>` and the turn does not fail.
+- **Not allowed means not offered.** A tool with an empty name, or a name that a core tool, another source or an earlier plugin already has, is dropped before the union (it never shadows a core id and never makes the union throw).
+- **Provenance.** The host keeps the owner of each plugin tool of a session's latest turn: `host.toolOwner(sessionId, toolName)` gives the plugin id.
+- **Cleanup once.** The plugin runtime's `aclose` aborts the services signal and runs every `cleanup` once (each guarded), then closes the plugin runtimes. The agent closes its turn tools at turn end, on cancel and on failure, and `registryAgentSource` closes them too when building the agent fails.
+
+## Enforced and promised
+
+In-process code cannot be sandboxed. Planned enforcement (w1 and later):
+
+- **Enforced:** registry `register` calls, hooks, turn tools, events, `ctx.data`, `ctx.secrets` and seam replacement. Each plugin gets a capability-checked `ctx`.
+- **Promise only**, until `isolation: worker` (w9): `network`, `fs` and `native` from plugin code. The grant is a promise and an audit line.
+- **Native** goes through one host command with a fixed allow-list (w8, spec only): see Native bridge below.
+
+### Isolation: worker (not built)
+
+A plugins-file row may later say `isolation: worker`: the module runs in a Bun Worker and its `ctx` is an RPC proxy to the host, so `network`, `fs` and `native` are enforced. It is specified in [the spec](specs/2026-12-18-plugin-worker-isolation-spec.md) and not built. Today the field is not in the schema, so a row that has it is an error, and `worker` will stay refused until built.
+
+## Events (w5)
+
+A plugin reaches the bus only through `ctx.pluginEvents` (docs/EVENT_BUS.md, "Plugin events service"). Default closed: with no grant, `publish` and `subscribe` throw `capability_denied`.
+
+- **`events_publish`** is unscoped. The plugin publishes `plugin.<own id>.**` only, with source `plugin:<id>` and the host tenant stamped by the host. A wildcard, a reserved id and the shape of a plugin data wake are refused.
+- **`events_subscribe:<topic>`** takes one topic per grant (`events_subscribe:turn.*` and `events_subscribe:session.*` are two grants). A requested topic must be equal to or narrower than one granted topic. A grant is never widened to "any topic".
+- **Deny list.** Whatever the grant, a plugin is never told `external.*`, a per-person type (`notification.*`, `approval.*`, the self-edit approval pair) or an event of another tenant. Another plugin's `plugin.<other>.**` needs a topic that names it.
+- **Read only.** The handler gets a frozen copy of the event, never a bus handle.
+- **Tier.** `events_*` is auto for bundled and ask for the other tiers (the tier table).
+
+## The never-list
+
+No plugin reaches these, at any tier:
+
+- Hook dispatcher internals: `unregister`, `builtin` minting, `BUILTIN_HOOKS`, order and budget.
+- The answer to an approval or an ask.
+- The permission core: `Scopes`, `Permissions`, `FilePaths`, `ShellRisk`, the main-checkout block, the self-edit policy.
+- Secrets internals: only `resolve(ref)` for the plugin's own declared refs.
+- Other plugins' lifecycle and services.
+- The trust, grant and audit stores. The host is the only writer.
+- `tests/guards/`, the evidence-gate file, golden manifests and `.github/`.
+- Terminals and the pty, the WebSocket Origin check and the sidecar launch.
+- The supervisor, promotion and swap code.
+
+## Native bridge (spec only)
+
+A plugin will reach the desktop shell through one command, `plugin_native_call(plugin_id, capability, payload)`, with a fixed allow-list in the shell: each capability has its own payload schema, consent and grant. The spec is [docs/specs/2026-12-18-plugin-native-bridge-spec.md](specs/2026-12-18-plugin-native-bridge-spec.md). No shell code exists.
+
+Built now: `native:<cap>` parses, and the tier table refuses it for `marketplace` (worker only) and `self_edited`. `native` is not enforced for the other tiers: no code path checks it.
+
+## Audit, safe mode and kill (w6)
+
+### Audit
+
+The host keeps an append-only trail of plugin facts. `PluginAudit` (`packages/host/src/PluginAudit.ts`) has one write, `record`, which publishes a `plugin.audit` event (`EventType.PluginAudit`) after the change it describes was committed. It has no update and no delete. Only the host writes it: the plugin `ctx` has no handle to it, and the kernel `CapabilityCtx` only calls the `onCapabilityDenied` hook it is given. `tests/guards/PluginAuditWritePath.test.ts` keeps this true.
+
+| `data` field | Meaning |
+|---|---|
+| `kind` | `PluginAuditKind`: `grant_transition`, `capability_denied`, `sensitive_use`, `kill`, `safe_mode` |
+| `plugin` | the plugin id |
+| `capability` | the capability wire string; empty when the fact is about the whole plugin (a kill) |
+| `tier` | the trust tier when the fact happened |
+| `code_hash` | the bundle hash of the plugin code when the fact happened |
+| `actor` | a person id, the bundled grantor or `system` |
+| `at` | epoch milliseconds |
+| `before_hash`, `after_hash` | for a grant change: a hash of the record before and after |
+
+The payload holds small facts and hashes, never a secret, a prompt or an argument. `sensitive_use` is recorded for `secrets`, `native` and `network` only.
+
+### Safe mode
+
+Safe mode means only bundled plugins mount. A plugin of any other tier is refused at mount with `capability_denied`. It starts with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`, `safeModeFromEnv`, one home in `packages/kernel/src/Kill.ts`; the UI plugin store reads the same name). The operator method `plugins.safe_mode.set { enabled }` (scope `config:admin`) keeps the choice; it takes effect when the host restarts. Each change is recorded as a `safe_mode` audit fact.
+
+### Kill
+
+`plugins.kill { id }` (operator, `config:admin`) drops what one plugin put in the host, in a fixed order, then turns its row off so it stays off at the next boot. A stage that throws does not stop the next ones.
+
+| Order | `KillStage` | Drops | Filled by |
+|---|---|---|---|
+| 1 | `hooks` | the hooks the plugin registered | the hook registry (w2) plugs in with `registerKillStage` |
+| 2 | `turn_tools` | the turn tools the plugin registered | the turn-tools registry (w4) plugs in with `registerKillStage` |
+| 3 | `services` | the plugin registrations and services (the unmount) | the kernel |
+
+`KILL_ORDER` lists the stages. Until w2 and w4 land, the `hooks` and `turn_tools` stages have no handler and are skipped. The global kill flag, `plugins.kill_all.set { enabled }`, makes the kernel refuse a plugin that is not bundled at register and mount, and stops the hooks of the running ones once. Bundled plugins are not affected. Each kill is recorded as a `kill` audit fact.
+
+## Proof: issue-gate (w7)
+
+The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks"]` and `capabilities: ["hooks_gate"]`, registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
+
+## Status
+
+- w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
+- w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
+- w8 spec only: the native bridge spec, `native:<cap>` refused for marketplace and self_edited, not enforced for the rest; no Tauri code.
+- w5 built: the kernel `ctx.pluginEvents` gate (`events_publish`, `events_subscribe:<topic>`), the host service on the transactional bus, `mayPluginReceive` and its guards.
+- w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host). The later steps are not built.
+- w3 to w5, w7 and w10 planned: see the plan (w4 is built, see above).
+- w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages wait for the w2 and w4 registries.
+
+See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

@@ -44767,7 +44767,8 @@
                                   "capability_denied",
                                   "sensitive_use",
                                   "kill",
-                                  "safe_mode"
+                                  "safe_mode",
+                                  "community_gate"
                                 ]
                               },
                               "at": {
@@ -50690,6 +50691,1910 @@
             },
             "x-error-codes": [
               "versions_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/catalogue": {
+      "get": {
+        "operationId": "plugins_catalogue_list",
+        "summary": "The community plugin catalogue: each entry with whether it is installed, whether an update is known, its state and the buttons that state allows. Read only: it works while the gate is restricted",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.catalogue.list",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Keeps the entries whose id, title, author, description or category contains this text",
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "gate": {
+                          "type": "string",
+                          "enum": [
+                            "restricted",
+                            "allowed"
+                          ],
+                          "description": "`restricted` (the default): no community plugin mounts, and install, enable and update are refused with `community_restricted`. `allowed`: they work"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "author": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string",
+                                "description": "`github:owner/repo`"
+                              },
+                              "category": {
+                                "type": "string"
+                              },
+                              "installed": {
+                                "type": "boolean"
+                              },
+                              "update_available": {
+                                "type": "boolean"
+                              },
+                              "version": {
+                                "description": "The installed version, or null",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "enabled": {
+                                "type": "boolean"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "available",
+                                  "downloading",
+                                  "awaiting_approval",
+                                  "installed_disabled",
+                                  "enabled",
+                                  "update_available",
+                                  "removing",
+                                  "failed"
+                                ],
+                                "description": "Where the plugin is in its life in the app; `actions` lists what the state allows"
+                              },
+                              "actions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The buttons the state allows: install, approve, decline, enable, disable, update, remove, retry"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "author",
+                              "description",
+                              "repo",
+                              "category",
+                              "installed",
+                              "update_available",
+                              "version",
+                              "enabled",
+                              "state",
+                              "actions"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "gate",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, marketplace_source_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "marketplace_source_not_allowed"
+            ]
+          },
+          "422": {
+            "description": "Error: marketplace_git_failed, marketplace_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_git_failed",
+              "marketplace_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: marketplace_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/marketplace/community/inspect": {
+      "post": {
+        "operationId": "marketplace_community_inspect",
+        "summary": "What a community plugin release brings (version, repo, capabilities, JS file hash), without installing it",
+        "tags": [
+          "marketplace"
+        ],
+        "x-method": "marketplace.community.inspect",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "x-safe": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The plugin id as the community catalogue lists it"
+                  },
+                  "version": {
+                    "description": "A release tag; left out, the latest release",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "repo": {
+                          "type": "string"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "What the plugin asks for. Nothing is granted until the person approves it (`plugins.grants.approve`)"
+                        },
+                        "entry": {
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "description": "The sha256 (hex) of the prebuilt JS file"
+                        },
+                        "files": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "downloading",
+                            "awaiting_approval",
+                            "installed_disabled",
+                            "enabled",
+                            "update_available",
+                            "removing",
+                            "failed"
+                          ],
+                          "description": "Where the plugin is in its life in the app; `actions` lists what the state allows"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "title",
+                        "description",
+                        "version",
+                        "repo",
+                        "capabilities",
+                        "entry",
+                        "sha256",
+                        "files",
+                        "state"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: community_restricted, forbidden_scope, marketplace_source_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "community_restricted",
+              "forbidden_scope",
+              "marketplace_source_not_allowed"
+            ]
+          },
+          "404": {
+            "description": "Error: marketplace_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: marketplace_already, marketplace_in_use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_already",
+              "marketplace_in_use"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, marketplace_git_failed, marketplace_hash_mismatch, marketplace_invalid, marketplace_manifest_invalid, marketplace_needs_trust, marketplace_pin_mismatch, marketplace_unsupported_source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "marketplace_git_failed",
+              "marketplace_hash_mismatch",
+              "marketplace_invalid",
+              "marketplace_manifest_invalid",
+              "marketplace_needs_trust",
+              "marketplace_pin_mismatch",
+              "marketplace_unsupported_source"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: marketplace_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_configured"
+            ]
+          },
+          "502": {
+            "description": "Error: marketplace_release_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_release_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/marketplace/community/install": {
+      "post": {
+        "operationId": "marketplace_community_install",
+        "summary": "Install a community plugin. Without `trusted` the answer carries `needs_trust` and nothing is kept. With it the files are kept and the plugin is off until `marketplace.set_enabled`. Refused with `community_restricted` while the gate is restricted",
+        "tags": [
+          "marketplace"
+        ],
+        "x-method": "marketplace.community.install",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The plugin id as the community catalogue lists it"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "trusted": {
+                    "default": false,
+                    "description": "The person read the capabilities, the version, the repo and the hash, and approves them; without it the answer carries `needs_trust`",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "downloading",
+                            "awaiting_approval",
+                            "installed_disabled",
+                            "enabled",
+                            "update_available",
+                            "removing",
+                            "failed"
+                          ],
+                          "description": "Where the plugin is in its life in the app; `actions` lists what the state allows"
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The buttons the state allows: install, approve, decline, enable, disable, update, remove, retry"
+                        },
+                        "changed": {
+                          "type": "boolean",
+                          "description": "False when the call was ignored (a stale call, or an answer that asks for approval)"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "needs_trust": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "string"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": "string"
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "hash_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose JS file is not the one that was approved"
+                                },
+                                "capabilities_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose capability set is not the one that was approved"
+                                }
+                              },
+                              "required": [
+                                "version",
+                                "repo",
+                                "sha256",
+                                "capabilities",
+                                "hash_changed",
+                                "capabilities_changed"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the call needs `trusted: true`: this is what the person approves"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "state",
+                        "actions",
+                        "changed",
+                        "message",
+                        "needs_trust"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: community_restricted, forbidden_scope, marketplace_source_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "community_restricted",
+              "forbidden_scope",
+              "marketplace_source_not_allowed"
+            ]
+          },
+          "404": {
+            "description": "Error: marketplace_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: marketplace_already, marketplace_in_use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_already",
+              "marketplace_in_use"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, marketplace_git_failed, marketplace_hash_mismatch, marketplace_invalid, marketplace_manifest_invalid, marketplace_needs_trust, marketplace_pin_mismatch, marketplace_unsupported_source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "marketplace_git_failed",
+              "marketplace_hash_mismatch",
+              "marketplace_invalid",
+              "marketplace_manifest_invalid",
+              "marketplace_needs_trust",
+              "marketplace_pin_mismatch",
+              "marketplace_unsupported_source"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: marketplace_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_configured"
+            ]
+          },
+          "502": {
+            "description": "Error: marketplace_release_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_release_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/marketplace/community/update-check": {
+      "post": {
+        "operationId": "marketplace_community_update_check",
+        "summary": "Look at the newest release of an installed community plugin. A new version, JS file or capability set makes its state update_available",
+        "tags": [
+          "marketplace"
+        ],
+        "x-method": "marketplace.community.update_check",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "x-safe": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The plugin id as the community catalogue lists it"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "downloading",
+                            "awaiting_approval",
+                            "installed_disabled",
+                            "enabled",
+                            "update_available",
+                            "removing",
+                            "failed"
+                          ],
+                          "description": "Where the plugin is in its life in the app; `actions` lists what the state allows"
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The buttons the state allows: install, approve, decline, enable, disable, update, remove, retry"
+                        },
+                        "changed": {
+                          "type": "boolean",
+                          "description": "False when the call was ignored (a stale call, or an answer that asks for approval)"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "needs_trust": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "string"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": "string"
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "hash_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose JS file is not the one that was approved"
+                                },
+                                "capabilities_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose capability set is not the one that was approved"
+                                }
+                              },
+                              "required": [
+                                "version",
+                                "repo",
+                                "sha256",
+                                "capabilities",
+                                "hash_changed",
+                                "capabilities_changed"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the call needs `trusted: true`: this is what the person approves"
+                        },
+                        "latest": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": "string"
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "required": [
+                                "version",
+                                "sha256",
+                                "capabilities"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "state",
+                        "actions",
+                        "changed",
+                        "message",
+                        "needs_trust",
+                        "latest"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: community_restricted, forbidden_scope, marketplace_source_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "community_restricted",
+              "forbidden_scope",
+              "marketplace_source_not_allowed"
+            ]
+          },
+          "404": {
+            "description": "Error: marketplace_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: marketplace_already, marketplace_in_use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_already",
+              "marketplace_in_use"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, marketplace_git_failed, marketplace_hash_mismatch, marketplace_invalid, marketplace_manifest_invalid, marketplace_needs_trust, marketplace_pin_mismatch, marketplace_unsupported_source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "marketplace_git_failed",
+              "marketplace_hash_mismatch",
+              "marketplace_invalid",
+              "marketplace_manifest_invalid",
+              "marketplace_needs_trust",
+              "marketplace_pin_mismatch",
+              "marketplace_unsupported_source"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: marketplace_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_configured"
+            ]
+          },
+          "502": {
+            "description": "Error: marketplace_release_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_release_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/marketplace/community/update": {
+      "post": {
+        "operationId": "marketplace_community_update",
+        "summary": "Move an installed community plugin to its newest release. A new version needs `trusted`; a new JS file hash or capability set needs a new approval (`needs_trust` says which). An enabled plugin is mounted again",
+        "tags": [
+          "marketplace"
+        ],
+        "x-method": "marketplace.community.update",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The plugin id as the community catalogue lists it"
+                  },
+                  "trusted": {
+                    "default": false,
+                    "description": "The person read the capabilities, the version, the repo and the hash, and approves them; without it the answer carries `needs_trust`",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "downloading",
+                            "awaiting_approval",
+                            "installed_disabled",
+                            "enabled",
+                            "update_available",
+                            "removing",
+                            "failed"
+                          ],
+                          "description": "Where the plugin is in its life in the app; `actions` lists what the state allows"
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The buttons the state allows: install, approve, decline, enable, disable, update, remove, retry"
+                        },
+                        "changed": {
+                          "type": "boolean",
+                          "description": "False when the call was ignored (a stale call, or an answer that asks for approval)"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "needs_trust": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "string"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": "string"
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "hash_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose JS file is not the one that was approved"
+                                },
+                                "capabilities_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose capability set is not the one that was approved"
+                                }
+                              },
+                              "required": [
+                                "version",
+                                "repo",
+                                "sha256",
+                                "capabilities",
+                                "hash_changed",
+                                "capabilities_changed"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the call needs `trusted: true`: this is what the person approves"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "state",
+                        "actions",
+                        "changed",
+                        "message",
+                        "needs_trust"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: community_restricted, forbidden_scope, marketplace_source_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "community_restricted",
+              "forbidden_scope",
+              "marketplace_source_not_allowed"
+            ]
+          },
+          "404": {
+            "description": "Error: marketplace_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: marketplace_already, marketplace_in_use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_already",
+              "marketplace_in_use"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, marketplace_git_failed, marketplace_hash_mismatch, marketplace_invalid, marketplace_manifest_invalid, marketplace_needs_trust, marketplace_pin_mismatch, marketplace_unsupported_source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "marketplace_git_failed",
+              "marketplace_hash_mismatch",
+              "marketplace_invalid",
+              "marketplace_manifest_invalid",
+              "marketplace_needs_trust",
+              "marketplace_pin_mismatch",
+              "marketplace_unsupported_source"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: marketplace_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_configured"
+            ]
+          },
+          "502": {
+            "description": "Error: marketplace_release_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_release_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/marketplace/community/uninstall": {
+      "post": {
+        "operationId": "marketplace_community_uninstall",
+        "summary": "Unmount a community plugin and delete its files and install record. Allowed while the gate is restricted",
+        "tags": [
+          "marketplace"
+        ],
+        "x-method": "marketplace.community.uninstall",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The plugin id as the community catalogue lists it"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "downloading",
+                            "awaiting_approval",
+                            "installed_disabled",
+                            "enabled",
+                            "update_available",
+                            "removing",
+                            "failed"
+                          ],
+                          "description": "Where the plugin is in its life in the app; `actions` lists what the state allows"
+                        },
+                        "actions": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The buttons the state allows: install, approve, decline, enable, disable, update, remove, retry"
+                        },
+                        "changed": {
+                          "type": "boolean",
+                          "description": "False when the call was ignored (a stale call, or an answer that asks for approval)"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "needs_trust": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "version": {
+                                  "type": "string"
+                                },
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "sha256": {
+                                  "type": "string"
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "hash_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose JS file is not the one that was approved"
+                                },
+                                "capabilities_changed": {
+                                  "type": "boolean",
+                                  "description": "An update whose capability set is not the one that was approved"
+                                }
+                              },
+                              "required": [
+                                "version",
+                                "repo",
+                                "sha256",
+                                "capabilities",
+                                "hash_changed",
+                                "capabilities_changed"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Set when the call needs `trusted: true`: this is what the person approves"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "state",
+                        "actions",
+                        "changed",
+                        "message",
+                        "needs_trust"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: community_restricted, forbidden_scope, marketplace_source_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "community_restricted",
+              "forbidden_scope",
+              "marketplace_source_not_allowed"
+            ]
+          },
+          "404": {
+            "description": "Error: marketplace_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: marketplace_already, marketplace_in_use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_already",
+              "marketplace_in_use"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, marketplace_git_failed, marketplace_hash_mismatch, marketplace_invalid, marketplace_manifest_invalid, marketplace_needs_trust, marketplace_pin_mismatch, marketplace_unsupported_source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "marketplace_git_failed",
+              "marketplace_hash_mismatch",
+              "marketplace_invalid",
+              "marketplace_manifest_invalid",
+              "marketplace_needs_trust",
+              "marketplace_pin_mismatch",
+              "marketplace_unsupported_source"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "501": {
+            "description": "Error: marketplace_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_not_configured"
+            ]
+          },
+          "502": {
+            "description": "Error: marketplace_release_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "marketplace_release_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/community-gate": {
+      "get": {
+        "operationId": "plugins_community_gate_get",
+        "summary": "The community gate: restricted (the default) or allowed",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.community_gate.get",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "gate": {
+                          "type": "string",
+                          "enum": [
+                            "restricted",
+                            "allowed"
+                          ],
+                          "description": "`restricted` (the default): no community plugin mounts, and install, enable and update are refused with `community_restricted`. `allowed`: they work"
+                        }
+                      },
+                      "required": [
+                        "gate"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "post": {
+        "operationId": "plugins_community_gate_set",
+        "summary": "Set the community gate and record it in the audit trail. Restricted unmounts the community plugins now. Allowed mounts the enabled ones (safe mode and the global kill still win)",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.community_gate.set",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "gate": {
+                    "type": "string",
+                    "enum": [
+                      "restricted",
+                      "allowed"
+                    ],
+                    "description": "`restricted` (the default): no community plugin mounts, and install, enable and update are refused with `community_restricted`. `allowed`: they work"
+                  }
+                },
+                "required": [
+                  "gate"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "gate": {
+                          "type": "string",
+                          "enum": [
+                            "restricted",
+                            "allowed"
+                          ],
+                          "description": "`restricted` (the default): no community plugin mounts, and install, enable and update are refused with `community_restricted`. `allowed`: they work"
+                        }
+                      },
+                      "required": [
+                        "gate"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
             ]
           }
         }
@@ -73975,6 +75880,7 @@
           "command_not_found",
           "command_read_only",
           "commands_not_configured",
+          "community_restricted",
           "computer_profile_invalid_pattern",
           "computer_profile_name_taken",
           "computer_profile_not_found",
@@ -74022,12 +75928,15 @@
           "malformed_address",
           "marketplace_already",
           "marketplace_git_failed",
+          "marketplace_hash_mismatch",
           "marketplace_in_use",
           "marketplace_invalid",
+          "marketplace_manifest_invalid",
           "marketplace_needs_trust",
           "marketplace_not_configured",
           "marketplace_not_found",
           "marketplace_pin_mismatch",
+          "marketplace_release_failed",
           "marketplace_source_not_allowed",
           "marketplace_unsupported_source",
           "mcp_auth_unsupported",

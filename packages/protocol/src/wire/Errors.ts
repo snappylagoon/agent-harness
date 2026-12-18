@@ -58,7 +58,7 @@ const NOT_FOUND = [
 const FORBIDDEN = [
   "automation_authorization_required", "capability_denied", "presence_client_bound",
   "session_forbidden", "attribution_rejected", "rater_not_a_person", "answer_not_by_caller", "history_search_forbidden",
-  "memory_search_forbidden", "read_full_forbidden", "memory_admin_forbidden", "memory_remove_forbidden", "command_forbidden", "tombstone_lift_forbidden", "type_settings_forbidden", "session_settings_forbidden", "marketplace_source_not_allowed", "workspace_folder_forbidden", "path_not_granted", "project_forbidden", "agent_read_only", "command_read_only",
+  "memory_search_forbidden", "read_full_forbidden", "memory_admin_forbidden", "memory_remove_forbidden", "command_forbidden", "tombstone_lift_forbidden", "type_settings_forbidden", "session_settings_forbidden", "marketplace_source_not_allowed", "workspace_folder_forbidden", "path_not_granted", "project_forbidden", "agent_read_only", "command_read_only", "community_restricted",
 ] as const;
 
 const CONFLICT = [
@@ -83,7 +83,7 @@ const REFUSED = [
   "mode_unavailable", "bad_pattern", "pattern_too_long", "search_timeout", "tenant_required", "no_live_feed", "no_agent_spec",
   "no_mcp_endpoints", "no_redactor", "no_store", "no_tool_source", "mcp_not_allowed", "mcp_auth_unsupported", "mcp_token_unavailable",
   "mcp_server_invalid", "mcp_server_refused", "workspace_folder_invalid", "project_path_invalid", "project_url_invalid", "project_clone_failed", "project_owner_required", "workspace_name_invalid", "worktree_hook_refused", "path_too_long", "base_missing",
-  "marketplace_invalid", "agent_unresolved", "agent_invalid", "prompt_invalid", "model_invalid", "command_invalid", "marketplace_needs_trust", "marketplace_pin_mismatch", "marketplace_unsupported_source", "marketplace_git_failed",
+  "marketplace_invalid", "agent_unresolved", "agent_invalid", "prompt_invalid", "model_invalid", "command_invalid", "marketplace_needs_trust", "marketplace_pin_mismatch", "marketplace_unsupported_source", "marketplace_git_failed", "marketplace_hash_mismatch", "marketplace_manifest_invalid",
   "version_kind_unsupported", "version_content_too_large",
   "issue_invalid", "issue_review_required", "issue_review_refused", "webhook_url_invalid", "inbound_hook_invalid", "reaction_invalid", "no_session",
   "terminal_cwd_invalid", "terminal_shell_not_found", "protected_path", "harness_no_login_command",
@@ -98,7 +98,7 @@ const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [415, ["file_unsupported", "unsupported_audio_format"]],
   [429, ["queue_full", "plugin_data_quota", "limit_reached", "terminal_limit_reached", "speech_backpressure"]],
   [501, ["files_not_configured", "trace_not_configured", "marketplace_not_configured", "mcp_not_configured", "workspace_folders_not_configured", "agents_not_configured", "prompts_not_configured", "models_not_configured", "commands_not_configured", "kind_not_implemented"]],
-  [502, ["mcp_connect_failed", "speech_engine_failed", "speech_download_failed"]],
+  [502, ["marketplace_release_failed", "mcp_connect_failed", "speech_engine_failed", "speech_download_failed"]],
   [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available"]],
 ];
 

@@ -17,14 +17,14 @@ describe("the options", () => {
     expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
       ["host", "types", "models"],
       ["skills", "prompts", "tools", "browser-profiles", "mcp", "agents", "projects"],
-      ["plugins", "extensions"],
+      ["extensions"],
       ["folders", "files", "webhooks"],
-      ["harnesses", "voice", "experimental"],
+      ["harnesses", "voice", "computer", "experimental"],
     ]);
   });
 
-  test("another caller is offered only Host, Harnesses, Voice and Experimental, and a group with nothing left is dropped", () => {
-    expect(ids(false)).toEqual(["host", "harnesses", "voice", "experimental"]);
+  test("another caller is offered only Host, Harnesses, Voice, Computer and Experimental, and a group with nothing left is dropped", () => {
+    expect(ids(false)).toEqual(["host", "harnesses", "voice", "computer", "experimental"]);
     expect(offered(false).map((group) => group.title)).toEqual(["General", "This app"]);
   });
 
@@ -55,6 +55,8 @@ describe("the option an address means", () => {
     ["a tab that is now a section of Host (explain)", "explain", false, [], "host", null],
     ["an operator tab for another caller", "folders", false, [], "host", null],
     ["a tab nobody knows", "nothing", true, [], "host", null],
+    ["the old Plugins tab is now Extensions", "plugins", true, [], "extensions", null],
+    ["the old Plugins tab for a caller who is not offered Extensions", "plugins", false, [], "host", null],
     ["a tab the registry does not hold (only Host and Folders are in the table)", "models", true, [], "host", ["host", "folders"]],
     ["a plugin's tab that is there", "acme/panel", true, ["acme/panel"], "acme/panel", null],
     ["a plugin's tab that is gone", "acme/panel", true, [], "host", null],
@@ -96,7 +98,7 @@ describe("the settings search", () => {
     ["a label or a description, ignoring case", "MCP", ["mcp", "agents"]],
     ["a word of the description", "webhooks", ["webhooks"]],
     ["every word must be found", "models providers", ["models"]],
-    ["a group title keeps its options", "extensibility", ["plugins", "extensions"]],
+    ["a group title keeps its options", "extensibility", ["extensions"]],
     ["nothing matches", "zzzz", []],
   ] as [string, string, string[]][])("%s", (_name, query, expected) => {
     expect(titles(query)).toEqual(expected);

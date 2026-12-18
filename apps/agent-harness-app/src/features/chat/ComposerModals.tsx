@@ -59,8 +59,8 @@ export const COMPOSER_MODALS: Readonly<Record<ComposerModalKind, Entry>> = {
   },
   plugins: {
     title: "Plugins",
-    about: "The plugins the host mounted and what each registers.",
-    Content: lazy(() => import("../settings/PluginsTab").then((module) => ({ default: () => <module.PluginsTab /> }))),
+    about: "Core plugins ship with the host. Community plugins do not.",
+    Content: lazy(() => import("../settings/ExtensionsTab").then((module) => ({ default: () => <module.ExtensionsTab /> }))),
   },
 };
 

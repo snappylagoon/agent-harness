@@ -49,7 +49,7 @@ describe("the scroll box fills the settings card", () => {
   });
 
   // every page that lists draws its items in the box (the rows are the page's own: a table in list view, a grid or cards in grid view)
-  test.each(["screens/settings/SkillsTab.tsx", "features/settings/PromptLibraryTab.tsx", "features/settings/AgentsTab.tsx", "features/settings/McpServers.tsx", "features/settings/ToolsTab.tsx", "features/settings/PluginsTab.tsx", "features/settings/FoldersTab.tsx", "features/settings/ProjectsTab.tsx"])("%s lists in the box", (path) => {
+  test.each(["screens/settings/SkillsTab.tsx", "features/settings/PromptLibraryTab.tsx", "features/settings/AgentsTab.tsx", "features/settings/McpServers.tsx", "features/settings/ToolsTab.tsx", "features/settings/FoldersTab.tsx", "features/settings/ProjectsTab.tsx"])("%s lists in the box", (path) => {
     expect(src(path)).toContain("<ScrollPages");
   });
 });

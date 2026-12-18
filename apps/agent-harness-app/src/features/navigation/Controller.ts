@@ -167,10 +167,12 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     resolution = requestResolution;
     const deadline = setTimeout(() => requestResolution.abort(new Error("Workspace lookup timed out; retry to continue.")), 15_000);
     if (target === "/") { target = resumePath(); mode = "replace"; }
-    const previous = state;
+    const previous = displayedNavigation(state);
     // A refresh with a view on screen is background work: it never replaces that view with an error.
     const background = refresh && displayedNavigation(state) !== null;
-    emit({ kind: NavigationEventKind.Requested, requestId, target });
+    // A refresh of the address on screen is a Refreshing phase: the view stays interactive. Any other request resolves a new target.
+    const sameTarget = background && displayedNavigation(state)?.target === target;
+    emit(sameTarget ? { kind: NavigationEventKind.Requested, requestId, target, refresh: true } : { kind: NavigationEventKind.Requested, requestId, target });
     let route = parseWorkspaceRoute(target);
     const requestParams = new URLSearchParams(target.split("?")[1] ?? "");
     const placement = requestParams.get("placement");
@@ -179,7 +181,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     try {
       if (!refresh && placement === null && requestParams.get(GRID_PARAM) === null && requestParams.get("duplicate") === null && !requestParams.has("beside_session") && activateOpenTab(requestId, target, route, mode, requestResolution.signal)) return;
       if (route.kind === WorkspaceRouteKind.LegacyBoard) {
-        const projectId = new URLSearchParams(target.split("?")[1] ?? "").get("project") ?? (previous.phase === NavigationPhase.Ready && (previous.route.kind === "workspace" || previous.route.kind === "new") && previous.route.scope.kind === LayoutScopeKind.Project ? previous.route.scope.id : null);
+        const projectId = new URLSearchParams(target.split("?")[1] ?? "").get("project") ?? (previous !== null && (previous.route.kind === "workspace" || previous.route.kind === "new") && previous.route.scope.kind === LayoutScopeKind.Project ? previous.route.scope.id : null);
         target = projectId === null ? PROJECTS_PATH : panePath({ kind: LayoutScopeKind.Project, id: projectId }, projectTasksPaneId(projectId));
         route = parseWorkspaceRoute(target); mode = "replace";
       }
@@ -283,7 +285,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
       if (stopped || state.requestId !== requestId) return;
       const missing = isAgentError(error) && (error.code === AiErrorCode.ProjectNotFound || error.code === "session_not_found");
       if (missing && restoringBoot) { void request(target.startsWith(PROJECTS_PATH) ? PROJECTS_PATH : CHATS_PATH, "replace"); return; }
-      if (missing && refresh && previous.phase === NavigationPhase.Ready && (previous.route.kind === "workspace" || previous.route.kind === "new")) {
+      if (missing && refresh && previous !== null && (previous.route.kind === "workspace" || previous.route.kind === "new")) {
         const old = previous.route;
         if (old.scope.kind === LayoutScopeKind.Project) {
           try { await client.projects.get({ projectId: old.scope.id }); }
@@ -320,7 +322,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const target = selectionPath(doc);
     if (target === shown.target) return;
     if (state.phase !== NavigationPhase.Ready) {
-      if (state.phase !== NavigationPhase.Resolving) return;
+      if (state.phase !== NavigationPhase.Resolving && state.phase !== NavigationPhase.Refreshing) return;
       const requestId = ++serial;
       resolution?.abort();
       emit({ kind: NavigationEventKind.Requested, requestId, target });

@@ -5,6 +5,8 @@ import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
+import { HostComputerAutomationRelay } from "./computer/Relay";
+import { ComputerAutomationService, noteComputerTurn } from "./computer/Port";
 import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
@@ -662,6 +664,8 @@ export interface IHostDescription {
 export interface IHost {
   /** Private native relay injection; no credential and no ordinary catalogue lifecycle setter. */
   readonly browserAutomationRelay: HostBrowserAutomationRelay;
+  /** Private native relay of computer use (the controller reference only; no public grant methods yet). */
+  readonly computerAutomationRelay: HostComputerAutomationRelay;
   pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
   listBrowserGrants(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserGrants>;
   createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }): Promise<ReturnType<typeof automationCatalogue.browserConsentView>>;
@@ -1433,7 +1437,7 @@ export function registryAgentSource(
         { session, settings: config, folders: folder === null ? null : sessionFolders(root, project !== null, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
         { onSkip: onNoteSkipped },
       );
-      if (options.services !== undefined) noteBrowserTurn(session, options.services); // the browser port (`ctx.browserAutomation`) starts a generation for this turn
+      if (options.services !== undefined) { noteBrowserTurn(session, options.services); noteComputerTurn(session, options.services); } // the browser and computer ports (`ctx.browserAutomation`, `ctx.computerAutomation`) start a generation for this turn
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
       // the plugin turn tools (`turn_tools`, PluginTurnTools.ts), the script___ tools of the `script-tools` plugin among them (docs/SCRIPT_TOOLS.md; built again at each turn start): one more source of the union; its aclose runs the plugins' cleanups (turn end, cancel and failure)
       const reserved = new Set<string>();
@@ -1608,6 +1612,7 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
 
 class Host implements IHost {
   readonly browserAutomationRelay = new HostBrowserAutomationRelay(work => this.withEnv(work), () => this.tenant);
+  readonly computerAutomationRelay = new HostComputerAutomationRelay(work => this.withEnv(work), () => this.tenant);
   async pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingBrowserActions(env, input, this.browserAutomationRelay.authority())); }
   async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
   async createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }) {
@@ -1783,6 +1788,14 @@ class Host implements IHost {
           { sessionId: turn.session.id, turnId: turn.services.turnId, signal },
           (env) => sessionBrowserRestriction(env, turn.session, (name, error) => this.report({ kind: "note_skipped", name: `browser_profile:${name}`, error })),
         ).then((resolved) => resolved.restriction, (error: unknown) => { this.report({ kind: "note_skipped", name: "browser_profile", error }); return undefined; }),
+      });
+    }
+    // `ctx.computerAutomation`: the narrow computer port of the computer-tools plugin (docs/COMPUTER.md). Access profiles for computer use are a later slice: no restriction yet.
+    if (this.kernel.root.get("computerAutomation") === undefined) {
+      new ComputerAutomationService(this.kernel.root, {
+        relay: { authority: () => this.computerAutomationRelay.authority() },
+        bus: async () => await this.bus(),
+        restriction: async () => undefined,
       });
     }
     // the storage seam must be there before anything reads it
@@ -2444,6 +2457,7 @@ class Host implements IHost {
 
   private async tearDown(): Promise<void> {
     await this.browserAutomationRelay.closeInputs();
+    await this.computerAutomationRelay.closeInputs();
     await this.automationConsumer?.stop();
     await this.automationDriver?.stopOwned();
     this.advance("dispose");

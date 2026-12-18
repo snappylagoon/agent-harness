@@ -20,7 +20,10 @@ export const AutomationArtifactWriteEntity = table("AutomationArtifactWriteRecor
 export const BrowserAutomationRecordEntity = table("BrowserAutomationRecord", "browser_automation_records", {
   ...executionIdentity(), kind: text("kind"), sha256: text("sha256", { nullable: true }), nativeRelease: text("native_release", { nullable: true }),
 }, { uniques: [uniqueIndex("ux_browser_automation_request", ["tenant", "sessionId", "kind", "callerId", "requestId"])], indexes: [{ name: "ix_browser_automation_session", properties: ["sessionId", "kind", "id"] }, { name: "ix_browser_automation_pending", properties: ["tenant", "kind", "phase", "id"] }] });
-export const AUTOMATION_ENTITIES: readonly EntitySchema<any>[] = [AutomationScriptEntity, AutomationRunEntity, AutomationGrantEntity, AutomationArtifactEntity, AutomationArtifactWriteEntity, BrowserAutomationRecordEntity];
+export const ComputerAutomationRecordEntity = table("ComputerAutomationRecord", "computer_automation_records", {
+  ...executionIdentity(), kind: text("kind"), sha256: text("sha256", { nullable: true }), nativeRelease: text("native_release", { nullable: true }),
+}, { uniques: [uniqueIndex("ux_computer_automation_request", ["tenant", "sessionId", "kind", "callerId", "requestId"])], indexes: [{ name: "ix_computer_automation_session", properties: ["sessionId", "kind", "id"] }, { name: "ix_computer_automation_pending", properties: ["tenant", "kind", "phase", "id"] }] });
+export const AUTOMATION_ENTITIES: readonly EntitySchema<any>[] = [AutomationScriptEntity, AutomationRunEntity, AutomationGrantEntity, AutomationArtifactEntity, AutomationArtifactWriteEntity, BrowserAutomationRecordEntity, ComputerAutomationRecordEntity];
 export const AUTOMATION_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   AutomationScript: { entity: AutomationScriptEntity, fields: Object.keys(newAutomationScript({ tenant: "default", sessionId: "s", name: "n", sourceSha256: "h", manifest: { apiVersion: 1, language: "typescript" }, createdAt: new Date(0), updatedAt: new Date(0) })) },
 };

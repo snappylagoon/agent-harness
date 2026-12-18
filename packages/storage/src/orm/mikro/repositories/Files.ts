@@ -3,7 +3,7 @@
 import { FileIngestError, FileIngestState, IngestEventKind, ingestSources, ingestTarget } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, SessionFile, SessionFileBlob } from "@agent-harness/sessions";
 import { SessionFileEntity } from "../Entities";
-import { AutomationArtifactEntity, AutomationArtifactWriteEntity, BrowserAutomationRecordEntity } from "../EntitiesAutomation";
+import { AutomationArtifactEntity, AutomationArtifactWriteEntity, BrowserAutomationRecordEntity, ComputerAutomationRecordEntity } from "../EntitiesAutomation";
 import type { MikroUnit } from "../Unit";
 import { MikroSessionFileUnits } from "./FileUnits";
 import { run, select } from "./Support";
@@ -51,7 +51,8 @@ export class MikroSessionFiles implements ISessionFiles {
     const artifacts = await this.unit.count(AutomationArtifactEntity, { tenant, sha256 });
     const staged = await this.unit.count(AutomationArtifactWriteEntity, { tenant, sha256, phase: { $nin: ["attached", "cleaned"] } });
     const browser = await this.unit.count(BrowserAutomationRecordEntity, { tenant, sha256, kind: "capture", phase: { $in: ["staged", "stored", "ready"] } });
-    return files + artifacts + staged + browser;
+    const computer = await this.unit.count(ComputerAutomationRecordEntity, { tenant, sha256, kind: "capture", phase: { $in: ["staged", "stored", "ready"] } });
+    return files + artifacts + staged + browser + computer;
   }
 
   async deleteForSession(sessionId: string): Promise<SessionFileBlob[]> {

@@ -1,6 +1,6 @@
 # Computer use
 
-Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slice c0 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`): the tool words, the wire contract and the target state machine. Nothing here touches the screen yet.
+Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0 and c1 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`): the tool words, the wire contract and the target state machine. Nothing here touches the screen yet.
 
 ## The words
 
@@ -53,6 +53,44 @@ A grant stores its window, mode, screenshot consent flag and expiry. Liveness is
 
 A new grant gets `computerLeaseExpiresAt(now)`, which is 10 minutes. A lease is renewable only by a new call.
 
+## The host port
+
+`packages/host/src/computer/Port.ts` is the host side of `ctx.computerAutomation` (capability `computer_automation`), copied from the browser port. A plugin gets `begin`, `checkSecrets` and `redact`. A generation gives `check`, `restriction`, `prepare`, `await`, `capture` and `cancelAll`. It never gives `env`, the relay, the bus, a controller identity or a repository. Action and capture views carry ids and state only.
+
+`begin` answers at once with no database wait. It returns `{ unavailable: true, reason }`, and the reasons are checked in this order:
+
+| Reason | When |
+|---|---|
+| `os` | the host is not Windows (macOS and Linux have no engine) |
+| `elevated_host` | the host runs elevated |
+| `no_owner` | no turn id, no active turn for the session, a turn id of another turn, or no native controller bound |
+
+A generation captures the controller at `begin`. `check` throws when the controller or the tenant changed. The access profile restriction is read once, at the first `prepare` or `restriction()`, never in `begin`. In this slice the host reads none (profiles for computer use are a later slice).
+
+**One grant per desktop.** The journal refuses a second live grant on the same desktop as `busy`, from any session.
+
+**Implicit consent is set by the host.** `prepare` passes `implicitConsent: true` to the journal inside the host. The plugin call type has no such field, and a field a caller adds is dropped. The call approval of the tool is the consent that mints the one grant of an `attach`. The window an `attach` names is resolved by the host (`resolveWindow`), never taken from the model. The call may carry a `targetId` for every action after the attach.
+
+## The relay
+
+`packages/host/src/computer/Relay.ts` (`HostComputerAutomationRelay`, on the host as `computerAutomationRelay`) is the private route of the native side. It receives detached controller references only. `bindController` binds one (none, active, closing, none). `authority()` gives the controller only while the binding is active. `claim`, `receipt` and `release` check the reference, then call the journal in one transaction. The relay keeps one retained target (quota 1) and the screenshot captures that the native side has not released yet; `waitForCleanup` waits for both, with a 30 s timeout. `reconcile` stops the actions of a lost controller, an expired grant or a past deadline. There are no public grant methods yet.
+
+## The action gate (rules 1 and 2)
+
+`packages/host/src/computer/Gate.ts` (`assessAction`) is a pure function. It runs in `prepare` for `click`, `type` and `key`, before the journal. It answers `allow`, `confirm` or `deny`, with a named rule (`GateRule`). The word tables are in one const, `GATE_WORDS`.
+
+| Rule | Verdict | What |
+|---|---|---|
+| `hard_deny_shell_in_terminal` | deny | text that looks like a shell command (a command word first, or chain, pipe, redirect or substitution syntax) typed into a terminal-class window |
+| `hard_deny_destructive_combo` | deny | Alt+F4, Ctrl+Alt+Delete, Win+R, Win+L, Ctrl+Shift+Esc |
+| `confirm_key_combo` | confirm | a key with Ctrl, Alt or Win outside the safe list (Ctrl+A, C, V, X, Z, Y, F) |
+| `confirm_line_break` | confirm | typed text with a line break, or the Enter key (it would send) |
+| `confirm_name_floor` | confirm | a click on an element whose name has the whole word send, submit, delete, pay, purchase, confirm, buy, remove or transfer (case-insensitive) |
+
+The first rule that matches wins. The gate reads the window title of the target, and the element from the last snapshot. The native side reports no process name yet, so a terminal is known by its title until it does.
+
+In this slice there is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) that names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The decider (rule 3) is not built.
+
 ## Not built
 
-The plugin `computer-tools`, the port, the gate, the journal and the relay, the consent methods, the native Windows engine (`src-tauri`), the plugin rows in `config/` and the app screens are not built. No tool runs and no window is read or controlled.
+The plugin `computer-tools`, the decider of the gate (rule 3), the consent methods and screens, the native Windows engine (`src-tauri`), the plugin rows in `config/` and the app screens are not built. No tool runs and no window is read or controlled. The journal and the port exist (slice c1), but nothing binds a native controller yet.

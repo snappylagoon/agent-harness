@@ -9,7 +9,7 @@ import type { GrantState } from "./Grants";
 import type { IEventsService } from "./Entries";
 import { pluginEventsView } from "./PluginEvents";
 import type { IPluginDataDeclaration } from "./Plugin";
-import type { IBrowserAutomationPort, IBrowserGeneration, RegistryKey } from "./Services";
+import type { IBrowserAutomationPort, IBrowserGeneration, IComputerAutomationPort, IComputerGeneration, RegistryKey } from "./Services";
 import { PluginTrust, trustFromSource } from "./Trust";
 
 /**
@@ -48,6 +48,7 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.EventsSubscribe,
   PluginCapability.Secrets,
   PluginCapability.BrowserAutomation,
+  PluginCapability.ComputerAutomation,
   PluginCapability.ReplacePrompt,
   PluginCapability.ReplaceSeam,
 ]);
@@ -241,6 +242,28 @@ function browserPortView(port: IBrowserAutomationPort, options: IGuardOptions): 
   };
 }
 
+/** The computer port behind its capability: same rule as the browser port, every verb checks the grant at its own call. */
+function computerPortView(port: IComputerAutomationPort, options: IGuardOptions): IComputerAutomationPort {
+  const need = () => requireCapability(options, PluginCapability.ComputerAutomation);
+  const generation = (inner: IComputerGeneration): IComputerGeneration => ({
+    check: () => { need(); inner.check(); },
+    restriction: () => { need(); return inner.restriction(); },
+    prepare: (call) => { need(); return inner.prepare(call); },
+    await: (actionId, signal) => { need(); return inner.await(actionId, signal); },
+    capture: (captureId, caller) => { need(); return inner.capture(captureId, caller); },
+    cancelAll: () => { need(); return inner.cancelAll(); },
+  });
+  return {
+    begin: (sessionId, turnId) => {
+      need();
+      const started = port.begin(sessionId, turnId);
+      return "unavailable" in started ? started : generation(started);
+    },
+    checkSecrets: (text) => { need(); port.checkSecrets(text); },
+    redact: (text) => { need(); return port.redact(text); },
+  };
+}
+
 /**
  * The capability-checked view of a plugin's context: `ctx.<registry>.register(...)` of a gated registry needs its `contribute_*`.
  * Everything else passes through to the real context. The kernel enforces the same check at `Registry.register` for every row
@@ -250,6 +273,7 @@ export function guardCtx(ctx: Context, options: IGuardOptions): Context {
   const registries = new Map<string, unknown>();
   let events: { service: unknown; view: unknown } | undefined;
   let browser: { service: unknown; view: unknown } | undefined;
+  let computer: { service: unknown; view: unknown } | undefined;
   return new Proxy(ctx, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target) as unknown;
@@ -264,6 +288,12 @@ export function guardCtx(ctx: Context, options: IGuardOptions): Context {
           browser = { service: value, view: browserPortView(value as IBrowserAutomationPort, options) };
         }
         return browser.view;
+      }
+      if (prop === "computerAutomation" && typeof value === "object" && value !== null) {
+        if (computer === undefined || computer.service !== value) {
+          computer = { service: value, view: computerPortView(value as IComputerAutomationPort, options) };
+        }
+        return computer.view;
       }
       const capability = typeof prop === "string" ? REGISTRY_CAPABILITY[prop as RegistryKey] : undefined;
       if (capability === undefined || typeof value !== "object" || value === null) {

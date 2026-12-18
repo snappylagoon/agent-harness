@@ -35,6 +35,7 @@ export function MainArea({ title, fullBleed, outlet, pending = false, workspaceH
         <RightSidebarToggle site={RightSidebarToggleSite.Main} />
         <RightEdgeSpace className="-mr-2" />
       </header> : null}
+      {/* Only a new target (resolving) is inert; a refresh of the open address never blocks input. */}
       <div inert={pending} aria-busy={pending} className={fullBleed ? "flex min-h-0 min-w-0 flex-1 flex-col" : `main-surface routed-surface min-h-0 min-w-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-4`}>
         <Suspense fallback={<ScreenSkeleton fullBleed={fullBleed} />}>{outlet}</Suspense>
       </div>

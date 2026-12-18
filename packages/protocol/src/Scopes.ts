@@ -86,7 +86,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "admin (one session's facts)", scope: Scope.MemoryWrite, methods: "memory.facts.add, edit, remove, import" },
   { access: "tenant admin (memory)", scope: Scope.MemoryAdmin, methods: "memory.admin.*" },
   { access: "view (usage and cost)", scope: Scope.UsageRead, methods: "usage.report, usage.active, sessions.usage, turns.calls" },
-  { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, tool_groups.put, delete, browser_profiles.put, delete, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*" },
+  { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, tool_groups.put, delete, browser_profiles.put, delete, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*, plugins.grants.* (a person approves, denies or revokes a plugin capability grant)" },
   { access: "view (traces)", scope: Scope.TracesRead, methods: "traces.*" },
   { access: "view (jobs)", scope: Scope.JobsRead, methods: "jobs.list, get, watch" },
   { access: "view (events of the sessions the caller may view; the scope of the event type too: EVENT_TYPE_SCOPES)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },

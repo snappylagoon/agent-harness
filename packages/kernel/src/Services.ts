@@ -34,7 +34,7 @@ import { Registry } from "./Registry";
 import type { IRegistryChange } from "./Registry";
 
 /** The registry services, by key. Booting mounts one plugin per class; plugins inject the key and `register`. */
-export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes", "hooks"] as const;
+export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools"] as const;
 export type RegistryKey = (typeof REGISTRY_KEYS)[number];
 
 /** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
@@ -45,6 +45,43 @@ export interface IHookEntry {
   readonly handler: (payload: Record<string, unknown>, call: { hookId: string; event: string; signal: AbortSignal; lookups: IHookLookups }) => unknown;
   readonly timeoutMs?: number;
   readonly failure?: "closed" | "open";
+}
+
+/**
+ * What a plugin gives the agent for one turn. Structural: the kernel does not import the agent package, so the runtime is typed by its shape
+ * (the host passes it on as an `IAiToolRuntime`: `tools(enabled)` lists, `invoke(call)` runs, `aclose()` ends it with the turn).
+ */
+export interface ITurnToolRuntime {
+  readonly name?: string;
+  readonly offersOwn?: boolean;
+  tools(enabled: never): Promise<readonly unknown[]>;
+  invoke(call: never): Promise<unknown>;
+  unasked?(call: never): boolean;
+  open?(): Promise<unknown>;
+  aclose?(): Promise<void>;
+}
+
+/** What a turn-tools factory returns: the tools for the turn and an optional cleanup that runs when the turn ends (end, cancel or failure). */
+export interface TurnToolsResult {
+  readonly tools: ITurnToolRuntime;
+  readonly cleanup?: () => void | Promise<void>;
+}
+
+/** The narrow view of a turn a turn-tools factory gets (the never-list boundary: no host, kernel root, dispatcher or approval answers). */
+export interface TurnServices {
+  readonly sessionId: string;
+  readonly turnId?: string;
+  readonly signal: AbortSignal;
+  log(message: string): void;
+}
+
+/** What a plugin contributes to `turnTools`: a factory run at the start of each turn. Returning undefined offers nothing for that turn. */
+export interface ITurnToolsEntry {
+  readonly factory: (
+    session: { readonly id: string },
+    services: TurnServices,
+    signal: AbortSignal,
+  ) => TurnToolsResult | undefined | Promise<TurnToolsResult | undefined>;
 }
 
 /** Single-provider seams: exactly one plugin provides each, swapped by changing which one is mounted. */
@@ -67,6 +104,8 @@ declare module "@deepseek-ai/cordis" {
     projectTypes: Registry<IProjectTypeEntry>;
     /** The hooks plugins contribute (docs/HOOKS.md), by `plugin:<row>:<id>`; the host runs them after the builtin hooks. */
     hooks: Registry<IHookEntry>;
+    /** The per-turn tools plugins contribute (docs/PLUGIN_CAPABILITIES.md, "Turn tools"), by `plugin:<row>:<id>`; the host unions them into the turn's tools. */
+    turnTools: Registry<ITurnToolsEntry>;
     /** The prompts that replace an operation's built-in text, by operation name. */
     prompts: Registry<IPromptEntry>;
     /** What a person starts by name (`/rename`): prompt templates, host actions, client actions. */
@@ -132,6 +171,11 @@ export class ProjectTypesRegistry extends Registry<IProjectTypeEntry> {
 export class HooksRegistry extends Registry<IHookEntry> {
   constructor(ctx: Context) {
     super(ctx, "hooks");
+  }
+}
+export class TurnToolsRegistry extends Registry<ITurnToolsEntry> {
+  constructor(ctx: Context) {
+    super(ctx, "turnTools");
   }
 }
 export class ToolsRegistry extends Registry<IToolEntry> {
@@ -273,4 +317,5 @@ export const REGISTRY_SERVICES = {
   agents: AgentsRegistry,
   projectTypes: ProjectTypesRegistry,
   hooks: HooksRegistry,
+  turnTools: TurnToolsRegistry,
 } as const;

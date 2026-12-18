@@ -32,6 +32,16 @@ The log kinds are `created`, `state_changed`, `reopened`, `assigned`, `labeled`,
 
 A delegation whose issue is already `in_review` is a REVIEW RUN (`isReviewRun`, `services/DelegateIssues.ts`), not a worker start. The runner records a `reviewer` link (session, turn, job, agent) and leaves a comment; it changes neither the state nor the assignee. The child's first message is `reviewBrief`: the issue as data, the `origin` turn, the latest `worker` session (`unknown` when a link is missing), and the order to read both with `agent_session` and call `issue_review` once. The end of the turn never moves the issue: a completed review only comments, and a failed, stopped or out-of-budget one comments that the task stays in review. The state changes only through `issue_review`.
 
+Plugin and core. The review run is split in two:
+
+- Plugin: the `issue-gate` rule for the `issue` and `task_folder` delegate arguments (`delegate_options`, docs/PLUGIN_CAPABILITIES.md), the issue-first gate hook, the three tools (`issue_read`, `issue_write`, `issue_review`, mounted by the `issues` plugin) and the close refusal wiring of the `issues` plugin.
+- Core: the reducer `reviewStep` with `ReviewPhase` (`packages/sessions/src/services/ReviewRun.ts`), the delegate runner that calls it, and the `issue_review` service.
+
+Two behaviours are known and kept as they are (r0 documents them in its table test; they are not fixed):
+
+- Any delegate on an `in_review` issue counts as a review run, whatever its agent. An explorer or a builder there gets the review brief and a `reviewer` link, and uses one round.
+- Two review runs can start together. A review start changes no state and takes no lock, so a second review run on the same issue writes a second `reviewer` link and uses a second round. The first verdict closes the issue; a later `issue_review` is then refused with `issue_review_refused`.
+
 | State | Event | Result |
 |---|---|---|
 | `in_progress` | worker turn completed | `in_review` (runner) |
@@ -73,7 +83,7 @@ REST routes are under `/api/v1/harness/issues` (`docs/specs/PROTOCOL_CATALOGUE.m
 
 ## Agent tools
 
-Three tools, mounted by the `issues` plugin (`docs/PLUGINS.md`) and listed in an agent's `tools.enabled`; the shipped orchestrator, builder and reviewer list them, the explorer does not. The names are the constants `ISSUE_READ`, `ISSUE_WRITE` and `ISSUE_REVIEW`, and the `op` values are `IssueReadOp` and `IssueWriteOp` (`packages/core/src/Issues.ts`). All three tools run without a person's approval, as the four tools they replace did.
+The tools are plugin code (the `issues` plugin, `packages/plugin-tools`); the review logic they call is core (see "Review run"). Three tools, mounted by the `issues` plugin (`docs/PLUGINS.md`) and listed in an agent's `tools.enabled`; the shipped orchestrator, builder and reviewer list them, the explorer does not. The names are the constants `ISSUE_READ`, `ISSUE_WRITE` and `ISSUE_REVIEW`, and the `op` values are `IssueReadOp` and `IssueWriteOp` (`packages/core/src/Issues.ts`). All three tools run without a person's approval, as the four tools they replace did.
 
 | Tool | `op` | Arguments | Does |
 |---|---|---|---|
@@ -113,6 +123,8 @@ Every row `IssueService` appends to the log is also a bus event, written in the 
 
 ## Not built yet
 
-Delegation does not need an issue: a delegation with no `issue` starts and leaves no task; a given number must be open (the bundled plugin `issue-gate`, hook `plugin:issue-gate:issue_before_delegation`).
+Delegation does not need an issue: a delegation with no `issue` starts and leaves no task; a given number must be open (the bundled plugin `issue-gate`, hook `plugin:issue-gate:issue_before_delegation`). The same plugin turns the `issue` and `task_folder` arguments on, through `delegate_options`.
+
+Not built: a fix of the two review-run behaviours above, and the benchmark of the review texts (evidence gate).
 
 The board screens of the app, and the forge mirror through `external_ref` (the field is stored and not acted on). They are phases W6 and W7 of the plan.

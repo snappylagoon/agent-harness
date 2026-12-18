@@ -14,6 +14,7 @@
     "test": "bun test --timeout=60000 --path-ignore-patterns=\"{tests/app/Ui.test.tsx,tests/app/AutomationUi.test.tsx,tests/app/AutomationHostUi.test.tsx,tests/bdd/Fake.bdd.test.ts}\" && bun test tests/bdd/Fake.bdd.test.ts && bun test tests/app/Ui.test.tsx && bun test tests/app/AutomationUi.test.tsx && bun test tests/app/AutomationHostUi.test.tsx",
     "test:webview2": "bun scripts/RunWebview2.ts",
     "test:browser-live": "bun scripts/BrowserLive.ts",
+    "test:computer-live": "bun scripts/ComputerLive.ts",
     "test:pills-live": "bun scripts/ComposerPillsLive.ts",
     "test:unit": "bun scripts/TestUnit.ts",
     "test:plugin-data-live": "bun scripts/PluginDataLive.ts",

@@ -1,0 +1,14 @@
+{
+  "id": "skills",
+  "title": "Skills",
+  "description": "Loads skills and commands from folders. Lets the model author new skills.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools",
+    "contribute_skills",
+    "contribute_commands"
+  ]
+}

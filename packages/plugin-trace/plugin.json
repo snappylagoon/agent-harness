@@ -1,0 +1,10 @@
+{
+  "id": "trace",
+  "title": "Trace archive",
+  "description": "Archives the session trace and its provenance records.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "data",
+  "experimental": false,
+  "capabilities": []
+}

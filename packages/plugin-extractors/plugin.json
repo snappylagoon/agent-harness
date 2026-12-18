@@ -1,0 +1,10 @@
+{
+  "id": "extractors",
+  "title": "File extractors",
+  "description": "Reads text from files: plain text, Word, PowerPoint, Excel and PDF. Old Office files are refused.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "data",
+  "experimental": false,
+  "capabilities": []
+}

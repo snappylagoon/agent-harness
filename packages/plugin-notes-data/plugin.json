@@ -1,0 +1,10 @@
+{
+  "id": "notes-data",
+  "title": "Notes sample",
+  "description": "Example plugin. It keeps a notes collection with text, a file attachment and a vector.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "data",
+  "experimental": false,
+  "capabilities": []
+}

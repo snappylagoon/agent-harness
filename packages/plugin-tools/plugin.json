@@ -1,0 +1,12 @@
+{
+  "id": "tools",
+  "title": "Built-in tools",
+  "description": "Gives the model its core tools: files, issues, memory, runtime and delegation to other agents.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools"
+  ]
+}

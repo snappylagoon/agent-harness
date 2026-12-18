@@ -1,0 +1,13 @@
+{
+  "id": "prompts",
+  "title": "Prompts",
+  "description": "Loads prompt files from config/prompts into the prompts registry. Adds prompt tools.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_prompts",
+    "contribute_tools"
+  ]
+}

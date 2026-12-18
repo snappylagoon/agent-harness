@@ -1,0 +1,13 @@
+{
+  "id": "browser-tools",
+  "title": "Browser tools",
+  "description": "Gives agents tools to drive a web browser. Page text is fenced as untrusted content.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "browser",
+  "experimental": false,
+  "capabilities": [
+    "turn_tools",
+    "browser_automation"
+  ]
+}

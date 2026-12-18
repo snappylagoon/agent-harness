@@ -1,0 +1,10 @@
+{
+  "id": "data",
+  "title": "Data",
+  "description": "Stores plugin data in collections with scopes, files and vectors. It checks size limits and consent.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "data",
+  "experimental": false,
+  "capabilities": []
+}

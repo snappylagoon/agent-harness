@@ -169,7 +169,7 @@ The tools are offered only while the gate hook is registered ("Approval"). The `
 
 ### Approval
 
-- `tool_write` asks every call. The gate is the plugin hook `plugin:script-tools:script_tool_gate` (capability `hooks_gate`, narrow matcher `tool_write`, `tool_run`, `script___*`). It asks for `create` and `update` in every permission mode and shows the source. The built-in gate `builtin:script_tool_gate` no longer exists.
+- `tool_write` asks every call. The gate is the plugin hook `plugin:script-tools:script_tool_gate` (capability `hooks_gate`, narrow matcher `tool_write`, `tool_run`, `script___*`). It asks for `create` and `update` in every permission mode and shows the source. The older built-in gate is deleted.
 - The gate and the tools are one unit: when the gate hook is not registered, no `script___` tool is offered. An open breaker of the gate hook blocks the call (a gate fails closed).
 - A plugin may make 50 hook calls per turn. Only calls that the matcher matched count, so a call of another tool does not use the budget. Over 50 matched script calls in one turn, the gate blocks. See [HOOKS.md](HOOKS.md), "Plugin hooks".
 - `tool_run` is a read with approval `call`: it is asked before every call, for that call only. A write tool could be granted for a whole session by its tool name, and that grant would cover every script behind `tool_run`. A read with approval `call` offers only "once". (The registry entry field `approval: "call"` carries this.)

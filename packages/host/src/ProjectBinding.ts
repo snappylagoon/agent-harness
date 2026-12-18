@@ -5,6 +5,7 @@ import { WorkspaceAccess, projectFolder } from "@agent-harness/agent";
 import type { AiTurnNote, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
 import { ProjectRepoKind } from "@agent-harness/core";
 import type { AgentTerminalPort, AiCaller, ProjectKind } from "@agent-harness/core";
+import { ChatReaches } from "./ChatReach";
 import { NoteName } from "./NoteName";
 import { SessionState } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, Session } from "@agent-harness/sessions";
@@ -131,6 +132,9 @@ export class ProjectBindings {
 
   private readonly references = new Map<string, readonly string[]>();
 
+  /** The folders a chat (a session bound to no project) reaches (ChatReach.ts); `foldersOf` serves them to a session with no binding. */
+  readonly chats = new ChatReaches();
+
   private load: ((session: Session) => Promise<SessionBinding | null>) | null = null;
 
   private terminalPort: ((who: { readonly sessionId: string; readonly caller: AiCaller }) => AgentTerminalPort | null) | null = null;
@@ -173,6 +177,11 @@ export class ProjectBindings {
     }
   }
 
+  /** The reference folders of a session as set on its last turn. */
+  referencesOf(sessionId: string): readonly string[] {
+    return this.references.get(sessionId) ?? [];
+  }
+
   get(sessionId: string): SessionBinding | null {
     return this.bindings.get(sessionId) ?? null;
   }
@@ -188,7 +197,10 @@ export class ProjectBindings {
     if (context.sessionId === null) {
       return [];
     }
-    const repos = (this.bindings.get(context.sessionId)?.repos ?? []).map((repo) => ({ path: repo.path, access: repo.access }));
+    // a chat has no binding: its own list (and the project's repos when it asked for them), then the same reference folders
+    const repos = this.bindings.has(context.sessionId)
+      ? (this.bindings.get(context.sessionId)?.repos ?? []).map((repo) => ({ path: repo.path, access: repo.access }))
+      : this.chats.get(context.sessionId);
     // reference folders: read; a write there asks first, never full
     return [...repos, ...(this.references.get(context.sessionId) ?? []).map((path) => ({ path, access: WorkspaceAccess.Ask }))];
   };

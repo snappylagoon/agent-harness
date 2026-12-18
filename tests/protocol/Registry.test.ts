@@ -35,18 +35,18 @@ const paramsOf =(method: string): string[] => {
 };
 
 describe("the methods", () => {
-  test("every method of the document is in the registry and the other way round: 321", () => {
+  test("every method of the document is in the registry and the other way round: 322", () => {
     expect([...documented.keys()].sort()).toEqual(METHOD_LIST.map((method) => method.method).sort());
-    expect(METHOD_LIST).toHaveLength(321);
-    expect(routing).toHaveLength(321);
-    expect(contract).toHaveLength(321);
+    expect(METHOD_LIST).toHaveLength(322);
+    expect(routing).toHaveLength(322);
+    expect(contract).toHaveLength(322);
   });
 
   test("a registry key is the method's own name, and every domain holds the methods of its file", () => {
     for (const [key, method] of Object.entries(METHODS)) {
       expect(method.method as string).toBe(key);
     }
-    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(321);
+    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(322);
   });
 
   test("transports: 265 rest, 16 ws, 40 rest+ws, each as the document says", () => {

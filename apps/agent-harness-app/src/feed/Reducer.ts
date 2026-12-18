@@ -5,7 +5,7 @@ import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/Text
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
-import { TurnStage, stageOf } from "./TurnStage";
+import { TurnStage, isTerminal, stageOf } from "./TurnStage";
 import { attachmentsOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
@@ -252,12 +252,13 @@ const errorText = (error: unknown): string => asString(asDict(error)["message"],
 export function reduceFeed(state: LiveTurn, line: FeedLine): LiveTurn {
   const event = asDict(line.e);
   const seq = typeof event["seq"] === "number" ? event["seq"] : null;
-  if (seq !== null && seq <= state.lastSeq) {
+  const kind = asString(event["kind"]);
+  // `feed.end` carries the seq of the last event (the SDK contract), so the seq guard must not drop it; applying it twice changes nothing.
+  if (seq !== null && seq <= state.lastSeq && kind !== FeedKind.feedEnd) {
     return state;
   }
-  const kind = asString(event["kind"]);
   const next = withClock(reduceKind(state, kind, event), kind, event);
-  return seq === null ? next : { ...next, lastSeq: seq };
+  return seq === null ? next : { ...next, lastSeq: Math.max(seq, state.lastSeq) };
 }
 
 /** The turn's clock from a line's `at`: the first line starts it, the line that ends the turn ends it. */
@@ -266,6 +267,13 @@ function withClock(state: LiveTurn, kind: string, event: Dict): LiveTurn {
   if (Number.isNaN(at)) return state;
   const ends = kind === FeedKind.turnEnded || kind === FeedKind.feedEnd;
   return { ...state, startedAt: state.startedAt ?? at, endedAt: ends ? (state.endedAt ?? at) : state.endedAt };
+}
+
+/** The stage an end line gives: its own word when known, else the terminal stage already reached, else the final answer (an ended turn is never left running). */
+function endStage(state: LiveTurn, event: Dict): TurnStage {
+  const stage = stageOf(asString(event["state"]));
+  if (stage !== TurnStage.Unknown) return stage;
+  return state.state !== null && isTerminal(state.state) ? state.state : TurnStage.FinalAnswer;
 }
 
 function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
@@ -371,9 +379,11 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       });
       return skill === "" || loaded.length + unavailable.length === 0 ? state : { ...state, skillChecks: [...state.skillChecks, { skill, loaded, unavailable }] };
     }
-    case FeedKind.turnPersisted:
+    case FeedKind.turnPersisted: {
+      const stage = stageOf(asString(event["state"]));
       return {
         ...state,
+        state: stage === TurnStage.Unknown ? state.state : stage,
         usage: {
           inputTokens: Number(event["inputTokens"] ?? 0),
           outputTokens: Number(event["outputTokens"] ?? 0),
@@ -382,12 +392,13 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
           costUsd: event["costUsd"] === null || event["costUsd"] === undefined ? null : String(event["costUsd"]),
         },
       };
+    }
     case FeedKind.turnEnded: {
       const error = errorText(event["error"]);
-      return { ...state, turnId, state: stageOf(asString(event["state"], state.state ?? TurnStage.FinalAnswer)), ended: true, streaming: "", retrying: null, error: error === "" ? state.error : error };
+      return { ...state, turnId, state: endStage(state, event), ended: true, streaming: "", retrying: null, error: error === "" ? state.error : error };
     }
     case FeedKind.feedEnd:
-      return { ...state, state: stageOf(asString(event["state"], state.state ?? TurnStage.FinalAnswer)), ended: true, streaming: "", retrying: null };
+      return { ...state, state: endStage(state, event), ended: true, streaming: "", retrying: null };
     case FeedKind.feedGap:
       return { ...state, gap: true };
     default:

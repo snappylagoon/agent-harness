@@ -4,6 +4,7 @@ import { FileIngestState, TERMINAL_TURN_STATES, TURN_STATES } from "@agent-harne
 
 import { ingestOf, ingestSentence } from "@agent-harness/app/features/files/Ingest";
 import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
+import { AiTurnOutcome } from "../../packages/agent/src/records/Outcome";
 import { TurnStage, badgeOf, isLive, rowOf, stageOf } from "@agent-harness/app/feed/TurnStage";
 import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
@@ -16,6 +17,10 @@ describe("TurnStage", () => {
   test("every protocol turn state has a stage of its own and a row", () => {
     expect(TURN_STATES.map((wire) => stageOf(wire))).toEqual([...TURN_STATES]);
     expect(Object.values(TurnStage).filter((stage) => stage !== TurnStage.Unknown)).toEqual([...TURN_STATES]);
+  });
+
+  test.each([...TURN_STATES, ...Object.values(AiTurnOutcome)])("the word %s is named, not Unknown", (word) => {
+    expect(stageOf(word)).not.toBe(TurnStage.Unknown);
   });
 
   test.each([...TURN_STATES])("%s: terminal, retryable, live and badge follow the protocol", (wire) => {

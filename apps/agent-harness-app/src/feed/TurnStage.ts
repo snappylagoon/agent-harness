@@ -1,5 +1,7 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { AiTurnOutcome } from "../../../../packages/agent/src/records/Outcome";
+
 // The turn state as the app knows it: ONE enum, ONE table. Terminal, retryable, live and the badge are columns of the same row, so a
 // state cannot be terminal in one place and unknown in another. The wire list is the protocol's `TURN_STATES`; `WIRE_STAGE` is typed
 // by it, so a state the protocol adds fails to compile here (and `tests/app/TurnStage.test.ts` compares the two lists at run time).
@@ -62,8 +64,21 @@ const WIRE_STAGE: Readonly<Record<WireState, TurnStage>> = {
   timed_out: TurnStage.TimedOut,
 };
 
-/** A wire turn state (or none) as a stage; a value this app does not know is `Unknown`. */
-export const stageOf = (wire: string | null): TurnStage => (wire !== null && Object.hasOwn(WIRE_STAGE, wire) ? WIRE_STAGE[wire as WireState] : TurnStage.Unknown);
+/** The engine's end words (`turn.ended` carries an `AiTurnOutcome`, not a turn state) as a stage: typed by the engine, so a new outcome is a compile error. */
+export const ENGINE_OUTCOME: Readonly<Record<AiTurnOutcome, TurnStage>> = {
+  [AiTurnOutcome.Completed]: TurnStage.FinalAnswer,
+  [AiTurnOutcome.Exhausted]: TurnStage.Exhausted,
+  [AiTurnOutcome.Failed]: TurnStage.Failed,
+  [AiTurnOutcome.Canceled]: TurnStage.Canceled,
+  [AiTurnOutcome.Suspended]: TurnStage.AwaitingInput,
+};
+
+/** A wire turn state or an engine end word (or none) as a stage; only a truly new word is `Unknown`. */
+export const stageOf = (wire: string | null): TurnStage => {
+  if (wire === null) return TurnStage.Unknown;
+  if (Object.hasOwn(WIRE_STAGE, wire)) return WIRE_STAGE[wire as WireState];
+  return Object.hasOwn(ENGINE_OUTCOME, wire) ? ENGINE_OUTCOME[wire as AiTurnOutcome] : TurnStage.Unknown;
+};
 
 export const rowOf = (stage: TurnStage): StageRow => ROWS[stage];
 

@@ -143,6 +143,7 @@ A plugin adds a hook with `registerHook(ctx, spec)` (`@agent-harness/kernel`), w
 - **Breaker.** After 5 failures in a row (`pluginBreakerThreshold`) the plugin's hooks are disabled (skipped, no verdict); `dispatcher.pluginStatus(plugin)` tells invocations, failures and `disabled`, and `dispatcher.enablePlugin(plugin)` turns them on again.
 - **Cancel.** `Host.cancelTurn` calls `dispatcher.cancelTurn(turnId)`: a plugin hook's answer that arrives after it is discarded (a `defer`, nothing recorded). The mark goes at `endTurn`.
 - **Unmount.** When the plugin unmounts, is disabled or reloads, the registry removes its entries and the host calls `unregister` for each and `unregisterPlugin` when none is left; an answer still on its way is dropped.
+- **Host lookups.** The handler's second argument has `lookups`: read-only `getIssue`, `listIssues`, `getSession` and `getProject` for the payload's session (its tenant and bound project only). Each call needs `hooks_observe` or `hooks_gate`, else `capability_denied`. No write is offered (a future write needs `access: write`). See docs/PLUGIN_CAPABILITIES.md, "Host lookups".
 - **Global kill.** `createHost({ pluginHooks: false })` runs no hook of a plugin that is not bundled and refuses its new registrations at the dispatcher. Default: on.
 
 Not built: turn tools for plugins and the later steps of the plan (docs/specs/2026-12-17-plugin-capabilities-plan.md).

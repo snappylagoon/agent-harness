@@ -17,7 +17,7 @@ Cordis allows one provider per service key. So there are two kinds of service:
 
 | Kind | Keys | Providers | Contributors |
 |---|---|---|---|
-| Registry (`Registry<T>`) | `models`, `providers`, `harnesses`, `tools`, `skills`, `prompts`, `commands`, `ui`, `agents`, `projectTypes`, `hooks` (a plugin adds one with `registerHook(ctx, spec)`: docs/HOOKS.md, "Plugin hooks") | the kernel mounts one per key at boot | any number of plugins `register` entries |
+| Registry (`Registry<T>`) | `models`, `providers`, `harnesses`, `tools`, `skills`, `prompts`, `commands`, `ui`, `agents`, `projectTypes`, `hooks` (a plugin adds one with `registerHook(ctx, spec)`: docs/HOOKS.md, "Plugin hooks"; its handler gets read-only host lookups in `call.lookups`: docs/PLUGIN_CAPABILITIES.md, "Host lookups") | the kernel mounts one per key at boot | any number of plugins `register` entries |
 | Seam (single provider) | `storage`, `clock`, `files` (and the session-side `embedding`, `access`, `screen`, `traceStore`, `tenant`) | exactly one plugin; swap it by changing which row is mounted | none |
 
 A registry entry is registered **for the life of the contributing plugin**:

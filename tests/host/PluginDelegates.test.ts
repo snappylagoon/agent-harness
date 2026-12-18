@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 import type { IDelegateOptions } from "@agent-harness/kernel";
 
-import { hostDefaultOptions, pluginDelegateOptions } from "../../packages/host/src/PluginDelegates";
+import { pluginDelegateOptions } from "../../packages/host/src/PluginDelegates";
 
 // Plugin delegate options in the host (docs/PLUGIN_CAPABILITIES.md, "Delegate options"): folded per delegate, default closed, fail closed.
 
@@ -30,24 +30,15 @@ async function world(ids: string[], allow: Record<string, string[]> | undefined)
 }
 const grants = (...ids: string[]): Record<string, string[]> => Object.fromEntries(ids.map((id) => [id, GRANT]));
 
-describe("the host default options", () => {
-  test.each([
-    ["a project chat", "p1", DEFAULT],
-    ["no project", null, {}],
-  ] as const)("%s", (_name, projectId, expected) => {
-    expect(hostDefaultOptions({ projectId })).toEqual(expected);
-  });
-});
-
 describe("plugin delegate options in the host", () => {
   test.each<[string, string[], Record<string, Row>, IDelegateOptions]>([
     ["required beats optional", ["p", "q"], { p: { options: { issue: "required" } }, q: { options: { issue: "optional" } } }, { issue: "required" }],
     ["required beats optional, other order", ["p", "q"], { p: { options: { issue: "optional" } }, q: { options: { issue: "required" } } }, { issue: "required" }],
     ["the fields of two plugins join", ["p", "q"], { p: { options: { issue: "optional" } }, q: { options: { taskFolder: "optional" } } }, DEFAULT],
     ["keys outside the patch are dropped", ["p"], { p: { options: { issue: "optional", maxRunning: 9, background: false, validateModel: true, instructions: "x" } } }, { issue: "optional" }],
-    ["junk values add nothing: the default applies", ["p"], { p: { options: { issue: "always", taskFolder: 3 } } }, DEFAULT],
-    ["a plugin that throws adds nothing: the default applies", ["p"], { p: { throws: true } }, DEFAULT],
-    ["the entry of another delegate does not apply", ["p"], { p: { agents: ["other"], options: { issue: "required" } } }, DEFAULT],
+    ["junk values add nothing", ["p"], { p: { options: { issue: "always", taskFolder: 3 } } }, {}],
+    ["a plugin that throws adds nothing", ["p"], { p: { throws: true } }, {}],
+    ["the entry of another delegate does not apply", ["p"], { p: { agents: ["other"], options: { issue: "required" } } }, {}],
     ["the entry of this delegate applies", ["p"], { p: { agents: ["reviewer"], options: { issue: "required" } } }, { issue: "required" }],
   ])("%s", async (_name, ids, rows, expected) => {
     config(rows);
@@ -60,35 +51,58 @@ describe("plugin delegate options in the host", () => {
     await kernel.dispose();
   }, 60_000);
 
-  test("a slow plugin is logged and the default applies", async () => {
+  test("a slow plugin is logged and adds nothing", async () => {
     config({ p: { delayMs: 3000, options: { issue: "required" } } });
     const kernel = await world(["p"], grants("p"));
     const told: string[] = [];
     const optionsOf = await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT, { timeoutMs: 100, log: (source) => told.push(source) });
-    expect(optionsOf("reviewer")).toEqual(DEFAULT);
+    expect(optionsOf("reviewer")).toEqual({});
     expect(told).toEqual(["plugin:p"]);
     await kernel.dispose();
   }, 60_000);
 
+  test("with no plugin a delegate takes nothing", async () => {
+    const kernel = await world([], undefined);
+    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT))("reviewer")).toEqual({});
+    await kernel.dispose();
+  }, 60_000);
+
+  test("no grant, the global kill, or an unmounted plugin: the plugin says nothing", async () => {
+    config({ p: { options: { issue: "required" } } });
+    const closed = await world(["p"], undefined);
+    expect((await pluginDelegateOptions(closed, ["reviewer"], IN_PROJECT))("reviewer")).toEqual({});
+    await closed.dispose();
+    const kernel = await world(["p"], grants("p"));
+    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT))("reviewer")).toEqual({ issue: "required" });
+    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT, { enabled: () => false }))("reviewer")).toEqual({});
+    await kernel.unmount("p");
+    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT))("reviewer")).toEqual({});
+    await kernel.dispose();
+  }, 60_000);
+});
+
+describe("the bundled issue-gate plugin owns the issue and task_folder arguments", () => {
+  const GATE = "@agent-harness/plugin-issue-gate/IssueGate";
+  const FILE = pathToFileURL(`${import.meta.dir}/../../packages/plugin-issue-gate/src/IssueGate.ts`).href;
+  const boot = async (allow: Record<string, string[]> | undefined, module = GATE) =>
+    await bootHarness({ plugins: [{ id: "gate", module }], baseUrl, reload: { cacheDir: project }, ...(allow === undefined ? {} : { allow }) });
+  const BOTH = [PluginCapability.HooksGate, PluginCapability.DelegateOptions];
+
   test.each([
     ["a project chat", IN_PROJECT, DEFAULT],
     ["no project", NO_PROJECT, {}],
-  ])("with no plugin the default is for %s", async (_name, scope, expected) => {
-    const kernel = await world([], undefined);
+  ])("granted: %s", async (_name, scope, expected) => {
+    const kernel = await boot({ gate: BOTH });
     expect((await pluginDelegateOptions(kernel, ["reviewer"], scope))("reviewer")).toEqual(expected);
     await kernel.dispose();
   }, 60_000);
 
-  test("no grant, the global kill, or an unmounted plugin: the plugin says nothing and the default applies", async () => {
-    config({ p: { options: { issue: "required" } } });
-    const closed = await world(["p"], undefined);
-    expect((await pluginDelegateOptions(closed, ["reviewer"], IN_PROJECT))("reviewer")).toEqual(DEFAULT);
-    await closed.dispose();
-    const kernel = await world(["p"], grants("p"));
-    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT))("reviewer")).toEqual({ issue: "required" });
-    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT, { enabled: () => false }))("reviewer")).toEqual(DEFAULT);
-    await kernel.unmount("p");
-    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT))("reviewer")).toEqual(DEFAULT);
+  test.each<[string, Record<string, string[]> | undefined, string]>([
+    ["no grant (not bundled)", undefined, FILE],
+    ["only hooks_gate", { gate: [PluginCapability.HooksGate] }, GATE],
+  ])("default closed with %s: a project chat takes nothing", async (_name, allow, module) => {
+    const kernel = await boot(allow, module);
+    expect((await pluginDelegateOptions(kernel, ["reviewer"], IN_PROJECT))("reviewer")).toEqual({});
     await kernel.dispose();
   }, 60_000);
 });

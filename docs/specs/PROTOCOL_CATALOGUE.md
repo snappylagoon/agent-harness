@@ -1647,3 +1647,24 @@ Typed visible page control is distinct from unavailable arbitrary Playwright sou
 | `browser.captures.list` | `session_id` | `{ items: [PNG manifest] }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | At most32 durable ready captures |
 | `browser.captures.read` | `capture_id` | binary attachment | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | Hash-verified PNG, inert octet-stream download |
 | `browser.captures.promote` | `capture_id` | FileView | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | Explicit normal attachment policy; never automatic model attachment |
+
+
+### 4.26a Computer controller (the app drains computer actions)
+
+The app binds its native computer controller and drains queued computer actions through the ordinary API with a normal client token; there is no private native bridge (docs/COMPUTER.md). All five methods need `computer:control` and a caller in the host tenant. The claim and the receipt are fenced by the bound controller reference: after an unbind, or when another controller is bound, they refuse `version_conflict`. A controller replacement is refused `version_conflict` while a window is retained for another controller.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `computer.controller.bind` | rest | `POST /api/v1/harness/computer/controller` | `bindComputerController` | EXISTS | computer:control |
+| `computer.controller.unbind` | rest | `POST /api/v1/harness/computer/controller/unbind` | `unbindComputerController` | EXISTS | computer:control |
+| `computer.actions.pending` | rest | `GET /api/v1/harness/computer/actions/pending` | `pendingComputerActions` | EXISTS | computer:control and session view |
+| `computer.actions.claim` | rest | `POST /api/v1/harness/computer/actions/{action_id}/claim` | `claimComputerAction` | EXISTS | computer:control |
+| `computer.actions.receipt` | rest | `POST /api/v1/harness/computer/actions/{action_id}/receipt` | `submitComputerReceipt` | EXISTS | computer:control |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `computer.controller.bind` | `controller_instance_id`, `controller_epoch` | `{}` | `automation_resource_not_found`, `version_conflict` | Idempotent for the same reference |
+| `computer.controller.unbind` | none | `{}` | `automation_resource_not_found` | Idempotent; later claims and receipts are refused |
+| `computer.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `automation_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current controller; at most 50 |
+| `computer.actions.claim` | `action_id`, `controller_instance_id`, `controller_epoch` | the controller request, or `null` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | A second claim answers `null`; the request carries identity, deadline, authority and the typed action |
+| `computer.actions.receipt` | `action_id`, `receipt` | `{}` | `automation_resource_not_found`, `invalid_input`, `version_conflict` | One receipt per action: the same receipt again is accepted, a different one is refused `invalid_input` |

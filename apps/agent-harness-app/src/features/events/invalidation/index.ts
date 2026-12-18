@@ -45,9 +45,6 @@ export const NO_UI_EFFECT: readonly string[] = [
   EventType.SelfEditApprovalRequested,
   EventType.SelfEditJobChanged,
   EventType.SelfEditApprovalAnswered,
-  // the login-wall handoff has no app surface yet: the page state is read on demand
-  EventType.BrowserLoginWallDetected,
-  EventType.BrowserPersonResumed,
   // operator signal, shown by the notification feature
   EventType.WebhookDeliveryFailed,
 ];

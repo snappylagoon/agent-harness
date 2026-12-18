@@ -28,6 +28,10 @@ export const EventType = {
   ProjectUpdated: "project.updated",
   ProjectDeleted: "project.deleted",
   SessionProjectChanged: "session.project_changed",
+  /** A chat's folder list, or its project-folders flag, changed; `data` is `SessionFoldersChangedData` (`{ session_id }`). */
+  SessionFoldersChanged: "session.folders_changed",
+  /** The library of folders (the host's folder file) changed; `data` is `{}`. */
+  WorkspaceFoldersChanged: "workspace.folders_changed",
   /** A task folder was made (every repo ready); `data` is `TaskFolderFactData`. Published after the disk and git work settles. */
   TaskFolderCreated: "task_folder.created",
   /** A task folder was removed; `data` is `TaskFolderRemovedData`. Published only after the removal succeeded. */

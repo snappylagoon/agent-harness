@@ -11,6 +11,9 @@ export type SessionProjectChangedData = {
   readonly workspace: string | null;
 };
 
+/** A chat's folder list or flag changed; ids only, never paths. */
+export type SessionFoldersChangedData = { readonly session_id: string };
+
 export type ProjectFact =
   | { readonly type: typeof EventType.ProjectCreated | typeof EventType.ProjectUpdated | typeof EventType.ProjectDeleted; readonly data: ProjectFactData }
   | { readonly type: typeof EventType.SessionProjectChanged; readonly data: SessionProjectChangedData };

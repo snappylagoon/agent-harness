@@ -23,6 +23,7 @@ import { ISSUES_ENTITIES, ISSUES_ENTITY_OF_RECORD } from "./EntitiesIssues";
 import { MEMORY_ENTITIES, MEMORY_ENTITY_OF_RECORD } from "./EntitiesMemory";
 import { OPERATIONS_ENTITIES, OPERATIONS_ENTITY_OF_RECORD } from "./EntitiesOperations";
 import { PROJECTS_ENTITIES, PROJECTS_ENTITY_OF_RECORD } from "./EntitiesProjects";
+import { SESSION_FOLDERS_ENTITIES, SESSION_FOLDERS_ENTITY_OF_RECORD } from "./EntitiesSessionFolders";
 import { RECORDS_ENTITIES, RECORDS_ENTITY_OF_RECORD } from "./EntitiesRecords";
 import { SECRETS_ENTITIES, SECRETS_ENTITY_OF_RECORD } from "./EntitiesSecrets";
 import { SEARCH_ENTITIES, SEARCH_ENTITY_OF_RECORD } from "./EntitiesSearch";
@@ -50,6 +51,7 @@ export * from "./EntitiesOperations";
 export * from "./EntitiesPluginData";
 export * from "./EntitiesPluginGrants";
 export * from "./EntitiesProjects";
+export * from "./EntitiesSessionFolders";
 export * from "./EntitiesRecords";
 export * from "./EntitiesSearch";
 export * from "./EntitiesSecrets";
@@ -58,7 +60,7 @@ export * from "./EntitiesVersions";
 export * from "./EntitiesViews";
 
 /** Every entity, in the order `createSchema` may make them. */
-export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...LINEAGE_ENTITIES, ...BROWSER_PROFILES_ENTITIES, ...COMPUTER_PROFILES_ENTITIES, ...PLUGIN_DATA_ENTITIES, ...PLUGIN_GRANTS_ENTITIES];
+export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...SESSION_FOLDERS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...LINEAGE_ENTITIES, ...BROWSER_PROFILES_ENTITIES, ...COMPUTER_PROFILES_ENTITIES, ...PLUGIN_DATA_ENTITIES, ...PLUGIN_GRANTS_ENTITIES];
 
 /** A record's fields, from its `newX` factory, with the entity that stores it: what the mapping check compares. */
 export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
@@ -74,6 +76,7 @@ export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   ...AUTH_ENTITY_OF_RECORD,
   ...AGENTS_ENTITY_OF_RECORD,
   ...PROJECTS_ENTITY_OF_RECORD,
+  ...SESSION_FOLDERS_ENTITY_OF_RECORD,
   ...ISSUES_ENTITY_OF_RECORD,
   ...OPERATIONS_ENTITY_OF_RECORD,
   ...VERSIONS_ENTITY_OF_RECORD,

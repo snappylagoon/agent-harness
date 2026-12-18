@@ -160,6 +160,8 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "computer.actions.claim": "computer:control",
   "computer.actions.receipt": "computer:control",
   "computer.takeover.report": "computer:control",
+  "computer.captures.upload": "computer:control",
+  "computer.consent.screenshots": "computer:authorize",
   "computer.status": "computer:read",
   "computer.grants.revoke": "computer:authorize",
   "computer.resume": "computer:authorize",

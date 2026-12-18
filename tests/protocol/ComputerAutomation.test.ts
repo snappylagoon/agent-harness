@@ -47,10 +47,9 @@ test.each<[string, ComputerAction]>([
 ])("an observe grant admits %s", (_name, action) => {
   expect(computerControllerRequest({ ...request("observe"), action }).action.kind).toBe(action.kind);
 });
-test("a screenshot needs the screenshot authority flag", () => {
+test.each([true, false])("a screenshot is admitted whatever the pixel consent flag (%p) says: the flag gates only the model", (flag) => {
   const action = { kind: "screenshot", expectedTargetEpoch: 1 };
-  expect(() => computerControllerRequest({ ...request("drive", false), action })).toThrow();
-  expect(computerControllerRequest({ ...request("drive", true), action }).action.kind).toBe("screenshot");
+  expect(computerControllerRequest({ ...request("drive", flag), action }).action.kind).toBe("screenshot");
 });
 test("typed text is bounded", () => {
   const action = { kind: "type", expectedTargetEpoch: 1, snapshotId: "s", elementRef: "e", text: "x".repeat(COMPUTER_CONTROLLER_LIMITS.typeChars + 1) };

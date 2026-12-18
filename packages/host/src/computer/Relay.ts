@@ -1,6 +1,6 @@
 import type { ComputerActionReceipt, ComputerControllerIdentity, ComputerControllerRequest } from "@agent-harness/core";
 import { ComputerActionKind, ComputerReceiptKind, deferred, withTimeout } from "@agent-harness/core";
-import { acceptComputerReceipt, advanceComputerCapture, claimComputerAction, reconcileComputerActions, type AutomationTransactions, type ComputerServiceAuthority } from "@agent-harness/sessions/services";
+import { acceptComputerReceipt, advanceComputerCapture, claimComputerAction, ComputerCaptureService, reconcileComputerActions, type AutomationTransactions, type ComputerServiceAuthority } from "@agent-harness/sessions/services";
 import { computerCaptureId } from "@agent-harness/sessions";
 import type { SecretPlaceholders } from "../browser/Secrets";
 
@@ -22,15 +22,22 @@ export class HostComputerAutomationRelay {
   secrets?: SecretPlaceholders;
   private readonly targets = new Map<string, ComputerControllerIdentity>();
   private readonly nativeCaptures = new Set<string>();
+  /** The person's consent for pixels to reach the model: in memory, off by default, cleared when the controller unbinds or a new one binds. The app tells the host through `computer.consent.screenshots`. */
+  private screenshots = false;
+  private readonly captures: ComputerCaptureService;
   private targetsDrained = deferred<void>();
   private capturesDrained = deferred<void>();
   constructor(private readonly transaction: AutomationTransactions, private readonly tenant: () => string) {
+    this.captures = new ComputerCaptureService(transaction, () => this.authority());
     this.targetsDrained.resolve();
     this.capturesDrained.resolve();
   }
+  get screenshotsToModel(): boolean { return this.screenshots; }
+  setScreenshotsToModel(enabled: boolean): void { this.screenshots = enabled; }
   readonly bindController = (reference: ComputerControllerReference | null): void => {
-    if (reference === null) { this.binding = null; return; }
+    if (reference === null) { this.binding = null; this.screenshots = false; return; }
     if ((this.targets.size > 0 || this.nativeCaptures.size > 0) && (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch)) throw new Error("native computer cleanup is unconfirmed; controller replacement refused");
+    if (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch) this.screenshots = false;
     this.binding = { phase: "active", reference: Object.freeze({ controllerInstanceId: reference.controllerInstanceId, controllerEpoch: reference.controllerEpoch }) };
   };
   readonly closeInputs = async (): Promise<void> => { if (this.binding !== null) this.binding = { ...this.binding, phase: "closing" }; };
@@ -49,6 +56,8 @@ export class HostComputerAutomationRelay {
   async reconcile(): Promise<void> {
     const actions = await this.transaction(env => env.uow.computerAutomation.pendingActions(this.tenant(), 100));
     for (const sessionId of new Set(actions.map(action => action.sessionId))) await this.transaction(env => reconcileComputerActions(env, sessionId, this.authority()));
+    const captures = await this.transaction(env => env.uow.computerAutomation.pendingCaptures(this.tenant(), 16));
+    for (const capture of captures) if (capture.tenant === this.tenant()) await this.captures.reconcile(capture.id);
   }
   private check(reference: ComputerControllerReference, operation: ComputerControllerOperation, cleanup = false) {
     operation.signal.throwIfAborted();
@@ -87,6 +96,11 @@ export class HostComputerAutomationRelay {
         this.nativeCaptures.add(receipt.actionId);
       }
     }
+  }
+  /** The PNG of a screenshot action: verified against its receipt, then kept. A late or foreign upload is refused. */
+  async capture(reference: ComputerControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: Uint8Array, operation: ComputerControllerOperation): Promise<void> {
+    await operation.assertCurrent(); this.check(reference, operation);
+    await this.captures.capture(reference, bytes, operation);
   }
   /** The native side freed (or failed to free) the capture buffer of a screenshot action. */
   async release(receipt: ComputerControllerReference & { readonly actionId: string; readonly kind: "released" | "cleanup_unconfirmed" }, operation: ComputerControllerOperation): Promise<void> {

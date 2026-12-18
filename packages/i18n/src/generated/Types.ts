@@ -50,6 +50,7 @@ export interface MessageValues {
   "app.composer.dictationEngineFailed": {  };
   "app.composer.dictationEngineStopped": {  };
   "app.composer.dictationEngineStoppedCause": { "cause": string | number };
+  "app.composer.dictationInterim": {  };
   "app.composer.dictationInterrupted": {  };
   "app.composer.dictationLevel": {  };
   "app.composer.dictationMicDeniedLinux": {  };

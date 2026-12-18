@@ -276,7 +276,7 @@ export function hostSpeechStart(
   if (destination === SpeechDestination.Local) {
     state.requireLocalReady(localModelId(model));
   }
-  const started = state.service.start({ language: input.language, run: input.run ?? 0, model, removeFillers: input.removeFillers, vocabulary: input.vocabulary, vad: input.vad, early: input.early });
+  const started = state.service.start({ language: input.language, run: input.run ?? 0, model, removeFillers: input.removeFillers, vocabulary: input.vocabulary, vad: input.vad, early: input.early, local: destination === SpeechDestination.Local });
   if (destination === SpeechDestination.Local) {
     // the engine settings are the host's, the last session's value wins; a session without `use_gpu` is a CPU session, one without `keep_loaded_s` leaves the timer as it was
     state.configureEngine({ useGpu: input.useGpu === true, keepLoadedS: input.keepLoadedS });

@@ -122,6 +122,8 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
   const reset = (): void => { generation++; bound = null; consent.unbound(); for (const id of active.keys()) cancel(id); void port.reset().catch(() => undefined); };
   return {
     enqueue, cancel, reset,
+    /** Bind the controller now, so the host reports computer use as available before any action exists. A failure is retried at the next call. */
+    bind(): void { if (!stopped) void ensureBound().catch(() => undefined); },
     stop(): void { stopped = true; reset(); consent.stop(); void client.computer.controller.unbind({}).catch(() => undefined); },
   };
 }
@@ -133,7 +135,7 @@ export interface ComputerActionFeed {
   stop(): void;
 }
 /** Host facts wake private claims; they never carry command authority. The existing single bus owner supplies initial, reconnect, gap and disconnect signals. */
-export function connectComputerActions(client: AgentClient, port: ComputerAutomationPort): ComputerActionFeed {
+export function connectComputerActions(client: AgentClient, port: ComputerAutomationPort, options: { readonly bindWhen?: () => boolean } = {}): ComputerActionFeed {
   const consumer = createComputerActionConsumer(client, port);
   const revisions = new Map<string, number>();
   let generation = 0, stopped = false;
@@ -154,6 +156,8 @@ export function connectComputerActions(client: AgentClient, port: ComputerAutoma
     },
     reconcile() {
       if (stopped) return;
+      // the host reads no controller as `no_controller` and offers no tool, so the window that owns the chats binds at once, not at the first action
+      if (options.bindWhen?.() === true) consumer.bind();
       const current = ++generation;
       const sessions = dockChatSessionIds();
       for (const sessionId of sessions) {

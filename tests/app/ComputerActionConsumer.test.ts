@@ -255,3 +255,15 @@ test("the person's flag is sent to the host after the bind", async () => {
     expect(w.log.consent).toEqual([{ enabled: false }]);
   } finally { w.feed.stop(); }
 });
+
+test("the feed binds the controller at the first reconcile when the window owns the chats, with no action needed; a window with no chats never binds", async () => {
+  for (const [bindWhen, binds] of [[true, 1], [false, 0]] as const) {
+    const log = { binds: 0 };
+    const client = { computer: { consent: { screenshots: async () => ({}) }, controller: { bind: async () => { log.binds++; return {}; }, unbind: async () => ({}) }, actions: { pending: async () => ({ items: [] }) } } } as unknown as AgentClient;
+    const feed = connectComputerActions(client, { bind: async () => undefined, perform: async () => { throw new Error("none"); }, cancel: async () => undefined, reset: async () => undefined } as unknown as ComputerAutomationPort, { bindWhen: () => bindWhen });
+    feed.reconcile();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(log.binds).toBe(binds);
+    feed.stop();
+  }
+});

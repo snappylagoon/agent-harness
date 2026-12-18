@@ -31,6 +31,8 @@ A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginMa
 
 Without a `plugin.json`, the loader falls back to `package.json`. The `id` is the package `name` without the `@scope/` and `plugin-` prefixes. The title comes from the id. The description comes from `package.json`; the loader clips it to 120 characters with an ellipsis. The category is `other`. `manifestFolderOf(modulePath)` finds the package folder of a resolved source file. It stops at a `node_modules` folder.
 
+Every bundled `packages/plugin-*` folder holds a `plugin.json` with the `id`, `title`, `description`, `category`, `experimental` and `capabilities` that `plugins.list` shows. One file covers one package, even when the package holds several `definePlugin` names. `tests/kernel/BundledManifests.test.ts` checks them.
+
 The kind of a plugin is `core` or `community`. The kernel derives it from the trust with `pluginKind(trust)`: `bundled` gives `core`, every other trust gives `community`. A plugin never sets its own trust or kind. At load, `checkManifestAgainstCode(manifest, { name, capabilities })` lists a mismatch between the manifest and the code: an id that differs from the `definePlugin` name, and capabilities that differ as sets.
 
 ## Seams and registries

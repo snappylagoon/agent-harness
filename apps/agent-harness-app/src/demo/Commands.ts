@@ -548,6 +548,15 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     "plugins.audit.list": () => ({ items: [], next_cursor: null }),
     "plugins.safe_mode.set": (params) => ({ enabled: params.enabled, takes_effect: "restart", persisted: false }),
     "plugins.kill_all.set": (params) => ({ enabled: params.enabled }),
+    // the demo has no community catalogue: the list is empty, the gate is restricted, and nothing can be installed
+    "plugins.catalogue.list": () => ({ gate: "restricted", items: [] }),
+    "plugins.community_gate.get": () => ({ gate: "restricted" }),
+    "plugins.community_gate.set": (params) => ({ gate: params.gate }),
+    "marketplace.community.inspect": (params) => { throw fail("marketplace_not_found", `"${params.id}" is not in the community catalogue`); },
+    "marketplace.community.install": (params) => { throw fail("marketplace_not_found", `"${params.id}" is not in the community catalogue`); },
+    "marketplace.community.update_check": (params) => { throw fail("marketplace_not_found", `${params.id} is not installed`); },
+    "marketplace.community.update": (params) => { throw fail("marketplace_not_found", `${params.id} is not installed`); },
+    "marketplace.community.uninstall": (params) => { throw fail("marketplace_not_found", `${params.id} is not installed`); },
     "plugins.reset": (params) => {
       plugin(params.id);
       switched.delete(params.id);

@@ -64,7 +64,7 @@ const FORBIDDEN = [
 const CONFLICT = [
   "self_edit_conflict",
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
-  "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
+  "turn_in_flight", "timeline_exists", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "approval_claimed", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
   "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required",
   "checksum_mismatch", "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy",

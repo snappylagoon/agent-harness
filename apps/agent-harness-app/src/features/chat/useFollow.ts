@@ -17,6 +17,7 @@ type State = { readonly turnId: string | null; readonly live: LiveTurn | null; r
 type Action =
   | { readonly type: "begin"; readonly turnId: string; readonly userText: string }
   | { readonly type: "line"; readonly turnId: string; readonly line: FeedLine }
+  | { readonly type: "lines"; readonly turnId: string; readonly lines: readonly FeedLine[] }
   | { readonly type: "failed"; readonly turnId: string; readonly message: string }
   | { readonly type: "clear" };
 
@@ -28,6 +29,8 @@ export function followReducer(state: State, action: Action): State {
       return { turnId: action.turnId, live: emptyLiveTurn(action.userText, action.turnId), error: null };
     case "line":
       return state.turnId !== action.turnId || state.live === null ? state : { ...state, live: reduceFeed(state.live, action.line) };
+    case "lines":
+      return state.turnId !== action.turnId || state.live === null ? state : { ...state, live: action.lines.reduce(reduceFeed, state.live) };
     case "failed":
       return state.turnId === action.turnId ? { ...state, live: null, error: action.message } : state;
     case "clear":
@@ -47,6 +50,11 @@ export type Follower = {
   clear(): void;
 };
 
+/** The pause that joins the lines of one burst into one render: about one frame. A timer, not `requestAnimationFrame`, which a hidden window pauses (the stream would stall) and a test environment fires at once. */
+export const FRAME_MS = 16;
+const nextFrame = (run: () => void): number => setTimeout(run, FRAME_MS) as unknown as number;
+const cancelFrame = (id: number): void => clearTimeout(id);
+
 export function useFollow(client: AgentClient, sessionId: string): Follower {
   const [state, dispatch] = useReducer(followReducer, idle);
   const stop = useRef<(() => void) | null>(null);
@@ -63,11 +71,23 @@ export function useFollow(client: AgentClient, sessionId: string): Follower {
       dispatch({ type: "begin", turnId, userText });
       const stream = client.turns.follow({ sessionId, turnId });
       let stopped = false;
+      // The lines of a frame are folded in ONE dispatch (a delta is a few characters; a render per delta is far more than the screen can draw). The end of the feed folds what is left first.
+      let queued: FeedLine[] = [];
+      let frame: number | undefined;
+      const flush = (): void => {
+        if (frame !== undefined) { cancelFrame(frame); frame = undefined; }
+        if (queued.length === 0) return;
+        const lines = queued;
+        queued = [];
+        dispatch({ type: "lines", turnId, lines });
+      };
       stop.current = () => {
         stopped = true;
+        if (frame !== undefined) cancelFrame(frame);
         void stream.close();
       };
       const fail = (message: string): void => {
+        flush();
         dispatch({ type: "failed", turnId, message });
         onFailed?.();
       };
@@ -80,11 +100,13 @@ export function useFollow(client: AgentClient, sessionId: string): Follower {
             }
             const feed = line as unknown as FeedLine;
             ended = ended || feed.e["kind"] === FeedKind.feedEnd;
-            dispatch({ type: "line", turnId, line: feed });
+            queued.push(feed);
+            frame ??= nextFrame(flush);
           }
           if (stopped) {
             return;
           }
+          flush();
           if (ended) {
             onEnded?.();
           } else {

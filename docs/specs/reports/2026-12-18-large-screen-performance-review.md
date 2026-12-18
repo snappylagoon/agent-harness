@@ -1,0 +1,41 @@
+Status: Investigation complete; source review only. Runtime bottlenecks and performance gains remain unmeasured. No application changes proposed here have been implemented.
+
+# Large-screen app performance
+
+Two independent Pi workers reviewed rendering/layout and update/subscription costs using `openrouter/openai/gpt-6-luna`, medium effort. The coordinator checked the main causal paths against the current sources. Both workers completed successfully without changing repository files, running tests, starting servers, or encountering stale commands.
+
+## Assessment
+
+A large screen can expose more content and increase raster work. The strongest code-backed CPU risks instead scale with retained history, growing streamed text, and mounted chat panes. A profile must distinguish these cases before selecting a fix. Physical resolution alone does not establish CSS viewport size: record OS scaling, app zoom and devicePixelRatio.
+
+The earlier resize phase 1 is already implemented: narrow-box width writes, frame coalescing, dock layout scheduling, native/PTY resize holds, a pointer shield, disabled resize masks and board card containment. Its plan explicitly leaves real-window numbers pending. Repeating those changes would not address the remaining uncertainty.
+
+## Findings and proposed order
+
+| Priority | Mechanism and source evidence | Proposed improvement | Limits and acceptance evidence |
+|---|---|---|---|
+| 1 | Each live update scans/copies stored turns in `screens/chat/ChatScreen.tsx:306-317`; `:355` also maps the full history through `features/chat/MessageRail.ts:59-66`. The rail caches individual marks, but still walks the array. Only the displayed turns are windowed. | Separate the settled history from the live turn in rendering and rail derivation so a delta updates the live entry without rebuilding history-sized arrays. | This is history-dependent, not inherently resolution-dependent. Profile 30 versus 300+ stored turns with the same visible window and stream. Settled cards and marks must retain identity; branching, optimistic sends and rail navigation must remain correct. |
+| 2 | `features/layout/DockviewAdapter.ts:26-36` keeps hidden chat panels mounted. `features/layout/PaneHost.tsx:277-285` supplies ChatView without visibility; up to eight retained chats can remain mounted before suspension (`features/layout/Layout.ts:449-455`). Their feed/update work can continue while hidden. | Make presentation work visibility-aware while retaining drafts and scroll state. Prefer separating canonical feed state from rendering; avoid losing background completion/approval events. | Compare one visible chat with one, four and eight retained panes, including streaming background chats. Confirm hidden panes account for material CPU before changing ownership. Use the existing event/invalidation owner. |
+| 3 | Turn boundary invalidation uses global prefixes in `client/Query.ts:104-107`. The bus handler passes only event type into `invalidatesOf` (`features/events/useBusInvalidation.ts:122-134`), despite turn events carrying session identity. | Use the existing `boundaryOf(sessionId)` for session-specific queries, plus genuinely shared list/summary keys. Preserve broad gap/reconnect recovery. | Count requests when one of several mounted sessions finishes: unrelated session detail queries should not refetch. Validate duplicate events, absent/invalid session identity, gaps and reconnects. |
+| 4 | `features/chat/Transcript.ts:13-24` initially mounts 30 turns and reveals 50 more per click. `components/ui/message-scroller.tsx:75-88` uses CSS content visibility, which skips some browser work but leaves React children mounted. Markdown is still created for those children. | If mount/scroll profiles justify it, defer expensive bodies using the existing near-viewport signal, or implement a virtual transcript with stable placeholders and scroll anchoring. | A taller viewport reduces offscreen savings. Preserve rail jumps, selection, find behavior, scroll position and dynamic-height updates. This is a larger change than priorities 1 and 3. |
+| 5 | `features/markdown/Markdown.tsx:68-78` memoizes completed blocks, but `features/markdown/Blocks.ts:11-27` scans the full text again and the growing active block is reparsed. Reference definitions can disable splitting. | If parser work dominates, incrementally split the stream and reuse the stable prefix, with a fallback for document-wide Markdown constructs. | Do not describe this as reparsing every finished block: existing memoization avoids that. Compare long paragraphs, fenced code, ordinary paragraphs and reference definitions. Preserve parse semantics. |
+| 6 | Live dock reflow remains deliberate in `features/layout/SyncResize.ts:22-29,42-55`. Chat/dock masks remain active outside resize; board list/columns map all items. | Profile layout, paint and raster separately. Try a temporary DevTools mask-disable A/B. Consider the existing four-column shell proposal only if shell reflow is dominant; consider board row virtualization for large lists. | A mask is a diagnostic lead, not a proven GPU bottleneck. Keep overlay position updates unless a measured replacement preserves alignment. Validate native panes and board drag/drop. |
+
+All paths above are under `apps/agent-harness-app/src/`. Priorities are provisional implementation order, not measured contribution percentages.
+
+## Measurement and decision protocol
+
+1. Use the same build, machine, power mode, dataset, theme and pane arrangement. Record physical display size, OS scaling, app zoom, CSS viewport dimensions and devicePixelRatio. Compare ordinary desktop and large-screen conditions; where possible also compare matched CSS viewports at different pixel densities.
+2. Record scroll, typing during streaming, turn completion, and sidebar/dock drags separately. Include 30 displayed turns, an expanded transcript, a long single-block reply, the Tasks board in columns/list, and one versus several retained chats. Change one dimension at a time; warm once and collect at least five samples per condition.
+3. Use Chromium/WebView2 Performance tracks to identify JavaScript, React work, Recalculate Style, Layout, Paint/Raster, long tasks and network refetches. Use existing render/freeze/resize probes as supporting evidence. If matching CSS viewports remain slower at higher pixel density with dominant raster work, prioritize paint experiments; if CPU tracks grow with history or pane count, prioritize the corresponding update path.
+4. For repeatable drags use the existing `window.__resizeProbe.run({ target: "left", distancePx: 200, steps: 60, stepDelayMs: 16 })`, repeating for right and dock. Also drag manually: synthetic pointer events do not prove trusted-input or native-pane behavior.
+5. Existing resize targets are p95 frame time at most 20 ms and fewer than 5% of frames above 20 ms. Inspect traces for per-frame limits: `lib/ResizeProbe.ts:65-93` currently reports width writes and dock layouts divided by frame count, so those values are averages and cannot prove an individual frame never exceeded its limit.
+6. Compare the selected change against its baseline using the same workload. Run only the relevant golden tier/step for verification; focused changed-file tests are allowed while developing a feature. Browser measurements remain necessary to substantiate performance claims.
+
+## Related work and limits
+
+The resize plan is `../2026-12-18-resize-performance-plan.md`; its Phase 1 status says built with real-window measurement pending. The turn-boundary plan is `../2026-12-18-turn-boundary-freeze-plan.md`. The specs index still described both as unbuilt at review time. Updating all historical status text is outside this investigation.
+
+The update worker also flagged workspace Git probing during turn execution (`packages/sessions/src/services/TurnExecute.ts:56-63,299`; `packages/host/src/WorkspaceProbe.ts:18-22`) for follow-up against the turn-freeze invariant. This could affect turn-boundary responsiveness regardless of display size; it is not established as the large-screen cause.
+
+No runtime reproduction, benchmark or test was run. No speedup is claimed. No command went stale and no process required cleanup. The report and its index entry are the only repository changes from this review.

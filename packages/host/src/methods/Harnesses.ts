@@ -1,4 +1,5 @@
-import { AiErrorCode, HarnessAvailability, TerminalShellKind, TerminalStatus, TerminalWaitReason, TerminalWaitUntil, type AiCaller, type HarnessId } from "@agent-harness/core";
+import { AiErrorCode, HarnessAvailability, HarnessId, TerminalShellKind, TerminalStatus, TerminalWaitReason, TerminalWaitUntil, type AiCaller } from "@agent-harness/core";
+import { discoverCodexModels, codexRuntime } from "@agent-harness/harnesses";
 import { AvailabilityEventKind, HARNESS_DESCRIPTORS, HarnessModelCache, HarnessProbe, UNPROBED, availabilityFlags, descriptorOf, type HarnessAvailabilityState, type HarnessModelDiscover, type HarnessModelList } from "@agent-harness/harnesses";
 
 import { TerminalError } from "../terminals/Errors";
@@ -33,7 +34,7 @@ const SIGN_IN_WAIT_MS = 120_000;
 export type HarnessesOptions = {
   /** The probe; tests pass one with stub executables or a fake spawn. Default: one on the process PATH, made at first use. */
   readonly probe?: HarnessProbe;
-  /** The model discovery seam (steps h4 and h5 fill it for ACP harnesses); default: none, so the descriptor lists answer. */
+  /** Model discovery seam. By default Codex uses app-server; injected probes remain offline unless discovery is supplied. */
   readonly discover?: HarnessModelDiscover;
 };
 
@@ -145,7 +146,7 @@ export class HarnessesState {
   }
 
   get models(): HarnessModelCache {
-    this.#models ??= new HarnessModelCache(this.#options.discover);
+    this.#models ??= new HarnessModelCache(this.#options.discover ?? (this.#options.probe === undefined ? ((id) => id === HarnessId.Codex ? discoverCodexModels() : Promise.resolve(null)) : undefined));
     return this.#models;
   }
 
@@ -246,7 +247,7 @@ export async function hostHarnessesSignIn(host: Parameters<typeof hostCreateTerm
   if (state.kind !== HarnessAvailability.SignedOut) {
     throw new TerminalError(AiErrorCode.HarnessNotSignedOut, `${descriptor.displayName} is ${state.kind === UNPROBED ? "not probed" : state.kind}: sign in is for a signed out harness`, { harness_id: input.harnessId, state: state.kind });
   }
-  const create: CreateTerminalInput = { caller: input.caller, cols: input.cols ?? SIGN_IN_COLS, rows: input.rows ?? SIGN_IN_ROWS, title: `${descriptor.displayName} sign in` };
+  const create: CreateTerminalInput = { caller: input.caller, cols: input.cols ?? SIGN_IN_COLS, rows: input.rows ?? SIGN_IN_ROWS, title: `${descriptor.displayName} sign in`, ...(input.harnessId === HarnessId.Codex ? { runtimeEnv: codexRuntime().env } : {}) };
   const terminal = await hostCreateTerminal(host, ready, create);
   const shell = pickShell(await ready.shells(), terminal.shell);
   ready.registry.input(terminal.id, new TextEncoder().encode(`${loginLine(command, shell.kind)}\r`));

@@ -1,4 +1,4 @@
-Status: Investigation complete. No application or authentication behavior changed; implementation and a real subscription-backed turn remain pending.
+Status: Initial implementation built: desktop Codex login reuse, managed CLI/home references, native model discovery and routing. A real subscription-backed turn passed through the managed engine bundle; integrated browser sign-in and live approval/cancel/resume gates remain pending. Usage: [SUBSCRIPTION_HARNESSES.md](../../SUBSCRIPTION_HARNESSES.md); evidence: [runtime report](../reports/2026-12-18-codex-account-runtime.md). The investigation below records the original findings.
 
 # Use a personal Codex account in the desktop app
 

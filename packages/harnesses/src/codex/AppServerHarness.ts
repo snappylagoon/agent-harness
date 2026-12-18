@@ -9,6 +9,9 @@ import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
 import { CodexBinding, sandboxFor } from "./Binding";
+import { hasChatGptAccount } from "./Account";
+import { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
+import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode } from "@agent-harness/core";
 import {
   CODEX_CLIENT,
   CodexApprovalPolicy,
@@ -64,10 +67,22 @@ export class CodexAppServerHarness extends CliHarness {
   override capabilities = CODEX_CAPABILITIES;
 
   private readonly codex: CodexBinding;
+  private accountModel: string | null = null;
 
   constructor(config: CliHarnessOptions, binding: CodexBinding = new CodexBinding()) {
     super(binding, config);
     this.codex = binding;
+    const route = this.options.codexRoute as CodexModelRoute | undefined;
+    if (route?.kind === CodexModelRouteKind.Account) this.accountModel = route.modelId;
+  }
+
+  async textSettings(model: string, values: Readonly<Record<string, unknown>>) {
+    const route = this.options.codexRoute as CodexModelRoute | undefined;
+    if (route?.kind !== CodexModelRouteKind.Account) return null;
+    // Context bookkeeping only: the native CLI owns its generation limits and model capabilities.
+    this.accountModel = nativeCodexModelId(model) ?? route.modelId;
+    const result = AiResolvedTextSettingsSchema.safeParse({ modelId: this.accountModel ?? model, maxOutputTokens: 8192, ...values });
+    return result.success ? result.data : aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "Invalid Codex account turn settings", retryable: false });
   }
 
   /**
@@ -237,10 +252,14 @@ export class CodexAppServerHarness extends CliHarness {
     let failure: string | null = null;
     move({ kind: CodexEventKind.Spawned });
     try {
-      const options = { cwd: this.cwd, approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: sandboxFor(this.options, this.codex.codingTools) };
+      const route = this.options.codexRoute as CodexModelRoute | undefined;
+      const options = { cwd: this.cwd, approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: sandboxFor(this.options, this.codex.codingTools), ...(route?.kind === CodexModelRouteKind.Account ? { modelProvider: "openai", ...(this.accountModel === null ? {} : { model: this.accountModel }) } : {}) };
       await until(connection.request(CodexMethod.Initialize, { clientInfo: CODEX_CLIENT, capabilities: { experimentalApi: false } }));
       connection.notify(CodexMethod.Initialized, {});
       move({ kind: CodexEventKind.Initialized });
+      if (route?.kind === CodexModelRouteKind.Account && !hasChatGptAccount(await until(connection.request(CodexMethod.AccountRead, { refreshToken: false })))) {
+        throw new Error("Codex needs a ChatGPT account login. Sign in with codex login in the selected Codex home, then refresh Settings > Harnesses.");
+      }
       const resume = typeof this.options.resume === "string" && this.options.resume !== "" ? this.options.resume : null;
       const started = rowOf(
         await until(

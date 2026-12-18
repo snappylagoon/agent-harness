@@ -78,6 +78,7 @@ import type { AiExpired, AiResolution, AiSuspension } from "./records/Suspension
 import type { AiAgentDefaults, AiAgentRequest } from "./Request";
 import { AiAgentResponseSchema } from "./Response";
 import type { AiAgentResponse } from "./Response";
+import type { IAiHarness } from "./harness/Port";
 
 /**
  * The conversation a request names, and the one its history already belongs to (the context's, or the response it
@@ -140,6 +141,7 @@ export async function start(options: {
   readonly at: Date;
   readonly step: AiGraphStep;
   readonly resumed?: AiResumption | null;
+  readonly textSettings?: IAiHarness["textSettings"];
 }): Promise<AiAgentContext | AiRefused> {
   const { defaults, request, at, step } = options;
   const resumed = options.resumed ?? null;
@@ -223,8 +225,9 @@ export async function start(options: {
     );
   }
 
-  // 3 · the settings, as `text()` builds them, from the catalogue's defaults
-  const resolvedSettings = await step.generator.textSettings(model, { ...defaults.settings, ...request.settings });
+  // 3 · native harness settings when supplied, otherwise the catalogue defaults used by `text()`
+  const values = { ...defaults.settings, ...request.settings };
+  const resolvedSettings = await options.textSettings?.(model, values) ?? await step.generator.textSettings(model, values);
   if (isAiCallError(resolvedSettings)) {
     return { refused: true, error: resolvedSettings, stage: AiRefusalStage.Settings };
   }

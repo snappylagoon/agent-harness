@@ -120,7 +120,7 @@ export interface IHarnessSpec {
   readonly description: string;
   readonly capabilities: AiHarnessCapabilities;
   /** Builds the real harness (null: the agent's own graph) from the merged options. */
-  build(options: Readonly<Record<string, unknown>>, plugin: IHarnessPluginOptions): IAiHarness | null;
+  build(options: Readonly<Record<string, unknown>>, plugin: IHarnessPluginOptions, requested: Readonly<Record<string, unknown>>): IAiHarness | null;
   /** True when a null harness is legitimate (our own loop); otherwise null means "prerequisites missing". */
   readonly own?: boolean;
 }
@@ -156,7 +156,7 @@ export function harnessPlugin(spec: IHarnessSpec) {
           // an ambient row decides its model itself (its defaults): the agent's is not forwarded to a CLI on its own login
           const { model: _agentModel, ...withoutModel } = call;
           const merged = { ...(options.defaults ?? {}), ...(options.allowAmbientLogin === true ? withoutModel : call), services };
-          return leases.adopt(spec.build(merged, options));
+          return leases.adopt(spec.build(merged, options, call));
         },
       };
       ctx.harnesses.register(id, entry as IHarnessEntry, ctx);

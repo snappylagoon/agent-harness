@@ -18,7 +18,7 @@ in offline CI, and they are about 4,000 lines.
 | Area | Where | Why |
 |---|---|---|
 | The `pi` CLI harness | `harnesses/bindings/Pi.ts`, `plugin-harnesses/Pi` (harness id `pi`) | Stub-tested only: no real Pi run in offline CI |
-| The `codex` CLI harness | `harnesses/codex/` (`CodexAppServerHarness`), `plugin-harnesses/Codex` (harness id `codex`) | Runs `codex app-server`: approvals held, resume, text deltas. The real binary is run only against a scripted model; the run with a person's own login is pending; it needs the gateway for a model route |
+| The `codex` CLI harness | `harnesses/codex/` (`CodexAppServerHarness`), `plugin-harnesses/Codex` (harness id `codex`) | Enabled in the desktop profile using the existing ChatGPT CLI login. Native model discovery and a managed engine account turn passed with CLI 0.177.4; live account approval, cancellation, resume and interactive sign-in remain pending. Explicit catalogue routes still use the gateway |
 | The `grok` harness | `harnesses/acp/`, `plugin-harnesses/Grok` (harness id `grok`) | Tested against a stub ACP agent and scripted peers only; the auth method, the permission request, resume and the version to record are unconfirmed until the live gate (`tests/live/GrokLive.test.ts`). Bundled, but its desktop row is off |
 | The `antigravity` harness | `harnesses/acp/`, `plugin-harnesses/Antigravity` (harness id `antigravity`) | Tested against a stub ACP agent and scripted peers only; the auth method, the permission request, resume, `--gemini-dir` and the version to record are unconfirmed until the live gate (`tests/live/AntigravityLive.test.ts`). Bundled, but its desktop row is off |
 | The model gateway and its three codecs (`anthropic`, `openai-chat`, `openai-responses`) | `harnesses/model-gateway/` | The only path to Claude Code or Codex on a model that is not the vendor's; some error and chat-streaming shapes were never run against a real client, and Bedrock and Ollama were never called behind it (docs/MODEL_GATEWAY.md, "Not verified") |
@@ -51,7 +51,7 @@ approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consoli
 2. The CLI must be installed and its version recorded (docs/HARNESSES.md). A row is `allowAmbientLogin: false` unless you set it: the
    agent names the model the CLI runs on. (`claude_code` is the exception: naming it with no model is the own-login route, docs/HARNESSES.md.)
    The packaged desktop app has `grok` and `antigravity` rows in `config/plugins.desktop.yaml`, both `enabled: false`: set `enabled: true` to offer one
-   (the modules are in `BUNDLED_MODULES`). `pi` and `codex` are not bundled in the desktop file.
+   (the modules are in `BUNDLED_MODULES`). Codex is bundled and enabled with `allowAmbientLogin: true`; Pi is not in the desktop file.
 3. `host.doctor()` now warns `plugin pi is experimental ...`. That is expected.
 
 `tests/host/Experimental.test.ts` keeps this honest: the default files mount none of them, and the opt-in file boots beside the consumer

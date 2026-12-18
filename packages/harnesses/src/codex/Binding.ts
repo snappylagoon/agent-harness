@@ -11,7 +11,7 @@ import { type IAiGenerator, resolvedAddress } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { startModelGateway } from "../model-gateway";
-import { CODEX_RECORDED_AGAINST, CodexSandbox, CodexTool } from "./Protocol";
+import { CODEX_RECORDED_AGAINST, CodexSandbox, CodexTool, CodexModelRouteKind, type CodexModelRoute } from "./Protocol";
 import { CodexReader } from "./Reader";
 
 /**
@@ -136,6 +136,7 @@ export class CodexBinding implements IAiCliBinding {
       "app-server",
       "-c",
       "web_search=disabled",
+      ...((options.codexRoute as CodexModelRoute | undefined)?.kind === CodexModelRouteKind.Account ? ["-c", "model_provider=openai"] : []),
       ...(options.model !== undefined && options.model !== null ? ["-c", `model=${String(options.model)}`] : []),
     ];
   }

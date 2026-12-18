@@ -53,6 +53,9 @@ plugins:
     module: "@agent-harness/plugin-harnesses/AgentHarness"
   - id: router
     module: "@agent-harness/plugin-harnesses/Router"
+  - id: codex
+    module: "@agent-harness/plugin-harnesses/Codex"
+    options: { allowAmbientLogin: true }
   # grok over ACP (docs/HARNESSES.md): needs the person's own `grok` install and login (`grok login`). Experimental (docs/EXPERIMENTAL.md), so it
   # is off here: set `enabled: true` to offer it. Its own login is the ambient route, hence allowAmbientLogin; an API key would be `apiKeySecret`.
   - id: grok

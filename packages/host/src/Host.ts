@@ -1506,7 +1506,9 @@ export function registryAgentSource(
       // a session bound to an agent of the catalog: its overlay (`BoundAgent.ts`: instructions, skill and server selection, revision); null runs as before
       const bound = overlay === undefined ? null : await overlay(session, options);
       const kind = options.runtime === null ? null : graphKind(options.runtime.graph);
-      const graph = agent.harness === undefined && agent.graph === undefined && kind !== null ? kind.graphFor?.(config) ?? null : null;
+      const harness = config.harness ?? options.runtime?.harness ?? agent.harness;
+      const runsOwnGraph = harness === undefined || root.harnessRouter.route(harness).capabilities.graph;
+      const graph = runsOwnGraph && agent.graph === undefined && kind !== null ? kind.graphFor?.(config) ?? null : null;
       // the model is told its working folder when a file tool is enabled for the turn; the folders a person gave are a turn note, not system text (Workspace.ts)
       // skills: the `paths` filter reads the live working folder, so a matching file that appears changes the list (a cold turn); a per-session frozen list would need a stored field, so it is not done
       const enabled = (config.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled;
@@ -1559,6 +1561,7 @@ export function registryAgentSource(
         name: "agent",
         redactToolResults: secretsToolRedactor(root),
         ...agent,
+        ...(harness === undefined ? {} : { harness }),
         ...(delegates === undefined ? {} : { delegates }),
         ...(instructions === "" ? {} : { instructions }),
         ...(tools === undefined ? {} : { tools }),

@@ -12,6 +12,7 @@ import { WORKERS } from "../packages/core/src/Workers";
 import { gitBuildId, givenBuildId } from "../apps/agent-harness-api/src/Version";
 import { publishSwapFile, swapDigest } from "./selfedit/SwapFiles";
 import { SwapArtifactKind, scriptBundleManifestSchema } from "./selfedit/Artifacts";
+import { codexBuildRuntime } from "../packages/harnesses/src/codex/Runtime";
 
 const ROOT = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -70,7 +71,7 @@ const bundle = (entrypoints: string[], entryName: string): Promise<Bun.BuildOutp
   sourcemap: flag("--sourcemap") ? "inline" : "none",
   // Opt-in, dev builds only: AGENT_HARNESS_DEV_AWS_PROFILE bakes an AWS profile name and the builder's home folder into the bundle (docs/MODELS.md, "Profiles").
   // Opt-in, dev builds only: AGENT_HARNESS_DEV_PORT bakes the Vite port of a parallel desktop run into the script bundle as one more page origin (scripts/DesktopParallel.ts).
-  define: { __BUILD_ID__: JSON.stringify(buildId), __DEV_PORT__: JSON.stringify(scripted && /^\d{1,5}$/.test(process.env["AGENT_HARNESS_DEV_PORT"] ?? "") ? process.env["AGENT_HARNESS_DEV_PORT"] : ""), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : "") },
+  define: { __CODEX_RUNTIME__: JSON.stringify(scripted ? codexBuildRuntime() : null), __BUILD_ID__: JSON.stringify(buildId), __DEV_PORT__: JSON.stringify(scripted && /^\d{1,5}$/.test(process.env["AGENT_HARNESS_DEV_PORT"] ?? "") ? process.env["AGENT_HARNESS_DEV_PORT"] : ""), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : "") },
   // `candidate_view` loads playwright-core with a dynamic import only when a browser is asked for; it is a development tool and is not embedded
   external: ["playwright-core"],
   plugins: [

@@ -11,7 +11,9 @@ describe("harnessModels", () => {
     { name: "ready claude_code lists the descriptor rows", id: HarnessId.ClaudeCode, state: ready(1), found: null, source: HarnessModelSource.Descriptor, first: "sonnet", defaults: 1 },
     { name: "ready grok with discovered rows lists them", id: HarnessId.Grok, state: ready(1), found: acpRows, source: HarnessModelSource.Acp, first: "grok-4", defaults: 1 },
     { name: "ready grok without discovery is empty", id: HarnessId.Grok, state: ready(1), found: null, source: HarnessModelSource.Descriptor, first: undefined, defaults: 0 },
-    { name: "signed out codex is empty", id: HarnessId.Codex, state: { kind: A.SignedOut, version: "1.0.0", probeId: 2 } as HarnessAvailabilityState, found: null, source: HarnessModelSource.Descriptor, first: undefined, defaults: 0 },
+    { name: "ready codex uses account discovery", id: HarnessId.Codex, state: ready(1), found: [{ id: "native", name: "Native", default: true }], source: HarnessModelSource.AppServer, first: "native", defaults: 1 },
+    { name: "ready codex never invents fallback models", id: HarnessId.Codex, state: ready(1), found: null, source: HarnessModelSource.Descriptor, first: undefined, defaults: 0 },
+    { name: "signed out codex is empty", id: HarnessId.Codex, state: { kind: A.SignedOut, version: "1.0.0", probeId: 2 } as HarnessAvailabilityState, found: null, source: HarnessModelSource.AppServer, first: undefined, defaults: 0 },
     { name: "missing grok is empty and keeps its acp source", id: HarnessId.Grok, state: { kind: A.Missing, installHint: "x", probeId: 3 } as HarnessAvailabilityState, found: acpRows, source: HarnessModelSource.Acp, first: undefined, defaults: 0 },
   ])("$name", ({ id, state, found, source, first, defaults }) => {
     const list = harnessModels(id, state, found);

@@ -46,7 +46,7 @@ export const HarnessModel = z.object({
 export const HarnessModels = z.object({
   harness_id: z.enum(HARNESS_IDS),
   state: z.enum(HARNESS_AVAILABILITIES).meta({ description: "The availability the list was answered for; only a ready harness lists models" }),
-  source: z.enum(HARNESS_MODEL_SOURCES).meta({ description: "descriptor (the fixed list) or acp (discovered from the agent)" }),
+  source: z.enum(HARNESS_MODEL_SOURCES).meta({ description: "descriptor (the fixed list), acp (agent discovery) or app_server (Codex account discovery)" }),
   probe_id: z.number().int().min(0).meta({ description: "The probe the list belongs to; a new probe drops the cached list" }),
   models: z.array(HarnessModel),
 });

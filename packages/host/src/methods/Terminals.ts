@@ -91,6 +91,8 @@ export type CreateTerminalInput = CallerInput & {
   readonly opener?: TerminalOpener;
   readonly ownerSessionId?: string;
   readonly agentEnv?: boolean;
+  /** Host-owned launch references; not exposed by the terminal wire method. */
+  readonly runtimeEnv?: Readonly<Record<string, string>>;
 };
 
 function ensureFolder(path: string): void {
@@ -136,6 +138,7 @@ export async function hostCreateTerminal(host: TerminalsHost, state: TerminalsSt
     ...(input.opener === undefined ? {} : { opener: input.opener }),
     ...(input.ownerSessionId === undefined ? {} : { ownerSessionId: input.ownerSessionId }),
     ...(input.agentEnv === undefined ? {} : { agentEnv: input.agentEnv }),
+    ...(input.runtimeEnv === undefined ? {} : { runtimeEnv: input.runtimeEnv }),
   });
 }
 

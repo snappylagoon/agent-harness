@@ -65,6 +65,7 @@ export type TerminalCreate = {
   readonly ownerSessionId?: string;
   /** The shell starts with the environment of the agent's own shell tool (`scrubbedEnvironment`) instead of the user's. */
   readonly agentEnv?: boolean;
+  readonly runtimeEnv?: Readonly<Record<string, string>>;
 };
 
 export type LinesRead = {
@@ -218,7 +219,7 @@ export class TerminalRegistry {
       file: launch.file,
       args: [...launch.args, ...(integration?.args ?? [])],
       cwd: input.cwd,
-      env: { ...(input.agentEnv === true ? { ...scrubbedEnvironment((this.options.env ?? processWindowsEnvironment)()), TERM: "xterm-256color", COLORTERM: "truecolor" } : terminalEnvironment((this.options.env ?? processWindowsEnvironment)())), ...integration?.env },
+      env: { ...(input.agentEnv === true ? { ...scrubbedEnvironment((this.options.env ?? processWindowsEnvironment)()), TERM: "xterm-256color", COLORTERM: "truecolor" } : terminalEnvironment({ ...(this.options.env ?? processWindowsEnvironment)(), ...input.runtimeEnv })), ...integration?.env },
       cols: input.cols,
       rows: input.rows,
       interruptKillsChildren: input.shell.interruptKillsChildren,

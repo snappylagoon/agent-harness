@@ -9,17 +9,19 @@ A harness is the program that runs the loop of one turn ([HARNESSES.md](HARNESSE
 | Harness id | CLI | Runs over | Login command | Minimum version | Install hint |
 |---|---|---|---|---|---|
 | `claude_code` | `claude` | `claude -p` stream-json | `claude auth login` | 2.1.0 | `npm install -g @anthropic-ai/claude-code` |
-| `codex` | `codex` | `codex app-server` (JSON-RPC) | `codex login` | 0.178.0 | `npm install -g @openai/codex` |
+| `codex` | `codex` | `codex app-server` (JSON-RPC) | `codex login` | 0.177.4 | `npm install -g @openai/codex` |
 | `grok` | `grok` | ACP: `grok agent stdio` | `grok login` | 0.1.0 (placeholder) | Install the Grok CLI from docs.grok.com/build/cli |
 | `antigravity` | `agy` | ACP: `agy acp` | none: `agy` signs in on first run | 0.1.0 (placeholder) | Install the Antigravity CLI from antigravity.google/docs/cli |
 
 The table is `HARNESS_DESCRIPTORS` in `packages/harnesses/src/availability/Descriptors.ts`; the app and the probe read the same rows. The versions of `grok` and `agy` are placeholders: no vendor login was available when they were written, and a live check settles them (see "What is not verified").
 
-Status: `claude_code` is supported. `codex`, `grok` and `antigravity` are [experimental](EXPERIMENTAL.md): their plugin rows are opt in (the desktop file has `grok` and `antigravity` rows that are off). Probing, Sign in and the harness choice are part of the stable Settings page.
+Status: `claude_code` is supported. `codex`, `grok` and `antigravity` remain [experimental](EXPERIMENTAL.md). The desktop profile mounts Codex with account login enabled; Grok and Antigravity remain off. Probing, Sign in and the harness choice are part of the stable Settings page.
 
 ## Sign in from Settings
 
 Open **Settings > Harnesses**. Each of the four harnesses shows a state (`harnesses.status`, `HarnessAvailability`): `missing`, `outdated`, `unsupported_version`, `signed_out` or `ready`. A `missing` or `outdated` row shows the install hint. A `signed_out` row has a **Sign in** button.
+
+For **Codex**, an existing ChatGPT CLI login is reused. On Windows, build or prepare the desktop app from the shell where `codex login status` works. Preparation captures the CLI installation and `CODEX_HOME` (or the default user `.codex` directory) as non-secret references. The probe, account discovery, turns and sign-in terminal use that selected home. Rebuild after moving the CLI or changing the selected home. In Settings, press **Refresh**, then choose **Codex** in the composer's Harness section and select one of its discovered models. No AWS SSO profile or OpenAI API key is required for these turns. Sign-in remains `codex login` in a terminal; an integrated browser login button is not implemented.
 
 1. **Sign in** calls `harnesses.sign_in` (`POST /api/v1/harness/harnesses/{harness_id}/sign_in`, scope `terminals:run`). The host opens one terminal titled "<Name> sign in" and types the login command of the table above.
 2. You finish the login in that terminal, in the vendor's own page or prompt. agha does not see it.
@@ -48,6 +50,7 @@ The Settings page (`apps/agent-harness-app/src/features/settings/HarnessesTab.ts
 - **Composer.** The **Harness** section of the Model Selector popover (above Reasoning) offers "agha" (our own loop, marked as the default) and the harnesses that are `ready`; one that is not ready is disabled and says why. See [APP.md](APP.md#the-composers-harness-selector-and-models-per-harness).
 - **Session settings.** The **Harness** field of the session settings dialog is the same choice. Both write the `harness` key of the session's settings layer (`sessions.settings.update`); resetting to the default removes the key. A new session takes the draft choice. The router picks by id and never falls back: an id that is not mounted fails the turn with a message that lists what is mounted.
 - **`claude_code` with no model** runs on the person's own login (the ambient route); the row needs no `allowAmbientLogin`. A signed-out login ends the turn `failed` with `cli_signed_out` and a message that names the Sign in button.
+- **`codex` with `allowAmbientLogin: true`** uses its ChatGPT account and sends the selected native model to `thread/start` or `thread/resume`. Without that option, an explicit catalogue model retains the gateway route. Account turns bypass gateway model-settings resolution; the CLI owns generation limits and reasoning behavior. Auxiliary app operations such as automatic titles and fact extraction still need a configured gateway model and may produce no result without one.
 - **`grok` and `antigravity`** need `allowAmbientLogin: true` on their row for the person's own login. The model the agent names is not forwarded: the vendor agent picks its own.
 
 ## Models per harness
@@ -57,7 +60,7 @@ The Settings page (`apps/agent-harness-app/src/features/settings/HarnessesTab.ts
 | Harness | Models |
 |---|---|
 | `claude_code` | aliases `sonnet` (default), `opus`, `haiku`, and the ids `claude-sonnet-4-6`, `claude-haiku-4-5` |
-| `codex` | `gpt-5` (a placeholder: a live check settles the list) |
+| `codex` | Live account models from app-server `model/list`, after `account/read` confirms ChatGPT mode (`source: app_server`); no placeholder fallback |
 | `grok`, `antigravity` | from ACP discovery (`session/new`); the descriptor list is empty, so until the host's discovery seam is filled the list is empty |
 
 ## Troubleshooting
@@ -77,10 +80,9 @@ The Settings page (`apps/agent-harness-app/src/features/settings/HarnessesTab.ts
 
 ## What is not verified
 
-No agent had a real vendor login while this was built, so every harness was built against a scripted fake peer or a stub executable (`tests/bdd/plugins/Harnesses/`). These are **pending gates**, to be run by a person with a real CLI and login:
+Codex account discovery and a normal managed engine session turn were verified on Windows with CLI 0.177.4 ([report](specs/reports/2026-12-18-codex-account-runtime.md)). Scripted tests cover approvals and failure. Real account approval, cancellation, resume and interactive sign-in through the native window remain pending. The other vendor gates are:
 
 - `claude_code` on the person's own login (the stub covers the flags, the filtered env and `cli_signed_out`).
-- `codex` on the person's own `codex login` (the real binary was run only against a scripted local model).
 - `grok`: `tests/live/GrokLive.test.ts` (`AGH_LIVE_GROK=1`): the version, the `authenticate` method, the permission request, `session/load`.
 - `antigravity`: `tests/live/AntigravityLive.test.ts` (`AGH_LIVE_ANTIGRAVITY=1`): the version, the auth methods, the permission request, `session/load`, `--gemini-dir`.
 

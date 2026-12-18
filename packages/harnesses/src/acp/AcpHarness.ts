@@ -18,6 +18,7 @@ import {
   AiCallErrorKind,
   AiErrorCode,
   AiResolvedTextSettingsSchema,
+  HarnessId,
   aiCallError,
   aiMessageSentText,
   aiReasoningEffortToStandard,
@@ -25,6 +26,8 @@ import {
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   AiHost,
+  AiPermissionMode,
+  aiPermissionSettingsEffectiveMode,
   failedEnd,
   aiHarnessCapabilities,
   AiSignalHarness,
@@ -171,8 +174,14 @@ export class AcpHarness extends AiSignalHarness {
       onPermission: (params) => this.permission(host, mapper, seen, params),
       onTurnLost: (reason) => host.inbox.put({ type: "lost", reason } satisfies Item),
     };
+    const permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
+    const isAntigravity = dialect.harness === HarnessId.Antigravity;
+    const skipPermissions = isAntigravity && (permissionMode === AiPermissionMode.Bypass || permissionMode === AiPermissionMode.Autonomous);
+    const activeDialect = skipPermissions && !dialect.argv.includes("--dangerously-skip-permissions")
+      ? { ...dialect, argv: [...dialect.argv, "--dangerously-skip-permissions"] }
+      : dialect;
     const clientOptions: AcpClientOptions = {
-      dialect,
+      dialect: activeDialect,
       cwd: this.config.cwd,
       handlers,
       cancelTimeoutMs: this.config.cancelTimeoutMs,
@@ -200,6 +209,10 @@ export class AcpHarness extends AiSignalHarness {
       }
       this.sessionId = opened.sessionId;
       this.resumeNote = opened.resumeNote;
+      if (isAntigravity) {
+        const agyMode = permissionMode === AiPermissionMode.Manual ? "default" : "auto";
+        await client.setMode(agyMode);
+      }
       if (this.selectedModel !== null && this.selectedModel !== "") {
         await client.setConfigOption("model", this.selectedModel);
       }

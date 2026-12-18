@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
+import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
@@ -11,7 +11,7 @@ import { type IAiGenerator, resolvedAddress } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { startModelGateway } from "../model-gateway";
-import { CODEX_RECORDED_AGAINST, CodexSandbox, CodexTool, CodexModelRouteKind, type CodexModelRoute } from "./Protocol";
+import { CODEX_RECORDED_AGAINST, CodexApprovalPolicy, CodexSandbox, CodexTool, CodexModelRouteKind, type CodexModelRoute } from "./Protocol";
 import { CodexReader } from "./Reader";
 
 /**
@@ -89,6 +89,21 @@ class ModelEndpoint implements IAiCliModelEndpoint {
 export function sandboxFor(options: Readonly<Record<string, unknown>>, codingTools: readonly string[]): CodexSandbox {
   const tools = Array.isArray(options.tools) ? options.tools.map(String) : [];
   return tools.some((tool) => codingTools.includes(tool)) ? CodexSandbox.WorkspaceWrite : CodexSandbox.ReadOnly;
+}
+
+/** Translate our permission mode to Codex's `approvalPolicy` and `sandbox`. */
+export function codexPermissionsFor(
+  mode: AiPermissionMode,
+  options: Readonly<Record<string, unknown>>,
+  codingTools: readonly string[],
+): { readonly approvalPolicy: (typeof CodexApprovalPolicy)[keyof typeof CodexApprovalPolicy]; readonly sandbox: CodexSandbox } {
+  if (mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous) {
+    return { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess };
+  }
+  if (mode === AiPermissionMode.Auto) {
+    return { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite };
+  }
+  return { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: sandboxFor(options, codingTools) };
 }
 
 export class CodexBinding implements IAiCliBinding {

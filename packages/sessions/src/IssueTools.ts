@@ -42,6 +42,7 @@ import type { LookupUnit } from "./MemoryLookup";
 import type { Issue } from "./records";
 import { ISSUE_LABEL_KEY } from "./services/DelegateIssues";
 import { IssueService } from "./services/Issues";
+import { ReviewEventKind, ReviewRefusal, ReviewVerdict, reviewStep } from "./services/ReviewRun";
 import type { IssueActor, IssueView } from "./services/Issues";
 import { failure, spec, validated } from "./SearchTools";
 
@@ -320,15 +321,20 @@ export function issueTools(init: IssueToolsInit): IAiToolRuntime[] {
       return aiToolError(AiToolErrorKind.Input, "invalid_input", "an incomplete review needs text: the findings", false);
     }
     return calling(ISSUE_REVIEW, caller, where.conversationId, async ({ unit, service, who, board, actor }) => {
-      if (board.ownIssue === null) {
+      const found = board.ownIssue === null || input.number !== board.ownIssue ? null : await numbered(service, who, board.projectId, input.number);
+      const { decision } = reviewStep(
+        { issueState: found?.issue.state ?? IssueState.Open, rounds: 0 },
+        { kind: ReviewEventKind.ReviewTool, ownIssue: board.ownIssue, number: input.number, verdict: input.result === IssueReviewResult.Complete ? ReviewVerdict.Complete : ReviewVerdict.Incomplete },
+      );
+      if (decision.kind !== ReviewEventKind.ReviewTool) throw new Error("unreachable");
+      if (decision.refusal === ReviewRefusal.NoIssue) {
         throw new SessionRefused(AiErrorCode.IssueReviewRefused, "this session has no task to review: it carries no issue label");
       }
-      if (input.number !== board.ownIssue) {
+      if (decision.refusal === ReviewRefusal.WrongNumber) {
         throw new SessionRefused(AiErrorCode.IssueReviewRefused, `this session reviews task #${board.ownIssue}, not #${input.number}`);
       }
-      const found = await numbered(service, who, board.projectId, input.number);
-      if (found.issue.state !== IssueState.InReview) {
-        throw new SessionRefused(AiErrorCode.IssueReviewRefused, `task #${input.number} is ${found.issue.state}, not in_review`);
+      if (found === null || decision.refusal === ReviewRefusal.NotInReview) {
+        throw new SessionRefused(AiErrorCode.IssueReviewRefused, `task #${input.number} is ${found?.issue.state}, not in_review`);
       }
       if (input.result === IssueReviewResult.Complete) {
         const closed = await service.update(who, found.issue.id, { state: IssueState.Closed, closeReason: IssueCloseReason.Completed, reviewRun: true, actor });

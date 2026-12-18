@@ -35,6 +35,7 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
+import { hostLookupSource } from "./HookLookups";
 import { mountPluginHooks } from "./PluginHooks";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
 import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
@@ -1663,7 +1664,7 @@ class Host implements IHost {
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
-    this.stopPluginHooks = this.hooks === null ? () => undefined : mountPluginHooks(kernel, this.hooks, () => options.pluginHooks !== false);
+    this.stopPluginHooks = this.hooks === null ? () => undefined : mountPluginHooks(kernel, this.hooks, () => options.pluginHooks !== false, hostLookupSource((work) => this.withEnv(work), () => this.tenant));
     this.stopUiWatch = this.forwardUiChanges();
     this.stopScriptToolsWatch = this.forwardScriptToolChanges();
     if (options.onEvent !== undefined) {

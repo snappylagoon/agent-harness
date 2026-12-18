@@ -63,6 +63,8 @@ describe("transcript jump buttons", () => {
     await waitFor(() => expect(ui.end.getAttribute("data-active")).toBe("true"));
     fireEvent.click(ui.end);
     await waitFor(() => expect(ui.layout.top).toBe(1000));
-    await waitFor(() => expect(ui.start.hidden).toBe(true));
+    await waitFor(() => expect(ui.start.getAttribute("data-active")).toBe("false"));
+    expect(ui.start.hidden).toBe(false); // Keep the node displayed so its upward exit transition can run.
+    expect(ui.start.getAttribute("aria-hidden")).toBe("true");
   });
 });

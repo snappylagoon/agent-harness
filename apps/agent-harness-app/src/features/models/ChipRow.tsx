@@ -35,7 +35,7 @@ export type ChipSpec = {
 };
 
 /** The classes of one filter chip: the model picker's provider chips and the harness chips share them. */
-export const FILTER_CHIP = "rounded-full border border-input px-2.5 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
+export const FILTER_CHIP = "rounded-md border border-input px-2.5 transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground";
 
 export type ChipRowProps = {
   readonly chips: readonly ChipSpec[];

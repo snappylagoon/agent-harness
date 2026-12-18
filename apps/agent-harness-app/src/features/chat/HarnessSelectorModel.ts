@@ -40,25 +40,29 @@ export function layerWithHarness(config: Readonly<Record<string, unknown>>, valu
 // ── the save of a choice ───────────────────────────────────────────────────────
 // Idle -> Picked(v) -> Saving{shown v, inFlight v, queued null} (send v)
 // Saving -> Picked(w) -> Saving{shown w, queued w} (nothing sent: the newest waits)
-// Saving -> Saved(inFlight) -> queued ? Saving{inFlight queued} (send queued) : Idle
+// Saving -> Saved(inFlight) -> queued ? Saving{inFlight queued} (send queued) : Confirmed{value}
+// Confirmed -> Observed(value) -> Idle; an older observed layer leaves Confirmed unchanged.
 // Saving -> SaveFailed(inFlight) -> queued ? Saving{...} (send queued) : Failed{attempted}
 // Failed -> Picked(v) -> as Idle. Idle/Failed -> Saved/SaveFailed: dropped. A result for a value that is not the one in flight is dropped (stale).
 
-export const HarnessPickKind = { Idle: "idle", Saving: "saving", Failed: "failed" } as const;
+export const HarnessPickKind = { Idle: "idle", Saving: "saving", Confirmed: "confirmed", Failed: "failed" } as const;
 export type HarnessPickKind = (typeof HarnessPickKind)[keyof typeof HarnessPickKind];
 
 export type HarnessPick =
   | { readonly kind: typeof HarnessPickKind.Idle }
+  /** The write succeeded; retain its choice until the query observer sees the saved layer. */
+  | { readonly kind: typeof HarnessPickKind.Confirmed; readonly value: string }
   /** `shown` is what the button says (the newest pick); `inFlight` is being saved; `queued` is a newer one not sent yet. */
   | { readonly kind: typeof HarnessPickKind.Saving; readonly shown: string; readonly inFlight: string; readonly queued: string | null }
   /** The last save failed: the button shows what the session says again; `attempted` is the value that was refused. */
   | { readonly kind: typeof HarnessPickKind.Failed; readonly attempted: string };
 
-export const HarnessPickEventType = { Picked: "picked", Saved: "saved", SaveFailed: "save_failed" } as const;
+export const HarnessPickEventType = { Picked: "picked", Saved: "saved", Observed: "observed", SaveFailed: "save_failed" } as const;
 export type HarnessPickEventType = (typeof HarnessPickEventType)[keyof typeof HarnessPickEventType];
 
 export type HarnessPickEvent =
   | { readonly type: typeof HarnessPickEventType.Picked; readonly value: string }
+  | { readonly type: typeof HarnessPickEventType.Observed; readonly value: string }
   | { readonly type: typeof HarnessPickEventType.Saved; readonly value: string }
   | { readonly type: typeof HarnessPickEventType.SaveFailed; readonly value: string };
 
@@ -74,17 +78,21 @@ export function reduceHarnessPick(state: HarnessPick, event: HarnessPickEvent): 
     case HarnessPickKind.Idle:
     case HarnessPickKind.Failed:
       return event.type === HarnessPickEventType.Picked ? starting(event.value) : { state, send: null };
+    case HarnessPickKind.Confirmed:
+      if (event.type === HarnessPickEventType.Picked) return starting(event.value);
+      return event.type === HarnessPickEventType.Observed && event.value === state.value ? { state: IDLE_HARNESS_PICK, send: null } : { state, send: null };
     case HarnessPickKind.Saving: {
       if (event.type === HarnessPickEventType.Picked) {
         return { state: { ...state, shown: event.value, queued: event.value }, send: null };
       }
+      if (event.type === HarnessPickEventType.Observed) return { state, send: null };
       if (event.value !== state.inFlight) {
         return { state, send: null };
       }
       if (state.queued !== null) {
         return starting(state.queued);
       }
-      return { state: event.type === HarnessPickEventType.Saved ? IDLE_HARNESS_PICK : { kind: HarnessPickKind.Failed, attempted: event.value }, send: null };
+      return { state: event.type === HarnessPickEventType.Saved ? { kind: HarnessPickKind.Confirmed, value: event.value } : { kind: HarnessPickKind.Failed, attempted: event.value }, send: null };
     }
     default:
       return assertNever(state, "harness pick");
@@ -99,6 +107,8 @@ export function shownHarness(state: HarnessPick, fromSession: string): string {
       return fromSession;
     case HarnessPickKind.Saving:
       return state.shown;
+    case HarnessPickKind.Confirmed:
+      return state.value;
     default:
       return assertNever(state, "harness pick");
   }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, UIEvent, WheelEvent } from "react";
 
 import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller, useMessageScrollerScrollable } from "@/components/ui/message-scroller";
+import { Button } from "@/components/ui/button";
 import { TranscriptJumpProvider } from "./TranscriptJump";
 import { boxTakesWheel } from "../../lib/Clamp";
 import { END_EDGE, FOLLOWING, FollowEventType, followingOf, reduceFollow } from "./ScrollFollow";
@@ -87,7 +88,10 @@ function ScrollControls({ jump, onPress, endStyle }: { readonly jump: ScrollJump
     <>
       <MessageScrollerButton
         direction={JumpDirection.Start}
-        hidden={!scrollable.end}
+        render={(props, state) => {
+          const visible = state.active && scrollable.end;
+          return <Button {...props} variant="secondary" size="icon-sm" data-active={visible ? "true" : "false"} inert={!visible} aria-hidden={!visible} />;
+        }}
         className="rounded-full shadow-sm"
         onClick={(event) => {
           event.preventDefault();

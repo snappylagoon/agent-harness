@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 
@@ -29,7 +29,7 @@ import { carryEffort, harnessEntries } from "./Models";
 
 type Client = AgentClient;
 
-/** The model the new harness lists (a harness model id), else none: the default loop lists the enabled gateway offerings. Reasoning of a harness model is unknown, so it goes. */
+/** Carry a compatible model and reasoning level, otherwise use the new harness's discovered defaults. The default loop lists enabled gateway offerings. */
 async function carriedChoice(client: Client, harness: string, current: ModelChoice): Promise<ModelChoice> {
   if (current.model === "" && harness === INHERIT_HARNESS) return current;
   const nativeModels = harness === INHERIT_HARNESS ? [] : (await client.harnesses.models({ harnessId: harness as never })).harnesses[0]?.models ?? [];
@@ -58,17 +58,24 @@ export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { ses
   const storedLayer = typeof layer?.["harness"] === "string" ? (layer["harness"] as string) : INHERIT_HARNESS;
   // `chosen` is the layer value ("" is the default); `running` is the harness that runs, the inherited one when the layer has none
   const chosen = draft === undefined ? shownHarness(pick, storedLayer) : draft.value;
-  const running = chosen !== INHERIT_HARNESS ? chosen : draft === undefined ? effectiveHarness(settings.data?.settings.effective) : INHERIT_HARNESS;
+  const running = chosen !== INHERIT_HARNESS ? chosen : draft === undefined ? effectiveHarness(settings.data?.settings.inherited ?? settings.data?.settings.effective) : INHERIT_HARNESS;
 
   const save = useMutation({
     mutationFn: async (value: string) => {
       // the layer and its version are read again: a pick that waited saw an older version
       const fresh = await client.sessions.settings.get({ sessionId: sessionId as string });
-      await client.sessions.settings.update({ sessionId: sessionId as string, config: layerWithHarness(fresh.settings.config as Record<string, unknown>, value) as never, replace: true, expectedVersion: fresh.settings.version });
       const current = choiceOf(labelsRef.current);
       const next = await carriedChoice(client, value, current);
-      if (next.model !== current.model || next.reasoning !== current.reasoning) {
-        await client.sessions.update({ sessionId: sessionId as string, labels: withChoice(labelsRef.current, next) });
+      const saved = await client.sessions.settings.update({ sessionId: sessionId as string, config: layerWithHarness(fresh.settings.config as Record<string, unknown>, value) as never, replace: true, expectedVersion: fresh.settings.version });
+      try {
+        if (next.model !== current.model || next.reasoning !== current.reasoning) {
+          const updated = await client.sessions.update({ sessionId: sessionId as string, labels: withChoice(labelsRef.current, next) });
+          await queries.cancelQueries({ queryKey: keys.sessions.get(sessionId as string), exact: true });
+          queries.setQueryData<Awaited<ReturnType<Client["sessions"]["get"]>>>(keys.sessions.get(sessionId as string), previous => previous === undefined ? previous : { ...previous, session: updated.session });
+        }
+      } finally {
+        await queries.cancelQueries({ queryKey: keys.sessions.settings(sessionId as string), exact: true });
+        queries.setQueryData(keys.sessions.settings(sessionId as string), { settings: saved.settings });
       }
     },
   });
@@ -88,6 +95,9 @@ export function useHarnessPicker({ sessionId, labels, draft, draftModel }: { ses
       onSettled: () => void queries.invalidateQueries({ queryKey: keys.sessions.settings(sessionId ?? "") }).then(() => queries.invalidateQueries({ queryKey: keys.sessions.all })),
     });
   };
+  useEffect(() => {
+    step({ type: HarnessPickEventType.Observed, value: storedLayer });
+  }, [storedLayer, pick.kind]);
   const apply = (value: string): void => {
     if (draft === undefined) {
       step({ type: HarnessPickEventType.Picked, value });

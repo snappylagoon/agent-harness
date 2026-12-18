@@ -1,6 +1,6 @@
 # Script tools: finish the move from core glue into the bundled plugin
 
-Status: Proposed, updated 2026-12-18 after the plugin foundation fixes; nothing built
+Status: Built in part, updated 2026-12-18. m0, m1, m2, m3, m4, m6 and m7 are built on `feature/plugin-script-tools`. m5 (the event rename, the forwarder delete and the literal guard) is deferred until owner question 2 is answered; the host still publishes `script_tools.changed`. Gap g7 is closed (the `list` query has the add-only member `{ projectRoots }`). Gap g8 is closed (a narrow `tools.enabled` hides `script___` tools, as `tools.list` shows them). Gap g9 is closed (`PLUGIN_CHANGED_INVALIDATES` in the app has the `toolGroups` key).
 
 Context: the plugin `script-tools` already exists and is bundled (`packages/plugin-script-tools`). What is left in core is the host glue around it. This plan moves that glue onto the plugin seams of the [plugin capabilities plan](2026-12-17-plugin-capabilities-plan.md): the `hooks` registry, the `turnTools` registry and the plugin events service. It is the second proof of those seams after `issue-gate`. The [plugin foundation fixes](2026-12-18-plugin-foundation-fixes-plan.md) (steps f0 to f6) are built on `dev`; this update re-reads every cite against that code (2026-12-18) and closes the gaps they closed. Each step starts by reading the code it names again.
 

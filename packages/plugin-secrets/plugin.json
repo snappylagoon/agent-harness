@@ -1,0 +1,10 @@
+{
+  "id": "secrets",
+  "title": "Secrets",
+  "description": "Resolves secret references. Reads from the environment, files or an encrypted database. Redacts values.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": []
+}

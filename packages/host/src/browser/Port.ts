@@ -92,7 +92,7 @@ function generation(deps: BrowserPortDeps, ops: BrowserPortOps, turn: BrowserTur
     async prepare(call) {
       check();
       const restricted = await readRestriction();
-      const record = await services.run(scope(AbortSignal.timeout(5000)), env => { check(); return ops.prepare(env, { caller: call.caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: call.callId }), implicitConsent: true, ...(restricted === undefined ? {} : { restriction: restricted }), ...(call.pageId === undefined ? {} : { pageId: call.pageId }), action: call.action as unknown as BrowserAction }, deps.relay.authority()); });
+      const record = await services.run(scope(AbortSignal.any([call.signal ?? new AbortController().signal, AbortSignal.timeout(5000)])), env => { check(); return ops.prepare(env, { caller: call.caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: call.callId }), implicitConsent: true, ...(restricted === undefined ? {} : { restriction: restricted }), ...(call.pageId === undefined ? {} : { pageId: call.pageId }), action: call.action as unknown as BrowserAction }, deps.relay.authority()); });
       active.set(record.id, call.caller);
       return record.id;
     },

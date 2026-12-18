@@ -1,6 +1,6 @@
 # Plugin capabilities
 
-Status: Partly built. Steps w0 to w7 are built, except w8 (the native bridge, spec only) and w9 (worker isolation, spec only). The foundation fixes f0 to f8 are built (`specs/2026-12-18-plugin-foundation-fixes-plan.md`). `network`, `fs`, `native` and `mcp_servers` are declared only: no code path checks them. See `specs/2026-12-17-plugin-capabilities-plan.md`.
+Status: Partly built. Steps w0 to w7 and w10 are built, except w8 (the native bridge, spec only) and w9 (worker isolation, spec only). The live run of w10 (s9) is written and not run. The foundation fixes f0 to f8 are built (`specs/2026-12-18-plugin-foundation-fixes-plan.md`). `network`, `fs`, `native` and `mcp_servers` are declared only: no code path checks them. See `specs/2026-12-17-plugin-capabilities-plan.md`.
 
 ## Purpose
 
@@ -15,7 +15,7 @@ The enum is `PluginCapability` in `packages/kernel/src/Capabilities.ts`. The wir
 | Group | Wire strings |
 |---|---|
 | Contribute | `contribute_tools`, `contribute_skills`, `contribute_agents`, `contribute_commands`, `contribute_ui`, `contribute_prompts` |
-| Intercept | `hooks_observe`, `hooks_gate`, `turn_tools` |
+| Intercept | `hooks_observe`, `hooks_gate`, `turn_tools`, `delegate_options` |
 | Data | `data`, `files`, `vectors` |
 | Events | `events_publish`, `events_subscribe` |
 | Host | `native`, `network`, `fs`, `secrets`, `mcp_servers`, `browser_automation` |
@@ -47,6 +47,7 @@ The kernel derives the tier from the row source with `trustFromSource`. The sour
 |---|---|---|---|---|
 | `contribute_*` | auto | ask once | ask once | ask each version |
 | `hooks_observe`, `hooks_gate`, `turn_tools` | auto | ask | ask | ask |
+| `delegate_options` | auto | ask | ask | ask |
 | `data`, `files`, `vectors` | auto | ask | ask | ask |
 | `events_*` | auto | ask | ask | ask |
 | `network`, `fs` | auto | ask, with host or root | worker only (w9) | refused outside its worktree |
@@ -129,7 +130,7 @@ In the host (`packages/host/src/PluginTurnTools.ts`, wired in `registryAgentSour
 - **Fail closed.** A factory that throws or takes longer than 2 s (hard maximum 5 s) offers nothing for that turn; the reason is logged as `plugin:<id>` and the turn does not fail.
 - **Not allowed means not offered.** A tool with an empty name, or a name that a core tool, another source or an earlier plugin already has, is dropped before the union (it never shadows a core id and never makes the union throw).
 - **Provenance.** The host keeps the owner of each plugin tool of a session's latest turn: `host.toolOwner(sessionId, toolName)` gives the plugin id.
-- **Listing without a turn.** A turn-tools entry may give `list(query)` (`{ sessionId }` or `{ projectRoot: null }`) returning rows `{ name, description, access, scope?, skill?, state? }`. `tools.list` shows the rows of each live `turn_tools` owner (never twice, never shadowing a core, browser or script tool; a `state` other than `active` shows the tool off), and `skills.list` derives `linked_tools` from the `skill` of a row. A `list` that throws or rejects gives no rows and is logged; the call never fails. After the union, the plugged tools are filtered by the agent's `tools.enabled` (null: all): a name not in it is not offered and its call is refused as an unknown tool.
+- **Listing without a turn.** A turn-tools entry may give `list(query)` (`{ sessionId }`, `{ projectRoot }` or, for the settings screens, `{ projectRoots }`: the roots of the projects the caller can list) returning rows `{ name, description, access, scope?, skill?, state? }`. `tools.list` shows the rows of each live `turn_tools` owner (never twice, never shadowing a core or browser tool; a `state` other than `active` shows the tool off), and `skills.list` derives `linked_tools` from the `skill` of a row. A `list` that throws or rejects gives no rows and is logged; the call never fails. After the union, the plugged tools are filtered by the agent's `tools.enabled` (null: all): a name not in it is not offered and its call is refused as an unknown tool.
 - **Cleanup once.** The plugin runtime's `aclose` aborts the services signal and runs every `cleanup` once (each guarded), then closes the plugin runtimes. Each cleanup and each runtime close is bounded at 5 s; a timeout is logged as `plugin:<id>` and never holds the end of the turn. The agent closes its turn tools at turn end, on cancel and on failure, and `registryAgentSource` closes them too when building the agent fails.
 
 ## Enforced and promised
@@ -180,11 +181,11 @@ A turn tool checks its grant at each call. A revoked or expired grant gives `cap
 
 ### List and the enabled filter
 
-A turn-tools entry may give `list(query)`, with `query` as `{ sessionId }` or `{ projectRoot }`. Rows are `{ name, description, access, scope?, skill?, state? }`. They feed `tools.list` and the `linked_tools` of `skills.list`. A `list` that throws gives no rows and is logged. After the union, the host filters the plugged tools by the agent's `tools.enabled`.
+A turn-tools entry may give `list(query)`, with `query` as `{ sessionId }`, `{ projectRoot }` or `{ projectRoots }`. Rows are `{ name, description, access, scope?, skill?, state? }`. They feed `tools.list` and the `linked_tools` of `skills.list`. A `list` that throws gives no rows and is logged. After the union, the host filters the plugged tools by the agent's `tools.enabled`.
 
 ### Plugin events in the app
 
-The event `plugin.<id>.changed` refreshes the plugins list and the tool and skill lists in the app (the invalidation table in `apps/agent-harness-app/src/features/events/invalidation/index.ts`). `plugin.audit` has no screen: it is read on demand.
+The event `plugin.<id>.changed` refreshes the plugins list, the tool and skill lists and the tool groups in the app (the invalidation table in `apps/agent-harness-app/src/features/events/invalidation/index.ts`). `plugin.audit` has no screen: it is read on demand.
 
 ### Trust from the source
 
@@ -252,9 +253,58 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 
 `KILL_ORDER` lists the stages. Until w2 and w4 land, the `hooks` and `turn_tools` stages have no handler and are skipped. The global kill flag, `plugins.kill_all.set { enabled }`, makes the kernel refuse a plugin that is not bundled at register and mount, and stops the hooks of the running ones once. Bundled plugins are not affected. Each kill is recorded as a `kill` audit fact.
 
+## Delegate options (r1)
+
+`delegate_options` lets a plugin say what the tool of a catalog delegate takes: the `issue` argument (`optional` or `required`) and the `task_folder` argument (`optional`). A plugin registers an entry with `registerDelegateOptions` into the `delegates` registry (`packages/kernel/src/Delegates.ts`). The capability has no scope (unscoped). The registry gate throws `capability_denied` when the plugin has no grant (default closed), so with no grant no entry exists.
+
+- The registry id gets exactly one `plugin:<row>:` prefix. The host forces it: a given `plugin:` or `builtin:` prefix is stripped.
+- The host asks each entry once per delegate at each turn start, not at each call (`packages/host/src/PluginDelegates.ts`). It folds the answers field by field in install order. No plugin can lower what another plugin set. A delegate that no plugin spoke for takes neither argument.
+- An entry that throws, is too slow or returns junk adds nothing and never fails the turn. Unknown keys are dropped.
+- The entries of a plugin leave when the plugin unmounts, is disabled or reloads.
+- Under the global kill (`pluginHooks: false`) only bundled plugins contribute.
+
 ## Proof: issue-gate (w7)
 
-The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks"]` and `capabilities: ["hooks_gate"]`, registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
+The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks", "delegates"]` and two capabilities, `hooks_gate` and `delegate_options`. It registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Its delegate options entry (``plugin:issue-gate:issue_delegate_options``) supplies the `issue` and `task_folder` arguments (both `optional`) to every catalog delegate of a chat that has a project; a chat with no project gets neither. The host core no longer adds them (`hostDefaultOptions` was deleted), so a host with no `issue-gate` row has no such argument. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
+
+## Proof: script-tools
+
+The script-tools glue moved from the host core into the bundled plugin `script-tools` (`packages/plugin-script-tools`). It declares `capabilities: ["contribute_tools", "hooks_gate", "turn_tools"]`. The list is explicit and nothing is implicit. The plugin is bundled, so the three grants are automatic.
+
+- The gate is a plugin hook, ``plugin:script-tools:script_tool_gate``, registered with `registerHook`. Its matcher is narrow: `tool_write`, `tool_run` and the `script___` prefix. A narrow matcher keeps the budget of 50 gate calls per turn for the matched script calls only.
+- The `script___<name>` tools reach the turn with `registerTurnTools`. The same entry gives `list(query)` for `tools.list` and `skills.list`.
+- The gate and the tools are one unit. The plugin offers the tools only while its gate hook is registered. With no gate there are no tools.
+- A revoke of a grant remounts the plugin, so the hook and the turn tools go with it.
+- The `list` query gained the add-only member `{ projectRoots }`. With no session, the host passes the roots of the projects the caller can list, and the plugin returns the user and project rows.
+- The host has no code that reads the service `script-tools` for the gate, the turn tools or the lists. The one exception is the forwarder of the bus event `script_tools.changed` (`Host.ts`). The rename of that event is not built.
+
+The tests are `tests/plugins/ScriptToolsGate.test.ts`, `tests/plugins/ScriptToolsTurnTools.test.ts`, `tests/host/ScriptToolsLists.test.ts` and `tests/host/PluginTurnTools.test.ts`. The built-in gate `builtin:script_tool_gate` and the core script source were deleted. Golden G50 and G62 run the plugin. See [SCRIPT_TOOLS.md](SCRIPT_TOOLS.md).
+
+## Proof: the capability sample (w10)
+
+Two bundled proof plugins in `packages/plugin-capability-sample` show what a plugin does with its declared capabilities and what it is refused. Both rows are in `config/plugins.desktop.yaml` and are `enabled: false`: experimental, proof only. Every name below is in `src/Names.ts`, the one home of the package strings.
+
+**The sample** (`capability-sample`, `Sample.ts`) declares `inject: ["hooks", "data", "turnTools"]` and exactly four capabilities (`SAMPLE_CAPABILITIES`): `hooks_gate`, `turn_tools`, `events_publish` and `events_subscribe:plugin.capability-sample.*`. A bundled plugin with a `capabilities` field has exactly those and nothing implicit. The data grant comes from its `data` declaration (`data:sample-notes`).
+
+- **Gate hook.** `plugin:capability-sample:acme_scrub` (`post_tool_use`, kind `gate`, matcher `sample_*`). The matcher is narrow on purpose: only calls of the sample's own tools count against the 50-per-turn plugin budget and the breaker. It scrubs the secret shape that core does not know (`acme_tok_` and 16 or more letters and digits, `Scrub.ts`) and answers `allow` with `modified_output`, each hit `[secret:plugin:capability-sample]`. The core `builtin:secret_scrub` still runs after it on the final output. The handler never throws; a bad payload answers nothing.
+- **Turn tool.** The turn-tools entry `notes` offers the tool `sample_note` (access `write`, input `{ text }`, `Tool.ts`). A call stores one record in scope `session` and answers `{ ok, id }`; a bad input or a store failure is an error result. It is offered only when the agent's `tools.enabled` lists it.
+- **Data collection.** `sample-notes` (document tier, `Manifest.ts`). Besides the notes, one counter record `scrub-stats` in scope `user` holds the number of scrubbed hits (a number only, never a token). The write is best effort and never awaited by the hook, so a slow or failing store changes no verdict. An unmount keeps the data and sets the ledger state to `disabled`.
+- **Events.** The sample publishes `plugin.capability-sample.changed` (once, at mount or at the first tool call) and `plugin.capability-sample.note_added` (ids only, no text, after the write). It subscribes to its own pattern `plugin.capability-sample.*` to prove the read path. No sample-specific app code: the app already maps `plugin.<id>.changed`.
+
+**The probe** (`capability-sample-probe`, `Probe.ts`) declares only `hooks_observe` and tries five things; the outcome of each is kept in `probe.result`: the observer registration is allowed; `registerTurnTools`, a publish of the sample's event type, `ctx.data.collection` and a gate registration are each refused with `capability_denied`. Each refused use leaves one audit fact (`plugin.audit`, `plugins.audit.list`).
+
+| What | Test |
+|---|---|
+| Pure parts: scrub, manifest, tool, rows, names | `tests/plugin-capability-sample/Pure.test.ts` |
+| Gate hook, core scrub order, breaker, narrow matcher, counter, data state, restart | `tests/host/CapabilitySampleHook.test.ts` |
+| Turn tool: listing, enabled filter, one session record, revoke | `tests/host/CapabilitySampleTool.test.ts` |
+| Events: `changed`, `note_added`, a subscriber's frozen copy | `tests/host/CapabilitySampleEvents.test.ts` |
+| Probe denials, grants shown by the host, audit facts, a bundled plugin with no `capabilities` field | `tests/host/CapabilitySampleProbe.test.ts` |
+| Safe mode, per-plugin kill, global kill, a kill stage that throws, a late hook answer | `tests/host/CapabilitySampleKill.test.ts` |
+| What the app refreshes on the events | `tests/app/CapabilitySampleRefresh.test.ts` |
+| The fake run over a real server (steps 1 to 7) | `tests/e2e/CapabilitySampleLive.test.ts`, `scripts/CapabilitySampleLive.ts --fake` |
+
+The live run (s9: the live mode of `scripts/CapabilitySampleLive.ts` and a WebView2 spec) is **not built and not run**: without `--fake` the script prints `SKIP live mode is not built yet (s9)` and exits 0. There is no WebView2 spec for the sample yet.
 
 ## Proof: browser tools (bt)
 
@@ -266,10 +316,11 @@ The eight `browser_*` tools moved from the host core into the bundled plugin `br
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
 - w8 spec only: the native bridge spec, `native:<cap>` refused for marketplace and self_edited, not enforced for the rest; no Tauri code.
 - w5 built: the kernel `ctx.pluginEvents` gate (`events_publish`, `events_subscribe:<topic>`), the host service on the transactional bus, `mayPluginReceive` and its guards.
-- w3 built: host lookups for hooks. w7 built: the bundled plugin `issue-gate`. w9 (worker isolation) and w10 are not built.
+- w3 built: host lookups for hooks. w7 built: the bundled plugin `issue-gate`. The script-tools glue moved into the plugin `script-tools` (m0 to m4, m6 and m7 built; m5, the event rename, is deferred). w10 built: the capability sample and its probe (live run s9 not built, not run). w9 (worker isolation) and w10 are not built.
 - w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host).
 - w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages are filled by the w2 and w4 registries.
 - f0 to f6 built (foundation fixes): the gate rule, `plugins.audit.list` and its scope, the capability rule, per-call revoke and bounded cleanup, `list` and the enabled filter, the plugin event pattern in the app, trust from the source. f7 built: the workspace link check compares real paths. f8: the combined-run failures were stale expectations, no code change (`specs/reports/2026-12-18-combined-run-test-failures.md`). f10: this page.
 - bt0 to bt5 built: the `browser_automation` capability and port, the plugin `browser-tools`, the switch to the plugin copy, and the deletion of the core tools (the host `Tools.ts` and `Fence.ts` of the browser folder). bt6 and the native half are not built.
+- r1 built: `delegate_options`, the `delegates` registry and `registerDelegateOptions` (kernel), the host fold (`PluginDelegates.ts`). r3 built: `issue-gate` supplies the `issue` and `task_folder` arguments. Plan: [2026-12-18-migrate-orchestrator-review-plan.md](specs/2026-12-18-migrate-orchestrator-review-plan.md).
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

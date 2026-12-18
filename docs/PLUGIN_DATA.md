@@ -329,6 +329,8 @@ The package `packages/plugin-notes-data` declares one collection `notes` through
 
 The plugin has `inject: ["data"]`. Its `apply` calls `dataOf(ctx).collection("notes-data", notesManifest(options))`. To call the collection, use the public API (`plugin_data.*`, the SDK `sdk.pluginData.collection<T>()` or `agha plugin-data`) with the key `notes-data/notes`.
 
+The plugin `capability-sample` (`packages/plugin-capability-sample`) is a second example: its collection `sample-notes` holds session-scope notes and one user-scope counter record, and an unmount sets the ledger state to `disabled` (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
+
 ## Live proof
 
 Status: written (step p7), not run yet. The orchestrator runs it after the merge.

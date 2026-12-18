@@ -78,6 +78,16 @@ plugins:
   # the issue-first guard (docs/ISSUES.md): a delegation that names an unknown or closed issue is blocked
   - id: issue-gate
     module: "@agent-harness/plugin-issue-gate/IssueGate"
+  # experimental, proof only, off by default: the capability sample proves what a bundled plugin does with its declared capabilities
+  - id: capability-sample
+    module: "@agent-harness/plugin-capability-sample/Sample"
+    enabled: false
+    options: {}
+  # experimental, proof only, off by default: the probe tries things the sample may not do and expects each to be denied
+  - id: capability-sample-probe
+    module: "@agent-harness/plugin-capability-sample/Probe"
+    enabled: false
+    options: {}
 
   # the three delegate talk tools (agent_message, agent_session, agent_ask_parent) a lead and its delegates talk with
   - id: delegate-talk

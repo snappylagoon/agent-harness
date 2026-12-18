@@ -40,6 +40,7 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.HooksObserve,
   PluginCapability.HooksGate,
   PluginCapability.TurnTools,
+  PluginCapability.DelegateOptions,
   PluginCapability.Data,
   PluginCapability.Files,
   PluginCapability.Vectors,
@@ -51,10 +52,11 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.ReplaceSeam,
 ]);
 
-/** The capability a registry's `register` needs. A registry not listed (models, providers, harnesses, projectTypes) is not gated; `hooks` is gated by `requireHookCapability`, which needs the hook kind. `turnTools` needs `turn_tools`. */
+/** The capability a registry's `register` needs. A registry not listed (models, providers, harnesses, projectTypes) is not gated; `hooks` is gated by `requireHookCapability`, which needs the hook kind. `turnTools` needs `turn_tools`; `delegates` needs `delegate_options`. */
 export const REGISTRY_CAPABILITY: Partial<Record<RegistryKey, PluginCapabilityName>> = {
   tools: PluginCapability.ContributeTools,
   turnTools: PluginCapability.TurnTools,
+  delegates: PluginCapability.DelegateOptions,
   skills: PluginCapability.ContributeSkills,
   agents: PluginCapability.ContributeAgents,
   commands: PluginCapability.ContributeCommands,

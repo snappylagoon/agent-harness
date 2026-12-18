@@ -23,6 +23,7 @@ export {
   HarnessesRegistry,
   HooksRegistry,
   TurnToolsRegistry,
+  DelegatesRegistry,
   ModelsRegistry,
   ProjectTypesRegistry,
   PromptsRegistry,
@@ -37,6 +38,8 @@ export {
   uiOwnerOf,
 } from "./Services";
 export type { IBrowserActionView, IBrowserAutomationPort, IBrowserCall, IBrowserCaptureView, IBrowserGeneration, IBrowserReceipt, IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolRow, TurnToolsQuery, TurnToolsResult } from "./Services";
+export { pickDelegateOptions, registerDelegateOptions } from "./Delegates";
+export type { IDelegateOfferScope, IDelegateOptions, IDelegatesEntry, IPluginDelegatesSpec } from "./Delegates";
 export { registerTurnTools } from "./TurnTools";
 export type { IPluginTurnToolsSpec } from "./TurnTools";
 export { HostLookup, requireLookupAccess, scopeLookups } from "./HookLookups";

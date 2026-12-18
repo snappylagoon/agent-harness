@@ -1,12 +1,14 @@
 import { dirname, join, resolve } from "node:path";
 
 import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
-import { SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
-import type { IScriptToolsService, ISkillWriterService, ScriptToolListing, ScriptToolTrust } from "@agent-harness/agent";
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
+import { HookDecisionKind, HookEvent, HookKind, SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
+import type { IScriptToolsService, ISkillWriterService, ScriptToolTrust } from "@agent-harness/agent";
+import { definePlugin, PluginCapability, registerHook, registerTurnTools } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 
-import { MAX_EXPOSED_NAME, buildScriptTurnTools } from "./Exposure";
+import { SCRIPT_TOOL_GATE_MATCHER, scriptToolDecision } from "./Gate";
+import { MAX_EXPOSED_NAME } from "./Exposure";
+import { scriptTurnToolsFactory, scriptTurnToolsList } from "./TurnToolsEntry";
 import { executeTool, schemaProblem } from "./Execute";
 import type { IExecuteDeps, RunScript } from "./Execute";
 import { SKILL_NAME_RULE, ToolManifestSchema, TOOL_ACCESS, TOOL_INTERPRETERS } from "./Manifest";
@@ -23,7 +25,7 @@ import type { IToolCall } from "@agent-harness/kernel";
  *
  * Three fixed tools, usable in the turn that writes them: `tool_read` (ops `list`, `get`; read), `tool_write` (ops `create`, `update`, `disable`, `enable`, `delete`;
  * write, a person approves every call) and `tool_run` (`name`, `args`; access read with approval `call`: asked before every call, for that call only, so no
- * session-long yes can ever cover another script). And the service `script-tools`, whose `turnTools` offers every active tool as `script___<name>` from the next turn.
+ * session-long yes can ever cover another script). Every active tool is offered as `script___<name>` from the next turn through the turn tools entry. The service `script-tools` only carries the writer operations of the skills plugin (`createTools`, `deleteTools`, `unlinkSkill`).
  */
 
 declare module "@deepseek-ai/cordis" {
@@ -73,28 +75,12 @@ class ScriptToolsService extends Service implements IScriptToolsService {
   constructor(
     ctx: ConstructorParameters<typeof Service>[0],
     private readonly impl: {
-      turnTools(sessionId: string): ReturnType<IScriptToolsService["turnTools"]>;
-      trustOf(name: string, projectRoot: string | null): ScriptToolTrust;
-      rootOf(conversationId: string | null): string | null;
-      list: NonNullable<IScriptToolsService["list"]>;
       createTools: NonNullable<IScriptToolsService["createTools"]>;
       deleteTools: NonNullable<IScriptToolsService["deleteTools"]>;
       unlinkSkill: NonNullable<IScriptToolsService["unlinkSkill"]>;
     },
   ) {
     super(ctx, "script-tools");
-  }
-  turnTools(session: { readonly id: string }): ReturnType<IScriptToolsService["turnTools"]> {
-    return this.impl.turnTools(session.id);
-  }
-  trustOf(name: string, projectRoot: string | null): ScriptToolTrust {
-    return this.impl.trustOf(name, projectRoot);
-  }
-  projectRootOf(sessionId: string): string | null {
-    return this.impl.rootOf(sessionId.replaceAll("-", ""));
-  }
-  list(projectRoot: string | null): ReturnType<NonNullable<IScriptToolsService["list"]>> {
-    return this.impl.list(projectRoot);
   }
   createTools(...args: Parameters<NonNullable<IScriptToolsService["createTools"]>>): Promise<string[]> {
     return this.impl.createTools(...args);
@@ -107,10 +93,13 @@ class ScriptToolsService extends Service implements IScriptToolsService {
   }
 }
 
+/** The local id of the gate hook; the registry id is `plugin:<row>:script_tool_gate`. */
+export const SCRIPT_TOOL_GATE_HOOK_ID = "script_tool_gate";
+
 export default definePlugin<IScriptToolsOptions>({
   name: "script-tools",
-  inject: ["tools"],
-  capabilities: [PluginCapability.ContributeTools],
+  inject: ["tools", "hooks", "turnTools"],
+  capabilities: [PluginCapability.ContributeTools, PluginCapability.HooksGate, PluginCapability.TurnTools],
   apply(ctx, options) {
     const userDir = resolve(options.userDir);
     const trust = new ToolTrust(options.trustFile);
@@ -136,6 +125,13 @@ export default definePlugin<IScriptToolsOptions>({
     };
     const rootOf = (conversationId: string | null): string | null => (options.projectRoot !== undefined ? options.projectRoot : sessionFolder(conversationId));
     const rootsOf = (conversationId: string | null): IToolRoots => ({ userDir, projectRoot: rootOf(conversationId) });
+    const trustOf = (name: string, projectRoot: string | null): ScriptToolTrust => {
+      const entry = listTools({ userDir, projectRoot }).tools.find((each) => each.name === name);
+      if (entry?.tool === undefined || entry.tool === null) {
+        return SCRIPT_TOOL_TRUST.unknown;
+      }
+      return trust.trustOf(entry.scope, projectRoot, name, entry.tool.manifest.sha256) === TrustVerdict.trusted ? SCRIPT_TOOL_TRUST.trusted : SCRIPT_TOOL_TRUST.needsApproval;
+    };
     const conversationOf = (call: IToolCall | undefined): string | null => (typeof call?.extras?.["conversationId"] === "string" ? call.extras["conversationId"] : null);
 
     /** Names a script tool cannot take: every registered tool (a hyphen for an underscore) and the three fixed ones. A name has no underscore, so it never reads as `<server>___<tool>`. */
@@ -445,12 +441,6 @@ export default definePlugin<IScriptToolsOptions>({
     };
 
     const service = new ScriptToolsService(ctx, {
-      list: async (projectRoot) =>
-        listTools({ userDir, projectRoot }).tools.flatMap((entry): ScriptToolListing[] =>
-          entry.tool === null
-            ? []
-            : [{ name: entry.name, description: entry.tool.manifest.description, access: entry.tool.manifest.permissions.access, scope: entry.scope, skill: entry.tool.manifest.skill ?? null, state: lifecycleOf(entry).kind }],
-        ),
       createTools: async (scopeName, projectRoot, tools, author, skill) => {
         const scope = scopeOf({ scope: scopeName });
         const roots: IToolRoots = { userDir, projectRoot };
@@ -497,20 +487,33 @@ export default definePlugin<IScriptToolsOptions>({
         }
         return names;
       },
-      turnTools: (sessionId) => {
-        const conversationId = sessionId.replaceAll("-", "");
-        const roots = rootsOf(conversationId);
-        return buildScriptTurnTools(listTools(roots), deps, { projectRoot: roots.projectRoot, cwd: sessionFolder(conversationId) });
-      },
-      trustOf: (name, projectRoot) => {
-        const entry = listTools({ userDir, projectRoot }).tools.find((each) => each.name === name);
-        if (entry?.tool === undefined || entry.tool === null) {
-          return SCRIPT_TOOL_TRUST.unknown;
-        }
-        return trust.trustOf(entry.scope, projectRoot, name, entry.tool.manifest.sha256) === TrustVerdict.trusted ? SCRIPT_TOOL_TRUST.trusted : SCRIPT_TOOL_TRUST.needsApproval;
-      },
-      rootOf,
     });
     void service;
+
+    // The gate: a person decides every create or update of a script tool and every run of one that is new or changed. A failed read of the trust asks (never throws).
+    let gateRegistered = false;
+    registerHook(ctx, {
+      id: SCRIPT_TOOL_GATE_HOOK_ID,
+      event: HookEvent.PreToolUse,
+      kind: HookKind.Gate,
+      matcher: [...SCRIPT_TOOL_GATE_MATCHER],
+      handler: async (payload) => {
+        try {
+          const p = payload as { tool_name?: string; tool_input?: unknown; session_id?: string | null };
+          const toolName = p.tool_name ?? "";
+          const given = typeof p.tool_input === "object" && p.tool_input !== null ? (p.tool_input as Record<string, unknown>) : {};
+          const name = toolName === SCRIPT_TOOL_NAMES.run ? given["name"] : toolName.startsWith(SCRIPT_TOOL_PREFIX) ? toolName.slice(SCRIPT_TOOL_PREFIX.length) : undefined;
+          const sessionId = p.session_id === null || p.session_id === undefined ? null : p.session_id;
+          const found = typeof name === "string" ? trustOf(name, sessionId === null ? null : rootOf(sessionId.replaceAll("-", ""))) : undefined;
+          return scriptToolDecision({ toolName, toolInput: p.tool_input, ...(found === undefined ? {} : { trust: found }) }) ?? undefined;
+        } catch (error) {
+          return { decision: HookDecisionKind.Ask, reason: `the script tool gate could not read the trust of the tool (${error instanceof Error ? error.message : String(error)}): a person decides` };
+        }
+      },
+    });
+    gateRegistered = true;
+
+    // The next-turn tools: `script___<name>` through `turn_tools`, only while the gate above is registered (no gate, no script tools).
+    registerTurnTools(ctx, { id: "script_tools", list: scriptTurnToolsList({ rootsOf }), factory: scriptTurnToolsFactory({ deps, rootsOf, sessionFolder, gateRegistered: () => gateRegistered }) });
   },
 });

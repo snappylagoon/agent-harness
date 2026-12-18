@@ -1,5 +1,7 @@
 mod audio_capture;
 mod browser;
+#[allow(dead_code)]
+mod computer;
 mod managed_desktop;
 mod native_fixture;
 #[cfg(windows)]

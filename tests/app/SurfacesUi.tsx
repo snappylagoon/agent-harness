@@ -176,7 +176,7 @@ export function surfacesTests(): void {
       pointer(handle(), "pointermove", window.innerWidth - 400, 10);
       await nextFrame();
       expect(width()).toBe(400);
-      expect(frame().style.width).toBe("400px");
+      expect(frame().style.getPropertyValue("--right-sidebar-width")).toBe("400px");
       expect(frame().hasAttribute("data-resizing")).toBe(true);
       pointer(handle(), "pointermove", window.innerWidth - 10, 10);
       await nextFrame();
@@ -214,7 +214,7 @@ export function surfacesTests(): void {
       demo.setUi([side("notes", "Notes", "Hello side")]);
       const view = open(`#/sessions/${await chat(connection)}`, connection);
       await view.findByText("Hello side");
-      expect(frame().style.width).toBe("320px");
+      expect(frame().style.getPropertyValue("--right-sidebar-width")).toBe("320px");
       fireEvent.keyDown(window, { key: "B", ctrlKey: true, shiftKey: true });
       await waitUntilGone(column);
       expect(frame().style.width).toBe("0px");
@@ -222,7 +222,7 @@ export function surfacesTests(): void {
       expect(view.getByRole("button", { name: "Show the right sidebar" }).getAttribute("data-right-sidebar-toggle")).toBe("main");
       fireEvent.keyDown(window, { key: "B", ctrlKey: true, shiftKey: true });
       await view.findByText("Hello side");
-      expect(frame().style.width).toBe("320px");
+      expect(frame().style.getPropertyValue("--right-sidebar-width")).toBe("320px");
     });
 
     test("plain Ctrl+B leaves the right column alone", async () => {

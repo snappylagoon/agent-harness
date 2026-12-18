@@ -609,8 +609,6 @@ export function screenTests(): void {
         fireEvent.change(within(dialog).getByLabelText("What the model may do there"), { target: { value: "full" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Add folder" }));
         await waitFor(() => expect(row()?.getAttribute("data-access")).toBe("full"));
-        // the engine made it a project too, and the row says its kind
-        expect(row()!.querySelector("[data-project-kind]")?.getAttribute("data-project-kind")).toBe("folder");
         // change its access, filter by it, remove it
         fireEvent.change(within(row()!).getByLabelText(/^Access of /), { target: { value: "ask" } });
         await waitFor(() => expect(row()?.getAttribute("data-access")).toBe("ask"));
@@ -629,9 +627,8 @@ export function screenTests(): void {
         const path = row.dataset["folder"]!;
         fireEvent.click(within(row).getByLabelText(/^Access of /));
         expect(ui.view.queryByRole("dialog", { name: path })).toBeNull();
-        fireEvent.click(row.querySelector("[data-project-kind]") ?? row);
+        fireEvent.click(row);
         const dialog = await waitFor(() => ui.view.getByRole("dialog", { name: path }));
-        expect(within(dialog).getByText("Project kind")).toBeTruthy();
         expect(within(dialog).getByText("Access")).toBeTruthy();
       });
 

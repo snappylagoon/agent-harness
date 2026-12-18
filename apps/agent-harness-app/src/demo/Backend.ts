@@ -935,7 +935,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createTokens().script,
     ...catalogue,
     ...sessionAgents.script,
-    ...createFolders(context, projects),
+    ...createFolders(context),
     ...projects.script,
     ...createBranchChanges(context),
     ...createFileTree((projectId) => {

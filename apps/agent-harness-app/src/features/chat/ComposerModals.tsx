@@ -18,7 +18,7 @@ export type ComposerModalKind = (typeof ComposerModalKind)[keyof typeof Composer
 export type ComposerModalContentProps = { readonly adding?: boolean; readonly onClose: () => void };
 
 /** What the content gets: what its opener told it, and the project the modal is in (null in a chat), for a modal whose list follows the scope. */
-export type ScopedModalContentProps = ComposerModalContentProps & { readonly projectId: string | null };
+export type ScopedModalContentProps = ComposerModalContentProps & { readonly projectId: string | null; readonly sessionId: string | null };
 
 type Entry = ModalTexts & {
   readonly Content: LazyExoticComponent<ComponentType<ScopedModalContentProps>>;
@@ -27,8 +27,8 @@ type Entry = ModalTexts & {
 export const COMPOSER_MODALS: Readonly<Record<ComposerModalKind, Entry>> = {
   folders: {
     title: "Folders for this chat",
-    about: "Besides its own folder, the model can reach these, in every chat.",
-    adding: { title: "Add a folder for this chat", about: "The model can read it in every chat, and write in it as the access says. Keys and credentials in it stay unreadable." },
+    about: "The model can reach these folders in this chat only. A new chat starts with a copy of the Global list.",
+    adding: { title: "Add a folder for this chat", about: "The model can read it in this chat, and write in it as the access says. Keys and credentials in it stay unreadable." },
     project: {
       title: "Folders for this project",
       about: "Besides its own folder, the model can reach these, only in this project.",
@@ -37,8 +37,8 @@ export const COMPOSER_MODALS: Readonly<Record<ComposerModalKind, Entry>> = {
     // opened by "Add folder…" it is the add form alone (one modal, not the list with a second one over it); a chat has the chat list, a project its own folders
     Content: lazy(() =>
       Promise.all([import("../settings/FoldersTab"), import("../settings/ProjectFoldersTab")]).then(([chat, project]) => ({
-        default: ({ adding, onClose, projectId }: ScopedModalContentProps) =>
-          projectId === null ? (adding === true ? <chat.AddFolderForm onAdded={onClose} /> : <chat.FoldersTab />) : adding === true ? <project.AddProjectFolderForm projectId={projectId} onAdded={onClose} /> : <project.ProjectFoldersTab projectId={projectId} />,
+        default: ({ adding, onClose, projectId, sessionId }: ScopedModalContentProps) =>
+          projectId === null ? (adding === true ? <chat.AddFolderForm sessionId={sessionId} onAdded={onClose} /> : <chat.FoldersTab sessionId={sessionId} />) : adding === true ? <project.AddProjectFolderForm projectId={projectId} onAdded={onClose} /> : <project.ProjectFoldersTab projectId={projectId} />,
       })),
     ),
   },
@@ -64,9 +64,9 @@ export const COMPOSER_MODALS: Readonly<Record<ComposerModalKind, Entry>> = {
   },
 };
 
-export type ComposerModalProps = ComposerModalContentProps & { readonly kind: ComposerModalKind };
+export type ComposerModalProps = ComposerModalContentProps & { readonly kind: ComposerModalKind; /** The chat the composer is in; null in a draft, which has no list of its own yet (the dialog then shows the Global list the chat will copy). */ readonly sessionId: string | null };
 
-export function ComposerModal({ kind, adding, onClose }: ComposerModalProps) {
+export function ComposerModal({ kind, adding, sessionId, onClose }: ComposerModalProps) {
   const projectId = useSidebarProject();
   const entry = COMPOSER_MODALS[kind];
   const { Content } = entry;
@@ -80,7 +80,7 @@ export function ComposerModal({ kind, adding, onClose }: ComposerModalProps) {
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-auto">
           <Suspense fallback={<p className="text-sm text-muted-foreground">Loading</p>}>
-            <Content onClose={onClose} projectId={projectId} {...(adding === undefined ? {} : { adding })} />
+            <Content onClose={onClose} projectId={projectId} sessionId={sessionId} {...(adding === undefined ? {} : { adding })} />
           </Suspense>
         </div>
       </DialogContent>

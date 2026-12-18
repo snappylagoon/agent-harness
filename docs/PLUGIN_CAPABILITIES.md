@@ -195,6 +195,10 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 
 `KILL_ORDER` lists the stages. Until w2 and w4 land, the `hooks` and `turn_tools` stages have no handler and are skipped. The global kill flag, `plugins.kill_all.set { enabled }`, makes the kernel refuse a plugin that is not bundled at register and mount, and stops the hooks of the running ones once. Bundled plugins are not affected. Each kill is recorded as a `kill` audit fact.
 
+## Proof: issue-gate (w7)
+
+The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks"]` and `capabilities: ["hooks_gate"]`, registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
+
 ## Status
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.

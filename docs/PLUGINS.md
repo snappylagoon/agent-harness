@@ -310,6 +310,15 @@ The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) regi
     options: { tenant: default }
 ```
 
+### The bundled plugin `issue-gate`
+
+`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog delegates that blocks a delegation whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard.
+
+```yaml
+  - id: issue-gate
+    module: "@agent-harness/plugin-issue-gate/IssueGate"
+```
+
 ## Known limits
 
 - Hot reload of plugin **code** is the reloader's, for file rows. A row on the loader path (`cordis:<name>`, a package) is

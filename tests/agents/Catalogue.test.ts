@@ -72,7 +72,7 @@ async function until(check: () => boolean, what: string, ms = 6000): Promise<voi
 describe("the agents catalogue", () => {
   test("the shipped examples are read-only and name only what the app ships", async () => {
     await boot({ shipped: true });
-    expect(ids()).toEqual(["builder", "code-reviewer", "explorer", "orchestrator", "researcher", "reviewer", "web-researcher"]);
+    expect(ids()).toEqual(["builder", "code-reviewer", "computer-operator", "explorer", "orchestrator", "researcher", "reviewer", "web-researcher"]);
     expect(entry("code-reviewer")).toMatchObject({ origin: "shipped", canEdit: false, requires: { skills: [], mcp: [], tools: ["bash"] } });
     expect(entry("researcher")?.requires.tools).toEqual(["bash"]);
   });

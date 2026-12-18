@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TokenCountMethod, ToolGroupErrorCode, toolGroupSlug } from "@agent-harness/core";
+import { COMPUTER_TOOL_NAMES, TokenCountMethod, ToolGroupErrorCode, toolGroupSlug } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { deleteToolGroup, deriveToolGroups, listToolGroups, putToolGroup, resolveGroupMembers, resolveToolGroup } from "@agent-harness/host/methods/ToolGroups";
 import type { GroupedTool } from "@agent-harness/host/methods/ToolGroups";
@@ -30,6 +30,8 @@ const TOOLS = [
   tool("file_read", "read", "builtin"),
   tool("browser_open", "write", "browser"),
   tool("browser_read", "read", "browser", null, false),
+  tool("computer_apps", "read", "computer-tools"),
+  tool("computer_click", "write", "computer-tools"),
   tool("docs___search", "read", "mcp-servers", "docs"),
   tool("docs___edit", "write", "mcp-servers", "docs"),
   tool("tickets___list", "read", "mcp-servers", "tickets"),
@@ -44,6 +46,7 @@ describe("the derived groups", () => {
     ["topic:shell", ["bash"]],
     ["topic:files", ["file_read"]],
     ["topic:browser", ["browser_open", "browser_read"]],
+    ["topic:computer", ["computer_apps", "computer_click"]],
     ["mcp:docs", ["docs___search", "docs___edit"]],
     ["mcp:tickets", ["tickets___list"]],
   ])("%s holds its tools", (id, members) => {
@@ -56,7 +59,12 @@ describe("the derived groups", () => {
   });
 
   test("the topics come in the table's order, then the servers by name", () => {
-    expect(groups.map((group) => group.id)).toEqual(["topic:files", "topic:shell", "topic:browser", "mcp:docs", "mcp:tickets"]);
+    expect(groups.map((group) => group.id)).toEqual(["topic:files", "topic:shell", "topic:browser", "topic:computer", "mcp:docs", "mcp:tickets"]);
+  });
+
+  test("all eight computer tools are in topic:computer", () => {
+    const all = deriveToolGroups(COMPUTER_TOOL_NAMES.map((name) => tool(name, "read", "computer-tools")) as readonly GroupedTool[]);
+    expect(all.find((group) => group.id === "topic:computer")?.members).toEqual([...COMPUTER_TOOL_NAMES]);
   });
 
   test("a tool the table does not know is in Other, so it is never ungrouped", () => {

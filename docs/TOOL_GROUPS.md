@@ -27,7 +27,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Models (`models`) | `model_catalogue`, `model_edit` |
 | Prompts (`prompts`) | `prompt_get`, `prompt_edit` |
 | UI plugins (`ui-plugins`) | `ui_plugin_read` (ops docs, list, validate), `ui_plugin_write` (ops scaffold, install, disable, restore, preview) |
-| Script tools (`scripts`) | `tool_read`, `tool_write`, `tool_run` and every native `script___<name>` tool (docs/SCRIPT_TOOLS.md); the names are `SCRIPT_TOOL_NAMES` and `SCRIPT_TOOL_PREFIX` in `packages/core/src/ToolGroups.ts` |
+| Script tools (`scripts`) | `tool_read`, `tool_write`, `tool_run` and every native `script___<name>` tool (docs/SCRIPT_TOOLS.md; the native tools are rows of the `list(query)` of the plugin's turn tools entry, not of a core source); the names are `SCRIPT_TOOL_NAMES` and `SCRIPT_TOOL_PREFIX` in `packages/core/src/ToolGroups.ts` |
 | MCP setup (`mcp-setup`) | `mcp_install` |
 | Automation (`automation`) | `automation_script_create`, `automation_script_update`, `automation_script_get`, `automation_script_list` |
 | Questions (`questions`) | `ask_user_question` |
@@ -36,7 +36,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 
 The groups are listed in this order, then one per MCP server by name. Adding a tool: add its name (or prefix) to its row; the test names every registered tool.
 
-`tools.list` lists each `script___<name>` tool (with `scope` and `linked_skill`; docs/SCRIPT_TOOLS.md). A group per scope (user, project) for the `script___` tools is not built: a derived group does not carry a scope, and adding one to `GroupedTool` is a wide change. The `scripts` group holds all of them. A tool written in a turn is in the group at the next turn: the group is built from the registry and the script tools of each call (no restart).
+`tools.list` lists each `script___<name>` tool (with `scope` and `linked_skill`; docs/SCRIPT_TOOLS.md). A group per scope (user, project) for the `script___` tools is not built: a derived group does not carry a scope, and adding one to `GroupedTool` is a wide change. The `scripts` group holds all of them. A tool written in a turn is in the group at the next turn: the group is built from the registry and the rows of the plugin's turn tools entry on each call (no restart). A narrow `tools.enabled` of a session hides the `script___` tools, and `tools.list` shows them with `enabled: false`. The app reads the group list again when a plugin changes: `PLUGIN_CHANGED_INVALIDATES` in `apps/agent-harness-app/src/features/events/useBusInvalidation.ts` includes the tool groups key.
 
 Custom groups are **host-wide**: every person and project of the host sees the same ones. A name is unique (`tool_group_name_taken`).
 

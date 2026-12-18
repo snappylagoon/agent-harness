@@ -32,8 +32,18 @@ import { Registry } from "./Registry";
 import type { IRegistryChange } from "./Registry";
 
 /** The registry services, by key. Booting mounts one plugin per class; plugins inject the key and `register`. */
-export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes"] as const;
+export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "commands", "ui", "agents", "projectTypes", "hooks"] as const;
 export type RegistryKey = (typeof REGISTRY_KEYS)[number];
+
+/** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
+export interface IHookEntry {
+  readonly event: string;
+  readonly kind: "observe" | "gate";
+  readonly matcher?: string | readonly string[] | null;
+  readonly handler: (payload: Record<string, unknown>, call: { hookId: string; event: string; signal: AbortSignal }) => unknown;
+  readonly timeoutMs?: number;
+  readonly failure?: "closed" | "open";
+}
 
 /** Single-provider seams: exactly one plugin provides each, swapped by changing which one is mounted. */
 export const SEAM_KEYS = ["storage", "clock", "embedding", "access", "screen", "traceStore", "tenant", "files", "extractors", "auth", "secrets"] as const;
@@ -53,6 +63,8 @@ declare module "@deepseek-ai/cordis" {
     agents: Registry<IAgentEntry>;
     /** The project types (a git repository, a plain folder): what tells which kind a folder is, by id. */
     projectTypes: Registry<IProjectTypeEntry>;
+    /** The hooks plugins contribute (docs/HOOKS.md), by `plugin:<row>:<id>`; the host runs them after the builtin hooks. */
+    hooks: Registry<IHookEntry>;
     /** The prompts that replace an operation's built-in text, by operation name. */
     prompts: Registry<IPromptEntry>;
     /** What a person starts by name (`/rename`): prompt templates, host actions, client actions. */
@@ -111,6 +123,11 @@ export class HarnessesRegistry extends Registry<IHarnessEntry> {
 export class ProjectTypesRegistry extends Registry<IProjectTypeEntry> {
   constructor(ctx: Context) {
     super(ctx, "projectTypes");
+  }
+}
+export class HooksRegistry extends Registry<IHookEntry> {
+  constructor(ctx: Context) {
+    super(ctx, "hooks");
   }
 }
 export class ToolsRegistry extends Registry<IToolEntry> {
@@ -251,4 +268,5 @@ export const REGISTRY_SERVICES = {
   ui: UiRegistry,
   agents: AgentsRegistry,
   projectTypes: ProjectTypesRegistry,
+  hooks: HooksRegistry,
 } as const;

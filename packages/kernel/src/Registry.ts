@@ -17,8 +17,8 @@ export interface IRegistryRow<T> {
   readonly owner?: string;
 }
 
-/** Asked before an entry is added for a plugin (`owner` is the plugin id): it throws to refuse. The kernel sets it for the capability check. */
-export type RegisterGate = (registry: string, owner: string) => void;
+/** Asked before an entry is added for a plugin (`owner` is the plugin id, `entry` what is added): it throws to refuse. The kernel sets it for the capability check. */
+export type RegisterGate = (registry: string, owner: string, entry?: unknown) => void;
 
 const gates = new WeakMap<Context, RegisterGate>();
 
@@ -61,7 +61,7 @@ export class Registry<T> extends Service {
   register(id: string, entry: T, ctx: Context): () => void {
     const owner = (ctx.fiber as { entry?: { id: string } }).entry?.id;
     if (owner !== undefined) {
-      gates.get(this.ctx.root)?.(this.name, owner);
+      gates.get(this.ctx.root)?.(this.name, owner, entry);
     }
     if (this.rows.has(id)) {
       throw new DuplicateEntryError(this.name, id);

@@ -12,7 +12,7 @@ import { assertNever } from "@agent-harness/protocol/Never";
 
 import { parseCapability } from "./Capabilities";
 import type { PluginCapabilityName } from "./Capabilities";
-import { REGISTRY_CAPABILITY, declaredWires, effectiveSetOf, requireCapability, trustOfModule } from "./CapabilityCtx";
+import { REGISTRY_CAPABILITY, declaredWires, effectiveSetOf, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
 import type { IDeclaring, IGrantSource } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";
@@ -348,13 +348,19 @@ class Kernel implements IKernel {
     allow: Readonly<Record<string, readonly string[]>> = {},
   ) {
     this.setAllow(allow);
-    setRegisterGate(root, (registry, owner) => {
+    setRegisterGate(root, (registry, owner, entry) => {
+      const options = {
+        pluginId: owner,
+        effective: () => this.effectiveOf(owner),
+        ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }),
+      };
+      if (registry === "hooks") {
+        requireHookCapability(options, (entry as { kind?: unknown } | undefined)?.kind === "gate" ? "gate" : "observe");
+        return;
+      }
       const capability = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY];
       if (capability !== undefined) {
-        requireCapability(
-          { pluginId: owner, effective: () => this.effectiveOf(owner), ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }) },
-          capability,
-        );
+        requireCapability(options, capability);
       }
     });
     this.baseDir = fileURLToPath(baseUrl);

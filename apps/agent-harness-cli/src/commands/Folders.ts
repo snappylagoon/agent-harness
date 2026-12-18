@@ -17,13 +17,13 @@ const foldersLs: Command = {
   examples: ["agha folders ls"],
   async run(ctx) {
     const page = await ctx.client.workspace.folders.list({});
-    ctx.print(page, () => orNone(renderTable(["path", "access", "project"], page.items.map((f) => [f.path, f.access, f.project?.kind ?? ""])), page.items.length, "folders"));
+    ctx.print(page, () => orNone(renderTable(["path", "access"], page.items.map((f) => [f.path, f.access])), page.items.length, "folders"));
   },
 };
 
 const foldersAdd: Command = {
   path: ["folders", "add"],
-  summary: "Give the file tools a folder and make it a project (coding with git, else folder), or change its access (full needs an operator)",
+  summary: "Give the file tools a folder, or change its access (full needs an operator)",
   usage: "<absolute-path>",
   min: 1,
   max: 1,
@@ -36,7 +36,7 @@ const foldersAdd: Command = {
       throw new UsageError(`--access ${access}: one of ${ACCESS.join(", ")}`);
     }
     const folder = await ctx.client.workspace.folders.add({ path: ctx.args[0]!, ...(access === undefined ? {} : { access: access as never }) });
-    ctx.print(folder, () => `${folder.path} (${folder.access})${folder.project === undefined ? "" : `, project ${folder.project.id} (${folder.project.kind})`}`);
+    ctx.print(folder, () => `${folder.path} (${folder.access})`);
   },
 };
 

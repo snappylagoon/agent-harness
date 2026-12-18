@@ -86,8 +86,8 @@ declare module "@deepseek-ai/cordis" {
     versions: IVersionsService;
     /** The plugin data service: collections a plugin declares (docs/PLUGIN_DATA.md). Not a booted seam key: the `data` row provides it. Absent: none. */
     data: IDataService;
-    /** The plugin event service (publish `plugin.<id>.**`, subscribe to granted topics). Not a booted seam key: the host provides it. Absent: plugins cannot publish or subscribe. */
-    events: IEventsService;
+    /** The plugin event service, `ctx.pluginEvents` (cordis owns `ctx.events`) (publish `plugin.<id>.**`, subscribe to granted topics). Not a booted seam key: the host provides it. Absent: plugins cannot publish or subscribe. */
+    pluginEvents: IEventsService;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

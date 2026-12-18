@@ -203,7 +203,7 @@ export function guardCtx(ctx: Context, options: IGuardOptions): Context {
   return new Proxy(ctx, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target) as unknown;
-      if (prop === "events" && typeof value === "object" && value !== null) {
+      if (prop === "pluginEvents" && typeof value === "object" && value !== null) {
         if (events === undefined || events.service !== value) {
           events = { service: value, view: pluginEventsView(value as IEventsService, { ...options, grantedTopics: options.grantedTopics ?? (() => []) }) };
         }

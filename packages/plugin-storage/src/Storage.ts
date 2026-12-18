@@ -47,6 +47,7 @@ export function storageOf(ctx: Context): StorageService {
 /** Plugin `storage`: opens the store named by its options, provides the seam, closes the store when unmounted or swapped. */
 export default definePlugin<IStorageOptions>({
   name: "storage",
+  capabilities: [],
   async apply(ctx, options) {
     // the clock is read at each use, so a swapped clock plugin is followed without reopening the store
     const storage = await openStorage(options.url, {

@@ -16,6 +16,7 @@ export type BedrockOptions = z.input<typeof BedrockOptionsSchema>;
 export default definePlugin<BedrockOptions>({
   name: "provider-bedrock",
   inject: ["providers"],
+  capabilities: [],
   apply(ctx, raw) {
     BedrockOptionsSchema.parse(raw ?? {});
     serveProtocols(ctx, [BEDROCK_CONVERSE], (connection) => `Bedrock Converse in ${String(connection["region"])}`);

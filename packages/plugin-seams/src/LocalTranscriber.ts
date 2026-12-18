@@ -46,6 +46,7 @@ export class LocalTranscriberService extends Service implements LocalTranscriber
 /** Plugin `localTranscriber`: provides the `localTranscriber` seam from the port in its options (a host mounts it from code). */
 export default definePlugin<LocalTranscriberOptions>({
   name: "localTranscriber",
+  capabilities: [],
   apply(ctx, options) {
     new LocalTranscriberService(ctx, options.source());
   },

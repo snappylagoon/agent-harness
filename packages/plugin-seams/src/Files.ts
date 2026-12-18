@@ -169,6 +169,7 @@ export function liveFiles(ctx: Context): IFileStore | null {
 /** Plugin `files`: provides the `files` seam over a local folder, an S3 compatible bucket, or memory. */
 export default definePlugin<FilesPluginOptions>({
   name: "files",
+  capabilities: [],
   apply(ctx, options) {
     new FilesService(ctx, options);
   },

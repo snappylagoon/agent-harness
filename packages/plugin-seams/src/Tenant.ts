@@ -27,6 +27,7 @@ export function liveTenant(ctx: Context): () => string {
 /** Plugin `tenant`: provides the `tenant` seam. */
 export default definePlugin<TenantOptions>({
   name: "tenant",
+  capabilities: [],
   apply(ctx, options) {
     new TenantService(ctx, options);
   },

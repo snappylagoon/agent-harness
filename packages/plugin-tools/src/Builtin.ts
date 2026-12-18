@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 
-import { definePlugin, liveClock } from "@agent-harness/kernel";
+import { definePlugin, liveClock, PluginCapability } from "@agent-harness/kernel";
 
 import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, sessionWorkspaces, toolCallContext, workspaceFolderStore } from "@agent-harness/agent";
 import type { AgentTerminalPort, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
@@ -80,6 +80,7 @@ export interface IBuiltinToolsOptions {
 export default definePlugin<IBuiltinToolsOptions>({
   name: "tools-builtin",
   inject: ["tools"],
+  capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
     const given = typeof options.workspaces === "string" ? options.workspaces : options.workspaces?.base;
     const resolver = sessionWorkspaces({ option: given, env: process.env[WORKSPACES_ENV], fallback: join(process.cwd(), "workspaces"), ...(options.sessionFolder === undefined ? {} : { folder: options.sessionFolder }) });

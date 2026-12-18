@@ -6,9 +6,6 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 export type GivenFolder = MethodResult<"workspace.folders.list">["items"][number];
 export type FolderAccess = GivenFolder["access"];
 
-/** The kind of the project a folder is in, as the person reads it. */
-export const KIND_LABEL: Readonly<Record<NonNullable<GivenFolder["project"]>["kind"], string>> = { coding: "Coding", folder: "Folder" };
-
 export const ACCESS_LABEL: Readonly<Record<FolderAccess, string>> = { ask: "Ask before writing", full: "Full access" };
 
 export const ACCESS_LEGEND: Readonly<Record<FolderAccess, string>> = {

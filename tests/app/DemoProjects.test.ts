@@ -124,18 +124,11 @@ describe("projects helpers", () => {
   });
 });
 
-describe("demo folders make projects", () => {
-  test.each([
-    [GIT, "coding"],
-    [PLAIN, "folder"],
-  ])("adding %s makes a %s project once, and the folders list says so", async (path, kind) => {
+describe("demo folders do not make projects", () => {
+  test("adding a folder leaves the projects list as it was", async () => {
     const client = setup();
-    const first = await client.workspace.folders.add({ path });
-    const again = await client.workspace.folders.add({ path });
-    expect(first.project).toMatchObject({ kind });
-    expect(again.project).toEqual(first.project);
-    expect((await client.projects.list({})).items).toHaveLength(1);
-    expect((await client.workspace.folders.list({})).items.find((folder) => folder.path === path)?.project).toEqual(first.project);
+    await client.workspace.folders.add({ path: GIT });
+    expect((await client.projects.list({})).items).toHaveLength(0);
   });
 });
 

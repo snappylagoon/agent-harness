@@ -13,7 +13,7 @@ export interface ComputerGrant extends ComputerRecordBase {
   /** The person's consent for pixels to reach the model. Off by default: screenshots stay manifest-only. */
   screenshots: boolean;
   /** Captured by the trusted service, never a caller-selected controller. */
-  controller?: ComputerControllerIdentity;
+  controller?: Pick<ComputerControllerIdentity, "controllerInstanceId" | "controllerEpoch">;
   expiresAt: number;
   state: { phase: "approved" } | { phase: "revoked" };
 }

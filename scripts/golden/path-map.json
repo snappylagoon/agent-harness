@@ -47,6 +47,8 @@
     { "pattern": "packages/plugin-extractors/**", "ids": ["G12", "G13"] },
     { "pattern": "packages/plugin-agents/**", "ids": ["G20", "G20b", "G63"] },
     { "pattern": "packages/plugin-tools/**", "ids": ["G10", "G26", "G64"] },
+    { "pattern": "packages/plugin-script-tools/**", "ids": ["G00-unit", "G50"] },
+    { "pattern": "packages/plugin-issue-gate/**", "ids": ["G00-unit", "G62"] },
     { "pattern": "packages/ui-sdk/**", "ids": ["G00-app", "G00-typecheck"] },
     { "pattern": "packages/plugin-ui/**", "ids": ["G00-app", "G00-typecheck"] },
     { "pattern": "apps/agent-harness-app/**", "ids": ["G00-app", "G50", "G51"] },

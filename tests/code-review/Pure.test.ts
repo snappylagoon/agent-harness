@@ -4,7 +4,7 @@ import {
   CONFIRMED_CAP, ExcludeReason, FileStatus, FindingCategory, FindingSeverity, FindingState, ItemState, confirmedBlock, duplicateOf, fingerprintOf, globToRegExp,
   normalisePath, parseFiled, parseHunks, reachedCap, renderReport, resolveLines, sameFinding, selectFile, snippetLines,
 } from "@agent-harness/plugin-code-review";
-import type { DiffFile, SelectOptions } from "@agent-harness/plugin-code-review";
+import type { Anchor, DiffFile, SelectOptions } from "@agent-harness/plugin-code-review";
 
 const file = (path: string, extra: Partial<DiffFile> = {}): DiffFile => ({ path, status: FileStatus.Modified, size: 100, ...extra });
 
@@ -47,7 +47,7 @@ describe("anchoring", () => {
     ]);
   });
 
-  const rows: readonly (readonly [string, string, string | undefined, { start: number; end: number; side: string } | null])[] = [
+  const rows: readonly (readonly [string, string, string | undefined, Anchor | null])[] = [
     ["one added line", "const c = 4;", undefined, { start: 12, end: 12, side: "new" }],
     ["a run across context and added", "const a = 1;\nconst b = 3;", undefined, { start: 10, end: 11, side: "new" }],
     ["spacing and blank lines are ignored", "  const b = 3;  \n\n   const c = 4;", undefined, { start: 11, end: 12, side: "new" }],
@@ -87,7 +87,7 @@ describe("parseFiled and normalise", () => {
 });
 
 describe("dedupe", () => {
-  const base = { path: "a.ts", category: FindingCategory.Bug, fingerprint: "f1", start_line: 10, end_line: 12 };
+  const base: { path: string; category: FindingCategory; fingerprint: string; start_line: number; end_line: number } = { path: "a.ts", category: FindingCategory.Bug, fingerprint: "f1", start_line: 10, end_line: 12 };
   const rows: readonly (readonly [string, Partial<typeof base>, boolean])[] = [
     ["the same fingerprint", { start_line: 90, end_line: 91 }, true],
     ["overlapping lines, same category", { fingerprint: "f2", start_line: 12, end_line: 14 }, true],

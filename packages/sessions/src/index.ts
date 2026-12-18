@@ -93,4 +93,6 @@ export type { ISelfEditJobs } from "./repositories/SelfEditJobs";
 export { BrowserRecordKind, BrowserActionPhase, BrowserPagePhase, nextBrowserAction, nextBrowserPage, observedBrowserPage, detectLoginWall } from "./browser/State";
 export type { BrowserAutomationRecord, BrowserGrant, BrowserPage, BrowserActionRecord, BrowserActionState, BrowserCaptureRecord, BrowserActionEvent, BrowserReadyPage, BrowserPageState, BrowserPageEvent } from "./browser/State";
 export type { IBrowserAutomationRepository } from "./repositories/BrowserAutomation";
+export { ComputerRecordKind, ComputerActionPhase, ComputerTargetPhase, ComputerGrantLiveness, computerCaptureId, computerGrantLiveness, computerLeaseExpiresAt, nextComputerAction, nextComputerCapture, nextComputerTarget, observedComputerTarget } from "./computer/State";
+export type { ComputerAutomationRecord, ComputerGrant, ComputerTarget, ComputerActionRecord, ComputerActionState, ComputerCaptureRecord, ComputerCaptureEvent, ComputerActionEvent, ComputerCurrentTarget, ComputerReadyTarget, ComputerTargetState, ComputerTargetEvent } from "./computer/State";
 export { holdTurnUnit, turnUnitOf } from "./TurnUnits";

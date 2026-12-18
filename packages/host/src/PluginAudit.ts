@@ -4,6 +4,7 @@
  * writes its own trail. A fact is published only after the change it describes was committed (a rolled-back unit records nothing).
  */
 
+import { AsyncLock } from "@agent-harness/core";
 import { PluginAuditKind } from "@agent-harness/event-bus";
 import type { PluginAuditPayload } from "@agent-harness/event-bus";
 import { PluginCapability } from "@agent-harness/kernel";
@@ -35,7 +36,7 @@ export interface IAuditDeps {
 }
 
 export class PluginAudit {
-  private tail: Promise<void> = Promise.resolve();
+  private readonly queue = new AsyncLock();
 
   constructor(private readonly deps: IAuditDeps) {}
 
@@ -52,7 +53,7 @@ export class PluginAudit {
       ...(entry.beforeHash === undefined ? {} : { before_hash: entry.beforeHash }),
       ...(entry.afterHash === undefined ? {} : { after_hash: entry.afterHash }),
     };
-    this.tail = this.tail.then(async () => {
+    void this.queue.run(async () => {
       try {
         await this.deps.publish(payload);
       } catch {
@@ -81,6 +82,6 @@ export class PluginAudit {
 
   /** Wait for the facts recorded so far to be published. */
   async flush(): Promise<void> {
-    await this.tail;
+    await this.queue.run(async () => undefined);
   }
 }

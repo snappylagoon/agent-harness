@@ -30,6 +30,12 @@ export const MarketplaceErrorCode = {
   GitFailed: "git_failed",
   Already: "already",
   InUse: "in_use",
+  /** A release lookup or a download failed (a rate limit is named in the message). */
+  ReleaseFailed: "release_failed",
+  /** The sha256 of a downloaded asset is not the pinned one. */
+  HashMismatch: "hash_mismatch",
+  /** `plugin.json` is missing or invalid, its id does not match, or the entry is not a single JS file. */
+  ManifestInvalid: "manifest_invalid",
 } as const;
 export type MarketplaceErrorCode = (typeof MarketplaceErrorCode)[keyof typeof MarketplaceErrorCode];
 
@@ -72,6 +78,9 @@ const CatalogueSchema = z.looseObject({
 /** Where a catalogue may be: Claude Code's place first, then Codex's. */
 export const CATALOGUE_FILES = [join(".claude-plugin", "marketplace.json"), join(".agents", "plugins", "marketplace.json")] as const;
 
+/** The catalogue of community engine plugins: a list of `{ id, title, author, description, repo, category }`. */
+export const COMMUNITY_CATALOGUE_FILE = "community-plugins.json";
+
 // ── state files ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const MarketplacesFile = z.object({
@@ -84,7 +93,20 @@ const InstalledFile = z.object({
   version: z.literal(1),
   plugins: z.record(
     z.string(),
-    z.object({ version: z.string(), key: z.string(), commit: z.string().nullable(), enabled: z.boolean(), source: z.string(), installedAt: z.string() }),
+    z.object({
+      version: z.string(),
+      key: z.string(),
+      commit: z.string().nullable(),
+      enabled: z.boolean(),
+      source: z.string(),
+      installedAt: z.string(),
+      /** A record without a type is a bundle. */
+      type: z.enum(["bundle", "engine"]).optional(),
+      /** Engine only: the absolute path of the entry file, the sha256 of that file, and the capabilities the person approved. */
+      entry: z.string().optional(),
+      assetSha256: z.string().optional(),
+      approvedCapabilities: z.array(z.string()).optional(),
+    }),
   ),
 });
 type InstalledFile = z.infer<typeof InstalledFile>;
@@ -120,6 +142,12 @@ export const runGit: GitRunner = (args, cwd) => {
   }
 };
 
+/** The subset of `fetch` the engine installer uses: a GET that returns bytes or JSON. */
+export type FetchLike = (
+  url: string,
+  init?: { readonly headers?: Readonly<Record<string, string>>; readonly signal?: AbortSignal },
+) => Promise<{ readonly ok: boolean; readonly status: number; arrayBuffer(): Promise<ArrayBuffer>; json(): Promise<unknown> }>;
+
 /** What a deployment allows (managed policy): sources are matched by pattern (`*` is any run of characters) against `github:owner/repo`, `url:<url>` and `path:<absolute path>`. */
 export interface IMarketplacePolicy {
   /** When given, only a source that matches one of these is accepted. */
@@ -135,6 +163,8 @@ export interface IMarketplaceOptions {
   readonly project?: string | null;
   readonly policy?: IMarketplacePolicy;
   readonly git?: GitRunner;
+  /** The network seam of the engine installer (default: the global `fetch`). A test passes a table of url to body. */
+  readonly fetch?: FetchLike;
   /** Called after anything that changes what is installed or enabled. */
   readonly onChange?: () => void;
   readonly now?: () => Date;
@@ -154,6 +184,13 @@ export interface IPluginListed {
 
 export interface IInstalled {
   readonly spec: string;
+  /** `bundle` (a folder of skills and commands) or `engine` (one prebuilt JS file the kernel mounts). */
+  readonly type: "bundle" | "engine";
+  /** Engine only: where it comes from (`github:owner/repo`) and the entry file. */
+  readonly source?: string;
+  readonly entry?: string;
+  readonly assetSha256?: string;
+  readonly approvedCapabilities?: readonly string[];
   readonly scope: Scope;
   readonly version: string;
   readonly commit: string | null;
@@ -216,6 +253,41 @@ export class MarketplaceStore {
   /** Where git sources and bundles are cached under the state folder. */
   get cache(): string {
     return join(this.options.stateDir, "cache");
+  }
+
+  /** The network seam (default: the global `fetch`). */
+  get fetcher(): FetchLike {
+    return this.options.fetch ?? ((url, init) => fetch(url, init));
+  }
+
+  /** Where engine plugins are cached: `<cache>/engine/<id>/<version>/`. */
+  get engineCache(): string {
+    return join(this.cache, "engine");
+  }
+
+  /** Record an engine install in the user scope. The install state owns `enabled`; a new install starts off until the person turns it on. */
+  recordEngine(spec: string, record: { readonly version: string; readonly source: string; readonly entry: string; readonly assetSha256: string; readonly approvedCapabilities: readonly string[]; readonly enabled?: boolean }): void {
+    const state = this.installedIn(Scope.User);
+    const before = state.plugins[spec];
+    state.plugins[spec] = {
+      version: record.version,
+      key: safeKey(record.version),
+      commit: null,
+      enabled: record.enabled ?? before?.enabled ?? false,
+      source: record.source,
+      installedAt: this.now(),
+      type: "engine",
+      entry: record.entry,
+      assetSha256: record.assetSha256,
+      approvedCapabilities: [...record.approvedCapabilities],
+    };
+    writeJson(this.statePath(Scope.User), state);
+    this.changed();
+  }
+
+  /** The installed engine plugins, with their state. */
+  listEngine(): readonly IInstalled[] {
+    return this.listInstalled().filter((one) => one.type === "engine");
   }
 
   private get marketplacesPath(): string {
@@ -610,7 +682,23 @@ function installedList(stateDir: string, scope: Scope, state: InstalledFile): II
   return Object.entries(state.plugins).map(([spec, one]) => {
     const { plugin, marketplace } = parseSpec(spec);
     const installPath = join(stateDir, "cache", "plugins", safeKey(marketplace), safeKey(plugin), one.key);
-    return { spec, scope, version: one.version, commit: one.commit, enabled: one.enabled, installPath, present: manifestOf(installPath) !== null };
+    if (one.type === "engine" && one.entry !== undefined) {
+      return {
+        spec,
+        type: "engine" as const,
+        scope,
+        version: one.version,
+        commit: null,
+        enabled: one.enabled,
+        installPath: dirname(one.entry),
+        present: existsSync(one.entry),
+        entry: one.entry,
+        source: one.source,
+        ...(one.assetSha256 === undefined ? {} : { assetSha256: one.assetSha256 }),
+        approvedCapabilities: one.approvedCapabilities ?? [],
+      };
+    }
+    return { spec, type: "bundle" as const, scope, version: one.version, commit: one.commit, enabled: one.enabled, installPath, present: manifestOf(installPath) !== null };
   });
 }
 
@@ -634,5 +722,5 @@ export function enabledBundleFolders(stateDir: string, project: string | null): 
       }
     }
   }
-  return [...decided.values()].filter((one) => one.enabled && one.present).map((one) => one.installPath).sort();
+  return [...decided.values()].filter((one) => one.type === "bundle" && one.enabled && one.present).map((one) => one.installPath).sort();
 }

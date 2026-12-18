@@ -161,3 +161,42 @@ What that found and is fixed: a Codex-layout catalogue and manifest, `local` sou
 ```
 
 Mount `bundles` after `skills-directory` and `commands-directory`. The same `stateDir` and `project` in both rows.
+
+## Community plugins (engine installs)
+
+A community plugin is a GitHub repository. Its release carries two files: `plugin.json` and one prebuilt JS file. The engine installer (`packages/plugin-marketplace/src/Engine.ts`) fetches them, checks them and caches them. It does not mount the plugin. The kernel mounts it, and the kernel decides its trust from the row source. A `plugin.json` never sets a trust level or a kind: the parser refuses those keys.
+
+**The network seam.** The store takes `fetch?: FetchLike`. The default is the global `fetch`. A test passes a table of url to body, so no test uses the network. The seam is a GET that returns `ok`, `status`, `arrayBuffer()` and `json()`.
+
+**Install steps.**
+
+1. `inspect(repo, version?)` reads `https://api.github.com/repos/<owner>/<repo>/releases/latest` (or `tags/<version>`). It reads `plugin.json` with the kernel parser. It returns the id, version, repo, capabilities, the sha256 of the entry file and the file list.
+2. `install(repo, { trusted, expectedSha256, expectedId })` answers `needs_approval` until `trusted` is true. It refuses an entry file whose sha256 is not `expectedSha256` (`hash_mismatch`).
+3. It writes `<stateDir>/cache/engine/<id>/<version>/` and records the install in `installed.json` as `<id>@community` with `type: "engine"`, the entry path, the sha256 and the approved capabilities. A new install is off.
+4. `update(id)` fetches the newest release. A changed entry hash or a changed capability set answers `needs_approval` again. `checkUpdate(id)` only reports. `uninstall(id)` removes the record and the files.
+
+The install state owns `enabled` (`setEnabled`). The overrides file does not hold it.
+
+**Refusals.** The error codes are in `MarketplaceErrorCode`:
+
+| Code | Meaning |
+|---|---|
+| `release_failed` | The release lookup or a download failed. A GitHub rate limit (60 requests an hour without a token) says so in the message. |
+| `hash_mismatch` | The entry file is not the pinned one. |
+| `manifest_invalid` | `plugin.json` is missing or invalid, the id or repo does not match, the entry is not one `.js` or `.mjs` file name, or the release has a `package.json`. |
+
+**The catalogue file.** A community catalogue repository has `community-plugins.json` at its root: a list (or `{ "plugins": [...] }`) of `{ id, title, author, description, repo, category }`. `repo` is `owner/repo` or `github:owner/repo`. `EngineInstaller.catalogue(source)` reads it from a folder, or clones `owner/repo` or a git URL with the store's git runner. It refuses a duplicate id.
+
+**The state of one plugin in the app.** `CommunityState.ts` holds a pure reducer: `reduceCommunity(state, event)`.
+
+| State | Buttons (`communityActions`) |
+|---|---|
+| `available` | install |
+| `downloading`, `removing` | none |
+| `awaiting_approval` | approve, decline |
+| `installed_disabled` | enable, remove |
+| `enabled` | disable, remove |
+| `update_available` | update, enable or disable, remove |
+| `failed` | retry |
+
+The events are `install`, `downloaded`, `approved`, `declined`, `enable`, `disable`, `update_found`, `update`, `remove`, `removed` and `fail`, `retry`. A stale or illegal event returns the same state. `declined` goes back to `available` after an install and to `update_available` after an update. `fail` keeps the state it left, and `retry` returns to it.

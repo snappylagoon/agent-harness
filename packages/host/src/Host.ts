@@ -67,6 +67,8 @@ import type { CommandListed, CommandRunOutput, ListCommandsInput, PluginListed, 
 import { exportSessionOf } from "./methods/Export";
 import { attachSessionMcpServers, connectMcpServer, detachSessionMcpServers, disconnectMcpServer, listMcpServers, mcpVersionRegistration, removeMcpServer, setMcpServerLoading } from "./methods/Mcp";
 import type { ConnectMcpInput, McpServerListed, SessionMcpServerInput } from "./methods/Mcp";
+import { CommunityRuntime, checkCommunityUpdate, communityGateGet, communityGateSet, inspectCommunity, installCommunity, marketplaceRows, pluginsCatalogueList, uninstallCommunity, updateCommunity } from "./methods/Community";
+import type { ICommunityCatalogue, ICommunityDone, ICommunityGateSet, ICommunityInspected, ICommunityUpdateChecked } from "./methods/Community";
 import { marketplaceAdd, marketplaceInspect, marketplaceList, marketplaceRemove, marketplaceSetEnabled, marketplaceUpdate, marketplaceUpload } from "./methods/Marketplace";
 import type { MarketplaceCall } from "./methods/Marketplace";
 import { listUi, listUiSlots } from "./methods/Ui";
@@ -486,6 +488,8 @@ export type HostOptions = {
   readonly plugins?: string | readonly IPluginRowInput[];
   /** The file of the person's overrides of the shipped plugin rows (default `AGENT_HARNESS_PLUGIN_OVERRIDES`; none: no override is kept). */
   readonly pluginOverrides?: string;
+  /** The community plugin catalogue: a folder, `owner/repo` or a git URL with `community-plugins.json` at its root. Left out, the catalogue is empty. */
+  readonly communityCatalogue?: string;
   /** Mount only the bundled plugins (safe mode). Default: on when `AGENT_HARNESS_SAFE_MODE=1` or the safe mode flag file beside the overrides file exists. */
   readonly safeMode?: boolean;
   /** The file of the notification preferences (default `AGENT_HARNESS_NOTIFICATION_PREFERENCES`; none: kept in memory). */
@@ -1378,7 +1382,18 @@ export interface IHost {
   /** Remove a marketplace, uninstall a plugin or delete an imported skill repository. */
   marketplaceRemove(input: Omit<MarketplaceCall, "trusted">): IMarketplaceDone;
   /** Turn an installed plugin on or off in a scope. */
-  marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone;
+  marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone | Promise<IMarketplaceDone>;
+  /** Community plugins (docs/PLUGINS.md): the gate, the in-flight states and the catalogue read last. */
+  readonly community: CommunityRuntime;
+  /** `plugins.catalogue.list`: the community catalogue with what is installed and the state of each entry. */
+  communityCatalogueList(input: { readonly query?: string }): ICommunityCatalogue;
+  communityInspect(input: { readonly id: string; readonly version?: string }): Promise<ICommunityInspected>;
+  communityInstall(input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone>;
+  communityUpdateCheck(input: { readonly id: string }): Promise<ICommunityUpdateChecked>;
+  communityUpdate(input: { readonly id: string; readonly trusted?: boolean }): Promise<ICommunityDone>;
+  communityUninstall(input: { readonly id: string }): Promise<ICommunityDone>;
+  communityGateGet(): ICommunityGateSet;
+  communityGateSet(input: Parameters<typeof communityGateSet>[1]): ReturnType<typeof communityGateSet>;
   /** Keep an uploaded zip as a source for a skill import (a folder the page zipped is the same): the `ref` it returns goes to `marketplaceInspect` and `marketplaceAdd` with kind `skills`. */
   marketplaceUpload(input: { readonly name: string; readonly data: Uint8Array }): IMarketplaceUploaded;
 }
@@ -1630,11 +1645,14 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
     audit: pluginAudit,
   });
   const safeMode = options.safeMode ?? (process.env[SAFE_MODE_ENV] === "1" || readSafeModeFlag(overridesPath));
+  const community = new CommunityRuntime(overridesPath, options.communityCatalogue);
+  // the enabled community plugins mount with the rest; their rows are not in the plugins file or the overrides file
+  const communityRows = marketplaceRows(shippedRows, community.gate, safeMode);
   const kernel =
     options.kernel ??
-    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
+    (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: [...rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...communityRows], ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
   kernelRef = kernel;
-  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants, pluginAudit);
+  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants, pluginAudit, community);
   hostRef = host;
   try {
     await host.open();
@@ -1799,6 +1817,7 @@ class Host implements IHost {
     readonly pluginOverrides: PluginOverrides,
     readonly pluginGrants: PluginGrants,
     readonly pluginAudit: PluginAudit,
+    readonly community: CommunityRuntime = new CommunityRuntime(undefined),
   ) {
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
@@ -4020,9 +4039,18 @@ class Host implements IHost {
     return marketplaceRemove(this, input);
   }
 
-  marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone {
+  marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone | Promise<IMarketplaceDone> {
     return marketplaceSetEnabled(this, input);
   }
+
+  communityCatalogueList = (input: { readonly query?: string }) => pluginsCatalogueList(this, input);
+  communityInspect = (input: { readonly id: string; readonly version?: string }) => inspectCommunity(this, input);
+  communityInstall = (input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }) => installCommunity(this, input);
+  communityUpdateCheck = (input: { readonly id: string }) => checkCommunityUpdate(this, input);
+  communityUpdate = (input: { readonly id: string; readonly trusted?: boolean }) => updateCommunity(this, input);
+  communityUninstall = (input: { readonly id: string }) => uninstallCommunity(this, input);
+  communityGateGet = () => communityGateGet(this);
+  communityGateSet = (input: Parameters<typeof communityGateSet>[1]) => communityGateSet(this, input);
 
   marketplaceUpload(input: { readonly name: string; readonly data: Uint8Array }): IMarketplaceUploaded {
     return marketplaceUpload(this, input);

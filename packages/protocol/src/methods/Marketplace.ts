@@ -78,7 +78,167 @@ const errors = [
   "marketplace_in_use",
 ] as const;
 
+// ── community plugins (docs/PLUGINS.md, "Community plugins") ─────────────────────────────────────────────────────────────
+
+const CommunityStateName = z.enum(["available", "downloading", "awaiting_approval", "installed_disabled", "enabled", "update_available", "removing", "failed"]).meta({ description: "Where the plugin is in its life in the app; `actions` lists what the state allows" });
+const CommunityGateName = z.enum(["restricted", "allowed"]).meta({ description: "`restricted` (the default): no community plugin mounts, and install, enable and update are refused with `community_restricted`. `allowed`: they work" });
+const CommunityId = str.min(1).meta({ description: "The plugin id as the community catalogue lists it" });
+const CommunityAction = z.array(str).meta({ description: "The buttons the state allows: install, approve, decline, enable, disable, update, remove, retry" });
+
+const CommunityEntry = z.object({
+  id: str,
+  title: str,
+  author: str,
+  description: str,
+  repo: str.meta({ description: "`github:owner/repo`" }),
+  category: str,
+  installed: z.boolean(),
+  update_available: z.boolean(),
+  version: str.nullable().meta({ description: "The installed version, or null" }),
+  enabled: z.boolean(),
+  state: CommunityStateName,
+  actions: CommunityAction,
+});
+
+const CommunityInspected = z.object({
+  id: str,
+  title: str,
+  description: str,
+  version: str,
+  repo: str,
+  capabilities: z.array(str).meta({ description: "What the plugin asks for. Nothing is granted until the person approves it (`plugins.grants.approve`)" }),
+  entry: str,
+  sha256: str.meta({ description: "The sha256 (hex) of the prebuilt JS file" }),
+  files: z.array(str),
+  state: CommunityStateName,
+});
+
+const NeedsTrust = z.object({
+  version: str,
+  repo: str,
+  sha256: str,
+  capabilities: z.array(str),
+  hash_changed: z.boolean().meta({ description: "An update whose JS file is not the one that was approved" }),
+  capabilities_changed: z.boolean().meta({ description: "An update whose capability set is not the one that was approved" }),
+});
+
+const CommunityDone = z.object({
+  id: str,
+  state: CommunityStateName,
+  actions: CommunityAction,
+  changed: z.boolean().meta({ description: "False when the call was ignored (a stale call, or an answer that asks for approval)" }),
+  message: str,
+  needs_trust: NeedsTrust.nullable().meta({ description: "Set when the call needs `trusted: true`: this is what the person approves" }),
+});
+
+const communityErrors = [...errors, "marketplace_release_failed", "marketplace_hash_mismatch", "marketplace_manifest_invalid", "community_restricted", "invalid_input"] as const;
+const communityTrusted = z.boolean().default(false).meta({ description: "The person read the capabilities, the version, the repo and the hash, and approves them; without it the answer carries `needs_trust`" });
+
 export const marketplace = methodsOf([
+  defineMethod({
+    method: "plugins.catalogue.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/plugins/catalogue`, status: 200 },
+    summary: "The community plugin catalogue: each entry with whether it is installed, whether an update is known, its state and the buttons that state allows. Read only: it works while the gate is restricted",
+    params: z.strictObject({ query: str.optional().meta({ description: "Keeps the entries whose id, title, author, description or category contains this text" }) }),
+    result: z.object({ gate: CommunityGateName, items: z.array(CommunityEntry) }),
+    errors: ["marketplace_not_configured", "marketplace_invalid", "marketplace_git_failed", "marketplace_source_not_allowed"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "marketplace.community.inspect",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/marketplace/community/inspect`, status: 200, safe: true },
+    summary: "What a community plugin release brings (version, repo, capabilities, JS file hash), without installing it",
+    params: z.strictObject({ id: CommunityId, version: str.optional().meta({ description: "A release tag; left out, the latest release" }) }),
+    result: CommunityInspected,
+    errors: communityErrors,
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "marketplace.community.install",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/marketplace/community/install`, status: 200 },
+    summary: "Install a community plugin. Without `trusted` the answer carries `needs_trust` and nothing is kept. With it the files are kept and the plugin is off until `marketplace.set_enabled`. Refused with `community_restricted` while the gate is restricted",
+    params: z.strictObject({ id: CommunityId, version: str.optional(), sha256: str.optional().meta({ description: "The hash the person approved (from `needs_trust`): a download with another hash is refused with `marketplace_hash_mismatch`" }), trusted: communityTrusted }),
+    result: CommunityDone,
+    errors: communityErrors,
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "marketplace.community.update_check",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/marketplace/community/update-check`, status: 200, safe: true },
+    summary: "Look at the newest release of an installed community plugin. A new version, JS file or capability set makes its state update_available",
+    params: z.strictObject({ id: CommunityId }),
+    result: CommunityDone.extend({ latest: z.object({ version: str, sha256: str, capabilities: z.array(str) }).nullable() }),
+    errors: communityErrors,
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "marketplace.community.update",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/marketplace/community/update`, status: 200 },
+    summary: "Move an installed community plugin to its newest release. A new version needs `trusted`; a new JS file hash or capability set needs a new approval (`needs_trust` says which). An enabled plugin is mounted again",
+    params: z.strictObject({ id: CommunityId, trusted: communityTrusted }),
+    result: CommunityDone,
+    errors: communityErrors,
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "marketplace.community.uninstall",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/marketplace/community/uninstall`, status: 200 },
+    summary: "Unmount a community plugin and delete its files and install record. Allowed while the gate is restricted",
+    params: z.strictObject({ id: CommunityId }),
+    result: CommunityDone,
+    errors: communityErrors,
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "plugins.community_gate.get",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/plugins/community-gate`, status: 200 },
+    summary: "The community gate: restricted (the default) or allowed",
+    params: none,
+    result: z.object({ gate: CommunityGateName }),
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.community_gate.set",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/community-gate`, status: 200 },
+    summary: "Set the community gate and record it in the audit trail. Restricted unmounts the community plugins now. Allowed mounts the enabled ones (safe mode and the global kill still win)",
+    params: z.strictObject({ gate: CommunityGateName }),
+    result: z.object({ gate: CommunityGateName }),
+    errors: ["invalid_input"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
   defineMethod({
     method: "marketplace.list",
     transport: "rest",

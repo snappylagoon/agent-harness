@@ -124,12 +124,12 @@ A plugin hook may read the host through `call.lookups` (the second argument of i
 
 In the host (`packages/host/src/PluginTurnTools.ts`, wired in `registryAgentSource`) the turn tools are one more source of the turn's tool union, built again at each turn start:
 
-- **Per turn, in install order.** The factory of each `turnTools` row runs when the turn starts. The owner must be live, declare `turn_tools` and, under the global kill (`pluginHooks: false`), be bundled; otherwise the entry is skipped and the factory is not called. A grant revoked later remounts the plugin, so its entries leave the registry and the next turn does not offer them.
+- **Per turn, in install order.** The factory of each `turnTools` row runs when the turn starts. The owner must be live, declare `turn_tools` and, under the global kill (`pluginHooks: false`), be bundled; otherwise the entry is skipped and the factory is not called. A grant revoked later remounts the plugin, so its entries leave the registry and the next turn does not offer them. The grant is also checked at each call: after a revoke, an unmount or an expiry, the next call of the same turn fails with `capability_denied` and does not reach the plugin runtime.
 - **Narrow services.** The factory gets `TurnServices` only (session id, turn id, an abort signal, a log line), never the host or the kernel root.
 - **Fail closed.** A factory that throws or takes longer than 2 s (hard maximum 5 s) offers nothing for that turn; the reason is logged as `plugin:<id>` and the turn does not fail.
 - **Not allowed means not offered.** A tool with an empty name, or a name that a core tool, another source or an earlier plugin already has, is dropped before the union (it never shadows a core id and never makes the union throw).
 - **Provenance.** The host keeps the owner of each plugin tool of a session's latest turn: `host.toolOwner(sessionId, toolName)` gives the plugin id.
-- **Cleanup once.** The plugin runtime's `aclose` aborts the services signal and runs every `cleanup` once (each guarded), then closes the plugin runtimes. The agent closes its turn tools at turn end, on cancel and on failure, and `registryAgentSource` closes them too when building the agent fails.
+- **Cleanup once.** The plugin runtime's `aclose` aborts the services signal and runs every `cleanup` once (each guarded), then closes the plugin runtimes. Each cleanup and each runtime close is bounded at 5 s; a timeout is logged as `plugin:<id>` and never holds the end of the turn. The agent closes its turn tools at turn end, on cancel and on failure, and `registryAgentSource` closes them too when building the agent fails.
 
 ## Enforced and promised
 

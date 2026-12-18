@@ -359,7 +359,7 @@ export const messages: Messages = {
     "Send"
   ],
   "app.composer.sendHint": [
-    "Message the model. Enter to send, Shift+Enter for a new line"
+    "Ask anything, @ to mention, / for actions"
   ],
   "app.composer.sendTip": [
     "Send (Enter)"

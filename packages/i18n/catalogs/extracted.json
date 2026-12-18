@@ -368,7 +368,7 @@
     "comment": "Composer action accessible name."
   },
   "app.composer.sendHint": {
-    "message": "Message the model. Enter to send, Shift+Enter for a new line",
+    "message": "Ask anything, @ to mention, / for actions",
     "comment": "Idle composer placeholder."
   },
   "app.composer.sendTip": {

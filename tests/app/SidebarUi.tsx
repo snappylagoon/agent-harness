@@ -341,11 +341,11 @@ export function sidebarTests(): void {
       fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
       fireEvent.pointerMove(rail(), { clientX: 320, pointerId: 1 });
       await nextFrame();
-      expect(wrapperWidth()).toBe("320px"); // the one variable the gap, the container and the center read
+      expect([gapInlineWidth(), containerInlineWidth(), wrapperWidth()]).toEqual(["320px", "320px", "256px"]); // inline width on the two boxes; the wrapper variable waits for the release
       expect(document.querySelector("[data-slot=sidebar-wrapper]")!.hasAttribute("data-resizing")).toBe(true);
       fireEvent.pointerMove(rail(), { clientX: 2000, pointerId: 1 });
       await nextFrame();
-      expect(wrapperWidth()).toBe("480px");
+      expect(gapInlineWidth()).toBe("480px");
       expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBeNull();
       fireEvent.pointerMove(rail(), { clientX: 330, pointerId: 1 });
       fireEvent.pointerUp(rail(), { clientX: 330, pointerId: 1 });
@@ -374,14 +374,13 @@ export function sidebarTests(): void {
     test("moves in one frame write the width once, render no sidebar, and commit once at release", async () => {
       open("#/models");
       await waitFor(() => rail());
-      const shell = document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!;
       try {
         resizeProbe.arm();
         fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
         for (const x of [260, 270, 280, 290, 300, 310]) fireEvent.pointerMove(rail(), { clientX: x, pointerId: 1 });
-        expect(shell.style.getPropertyValue("--sidebar-width")).toBe("256px"); // nothing is written before the frame
+        expect(gapInlineWidth()).toBe(""); // nothing is written before the frame
         await nextFrame();
-        expect(shell.style.getPropertyValue("--sidebar-width")).toBe("310px"); // then one write, of the latest x (not of a step on the way)
+        expect(gapInlineWidth()).toBe("310px"); // then one write, of the latest x (not of a step on the way)
         const counters = resizeProbe.disarm().counters;
         expect(counters[ProbeCounter.SidebarRender] ?? 0).toBe(0);
         expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBeNull(); // the storage waits for the release

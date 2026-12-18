@@ -9,8 +9,8 @@ import { BranchEventKind, INITIAL_BRANCH_VIEW, branchViewReducer } from "./Branc
 import type { BranchViewModel } from "./BranchView";
 
 // What the branch of each repo of the session's task folder changed since its base (`sessions.branch_changes.list`), read through one query under
-// `keys.sessions`, so the refresh of a turn that ended reads it again. It holds no feed of its own: the pane's `useTurnChanges` (watch) refreshes this key too.
-// The reducer (`branchViewReducer`) owns the state; each read has a request id, so a late answer of an older read is ignored.
+// `keys.sessions`, so the refresh of a turn that ended reads it again. It holds no feed of its own: the host's `turn_changes.recorded` event refreshes this key (`CHANGES_RECORDED`).
+// The reducer (`branchViewReducer`) owns the state; each read has a request id (set from the query state in effects), so a late answer of an older read is ignored.
 
 export type BranchDiffAnswer = MethodResult<"sessions.branch_changes.diff">;
 
@@ -28,29 +28,32 @@ export function useBranchChanges(sessionId: string | null, options: { readonly e
   const sequence = useRef(0);
   const query = useQuery({
     queryKey: keys.sessions.branchChanges(id),
-    queryFn: async () => {
-      sequence.current += 1;
-      const requestId = sequence.current;
-      dispatch({ kind: BranchEventKind.Refreshed, requestId });
-      try {
-        const answer = await client.sessions.branchChanges.list({ sessionId: id });
-        dispatch({ kind: BranchEventKind.Loaded, requestId, answer });
-        return answer;
-      } catch (error) {
-        dispatch({ kind: BranchEventKind.Failed, requestId, error });
-        throw error;
-      }
-    },
+    queryFn: () => client.sessions.branchChanges.list({ sessionId: id }),
     enabled: options.enabled !== false && sessionId !== null && sessionId !== "",
     retry: false,
   });
-  // an answer the cache already holds (the pane was left and opened again) is the first answer, for request 0
-  const cached = useRef(query.data);
+  // The query state feeds the reducer (no dispatch inside the query function): a read that starts is a new request id, the answer of that read is
+  // loaded under it, a failure fails it. A cached answer shown at once is loaded under the current id.
+  const fetching = query.fetchStatus === "fetching";
   useEffect(() => {
-    if (cached.current !== undefined) {
-      dispatch({ kind: BranchEventKind.Loaded, requestId: 0, answer: cached.current });
+    if (fetching) {
+      sequence.current += 1;
+      dispatch({ kind: BranchEventKind.Refreshed, requestId: sequence.current });
     }
-  }, []);
+  }, [fetching]);
+  const { data, dataUpdatedAt, error, errorUpdatedAt } = query;
+  useEffect(() => {
+    if (data !== undefined) {
+      dispatch({ kind: BranchEventKind.Loaded, requestId: sequence.current, answer: data });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataUpdatedAt]);
+  useEffect(() => {
+    if (error !== null && errorUpdatedAt > 0) {
+      dispatch({ kind: BranchEventKind.Failed, requestId: sequence.current, error });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errorUpdatedAt]);
   const refetch = query.refetch;
   const retry = useCallback(() => {
     sequence.current += 1;

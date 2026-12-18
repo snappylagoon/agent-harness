@@ -63,6 +63,9 @@ import type { ContextReference } from "../../slots/Slots";
 import { SESSION_ROUTE } from "../sessions/paths";
 import { TRACE_ROUTE } from "../traces/paths";
 
+/** The wait that joins a burst of session changes into one read of the chat. */
+const WATCH_BATCH_MS = 250;
+
 // The chat of one session (a tab of the chat workspace, `ChatWorkspace.tsx`): the stored turns of a timeline, the live turn on top of them (in a Message Scroller that keeps the place while
 // a reply streams), a Prompt Input, and the actions on turns. Transient failures are toasts.
 
@@ -136,13 +139,31 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
 
   // What a local action needs to see at once: the stored turns, the queue and the session list (all under `sessions`). Everything else (approvals, usage,
   // the sub-agents, the agents) follows the bus events of the turn (`useBusInvalidation`, one debounce), so no event makes this page refetch the world.
+  // Exact keys of THIS session (thread, timelines, turns, queue, row, context): never `keys.sessions.all`, which reads the git, settings and project queries again.
   const refresh = async (): Promise<void> => {
-    await queries.invalidateQueries({ queryKey: keys.sessions.all });
+    await Promise.all(keys.sessions.boundaryOf(sessionId).map((queryKey) => queries.invalidateQueries({ queryKey })));
+  };
+  /** The turn-end hand-off: the thread is read again and awaited (the live card drops after it); the other keys are marked stale and read without a wait. */
+  const refreshThread = async (): Promise<void> => {
+    for (const queryKey of keys.sessions.boundaryOf(sessionId)) {
+      if (queryKey[1] !== "thread") void queries.invalidateQueries({ queryKey });
+    }
+    await queries.invalidateQueries({ queryKey: keys.sessions.boundaryOf(sessionId)[0] });
   };
 
   // A turn the engine starts (a delegate's result reaching an idle lead) is not one this page started: the session's change stream says so, and the
   // stored turns are read again; the last one still running is then followed by the effect below.
-  useSessionWatch(client, sessionId, () => void refresh());
+  // Only a turn start (and a gap or reconnect) matters here: the end of a followed turn is handled by its follower, and the bus map reads the rest. Bursts join
+  // into one trailing call per `WATCH_BATCH_MS`.
+  const watchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(watchTimer.current), []);
+  useSessionWatch(client, sessionId, (change) => {
+    if (change !== undefined && !(change.kind === "turn" && change.change === "started")) return;
+    watchTimer.current ??= setTimeout(() => {
+      watchTimer.current = undefined;
+      void refresh();
+    }, WATCH_BATCH_MS);
+  });
 
   /** A message waiting behind the turn starts the next one the moment this ends; look again a little later in case the first look came first. */
   const settleQueue = (): void => {
@@ -157,7 +178,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
       turnId,
       userText,
       () => {
-        void refresh().then(() => follower.clear());
+        void refreshThread().then(() => follower.clear());
         settleQueue();
       },
       () => void refresh(),
@@ -272,7 +293,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
         last.turnId,
         last.userText,
         () => {
-          void refresh().then(() => follower.clear());
+          void refreshThread().then(() => follower.clear());
           settleQueue();
         },
         () => void refresh(),

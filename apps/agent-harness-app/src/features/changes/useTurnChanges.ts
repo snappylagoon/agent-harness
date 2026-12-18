@@ -1,17 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { acquireSessionFeed } from "../chat/SessionFeeds";
 import { conflictMessage } from "./Changes";
 import type { TurnChanges } from "./Changes";
 
 // The turns of a session and what each changed in its working folder (`sessions.turn_changes.list`), read once per session: the pane and every turn card
-// share the query cache entry. It lives under `keys.sessions`, so the refresh of a turn that ended reads it again; `watch` (the pane) also holds the session's
-// feed, whose changes include the host's `turn_changes` one, so a snapshot taken after the turn shows at once.
+// share the query cache entry. The host's `turn_changes.recorded` event
+// (the bus map, `CHANGES_RECORDED`) reads it and the branch view again, so a snapshot taken after the turn shows at once; this hook holds no feed.
 
 export type ChangesState = "loading" | "off" | "ready";
 export type DiffAnswer = MethodResult<"sessions.turn_changes.diff">;
@@ -31,7 +30,7 @@ export type TurnChangesView = {
 
 const NONE: readonly TurnChanges[] = [];
 
-export function useTurnChanges(sessionId: string | null, options: { readonly watch?: boolean } = {}): TurnChangesView {
+export function useTurnChanges(sessionId: string | null): TurnChangesView {
   const client = useClient();
   const queries = useQueryClient();
   const id = sessionId ?? "";
@@ -41,11 +40,10 @@ export function useTurnChanges(sessionId: string | null, options: { readonly wat
     enabled: sessionId !== null && sessionId !== "",
     retry: false,
   });
-  // the branch view (`useBranchChanges`) reads again with the turns: one feed, two keys
+  // the branch view (`useBranchChanges`) reads again with the turns: two keys
   const refresh = useCallback(async () => {
     await Promise.all([queries.invalidateQueries({ queryKey: keys.sessions.turnChanges(id) }), queries.invalidateQueries({ queryKey: keys.sessions.branchChanges(id) })]);
   }, [queries, id]);
-  useEffect(() => (options.watch === true && id !== "" ? acquireSessionFeed(client, id, () => void refresh()) : undefined), [client, id, options.watch, refresh]);
   const diff = useCallback((turnId: string, path?: string) => client.sessions.turnChanges.diff({ sessionId: id, turnId, ...(path === undefined ? {} : { path }) }), [client, id]);
   const undo = useCallback(
     async (turnId: string, after: boolean): Promise<UndoAnswer> => {

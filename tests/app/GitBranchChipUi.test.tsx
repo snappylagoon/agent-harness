@@ -7,7 +7,7 @@ import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DEMO_HELD_BRANCH, demoHeldPath } from "@agent-harness/app/demo/GitBranches";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
-import { COPY_BRANCH_LABEL } from "@agent-harness/app/features/chat/GitBranchRow";
+import { COPIED_BRANCH_LABEL, COPY_BRANCH_LABEL } from "@agent-harness/app/features/chat/GitBranchRow";
 import { NO_BRANCHES_TEXT, SEARCH_BRANCHES_TEXT, WAIT_FOR_AGENT_TEXT } from "@agent-harness/app/features/chat/GitBranchChipState";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 
@@ -165,6 +165,17 @@ describe("the git branch chip", () => {
     const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     fireEvent.click(within(rowOf("dev")).getByRole("button", { name: COPY_BRANCH_LABEL }));
     expect(write).toHaveBeenCalledWith("dev");
+  });
+
+  test("the copy button answers with a tick and the name Copied, then the label comes back", async () => {
+    const { chip } = await open();
+    await openPopover(chip);
+    spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    fireEvent.click(within(rowOf("dev")).getByRole("button", { name: COPY_BRANCH_LABEL }));
+    const done = await waitFor(() => within(rowOf("dev")).getByRole("button", { name: COPIED_BRANCH_LABEL }), WAIT);
+    expect(done.getAttribute("data-copied")).toBe("true");
+    expect(done.querySelector(".copy-tick-in")).not.toBeNull();
+    await waitFor(() => within(rowOf("dev")).getByRole("button", { name: COPY_BRANCH_LABEL }), WAIT);
   });
 
   test("a pick switches: the host is called, the chip shows the new branch and the popover closes", async () => {

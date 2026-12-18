@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { cleanup, releaseDom, render } from "./Dom";
 
 import type { BoardIssue } from "@agent-harness/app/features/board/Board";
-import { CardFace, ColumnHeader, LabelChip, PriorityChip, StatusIcon } from "@agent-harness/app/features/board/BoardParts";
-import { PRIORITY_BARS, labelDotColor, labelHue } from "@agent-harness/app/features/board/BoardStyle";
+import { CARD_SURFACE, CardFace, ColumnHeader, LabelChip, PriorityChip, StatusIcon } from "@agent-harness/app/features/board/BoardParts";
+import { BOARD_STRIP_CLASS, CARD_CONTAIN, PRIORITY_BARS, labelDotColor, labelHue } from "@agent-harness/app/features/board/BoardStyle";
 
 // The card look: the label colour rule and the chips, on fixture data (the markup of one render).
 
@@ -72,5 +72,18 @@ describe("board chips", () => {
 
   test("a done card has a muted title", () => {
     expect(renderToStaticMarkup(<CardFace issue={issue({ state: "closed", closeReason: "completed" })} />)).toContain("text-muted-foreground\" style");
+  });
+});
+
+describe("board strip and card containment", () => {
+  test.each(["snap-x", "data-dragging:snap-none", "[[data-resizing]_&]:snap-none", "overflow-x-scroll", "scrollbar-gutter-stable"])("the strip carries %s", (cls) => {
+    expect(BOARD_STRIP_CLASS.split(" ")).toContain(cls);
+  });
+  test.each(["contain-layout", "contain-style", "[content-visibility:auto]", "[contain-intrinsic-size:auto_6.5rem]"])("a card carries %s", (cls) => {
+    expect(CARD_CONTAIN.split(" ")).toContain(cls);
+  });
+  test("the shared card surface (ghost and overlay) stays uncontained", () => {
+    expect(CARD_SURFACE).not.toContain("content-visibility");
+    expect(CARD_SURFACE).not.toContain("contain-");
   });
 });

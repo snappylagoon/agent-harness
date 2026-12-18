@@ -37,7 +37,7 @@ export type WsOptions = {
 export const DEFAULT_WS_OPTIONS: WsOptions = {
   heartbeatSeconds: 20,
   authTimeoutSeconds: 5,
-  maxSubscriptions: 16,
+  maxSubscriptions: 64,
   maxConnections: 64,
   maxFrameBytes: 1024 * 1024,
   highWaterBytes: 1024 * 1024,

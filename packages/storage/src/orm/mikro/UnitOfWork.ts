@@ -33,6 +33,7 @@ import type {
   ISessionProjectRepository,
   ISessionMemoryLabelRepository,
   IBrowserProfileRepository,
+  IComputerProfileRepository,
   ILineageRepository,
   IToolGroupRepository,
   ISessionQueueLeaseRepository,
@@ -91,6 +92,7 @@ import { MikroSessionAgentRepository } from "./repositories/SessionAgents";
 import { MikroSessionViewRepository } from "./repositories/SessionViews";
 import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 import { MikroBrowserProfileRepository } from "./repositories/BrowserProfiles";
+import { MikroComputerProfileRepository } from "./repositories/ComputerProfiles";
 import { MikroLineageRepository } from "./repositories/Lineage";
 import { MikroToolGroupRepository } from "./repositories/ToolGroups";
 import { MikroPluginTableRepository } from "./repositories/PluginTableData";
@@ -138,6 +140,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly pluginReactions: IPluginReactionRepository;
   readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;
+  readonly computerProfiles: IComputerProfileRepository;
   readonly sessionAgents: ISessionAgentRepository;
   readonly sessionViews: ISessionViewRepository;
   readonly projects: IProjectRepository;
@@ -227,6 +230,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.pluginReactions = new MikroPluginReactionRepository(unit);
     this.lineage = new MikroLineageRepository(unit);
     this.browserProfiles = new MikroBrowserProfileRepository(unit);
+    this.computerProfiles = new MikroComputerProfileRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);
     this.sessionViews = new MikroSessionViewRepository(unit);
     this.projects = new MikroProjectRepository(unit);

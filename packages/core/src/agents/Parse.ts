@@ -57,6 +57,7 @@ export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
     deny_commands: definition.deny_commands === undefined || definition.deny_commands.length === 0 ? undefined : [...new Set(definition.deny_commands)],
     shell_profile: definition.shell_profile,
     browser_profile: definition.browser_profile,
+    computer_profile: definition.computer_profile,
   };
   return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== undefined)) as AgentDefinition;
 }

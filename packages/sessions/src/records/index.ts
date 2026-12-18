@@ -26,6 +26,7 @@ export * from "./Job";
 export * from "./Memory";
 export * from "./MemoryLabel";
 export * from "./BrowserProfile";
+export * from "./ComputerProfile";
 export * from "./Lineage";
 export * from "./ToolGroup";
 export * from "./PluginData";

@@ -16,6 +16,7 @@ import {connectComputerActions} from "../computer/Automation";
 import type {ComputerActionFeed} from "../computer/Automation";
 import {connectComputerFacts} from "../computer/Facts";
 import {dockChatSessionIds} from "../computer/Sessions";
+import {dockOnScreen} from "../layout/useDockKeys";
 
 // The ONE place where the host's event bus (`events.subscribe`) refreshes what the app shows. An event type maps to the query keys it makes stale
 // (`INVALIDATES`); the keys of a burst are joined and invalidated ONCE after a short quiet time, so no screen polls and no screen invalidates
@@ -174,7 +175,7 @@ export function useBusInvalidation(): void {
       const port=mode==="tauri"?native.browser()?.automation:undefined;
       const browser=port?connectBrowserActions(client,port):undefined;
       const computerPort=mode==="tauri"?native.computer()?.automation:undefined;
-      const computer=computerPort?connectComputerActions(client,computerPort):undefined;
+      const computer=computerPort?connectComputerActions(client,computerPort,{bindWhen:dockOnScreen}):undefined;
       const shell=mode==="tauri"?native.computer()?.shell:undefined;
       const invalidate=(list: readonly QueryKey[]): void => {
         for (const queryKey of list) {

@@ -97,6 +97,66 @@ export interface IBrowserAutomationPort {
   redact(text: string): string;
 }
 
+/** Why the computer port is not available for a turn. */
+export const ComputerUnavailableReason = { Os: "os", NoOwner: "no_owner", ElevatedHost: "elevated_host" } as const;
+export type ComputerUnavailableReasonName = (typeof ComputerUnavailableReason)[keyof typeof ComputerUnavailableReason];
+
+/** The terminal state of a computer action as a plugin sees it: the phase and, once terminal, the receipt (its `kind` and plain fields). Structural. */
+export interface IComputerReceipt {
+  readonly kind: string;
+  readonly [field: string]: unknown;
+}
+/** A computer action as the port returns it: ids and `state` only. Never a record, a controller identity or an `env`. */
+export interface IComputerActionView {
+  readonly id: string;
+  readonly targetId?: string;
+  readonly state: { readonly phase: string; readonly receipt?: IComputerReceipt };
+}
+/** A durable capture manifest: no private path, no controller identity. */
+export interface IComputerCaptureView {
+  readonly id: string;
+  readonly sha256: string;
+  readonly bytes: number;
+  readonly width: number;
+  readonly height: number;
+  readonly mediaType: string;
+}
+/** What the plugin asks one computer action to be. The host sets the consent; the call has no consent field. */
+export interface IComputerCall {
+  /** The tool call id (with the turn id it makes the request id, so a retry of the same call is the same request). */
+  readonly callId: string;
+  /** Who called the tool (the tool invocation gives it). */
+  readonly caller: AiCaller;
+  /** The abort signal of the tool call: an abort while the action is prepared rolls the prepare back. */
+  readonly signal?: AbortSignal;
+  /** The action, already checked by the plugin. */
+  readonly action: { readonly kind: string; readonly [field: string]: unknown };
+}
+/** One turn's computer access: the controller is captured at `begin`. */
+export interface IComputerGeneration {
+  /** Throws when the controller or the tenant is no longer the one captured at `begin`. */
+  check(): void;
+  /** The trusted access profiles of the session (never a model argument). Read once, at first use. */
+  restriction(): Promise<{ readonly profiles: readonly object[] } | undefined>;
+  /** Prepare one action in the journal and return its id. */
+  prepare(call: IComputerCall): Promise<string>;
+  /** Wait for the action to end (or the abort signal) and return its terminal view. */
+  await(actionId: string, signal: AbortSignal): Promise<IComputerActionView>;
+  /** One durable capture of this session. */
+  capture(captureId: string, caller: AiCaller): Promise<IComputerCaptureView>;
+  /** Cancel every action this generation still has in flight. */
+  cancelAll(): Promise<void>;
+}
+/** The narrow computer port of the host (docs/PLUGIN_CAPABILITIES.md, the computer capability). */
+export interface IComputerAutomationPort {
+  /** At once, no database wait. `unavailable` (with a reason) when the turn id is missing, no turn is active, the OS is not supported, no owner is bound or the host is elevated. */
+  begin(sessionId: string, turnId?: string): IComputerGeneration | { readonly unavailable: true; readonly reason: ComputerUnavailableReasonName };
+  /** Refuses an unknown secret placeholder. Does nothing when the host has no store. */
+  checkSecrets(text: string): void;
+  /** Replaces the secret values in a text with their placeholders. */
+  redact(text: string): string;
+}
+
 /** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
 export interface IHookEntry {
   readonly event: string;
@@ -222,6 +282,8 @@ declare module "@deepseek-ai/cordis" {
     pluginEvents: IEventsService;
     /** The browser port, `ctx.browserAutomation` (needs the browser capability; docs/PLUGIN_CAPABILITIES.md). Not a booted seam key: the host provides it. Absent: no browser port. */
     browserAutomation: IBrowserAutomationPort;
+    /** The computer port, `ctx.computerAutomation` (needs the computer capability; docs/PLUGIN_CAPABILITIES.md). Not a booted seam key: the host provides it. Absent: no computer port. */
+    computerAutomation: IComputerAutomationPort;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

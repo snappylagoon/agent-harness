@@ -24,6 +24,7 @@ export { canViewSession, isProjectMember } from "./methods/SessionAccess";
 export type { ConnectMcpInput, McpServerListed, SessionMcpServerInput } from "./methods/Mcp";
 export type { CommandListed, CommandHolds, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";
 export type { BrowserProfileView, PutBrowserProfileInput } from "./methods/BrowserProfiles";
+export type { ComputerProfileView, PutComputerProfileInput } from "./methods/ComputerProfiles";
 export type { PutToolGroupInput, ToolGroupDefinition, ToolGroupListed } from "./methods/ToolGroups";
 export type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
 export type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";

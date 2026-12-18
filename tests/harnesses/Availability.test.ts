@@ -22,7 +22,7 @@ const at = (finding: ProbeFinding, probeId: number): HarnessAvailabilityState =>
 
 describe("reduceAvailability transitions", () => {
   const E = AvailabilityEventKind;
-  const table: [string, HarnessAvailabilityState, AvailabilityEvent, string][] = [
+  const table: [string, HarnessAvailabilityState, AvailabilityEvent, HarnessAvailability][] = [
     ["start, binary missing", INITIAL_AVAILABILITY, event(E.ProbeResult, 1, missing), A.Missing],
     ["start, too old", INITIAL_AVAILABILITY, event(E.ProbeResult, 1, outdated), A.Outdated],
     ["start, signed out", INITIAL_AVAILABILITY, event(E.ProbeResult, 1, signedOut), A.SignedOut],

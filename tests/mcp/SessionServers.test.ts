@@ -101,7 +101,7 @@ describe("attach and detach", () => {
     // never kept
     expect(existsSync(join(stateDir, "mcp-servers.json")) ? readFileSync(join(stateDir, "mcp-servers.json"), "utf8") : "").not.toContain(web1);
 
-    expect((await host.detachSessionMcpServers({ caller: ann, sessionId })).removed.sort()).toEqual([web1, sessionServerId(sessionId, "local")].sort());
+    expect((await host.detachSessionMcpServers({ caller: ann, sessionId })).removed.toSorted()).toEqual([web1, sessionServerId(sessionId, "local")].sort());
     expect(host.listMcpServers().items).toEqual([]);
     expect(toolNames(host)).toEqual([]);
   });

@@ -56,7 +56,7 @@ async function handle(message: Row): Promise<void> {
       return send({ id, result: { thread: { id: thread } } });
     case "turn/start":
       send({ id, result: { turn: turn("inProgress") } });
-      return await run();
+      return await runTurn();
     case "turn/interrupt":
       send({ id, result: {} });
       return notify("turn/completed", { threadId: thread, turn: turn("interrupted") });
@@ -65,7 +65,7 @@ async function handle(message: Row): Promise<void> {
   }
 }
 
-async function run(): Promise<void> {
+async function runTurn(): Promise<void> {
   notify("turn/started", { threadId: thread, turn: turn("inProgress") });
   if (delay > 0) await new Promise((done) => setTimeout(done, delay));
   if (mode === "crash") {

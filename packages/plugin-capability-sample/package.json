@@ -1,0 +1,27 @@
+{
+  "name": "@agent-harness/plugin-capability-sample",
+  "version": "0.1.0",
+  "description": "Capability sample plugin: one bundled plugin that uses a gate hook, a per-turn tool, plugin events and plugin data together",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Sample": "./src/Sample.ts",
+    "./Probe": "./src/Probe.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

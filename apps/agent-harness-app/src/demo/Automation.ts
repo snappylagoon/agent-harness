@@ -2,6 +2,7 @@ import { AUTOMATION_SOURCE_MAX_BYTES } from "@agent-harness/client-sdk";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/client-sdk";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { EventType } from "@agent-harness/event-bus";
+import { ComputerStatusReason } from "@agent-harness/protocol/ComputerAutomation";
 import { fail, type Script } from "@agent-harness/client-sdk/testing";
 import type { DemoContext } from "./Context";
 import type { DemoBus } from "./Bus";
@@ -32,6 +33,10 @@ export function createAutomation(context: DemoContext, publish: DemoBus["publish
     "browser.grants.list": params => { context.sessionOf(String(params.sessionId)); return { available: false, items: [] }; },
     "browser.grants.create": () => { throw fail(AiErrorCode.InvalidInput, "Native browser control is unavailable in this demo"); },
     "browser.grants.revoke": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser consent in this demo"); },
+    "computer.status": params => { context.sessionOf(String(params.sessionId)); return { available: false, reason: ComputerStatusReason.Os, grant: null, target: null }; },
+    "computer.grants.revoke": () => { throw fail(AiErrorCode.AutomationResourceNotFound, "No computer consent in this demo"); },
+    "computer.resume": () => { throw fail(AiErrorCode.AutomationResourceNotFound, "No computer target in this demo"); },
+    "computer.takeover.report": () => { throw fail(AiErrorCode.AutomationResourceNotFound, "No computer target in this demo"); },
     "browser.captures.list": params => { context.sessionOf(String(params.sessionId)); return { items: [] }; },
     "browser.captures.get": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
     "browser.captures.read": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },

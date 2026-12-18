@@ -15,6 +15,7 @@
     { "pattern": "tests/host/SpeechTiming.test.ts", "ids": ["G00-unit"] },
     { "pattern": "tests/host/SpeechEarly.test.ts", "ids": ["G00-unit"] },
     { "pattern": "tests/host/SpeechPartial.test.ts", "ids": ["G00-unit"] },
+    { "pattern": "tests/api/SpeechPartial.test.ts", "ids": ["G00-unit"] },
     { "pattern": "tests/host/SpeechReplay.test.ts", "ids": ["G00-unit"] },
     { "pattern": "tests/host/SpeechWarm.test.ts", "ids": ["G00-unit"] },
     { "pattern": "scripts/SpeechReplay.ts", "ids": ["G00-unit", "G00-typecheck"] },

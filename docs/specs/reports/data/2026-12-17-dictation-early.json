@@ -72,9 +72,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -107,9 +107,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -142,9 +142,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -177,9 +177,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -212,9 +212,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -247,9 +247,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -282,9 +282,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -317,9 +317,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -352,9 +352,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -387,9 +387,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -422,9 +422,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -457,9 +457,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -492,9 +492,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -527,9 +527,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -562,9 +562,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -597,9 +597,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -632,9 +632,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -667,9 +667,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -702,9 +702,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -737,9 +737,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             }
           ],
@@ -799,9 +799,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -834,9 +834,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -879,9 +879,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -914,9 +914,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -939,9 +939,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -964,9 +964,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -989,9 +989,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -1014,9 +1014,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -1049,9 +1049,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1084,9 +1084,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -1109,9 +1109,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -1144,9 +1144,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1179,9 +1179,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -1214,9 +1214,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -1239,9 +1239,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -1264,9 +1264,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -1309,9 +1309,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1344,9 +1344,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -1379,9 +1379,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -1404,9 +1404,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             }
           ],
@@ -1476,9 +1476,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1511,9 +1511,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1546,9 +1546,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1581,9 +1581,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1616,9 +1616,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1651,9 +1651,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1686,9 +1686,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1721,9 +1721,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1756,9 +1756,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1791,9 +1791,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1826,9 +1826,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1861,9 +1861,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1896,9 +1896,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1931,9 +1931,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -1966,9 +1966,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -2001,9 +2001,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -2036,9 +2036,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -2071,9 +2071,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -2106,9 +2106,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -2141,9 +2141,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 4,
                 "used": 0,
-                "discarded": 0
+                "discarded": 4
               }
             }
           ],
@@ -2213,9 +2213,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2248,9 +2248,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2283,9 +2283,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2318,9 +2318,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2353,9 +2353,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2388,9 +2388,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2423,9 +2423,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2458,9 +2458,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2493,9 +2493,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2528,9 +2528,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2563,9 +2563,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2598,9 +2598,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2633,9 +2633,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2668,9 +2668,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2703,9 +2703,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2738,9 +2738,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2773,9 +2773,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2808,9 +2808,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2843,9 +2843,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -2878,9 +2878,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             }
           ],
@@ -2950,9 +2950,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -2985,9 +2985,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3020,9 +3020,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3055,9 +3055,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3090,9 +3090,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3125,9 +3125,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 5,
                 "used": 0,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -3160,9 +3160,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3195,9 +3195,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3230,9 +3230,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3265,9 +3265,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3300,9 +3300,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3335,9 +3335,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3370,9 +3370,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3405,9 +3405,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3440,9 +3440,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3475,9 +3475,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3510,9 +3510,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3545,9 +3545,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3580,9 +3580,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             },
             {
@@ -3615,9 +3615,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 0,
+                "started": 6,
                 "used": 0,
-                "discarded": 0
+                "discarded": 6
               }
             }
           ],
@@ -3660,45 +3660,45 @@
         "name": "quiet-room",
         "perceivedMean": 1218.8,
         "speculations": {
-          "started": 0,
+          "started": 80,
           "used": 0,
-          "discarded": 0
+          "discarded": 80
         }
       },
       {
         "name": "noisy-room",
         "perceivedMean": 1274,
         "speculations": {
-          "started": 0,
+          "started": 102,
           "used": 0,
-          "discarded": 0
+          "discarded": 102
         }
       },
       {
         "name": "soft-speaker",
         "perceivedMean": 1189.5,
         "speculations": {
-          "started": 0,
+          "started": 80,
           "used": 0,
-          "discarded": 0
+          "discarded": 80
         }
       },
       {
         "name": "hum-after-speech",
         "perceivedMean": 1031.3,
         "speculations": {
-          "started": 0,
+          "started": 100,
           "used": 0,
-          "discarded": 0
+          "discarded": 100
         }
       },
       {
         "name": "short-pauses-in-sentence",
         "perceivedMean": 1344.8,
         "speculations": {
-          "started": 0,
+          "started": 119,
           "used": 0,
-          "discarded": 0
+          "discarded": 119
         }
       }
     ]
@@ -3776,9 +3776,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -3811,9 +3811,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 5,
                 "used": 2,
-                "discarded": 0
+                "discarded": 3
               }
             },
             {
@@ -3846,9 +3846,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -3881,9 +3881,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -3916,9 +3916,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 5,
                 "used": 2,
-                "discarded": 0
+                "discarded": 3
               }
             },
             {
@@ -3951,9 +3951,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -3986,9 +3986,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4021,9 +4021,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4056,9 +4056,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4091,9 +4091,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4126,9 +4126,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4161,9 +4161,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4196,9 +4196,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 5,
                 "used": 2,
-                "discarded": 0
+                "discarded": 3
               }
             },
             {
@@ -4231,9 +4231,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4266,9 +4266,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4301,9 +4301,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 5,
                 "used": 2,
-                "discarded": 0
+                "discarded": 3
               }
             },
             {
@@ -4336,9 +4336,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4371,9 +4371,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4406,9 +4406,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 5,
                 "used": 2,
-                "discarded": 0
+                "discarded": 3
               }
             },
             {
@@ -4441,9 +4441,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             }
           ],
@@ -4503,9 +4503,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 2,
+                "started": 8,
                 "used": 0,
-                "discarded": 2
+                "discarded": 8
               }
             },
             {
@@ -4538,9 +4538,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4583,9 +4583,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4618,9 +4618,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4643,9 +4643,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 1,
+                "started": 7,
                 "used": 0,
-                "discarded": 1
+                "discarded": 7
               }
             },
             {
@@ -4668,9 +4668,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 1,
+                "started": 7,
                 "used": 0,
-                "discarded": 1
+                "discarded": 7
               }
             },
             {
@@ -4693,9 +4693,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 2,
+                "started": 8,
                 "used": 0,
-                "discarded": 2
+                "discarded": 8
               }
             },
             {
@@ -4718,9 +4718,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -4753,9 +4753,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4788,9 +4788,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -4813,9 +4813,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -4848,9 +4848,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -4883,9 +4883,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -4918,9 +4918,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -4943,9 +4943,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -4968,9 +4968,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -5013,9 +5013,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 2,
+                "started": 6,
                 "used": 2,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -5048,9 +5048,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -5083,9 +5083,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 2,
+                "started": 7,
                 "used": 1,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -5108,9 +5108,9 @@
               "falseCuts": 0,
               "missingCuts": 2,
               "speculations": {
-                "started": 2,
+                "started": 8,
                 "used": 1,
-                "discarded": 1
+                "discarded": 7
               }
             }
           ],
@@ -5180,9 +5180,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 4,
+                "started": 7,
                 "used": 2,
-                "discarded": 2
+                "discarded": 5
               }
             },
             {
@@ -5215,9 +5215,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 8,
                 "used": 2,
-                "discarded": 3
+                "discarded": 6
               }
             },
             {
@@ -5250,9 +5250,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 4,
+                "started": 7,
                 "used": 2,
-                "discarded": 2
+                "discarded": 5
               }
             },
             {
@@ -5285,9 +5285,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 8,
                 "used": 2,
-                "discarded": 3
+                "discarded": 6
               }
             },
             {
@@ -5320,9 +5320,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 3,
+                "started": 6,
                 "used": 2,
-                "discarded": 1
+                "discarded": 4
               }
             },
             {
@@ -5355,9 +5355,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 4,
+                "started": 7,
                 "used": 2,
-                "discarded": 2
+                "discarded": 5
               }
             },
             {
@@ -5390,364 +5390,14 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 3,
+                "started": 5,
                 "used": 2,
-                "discarded": 1
+                "discarded": 3
               }
             },
             {
               "seed": 8,
               "frames": 63,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 600,
-                  "eventMs": 0,
-                  "perceivedMs": 900
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 3,
-                "used": 2,
-                "discarded": 1
-              }
-            },
-            {
-              "seed": 9,
-              "frames": 65,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 570,
-                  "eventMs": 0,
-                  "perceivedMs": 870
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 600,
-                  "eventMs": 0,
-                  "perceivedMs": 900
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 4,
-                "used": 2,
-                "discarded": 2
-              }
-            },
-            {
-              "seed": 10,
-              "frames": 63,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 5,
-                "used": 2,
-                "discarded": 3
-              }
-            },
-            {
-              "seed": 11,
-              "frames": 61,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 4,
-                "used": 2,
-                "discarded": 2
-              }
-            },
-            {
-              "seed": 12,
-              "frames": 61,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 570,
-                  "eventMs": 0,
-                  "perceivedMs": 870
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 4,
-                "used": 2,
-                "discarded": 2
-              }
-            },
-            {
-              "seed": 13,
-              "frames": 66,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 600,
-                  "eventMs": 0,
-                  "perceivedMs": 900
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 4,
-                "used": 2,
-                "discarded": 2
-              }
-            },
-            {
-              "seed": 14,
-              "frames": 62,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 585,
-                  "eventMs": 0,
-                  "perceivedMs": 885
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 570,
-                  "eventMs": 0,
-                  "perceivedMs": 870
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 5,
-                "used": 2,
-                "discarded": 3
-              }
-            },
-            {
-              "seed": 15,
-              "frames": 67,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 615,
-                  "eventMs": 0,
-                  "perceivedMs": 915
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 645,
-                  "eventMs": 0,
-                  "perceivedMs": 945
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 3,
-                "used": 2,
-                "discarded": 1
-              }
-            },
-            {
-              "seed": 16,
-              "frames": 60,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 555,
-                  "eventMs": 0,
-                  "perceivedMs": 855
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 570,
-                  "eventMs": 0,
-                  "perceivedMs": 870
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 2,
-                "used": 2,
-                "discarded": 0
-              }
-            },
-            {
-              "seed": 17,
-              "frames": 65,
-              "phrases": [
-                {
-                  "phraseSeq": 1,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 630,
-                  "eventMs": 0,
-                  "perceivedMs": 930
-                },
-                {
-                  "phraseSeq": 2,
-                  "flushed": false,
-                  "words": 5,
-                  "closeMs": 600,
-                  "queueMs": 0,
-                  "decodeMs": 615,
-                  "eventMs": 0,
-                  "perceivedMs": 915
-                }
-              ],
-              "transcript": "the quick brown fox jumps over the lazy dog today",
-              "wer": 0,
-              "falseCuts": 0,
-              "missingCuts": 0,
-              "speculations": {
-                "started": 7,
-                "used": 2,
-                "discarded": 5
-              }
-            },
-            {
-              "seed": 18,
-              "frames": 64,
               "phrases": [
                 {
                   "phraseSeq": 1,
@@ -5781,6 +5431,356 @@
               }
             },
             {
+              "seed": 9,
+              "frames": 65,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 570,
+                  "eventMs": 0,
+                  "perceivedMs": 870
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 600,
+                  "eventMs": 0,
+                  "perceivedMs": 900
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 7,
+                "used": 2,
+                "discarded": 5
+              }
+            },
+            {
+              "seed": 10,
+              "frames": 63,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 7,
+                "used": 2,
+                "discarded": 5
+              }
+            },
+            {
+              "seed": 11,
+              "frames": 61,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 6,
+                "used": 2,
+                "discarded": 4
+              }
+            },
+            {
+              "seed": 12,
+              "frames": 61,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 570,
+                  "eventMs": 0,
+                  "perceivedMs": 870
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 6,
+                "used": 2,
+                "discarded": 4
+              }
+            },
+            {
+              "seed": 13,
+              "frames": 66,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 600,
+                  "eventMs": 0,
+                  "perceivedMs": 900
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 7,
+                "used": 2,
+                "discarded": 5
+              }
+            },
+            {
+              "seed": 14,
+              "frames": 62,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 570,
+                  "eventMs": 0,
+                  "perceivedMs": 870
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 7,
+                "used": 2,
+                "discarded": 5
+              }
+            },
+            {
+              "seed": 15,
+              "frames": 67,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 615,
+                  "eventMs": 0,
+                  "perceivedMs": 915
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 645,
+                  "eventMs": 0,
+                  "perceivedMs": 945
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 7,
+                "used": 2,
+                "discarded": 5
+              }
+            },
+            {
+              "seed": 16,
+              "frames": 60,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 555,
+                  "eventMs": 0,
+                  "perceivedMs": 855
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 570,
+                  "eventMs": 0,
+                  "perceivedMs": 870
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 4,
+                "used": 2,
+                "discarded": 2
+              }
+            },
+            {
+              "seed": 17,
+              "frames": 65,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 630,
+                  "eventMs": 0,
+                  "perceivedMs": 930
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 615,
+                  "eventMs": 0,
+                  "perceivedMs": 915
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 11,
+                "used": 2,
+                "discarded": 9
+              }
+            },
+            {
+              "seed": 18,
+              "frames": 64,
+              "phrases": [
+                {
+                  "phraseSeq": 1,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 585,
+                  "eventMs": 0,
+                  "perceivedMs": 885
+                },
+                {
+                  "phraseSeq": 2,
+                  "flushed": false,
+                  "words": 5,
+                  "closeMs": 600,
+                  "queueMs": 0,
+                  "decodeMs": 600,
+                  "eventMs": 0,
+                  "perceivedMs": 900
+                }
+              ],
+              "transcript": "the quick brown fox jumps over the lazy dog today",
+              "wer": 0,
+              "falseCuts": 0,
+              "missingCuts": 0,
+              "speculations": {
+                "started": 9,
+                "used": 2,
+                "discarded": 7
+              }
+            },
+            {
               "seed": 19,
               "frames": 62,
               "phrases": [
@@ -5810,9 +5810,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 3,
+                "started": 5,
                 "used": 2,
-                "discarded": 1
+                "discarded": 3
               }
             },
             {
@@ -5845,9 +5845,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 3,
+                "started": 5,
                 "used": 2,
-                "discarded": 1
+                "discarded": 3
               }
             }
           ],
@@ -5917,9 +5917,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -5952,9 +5952,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -5987,9 +5987,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6022,9 +6022,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 5,
                 "used": 1,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -6057,9 +6057,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6092,9 +6092,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6127,9 +6127,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6162,9 +6162,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6197,9 +6197,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6232,9 +6232,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6267,9 +6267,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 5,
                 "used": 1,
-                "discarded": 0
+                "discarded": 4
               }
             },
             {
@@ -6302,9 +6302,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6337,9 +6337,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6372,9 +6372,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6407,9 +6407,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6442,9 +6442,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6477,9 +6477,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6512,9 +6512,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6547,9 +6547,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             },
             {
@@ -6582,9 +6582,9 @@
               "falseCuts": 0,
               "missingCuts": 1,
               "speculations": {
-                "started": 1,
+                "started": 6,
                 "used": 1,
-                "discarded": 0
+                "discarded": 5
               }
             }
           ],
@@ -6654,9 +6654,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 6,
+                "started": 11,
                 "used": 2,
-                "discarded": 4
+                "discarded": 9
               }
             },
             {
@@ -6689,9 +6689,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 3,
+                "started": 8,
                 "used": 2,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -6724,9 +6724,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 4,
+                "started": 9,
                 "used": 2,
-                "discarded": 2
+                "discarded": 7
               }
             },
             {
@@ -6759,9 +6759,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 6,
+                "started": 11,
                 "used": 2,
-                "discarded": 4
+                "discarded": 9
               }
             },
             {
@@ -6794,9 +6794,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 11,
                 "used": 2,
-                "discarded": 3
+                "discarded": 9
               }
             },
             {
@@ -6829,9 +6829,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 3,
+                "started": 8,
                 "used": 2,
-                "discarded": 1
+                "discarded": 6
               }
             },
             {
@@ -6864,9 +6864,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 9,
                 "used": 2,
-                "discarded": 3
+                "discarded": 7
               }
             },
             {
@@ -6899,9 +6899,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 6,
+                "started": 11,
                 "used": 2,
-                "discarded": 4
+                "discarded": 9
               }
             },
             {
@@ -6934,9 +6934,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 8,
+                "started": 13,
                 "used": 2,
-                "discarded": 6
+                "discarded": 11
               }
             },
             {
@@ -6969,9 +6969,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 11,
                 "used": 2,
-                "discarded": 3
+                "discarded": 9
               }
             },
             {
@@ -7004,9 +7004,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 10,
                 "used": 2,
-                "discarded": 3
+                "discarded": 8
               }
             },
             {
@@ -7039,9 +7039,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 6,
+                "started": 12,
                 "used": 2,
-                "discarded": 4
+                "discarded": 10
               }
             },
             {
@@ -7074,9 +7074,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 10,
                 "used": 2,
-                "discarded": 3
+                "discarded": 8
               }
             },
             {
@@ -7109,9 +7109,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 4,
+                "started": 9,
                 "used": 2,
-                "discarded": 2
+                "discarded": 7
               }
             },
             {
@@ -7144,9 +7144,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 9,
                 "used": 2,
-                "discarded": 3
+                "discarded": 7
               }
             },
             {
@@ -7179,9 +7179,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 6,
+                "started": 11,
                 "used": 2,
-                "discarded": 4
+                "discarded": 9
               }
             },
             {
@@ -7214,9 +7214,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 4,
+                "started": 9,
                 "used": 2,
-                "discarded": 2
+                "discarded": 7
               }
             },
             {
@@ -7249,9 +7249,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 6,
+                "started": 11,
                 "used": 2,
-                "discarded": 4
+                "discarded": 9
               }
             },
             {
@@ -7284,9 +7284,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 5,
+                "started": 10,
                 "used": 2,
-                "discarded": 3
+                "discarded": 8
               }
             },
             {
@@ -7319,9 +7319,9 @@
               "falseCuts": 0,
               "missingCuts": 0,
               "speculations": {
-                "started": 6,
+                "started": 11,
                 "used": 2,
-                "discarded": 4
+                "discarded": 9
               }
             }
           ],
@@ -7364,45 +7364,45 @@
         "name": "quiet-room",
         "perceivedMean": 918.8,
         "speculations": {
-          "started": 40,
+          "started": 115,
           "used": 40,
-          "discarded": 0
+          "discarded": 75
         }
       },
       {
         "name": "noisy-room",
         "perceivedMean": 1074,
         "speculations": {
-          "started": 37,
+          "started": 136,
           "used": 22,
-          "discarded": 15
+          "discarded": 114
         }
       },
       {
         "name": "soft-speaker",
         "perceivedMean": 889.5,
         "speculations": {
-          "started": 81,
+          "started": 135,
           "used": 40,
-          "discarded": 41
+          "discarded": 95
         }
       },
       {
         "name": "hum-after-speech",
         "perceivedMean": 881.3,
         "speculations": {
-          "started": 20,
+          "started": 118,
           "used": 20,
-          "discarded": 0
+          "discarded": 98
         }
       },
       {
         "name": "short-pauses-in-sentence",
         "perceivedMean": 1044.8,
         "speculations": {
-          "started": 103,
+          "started": 204,
           "used": 40,
-          "discarded": 63
+          "discarded": 164
         }
       }
     ]

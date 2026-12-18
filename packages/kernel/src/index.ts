@@ -22,6 +22,7 @@ export {
   CommandsRegistry,
   HarnessesRegistry,
   HooksRegistry,
+  TurnToolsRegistry,
   ModelsRegistry,
   ProjectTypesRegistry,
   PromptsRegistry,
@@ -35,7 +36,9 @@ export {
   UiRegistry,
   uiOwnerOf,
 } from "./Services";
-export type { IHookEntry, RegistryKey, SeamKey } from "./Services";
+export type { IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolsResult } from "./Services";
+export { registerTurnTools } from "./TurnTools";
+export type { IPluginTurnToolsSpec } from "./TurnTools";
 export { HostLookup, requireLookupAccess, scopeLookups } from "./HookLookups";
 export type { IHookIssueFilter, IHookIssueView, IHookLookupScope, IHookLookupSource, IHookLookups, IHookProjectView, IHookSessionView } from "./HookLookups";
 export { HOOK_TIMEOUT_MS, registerHook } from "./Hooks";

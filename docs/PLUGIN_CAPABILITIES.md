@@ -118,6 +118,19 @@ Not in w1: trust for marketplace and agent plugins is derived by the kernel from
 
 A plugin hook may read the host through `call.lookups` (the second argument of its handler): `getIssue(number)`, `listIssues({ status?, limit? })`, `getSession()` and `getProject()`. The kernel contract is `packages/kernel/src/HookLookups.ts` (names in `HostLookup`), the host source is `packages/host/src/HookLookups.ts`. There is no capability of its own: a lookup is part of hooks, so each call needs `hooks_observe` or `hooks_gate` and throws `capability_denied` (audited through `onCapabilityDenied`) otherwise. The check runs at each call, so a revoke acts at once. A lookup names no tenant, session or project: the host takes the tenant and the session from the hook payload, answers only when the tenant is the host's own, and reads only the project bound to that session. Another tenant, an unknown session or an unbound session gives `null` or an empty list, never other rows. The answers are plain views (`id`, `number`, `title`, `status`, `body`; session `id`, `title`, `projectId`; project `id`, `name`), with no entity or storage handle. Writes are not offered: the object has no write method. A future write needs its own method and an explicit `access: write` grant. Tests: `tests/kernel/HookLookups.test.ts`, `tests/host/PluginHookLookups.test.ts`.
 
+## Turn tools (w4)
+
+`turn_tools` is enforced. A plugin registers per-turn tools with `registerTurnTools(ctx, { id, factory })` into the `turnTools` registry; the id is forced to `plugin:<row>:<id>` and the registry gate throws `capability_denied` without a `turn_tools` grant (default closed: `contribute_tools` does not suffice). The factory runs at the start of each turn with `(session, services, signal)` and returns `{ tools, cleanup? }` or nothing. `TurnServices` is the never-list boundary: `sessionId`, `turnId`, `signal` and `log(message)` only, no host, kernel root, dispatcher or approval answers. The entries go when the plugin unmounts.
+
+In the host (`packages/host/src/PluginTurnTools.ts`, wired in `registryAgentSource`) the turn tools are one more source of the turn's tool union, built again at each turn start:
+
+- **Per turn, in install order.** The factory of each `turnTools` row runs when the turn starts. The owner must be live, declare `turn_tools` and, under the global kill (`pluginHooks: false`), be bundled; otherwise the entry is skipped and the factory is not called. A grant revoked later remounts the plugin, so its entries leave the registry and the next turn does not offer them.
+- **Narrow services.** The factory gets `TurnServices` only (session id, turn id, an abort signal, a log line), never the host or the kernel root.
+- **Fail closed.** A factory that throws or takes longer than 2 s (hard maximum 5 s) offers nothing for that turn; the reason is logged as `plugin:<id>` and the turn does not fail.
+- **Not allowed means not offered.** A tool with an empty name, or a name that a core tool, another source or an earlier plugin already has, is dropped before the union (it never shadows a core id and never makes the union throw).
+- **Provenance.** The host keeps the owner of each plugin tool of a session's latest turn: `host.toolOwner(sessionId, toolName)` gives the plugin id.
+- **Cleanup once.** The plugin runtime's `aclose` aborts the services signal and runs every `cleanup` once (each guarded), then closes the plugin runtimes. The agent closes its turn tools at turn end, on cancel and on failure, and `registryAgentSource` closes them too when building the agent fails.
+
 ## Enforced and promised
 
 In-process code cannot be sandboxed. Planned enforcement (w1 and later):
@@ -201,8 +214,8 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
 - w8 spec only: the native bridge spec, `native:<cap>` refused for marketplace and self_edited, not enforced for the rest; no Tauri code.
 - w5 built: the kernel `ctx.pluginEvents` gate (`events_publish`, `events_subscribe:<topic>`), the host service on the transactional bus, `mayPluginReceive` and its guards.
-- w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. Turn tools and the later steps are not built.
-- w3 to w5, w7 and w10 planned: see the plan.
+- w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host). The later steps are not built.
+- w3 to w5, w7 and w10 planned: see the plan (w4 is built, see above).
 - w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages wait for the w2 and w4 registries.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

@@ -1,0 +1,10 @@
+{
+  "id": "storage",
+  "title": "Storage",
+  "description": "Opens the storage seam. It holds sessions, turns and other records.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "data",
+  "experimental": false,
+  "capabilities": []
+}

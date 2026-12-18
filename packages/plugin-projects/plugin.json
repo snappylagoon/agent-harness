@@ -1,0 +1,10 @@
+{
+  "id": "projects",
+  "title": "Projects",
+  "description": "Finds git projects. Parses remotes and builds keys that stop duplicate projects.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": []
+}

@@ -1,0 +1,13 @@
+{
+  "id": "mcp",
+  "title": "MCP servers",
+  "description": "Connects MCP servers from config, at run time or from bundles. Registers their tools.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "integration",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools",
+    "contribute_commands"
+  ]
+}

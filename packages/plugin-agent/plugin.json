@@ -1,0 +1,10 @@
+{
+  "id": "agent",
+  "title": "Agent kit",
+  "description": "Helpers for the agent loop. They add context compaction, tool running, prompts, skills and provenance.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": []
+}

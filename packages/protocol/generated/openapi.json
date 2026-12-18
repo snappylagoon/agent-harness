@@ -23,6 +23,9 @@
       "name": "browser"
     },
     {
+      "name": "computer"
+    },
+    {
       "name": "self_edit"
     },
     {
@@ -1899,6 +1902,1966 @@
             },
             "x-error-codes": [
               "files_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/computer/controller": {
+      "post": {
+        "operationId": "computer_controller_bind",
+        "summary": "Bind the app's native computer controller; queued actions are issued to this reference only",
+        "tags": [
+          "computer"
+        ],
+        "x-method": "computer.controller.bind",
+        "x-transport": "rest",
+        "x-scope": "computer:control",
+        "x-host": "bindComputerController",
+        "x-host-status": "EXISTS",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "controller_instance_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "controller_epoch": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "controller_instance_id",
+                  "controller_epoch"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_resource_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_resource_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: version_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "version_conflict"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/computer/controller/unbind": {
+      "post": {
+        "operationId": "computer_controller_unbind",
+        "summary": "Unbind the native computer controller; later claims and receipts are refused",
+        "tags": [
+          "computer"
+        ],
+        "x-method": "computer.controller.unbind",
+        "x-transport": "rest",
+        "x-scope": "computer:control",
+        "x-host": "unbindComputerController",
+        "x-host-status": "EXISTS",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_resource_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_resource_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/computer/actions/pending": {
+      "get": {
+        "operationId": "computer_actions_pending",
+        "summary": "Reconcile bounded queued computer action IDs of this session for the bound controller; claims and authority stay private",
+        "tags": [
+          "computer"
+        ],
+        "x-method": "computer.actions.pending",
+        "x-transport": "rest",
+        "x-scope": "computer:control",
+        "x-host": "pendingComputerActions",
+        "x-host-status": "EXISTS",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "action_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256
+                              },
+                              "state": {
+                                "type": "string",
+                                "const": "queued"
+                              }
+                            },
+                            "required": [
+                              "action_id",
+                              "state"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_resource_not_found, session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_resource_not_found",
+              "session_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/computer/actions/{action_id}/claim": {
+      "post": {
+        "operationId": "computer_actions_claim",
+        "summary": "Claim one queued computer action for the bound controller; answers the request, or null when it is not claimable",
+        "tags": [
+          "computer"
+        ],
+        "x-method": "computer.actions.claim",
+        "x-transport": "rest",
+        "x-scope": "computer:control",
+        "x-host": "claimComputerAction",
+        "x-host-status": "EXISTS",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "controller_instance_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "controller_epoch": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "controller_instance_id",
+                  "controller_epoch"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "identity": {
+                              "type": "object",
+                              "properties": {
+                                "tenant": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256,
+                                  "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                },
+                                "session_id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256,
+                                  "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                },
+                                "target_id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256,
+                                  "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                },
+                                "controller_instance_id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256,
+                                  "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                },
+                                "controller_epoch": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "lease_epoch": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "grant_id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256,
+                                  "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                },
+                                "expires_at": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              },
+                              "required": [
+                                "tenant",
+                                "session_id",
+                                "target_id",
+                                "controller_instance_id",
+                                "controller_epoch",
+                                "lease_epoch",
+                                "grant_id",
+                                "expires_at"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "action_id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 256,
+                              "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                            },
+                            "deadline_at": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "authority": {
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "observe",
+                                    "drive"
+                                  ]
+                                },
+                                "screenshots": {
+                                  "type": "boolean"
+                                },
+                                "window": {
+                                  "type": "object",
+                                  "properties": {
+                                    "window_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256,
+                                      "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                    },
+                                    "process_id": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "process_creation_time": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "window_id",
+                                    "process_id",
+                                    "process_creation_time"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "mode",
+                                "screenshots",
+                                "window"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "action": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "apps"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "attach"
+                                    },
+                                    "window_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256,
+                                      "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "observe",
+                                        "drive"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "window_id",
+                                    "mode"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "snapshot"
+                                    },
+                                    "expected_target_epoch": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "max_nodes": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 500
+                                    },
+                                    "max_text_chars": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 20000
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "expected_target_epoch",
+                                    "max_nodes",
+                                    "max_text_chars"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "click"
+                                    },
+                                    "expected_target_epoch": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "snapshot_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256,
+                                      "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                    },
+                                    "element_ref": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256,
+                                      "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "expected_target_epoch",
+                                    "snapshot_id",
+                                    "element_ref"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "type"
+                                    },
+                                    "expected_target_epoch": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "snapshot_id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256,
+                                      "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                    },
+                                    "element_ref": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 256,
+                                      "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                    },
+                                    "text": {
+                                      "type": "string",
+                                      "maxLength": 4096
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "expected_target_epoch",
+                                    "snapshot_id",
+                                    "element_ref",
+                                    "text"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "key"
+                                    },
+                                    "expected_target_epoch": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    },
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "expected_target_epoch",
+                                    "key"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "screenshot"
+                                    },
+                                    "expected_target_epoch": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "expected_target_epoch"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "const": "close"
+                                    },
+                                    "expected_target_epoch": {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "expected_target_epoch"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "identity",
+                            "action_id",
+                            "deadline_at",
+                            "authority",
+                            "action"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_resource_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_resource_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: version_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "version_conflict"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/computer/actions/{action_id}/receipt": {
+      "post": {
+        "operationId": "computer_actions_receipt",
+        "summary": "Post the receipt of a claimed computer action; one receipt per action, a different one is refused",
+        "tags": [
+          "computer"
+        ],
+        "x-method": "computer.actions.receipt",
+        "x-transport": "rest",
+        "x-scope": "computer:control",
+        "x-host": "submitComputerReceipt",
+        "x-host-status": "EXISTS",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "receipt": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "apps"
+                          },
+                          "apps": {
+                            "maxItems": 50,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "window_id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256,
+                                  "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                },
+                                "process_id": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "process_name": {
+                                  "type": "string",
+                                  "maxLength": 256
+                                }
+                              },
+                              "required": [
+                                "window_id",
+                                "process_id",
+                                "title",
+                                "process_name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind",
+                          "apps"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "attached"
+                          },
+                          "target_epoch": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "window": {
+                            "type": "object",
+                            "properties": {
+                              "window_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "process_id": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "process_creation_time": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "window_id",
+                              "process_id",
+                              "process_creation_time"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 2000
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind",
+                          "target_epoch",
+                          "window",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "snapshot"
+                          },
+                          "target_epoch": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "snapshot_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "nodes": {
+                            "maxItems": 500,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "element_ref": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 256,
+                                  "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                                },
+                                "role": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "maxLength": 2000
+                                }
+                              },
+                              "required": [
+                                "element_ref",
+                                "role",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind",
+                          "target_epoch",
+                          "snapshot_id",
+                          "nodes",
+                          "truncated"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "acted"
+                          },
+                          "target_epoch": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind",
+                          "target_epoch"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "screenshot"
+                          },
+                          "target_epoch": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "capture": {
+                            "type": "object",
+                            "properties": {
+                              "artifact_id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "bytes": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 16777216
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 8192
+                              },
+                              "height": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 8192
+                              },
+                              "media_type": {
+                                "type": "string",
+                                "const": "image/png"
+                              }
+                            },
+                            "required": [
+                              "artifact_id",
+                              "sha256",
+                              "bytes",
+                              "width",
+                              "height",
+                              "media_type"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind",
+                          "target_epoch",
+                          "capture"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "closed"
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "refused"
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "invalid_request",
+                              "authority_unavailable",
+                              "lease_revoked",
+                              "expired",
+                              "stale_target",
+                              "stale_snapshot",
+                              "stale_element",
+                              "unsupported_target",
+                              "cancelled_before_dispatch",
+                              "native_unavailable",
+                              "capture_unavailable",
+                              "occluded",
+                              "not_stable",
+                              "not_actionable",
+                              "busy",
+                              "awaiting_person",
+                              "elevated_window",
+                              "secure_input",
+                              "password_field",
+                              "mode_observe_only",
+                              "gate_denied",
+                              "profile_refused"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind",
+                          "code"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "identity": {
+                            "type": "object",
+                            "properties": {
+                              "tenant": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "target_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_instance_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "controller_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lease_epoch": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "grant_id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                              },
+                              "expires_at": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            },
+                            "required": [
+                              "tenant",
+                              "session_id",
+                              "target_id",
+                              "controller_instance_id",
+                              "controller_epoch",
+                              "lease_epoch",
+                              "grant_id",
+                              "expires_at"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\x00-\\x20\\x7f]+$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "const": "uncertain"
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "mutation_outcome_unknown",
+                              "cancelled_after_dispatch"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "identity",
+                          "action_id",
+                          "kind",
+                          "code"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "receipt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_resource_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_resource_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: version_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "version_conflict"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
             ]
           }
         }

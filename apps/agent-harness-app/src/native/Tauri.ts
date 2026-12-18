@@ -9,6 +9,7 @@ import { connectManagedDesktop } from "../connection/Managed";
 import { flushLayouts } from "../features/layout/LayoutStore";
 import { nativeManagedDesktop } from "./Managed";
 import { nativeBrowser } from "./Browser";
+import { nativeComputer } from "./Computer";
 import { connectWithManagedQuit } from "./ManagedQuit";
 import { pickFilesWithInput, setNative } from "./Native";
 
@@ -26,6 +27,7 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
   });
   setNative({
     browser: nativeBrowser(),
+    computer: nativeComputer(),
     async notify(title, body, onClick) {
       try {
         if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") {

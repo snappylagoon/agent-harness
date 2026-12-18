@@ -10,6 +10,8 @@ pub(crate) mod refusal {
     pub(crate) const PASSWORD_FIELD: &str = "password_field";
     pub(crate) const ELEVATED_WINDOW: &str = "elevated_window";
     pub(crate) const UNSUPPORTED_TARGET: &str = "unsupported_target";
+    pub(crate) const EXPIRED: &str = "expired";
+    pub(crate) const CANCELLED_BEFORE_DISPATCH: &str = "cancelled_before_dispatch";
 }
 
 /// Snapshot limits (`COMPUTER_CONTROLLER_LIMITS` on the TypeScript side).
@@ -46,6 +48,8 @@ pub(crate) struct WindowIdentity {
 pub(crate) struct WindowInfo {
     pub identity: WindowIdentity,
     pub title: String,
+    /// File name of the process image (no directory), empty when unknown.
+    pub process_name: String,
     pub visible: bool,
     pub elevated: bool,
 }
@@ -56,6 +60,8 @@ pub(crate) struct RawNode {
     pub element_ref: String,
     pub role: String,
     pub name: String,
+    /// Text value of an edit-like element; never read for a password field.
+    pub value: Option<String>,
     pub is_password: bool,
 }
 
@@ -65,6 +71,7 @@ pub(crate) struct SnapshotNode {
     pub element_ref: String,
     pub role: String,
     pub name: String,
+    pub value: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,13 +167,14 @@ pub(crate) fn build_snapshot(raw: Vec<RawNode>, max_nodes: usize, max_text_chars
     let mut truncated = false;
     for node in raw.into_iter().filter(|n| !n.is_password) {
         let name = clamp_chars(&strip_format_chars(&node.name), MAX_NAME_CHARS);
-        let size = name.chars().count();
+        let value = node.value.map(|v| clamp_chars(&strip_format_chars(&v), MAX_NAME_CHARS));
+        let size = name.chars().count() + value.as_ref().map_or(0, |v| v.chars().count());
         if nodes.len() >= max_nodes || text + size > max_text_chars {
             truncated = true;
             break;
         }
         text += size;
-        nodes.push(SnapshotNode { element_ref: node.element_ref, role: node.role, name });
+        nodes.push(SnapshotNode { element_ref: node.element_ref, role: node.role, name, value });
     }
     Snapshot { nodes, truncated }
 }
@@ -179,10 +187,10 @@ mod tests {
         WindowIdentity { window_id: window.into(), process_id: pid, process_creation_time: created }
     }
     fn win(window: &str, pid: u32, visible: bool) -> WindowInfo {
-        WindowInfo { identity: id(window, pid, 1), title: window.into(), visible, elevated: false }
+        WindowInfo { identity: id(window, pid, 1), title: window.into(), process_name: String::new(), visible, elevated: false }
     }
     fn raw(n: usize, name: &str, pw: bool) -> RawNode {
-        RawNode { element_ref: format!("e{n}"), role: "button".into(), name: name.into(), is_password: pw }
+        RawNode { element_ref: format!("e{n}"), role: "button".into(), name: name.into(), value: None, is_password: pw }
     }
 
     #[test]
@@ -238,7 +246,7 @@ mod tests {
     #[test]
     fn attach_check_refuses_stale_then_elevated() {
         let granted = id("w", 4, 100);
-        let mut live = WindowInfo { identity: id("w", 4, 100), title: "t".into(), visible: true, elevated: false };
+        let mut live = WindowInfo { identity: id("w", 4, 100), title: "t".into(), process_name: String::new(), visible: true, elevated: false };
         assert_eq!(check_attach(&granted, &live), Ok(()));
         live.elevated = true;
         assert_eq!(check_attach(&granted, &live), Err(EngineError::ElevatedWindow));
@@ -281,6 +289,16 @@ mod tests {
         let snap = build_snapshot(vec![raw(1, "a\u{200B}b", false), raw(2, &long, false)], 10, 100_000);
         assert_eq!(snap.nodes[0].name, "ab");
         assert_eq!(snap.nodes[1].name.chars().count(), MAX_NAME_CHARS);
+    }
+
+    #[test]
+    fn snapshot_cleans_values_and_counts_them() {
+        let mut node = raw(1, "box", false);
+        node.value = Some("a\u{200B}b".into());
+        let snap = build_snapshot(vec![node.clone()], 10, 100);
+        assert_eq!(snap.nodes[0].value.as_deref(), Some("ab"));
+        let snap = build_snapshot(vec![node], 10, 4);
+        assert!(snap.truncated);
     }
 
     #[test]

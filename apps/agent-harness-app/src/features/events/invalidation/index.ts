@@ -5,6 +5,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { APPROVAL_INVALIDATES } from "./approvals";
 import { AUTOMATION_INVALIDATES } from "./automation";
 import { BROWSER_INVALIDATES } from "./browser";
+import { COMPUTER_INVALIDATES } from "./computer";
 import { HARNESS_INVALIDATES } from "./harnesses";
 import { ISSUE_INVALIDATES } from "./issues";
 import { PROJECT_INVALIDATES } from "./projects";
@@ -20,6 +21,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   ...APPROVAL_INVALIDATES,
   ...AUTOMATION_INVALIDATES,
   ...BROWSER_INVALIDATES,
+  ...COMPUTER_INVALIDATES,
   ...HARNESS_INVALIDATES,
 };
 

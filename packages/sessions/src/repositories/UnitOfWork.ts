@@ -8,6 +8,7 @@ import type { ISessionFiles } from "./Files";
 import type { ISessionJobRepository } from "./Jobs";
 import type { IIssueRepository } from "./Issues";
 import type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository } from "./Projects";
+import type { ISessionFolderRepository } from "./SessionFolders";
 import type { ISessionMemoryRepository } from "./Memories";
 import type { ISessionMessageRepository } from "./Messages";
 import type { ISessionQueueLeaseRepository } from "./QueueLeases";
@@ -76,6 +77,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly projects: IProjectRepository;
   /** Which project a session works in (`session_projects`). */
   readonly sessionProjects: ISessionProjectRepository;
+  readonly sessionFolders: ISessionFolderRepository;
   /** The people of a project (`project_people`). */
   readonly projectPeople: IProjectPersonRepository;
   /** Issues, their labels and log (`issues`, `issue_labels`, `issue_links`, `issue_events`). */

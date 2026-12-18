@@ -7,6 +7,10 @@ import { pathToFileURL } from "node:url";
 import { HookDispatcher, HookEvent } from "@agent-harness/agent";
 import type { HookPayload } from "@agent-harness/agent";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
+import type { Context } from "@agent-harness/kernel";
+import { dataOf } from "@agent-harness/plugin-data";
+import { storageOf } from "@agent-harness/plugin-storage/Storage";
+import { scrubHandler } from "../../packages/plugin-capability-sample/src/Sample";
 import { SampleIds, SamplePlugin, SampleSecret } from "../../packages/plugin-capability-sample/src/Names";
 
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
@@ -16,7 +20,13 @@ import { mountPluginHooks } from "../../packages/host/src/PluginHooks";
 // Secrets are built at run time: no secret-shaped literal is in this file.
 
 const project = mkdtempSync(join(tmpdir(), "sample-hook-"));
-afterAll(() => rmSync(project, { recursive: true, force: true }));
+afterAll(() => {
+  try {
+    rmSync(project, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // a libSQL file the OS still holds
+  }
+});
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const g = globalThis as Record<string, unknown>;
 beforeEach(() => {
@@ -29,7 +39,9 @@ const AWS_KEY = "AKIA" + "C".repeat(16);
 const SAMPLE_MODULE = "../../packages/plugin-capability-sample/src/Sample.ts";
 const SAMPLE_ROW = { id: SamplePlugin.Name, module: SAMPLE_MODULE };
 const GATE_ALLOW = [PluginCapability.HooksGate];
-const SAMPLE_GRANT = { [SamplePlugin.Name]: GATE_ALLOW };
+const DATA_ALLOW = `${PluginCapability.Data}:${SampleIds.Collection}`;
+const SAMPLE_GRANT = { [SamplePlugin.Name]: [...GATE_ALLOW, DATA_ALLOW] };
+const TENANT = "default";
 const BREAKER = 5;
 const BUILTIN_SCRUB = BUILTIN_HOOKS.find((hook) => hook.event === HookEvent.PostToolUse)?.id ?? "";
 
@@ -37,12 +49,21 @@ const callOf = (toolName: string, response: unknown, seq = 1) =>
   ({ session_id: "s1", tenant: "t1", turn_id: "turn-1", at: "2031-05-06T07:08:09.000Z", seq, event: HookEvent.PostToolUse, tool_name: toolName, tool_use_id: "u1", tool_input: {}, tool_response: response, step: 1, access: null }) as unknown as HookPayload;
 const sampleCall = (response: unknown) => callOf(SampleIds.Tool, response);
 
-async function world(rows: { id: string; module: string }[], allow: Record<string, string[]> = {}) {
+let dbCount = 0;
+const dbUrl = (name: string) => `libsql:${project.replaceAll("\\", "/")}/${name}.db`;
+/** The sample's data needs the clock, the storage (a temp libSQL file) and the data service under it. */
+const stack = (db: string) => [
+  { id: "clock", module: "@agent-harness/plugin-clock/System" },
+  { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: dbUrl(db) } },
+  { id: "data", module: "@agent-harness/plugin-data/Data", options: {} },
+];
+
+async function world(rows: { id: string; module: string }[], allow: Record<string, string[]> = {}, db = `w${(dbCount += 1)}`) {
   const dispatcher = new HookDispatcher();
   for (const hook of BUILTIN_HOOKS) {
     dispatcher.register(hook);
   }
-  const kernel = await bootHarness({ plugins: rows, baseUrl, reload: { cacheDir: project }, allow });
+  const kernel = await bootHarness({ plugins: [...stack(db), ...rows] as never, baseUrl, reload: { cacheDir: project }, allow });
   const stop = mountPluginHooks(kernel, dispatcher, () => true);
   const done = async (): Promise<void> => {
     stop();
@@ -147,4 +168,93 @@ describe("capability sample: the scrub hook", () => {
     expect(dispatcher.pluginStatus(SamplePlugin.Name).invocations).toBe(0);
     await done();
   }, 60_000);
+});
+
+// Seam 4: the sample's collection and the scrub counter.
+const SCOPE_USER = { kind: "user", id: "t1" }; // the counter scope id is the payload tenant
+const handleOf = (kernel: { root: unknown }) => dataOf(kernel.root as Context).find(SamplePlugin.Name, SampleIds.Collection);
+const ledgerState = async (kernel: { root: unknown }) => {
+  const uow = await storageOf(kernel.root as Context).unitOfWork();
+  try {
+    return (await uow.pluginData.getCollection(TENANT, SamplePlugin.Name, SampleIds.Collection))?.state;
+  } finally {
+    await uow[Symbol.asyncDispose]();
+  }
+};
+const hitsOf = async (kernel: { root: unknown }) => (await handleOf(kernel)?.get(SampleIds.Counter, [SCOPE_USER]))?.data["hits"];
+/** The counter write is not awaited by the hook: wait, with a bound, until the record shows the count. */
+async function untilHits(kernel: { root: unknown }, n: number): Promise<void> {
+  for (let i = 0; i < 100 && (await hitsOf(kernel)) !== n; i += 1) {
+    await Bun.sleep(50);
+  }
+}
+
+describe("capability sample: the data state", () => {
+  test("D1 mounted: the ledger says the collection is active", async () => {
+    const { kernel, done } = await world([SAMPLE_ROW], SAMPLE_GRANT);
+    expect(await ledgerState(kernel)).toBe("active");
+    await done();
+  }, 60_000);
+
+  test("D3 two tokens raise the counter by 2; no stored record holds the token", async () => {
+    const { dispatcher, kernel, done } = await world([SAMPLE_ROW], SAMPLE_GRANT);
+    await out(dispatcher, `${TOKEN} ${TOKEN}`);
+    await untilHits(kernel, 2);
+    expect(await hitsOf(kernel)).toBe(2);
+    const handle = handleOf(kernel)!;
+    const page = await handle.list({ scopes: [SCOPE_USER, { kind: "session", id: "s1" }] });
+    expect(JSON.stringify(page.rows)).not.toContain(SampleSecret.Prefix);
+    await done();
+  }, 60_000);
+
+  test("D4 the data service itself does not check the grant: a path row with only hooks_gate still gets the collection (the foundation gap, see the report)", async () => {
+    const { kernel, done } = await world([SAMPLE_ROW], { [SamplePlugin.Name]: GATE_ALLOW });
+    expect(handleOf(kernel)).toBeDefined();
+    await done();
+  }, 60_000);
+
+  test("D5 the counter is still there after a restart on the same file", async () => {
+    const first = await world([SAMPLE_ROW], SAMPLE_GRANT, "restart");
+    await out(first.dispatcher, TOKEN);
+    await untilHits(first.kernel, 1);
+    await first.done();
+    const second = await world([SAMPLE_ROW], SAMPLE_GRANT, "restart");
+    expect(await hitsOf(second.kernel)).toBe(1);
+    await second.done();
+  }, 60_000);
+
+  test("D6 unmounted: the state is disabled, the data is kept, the token passes", async () => {
+    const { dispatcher, kernel, done } = await world([SAMPLE_ROW], SAMPLE_GRANT);
+    await out(dispatcher, TOKEN);
+    await untilHits(kernel, 1);
+    const handle = handleOf(kernel)!;
+    await kernel.unmount(SamplePlugin.Name);
+    for (let i = 0; i < 100 && (await ledgerState(kernel)) !== "disabled"; i += 1) {
+      await Bun.sleep(50);
+    }
+    expect(await ledgerState(kernel)).toBe("disabled");
+    expect((await handle.get(SampleIds.Counter, [SCOPE_USER]))?.data["hits"]).toBe(1);
+    expect(await out(dispatcher, TOKEN)).toBeUndefined();
+    await done();
+  }, 60_000);
+
+  test("a slow store does not change the verdict and is not a failure of the plugin", async () => {
+    const slow: Parameters<typeof scrubHandler>[0] = {
+      get: () => new Promise(() => undefined),
+      upsert: () => new Promise(() => undefined),
+    };
+    const { handler } = scrubHandler(slow);
+    const verdict = handler(callOf(SampleIds.Tool, TOKEN)) as { modified_output: string };
+    expect(verdict.modified_output).toBe(SampleSecret.Replacement);
+  });
+
+  test("a failing store does not throw out of the handler", async () => {
+    const broken: Parameters<typeof scrubHandler>[0] = {
+      get: () => Promise.reject(new Error("store down")),
+      upsert: () => Promise.reject(new Error("store down")),
+    };
+    const { handler, idle } = scrubHandler(broken);
+    expect((handler(callOf(SampleIds.Tool, TOKEN)) as { modified_output: string }).modified_output).toBe(SampleSecret.Replacement);
+    await idle();
+  });
 });

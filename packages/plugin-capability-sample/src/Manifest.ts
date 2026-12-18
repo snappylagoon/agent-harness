@@ -13,6 +13,8 @@ export function sampleNotesManifest() {
       properties: {
         text: { type: "string" },
         scrubbed: { type: "boolean" },
+        /** Only the counter record has it. */
+        hits: { type: "number" },
       },
     },
     api: "none",

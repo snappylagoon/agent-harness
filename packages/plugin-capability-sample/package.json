@@ -18,7 +18,8 @@
   "dependencies": {
     "@agent-harness/agent": "workspace:*",
     "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*"
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-data": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

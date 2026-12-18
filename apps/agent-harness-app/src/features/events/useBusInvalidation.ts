@@ -32,11 +32,20 @@ export { INVALIDATES };
  */
 export const PLUGIN_FAMILY_INVALIDATES: readonly QueryKey[] = [keys.commands.plugins];
 
-/** The keys an event type makes stale: its exact row, else the plugin data family row for a four-segment `plugin.` type. */
+/** The last segment of a plugin's own "my tools or skills changed" event: `plugin.<id>.changed`. */
+const PLUGIN_CHANGED_SEGMENT = "changed";
+
+/** The row of the `plugin.<id>.changed` family, a plugin's own "my tools or skills changed" signal: the plugin list, the skills and every session's tools. */
+export const PLUGIN_CHANGED_INVALIDATES: readonly QueryKey[] = [keys.commands.plugins, keys.commands.skills, keys.commands.toolsAll];
+
+/** The keys an event type makes stale: its exact row, else the `plugin.<id>.changed` row, else the plugin data family row for a four-segment `plugin.` type. */
 export function invalidatesOf(type: string): readonly QueryKey[] {
   const exact = INVALIDATES[type];
   if (exact !== undefined) return exact;
-  return type.startsWith(PLUGIN_DATA_EVENT_PREFIX) && type.split(".").length === 4 ? PLUGIN_FAMILY_INVALIDATES : [];
+  if (!type.startsWith(PLUGIN_DATA_EVENT_PREFIX)) return [];
+  const segments = type.split(".");
+  if (segments.length === 3 && segments[2] === PLUGIN_CHANGED_SEGMENT) return PLUGIN_CHANGED_INVALIDATES;
+  return segments.length === 4 ? PLUGIN_FAMILY_INVALIDATES : [];
 }
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)

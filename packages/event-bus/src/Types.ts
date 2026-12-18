@@ -10,6 +10,12 @@ export const EventType = {
   BrowserLoginWallDetected: "browser.login_wall_detected",
   /** The person handed the page back to the agent; same `data`. */
   BrowserPersonResumed: "browser.person_resumed",
+  ComputerActionChanged: "computer.action_changed",
+  ComputerGrantChanged: "computer.grant_changed",
+  /** The person has the granted window (took it over, or an elevated window got focus); `data` is `{ session_id, target_id, reason, epoch }`. */
+  ComputerTakeoverDetected: "computer.takeover_detected",
+  /** The person handed the window back to the agent; same `data`. */
+  ComputerPersonResumed: "computer.person_resumed",
   AutomationScriptChanged: "automation.script_changed",
   AutomationRunChanged: "automation.run_changed",
   AutomationGrantChanged: "automation.grant_changed",

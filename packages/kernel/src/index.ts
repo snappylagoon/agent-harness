@@ -31,13 +31,14 @@ export {
   REGISTRY_KEYS,
   REGISTRY_SERVICES,
   SEAM_KEYS,
+  ComputerUnavailableReason,
   SkillsRegistry,
   ToolsRegistry,
   InvalidUiEntryError,
   UiRegistry,
   uiOwnerOf,
 } from "./Services";
-export type { IBrowserActionView, IBrowserAutomationPort, IBrowserCall, IBrowserCaptureView, IBrowserGeneration, IBrowserReceipt, IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolRow, TurnToolsQuery, TurnToolsResult } from "./Services";
+export type { ComputerUnavailableReasonName, IBrowserActionView, IBrowserAutomationPort, IBrowserCall, IBrowserCaptureView, IBrowserGeneration, IBrowserReceipt, IComputerActionView, IComputerAutomationPort, IComputerCall, IComputerCaptureView, IComputerGeneration, IComputerReceipt, IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolRow, TurnToolsQuery, TurnToolsResult } from "./Services";
 export { pickDelegateOptions, registerDelegateOptions } from "./Delegates";
 export type { IDelegateOfferScope, IDelegateOptions, IDelegatesEntry, IPluginDelegatesSpec } from "./Delegates";
 export { registerTurnTools } from "./TurnTools";

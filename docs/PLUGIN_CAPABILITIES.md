@@ -18,7 +18,7 @@ The enum is `PluginCapability` in `packages/kernel/src/Capabilities.ts`. The wir
 | Intercept | `hooks_observe`, `hooks_gate`, `turn_tools`, `delegate_options` |
 | Data | `data`, `files`, `vectors` |
 | Events | `events_publish`, `events_subscribe` |
-| Host | `native`, `network`, `fs`, `secrets`, `mcp_servers`, `browser_automation` |
+| Host | `native`, `network`, `fs`, `secrets`, `mcp_servers`, `browser_automation`, `computer_automation` |
 | Replace | `replace_prompt`, `replace_seam` |
 
 A scoped capability has the form `name:argument`. The scoped forms are:
@@ -51,7 +51,7 @@ The kernel derives the tier from the row source with `trustFromSource`. The sour
 | `data`, `files`, `vectors` | auto | ask | ask | ask |
 | `events_*` | auto | ask | ask | ask |
 | `network`, `fs` | auto | ask, with host or root | worker only (w9) | refused outside its worktree |
-| `native`, `secrets`, `mcp_servers`, `browser_automation` | auto | ask, shown as high risk | worker only (w9), plus operator allow | refused |
+| `native`, `secrets`, `mcp_servers`, `browser_automation`, `computer_automation` | auto | ask, shown as high risk | worker only (w9), plus operator allow | refused |
 | `replace_prompt` | auto | ask | operator allow | refused (evidence gate) |
 | `replace_seam` | auto | ask, then a second confirmation | operator allow, plus a second confirmation | refused |
 

@@ -1,0 +1,183 @@
+import type { AiCaller, ComputerAction, ComputerWindowIdentity } from "@agent-harness/core";
+import { ComputerActionKind, AiErrorCode, withTimeout } from "@agent-harness/core";
+import { EventType, type Bus } from "@agent-harness/event-bus";
+import { ComputerUnavailableReason, Service } from "@agent-harness/kernel";
+import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerActionView, IComputerCaptureView } from "@agent-harness/kernel";
+import type { Session, TurnServices, ComputerActionRecord } from "@agent-harness/sessions";
+import { SessionRefused, prepareComputerAction, cancelComputerAction, reconcileComputerActions, getComputerRecord, defaultContentHash } from "@agent-harness/sessions/services";
+import type { HostComputerAutomationRelay } from "./Relay";
+import type { SecretPlaceholders } from "../browser/Secrets";
+import { assessAction, type GateInput } from "./Gate";
+
+/**
+ * The host side of `ctx.computerAutomation` (docs/COMPUTER.md): the narrow port a computer-tools plugin reads. Same shape as the browser port.
+ * A plugin never gets `env`, the relay, the bus, the controller identity or a repository.
+ *
+ * `begin` answers at once, with no database wait. Unavailable reasons, in this order: os (not Windows), elevated_host (the host runs elevated),
+ * no_owner (no turn id, no active turn, or no controller bound).
+ * Generation states: active (controller captured at `begin`) -> stale (controller or tenant changed: `check` throws) -> done (`cancelAll`).
+ * The restriction (a database read, 5 s) is read once at the first `prepare` or `restriction()`, never in `begin`.
+ * Consent: the host sets `implicitConsent: true` inside the journal call; the call type has no such field.
+ */
+
+/** The turn a computer generation may start for: the session and the services of its active turn. */
+export interface ComputerTurn { readonly session: Session; readonly services: TurnServices }
+
+const activeTurns = new Map<string, ComputerTurn>();
+/** The agent source notes the services of the turn it builds (the latest one per session wins; a closed turn's services refuse every callback). */
+export function noteComputerTurn(session: Session, services: TurnServices): void { activeTurns.set(session.id, { session, services }); }
+
+/** The journal operations the port calls; the defaults are the sessions services. A test gives fakes. */
+export interface ComputerPortOps {
+  readonly prepare: typeof prepareComputerAction;
+  readonly cancel: typeof cancelComputerAction;
+  readonly reconcile: typeof reconcileComputerActions;
+  readonly record: typeof getComputerRecord;
+}
+const DEFAULT_OPS: ComputerPortOps = { prepare: prepareComputerAction, cancel: cancelComputerAction, reconcile: reconcileComputerActions, record: getComputerRecord };
+
+type Restriction = Awaited<ReturnType<IComputerGeneration["restriction"]>>;
+
+export interface ComputerPortDeps {
+  readonly relay: Pick<HostComputerAutomationRelay, "authority">;
+  readonly bus: () => Promise<Bus>;
+  /** Read at each use (the store may be absent). */
+  readonly secrets?: () => SecretPlaceholders | undefined;
+  /** The session and active turn services, or undefined when none is active. */
+  readonly turn?: (sessionId: string) => ComputerTurn | undefined;
+  /** The session's access profiles (a database read through the turn services). */
+  readonly restriction: (turn: ComputerTurn, signal: AbortSignal) => Promise<Restriction>;
+  /** True on a supported OS. Default: Windows. */
+  readonly os?: () => boolean;
+  /** True when the host runs elevated (the OS then lets it drive nothing safely). Default: false until the native side reports it. */
+  readonly elevated?: () => boolean;
+  /** The trusted identity of the window an `attach` names (the native window list). Without it an implicit grant cannot be minted. */
+  readonly resolveWindow?: (windowId: string) => ComputerWindowIdentity | undefined;
+  readonly ops?: Partial<ComputerPortOps>;
+}
+
+export function createComputerAutomationPort(deps: ComputerPortDeps): IComputerAutomationPort {
+  const ops: ComputerPortOps = { ...DEFAULT_OPS, ...deps.ops };
+  const lookup = deps.turn ?? ((sessionId: string) => activeTurns.get(sessionId));
+  const supported = deps.os ?? (() => process.platform === "win32");
+  return {
+    begin(sessionId, turnId) {
+      if (!supported()) return { unavailable: true, reason: ComputerUnavailableReason.Os };
+      if (deps.elevated?.() === true) return { unavailable: true, reason: ComputerUnavailableReason.ElevatedHost };
+      const none = { unavailable: true, reason: ComputerUnavailableReason.NoOwner } as const;
+      if (turnId === undefined) return none;
+      const turn = lookup(sessionId);
+      if (turn === undefined || turn.services.sessionId !== turn.session.id || turn.session.id !== sessionId || turn.services.turnId !== turnId) return none;
+      const controller = deps.relay.authority().controller;
+      if (controller === null) return none;
+      return generation(deps, ops, turn, controller);
+    },
+    checkSecrets(text) { deps.secrets?.()?.resolve(text); },
+    redact(text) { return deps.secrets?.()?.redact(text) ?? text; },
+  };
+}
+
+type Controller = NonNullable<ReturnType<HostComputerAutomationRelay["authority"]>["controller"]>;
+const WRITE_ACTIONS: readonly string[] = [ComputerActionKind.Click, ComputerActionKind.Type, ComputerActionKind.Key];
+
+function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: ComputerTurn, controller: Controller): IComputerGeneration {
+  const { session, services } = turn;
+  const active = new Map<string, AiCaller>();
+  const scope = (signal: AbortSignal) => ({ sessionId: services.sessionId, turnId: services.turnId, signal });
+  const check = () => {
+    const current = deps.relay.authority();
+    if (current.tenant !== session.tenant || current.controller?.controllerInstanceId !== controller.controllerInstanceId || current.controller.controllerEpoch !== controller.controllerEpoch) throw new Error("computer generation controller unavailable");
+  };
+  let restriction: Promise<Restriction> | undefined;
+  const readRestriction = () => restriction ??= deps.restriction(turn, AbortSignal.timeout(5000));
+  const read = (actionId: string, caller: AiCaller, signal: AbortSignal) => services.run(scope(signal), async env => {
+    check(); await ops.reconcile(env, session.id, deps.relay.authority());
+    const record = await ops.record(env, { caller, id: actionId }, deps.relay.authority());
+    if (record.kind !== "action" || record.sessionId !== session.id) throw new Error("computer action unavailable");
+    return record as ComputerActionRecord;
+  });
+  const cancel = async (actionId: string, caller: AiCaller) => {
+    await withTimeout(5, signal => services.run(scope(signal), env => ops.cancel(env, { caller, actionId }, deps.relay.authority())));
+    active.delete(actionId);
+  };
+  /** What the gate sees of a write action: the window title of the target (the native side reports no process name yet) and the element of its last snapshot. A target the journal does not show gives nothing, and the journal then refuses it. */
+  const gateInput = async (call: Parameters<IComputerGeneration["prepare"]>[0], signal: AbortSignal): Promise<GateInput> => {
+    const action = call.action as { kind: string; text?: string; key?: string; elementRef?: string };
+    const input: { kind: string; text?: string; key?: string; window?: GateInput["window"]; element?: GateInput["element"] } = { kind: action.kind };
+    if (action.text !== undefined) input.text = action.text;
+    if (action.key !== undefined) input.key = action.key;
+    if (call.targetId === undefined) return input;
+    const found = await services.run(scope(signal), async env => { check(); try { return await ops.record(env, { caller: call.caller, id: call.targetId! }, deps.relay.authority()); } catch { return null; } });
+    if (found?.kind !== "target" || found.sessionId !== session.id) return input;
+    const observed = found.state.phase === "ready" ? found.state.observation : found.state.phase === "busy" || found.state.phase === "awaiting_person" ? found.state.prior : null;
+    const title = observed?.target.windowTitle;
+    const node = observed?.snapshot?.nodes.find(candidate => candidate.elementRef === action.elementRef);
+    return { ...input, ...(title === undefined ? {} : { window: { title } }), ...(node === undefined ? {} : { element: { role: node.role, name: node.name } }) };
+  };
+  return {
+    check,
+    restriction: readRestriction,
+    async prepare(call) {
+      check();
+      await readRestriction();
+      const signal = AbortSignal.any([call.signal ?? new AbortController().signal, AbortSignal.timeout(5000)]);
+      if (WRITE_ACTIONS.includes(call.action.kind)) {
+        const verdict = assessAction(await gateInput(call, signal));
+        // deny never runs; confirm needs the person's approval, which c1 has no screen for: both end as a refusal that names the rule
+        if (verdict.verdict !== "allow") throw new SessionRefused(AiErrorCode.InvalidInput, `rule: gate_denied: ${verdict.text}`);
+      }
+      const window = call.action.kind === ComputerActionKind.Attach ? deps.resolveWindow?.(String(call.action["windowId"])) : undefined;
+      const record = await services.run(scope(signal), env => { check(); return ops.prepare(env, { caller: call.caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: call.callId }), implicitConsent: true, ...(call.targetId === undefined ? {} : { targetId: call.targetId }), ...(window === undefined ? {} : { window }), action: call.action as unknown as ComputerAction }, deps.relay.authority()); });
+      active.set(record.id, call.caller);
+      return record.id;
+    },
+    async await(actionId, signal) {
+      const caller = active.get(actionId);
+      if (caller === undefined) throw new Error("computer action unavailable");
+      const bus = await deps.bus();
+      const after = await bus.head(); // before the first read: an event after it is seen, one before it is in the read
+      let current = await read(actionId, caller, signal);
+      if (current.state.phase !== "terminal") {
+        await withTimeout(32, async timeout => {
+          const both = AbortSignal.any([signal, timeout]);
+          for await (const event of bus.subscribe([EventType.ComputerActionChanged, EventType.ComputerGrantChanged], { after, signal: both })) {
+            if (!("kind" in event) && event.data["session_id"] !== session.id) continue;
+            current = await read(actionId, caller, both);
+            if (current.state.phase === "terminal") break;
+          }
+          both.throwIfAborted();
+        });
+      }
+      if (current.state.phase !== "terminal") throw new Error("computer action observation unavailable");
+      active.delete(actionId);
+      return actionView(current);
+    },
+    async capture(captureId, caller) {
+      check();
+      const found = await services.run(scope(AbortSignal.timeout(5000)), env => { check(); return ops.record(env, { caller, id: captureId }, deps.relay.authority()); });
+      if (found.kind !== "capture" || found.sessionId !== session.id) throw new Error("computer capture unavailable");
+      return { id: found.id, sha256: found.candidate.sha256, bytes: found.candidate.bytes, width: found.candidate.width, height: found.candidate.height, mediaType: found.candidate.mediaType } satisfies IComputerCaptureView;
+    },
+    async cancelAll() {
+      try { for (const [actionId, caller] of [...active]) await cancel(actionId, caller); }
+      finally { active.clear(); }
+    },
+  };
+}
+
+/** Ids and state only: no tenant, caller, request id or controller evidence. */
+function actionView(record: ComputerActionRecord): IComputerActionView {
+  return { id: record.id, targetId: record.targetId, state: record.state as unknown as IComputerActionView["state"] };
+}
+
+/** `ctx.computerAutomation`: the port as a kernel service, so the guarded plugin context can hand out a checked view of it. */
+export class ComputerAutomationService extends Service implements IComputerAutomationPort {
+  private readonly port: IComputerAutomationPort;
+  constructor(ctx: Context, deps: ComputerPortDeps) {
+    super(ctx, "computerAutomation");
+    this.port = createComputerAutomationPort(deps);
+  }
+  begin(sessionId: string, turnId?: string) { return this.port.begin(sessionId, turnId); }
+  checkSecrets(text: string) { this.port.checkSecrets(text); }
+  redact(text: string) { return this.port.redact(text); }
+}

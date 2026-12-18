@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { EventType } from "@agent-harness/event-bus";
 import { EVENT_TYPE_SCOPES, Scope, eventTypeScope } from "@agent-harness/protocol";
 
-import { requireEventScopes } from "../../apps/agent-harness-api/src/EventsStream";
+import { requireEventScopes } from "@agent-harness/api/EventsStream";
 
 const caller = (scopes: string[]) => ({ caller: { scopes } }) as unknown as Parameters<typeof requireEventScopes>[0];
 

@@ -1,8 +1,11 @@
-import type { TurnToolsResult } from "@agent-harness/kernel";
+import type { ScriptToolListing } from "@agent-harness/agent";
+import { SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
+import type { TurnToolRow, TurnToolsQuery, TurnToolsResult } from "@agent-harness/kernel";
 
 import { buildScriptTurnTools } from "./Exposure";
 import type { IExecuteDeps } from "./Execute";
 import { listTools } from "./Scopes";
+import { lifecycleOf } from "./State";
 import type { IToolRoots } from "./Scopes";
 
 /** What the turn tools entry reads from the plugin (the closures of `apply`). */
@@ -30,6 +33,48 @@ export function scriptTurnToolsFactory(own: IScriptTurnToolsDeps): (session: { r
       return tools === undefined ? undefined : { tools: tools as unknown as TurnToolsResult["tools"] };
     } catch {
       return undefined;
+    }
+  };
+}
+
+/** Every tool of the roots that reads (a broken one has no manifest and is left out), with its lifecycle state; a disabled tool is listed. Bare names. */
+export function listedToolsOf(roots: IToolRoots): ScriptToolListing[] {
+  return listTools(roots).tools.flatMap((entry): ScriptToolListing[] =>
+    entry.tool === null
+      ? []
+      : [{ name: entry.name, description: entry.tool.manifest.description, access: entry.tool.manifest.permissions.access, scope: entry.scope, skill: entry.tool.manifest.skill ?? null, state: lifecycleOf(entry).kind }],
+  );
+}
+
+const rowsOf = (roots: IToolRoots): TurnToolRow[] => listedToolsOf(roots).map((one) => ({ ...one, name: `${SCRIPT_TOOL_PREFIX}${one.name}` }));
+
+/**
+ * The `list` the plugin hands to `registerTurnTools`, for display (it lists regardless of the gate). A session: the user scope plus its project.
+ * `{projectRoot}`: the user scope plus that project. `{projectRoots}`: the user scope plus every project; a project row shadows a user row of the same name,
+ * the first project that has a name keeps it, sorted by name. It never throws: a failure lists nothing.
+ */
+export function scriptTurnToolsList(own: Pick<IScriptTurnToolsDeps, "rootsOf">): (query: TurnToolsQuery) => readonly TurnToolRow[] {
+  return (query) => {
+    try {
+      if ("sessionId" in query) {
+        return rowsOf(own.rootsOf(query.sessionId.replaceAll("-", "")));
+      }
+      const userDir = own.rootsOf(null).userDir;
+      if ("projectRoot" in query) {
+        return rowsOf({ userDir, projectRoot: query.projectRoot });
+      }
+      const byName = new Map<string, TurnToolRow>();
+      for (const root of [null, ...query.projectRoots]) {
+        for (const row of rowsOf({ userDir, projectRoot: root })) {
+          const known = byName.get(row.name);
+          if (known === undefined || (known.scope === "user" && row.scope === "project")) {
+            byName.set(row.name, row);
+          }
+        }
+      }
+      return [...byName.values()].sort((left, right) => left.name.localeCompare(right.name));
+    } catch {
+      return [];
     }
   };
 }

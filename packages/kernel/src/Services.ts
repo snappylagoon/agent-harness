@@ -75,8 +75,11 @@ export interface TurnServices {
   log(message: string): void;
 }
 
-/** What a `list` of turn tools is asked for: a session's tools, or (the settings screens have no session) the tools of no project. */
-export type TurnToolsQuery = { readonly sessionId: string } | { readonly projectRoot: string | null };
+/**
+ * What a `list` of turn tools is asked for: a session's tools, the tools of one project (null: no project), or (the settings screens have no session)
+ * the tools of every project in `projectRoots` together with the user scope.
+ */
+export type TurnToolsQuery = { readonly sessionId: string } | { readonly projectRoot: string | null } | { readonly projectRoots: readonly string[] };
 
 /** One tool a plugin lists for `tools.list` without running a turn. `skill` links it to a skill; `state` other than `active` shows it off. */
 export interface TurnToolRow {
@@ -90,7 +93,7 @@ export interface TurnToolRow {
 
 /** What a plugin contributes to `turnTools`: a factory run at the start of each turn. Returning undefined offers nothing for that turn. */
 export interface ITurnToolsEntry {
-  /** The tools this entry would offer, for `tools.list` and `skills.list` (no turn runs). A throw or rejection lists nothing. */
+  /** The tools this entry would offer, for `tools.list` and `skills.list` (no turn runs), for the session, project or projects the query names. A throw or rejection lists nothing. */
   readonly list?: (query: TurnToolsQuery) => readonly TurnToolRow[] | Promise<readonly TurnToolRow[]>;
   readonly factory: (
     session: { readonly id: string },

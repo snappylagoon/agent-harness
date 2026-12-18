@@ -63,6 +63,15 @@ export class LeaseTimeoutError extends Error {
   }
 }
 
+/** A unit asked for the lease while a unit of the same flow holds it: the nested work would wait for itself. */
+export class NestedLeaseError extends Error {
+  readonly code = "nested_lease";
+  constructor(readonly holder: string, readonly waiter: string) {
+    super(`unit "${waiter}" asked for the connection lease while "${holder}" holds it in the same flow: nested work would wait for itself`);
+    this.name = "NestedLeaseError";
+  }
+}
+
 export type ConnectionTransactionsOptions = {
   /** How long `acquire` waits; default `DEFAULT_LEASE_TIMEOUT_MS`. 0 or less: no limit. */
   readonly timeoutMs?: number;
@@ -90,6 +99,12 @@ export class ConnectionTransactions {
 
   /** The unit that holds the lease now, or null. */
   get current(): LeaseHolder | null { return this.holder; }
+
+  /** Fail fast when a unit holds the lease now. Call it from code that runs inside the flow of the holder. */
+  assertNotHeld(waiter: string): void {
+    const held = this.holder;
+    if (held !== null) throw new NestedLeaseError(held.label, waiter);
+  }
 
   /** The error for a wait that ran out now, naming the holder. */
   timeout(waiter: string, waitedMs: number): LeaseTimeoutError {
@@ -166,6 +181,9 @@ export class MikroUnit {
   /** Names this unit in the host log (lease waits, holds, slow transactions). Set it where the unit is opened. */
   label: string = UNLABELLED_UNIT;
   private statements = 0;
+
+  /** The unit that holds this unit's connection lease now (this one or another), or null. It never takes the lease. */
+  leaseHolder(): LeaseHolder | null { return this.connectionTransactions?.current ?? null; }
 
   /** Weakly held across commits (a rollback drops them): an atomic write refreshes records loaded by this unit. */
   private readonly remembered = new Map<string, WeakRef<object>[]>();

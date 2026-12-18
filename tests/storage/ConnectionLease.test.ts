@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HostLogKind, configureHostLog, flushHostLog, resetHostLogForTests } from "@agent-harness/core/HostLog";
-import { ConnectionTransactions, LeaseTimeoutError, MikroUnit } from "@agent-harness/storage/orm/mikro/Unit";
+import { ConnectionTransactions, LeaseTimeoutError, MikroUnit, NestedLeaseError } from "@agent-harness/storage/orm/mikro/Unit";
 import { WAL_AUTOCHECKPOINT_PAGES, WAL_JOURNAL_SIZE_LIMIT_BYTES } from "@agent-harness/storage/orm/mikro/Begin";
 import type { MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { openStorage } from "@agent-harness/storage/Storage";
@@ -40,6 +40,25 @@ const logged = (dir: string): Record<string, unknown>[] => {
 };
 
 describe("the connection lease", () => {
+  test.each([
+    { when: "no unit holds it", hold: false, commit: false, throws: false },
+    { when: "a unit holds it", hold: true, commit: false, throws: true },
+    { when: "the holder committed", hold: true, commit: true, throws: false },
+  ])("assertNotHeld, $when: throws $throws", async ({ hold, commit, throws }) => {
+    const connection = new ConnectionTransactions();
+    const holder = unitOn(connection, "outer.turn");
+    if (hold) await holder.use(async () => undefined);
+    if (commit) await holder.commit();
+    if (!throws) return expect(() => connection.assertNotHeld("inner.probe")).not.toThrow();
+    const error = (() => { try { connection.assertNotHeld("inner.probe"); return null; } catch (caught) { return caught; } })();
+    expect(error).toBeInstanceOf(NestedLeaseError);
+    expect(error).toMatchObject({ holder: "outer.turn", waiter: "inner.probe" });
+    expect((error as Error).message).toContain('"outer.turn"');
+    expect((error as Error).message).toContain('"inner.probe"');
+    expect(holder.leaseHolder()?.label).toBe("outer.turn");
+    await holder.commit();
+  });
+
   test("a wait that runs out fails with a typed error naming the holder and its hold time, and never takes the lease later", async () => {
     const connection = new ConnectionTransactions({ timeoutMs: 40 });
     const holder = unitOn(connection, "slow.holder");

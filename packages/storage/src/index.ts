@@ -29,4 +29,5 @@ export type {
   WebhookSubscriptionPatch,
   WebhookSubscriptionRecord,
 } from "./Webhooks";
+export type { PluginGrantRecord, PluginGrantRow } from "./orm/mikro/repositories/PluginGrants";
 export type { INotificationRepository, NotificationPreferenceRecord, NotificationRecipientRecord, NotificationRecord } from "./Notifications";

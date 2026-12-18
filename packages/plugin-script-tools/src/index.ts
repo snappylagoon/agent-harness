@@ -6,5 +6,6 @@ export * from "./Trust";
 export * from "./State";
 export * from "./Execute";
 export * from "./Exposure";
+export * from "./Gate";
 export { default as scriptToolsPlugin } from "./Tools";
 export type { IScriptToolsChange, IScriptToolsOptions } from "./Tools";

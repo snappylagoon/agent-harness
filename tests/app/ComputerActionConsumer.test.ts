@@ -111,9 +111,9 @@ test("a terminal refused or uncertain fact cancels once; a completed one does no
   } finally { release(); w.feed.stop(); }
 });
 
-test("stop unbinds the controller", () => {
+test("stop unbinds the controller", async () => {
   const w = world();
-  w.feed.stop();
+  await w.feed.stop();
   expect(w.log.unbinds).toBe(1);
 });
 

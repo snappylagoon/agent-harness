@@ -42,6 +42,8 @@ export interface HarnessDescriptor {
   readonly newerVersion: NewerVersionPolicy;
   /** Run in a terminal by the Sign in button. */
   readonly loginArgv: readonly string[];
+  /** Run in a terminal by the Install button; empty when installed via a web installer/docs instead of a CLI command. */
+  readonly installArgv: readonly string[];
   readonly installHint: string;
   /** `null` means no status command is known: the probe cannot tell, and treats a working version as `ready`. */
   readonly authStatusArgv: readonly string[] | null;
@@ -62,6 +64,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     recordedVersion: "2.1.263",
     newerVersion: NewerVersionPolicy.Allowed,
     loginArgv: ["auth", "login"],
+    installArgv: ["npm", "install", "-g", "@anthropic-ai/claude-code"],
     installHint: "npm install -g @anthropic-ai/claude-code",
     authStatusArgv: ["auth", "status"],
     docsUrl: "https://code.claude.com/docs",
@@ -85,6 +88,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     recordedVersion: "0.178.0",
     newerVersion: NewerVersionPolicy.Allowed,
     loginArgv: ["login"],
+    installArgv: ["npm", "install", "-g", "@openai/codex"],
     installHint: "npm install -g @openai/codex",
     authStatusArgv: ["login", "status"],
     docsUrl: "https://developers.openai.com/codex",
@@ -101,6 +105,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     recordedVersion: "0.1.0",
     newerVersion: NewerVersionPolicy.Allowed,
     loginArgv: ["login"],
+    installArgv: [],
     installHint: "Install the Grok CLI from docs.grok.com/build/cli",
     authStatusArgv: null,
     docsUrl: "https://docs.grok.com/build/cli",
@@ -119,6 +124,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     newerVersion: NewerVersionPolicy.Allowed,
     // `agy acp --login` logs in interactively with Google and exits (ACP terminal auth).
     loginArgv: ["acp", "--login"],
+    installArgv: [],
     installHint: "Install the Antigravity CLI from antigravity.google/docs/cli",
     authStatusArgv: null,
     docsUrl: "https://antigravity.google/docs/cli",

@@ -15,7 +15,7 @@ export const HarnessActionKind = { Install: "install", SignIn: "sign_in", None: 
 export type HarnessActionKind = (typeof HarnessActionKind)[keyof typeof HarnessActionKind];
 
 export type HarnessAction =
-  | { readonly kind: typeof HarnessActionKind.Install; readonly hint: string; readonly docsUrl: string }
+  | { readonly kind: typeof HarnessActionKind.Install; readonly hint: string; readonly command: string; readonly canRun: boolean; readonly docsUrl: string }
   | { readonly kind: typeof HarnessActionKind.SignIn; readonly command: string; readonly canRun: boolean }
   | { readonly kind: typeof HarnessActionKind.None };
 
@@ -45,8 +45,11 @@ export type HarnessRow =
 const NONE: HarnessAction = { kind: HarnessActionKind.None };
 
 /** The action the host's answers allow: install first, then sign in; nothing when neither flag is set. */
-export function actionOf(row: Pick<HarnessWire, "canInstall" | "canSignIn" | "installHint" | "loginCommand" | "docsUrl">): HarnessAction {
-  if (row.canInstall) return { kind: HarnessActionKind.Install, hint: row.installHint, docsUrl: row.docsUrl };
+export function actionOf(row: Pick<HarnessWire, "canInstall" | "canSignIn" | "installHint" | "loginCommand" | "docsUrl"> & { readonly installCommand?: string }): HarnessAction {
+  if (row.canInstall) {
+    const command = row.installCommand ?? "";
+    return { kind: HarnessActionKind.Install, hint: row.installHint, command, canRun: command !== "", docsUrl: row.docsUrl };
+  }
   if (row.canSignIn) return { kind: HarnessActionKind.SignIn, command: row.loginCommand, canRun: row.loginCommand !== "" };
   return NONE;
 }
@@ -144,5 +147,15 @@ export function signInButton(state: SignInState): { readonly label: string; read
     case SignInPhase.Waiting: return { label: "Waiting for sign in...", disabled: true };
     case SignInPhase.Failed: return { label: "Try again", disabled: false };
     default: return { label: "Sign in", disabled: false };
+  }
+}
+
+/** The label of the Install button and whether it can be pressed, both derived from the phase. */
+export function installButton(state: SignInState): { readonly label: string; readonly disabled: boolean } {
+  switch (state.phase) {
+    case SignInPhase.Opening: return { label: "Opening...", disabled: true };
+    case SignInPhase.Waiting: return { label: "Installing...", disabled: true };
+    case SignInPhase.Failed: return { label: "Try again", disabled: false };
+    default: return { label: "Install", disabled: false };
   }
 }

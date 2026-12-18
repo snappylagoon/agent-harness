@@ -67936,6 +67936,10 @@
                                 "type": "string",
                                 "description": "How to install the CLI, for display"
                               },
+                              "install_command": {
+                                "type": "string",
+                                "description": "The CLI install command as one line, or empty when installed via a web guide (the Install button runs it in a terminal)"
+                              },
                               "login_command": {
                                 "type": "string",
                                 "description": "The sign-in command as one line, for display (the Sign in button runs it in a terminal)"
@@ -67976,6 +67980,7 @@
                               "minimum_version",
                               "recorded_version",
                               "install_hint",
+                              "install_command",
                               "login_command",
                               "docs_url",
                               "can_start",
@@ -68215,6 +68220,209 @@
             },
             "x-error-codes": [
               "harness_no_login_command",
+              "terminal_shell_not_found"
+            ]
+          },
+          "429": {
+            "description": "Error: terminal_limit_reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "terminal_limit_reached"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "503": {
+            "description": "Error: terminals_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "terminals_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/harnesses/{harness_id}/install": {
+      "post": {
+        "operationId": "harnesses_install",
+        "summary": "Install or update a subscription harness: open a terminal that runs its CLI install command. When that terminal ends the host probes again and publishes harness.availability_changed if the state changed. Only for a harness whose state is missing or outdated; a second call while the install terminal is open answers the same terminal",
+        "tags": [
+          "harnesses"
+        ],
+        "x-method": "harnesses.install",
+        "x-transport": "rest+ws",
+        "x-scope": "terminals:run",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "harness_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "claude_code",
+                "codex",
+                "grok",
+                "antigravity"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "harness_id": {
+                          "type": "string",
+                          "enum": [
+                            "claude_code",
+                            "codex",
+                            "grok",
+                            "antigravity"
+                          ]
+                        },
+                        "terminal_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The terminal that runs the login (the app shows it with `terminals.attach`)"
+                        },
+                        "command": {
+                          "type": "string",
+                          "description": "The login command line the terminal runs, for display"
+                        }
+                      },
+                      "required": [
+                        "harness_id",
+                        "terminal_id",
+                        "command"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "409": {
+            "description": "Error: harness_not_installable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "harness_not_installable"
+            ]
+          },
+          "422": {
+            "description": "Error: harness_no_install_command, terminal_shell_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "harness_no_install_command",
               "terminal_shell_not_found"
             ]
           },
@@ -77208,7 +77416,9 @@
           "files_not_configured",
           "forbidden_scope",
           "graph_setting_not_allowed",
+          "harness_no_install_command",
           "harness_no_login_command",
+          "harness_not_installable",
           "harness_not_signed_out",
           "history_ambiguous",
           "history_incomplete",

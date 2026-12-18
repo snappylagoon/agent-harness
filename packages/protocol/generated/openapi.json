@@ -14969,6 +14969,15 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "new_timeline_id": {
+                    "description": "The id the client chose for the new branch, so it can draw the branch before the answer comes; one that exists is refused (`timeline_exists`)",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "external_ref": {
+                    "description": "The client's id for the new turn, unique in the tenant: the same one sent again returns the first branch (nothing is written, nothing runs twice)",
+                    "type": "string"
                   }
                 },
                 "required": [],
@@ -15011,13 +15020,24 @@
                             }
                           ],
                           "description": "Null when the first turn is answered again"
+                        },
+                        "user_message": {
+                          "description": "The message the new turn answers (a regenerate: the old one's content with a null id, the loop names it)",
+                          "$ref": "#/components/schemas/AiMessage"
+                        },
+                        "shared_turns": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "How many turns the new branch shares with the one it came from: the first ones of a client's copy are unchanged"
                         }
                       },
                       "required": [
                         "session",
                         "timeline",
                         "turn",
-                        "branched_from_turn_id"
+                        "branched_from_turn_id",
+                        "user_message",
+                        "shared_turns"
                       ],
                       "additionalProperties": false
                     }
@@ -15083,7 +15103,7 @@
             ]
           },
           "409": {
-            "description": "Error: session_state, turn_in_flight, turn_not_terminal",
+            "description": "Error: external_ref_taken, session_state, timeline_exists, turn_in_flight, turn_not_terminal",
             "content": {
               "application/json": {
                 "schema": {
@@ -15092,7 +15112,9 @@
               }
             },
             "x-error-codes": [
+              "external_ref_taken",
               "session_state",
+              "timeline_exists",
               "turn_in_flight",
               "turn_not_terminal"
             ]
@@ -15225,6 +15247,15 @@
                       "type": "string"
                     }
                   },
+                  "new_timeline_id": {
+                    "description": "The id the client chose for the new branch, so it can draw the branch before the answer comes; one that exists is refused (`timeline_exists`)",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "external_ref": {
+                    "description": "The client's id for the new turn, unique in the tenant: the same one sent again returns the first branch (nothing is written, nothing runs twice)",
+                    "type": "string"
+                  },
                   "message": {
                     "anyOf": [
                       {
@@ -15279,13 +15310,24 @@
                             }
                           ],
                           "description": "Null when the first turn is answered again"
+                        },
+                        "user_message": {
+                          "description": "The message the new turn answers (a regenerate: the old one's content with a null id, the loop names it)",
+                          "$ref": "#/components/schemas/AiMessage"
+                        },
+                        "shared_turns": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "How many turns the new branch shares with the one it came from: the first ones of a client's copy are unchanged"
                         }
                       },
                       "required": [
                         "session",
                         "timeline",
                         "turn",
-                        "branched_from_turn_id"
+                        "branched_from_turn_id",
+                        "user_message",
+                        "shared_turns"
                       ],
                       "additionalProperties": false
                     }
@@ -15351,7 +15393,7 @@
             ]
           },
           "409": {
-            "description": "Error: session_state, turn_in_flight, turn_not_terminal",
+            "description": "Error: external_ref_taken, session_state, timeline_exists, turn_in_flight, turn_not_terminal",
             "content": {
               "application/json": {
                 "schema": {
@@ -15360,7 +15402,9 @@
               }
             },
             "x-error-codes": [
+              "external_ref_taken",
               "session_state",
+              "timeline_exists",
               "turn_in_flight",
               "turn_not_terminal"
             ]
@@ -66640,6 +66684,7 @@
           "terminal_not_shared",
           "terminal_shell_not_found",
           "terminals_not_configured",
+          "timeline_exists",
           "timeline_not_found",
           "token_admin_required",
           "token_expired",
@@ -67888,6 +67933,237 @@
         ],
         "additionalProperties": false
       },
+      "AiMessagePart": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "text"
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "skill",
+                      "command",
+                      "command_line"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "reasoning"
+              },
+              "text": {
+                "type": "string"
+              },
+              "signature": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redacted_data": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "tool_use"
+              },
+              "tool_use_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "input": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "kind",
+              "tool_use_id",
+              "name",
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "tool_result"
+              },
+              "tool_use_id": {
+                "type": "string"
+              },
+              "output": {
+                "type": "string"
+              },
+              "is_error": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "tool_use_id",
+              "output",
+              "is_error"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "file"
+              },
+              "media_type": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "uri"
+                      },
+                      "uri": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "uri"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "bytes"
+                      },
+                      "data": {
+                        "type": "string",
+                        "description": "base64"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "provider_file"
+                      },
+                      "provider": {
+                        "type": "string"
+                      },
+                      "file_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "provider",
+                      "file_id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "stored_file"
+                      },
+                      "file_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sha256": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "file_id",
+                      "sha256"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "media_type",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "AiMessage": {
         "type": "object",
         "properties": {
@@ -67932,228 +68208,8 @@
         "required": [
           "role",
           "content"
-        ]
-      },
-      "AiMessagePart": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "text"
-              },
-              "text": {
-                "type": "string"
-              },
-              "source": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "skill",
-                      "command",
-                      "command_line"
-                    ]
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "name"
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "text"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "reasoning"
-              },
-              "text": {
-                "type": "string"
-              },
-              "signature": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "redacted_data": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "text"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "tool_use"
-              },
-              "tool_use_id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "input": {
-                "type": "object",
-                "propertyNames": {
-                  "type": "string"
-                },
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "kind",
-              "tool_use_id",
-              "name",
-              "input"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "tool_result"
-              },
-              "tool_use_id": {
-                "type": "string"
-              },
-              "output": {
-                "type": "string"
-              },
-              "is_error": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "kind",
-              "tool_use_id",
-              "output",
-              "is_error"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "file"
-              },
-              "media_type": {
-                "type": "string"
-              },
-              "name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "source": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "uri"
-                      },
-                      "uri": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "uri"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "bytes"
-                      },
-                      "data": {
-                        "type": "string",
-                        "description": "base64"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "data"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "provider_file"
-                      },
-                      "provider": {
-                        "type": "string"
-                      },
-                      "file_id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "provider",
-                      "file_id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "stored_file"
-                      },
-                      "file_id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "sha256": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "file_id",
-                      "sha256"
-                    ]
-                  }
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "media_type",
-              "source"
-            ]
-          }
-        ]
+        ],
+        "additionalProperties": false
       },
       "TranscriptTurn": {
         "type": "object",

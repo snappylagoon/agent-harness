@@ -46,6 +46,9 @@ const MAX_CONSUMED = 256;
 export const refusedReceipt = (request: ComputerControllerRequest, code: typeof ComputerRefusalCode[keyof typeof ComputerRefusalCode]): ComputerActionReceipt =>
   ({ kind: ComputerReceiptKind.Refused, identity: request.identity, actionId: request.actionId, code });
 
+/** The instance id of the consumer that bound last: a late unbind of an older consumer must not remove the controller of a newer one. The host check of the id is step cu2. */
+let currentOwner: string | null = null;
+
 /** One consumer owned by the existing app bus subscription. Events carry IDs only. A claimed action is consumed once and never replayed on reconnect. */
 export function createComputerActionConsumer(client: AgentClient, port: ComputerAutomationPort) {
   const consumed = new Set<string>();
@@ -62,6 +65,7 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
       const reference = { controllerInstanceId: instanceId, controllerEpoch: 1 };
       await client.computer.controller.bind(reference);
       await consent.bound();
+      currentOwner = instanceId;
       return reference;
     })();
     bound.catch(() => { bound = null; });
@@ -120,21 +124,32 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
     queue = queue.then(() => (stopped || abort.signal.aborted || generation !== started ? undefined : run(actionId, abort, started)));
   };
   const reset = (): void => { generation++; bound = null; consent.unbound(); for (const id of active.keys()) cancel(id); void port.reset().catch(() => undefined); };
+  /** Unbind this consumer's own controller (skipped when a newer consumer bound meanwhile). The consumer can bind again after it. Never rejects. */
+  const unbind = async (): Promise<void> => {
+    if (currentOwner !== null && currentOwner !== instanceId) return;
+    if (currentOwner === instanceId) currentOwner = null;
+    bound = null;
+    consent.unbound();
+    await client.computer.controller.unbind({}).catch(() => undefined);
+  };
   return {
     enqueue, cancel, reset,
     /** Bind the controller now, so the host reports computer use as available before any action exists. Rejects when the bind fails (the native half registry records it). */
     async bind(): Promise<void> { if (!stopped) await ensureBound(); },
-    stop(): void { stopped = true; reset(); consent.stop(); void client.computer.controller.unbind({}).catch(() => undefined); },
+    unbind,
+    async stop(): Promise<void> { stopped = true; reset(); await unbind(); consent.stop(); },
   };
 }
 
 export interface ComputerActionFeed {
   /** The native half: bind the controller with no action pending (features/native/Halves.ts). */
   bind(): Promise<void>;
+  /** Unbind this feed's own controller; never rejects. */
+  unbind(): Promise<void>;
   fact(item: { readonly type?: unknown; readonly data?: unknown }): void;
   reconcile(): void;
   disconnect(): void;
-  stop(): void;
+  stop(): Promise<void>;
 }
 /** Host facts wake private claims; they never carry command authority. The existing single bus owner supplies initial, reconnect, gap and disconnect signals. */
 export function connectComputerActions(client: AgentClient, port: ComputerAutomationPort): ComputerActionFeed {
@@ -150,6 +165,7 @@ export function connectComputerActions(client: AgentClient, port: ComputerAutoma
   const disconnect = (): void => { generation++; consumer.reset(); };
   return {
     bind: () => consumer.bind(),
+    unbind: () => consumer.unbind(),
     fact(item) {
       if (stopped || item.type !== EventType.ComputerActionChanged || !item.data || typeof item.data !== "object") return;
       const data = item.data as Record<string, unknown>;
@@ -169,6 +185,6 @@ export function connectComputerActions(client: AgentClient, port: ComputerAutoma
       }
     },
     disconnect,
-    stop() { stopped = true; generation++; consumer.stop(); },
+    stop() { stopped = true; generation++; return consumer.stop(); },
   };
 }

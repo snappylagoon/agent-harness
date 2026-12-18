@@ -24,8 +24,17 @@ export type DockController = { readonly scope: LayoutScope; readonly api: () => 
 
 let controller: DockController | null = null;
 
+const dockListeners = new Set<() => void>();
+
+/** Run `listener` after the dock on screen changes (it mounts, goes, or is replaced). Returns the unsubscribe. */
+export function onDockChange(listener: () => void): () => void {
+  dockListeners.add(listener);
+  return () => { dockListeners.delete(listener); };
+}
+
 export function setDockController(next: DockController | null): void {
   controller = next;
+  for (const listener of [...dockListeners]) listener();
 }
 
 /** The scope of the dock on screen, or null. */

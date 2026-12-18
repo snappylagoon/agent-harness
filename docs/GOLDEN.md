@@ -11,7 +11,7 @@ The gate is green when every step has one green result on the same commit. A re-
 | Tier | Steps | What it needs |
 |---|---|---|
 | fast (offline) | G00: `test:guards`, `docs:check`, `typecheck`, `test:unit`, `bdd`, `app:test`, then one full `bun run test` (Ui.test.tsx in its own process) | nothing, free |
-| live | the golden tests under `tests/golden` (operations G02 to G08, embeddings G09a to G09c, files G10 to G13, harness G20, G20b, G21 to G23 and G26, MCP and skills G30 and the flagship G01, host G40, G41 and G64, projects G60a to G60c, notes G61, orchestrator issues G62, read-only agents G63) on Bedrock | SSO login, `LIVE=1`, `AWS_PROFILE=root-dev`, `AWS_REGION=eu-west-1` (the runner sets them) |
+| live | the golden tests under `tests/golden` (operations G02 to G08, embeddings G09a to G09c, files G10 to G13, harness G20, G20b, G21 to G23 and G26, MCP and skills G30 and the flagship G01, host G40, G41, G64 and G65, projects G60a to G60c, notes G61, orchestrator issues G62, read-only agents G63) on Bedrock | SSO login, `LIVE=1`, `AWS_PROFILE=root-dev`, `AWS_REGION=eu-west-1` (the runner sets them) |
 | app | G50 (compiled sidecar smoke) and G51 (clean `app:desktop` start, [scripts/golden/DesktopCheck.ts](../scripts/golden/DesktopCheck.ts)) | `cargo`, tauri, a free dev port |
 
 Pending gate (not a golden step): `tests/e2e/ComposerPills.webview2.ts` proves the composer pills and skill loading on a real desktop with a live model. The golden runner finds only `tests/golden`, so it does not run it; a person runs it from the main session with the live tier's login and variables plus `AGH_E2E_MODEL` (see [WEBVIEW2_TESTS.md](WEBVIEW2_TESTS.md)).
@@ -150,6 +150,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G62 | Orchestrator issue flow | The orchestrator files an issue, delegates, the chat goes on, the result arrives. |
 | G63 | Read-only agents refuse a push | Shipped explorer and reviewer cannot git push; a rule refuses it. |
 | G64 | Self-edit core candidate | An agent edits a core string, boots a candidate, sees it, reads the log. |
+| G65 | Chat folder scope | A chat list is per chat; the project toggle changes its reach. |
 
 ## Embeddings tests
 
@@ -171,6 +172,10 @@ Live tier, lane parallel, in `tests/golden/harness` (G20 to G23 and G26 share `H
 | G26 | `tests/golden/harness/Terminal.golden.test.ts` | an agent with terminal_open, terminal_send, terminal_wait and terminal_read opens a terminal on the real pty driver, runs an echo of a random marker and reads it back; the marker is in the `terminal_read` result, the host holds the terminal with the agent as opener, the journal verifies, and deleting the session closes it | about 1 min, cents |
 
 Without `LIVE=1` these files load and report as skipped.
+
+## Folder scope test
+
+G65 is `tests/golden/host/FolderScope.golden.test.ts` (live tier, lane parallel, free). It runs a real host with the fake provider: no model call, no credential, so it runs even without `LIVE=1`. Each test has its own temp directory, temp libSQL file and temp `git init` repos, all removed afterwards. One test adds a folder with scope `chat` to chat A: chat A lists it with origin `chat`, while chat B and the library (`workspace.folders`) do not hold it. The other binds a chat to a project: `session.folders.set_project_folders` on puts the project repo in that chat's reach and off removes it, and a second chat of the same project stays unchanged. See [specs/2026-12-18-chat-folder-scopes-plan.md](specs/2026-12-18-chat-folder-scopes-plan.md).
 
 ## Projects tests
 

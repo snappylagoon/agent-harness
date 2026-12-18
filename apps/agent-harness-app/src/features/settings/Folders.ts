@@ -13,8 +13,6 @@ export type SessionFolder = MethodResult<"session.folders.list">["items"][number
 /** The badge of a row of a chat's list. */
 export const ORIGIN_LABEL: Readonly<Record<FolderOrigin, string>> = { [FolderOrigin.Global]: "Global", [FolderOrigin.Chat]: "This chat" };
 
-/** The kind of the project a folder is in, as the person reads it. */
-export const KIND_LABEL: Readonly<Record<NonNullable<GivenFolder["project"]>["kind"], string>> = { coding: "Coding", folder: "Folder" };
 
 export const ACCESS_LABEL: Readonly<Record<FolderAccess, string>> = { ask: "Ask before writing", full: "Full access" };
 

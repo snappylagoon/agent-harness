@@ -98,7 +98,7 @@ export interface IBrowserAutomationPort {
 }
 
 /** Why the computer port is not available for a turn. */
-export const ComputerUnavailableReason = { Os: "os", NoOwner: "no_owner", ElevatedHost: "elevated_host" } as const;
+export const ComputerUnavailableReason = { Os: "os", NoTurn: "no_turn", NoController: "no_controller", ElevatedHost: "elevated_host" } as const;
 export type ComputerUnavailableReasonName = (typeof ComputerUnavailableReason)[keyof typeof ComputerUnavailableReason];
 
 /** The terminal state of a computer action as a plugin sees it: the phase and, once terminal, the receipt (its `kind` and plain fields). Structural. */
@@ -153,8 +153,10 @@ export interface IComputerGeneration {
 }
 /** The narrow computer port of the host (docs/PLUGIN_CAPABILITIES.md, the computer capability). */
 export interface IComputerAutomationPort {
-  /** At once, no database wait. `unavailable` (with a reason) when the turn id is missing, no turn is active, the OS is not supported, no owner is bound or the host is elevated. */
+  /** At once, no database wait. `unavailable` (with a reason) when the turn id is missing, no turn is active, the OS is not supported, no controller is bound or the host is elevated. */
   begin(sessionId: string, turnId?: string): IComputerGeneration | { readonly unavailable: true; readonly reason: ComputerUnavailableReasonName };
+  /** Like `begin`, but when the reason is `no_controller` it waits a bounded time for the app to bind its controller (it stops at once when `signal` aborts), then begins again. Absent on a port that never waits. */
+  beginWhenBound?(sessionId: string, turnId: string | undefined, signal: AbortSignal): Promise<IComputerGeneration | { readonly unavailable: true; readonly reason: ComputerUnavailableReasonName }>;
   /** Refuses an unknown secret placeholder. Does nothing when the host has no store. */
   checkSecrets(text: string): void;
   /** Replaces the secret values in a text with their placeholders. */

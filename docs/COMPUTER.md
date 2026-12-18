@@ -100,9 +100,14 @@ A new grant gets `computerLeaseExpiresAt(now)`, which is 10 minutes. A lease is 
 |---|---|
 | `os` | the host is not Windows (macOS and Linux have no engine) |
 | `elevated_host` | the host runs elevated |
-| `no_owner` | no turn id, no active turn for the session, a turn id of another turn, or no native controller bound |
+| `no_turn` | no turn id, no active turn for the session, or a turn id of another turn. The model reads: no active turn for this call |
+| `no_controller` | no native controller is bound. The model reads: the desktop app has not connected its computer controller yet |
 
 The first two rows are one pure function, `computerHostUnavailable` (`Port.ts`); `computer.status` reads the same facts through `computerStatusReason` (below).
+
+**Late bind.** The app binds its controller at start and after a reconnect, so a turn can start before the bind. `port.beginWhenBound(sessionId, turnId, signal)` is `begin` with a bounded wait: when the only reason is `no_controller`, it waits up to `COMPUTER_BIND_WAIT_MS` (5000 ms; host option `computerBindWaitMs`) for `relay.waitForController`, then asks `begin` again. An abort of the tool call ends the wait. The tools use it. The tools do not keep a refusal for the turn: only a generation is kept, so a bind that comes later counts at the next call. Every refusal of `begin` writes one host log line (`computer begin refused: reason=<reason> session=<id>`); a bind and an unbind also write one (with the instance id; an unbind of an instance that is not the bound one says `ignored`).
+
+**The window directory seam.** Only the native side knows the windows the person can see and whether the host runs elevated. The host option `computerWindows` (`ComputerWindowDirectory` in `Port.ts`: `resolveWindow`, `describeWindow`, `elevated`) carries them into the port and into `computer.status`. There is no default and nothing is faked: without it, an `attach` is refused by the journal (`the window to grant is not resolved`), a profile restriction refuses an attach (the window is unknown), and `elevated` reads false. The native side must provide this directory (a later step).
 
 A generation captures the controller at `begin`. `check` throws when the controller or the tenant changed. The access profile restriction is read once, at the first `prepare` or `restriction()`, never in `begin`. The host reads the computer profile that the agent layer names (see "Application profiles (c7)"); with no profile it reads none and the window is open.
 
@@ -152,7 +157,7 @@ The gate fails closed: if reading the action input or running the rules throws, 
 - **Names.** `src/Names.ts` is the one home of its strings: the plugin name `computer-tools`, the turn-tools id `computer`, the tool names (taken from `COMPUTER_TOOL_NAMES` in core), the capability list and the fence label `UNTRUSTED_SCREEN_CONTENT`. The capability string itself is spelled only in `packages/kernel/src/Capabilities.ts`.
 - **Tools offered.** Eight: `computer_apps`, `computer_attach`, `computer_snapshot`, `computer_click`, `computer_type`, `computer_key`, `computer_screenshot` and `computer_close`. `computer_screenshot` is a `read` tool (`computerToolAccess`). The descriptions in `src/Descriptions.ts` are provisional guarded texts: they still need a benchmark report and a row in `tests/guards/evidence-gate.json`. The new text of `computer_screenshot` needs a benchmark report and a row in the evidence gate. A words test keeps the described names equal to `COMPUTER_TOOL_NAMES` (all eight). Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
 - **A call.** The tool checks the generation, `prepare`s one action through the port, then `await`s its terminal view. The view (`src/View.ts`) holds ids, epochs, outcomes and refusal codes, and never the controller identity, the typed text, the process id or a private path. Every string read from the screen (window title, element name, role, value, process name) is fenced as `UNTRUSTED_SCREEN_CONTENT` with a nonce, after the port redacts the registered secrets.
-- **Port unavailable.** When the plugin has no port, the factory offers nothing. When the port is there but `begin` answers `{ unavailable: true, reason }` (`os`, `elevated_host` or `no_owner`), the tools are still offered and every call is refused with a text that names the reason. Cleanup calls `cancelAll` of the generation.
+- **Port unavailable.** When the plugin has no port, the factory offers nothing. When the port is there but `begin` answers `{ unavailable: true, reason }` (`os`, `elevated_host`, `no_turn` or `no_controller`), the tools are still offered and every call is refused with a text that names the reason. Cleanup calls `cancelAll` of the generation.
 - **Limits.** A tool call times out after 40 s. The output ceiling is 90000 characters.
 - **Off by default.** The rows `computer-tools` in `config/plugins.yaml` and `config/plugins.desktop.yaml` are `enabled: false`. They are not in the consumer config. There is no `computer.enabled` setting: the row plus the person's grant is the switch.
 - **The fake engine.** `tests/fixtures/computer-fake/Engine.ts` is an in-memory engine (window list, window tree, snapshot, close; one window at a time) and `fakeComputerPort` wraps it as an `IComputerAutomationPort`, so host tests can drive the plugin with no OS call.
@@ -251,7 +256,7 @@ The app drains queued actions through the REST API. There is no native bridge. T
 | Method | Route | Use |
 |---|---|---|
 | `computer.controller.bind` | `POST /api/v1/harness/computer/controller` | Bind the controller reference (`controller_instance_id`, `controller_epoch`). Queued actions go to this reference only. |
-| `computer.controller.unbind` | `POST /api/v1/harness/computer/controller/unbind` | Unbind. Later claims and receipts are refused. |
+| `computer.controller.unbind` | `POST /api/v1/harness/computer/controller/unbind` | Unbind the controller of `controller_instance_id`. Later claims and receipts are refused. An instance that is not the bound one changes nothing (the call succeeds and the host logs `ignored`), so a late unbind of an old consumer cannot remove the binding of a new one. |
 | `computer.actions.pending` | `GET /api/v1/harness/computer/actions/pending` | The queued action ids of one session. |
 | `computer.actions.claim` | `POST /api/v1/harness/computer/actions/{action_id}/claim` | The request, or null when the action is not claimable. |
 | `computer.actions.receipt` | `POST /api/v1/harness/computer/actions/{action_id}/receipt` | One receipt per action. |

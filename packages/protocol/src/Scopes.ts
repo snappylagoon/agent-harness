@@ -86,7 +86,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "admin (one session's facts)", scope: Scope.MemoryWrite, methods: "memory.facts.add, edit, remove, import" },
   { access: "tenant admin (memory)", scope: Scope.MemoryAdmin, methods: "memory.admin.*" },
   { access: "view (usage and cost)", scope: Scope.UsageRead, methods: "usage.report, usage.active, sessions.usage, turns.calls" },
-  { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, tool_groups.put, delete, browser_profiles.put, delete, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*, plugins.grants.* (a person approves, denies or revokes a plugin capability grant)" },
+  { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, tool_groups.put, delete, browser_profiles.put, delete, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*, plugins.grants.* (a person approves, denies or revokes a plugin capability grant), plugins.audit.list (the plugin audit trail)" },
   { access: "view (traces)", scope: Scope.TracesRead, methods: "traces.*" },
   { access: "view (jobs)", scope: Scope.JobsRead, methods: "jobs.list, get, watch" },
   { access: "view (events of the sessions the caller may view; the scope of the event type too: EVENT_TYPE_SCOPES)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },
@@ -134,6 +134,8 @@ export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly sc
   { pattern: "self_edit.*", scope: Scope.AdminOperator },
   { pattern: "host.*", scope: Scope.AdminOperator },
   { pattern: "harness.*", scope: Scope.EventsRead },
+  // the plugin audit trail is tenant configuration, not a public plugin metadata event
+  { pattern: "plugin.audit", scope: Scope.ConfigAdmin },
 ];
 
 /** The scope an event type (or a literal type name) needs besides `events:read`. */

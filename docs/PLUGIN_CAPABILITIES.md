@@ -118,6 +118,16 @@ In-process code cannot be sandboxed. Planned enforcement (w1 and later):
 - **Promise only**, until `isolation: worker` (w9): `network`, `fs` and `native` from plugin code. The grant is a promise and an audit line.
 - **Native** goes through one host command with a fixed allow-list (w8, spec only).
 
+## Events (w5)
+
+A plugin reaches the bus only through `ctx.pluginEvents` (docs/EVENT_BUS.md, "Plugin events service"). Default closed: with no grant, `publish` and `subscribe` throw `capability_denied`.
+
+- **`events_publish`** is unscoped. The plugin publishes `plugin.<own id>.**` only, with source `plugin:<id>` and the host tenant stamped by the host. A wildcard, a reserved id and the shape of a plugin data wake are refused.
+- **`events_subscribe:<topic>`** takes one topic per grant (`events_subscribe:turn.*` and `events_subscribe:session.*` are two grants). A requested topic must be equal to or narrower than one granted topic. A grant is never widened to "any topic".
+- **Deny list.** Whatever the grant, a plugin is never told `external.*`, a per-person type (`notification.*`, `approval.*`, the self-edit approval pair) or an event of another tenant. Another plugin's `plugin.<other>.**` needs a topic that names it.
+- **Read only.** The handler gets a frozen copy of the event, never a bus handle.
+- **Tier.** `events_*` is auto for bundled and ask for the other tiers (the tier table).
+
 ## The never-list
 
 No plugin reaches these, at any tier:
@@ -136,6 +146,7 @@ No plugin reaches these, at any tier:
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
-- w2 to w10 planned: see the plan.
+- w5 built: the kernel `ctx.pluginEvents` gate (`events_publish`, `events_subscribe:<topic>`), the host service on the transactional bus, `mayPluginReceive` and its guards.
+- w2 to w4 and w6 to w10 planned: see the plan.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

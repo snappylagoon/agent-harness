@@ -425,6 +425,30 @@ export function screenTests(): void {
         release();
       });
 
+      test("a refused native badge leaves the title and settings usable", async () => {
+        document.title = "Agent Harness";
+        let attempted = false;
+        const restore = setNative({
+          notify: async () => undefined,
+          openExternal: async () => undefined,
+          openPath: async () => false,
+          pickFiles: async () => [],
+          setBadge: async () => {
+            attempted = true;
+            throw "window.set_badge_count not allowed";
+          },
+        });
+        try {
+          const ui = open("#/settings");
+          await waitFor(() => expect(attempted).toBe(true));
+          expect(document.title).toBe("Agent Harness (demo)");
+          expect(await ui.view.findByRole("region", { name: "Connection" })).toBeDefined();
+        } finally {
+          cleanup();
+          restore();
+        }
+      });
+
       test.each([
         ["demo", "Agent Harness (demo)"],
         ["browser", "Agent Harness"],

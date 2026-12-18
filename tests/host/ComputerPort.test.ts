@@ -8,7 +8,7 @@ const caller = { kind: "user", id: "u" } as never;
 const controller = { controllerInstanceId: "c1", controllerEpoch: 1 };
 
 /** The port over fakes: counts the restriction reads and records what `prepare` was given. */
-function fixture(options: { controller?: typeof controller | null; os?: boolean; elevated?: boolean; runFails?: boolean; secrets?: SecretPlaceholders } = {}) {
+function fixture(options: { controller?: typeof controller | null; os?: boolean; elevated?: boolean; runFails?: boolean; secrets?: SecretPlaceholders; screenshots?: () => boolean; records?: Record<string, unknown>; bytes?: Uint8Array } = {}) {
   const seen: Record<string, unknown>[] = [];
   const reads = { restriction: 0 };
   const session = { id: "s1", tenant: "t", sessionType: "chat" };
@@ -21,7 +21,8 @@ function fixture(options: { controller?: typeof controller | null; os?: boolean;
     os: () => options.os ?? true,
     elevated: () => options.elevated ?? false,
     restriction: async () => { reads.restriction++; return undefined; },
-    ops: { prepare: async (_env: unknown, input: Record<string, unknown>) => { seen.push(input); return { id: "a1" }; } },
+    ...(options.screenshots === undefined ? {} : { screenshots: options.screenshots }),
+    ops: { record: async (_env: unknown, input: { id: string }) => { const found = options.records?.[input.id]; if (found === undefined) throw new Error("missing"); return found; }, readCapture: async () => ({ data: options.bytes ?? new Uint8Array([1, 2, 3]) }), prepare: async (_env: unknown, input: Record<string, unknown>) => { seen.push(input); return { id: "a1" }; } },
   } as unknown as ComputerPortDeps;
   return { port: createComputerAutomationPort(deps), seen, reads };
 }
@@ -34,7 +35,36 @@ describe("the computer port", () => {
     expectTypeOf<Extract<Members, Forbidden>>().toEqualTypeOf<never>();
     const { port } = fixture();
     expect(Object.keys(port).sort()).toEqual(["begin", "checkSecrets", "redact"]);
-    expect(Object.keys(generationOf(port)).sort()).toEqual(["await", "cancelAll", "capture", "check", "prepare", "restriction"]);
+    expect(Object.keys(generationOf(port)).sort()).toEqual(["await", "cancelAll", "capture", "check", "pixels", "prepare", "restriction"]);
+  });
+
+  test.each([
+    ["no screenshots dep", undefined, false],
+    ["consent off", () => false, false],
+    ["consent on", () => true, true],
+  ] as const)("the implicit grant is minted with the pixel flag: %s", async (_name, screenshots, expected) => {
+    const { port, seen } = fixture(screenshots === undefined ? {} : { screenshots });
+    await generationOf(port).prepare({ callId: "c", caller, action: { kind: "attach", windowId: "w1", mode: "observe" }, screenshots: true } as never);
+    expect(seen[0]!["screenshots"]).toBe(expected);
+  });
+
+  const ready = { kind: "capture", sessionId: "s1", identity: { grantId: "g1" }, state: { phase: "ready", blobKey: "k" } };
+  const grant = { kind: "grant", sessionId: "s1", screenshots: true, expiresAt: Date.now() + 60_000, state: { phase: "approved" } };
+  test.each([
+    ["consent on and ready", { cc1: ready, g1: grant }, true],
+    ["the grant has no consent", { cc1: ready, g1: { ...grant, screenshots: false } }, false],
+    ["the grant is revoked", { cc1: ready, g1: { ...grant, state: { phase: "revoked" } } }, false],
+    ["the grant expired", { cc1: ready, g1: { ...grant, expiresAt: Date.now() - 1 } }, false],
+    ["the grant is of another session", { cc1: ready, g1: { ...grant, sessionId: "s2" } }, false],
+    ["the capture is not ready", { cc1: { ...ready, state: { phase: "staged" } }, g1: grant }, false],
+    ["the capture is of another session", { cc1: { ...ready, sessionId: "s2" }, g1: grant }, false],
+    ["the capture is unknown", { g1: grant }, false],
+  ] as const)("pixels: %s gives %p", async (_name, records, given) => {
+    const bytes = new Uint8Array([9, 8, 7]);
+    const { port } = fixture({ records, bytes });
+    const pixels = await generationOf(port).pixels("cc1", caller);
+    expect(pixels !== null).toBe(given);
+    if (given) expect(pixels).toEqual({ mediaType: "image/png", data: bytes });
   });
 
   test.each([true, false])("a hostile implicitConsent: %p in the call is ignored: the host sets true", async (hostile) => {

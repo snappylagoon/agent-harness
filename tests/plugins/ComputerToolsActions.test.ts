@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";
 import { AiCallerSchema, ComputerActionKind, ComputerRefusalCode } from "@agent-harness/core";
-import { ComputerTool, computerRefusalText } from "@agent-harness/plugin-computer-tools";
+import { ComputerTool, computerRefusalText, computerToolAccess } from "@agent-harness/plugin-computer-tools";
 import { computerTurnTools } from "@agent-harness/plugin-computer-tools/Tools";
 
-import { FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/Engine";
+import { FAKE_PNG, FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/Engine";
 import type { FakeWindow } from "../fixtures/computer-fake/Engine";
 
 // The drive tools (click, type, key) of `computer-tools`: the strict input schemas, the canonical action handed to the port and the receipt view.
@@ -16,9 +16,9 @@ const WINDOWS: readonly FakeWindow[] = [{ windowId: "w1", processId: 1, title: "
 const callOf = (tool: string, input: Record<string, unknown>) => AiToolInvocationSchema.parse({ callId: `c_${tool}`, tool, input, enabled: aiToolListEverything(), caller: ann, conversationId: SESSION.id.replaceAll("-", "") });
 
 /** A turn with the window attached and snapshotted (target t1, epoch 1, snapshot s2, refs e1 and e2). */
-async function ready(options: { uncertain?: boolean } = {}) {
+async function ready(options: { uncertain?: boolean } = {}, pixels?: { readonly pixels?: boolean }) {
   const engine = new FakeComputerEngine(WINDOWS, options);
-  const port = fakeComputerPort(engine);
+  const port = fakeComputerPort(engine, undefined, pixels);
   const turn = computerTurnTools(port, SESSION, "t1");
   await turn.tools.invoke(callOf(ComputerTool.Attach, { window_id: "w1", mode: "drive" }));
   await turn.tools.invoke(callOf(ComputerTool.Snapshot, { target_id: "t1", expected_target_epoch: 1 }));
@@ -102,5 +102,49 @@ describe("the refusal text", () => {
     const text = computerRefusalText(new Error(message));
     expect(text).toContain(hint);
     expect(text).toContain("No successful action is implied");
+  });
+});
+
+describe("computer_screenshot", () => {
+  const files = (outcome: unknown) => (outcome as { files?: { mediaType: string; source: { data: Uint8Array } }[] }).files ?? [];
+  test("is a read tool with the target input of snapshot", async () => {
+    expect(computerToolAccess(ComputerTool.Screenshot)).toBe("read");
+    const { port, turn } = await ready();
+    await turn.tools.invoke(callOf(ComputerTool.Screenshot, BASE));
+    expect(port.prepared.at(-1)).toEqual({ kind: ComputerActionKind.Screenshot, expectedTargetEpoch: 1 });
+    expect(out(await turn.tools.invoke(callOf(ComputerTool.Screenshot, { ...BASE, x: 1 }))).includes('"screenshot"')).toBe(false);
+  });
+
+  test("pixels allowed: the manifest text and one PNG file", async () => {
+    const { turn } = await ready({}, { pixels: true });
+    const outcome = await turn.tools.invoke(callOf(ComputerTool.Screenshot, BASE));
+    const text = out(outcome);
+    for (const part of ['"outcome":"screenshot"', '"capture_id":"cc_', '"media_type":"image/png"', '"width":1']) expect(text).toContain(part);
+    expect(files(outcome).map((file) => file.mediaType)).toEqual(["image/png"]);
+    expect(Buffer.from(files(outcome)[0]!.source.data).equals(Buffer.from(FAKE_PNG))).toBe(true);
+  });
+
+  test("pixels null: the manifest only", async () => {
+    const { turn } = await ready({}, { pixels: false });
+    const outcome = await turn.tools.invoke(callOf(ComputerTool.Screenshot, BASE));
+    expect(out(outcome)).toContain('"capture_id":"cc_');
+    expect(files(outcome)).toEqual([]);
+  });
+
+  test("pixels throws: the manifest only, never an error", async () => {
+    const { port } = await ready({}, { pixels: true });
+    const begin = port.begin.bind(port);
+    port.begin = ((...args: Parameters<typeof begin>) => { const found = begin(...args); return "unavailable" in found ? found : { ...found, pixels: async () => { throw new Error("boom"); } }; }) as typeof port.begin;
+    const turn2 = computerTurnTools(port, SESSION, "t2");
+    const outcome = await turn2.tools.invoke(callOf(ComputerTool.Screenshot, { target_id: "t1", expected_target_epoch: 1 }));
+    expect(out(outcome)).toContain('"outcome":"screenshot"');
+    expect(files(outcome)).toEqual([]);
+  });
+
+  test("a refused capture gives the refusal and no file", async () => {
+    const { turn } = await ready({}, { pixels: true });
+    const outcome = await turn.tools.invoke(callOf(ComputerTool.Screenshot, { ...BASE, expected_target_epoch: 7 }));
+    expect(out(outcome)).toContain(ComputerRefusalCode.StaleTarget);
+    expect(files(outcome)).toEqual([]);
   });
 });

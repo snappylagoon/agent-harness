@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
 import type { IComputerAutomationPort, IComputerGeneration, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
-import { HostedTool, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
-import { AiErrorCode, ComputerActionKind, ComputerGrantMode, COMPUTER_CONTROLLER_LIMITS } from "@agent-harness/core";
+import { HostedTool, AiToolFiles, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
+import { AiErrorCode, AiFileSchema, ComputerActionKind, ComputerGrantMode, COMPUTER_CONTROLLER_LIMITS } from "@agent-harness/core";
 import { computerToolDescriptions } from "./Descriptions";
 import { COMPUTER_CAPABILITIES, ComputerLimit, ComputerPlugin, ComputerRule, ComputerTool } from "./Names";
 import type { SecretRedactor } from "./Fence";
@@ -18,6 +18,7 @@ const schemas = {
   [ComputerTool.Click]: z.strictObject(element),
   [ComputerTool.Type]: z.strictObject({ ...element, text: z.string().min(1).max(COMPUTER_CONTROLLER_LIMITS.typeChars).refine(text => text.isWellFormed(), "text must be well-formed") }),
   [ComputerTool.Key]: z.strictObject({ ...target, key: z.string().min(1).max(64).refine(key => key.isWellFormed(), "key must be well-formed") }),
+  [ComputerTool.Screenshot]: z.strictObject(target),
   [ComputerTool.Close]: z.strictObject(target),
 };
 type DescribedTool = keyof typeof schemas;
@@ -31,6 +32,7 @@ function command(name: DescribedTool, raw: Record<string, unknown>, port?: Compu
     case ComputerTool.Click: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Click, expectedTargetEpoch: input.expected_target_epoch, snapshotId: input.snapshot_id, elementRef: input.element_ref } }; }
     case ComputerTool.Type: { const input = schemas[name].parse(raw); port?.checkSecrets(input.text); return { targetId: input.target_id, action: { kind: ComputerActionKind.Type, expectedTargetEpoch: input.expected_target_epoch, snapshotId: input.snapshot_id, elementRef: input.element_ref, text: input.text } }; }
     case ComputerTool.Key: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Key, expectedTargetEpoch: input.expected_target_epoch, key: input.key } }; }
+    case ComputerTool.Screenshot: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Screenshot, expectedTargetEpoch: input.expected_target_epoch } }; }
     case ComputerTool.Close: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Close, expectedTargetEpoch: input.expected_target_epoch } }; }
   }
 }
@@ -44,8 +46,8 @@ export function computerRefusalText(error: unknown): string {
   const hint = new RegExp(ComputerRule.Unavailable).test(rule) ? "computer control is not available for this turn (see the reason); do not retry or switch to another route silently" : rule.includes(ComputerRule.DriveUnavailable) ? "drive mode is not available yet: tell the person, and use observe (read only) instead" : rule.includes(ComputerRule.GateDenied) ? "name the rule that refused this action to the person; they can do it themselves, or change the request to one the rules allow. Do not retry the same action or look for a way around the rule" : /grant|consent|window/i.test(rule) ? "ask the person to grant this window" : "take a fresh snapshot, or tell the person what was refused";
   return `Computer request refused or stopped: ${rule}. To continue: ${hint}. No successful action is implied.`;
 }
-/** The access of a computer tool: reading is `read`, every other action `write`. */
-export const computerToolAccess = (name: string): "read" | "write" => name === ComputerTool.Apps || name === ComputerTool.Snapshot ? "read" : "write";
+/** The access of a computer tool: reading and capturing are `read`, every other action `write`. */
+export const computerToolAccess = (name: string): "read" | "write" => name === ComputerTool.Apps || name === ComputerTool.Snapshot || name === ComputerTool.Screenshot ? "read" : "write";
 /** The computer tools as the catalogue lists them (`tools.list`): turn tools, built per turn, never in the registry. The same rows for every query variant. */
 export const computerToolCatalogue = (_query?: TurnToolsQuery): readonly TurnToolRow[] =>
   Object.entries(computerToolDescriptions).map(([name, description]) => ({ name, description, access: computerToolAccess(name) }));
@@ -77,8 +79,12 @@ export function computerTurnTools(port: ComputerPort, session: { readonly id: st
         const parsed = command(name, raw, port);
         const actionId = await active.prepare({ callId: where.callId, caller, signal: where.signal, ...(parsed.targetId === undefined ? {} : { targetId: parsed.targetId }), action: parsed.action });
         prepared = true;
-        const output = JSON.stringify(computerActionToolView(await active.await(actionId, where.signal), secrets));
-        return output.length <= ComputerLimit.OutputChars ? output : aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, ComputerRule.OutputCeiling, false);
+        const view = computerActionToolView(await active.await(actionId, where.signal), secrets);
+        const output = JSON.stringify(view);
+        if (output.length > ComputerLimit.OutputChars) return aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, ComputerRule.OutputCeiling, false);
+        const captureId = name === ComputerTool.Screenshot && "capture_id" in view ? String(view.capture_id) : undefined;
+        const picture = captureId === undefined ? null : await active.pixels(captureId, caller).catch(() => null); // a failed read of the pixels means the manifest only
+        return picture === null ? output : new AiToolFiles(output, [AiFileSchema.parse({ mediaType: picture.mediaType, source: { kind: "bytes", data: picture.data } })]);
       } catch (error) {
         if (prepared) await live()?.cancelAll().catch(() => undefined); // deadline reconciliation retains any unconfirmed native custody
         const code = error !== null && typeof error === "object" && "code" in error ? String(error.code) : AiErrorCode.InvalidInput;

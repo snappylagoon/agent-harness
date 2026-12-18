@@ -16,6 +16,7 @@ import {
   type IAiToolRuntime,
 } from "./Contract";
 import { MAX_OUTPUT_CHARS } from "./Content";
+import { AiToolFiles } from "./Local";
 
 /**
  * One tool answered by a function its host gives it: the tool declares its spec and does not know where its answer comes from
@@ -32,7 +33,7 @@ export type HostedAnswer = (
   caller: AiCaller | null,
   /** Where the call runs: the conversation of the turn (a session's id without dashes), when the loop gave one. */
   where: { readonly conversationId: string | null; readonly callId: string; readonly signal: AbortSignal },
-) => Promise<string | AiToolError>;
+) => Promise<string | AiToolFiles | AiToolError>;
 
 export class HostedTool implements IAiToolRuntime {
   constructor(
@@ -52,6 +53,7 @@ export class HostedTool implements IAiToolRuntime {
     const seconds = this.spec.timeoutSeconds ?? 15;
     try {
       const found = await withTimeout(seconds, timeout => this.answer(call.input, call.caller, { conversationId: call.conversationId ?? null, callId: call.callId, signal: call.signal === undefined ? timeout : AbortSignal.any([timeout, call.signal]) }));
+      if (found instanceof AiToolFiles) return aiToolCompleted(shown(found.text, MAX_OUTPUT_CHARS), null, found.files);
       if (typeof found !== "string") {
         const error = AiToolErrorSchema.parse(found);
         return aiToolFailed(error);

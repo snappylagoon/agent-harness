@@ -51,6 +51,12 @@ export function resetComputerPrefs(): void {
 
 export const currentComputerPrefs = current;
 
+/** Listen to changes of the preferences. The answer stops listening. */
+export function subscribeComputerPrefs(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 export function useComputerPrefs(): ComputerPrefs {
   return useSyncExternalStore((notify) => { listeners.add(notify); return () => listeners.delete(notify); }, current, current);
 }

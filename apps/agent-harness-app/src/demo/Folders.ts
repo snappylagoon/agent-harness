@@ -68,6 +68,7 @@ export function createFolders(context: DemoContext): Script {
       } else {
         existing.access = wanted;
       }
+      libraryTold();
       return { path, access: wanted };
     },
     "workspace.folders.remove": (params) => {
@@ -77,6 +78,7 @@ export function createFolders(context: DemoContext): Script {
         throw fail("workspace_folder_not_found", `'${path}' is not one of the folders given to the file tools`);
       }
       folders.splice(at, 1);
+      libraryTold();
       return {};
     },
     "session.folders.list": (params) => {

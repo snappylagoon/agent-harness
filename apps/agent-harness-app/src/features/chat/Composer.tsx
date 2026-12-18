@@ -558,7 +558,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       <InputGroup
         ref={setAnchor}
         data-dragging={dragging || undefined}
-        className="h-auto data-[dragging]:ring-3 data-[dragging]:ring-ring/50"
+        className="h-auto rounded-(--composer-radius) data-[dragging]:ring-3 data-[dragging]:ring-ring/50"
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -639,21 +639,21 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             <DictationButton dictation={dictation} />
             {controls.cancelEdit === "hidden" ? null : (
               <Tip label={engine.t("app.composer.cancelEditTip")}>
-                <InputGroupButton type="button" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.cancelEdit")} className="rounded-full" disabled={controls.cancelEdit === "disabled"} onClick={() => void cancelEdit()}>
+                <InputGroupButton type="button" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.cancelEdit")} className="rounded-(--composer-action-radius)" disabled={controls.cancelEdit === "disabled"} onClick={() => void cancelEdit()}>
                   <XIcon />
                 </InputGroupButton>
               </Tip>
             )}
             {controls.save === "hidden" ? null : (
               <Tip label={engine.t("app.composer.saveEditTip")}>
-                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.saveEdit")} className="rounded-full" disabled={controls.save === "disabled"}>
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.saveEdit")} className="rounded-(--composer-action-radius)" disabled={controls.save === "disabled"}>
                   <ArrowUpIcon />
                 </InputGroupButton>
               </Tip>
             )}
             {controls.queue === "hidden" ? null : (
               <Tip label={engine.t("app.composer.queueTip")}>
-                <InputGroupButton type="submit" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.queue")} className="rounded-full" disabled={controls.queue === "disabled"}>
+                <InputGroupButton type="submit" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.queue")} className="rounded-(--composer-action-radius)" disabled={controls.queue === "disabled"}>
                   <ArrowUpRightIcon />
                 </InputGroupButton>
               </Tip>
@@ -662,7 +662,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             {pending !== PendingKind.Send && pending !== PendingKind.Queue ? null : <InputGroupButton type="button" aria-label={engine.t("app.composer.cancelSend")} onClick={() => boxSendStore(boxId).abort?.abort()}>{engine.t("app.composer.cancelSend")}</InputGroupButton>}
             {controls.send === "hidden" ? null : (
               <Tip label={engine.t("app.composer.sendTip")}>
-                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.send")} className="rounded-full" disabled={controls.send === "disabled"}>
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.send")} className="rounded-(--composer-action-radius)" disabled={controls.send === "disabled"}>
                   <ArrowUpIcon />
                 </InputGroupButton>
               </Tip>

@@ -11,6 +11,28 @@ adds `definePlugin`, the `Registry` base, the service keys, `bootHarness` and th
 from `src/`: the entry interfaces are small structural shapes (`packages/kernel/src/Entries.ts`) that the plugins fill from
 the existing code.
 
+## Plugin manifest (plugin.json)
+
+A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginManifest(folder)`. The file is snake_case. An unknown key is an error.
+
+| Field | Required | Note |
+|---|---|---|
+| `id` | yes | kebab-case. It equals the `definePlugin` `name`. |
+| `title` | yes | One line. |
+| `description` | yes | One line, at most 120 characters. |
+| `version` | yes | The plugin version. |
+| `min_host_version` | no | The host refuses a plugin that needs a newer host. |
+| `author`, `homepage` | no | Free text and a URL. |
+| `repo` | no | `github:owner/repo`. |
+| `category` | no | `browser`, `computer`, `voice`, `review`, `data`, `models`, `integration` or `other` (the default). |
+| `experimental` | no | Boolean. The default is `false`. The list shows a badge. |
+| `capabilities` | no | The same strings as in `definePlugin`. The default is empty. |
+| `entry` | no | The module file, for example `dist/index.js`. |
+
+Without a `plugin.json`, the loader falls back to `package.json`. The `id` is the package `name` without the `@scope/` and `plugin-` prefixes. The title comes from the id. The description comes from `package.json`; the loader clips it to 120 characters with an ellipsis. The category is `other`. `manifestFolderOf(modulePath)` finds the package folder of a resolved source file. It stops at a `node_modules` folder.
+
+The kind of a plugin is `core` or `community`. The kernel derives it from the trust with `pluginKind(trust)`: `bundled` gives `core`, every other trust gives `community`. A plugin never sets its own trust or kind. At load, `checkManifestAgainstCode(manifest, { name, capabilities })` lists a mismatch between the manifest and the code: an id that differs from the `definePlugin` name, and capabilities that differ as sets.
+
 ## Seams and registries
 
 Cordis allows one provider per service key. So there are two kinds of service:

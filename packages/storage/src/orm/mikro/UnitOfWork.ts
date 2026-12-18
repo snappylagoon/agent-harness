@@ -296,6 +296,12 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     await this.unit.commit();
   }
 
+  /** The unit holding the connection lease now (this one or another), or null. It never takes the lease. */
+  leaseHolder(): ReturnType<MikroUnit["leaseHolder"]> { return this.unit.leaseHolder(); }
+
+  /** True while this unit holds the connection lease: a unit opened inside its flow would wait for itself. */
+  holdsLease(): boolean { return this.unit.holdsLease(); }
+
   async rollback(): Promise<void> {
     await this.unit.rollback();
   }

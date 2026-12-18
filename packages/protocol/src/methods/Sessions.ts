@@ -75,6 +75,7 @@ export const sessions = methodsOf([
       labels: StringMap.optional(),
       team_ref: str.optional(),
       idempotency_key: str.optional(),
+      session_id: str.optional().meta({ description: "The id the new session takes (8 to 64 letters, digits, - or _), made by the client so it can show the chat at once. A session with this id that the caller may view is returned with created false; another person's id is refused as idempotency_key_taken" }),
       agent: str.optional().meta({ description: "A catalogue agent to bind the new session to (as `sessions.agent.bind`); when it is refused no session is made" }),
       project: str.optional().meta({ description: "A project (its id or its slug) the session works in; an unknown one is refused and no session is made" }),
       workspace: str.optional().meta({ description: "The task folder inside the project: a plain folder name (letters, digits, `-`, `_`, `.`); only with `project`" }),

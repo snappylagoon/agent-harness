@@ -10,6 +10,7 @@ import { WorkspaceNavigationProvider } from "./features/navigation/WorkspaceNavi
 import { ThemeProvider } from "./features/theme/ThemeProvider";
 import { AppLocalization } from "./features/localization/AppLocalization";
 import { Shell } from "./layout/Shell";
+import { NewSessionWarmup } from "./screens/sessions/NewSessionWarmup";
 import type { RouteDef } from "./router/Router";
 import { createRouteRegistry, useRouteList } from "./router/Routes";
 import { HOME_PATH, routes } from "./routes";
@@ -58,7 +59,7 @@ export function App({ connection, table = routes, home = HOME_PATH }: { connecti
           <SlotsProvider registry={slots}>
             <UiSync />
             <AttentionTitle demo={connection.mode === "demo"} />
-            <WorkspaceNavigationProvider home={home}><AutomationProvider><Shell routes={routeList} home={home} /></AutomationProvider></WorkspaceNavigationProvider>
+            <WorkspaceNavigationProvider home={home}><AutomationProvider><NewSessionWarmup /><Shell routes={routeList} home={home} /></AutomationProvider></WorkspaceNavigationProvider>
           </SlotsProvider>
         </QueryClientProvider>
       </ClientProvider>

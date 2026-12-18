@@ -10,6 +10,7 @@ import { openGrid } from "../layout/SplitGrid";
 import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 import { getLayout, observeLayouts, relocateSessionPanes, updateLayout } from "../layout/LayoutStore";
+import { isPending } from "../chat/PendingSession";
 import { rootScopeQuery } from "../sessions/RootSession";
 import { NavigationEventKind, NavigationPhase, displayedNavigation, navigationTransition } from "./State";
 import type { NavigationState } from "./State";
@@ -55,6 +56,12 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     if (next !== state) { state = next; listeners.forEach((listener) => listener()); }
   };
   const resolveSession = async (sessionId: string, refresh: boolean, signal: AbortSignal) => {
+    // A session the client made and the host has not confirmed (the optimistic first message) is read from the caches `seedSession` filled: the host does not know it yet.
+    const seeded = isPending(sessionId) ? { detail: queries.getQueryData<{ session: { title: string | null } }>(keys.sessions.get(sessionId)), root: queries.getQueryData<{ rootId: string; projectId: string | null }>(keys.sessions.root(sessionId)) } : null;
+    if (seeded?.detail !== undefined && seeded.root !== undefined) {
+      const scope: WorkspaceScope = seeded.root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: seeded.root.projectId };
+      return { sessionId, title: seeded.detail.session.title ?? "Untitled session", rootId: seeded.root.rootId, scope };
+    }
     const detail = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     // the root walk starts from the session just read: it must not read it a second time
     const known = { sessions: { get: (params: { sessionId: string }) => (params.sessionId === sessionId ? Promise.resolve(detail) : client.sessions.get(params)), project: client.sessions.project } };
@@ -121,6 +128,30 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const opened = activateSession(doc, sessionId, title);
     return refresh && opened.outcome !== SessionActivation.Opened ? (opened.doc.panes === doc.panes ? doc : { ...doc, panes: opened.doc.panes }) : opened.doc;
   };
+  /**
+   * The project of a new-session landing, resolved after the landing is on screen (it used to gate the commit with two round trips while the old page stayed frozen): the project is
+   * read, a project that is gone sends the person to the project list, and the first time per project its orchestrator chat is ensured and opened as a tab (not selected).
+   */
+  const settleProject = async (scope: LayoutScope, requestId: number): Promise<void> => {
+    const live = (): boolean => !stopped && state.requestId === requestId;
+    try {
+      await queries.fetchQuery({ queryKey: keys.projects.get(scope.id), queryFn: () => client.projects.get({ projectId: scope.id }), staleTime: 5_000, retry: false });
+      if (!live() || getLayout(scope).projectSetup !== undefined) return;
+      const setup = await client.projects.orchestrator.ensure({ projectId: scope.id });
+      if (stopped) return;
+      if (setup.created) await queries.invalidateQueries({ queryKey: keys.sessions.all });
+      updateLayout(scope, (doc) => {
+        if (doc.projectSetup !== undefined) return doc;
+        const opened = openSessionPane(doc, setup.session.id, { mode: "open-or-activate", title: setup.session.title ?? "Untitled session" });
+        const selected = doc.active === null ? opened : focusPane(opened, doc.active);
+        return { ...selected, projectSetup: { sessionId: setup.session.id } };
+      });
+    } catch (error) {
+      if (!live()) return;
+      if (isAgentError(error) && error.code === AiErrorCode.ProjectNotFound) { void request(PROJECTS_PATH, "replace"); return; }
+      console.error(`[navigation] project setup failed (project ${scope.id}): ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
   const request = async (target: string, mode: HistoryMode = "push", refresh = false, attempt = 0): Promise<void> => {
     const requestId = ++serial;
     clearTimeout(refreshTimer);
@@ -151,7 +182,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         target = projectId === null ? PROJECTS_PATH : panePath({ kind: LayoutScopeKind.Project, id: projectId }, projectTasksPaneId(projectId));
         route = parseWorkspaceRoute(target); mode = "replace";
       }
-      if (refresh && (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New) && route.scope.kind === LayoutScopeKind.Project) {
+      if (refresh && route.kind === WorkspaceRouteKind.Workspace && route.scope.kind === LayoutScopeKind.Project) {
         const projectId = route.scope.id;
         await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), staleTime: 0, retry: false }), requestResolution.signal);
       }
@@ -167,13 +198,14 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         target = canonical;
         route = { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId } };
       }
-      if ((route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New) && route.scope.kind === LayoutScopeKind.Project) {
+      // The new-session landing commits at once: its project is resolved in the background (`settleProject`), not on the click.
+      if (route.kind === WorkspaceRouteKind.Workspace && route.scope.kind === LayoutScopeKind.Project) {
         const projectId = route.scope.id;
         await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), staleTime: refresh ? 0 : 5_000, retry: false }), requestResolution.signal);
       }
       // Setup is a command during route resolution, never a render effect. The saved
       // marker survives tab closure; obsolete requests cannot write any layout.
-      const setupScope = (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New) && route.scope.kind === LayoutScopeKind.Project ? route.scope : null;
+      const setupScope = route.kind === WorkspaceRouteKind.Workspace && route.scope.kind === LayoutScopeKind.Project ? route.scope : null;
       const setup = setupScope !== null && getLayout(setupScope).projectSetup === undefined
         ? await activeResult(client.projects.orchestrator.ensure({ projectId: setupScope.id }, { signal: requestResolution.signal }), requestResolution.signal)
         : null;
@@ -241,6 +273,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
       }
       if (movedOn()) return;
       accept(requestId, target, route, rootId, mode);
+      if (route.kind === WorkspaceRouteKind.New && route.scope.kind === LayoutScopeKind.Project) void settleProject(route.scope, requestId);
     } catch (error) {
       if (stopped || state.requestId !== requestId) return;
       const missing = isAgentError(error) && (error.code === AiErrorCode.ProjectNotFound || error.code === "session_not_found");

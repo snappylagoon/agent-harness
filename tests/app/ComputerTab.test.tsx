@@ -49,7 +49,9 @@ describe("Settings > Computer on the demo backend", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(currentComputerPrefs().screenshotsToModel).toBe(true));
   });
-  test("the allowed applications section is a disabled placeholder", () => {
-    expect(open().container.querySelector("[aria-disabled=true]")?.textContent).toContain("Not available yet");
+  test("the allowed applications section is the profile list, not a placeholder", async () => {
+    const view = open();
+    await waitFor(() => expect(view.getByText("No computer profile yet. Without one an agent may use any window you grant.")).toBeTruthy());
+    expect(view.container.querySelector("[aria-disabled=true]")).toBeNull();
   });
 });

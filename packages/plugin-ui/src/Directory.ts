@@ -1,4 +1,4 @@
-import { LastGoodPhase, LastGoodSet, definePlugin, watchFiles } from "@agent-harness/kernel";
+import { LastGoodPhase, LastGoodSet, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
 import { uiEntryProblems } from "@agent-harness/protocol/wire";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
@@ -106,6 +106,7 @@ const manifestFiles = (directory: string): string[] =>
 export default definePlugin<IUiDirectoryOptions>({
   name: "ui-directory",
   inject: ["ui"],
+  capabilities: [PluginCapability.ContributeUi],
   apply(ctx, options) {
     if (safeMode()) {
       // safe mode (AGENT_HARNESS_SAFE_MODE=1): nothing a person or the agent wrote is served

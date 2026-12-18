@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
-import { UI_CONTRACT, definePlugin } from "@agent-harness/kernel";
+import { UI_CONTRACT, definePlugin, PluginCapability } from "@agent-harness/kernel";
 import { PluginOrigin, UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_READ_OPS, UI_PLUGIN_TOOLS, UI_PLUGIN_WRITE_OPS, UiPluginReadOp, UiPluginStatus, UiPluginWriteOp, uiPluginUnmetMessages } from "@agent-harness/protocol/wire";
 import type { UiPluginAcceptRisk, UiPluginInstallResult, UiPluginListItem, UiPluginValidateResult } from "@agent-harness/protocol/wire";
 
@@ -159,6 +159,7 @@ const summaryOf = (manifest: Record<string, unknown> | null | undefined): UiPlug
 export default definePlugin<IUiToolsOptions>({
   name: "ui-tools",
   inject: ["tools"],
+  capabilities: [PluginCapability.ContributeTools],
   apply(ctx, options) {
     const live = (): string => {
       const given = options.directory ?? process.env[UI_PLUGINS_DIR_ENV];

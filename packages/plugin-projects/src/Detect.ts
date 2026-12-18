@@ -53,6 +53,7 @@ export function folderType(): IProjectTypeEntry {
 export default definePlugin<IProjectTypesOptions>({
   name: "projects",
   inject: ["projectTypes"],
+  capabilities: [],
   apply(ctx, options) {
     ctx.projectTypes.register("coding", codingType(options?.runGit), ctx);
     ctx.projectTypes.register("folder", folderType(), ctx);

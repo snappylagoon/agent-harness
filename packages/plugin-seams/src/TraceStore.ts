@@ -42,6 +42,7 @@ export function liveTrace(ctx: Context): TraceSettings | null {
 /** Plugin `traceStore`: provides the `traceStore` seam over a folder. */
 export default definePlugin<TraceStoreOptions>({
   name: "traceStore",
+  capabilities: [],
   apply(ctx, options) {
     new TraceStoreService(ctx, options);
   },

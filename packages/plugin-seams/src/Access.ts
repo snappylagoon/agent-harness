@@ -49,6 +49,7 @@ export function liveAccess(ctx: Context): IAccessPolicy {
 /** Plugin `access`: provides the `access` seam from the policy in its options (a host mounts it from code). */
 export default definePlugin<AccessOptions>({
   name: "access",
+  capabilities: [],
   apply(ctx, options) {
     const policy = options.source?.() ?? options.policy;
     if (policy === undefined) {

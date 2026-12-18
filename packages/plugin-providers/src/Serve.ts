@@ -85,6 +85,7 @@ export function defineProviderPlugin(spec: {
   return definePlugin<z.input<typeof ProviderPluginOptionsSchema>>({
     name: spec.name,
     inject: ["providers"],
+    capabilities: [],
     apply(ctx, raw) {
       ProviderPluginOptionsSchema.parse(raw ?? {});
       serveProtocols(ctx, [spec.protocol], spec.describe, spec.connection);

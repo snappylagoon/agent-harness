@@ -1,5 +1,5 @@
 /// <reference path="./Markdown.d.ts" />
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
 import { readSkillText, registerSkill } from "./Directory";
 
@@ -86,6 +86,7 @@ export const INTERNAL_SKILL_FILES: Readonly<Record<string, Readonly<Record<strin
 export default definePlugin<Record<string, never>>({
   name: "skills-internal",
   inject: ["skills", "commands"],
+  capabilities: [PluginCapability.ContributeSkills, PluginCapability.ContributeCommands],
   apply(ctx) {
     for (const [name, markdown] of Object.entries(INTERNAL_SKILLS)) {
       const { skill } = readSkillText(markdown, `config/skills/${name}/SKILL.md`, `internal/${name}`, INTERNAL_SKILL_FILES[name] ?? {});

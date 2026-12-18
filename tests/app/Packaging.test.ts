@@ -60,6 +60,10 @@ describe("the webview's content security policy", () => {
 });
 
 describe("the shell's static files", () => {
+  test.each(["allow-start-dragging", "allow-set-badge-count"])("the main window grants %s", (permission) => {
+    expect(capability["permissions"]).toContain(`core:window:${permission}`);
+  });
+
   test("the window is labelled as the capability expects, and the capability names it", () => {
     expect(config["app"].windows[0].label).toBe("main");
     expect(capability["windows"]).toEqual(["main"]);

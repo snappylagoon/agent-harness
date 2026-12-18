@@ -15,7 +15,8 @@ export function useAttentionTitle(base: string): void {
     }
     const text = base;
     document.title = windowTitle(text, count);
-    native.setBadge(count);
+    // Badges are optional on the host platform; the title still carries the count.
+    void native.setBadge(count).catch(() => undefined);
     return () => {
       document.title = text;
     };

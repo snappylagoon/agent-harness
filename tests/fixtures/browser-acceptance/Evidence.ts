@@ -1,7 +1,7 @@
 import { AiToolCallState } from "@agent-harness/agent/tools";
 import type { BrowserActionRecord, SessionToolCall } from "@agent-harness/sessions";
 import { defaultContentHash } from "@agent-harness/sessions/services";
-import { browserActionToolView, browserToolDescriptions } from "@agent-harness/host/browser/Tools";
+import { browserActionToolView, browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
 
 type Capture = { id: string; sha256: string; bytes: number; width: number; height: number; mediaType: string };

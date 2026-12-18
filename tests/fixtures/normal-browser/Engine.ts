@@ -10,7 +10,7 @@ import { bundledOptions } from "@agent-harness/api/Modules";
 import { resolveModel } from "@agent-harness/plugin-providers";
 import { ScriptedBinding } from "@agent-harness/plugin-providers/Fake";
 import { updateSessionTypeSettings,defaultContentHash } from "@agent-harness/sessions/services";
-import { browserActionToolView } from "@agent-harness/host/browser/Tools";
+import { browserActionToolView } from "@agent-harness/plugin-browser-tools";
 import { BrowserConsentState } from "@agent-harness/protocol/BrowserAutomation";
 
 const origin="https://example.com",url=`${origin}/`,model="normal-consent-test:fixed";

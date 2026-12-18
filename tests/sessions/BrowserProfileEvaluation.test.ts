@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { AiErrorCode, browserRestrictionVerdict, type BrowserNavigationAuthority, type BrowserRestrictionRule, type BrowserProfileRestriction } from "@agent-harness/core";
 import { authorizeBrowser, prepareBrowserAction, claimBrowserAction, acceptBrowserReceipt, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
-import { browserRefusalText } from "@agent-harness/host/browser/Tools";
+import { browserRefusalText } from "@agent-harness/plugin-browser-tools";
 import { ANN, cleanup, startServer } from "../api/Support";
 afterEach(cleanup);
 

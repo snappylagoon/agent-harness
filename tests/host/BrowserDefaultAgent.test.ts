@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { AiCallerSchema, BROWSER_TOOL_NAMES } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
-import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
+import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { EventType } from "@agent-harness/event-bus";
 import { quietChat } from "./QuietChat";

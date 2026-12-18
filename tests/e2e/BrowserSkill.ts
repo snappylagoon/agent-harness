@@ -1,6 +1,6 @@
 // The pure part of the live browser-skill spec (BrowserSkill.webview2.ts): which scenarios, the order of the browser calls, the URLs a run visited, the
 // cost, and the answer. No app, no model: tests/e2e/BrowserSkill.test.ts checks it with tables.
-import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
+import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
 
 /** The browser tool names, from the one table that describes them to the model. */
 export type BrowserToolName = keyof typeof browserToolDescriptions;

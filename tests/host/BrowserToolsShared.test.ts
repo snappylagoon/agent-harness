@@ -3,19 +3,18 @@ import { withTimeout } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";
 import type { AiToolOutcome } from "@agent-harness/agent/tools";
-import { browserActionToolView as pluginActionToolView } from "@agent-harness/plugin-browser-tools/Tools";
+import { browserActionToolView } from "@agent-harness/plugin-browser-tools/Tools";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { defaultContentHash } from "@agent-harness/sessions/services";
 import { turnServices } from "@agent-harness/sessions/TurnServices";
 import { SessionJournal } from "@agent-harness/sessions/Journal";
-import { browserActionToolView, browserTools } from "../../packages/host/src/browser/Tools";
 import { createBrowserAutomationPort, noteBrowserTurn } from "../../packages/host/src/browser/Port";
 import { seedTurn } from "../db/support";
 import { ANN, cleanup, startServer } from "../api/Support";
 import { quietChat } from "./QuietChat";
 
-// One table, run against two builders: the core `browserTools` and the factory of the `browser-tools` plugin entry. Each row must hold for both.
+// One table, run against the factory of the `browser-tools` plugin entry.
 
 const url = "https://example.com/";
 const PLUGIN_ENTRY = "plugin:browser-tools:browser";
@@ -30,7 +29,7 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Owner = ReturnType<typeof turnServices>;
 /** What a row needs of a builder: one call, the visible tools and the release. */
 interface Built { view: typeof browserActionToolView; invoke(call: ReturnType<typeof AiToolInvocationSchema.parse>): Promise<AiToolOutcome>; tools(): Promise<{ name: string; description: string; access: string }[]>; aclose(): Promise<void> }
-interface Builder { readonly name: "core" | "plugin"; build(f: Fixture, owner: Owner, services?: Owner["services"]): Promise<Built> }
+interface Builder { readonly name: "plugin"; build(f: Fixture, owner: Owner, services?: Owner["services"]): Promise<Built> }
 
 async function fixture(withController = true) {
   const { host } = await startServer({ polling: { cancelSeconds: 0.05, heartbeatSeconds: 0.05 }, agent: { model: "fake:scripted", compaction: false, settings: { budget: { maxSteps: 3, maxSeconds: 10 } } } }, { ownHost: false });
@@ -55,17 +54,13 @@ async function nativeFixture(f: Fixture, complete: boolean) {
 }
 
 const builders: Builder[] = [
-  { name: "core", async build(f, owner, services = owner.services) {
-    const runtime = (await browserTools(f.session, services, { relay: f.relay, bus: () => f.host.bus() }))!;
-    return { view: browserActionToolView, invoke: call => runtime.invoke(call), tools: async () => (await runtime.tools(aiToolListEverything())).map(spec => ({ name: spec.tool.name, description: spec.tool.description ?? "", access: spec.access })), aclose: () => runtime.aclose() };
-  } },
   { name: "plugin", async build(f, owner, services = owner.services) {
     const kernel = await bootHarness({ plugins: [{ id: "browser-tools", module: "@agent-harness/plugin-browser-tools/Tools" }] as never }); kernels.push(kernel);
     (kernel.root as unknown as { provide(key: string, value: unknown): void }).provide("browserAutomation", createBrowserAutomationPort({ relay: f.relay, bus: () => f.host.bus(), restriction: async () => undefined }));
     noteBrowserTurn(f.session, services);
     const entry = kernel.root.turnTools.list().find(row => row.id === PLUGIN_ENTRY)!.entry;
     const made = (await entry.factory({ id: f.session.id }, services, new AbortController().signal))!;
-    return { view: pluginActionToolView as Built["view"], invoke: call => made.tools.invoke(call), tools: async () => (await made.tools.tools(aiToolListEverything())).map(spec => ({ name: spec.tool.name, description: spec.tool.description ?? "", access: spec.access })), aclose: async () => { await made.tools.aclose?.(); await made.cleanup?.(); } };
+    return { view: browserActionToolView as Built["view"], invoke: call => made.tools.invoke(call), tools: async () => (await made.tools.tools(aiToolListEverything())).map(spec => ({ name: spec.tool.name, description: spec.tool.description ?? "", access: spec.access })), aclose: async () => { await made.tools.aclose?.(); await made.cleanup?.(); } };
   } },
 ];
 
@@ -140,13 +135,11 @@ describe.each(builders)("browser tools shared table: $name", builder => {
   });
 });
 
-test("the two builders list the same eight tools with the same descriptions and access", async () => {
+test("the plugin lists the eight tools", async () => {
   const f = await fixture();
-  const lists = await inTurn(f, async owner => {
-    const out: Awaited<ReturnType<Built["tools"]>>[] = [];
-    for (const builder of builders) { const built = await builder.build(f, owner); try { out.push((await built.tools()).sort((a, b) => a.name.localeCompare(b.name))); } finally { await built.aclose(); } }
-    return out;
+  const list = await inTurn(f, async owner => {
+    const built = await builders[0]!.build(f, owner);
+    try { return await built.tools(); } finally { await built.aclose(); }
   });
-  expect(lists[0]).toHaveLength(8);
-  expect(lists[1]).toEqual(lists[0]!);
+  expect(list).toHaveLength(8);
 });

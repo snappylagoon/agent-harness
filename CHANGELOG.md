@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the tab strip (app): the active tab is centred in a strip that scrolls, on activation and at the first layout, so a session opened from the sidebar or a route is no longer hidden behind the overflow count (`features/layout/TabReveal.ts`).
+
 - Added the native availability of a plugin to `plugins.list` (`native: { kind, available, reason? }`, from the declared `browser_automation` or `computer_automation` capability) and a line on the Settings > Extensions row: "Its native part is ready" or what it waits for.
 - A window now holds one `events.subscribe` stream: notifications and self-edit approvals listen on a shared event hub (`features/events/EventHub.ts`) fed by the bus owner, instead of opening two more streams each.
 - Added one shared lifecycle for the native half of a plugin (`apps/agent-harness-app/src/features/native/Halves.ts`, plan `docs/specs/2026-12-18-native-half-plan.md`): a state union and reducer per half, bound at start and at each bus reconnect by the window that owns the chats. The computer feed is the first half. `computer.status` takes an optional `session_id`: with none it answers the host-wide availability, and Settings > Computer reads that when its window has no chat, so it no longer says "Open a chat".

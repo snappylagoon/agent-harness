@@ -17,6 +17,10 @@
   html {
     @apply font-sans;
     }
+  /* Shared buttons, native action rows and selectable menu options use the same hover affordance. */
+  :where(button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"]):not(:disabled, [aria-disabled="true"], [data-disabled]:not([data-disabled="false"])) {
+    cursor: pointer;
+    }
   /* A text field draws the keyboard focus outline of the browser INSIDE its border (the same rule as the ring-inset of the input primitives). */
   input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]):focus-visible,
   textarea:focus-visible {

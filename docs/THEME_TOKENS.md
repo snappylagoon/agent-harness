@@ -6,6 +6,11 @@ imports it after the library styles and keeps the application rules and base lay
 The contract is for the existing shadcn components on Base UI. It introduces no
 daisyUI dependency, ReUI palette, theme registry or theme editor.
 
+The base layer in `src/index.css` gives enabled buttons, button roles, tabs and
+selectable menu/list options the pointer cursor. It covers shared components and
+native model-picker rows. Native, ARIA and data-disabled states are excluded;
+explicit cursor utilities (such as resize, drag or not-allowed) still take priority.
+
 ## Standard tokens
 
 `:root` supplies light values; `.dark` supplies dark values. The existing

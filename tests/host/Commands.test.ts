@@ -85,6 +85,7 @@ async function open(model: ScriptedGenerator = new ScriptedGenerator(answer("don
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { workspaces, tools: [...FILES] } },
+      { id: "browser-tools", module: "@agent-harness/plugin-browser-tools/Tools" },
       ...DOMAINS.map((name) => ({ id: `commands-${name.toLowerCase()}`, module: `@agent-harness/plugin-commands/${name}` })),
       { id: "commands-directory", module: "@agent-harness/plugin-commands/Directory", options: { directory: commands, workspace: true, apiKey: SECRET } },
     ] as never,
@@ -379,6 +380,7 @@ describe("skills.list, tools.list and plugins.list", () => {
     expect(browser.map((tool) => [tool.name, tool.access])).toEqual(expect.arrayContaining([["browser_open", "write"], ["browser_snapshot", "read"], ["browser_capture_get", "read"], ["browser_click", "write"]]));
     expect(new Set(browser.map((tool) => tool.name)).size).toBe(browser.length);
     expect(browser.every((tool) => tool.description !== "" && tool.enabled)).toBe(true);
+    expect(browser.every((tool) => tool.plugin === "browser-tools")).toBe(true);
     expect(browser.every((tool) => tool.groups.includes("topic:browser"))).toBe(true); // the Settings group lists them: without a group row it matched nothing
   });
 

@@ -40,7 +40,6 @@ import { sessionWorkspace } from "../Workspace";
 import { originOfRow, providesSeam } from "./PluginOverrides";
 import { groupIdsByTool } from "./ToolGroupResolve";
 import { versionsOf } from "./Versions";
-import { browserToolCatalogue } from "../browser/Tools";
 
 /** The registry the commands come from, as a hook event and a trace name it. */
 export const COMMANDS_SOURCE = "commands";
@@ -785,12 +784,9 @@ async function toolGroupIds(host: IHost, scripts: readonly ScriptToolListing[] =
   const tools = host.kernel.root.tools.list().map(({ id, entry, owner }) => ({ name: id, access: entry.access ?? "write", plugin: owner ?? null, server: toolServerOf(id) }));
   // a script tool has no MCP server: its `___` is the prefix of the script tools, not a server separator
   const turn = scripts.map((one) => ({ name: `${SCRIPT_TOOL_PREFIX}${one.name}`, access: one.access, plugin: SCRIPT_TOOLS_PLUGIN, server: null }));
-  // the visible-browser tools are turn tools too (built per turn with the native controller): not in the registry, so without a row here their group (`topic:browser`) matched nothing
-  const registered = new Set(tools.map(({ name }) => name));
-  const browser = browserToolCatalogue().filter(({ name }) => !registered.has(name)).map(({ name, access }) => ({ name, access, plugin: null, server: null }));
-  const known = new Set([...registered, ...turn.map(({ name }) => name), ...browser.map(({ name }) => name)]);
+  const known = new Set([...tools.map(({ name }) => name), ...turn.map(({ name }) => name)]);
   const pluginRows = plugged.filter(({ row }) => !known.has(row.name)).map(({ plugin, row }) => ({ name: row.name, access: row.access, plugin, server: null }));
-  return groupIdsByTool([...tools, ...turn, ...browser, ...pluginRows], custom);
+  return groupIdsByTool([...tools, ...turn, ...pluginRows], custom);
 }
 
 const SCRIPT_TOOLS_PLUGIN = "script-tools";
@@ -841,10 +837,6 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
     const conversationId = session === null ? null : session.id.replaceAll("-", "");
     const registered = host.kernel.root.tools.list();
     const names = new Set(registered.map(({ id }) => id));
-    // the visible-browser tools are turn tools (built per turn with the native controller): the registry does not hold them, so they are listed here, never twice
-    const turnTools = browserToolCatalogue().filter(({ name }) => !names.has(name)).map(({ name, description, access }) => ({
-      name, description, access, enabled: enabled === null || enabled.includes(name), workspace: null, plugin: null, server: null, tokens: definitionTokens(name, { description }), tokensMethod: TokenCountMethod.Estimate, groups: groups.get(name) ?? [], scope: null, linkedSkill: null,
-    }));
     // the script tools are turn tools too (built each turn from their folders): the one `tools.list` shows is the one the model is offered, a disabled one is off
     const scriptTurnTools: ToolListed[] = scripts
       .map((one) => ({ one, name: `${SCRIPT_TOOL_PREFIX}${one.name}` }))
@@ -853,8 +845,8 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         name, description: one.description, access: one.access, enabled: one.state === "active" && (enabled === null || enabled.includes(name)), workspace: null, plugin: SCRIPT_TOOLS_PLUGIN, server: null,
         tokens: definitionTokens(name, { description: one.description }), tokensMethod: TokenCountMethod.Estimate, groups: groups.get(name) ?? [], scope: one.scope, linkedSkill: one.skill,
       }));
-    // the rows a plugin's turn-tools entry lists: never twice, never shadowing a core, browser or script tool
-    const taken = new Set([...names, ...turnTools.map(({ name }) => name), ...scriptTurnTools.map(({ name }) => name)]);
+    // the rows a plugin's turn-tools entry lists: never twice, never shadowing a core or script tool
+    const taken = new Set([...names, ...scriptTurnTools.map(({ name }) => name)]);
     const pluggedTurnTools: ToolListed[] = [];
     for (const { plugin, row } of plugged) {
       if (taken.has(row.name)) {
@@ -880,7 +872,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         groups: groups.get(id) ?? [],
         scope: null,
         linkedSkill: null,
-      })), ...turnTools, ...scriptTurnTools, ...pluggedTurnTools],
+      })), ...scriptTurnTools, ...pluggedTurnTools],
     };
   });
 }

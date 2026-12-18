@@ -3,7 +3,7 @@ import { ArrowDownWideNarrowIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { useClient } from "../../client/ClientProvider";
@@ -14,8 +14,8 @@ import { METER_COMPACT } from "./ComposerCompact";
 import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, ringColor, ringDashOffset, ringFraction, ringWarnT } from "./ContextRing";
 import type { ContextMeasure, ContextTone } from "./Adapter";
 
-// The Context meter of the composer (Hover Card + Progress): CONTEXT SIZE NOW, what the next request is expected to carry, against the window
-// of the session's model, and on hover or focus a table of every part of it: system prompt, each skill, instructions, tool definitions (each
+// The Context meter of the composer: hover/focus previews usage; click opens the detailed Popover. It measures what the next request is expected to carry against the window
+// of the session's model, with a table of every part of it: system prompt, each skill, instructions, tool definitions (each
 // tool under it), memory recall, the messages, the tool calls and results, files, with tokens, share and cost. The host measures it
 // (`sessions.context.measure`): the composition stored with the timeline's last model call, in the provider's own count when it gave one,
 // else the stored messages alone, and then it says what it could not see instead of showing a zero. The session header reads the same query.
@@ -153,6 +153,8 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
 
 export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange }: { sessionId: string; timelineId: string | null; window: number | null; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const client = useClient();
+  const [localOpen, setLocalOpen] = useState(false);
+  const detailsOpen = open ?? localOpen;
   const measure = useQuery({
     queryKey: keys.sessions.context(sessionId, timelineId),
     queryFn: () => client.sessions.context.measure({ sessionId, ...(timelineId === null ? {} : { timelineId }) }),
@@ -164,35 +166,53 @@ export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange
   const meter = contextMeter(data, window);
   const fraction = ringFraction(meter.tokens, meter.window);
   const approx = data.reported ? "" : "~";
+  const previewSummary = meter.window === null ? `${approx}${formatTokens(meter.tokens)} tokens · window unknown` : `${approx}${formatTokens(meter.tokens)}/${formatTokens(meter.window)} (${meter.percent}%)`;
   const label = fraction === null || meter.window === null ? `Context window: ${approx}${formatTokens(meter.tokens)} tokens, window unknown` : `Context window: ${Math.round(fraction * 100)}% used, ${approx}${formatTokens(meter.tokens)} of ${formatTokens(meter.window)} tokens`;
   const center = RING_SIZE / 2;
   return (
-    <HoverCard {...(open === undefined ? {} : { open })} {...(onOpenChange === undefined ? {} : { onOpenChange: (next: boolean) => onOpenChange(next) })}>
-      <HoverCardTrigger
-        render={<button type="button" data-tone={meter.tone} aria-label={label} className={`flex items-center rounded-full p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${METER_COMPACT}`} />}
-      >
-        <svg data-slot="context-ring" width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
-          <circle cx={center} cy={center} r={RING_RADIUS} fill="none" strokeWidth={RING_STROKE} className="stroke-muted-foreground/25" />
-          {fraction === null || fraction === 0 ? null : (
-            <circle
-              data-slot="context-ring-arc"
-              cx={center}
-              cy={center}
-              r={RING_RADIUS}
-              fill="none"
-              strokeWidth={RING_STROKE}
-              strokeLinecap="round"
-              strokeDasharray={RING_CIRCUMFERENCE}
-              strokeDashoffset={ringDashOffset(fraction)}
-              transform={`rotate(-90 ${center} ${center})`}
-              style={{ stroke: ringColor(ringWarnT(fraction)) }}
-            />
-          )}
-        </svg>
-      </HoverCardTrigger>
-      <HoverCardContent className="w-[26rem] max-w-[calc(100vw-2rem)]" side="top">
+    <Popover open={detailsOpen} onOpenChange={(next) => { setLocalOpen(next); onOpenChange?.(next); }}>
+      <Tooltip disabled={detailsOpen}>
+        <TooltipTrigger
+          render={<PopoverTrigger render={<button type="button" data-tone={meter.tone} aria-label={label} className={`flex items-center rounded-full p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${METER_COMPACT}`} />} />}
+        >
+          <svg data-slot="context-ring" width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
+            <circle cx={center} cy={center} r={RING_RADIUS} fill="none" strokeWidth={RING_STROKE} className="stroke-muted-foreground/25" />
+            {fraction === null || fraction === 0 ? null : (
+              <circle
+                data-slot="context-ring-arc"
+                cx={center}
+                cy={center}
+                r={RING_RADIUS}
+                fill="none"
+                strokeWidth={RING_STROKE}
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={ringDashOffset(fraction)}
+                transform={`rotate(-90 ${center} ${center})`}
+                style={{ stroke: ringColor(ringWarnT(fraction)) }}
+              />
+            )}
+          </svg>
+        </TooltipTrigger>
+        <TooltipContent side="top" hideArrow className="w-80 max-w-[calc(100vw-2rem)] rounded-lg bg-popover p-4 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+          <div data-slot="context-preview" className="w-full">
+            {meter.percent === null ? (
+              <div className="flex items-center justify-between gap-4 text-sm">
+                <span className="font-medium">Context</span>
+                <span className="text-muted-foreground">{previewSummary}</span>
+              </div>
+            ) : (
+              <Progress value={meter.percent} aria-label="Context window used" className={meter.tone === "danger" ? "[&_[data-slot=progress-track]]:bg-red-500/20 [&_[data-slot=progress-indicator]]:bg-red-500" : "[&_[data-slot=progress-track]]:bg-amber-500/20 [&_[data-slot=progress-indicator]]:bg-amber-500"}>
+                <ProgressLabel>Context</ProgressLabel>
+                <ProgressValue>{() => previewSummary}</ProgressValue>
+              </Progress>
+            )}
+          </div>
+        </TooltipContent>
+      </Tooltip>
+      <PopoverContent aria-label="Context details" className="w-[26rem] max-w-[calc(100vw-2rem)]" side="top">
         <ContextBreakdown data={data} window={window} />
-      </HoverCardContent>
-    </HoverCard>
+      </PopoverContent>
+    </Popover>
   );
 }

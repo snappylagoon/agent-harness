@@ -220,9 +220,28 @@ export function chatTests(): void {
       fireEvent.pointerEnter(meter);
       fireEvent.mouseEnter(meter);
       fireEvent.focus(meter);
+      await waitFor(() => ui.view.getByText("~0/200k (0%)"));
+      expect(ui.view.queryByRole("list", { name: "Context by kind" })).toBeNull();
+      fireEvent.click(meter);
       const rows = within(await waitFor(() => ui.view.getByRole("list", { name: "Context by kind" }))).getAllByRole("listitem");
+      await waitUntilGone(() => document.querySelector("[data-slot=context-preview]"));
       expect(within(rows[0]!).getByText("not recorded")).toBeTruthy();
       expect(ui.view.getByText("Not recorded for this session", { exact: false })).toBeTruthy();
+    });
+
+    test.each([
+      [475_000, true, "83k/475k (17%)", true],
+      [475_000, false, "~83k/475k (17%)", true],
+      [null, true, "83k tokens · window unknown", false],
+    ])("the context hover preview uses window %s and reported=%s", async (window, reported, summary, hasProgress) => {
+      const demo = createDemoBackend({ validate: true });
+      const measure = { source: "last_request", totalTokens: 83_000, reported, estimatedTokens: 83_000, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], notRecorded: [] };
+      (demo.client.sessions.context as { measure: unknown }).measure = async () => measure;
+      const view = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "t" }}><QueryClientProvider client={createQueryClient()}><ContextMeter sessionId="s1" timelineId={null} window={window} /></QueryClientProvider></ClientProvider>);
+      const trigger = await waitFor(() => view.getByRole("button", { name: /^Context window:/ }));
+      fireEvent.focus(trigger);
+      const preview = (await waitFor(() => view.getByText(summary))).closest<HTMLElement>("[data-slot=context-preview]")!;
+      expect(within(preview).queryByRole("progressbar") !== null).toBe(hasProgress);
     });
 
     test.each([
@@ -253,9 +272,7 @@ export function chatTests(): void {
       fireEvent.change(ui.view.getByLabelText("Message"), { target: { value: "hello" } });
       fireEvent.click(ui.view.getByLabelText("Send"));
       const meter = await waitFor(() => ui.view.getByRole("button", { name: "Context window: 0% used, 120 of 200k tokens" }), { timeout: 3000 });
-      fireEvent.pointerEnter(meter);
-      fireEvent.mouseEnter(meter);
-      fireEvent.focus(meter);
+      fireEvent.click(meter);
       const kinds = await waitFor(() => ui.view.getByRole("list", { name: "Context by kind" }));
       expect(within(kinds).getAllByRole("listitem").filter((item) => item.hasAttribute("data-kind")).map((item) => item.getAttribute("data-kind"))).toEqual(["system", "skill", "tool_definition", "user", "assistant", "tool_call", "tool_result"]);
       // each named part sits under its group, with its tokens; the total and the source are said

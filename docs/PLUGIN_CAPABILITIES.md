@@ -116,7 +116,7 @@ In-process code cannot be sandboxed. Planned enforcement (w1 and later):
 
 - **Enforced:** registry `register` calls, hooks, turn tools, events, `ctx.data`, `ctx.secrets` and seam replacement. Each plugin gets a capability-checked `ctx`.
 - **Promise only**, until `isolation: worker` (w9): `network`, `fs` and `native` from plugin code. The grant is a promise and an audit line.
-- **Native** goes through one host command with a fixed allow-list (w8, spec only).
+- **Native** goes through one host command with a fixed allow-list (w8, spec only): see Native bridge below.
 
 ## The never-list
 
@@ -132,10 +132,17 @@ No plugin reaches these, at any tier:
 - Terminals and the pty, the WebSocket Origin check and the sidecar launch.
 - The supervisor, promotion and swap code.
 
+## Native bridge (spec only)
+
+A plugin will reach the desktop shell through one command, `plugin_native_call(plugin_id, capability, payload)`, with a fixed allow-list in the shell: each capability has its own payload schema, consent and grant. The spec is [docs/specs/2026-12-18-plugin-native-bridge-spec.md](specs/2026-12-18-plugin-native-bridge-spec.md). No shell code exists.
+
+Built now: `native:<cap>` parses, and the tier table refuses it for `marketplace` (worker only) and `self_edited`. `native` is not enforced for the other tiers: no code path checks it.
+
 ## Status
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
+- w8 spec only: the native bridge spec, `native:<cap>` refused for marketplace and self_edited, not enforced for the rest; no Tauri code.
 - w2 to w10 planned: see the plan.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

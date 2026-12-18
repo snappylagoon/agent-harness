@@ -68,7 +68,7 @@ function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bo
     const observer = new ResizeObserver(read)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [read, text, children, expanded])
+  }, [read, text, expanded]) // not `children`: a fresh element every render would re-create the observer; the observer re-reads when the size changes
 
   const { overflowing, boxOverflowing } = measured
   const cut = !expanded

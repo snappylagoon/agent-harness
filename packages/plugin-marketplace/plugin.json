@@ -1,0 +1,14 @@
+{
+  "id": "marketplace",
+  "title": "Marketplace and bundles",
+  "description": "Installs plugin bundles. A bundle puts skills, commands and agents in one folder.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "integration",
+  "experimental": false,
+  "capabilities": [
+    "contribute_skills",
+    "contribute_commands",
+    "contribute_agents"
+  ]
+}

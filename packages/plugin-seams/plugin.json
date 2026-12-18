@@ -1,0 +1,10 @@
+{
+  "id": "seams",
+  "title": "Session seams",
+  "description": "Provides the session seams: embedding, access, files, screen, tenant, trace store and extractors.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": []
+}

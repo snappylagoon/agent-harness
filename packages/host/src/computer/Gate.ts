@@ -1,8 +1,8 @@
 import { ComputerActionKind } from "@agent-harness/core";
 
 /**
- * The action gate of computer use (docs/specs/2026-12-17-computer-use-plan.md, section 6), rules 1 and 2 only: hard deny and always-confirm.
- * Pure: no state, no clock, no OS call. The decider (rule 3) is a later slice and is not here.
+ * The action gate of computer use (docs/specs/2026-12-17-computer-use-plan.md, section 6), rules 1 and 2: hard deny and always-confirm. Rule 3, the optional decider, is in Decider.ts and runs only after this gate allowed.
+ * Pure: no state, no clock, no OS call.
  *
  * Verdicts: allow (the action goes on), confirm (the person must approve this action; c1 surfaces it as a refusal), deny (never runs).
  */
@@ -14,6 +14,8 @@ export const GateRule = {
   ConfirmKeyCombo: "confirm_key_combo",
   ConfirmLineBreak: "confirm_line_break",
   ConfirmNameFloor: "confirm_name_floor",
+  /** Rule 3, the optional decider, did not answer "low risk, step done" (see Decider.ts). */
+  ConfirmDecider: "confirm_decider",
   /** The gate itself failed (it threw): the action is denied, never allowed. */
   DenyGateError: "deny_gate_error",
 } as const;
@@ -79,7 +81,7 @@ const looksLikeShell = (text: string): boolean => {
 const NAME_FLOOR = new RegExp(`(?<![\\p{L}\\p{N}])(${GATE_WORDS.nameFloor.join("|")})(?![\\p{L}\\p{N}])`, "iu");
 
 const deny = (rule: GateRuleName, what: string): GateVerdict => ({ verdict: "deny", rule, text: `rule ${rule}: ${what} was not done. The person can type it in the window themselves.` });
-const confirm = (rule: GateRuleName, what: string): GateVerdict => ({ verdict: "confirm", rule, text: `rule ${rule}: ${what} was not done. It needs the person to approve this action; the person can do it in the window themselves.` });
+export const confirm = (rule: GateRuleName, what: string): GateVerdict => ({ verdict: "confirm", rule, text: `rule ${rule}: ${what} was not done. It needs the person to approve this action; the person can do it in the window themselves.` });
 
 /** The verdict when the gate could not read its input or crashed: fail closed. */
 export const gateErrorVerdict = (): GateVerdict => deny(GateRule.DenyGateError, "this action (the gate could not check it)");

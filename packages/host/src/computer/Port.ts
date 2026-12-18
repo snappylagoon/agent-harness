@@ -8,6 +8,7 @@ import { SessionRefused, prepareComputerAction, cancelComputerAction, reconcileC
 import type { HostComputerAutomationRelay } from "./Relay";
 import type { SecretPlaceholders } from "../browser/Secrets";
 import { assessAction, gateErrorVerdict, type GateInput, type GateVerdict } from "./Gate";
+import { deciderAsk, type DeciderVerdict } from "./Decider";
 
 /**
  * The host side of `ctx.computerAutomation` (docs/COMPUTER.md): the narrow port a computer-tools plugin reads. Same shape as the browser port.
@@ -67,6 +68,8 @@ export interface ComputerPortDeps {
   /** The trusted identity of the window an `attach` names (the native window list). Without it an implicit grant cannot be minted. */
   readonly resolveWindow?: (windowId: string) => ComputerWindowIdentity | undefined;
   readonly ops?: Partial<ComputerPortOps>;
+  /** Rule 3, the optional decider: asked only for a write action the deterministic gate allowed. Absent means off. A throw or any non-allow is ask, never allow. The host builds it from `decideAction` and a `ComputerDeciderConfig`. */
+  readonly decider?: (input: GateInput, signal: AbortSignal) => Promise<DeciderVerdict>;
 }
 
 export function createComputerAutomationPort(deps: ComputerPortDeps): IComputerAutomationPort {
@@ -136,8 +139,15 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
       const signal = AbortSignal.any([call.signal ?? new AbortController().signal, AbortSignal.timeout(5000)]);
       if (WRITE_ACTIONS.includes(call.action.kind)) {
         // fail closed: a throw while reading the input or running the rules is a deny, never an allow
-        let verdict: GateVerdict;
-        try { verdict = assessAction(await gateInput(call, signal)); } catch { verdict = gateErrorVerdict(); }
+        let verdict: GateVerdict | DeciderVerdict;
+        try {
+          const input = await gateInput(call, signal);
+          verdict = assessAction(input);
+          // rule 3 only after rules 1 and 2 allowed; a throw is ask
+          if (verdict.verdict === "allow" && deps.decider !== undefined) {
+            try { verdict = await deps.decider(input, signal); } catch { verdict = deciderAsk("the decider failed"); }
+          }
+        } catch { verdict = gateErrorVerdict(); }
         // deny never runs; confirm needs the person's approval, which there is no screen for yet: both end as a refusal that names the rule
         if (verdict.verdict !== "allow") throw new SessionRefused(AiErrorCode.InvalidInput, `rule: gate_denied: ${verdict.text}`);
       }

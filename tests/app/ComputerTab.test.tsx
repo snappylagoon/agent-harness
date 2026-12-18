@@ -49,6 +49,11 @@ describe("Settings > Computer on the demo backend", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(currentComputerPrefs().screenshotsToModel).toBe(true));
   });
+  test("the consent text says the app tells the host while it is open", () => {
+    const text = open().container.textContent ?? "";
+    expect(text).toContain("This app tells the host your choice while it is open");
+    expect(text).not.toContain("Kept in this app only");
+  });
   test("the allowed applications section is a disabled placeholder", () => {
     expect(open().container.querySelector("[aria-disabled=true]")?.textContent).toContain("Not available yet");
   });

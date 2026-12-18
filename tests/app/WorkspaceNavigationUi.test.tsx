@@ -90,6 +90,22 @@ describe("real route-owned sidebar activation", () => {
     expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toHaveLength(1);
   }, 20_000);
 
+  test.each([true, false])("dock=%s: New session opens a draft tab and keeps the open tabs", async (dock) => {
+    const { view, scope, a, b } = await world(dock);
+    await clickSession(view, b.id); await waitFor(() => expect(focused(view.container, b.id)).toBe(true));
+    const button = view.container.querySelector<HTMLAnchorElement>("a[data-new-session]")!;
+    await act(async () => { fireEvent.click(button); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await waitFor(() => expect(window.location.hash).toBe(`#/projects/${scope.id}/new`));
+    const draft = await waitFor(() => { const found = view.container.querySelector<HTMLElement>("[data-pane-id='chat:new'][data-focused='true']"); if (!found) throw new Error("Waiting for the draft tab"); return found; });
+    expect(draft.querySelector("section[aria-label='New session']")).toBeTruthy();
+    const chats = Object.values(getLayout(scope).panes).filter((ref) => ref.kind === PaneKind.Chat);
+    expect(chats.map((ref) => ref.sessionId).sort()).toEqual([a.id, b.id, undefined].sort());
+    expect(view.container.querySelector(`[data-pane-session="${a.id}"]`)).toBeTruthy();
+    expect(view.container.querySelector(`[data-pane-session="${b.id}"]`)).toBeTruthy();
+    await clickSession(view, a.id); await waitFor(() => expect(focused(view.container, a.id)).toBe(true));
+    expect(window.location.hash).toBe(`#${sessionPath(scope, a.id)}`);
+  }, 30_000);
+
   test("modified session anchors retain browser navigation and normal same-path click has no extra history", async () => {
     const { view, a } = await world(false);
     const length = window.history.length;

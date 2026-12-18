@@ -360,6 +360,46 @@ const chatPaneOf = sessionPaneOf;
 /** A new session as the last tab of the focused group. */
 export const openNewChatPane = (doc: LayoutDoc, sessionId: string): LayoutDoc => openSessionPane(doc, sessionId, { mode: "open-or-activate" });
 
+// ---- the draft chat pane: the new-session landing as a tab
+
+/** The title of a draft chat pane (a chat pane with no session yet: it shows the new-session landing). */
+export const DRAFT_PANE_TITLE = "New session";
+
+/** A draft chat pane is a chat pane that has no session: its body is the new-session landing, and sending the first message binds it to the session it creates. */
+export const isDraftPane = (ref: PaneRef | undefined): boolean => ref?.kind === PaneKind.Chat && ref.sessionId === undefined;
+
+/** The draft chat pane of a layout: the focused one, else the first in reading order. */
+export function draftPaneOf(doc: LayoutDoc): PaneId | undefined {
+  const drafts = chatPanesInOrder(doc).filter((id) => isDraftPane(doc.panes[id]));
+  return drafts.find((id) => id === doc.active) ?? drafts[0];
+}
+
+/** The id of a new draft pane: `chat:new`, then `chat:new:2`, and so on. */
+function newDraftPaneId(doc: LayoutDoc): PaneId {
+  let id = "chat:new";
+  for (let n = 2; doc.panes[id] !== undefined; n += 1) {
+    id = `chat:new:${n}`;
+  }
+  return id;
+}
+
+/** "New session": the draft pane is focused when the layout has one, else it opens as the last tab of the focused group. The other tabs stay as they are. */
+export function openDraftPane(doc: LayoutDoc): LayoutDoc {
+  const existing = draftPaneOf(doc);
+  return existing !== undefined ? focusPane(doc, existing) : openPane(doc, newDraftPaneId(doc), { kind: PaneKind.Chat, title: DRAFT_PANE_TITLE });
+}
+
+/**
+ * The first message of a draft pane made `sessionId`: the pane keeps its place and becomes that session's chat. When the layout already has a tab for the session, that tab is
+ * focused and the draft closes. A pane that is not a draft is not changed.
+ */
+export function bindDraftPane(doc: LayoutDoc, paneId: PaneId, sessionId: string, title?: string): LayoutDoc {
+  if (!isDraftPane(doc.panes[paneId])) return doc;
+  const existing = sessionPaneOf(doc, sessionId);
+  if (existing !== undefined) return focusPane(closePane(doc, paneId), existing);
+  return { ...doc, panes: { ...doc.panes, [paneId]: { ...doc.panes[paneId], kind: PaneKind.Chat, sessionId, ...(title === undefined ? {} : { title }) } } };
+}
+
 /** Open an agent in its root's group, or the focused group when the root has no pane. */
 export function openAgentPane(doc: LayoutDoc, rootId: string, sessionId: string, title: string): LayoutDoc {
   const existing = chatPaneOf(doc, sessionId);

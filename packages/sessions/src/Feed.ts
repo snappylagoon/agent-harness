@@ -19,10 +19,21 @@
  * reads what it reads live and what it reads from the trace the same way. The feed adds two markers: `feed.gap` (events the
  * feed and the trace both lost, with `after` and `through`) and `feed.end` (the turn ended, with its `state` and the last
  * `seq`).
+ *
+ * A marker repeats the last `seq` by design (the SDK contract: a resume cursor never moves past the last event). A reader
+ * must apply `feed.end` even when its `seq` equals the last `seq` it saw.
+ *
+ * The loop's `turn.ended` carries an engine outcome word (`AiTurnOutcome`). `feedLineOf` rewrites it to the turn state word
+ * (`SessionTurnState`, the words of `TURN_STATES`), so a client reads one word list, live and from the stored trace. The
+ * time limit is told by `exhaustedBy` (`AiBudgetDimension.Seconds`) and maps to `timed_out`. The trace on disk is not changed.
  */
 
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
+import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
+import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
+import { AiTurnOutcomeSchema } from "@agent-harness/agent/records/Outcome";
 import { type TraceEvent, lineClass } from "./Events";
+import { SessionTurnState, sessionTurnStateOf } from "./records/Turn";
 
 export const GAP = "feed.gap";
 export const END = "feed.end";
@@ -36,6 +47,22 @@ export function eventLine(event: TraceEvent): FeedLine {
 
 export function marker(kind: string, fields: Readonly<Record<string, unknown>> = {}): FeedLine {
   return { v: 1, c: "marker", e: { kind, ...fields } };
+}
+
+/**
+ * The line a client sees: a `turn.ended` with an engine outcome word gets the turn state word instead. Any other line, and
+ * a state that is not an outcome word (already a turn state, or unknown), is returned as it is.
+ */
+export function feedLineOf(line: FeedLine): FeedLine {
+  if (line.e["kind"] !== AiAgentEventKind.TurnEnded) {
+    return line;
+  }
+  const outcome = AiTurnOutcomeSchema.safeParse(line.e["state"]);
+  if (!outcome.success) {
+    return line;
+  }
+  const state = line.e["exhaustedBy"] === AiBudgetDimension.Seconds ? SessionTurnState.TimedOut : sessionTurnStateOf(outcome.data);
+  return { ...line, e: { ...line.e, state } };
 }
 
 export function seqOf(line: FeedLine): number {

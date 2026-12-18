@@ -35,8 +35,8 @@ export const PLUGIN_FAMILY_INVALIDATES: readonly QueryKey[] = [keys.commands.plu
 /** The last segment of a plugin's own "my tools or skills changed" event: `plugin.<id>.changed`. */
 const PLUGIN_CHANGED_SEGMENT = "changed";
 
-/** The row of the `plugin.<id>.changed` family, a plugin's own "my tools or skills changed" signal: the plugin list, the skills and every session's tools. */
-export const PLUGIN_CHANGED_INVALIDATES: readonly QueryKey[] = [keys.commands.plugins, keys.commands.skills, keys.commands.toolsAll];
+/** The row of the `plugin.<id>.changed` family, a plugin's own "my tools or skills changed" signal: the plugin list, the skills, every session's tools and the tool groups. */
+export const PLUGIN_CHANGED_INVALIDATES: readonly QueryKey[] = [keys.commands.plugins, keys.commands.skills, keys.commands.toolsAll, keys.commands.toolGroups];
 
 /** The keys an event type makes stale: its exact row, else the `plugin.<id>.changed` row, else the plugin data family row for a four-segment `plugin.` type. */
 export function invalidatesOf(type: string): readonly QueryKey[] {

@@ -34,7 +34,7 @@ function MessageScroller({
   )
 }
 
-/** The chat history. Its edges feather by the rule of `useFadeScroll`: no top feather at the very top, no bottom feather at the very end (also while it follows streaming text). The primitive keeps its own ref and scroll handling; the hook composes with them. */
+/** The chat history. Its edges feather by the rule of `useFadeScroll`: no top feather at the very top, no bottom feather at the very end (also while it follows streaming text). The chat apron (`chat-chrome.css`) reads the same result through `--feather-top` and `--feather-bottom` on the transcript column. The primitive keeps its own ref and scroll handling; the hook composes with them. */
 function MessageScrollerViewport({
   className,
   style,
@@ -42,7 +42,7 @@ function MessageScrollerViewport({
   ref,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
-  const fade = useFadeScroll<HTMLDivElement>({ ref, style, onScroll })
+  const fade = useFadeScroll<HTMLDivElement>({ ref, style, onScroll, scope: ".chat-transcript-column" })
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"

@@ -16,6 +16,8 @@ export type FadeScrollOptions<E extends HTMLElement> = {
   readonly inset?: number | ((node: E) => number);
   /** `stable` (default, vertical only) reserves the scrollbar's room always, so the feather's clear strip and the content do not move when it appears. */
   readonly gutter?: "stable" | "auto";
+  /** A CSS selector: the nearest ancestor that matches gets `--feather-top` and `--feather-bottom` (0 to 1, the feather as a share of `size`) so a decoration outside the box (the chat apron) follows the same measured feather, gradually, and is off at the edge. */
+  readonly scope?: string;
   /** Off: no mask, no listeners (a scroll box that fades only sometimes). */
   readonly enabled?: boolean;
   /** The caller's ref (function or object): it gets the node too. */
@@ -40,7 +42,7 @@ function measure<E extends HTMLElement>(node: E, axis: FadeAxis, size: number, i
   return { feather: sizes, inset: sizes.top > 0 ? start : 0, gutter: Math.max(0, gutter) };
 }
 
-export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "y", size = FEATHER_SIZE, inset = 0, gutter = "stable", enabled = true, ref: forwardedRef, style, onScroll }: FadeScrollOptions<E> = {}) {
+export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "y", size = FEATHER_SIZE, inset = 0, gutter = "stable", enabled = true, scope, ref: forwardedRef, style, onScroll }: FadeScrollOptions<E> = {}) {
   const [node, setNode] = useState<E | null>(null);
   const [measured, setMeasured] = useState<Measured>(NONE);
   const options = useRef({ axis, size, inset });
@@ -99,6 +101,20 @@ export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "
       frame.current = null;
     };
   }, [enabled, node, schedule]);
+
+  // the scope follows the measured feather: 0 at an edge, growing to 1 at `size` away from it
+  useEffect(() => {
+    const target = enabled && scope !== undefined ? node?.closest<HTMLElement>(scope) ?? null : null;
+    if (target === null) {
+      return;
+    }
+    target.style.setProperty("--feather-top", String(Math.min(1, measured.feather.top / size)));
+    target.style.setProperty("--feather-bottom", String(Math.min(1, measured.feather.bottom / size)));
+    return () => {
+      target.style.removeProperty("--feather-top");
+      target.style.removeProperty("--feather-bottom");
+    };
+  }, [enabled, scope, node, measured.feather.top, measured.feather.bottom, size]);
 
   const ref = useCallback((next: E | null): void => {
     setNode(next);

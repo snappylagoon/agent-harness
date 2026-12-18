@@ -52,7 +52,7 @@
     "\"{string} of tenant {string} calls {string} with\"": 1
   },
   "deepImport": {
-    "agent->core": 247,
+    "agent->core": 246,
     "harnesses->agent": 20,
     "harnesses->core": 42,
     "host->agent": 2,

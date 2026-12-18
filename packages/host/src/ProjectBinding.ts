@@ -126,6 +126,24 @@ export async function loadBinding(uow: ISessionUnitOfWork, session: Session): Pr
 /** What the model is told a repo is called: the path it works in (the task folder's worktree when there is one). */
 export const repoPathOf = (repo: BoundRepo): string => repo.worktree ?? repo.path;
 
+/**
+ * The working directory a CLI harness should start in for a project-bound session:
+ * a single-repo (or single-git-repo) project focuses directly on that repo's active checkout
+ * (`repo.path` in the project root, or `repo.worktree` in a task folder) rather than the empty
+ * `<projects base>/<slug>` container; multi-repo or empty projects stay in `binding.folder`.
+ */
+export function projectHarnessCwd(binding: SessionBinding): string {
+  const focus = (repo: BoundRepo): string => (binding.workspace === null ? repo.path : (repo.worktree ?? binding.folder));
+  if (binding.repos.length === 1) {
+    return focus(binding.repos[0] as BoundRepo);
+  }
+  const gitRepos = binding.repos.filter((repo) => repo.kind === ProjectRepoKind.Git);
+  if (gitRepos.length === 1) {
+    return focus(gitRepos[0] as BoundRepo);
+  }
+  return binding.folder;
+}
+
 /** The bindings the host has read, by session id, and the hooks that serve them to the file tools. */
 export class ProjectBindings {
   private readonly bindings = new Map<string, SessionBinding>();

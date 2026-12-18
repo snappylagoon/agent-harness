@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { WorkspaceAccess } from "@agent-harness/agent";
 import { aiMessageWithTurnNotes } from "@agent-harness/agent/TurnNote";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
@@ -11,7 +12,7 @@ import { ProjectKind, ProjectRepoKind } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { foldersNote, workspaceNote } from "@agent-harness/host/Workspace";
-import { PROJECT_NOTE, ProjectBindings, projectNote, worktreeBranch } from "@agent-harness/host/ProjectBinding";
+import { PROJECT_NOTE, ProjectBindings, projectHarnessCwd, projectNote, worktreeBranch } from "@agent-harness/host/ProjectBinding";
 import type { SessionBinding } from "@agent-harness/host/ProjectBinding";
 import { runGit } from "@agent-harness/plugin-projects";
 
@@ -235,5 +236,30 @@ describe("what the model is told when the shell is its tool", () => {
     const folders = [{ path: "/g", access: "ask" as const }, { path: "/f", access: "full" as const }];
     expect(foldersNote(folders, SHELL).text).toContain("/f (folder access: full); /g (folder access: ask)");
     expect(foldersNote(folders).text).toContain("/g (folder access: ask)");
+  });
+});
+
+describe("projectHarnessCwd", () => {
+  const repo = (name: string, path: string, kind: ProjectRepoKind, worktree: string | null = null): SessionBinding["repos"][number] => ({
+    name,
+    path,
+    worktree,
+    kind,
+    branch: kind === ProjectRepoKind.Git ? "main" : null,
+    remotes: [],
+    access: WorkspaceAccess.Ask,
+  });
+
+  test.each([
+    ["single git repo in project root", binding({ repos: [repo("app", "/code/app", ProjectRepoKind.Git)] }), "/code/app"],
+    ["single folder repo in project root", binding({ repos: [repo("docs", "/docs", ProjectRepoKind.Folder)] }), "/docs"],
+    ["one git repo plus a folder repo in project root", binding({ repos: [repo("docs", "/docs", ProjectRepoKind.Folder), repo("app", "/code/app", ProjectRepoKind.Git)] }), "/code/app"],
+    ["multiple git repos in project root", binding({ repos: [repo("api", "/code/api", ProjectRepoKind.Git), repo("web", "/code/web", ProjectRepoKind.Git)] }), "/base/shop"],
+    ["no repos in project root", binding({ repos: [] }), "/base/shop"],
+    ["single repo in a task folder with worktree", binding({ folder: "/base/shop/workspaces/fix-1", workspace: "fix-1", repos: [repo("app", "/code/app", ProjectRepoKind.Git, "/base/shop/workspaces/fix-1/app")] }), "/base/shop/workspaces/fix-1/app"],
+    ["single repo in a task folder without worktree", binding({ folder: "/base/shop/workspaces/fix-1", workspace: "fix-1", repos: [repo("app", "/code/app", ProjectRepoKind.Git, null)] }), "/base/shop/workspaces/fix-1"],
+    ["multiple git repos in a task folder", binding({ folder: "/base/shop/workspaces/fix-1", workspace: "fix-1", repos: [repo("api", "/code/api", ProjectRepoKind.Git, "/base/shop/workspaces/fix-1/api"), repo("web", "/code/web", ProjectRepoKind.Git, "/base/shop/workspaces/fix-1/web")] }), "/base/shop/workspaces/fix-1"],
+  ])("%s", (_label, bound, expected) => {
+    expect(projectHarnessCwd(bound)).toBe(expected);
   });
 });

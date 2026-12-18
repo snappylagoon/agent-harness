@@ -14,7 +14,6 @@ import { FoldersTab } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
 import { HarnessesTab } from "./HarnessesTab";
 import { McpServers } from "./McpServers";
-import { PluginsTab } from "./PluginsTab";
 import { ProjectsTab } from "./ProjectsTab";
 import { PromptLibraryTab } from "./PromptLibraryTab";
 import { SETTINGS_TABS, builtinTabId } from "./SettingsNav";
@@ -46,7 +45,6 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   mcp: () => <McpServers />,
   tools: () => <ToolsTab />,
   models: () => <ModelsTab />,
-  plugins: () => <PluginsTab />,
   extensions: () => <ExtensionsTab />,
   folders: () => <FoldersTab />,
   projects: () => <ProjectsTab />,

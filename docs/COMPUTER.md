@@ -11,7 +11,7 @@ Computer use lets an agent look at and control one desktop window that the perso
 `packages/protocol/src/ComputerAutomation.ts` (entry `@agent-harness/protocol/ComputerAutomation`) holds the typed contract, in the style of `BrowserAutomation`. Wire keys are snake_case; the TypeScript types are camelCase.
 
 - **Actions** (`ComputerActionKind`): `apps`, `attach`, `snapshot`, `click`, `type`, `key`, `screenshot`, `close`. The model never names a coordinate, a selector or a script. It names an element ref of the last snapshot.
-- **Grant mode** (`ComputerGrantMode`): `observe` or `drive`. An `observe` grant refuses `click`, `type`, `key` and an `attach` in `drive` mode. A `screenshot` needs the grant flag `screenshots`.
+- **Grant mode** (`ComputerGrantMode`): `observe` or `drive`. An `observe` grant refuses `click`, `type`, `key` and an `attach` in `drive` mode. The grant flag `screenshots` is the person's consent for pixels to reach the model: a capture of the granted window is local and always allowed, and the flag only decides whether the picture is shown to the model.
 - **Window identity** (`ComputerWindowIdentity`): window id, process id and process creation time. The window id alone is reused by the OS.
 - **Receipts** (`ComputerReceiptKind`): `apps`, `attached`, `snapshot`, `acted`, `screenshot`, `closed`, `refused`, `uncertain`.
 - **Refusal codes** (`ComputerRefusalCode`): `invalid_request`, `authority_unavailable`, `lease_revoked`, `expired`, `stale_target`, `stale_snapshot`, `stale_element`, `unsupported_target`, `cancelled_before_dispatch`, `native_unavailable`, `capture_unavailable`, `occluded`, `not_stable`, `not_actionable`, `busy`, `awaiting_person`, `elevated_window`, `secure_input`, `password_field`, `mode_observe_only`, `gate_denied`, `profile_refused`.
@@ -57,7 +57,7 @@ A new grant gets `computerLeaseExpiresAt(now)`, which is 10 minutes. A lease is 
 
 ## The host port
 
-`packages/host/src/computer/Port.ts` is the host side of `ctx.computerAutomation` (capability `computer_automation`), copied from the browser port. A plugin gets `begin`, `checkSecrets` and `redact`. A generation gives `check`, `restriction`, `prepare`, `await`, `capture` and `cancelAll`. It never gives `env`, the relay, the bus, a controller identity or a repository. Action and capture views carry ids and state only.
+`packages/host/src/computer/Port.ts` is the host side of `ctx.computerAutomation` (capability `computer_automation`), copied from the browser port. A plugin gets `begin`, `checkSecrets` and `redact`. A generation gives `check`, `restriction`, `prepare`, `await`, `capture`, `pixels` and `cancelAll`. It never gives `env`, the relay, the bus, a controller identity or a repository. Action and capture views carry ids and state only.
 
 `begin` answers at once with no database wait. It returns `{ unavailable: true, reason }`, and the reasons are checked in this order:
 
@@ -85,6 +85,8 @@ REST methods on the host, routes in `COMPUTER_ROUTES` (`packages/protocol/src/me
 | `computer.grants.revoke` | `POST .../computer/grants/{grant_id}/revoke` (`expected_revision`) | `computer:authorize` and a person with session Admin | The grant is revoked, queued and claimed actions stop, the target closes, and the relay reconciles. A service caller is refused `forbidden_scope`. |
 | `computer.resume` | `POST .../computer/targets/{target_id}/resume` | `computer:authorize` and a person | A target that waits for the person becomes ready with its snapshot dropped (every ref is stale). A target that does not wait is returned unchanged. |
 | `computer.takeover.report` | `POST .../computer/targets/{target_id}/takeover` (`reason` is `user_takeover` or `elevated_window`, optional `target_epoch`) | `computer:control` | The app's native controller reports what the shell saw. Inert for a foreign, stale, closed or already waiting target. |
+| `computer.consent.screenshots` | `POST .../computer/consent/screenshots` (`enabled`) | `computer:authorize` | The person's consent for screenshot pixels to reach the model. Kept in memory, default off, cleared on unbind. |
+| `computer.captures.upload` | `POST .../computer/captures/{action_id}` (`artifact_id`, `data_base64`, controller reference) | `computer:control` | The bound controller uploads the PNG of a screenshot action; the host verifies it against the receipt before it keeps it. |
 
 ## The relay
 
@@ -104,7 +106,7 @@ REST methods on the host, routes in `COMPUTER_ROUTES` (`packages/protocol/src/me
 
 The first rule that matches wins. The gate reads the window title of the target, and the element from the last snapshot. The native side reports no process name yet, so a terminal is known by its title until it does.
 
-The gate lives in the core port. The plugin declares no hooks, so a plugin cannot skip it. There is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) whose text names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The gate fails closed: an unknown value (no window title, no snapshot element) never lets an action pass a rule it would fail. The decider (rule 3) is not built.
+The gate lives in the core port. The plugin declares no hooks, so a plugin cannot skip it. There is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) whose text names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The gate fails closed: an unknown value (no window title, no snapshot element) never lets an action pass a rule it would fail. Rule 3, the optional decider, is described in the next section.
 
 The gate fails closed: if reading the action input or running the rules throws, the verdict is a `deny` (rule `deny_gate_error`). A `type` text may hold `{{secret:name}}`: the journal and the model see the placeholder; the relay resolves it only when it hands the request to the controller.
 
@@ -113,7 +115,7 @@ The gate fails closed: if reading the action input or running the rules throws, 
 `packages/plugin-computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.
 
 - **Names.** `src/Names.ts` is the one home of its strings: the plugin name `computer-tools`, the turn-tools id `computer`, the tool names (taken from `COMPUTER_TOOL_NAMES` in core), the capability list and the fence label `UNTRUSTED_SCREEN_CONTENT`. The capability string itself is spelled only in `packages/kernel/src/Capabilities.ts`.
-- **Tools offered so far.** Seven: `computer_apps`, `computer_attach`, `computer_snapshot`, `computer_click`, `computer_type`, `computer_key` and `computer_close`. The descriptions in `src/Descriptions.ts` are provisional guarded texts: they still need a benchmark report and a row in `tests/guards/evidence-gate.json`. `computer_screenshot` comes in a later step; a words test keeps the described names a subset of `COMPUTER_TOOL_NAMES`. Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
+- **Tools offered.** Eight: `computer_apps`, `computer_attach`, `computer_snapshot`, `computer_click`, `computer_type`, `computer_key`, `computer_screenshot` and `computer_close`. `computer_screenshot` is a `read` tool (`computerToolAccess`). The descriptions in `src/Descriptions.ts` are provisional guarded texts: they still need a benchmark report and a row in `tests/guards/evidence-gate.json`. The new text of `computer_screenshot` needs a benchmark report and a row in the evidence gate. A words test keeps the described names equal to `COMPUTER_TOOL_NAMES` (all eight). Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
 - **A call.** The tool checks the generation, `prepare`s one action through the port, then `await`s its terminal view. The view (`src/View.ts`) holds ids, epochs, outcomes and refusal codes, and never the controller identity, the typed text, the process id or a private path. Every string read from the screen (window title, element name, role, value, process name) is fenced as `UNTRUSTED_SCREEN_CONTENT` with a nonce, after the port redacts the registered secrets.
 - **Port unavailable.** When the plugin has no port, the factory offers nothing. When the port is there but `begin` answers `{ unavailable: true, reason }` (`os`, `elevated_host` or `no_owner`), the tools are still offered and every call is refused with a text that names the reason. Cleanup calls `cancelAll` of the generation.
 - **Limits.** A tool call times out after 40 s. The output ceiling is 90000 characters.
@@ -146,14 +148,24 @@ The Rust side of the engine is described under its own heading below.
 - A fault after the input was dispatched gives an `uncertain` receipt (`mutation_outcome_unknown`). It is never replayed. The model takes a new snapshot and checks.
 - The `windows` crate gets one more feature for this: `Win32_UI_Input_KeyboardAndMouse`.
 
-Screenshots are manifest-only to the model unless the person turns on a consent flag (default off). They are not built yet.
+## Screenshots (c6)
+
+**The pixel rule.** The model gets a manifest only (`capture_id` `cc_<actionId>`, sha256, bytes, width, height, media_type) unless the person turns on Settings > Computer > Send screenshots to the model. The flag is off by default. The app tells the host through `computer.consent.screenshots` (`{ enabled }`, scope `computer:authorize`). The host keeps it in memory in the relay: it is cleared when the controller unbinds or another binds, and a restart sets it off. The port copies it into `grant.screenshots` when it mints the implicit grant, and `generation.pixels(captureId, caller)` returns the PNG bytes only while the flag holds for the grant of that capture. It fails closed: `null` when the flag is off, the capture is not ready, or the capture, session or grant is stale, expired or revoked.
+
+**The tool.** `computer_screenshot` takes `target_id` and `expected_target_epoch`, awaits the terminal action like the others and returns the fenced manifest JSON. When `pixels` returns bytes, the result also carries one PNG file (`AiToolFiles`, which `HostedTool` now accepts). When `pixels` returns `null` or throws, the result is the manifest only. A refused or uncertain capture gives its receipt view and no file. The manifest holds only what the receipt and the journal give; the plugin names no path and no controller identity. Screen content is untrusted data.
+
+**Custody.** The native side captures the granted window only, as a bounded PNG, and uploads the bytes through `computer.captures.upload` (`POST .../computer/captures/{action_id}`, scope `computer:control`, fields `action_id`, controller reference, `artifact_id`, `data_base64`) before it posts the screenshot receipt. The host checks the PNG signature, the size, the dimensions and the sha256 against the receipt, within `COMPUTER_CONTROLLER_LIMITS.captureBytes`, `captureWidth` and `captureHeight`, then keeps the blob and commits the capture (`awaiting_bytes`, staged, stored, ready). A late, foreign or mismatching upload is refused and the capture is discarded or abandoned. `ComputerCaptureService` in `packages/sessions/src/services/ComputerCaptures.ts` owns this.
+
+**The decider (rule 3).** It is off unless the host option `computerDecider` names a `model` (optional `timeoutMs`, default 2000, at most 5000). Then a write action that rules 1 and 2 allow goes to one cheap model call (`packages/host/src/computer/Decider.ts`). The answer is one JSON object `{ risk, step_done }`, checked by a strict zod schema. Only `risk: low` with `step_done: true` allows the action. A malformed, late or missing answer, a client error or an unknown risk means ask the person. There is no approval screen yet, so ask ends as a `gate_denied` refusal. The prompt carries the action kind, the window title and the element role and name. It never carries typed text (only its length and whether it has a line break).
+
+**Not built yet.** Access profiles for computer use are slice c7. The window title and the capture time are not in the manifest yet: the receipt does not carry them.
 
 ## Platform state
 
 | Target | State |
 |---|---|
-| Windows | UI Automation read (`apps`, `attach`, `snapshot`, `close`) and native input for `click`, `type` and `key`, reachable only with a drive grant. `screenshot` answers a `refused` receipt with `unsupported_target`. |
-| macOS, Linux, any other target | Every command answers `native_unavailable` (`NoneEngine`, `EngineCapabilities::NONE`). This code is behind `cfg` and is not compiled on Windows. |
+| Windows | UI Automation read (`apps`, `attach`, `snapshot`, `close`) and native input for `click`, `type` and `key`, reachable only with a drive grant. `screenshot` captures the granted window with Windows Graphics Capture (`can_screenshot` is true there). |
+| macOS, Linux, any other target | Every command answers `native_unavailable` (a screenshot would answer `unsupported_target` from an engine without `can_screenshot`) (`NoneEngine`, `EngineCapabilities::NONE`). This code is behind `cfg` and is not compiled on Windows. |
 
 A refusal is always a receipt. A Rust error happens only for a malformed operation or for a caller that is not the trusted main window.
 
@@ -241,7 +253,7 @@ Run on Windows in the fixture app (a text box, a button named Save, a button nam
 
 ## Not built
 
-`computer_screenshot` has no native action behind it. Screenshots, the decider of the gate (rule 3) and access profiles are not built. The stop, resume, status and takeover methods exist on the host; the shell that reports a takeover and the app screens that call them are described in their own sections once built.
+Access profiles (c7) are not built. Screenshots and the decider are built (see Screenshots (c6)). The stop, resume, status and takeover methods exist on the host; the shell that reports a takeover and the app screens that call them are described in their own sections once built.
 
 ## The person's controls
 

@@ -428,6 +428,8 @@ export const CASES: readonly Case[] = [
   { method: "computer.grants.revoke", params: () => ({ grantId: FAKE, expectedRevision: 1 }), error: "automation_resource_not_found" },
   { method: "computer.resume", params: () => ({ targetId: FAKE }), error: "automation_resource_not_found" },
   { method: "computer.takeover.report", params: () => ({ targetId: FAKE, reason: "user_takeover" }), error: "automation_resource_not_found" },
+  { method: "computer.captures.upload", params: () => ({ actionId: FAKE, controllerInstanceId: "conformance", controllerEpoch: 1, artifactId: FAKE, dataBase64: "AA==" }), error: "version_conflict" },
+  { method: "computer.consent.screenshots", params: () => ({ enabled: false }) },
   { method: "browser.captures.get", params: () => ({ captureId: FAKE }), error: "browser_resource_not_found" },
   { method: "browser.captures.list", params: () => ({ sessionId: FAKE }), error: "session_not_found" },
   { method: "browser.captures.read", params: () => ({ captureId: FAKE }), error: "browser_resource_not_found" },

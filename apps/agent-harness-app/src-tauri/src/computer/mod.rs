@@ -1,6 +1,10 @@
 //! Computer use, native side: the engine seam, the real Windows read engine and the three fixed commands.
-//! Slice c4 adds click, type and key behind the grant mode; screenshot is still refused as `unsupported_target`.
+//! Slice c4 adds click, type and key behind the grant mode. Slice c6 adds the screenshot of the attached window: the receipt carries the manifest,
+//! the shell holds the PNG until the app takes it (`capture`) and releases it (`release_capture`).
 //! Every refusal is a receipt, never a Rust error. The decisions are pure and run over any `ComputerEngine`; the OS calls are thin.
+pub(crate) mod capture;
+#[cfg(windows)]
+mod capture_win;
 pub(crate) mod engine;
 #[cfg(test)]
 pub(crate) mod fake;
@@ -11,6 +15,8 @@ pub(crate) mod uia;
 mod uia_win;
 pub(crate) mod windows;
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use capture::{encode_capture, zeroise, MAX_CAPTURE_BYTES, MAX_CAPTURE_DIM, MAX_CAPTURE_PIXELS};
 use engine::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -79,7 +85,7 @@ enum ActionWire {
     Click { expected_target_epoch: u64, element_ref: String },
     Type { expected_target_epoch: u64, element_ref: String, text: String },
     Key { expected_target_epoch: u64, key: String },
-    Screenshot,
+    Screenshot { expected_target_epoch: u64 },
     Close,
 }
 
@@ -98,6 +104,11 @@ fn receipt(request: &RequestWire, kind: &str, body: Value) -> Value {
         target.extend(extra);
     }
     out
+}
+
+/// The artifact id of the capture of one action (the wire pattern is `[A-Za-z0-9][A-Za-z0-9_-]*`; action ids are such words).
+fn capture_artifact_id(action_id: &str) -> String {
+    format!("cc_{action_id}")
 }
 
 fn refused(request: &RequestWire, code: &str) -> Value {
@@ -155,6 +166,14 @@ pub(crate) struct Controller {
     cancelled: Arc<Mutex<HashSet<String>>>,
     /// Action ids whose input went out with an unknown outcome, and the code of it. The same id is answered from here and never run again.
     uncertain: Vec<(String, &'static str)>,
+    /// The PNG of the latest screenshot, until the app takes it and releases it. At most one is held.
+    held: Option<HeldCapture>,
+}
+
+/// The bytes of one screenshot that the app has not released yet.
+struct HeldCapture {
+    action_id: String,
+    png: Vec<u8>,
 }
 
 /// How many uncertain action ids the controller remembers.
@@ -167,7 +186,46 @@ impl Controller {
 
     /// `cancelled` is shared with the caller: an action id put there is refused before it reaches the engine.
     pub(crate) fn with_cancel(engine: Box<dyn ComputerEngine>, cancelled: Arc<Mutex<HashSet<String>>>) -> Self {
-        Controller { engine, attached: None, target_epoch: 0, snapshots: 0, cancelled, uncertain: Vec::new() }
+        Controller { engine, attached: None, target_epoch: 0, snapshots: 0, cancelled, uncertain: Vec::new(), held: None }
+    }
+
+    /// Drop the held capture and overwrite its bytes.
+    fn drop_capture(&mut self) {
+        if let Some(held) = self.held.take() {
+            zeroise(held.png);
+        }
+    }
+
+    /// The held PNG of this action as base64. Reading does not release it: a failed upload can read it again.
+    pub(crate) fn capture_base64(&self, action_id: &str) -> Option<String> {
+        self.held.as_ref().filter(|h| h.action_id == action_id).map(|h| STANDARD.encode(&h.png))
+    }
+
+    /// The app is done with the capture of this action (uploaded, failed or cancelled). Another action's capture stays.
+    pub(crate) fn release_capture(&mut self, action_id: &str) {
+        if self.held.as_ref().is_some_and(|h| h.action_id == action_id) {
+            self.drop_capture();
+        }
+    }
+
+    /// The screenshot of the attached window: stale target and unsupported engine first, then the engine, then the limits.
+    fn screenshot(&mut self, req: &RequestWire, expected_epoch: u64) -> Value {
+        if !self.engine.capabilities().can_screenshot {
+            return refused(req, refusal::UNSUPPORTED_TARGET);
+        }
+        if !self.attached_matches(req) || expected_epoch != self.target_epoch {
+            return refused(req, refusal::STALE_TARGET);
+        }
+        let encoded = self.engine.screenshot().and_then(|frame| encode_capture(&frame, MAX_CAPTURE_DIM, MAX_CAPTURE_PIXELS, MAX_CAPTURE_BYTES));
+        match encoded {
+            Ok(capture) => {
+                self.drop_capture();
+                let manifest = json!({ "artifact_id": capture_artifact_id(&req.action_id), "sha256": capture.sha256, "bytes": capture.png.len(), "width": capture.width, "height": capture.height, "media_type": "image/png" });
+                self.held = Some(HeldCapture { action_id: req.action_id.clone(), png: capture.png });
+                receipt(req, "screenshot", json!({ "target_epoch": self.target_epoch, "capture": manifest }))
+            }
+            Err(e) => refused(req, e.code()),
+        }
     }
 
     /// The receipt of a drive action: refusals first (mode, drive support, stale target), then the engine call.
@@ -209,6 +267,7 @@ impl Controller {
 
     /// Release held input and drop the attached window. Not an error when nothing is attached or the engine is unavailable.
     pub(crate) fn reset(&mut self) {
+        self.drop_capture();
         let _ = self.engine.release_input();
         self.attached = None;
         let _ = self.engine.close();
@@ -248,6 +307,7 @@ impl Controller {
                 }
                 match self.engine.attach(&identity) {
                     Ok(info) => {
+                        self.drop_capture();
                         self.attached = Some(identity.clone());
                         self.target_epoch += 1;
                         let title = clamp_chars(&strip_format_chars(&info.title), MAX_NAME_CHARS);
@@ -275,6 +335,7 @@ impl Controller {
             ActionWire::Type { expected_target_epoch, element_ref, text } => self.drive(&req, *expected_target_epoch, |e| e.type_text(element_ref, text)),
             ActionWire::Key { expected_target_epoch, key } => self.drive(&req, *expected_target_epoch, |e| e.press_key(key)),
             ActionWire::Close => {
+                self.drop_capture();
                 let _ = self.engine.release_input();
                 self.attached = None;
                 match self.engine.close() {
@@ -282,7 +343,7 @@ impl Controller {
                     Err(e) => refused(&req, e.code()),
                 }
             }
-            ActionWire::Screenshot => refused(&req, refusal::UNSUPPORTED_TARGET),
+            ActionWire::Screenshot { expected_target_epoch } => self.screenshot(&req, *expected_target_epoch),
         })
     }
 }
@@ -290,6 +351,7 @@ impl Controller {
 impl Drop for Controller {
     /// Whatever ends the controller (a closed channel, a panic that unwinds), nothing stays pressed.
     fn drop(&mut self) {
+        self.drop_capture();
         let _ = self.engine.release_input();
     }
 }
@@ -298,6 +360,8 @@ enum Job {
     Perform { request: Value, reply: Sender<Result<Value, String>> },
     Reset { reply: Sender<()> },
     Resume { reply: Sender<()> },
+    Capture { action_id: String, reply: Sender<Option<String>> },
+    ReleaseCapture { action_id: String, reply: Sender<()> },
 }
 
 /// One thread that owns the engine (COM wants one apartment) and runs the jobs in order.
@@ -339,6 +403,13 @@ impl Worker {
                             controller.resume();
                             let _ = reply.send(());
                         }
+                        Job::Capture { action_id, reply } => {
+                            let _ = reply.send(controller.capture_base64(&action_id));
+                        }
+                        Job::ReleaseCapture { action_id, reply } => {
+                            controller.release_capture(&action_id);
+                            let _ = reply.send(());
+                        }
                     }
                 }
             })
@@ -369,6 +440,19 @@ impl Worker {
     pub(crate) fn resume(&self) -> Result<(), String> {
         let (reply, answer) = channel();
         self.jobs.send(Job::Resume { reply }).map_err(|e| e.to_string())?;
+        answer.recv_timeout(JOB_TIMEOUT).map_err(|e| e.to_string())
+    }
+
+    /// The PNG of a screenshot action as base64, or `None` when nothing is held for it.
+    pub(crate) fn capture(&self, action_id: String) -> Result<Option<String>, String> {
+        let (reply, answer) = channel();
+        self.jobs.send(Job::Capture { action_id, reply }).map_err(|e| e.to_string())?;
+        answer.recv_timeout(JOB_TIMEOUT).map_err(|e| e.to_string())
+    }
+
+    pub(crate) fn release_capture(&self, action_id: String) -> Result<(), String> {
+        let (reply, answer) = channel();
+        self.jobs.send(Job::ReleaseCapture { action_id, reply }).map_err(|e| e.to_string())?;
         answer.recv_timeout(JOB_TIMEOUT).map_err(|e| e.to_string())
     }
 
@@ -412,6 +496,10 @@ enum Operation {
     Capabilities,
     Perform { request: Value },
     Cancel { action_id: String },
+    /// The held PNG of a screenshot action: `{ data_base64 }`, or an error when nothing is held.
+    Capture { action_id: String },
+    /// The app is done with the PNG: the shell overwrites and drops it.
+    ReleaseCapture { action_id: String },
     Reset,
 }
 
@@ -456,6 +544,11 @@ pub async fn computer_control(window: WebviewWindow, operation: Value) -> Result
             worker().cancel(action_id);
             Ok(json!({}))
         }
+        Operation::Capture { action_id } => match worker().capture(action_id)? {
+            Some(data) => Ok(json!({ "data_base64": data })),
+            None => Err("no capture is held for this action".to_string()),
+        },
+        Operation::ReleaseCapture { action_id } => worker().release_capture(action_id).map(|()| json!({})),
         Operation::Reset => worker().reset().map(|()| json!({})),
     })
     .await
@@ -578,10 +671,120 @@ mod tests {
         assert_eq!(run(&mut c, json!({ "kind": "close", "expected_target_epoch": 1 }))["kind"], "closed");
     }
 
+    fn shot(epoch: u64) -> Value {
+        json!({ "kind": "screenshot", "expected_target_epoch": epoch })
+    }
+
     #[test]
-    fn screenshot_is_unsupported_in_this_slice() {
-        let action = json!({ "kind": "screenshot", "expected_target_epoch": 1 });
-        assert_eq!(code(&run(&mut controller(), action)), ("refused", "unsupported_target"));
+    fn screenshot_answers_a_manifest_that_matches_the_held_bytes() {
+        let mut c = controller();
+        attach(&mut c);
+        let receipt = run(&mut c, shot(1));
+        assert_eq!(receipt["kind"], "screenshot");
+        assert_eq!(receipt["target_epoch"], 1);
+        let capture = &receipt["capture"];
+        assert_eq!(capture["artifact_id"], "cc_a1");
+        assert_eq!(capture["media_type"], "image/png");
+        assert_eq!((capture["width"].as_u64(), capture["height"].as_u64()), (Some(8), Some(6)));
+        let png = STANDARD.decode(c.capture_base64("a1").unwrap()).unwrap();
+        assert_eq!(capture["bytes"].as_u64(), Some(png.len() as u64));
+        assert_eq!(capture["sha256"], capture::sha256_hex(&png));
+        assert_eq!(&png[1..4], b"PNG");
+    }
+
+    #[test]
+    fn screenshot_refusals() {
+        let mut c = controller();
+        assert_eq!(code(&run(&mut c, shot(0))), ("refused", "stale_target"));
+        attach(&mut c);
+        assert_eq!(code(&run(&mut c, shot(9))), ("refused", "stale_target"));
+        let other = c.perform(&request(shot(1), "w2", 2, 2000), NOW).unwrap();
+        assert_eq!(code(&other), ("refused", "stale_target"));
+        assert!(c.capture_base64("a1").is_none());
+    }
+
+    #[test]
+    fn an_engine_without_screenshot_support_refuses_as_unsupported_target() {
+        struct NoShots(FakeEngine);
+        impl ComputerEngine for NoShots {
+            fn capabilities(&self) -> EngineCapabilities {
+                EngineCapabilities { can_screenshot: false, ..self.0.capabilities() }
+            }
+            fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {
+                self.0.list_windows()
+            }
+            fn attach(&mut self, i: &WindowIdentity) -> EngineResult<WindowInfo> {
+                self.0.attach(i)
+            }
+            fn snapshot(&mut self) -> EngineResult<Snapshot> {
+                self.0.snapshot()
+            }
+            fn close(&mut self) -> EngineResult<()> {
+                self.0.close()
+            }
+        }
+        let mut c = Controller::new(Box::new(NoShots(FakeEngine::new(99, vec![info("w1", 1, false)], vec![]))));
+        attach(&mut c);
+        assert_eq!(code(&run(&mut c, shot(1))), ("refused", "unsupported_target"));
+    }
+
+    #[test]
+    fn an_engine_fault_is_a_refusal_and_holds_nothing() {
+        let mut engine = FakeEngine::new(99, vec![info("w1", 1, false)], vec![]);
+        engine.inject(fake::Failure::Unavailable);
+        let mut c = Controller::new(Box::new(engine));
+        // the first failing call is the attach: it is refused, so nothing is attached and a screenshot is stale
+        assert_eq!(code(&attach(&mut c)), ("refused", "native_unavailable"));
+        assert_eq!(code(&run(&mut c, shot(0))), ("refused", "stale_target"));
+        assert!(c.held.is_none());
+    }
+
+    #[test]
+    fn release_drops_only_the_named_capture() {
+        let mut c = controller();
+        attach(&mut c);
+        run(&mut c, shot(1));
+        c.release_capture("other");
+        assert!(c.capture_base64("a1").is_some());
+        assert!(c.capture_base64("other").is_none());
+        c.release_capture("a1");
+        assert!(c.capture_base64("a1").is_none());
+    }
+
+    #[test]
+    fn at_most_one_capture_is_held() {
+        let mut c = controller();
+        attach(&mut c);
+        run(&mut c, shot(1));
+        let mut second = request(shot(1), "w1", 1, 2000);
+        second["action_id"] = json!("a2");
+        c.perform(&second, NOW).unwrap();
+        assert!(c.capture_base64("a1").is_none());
+        assert!(c.capture_base64("a2").is_some());
+    }
+
+    #[test]
+    fn reset_close_and_a_new_attach_drop_the_capture() {
+        let table: [fn(&mut Controller); 3] = [|c| c.reset(), |c| { run(c, json!({ "kind": "close", "expected_target_epoch": 1 })); }, |c| { attach(c); }];
+        for end in table {
+            let mut c = controller();
+            attach(&mut c);
+            run(&mut c, shot(1));
+            assert!(c.capture_base64("a1").is_some());
+            end(&mut c);
+            assert!(c.capture_base64("a1").is_none());
+        }
+    }
+
+    #[test]
+    fn the_worker_serves_and_releases_a_capture() {
+        let worker = Worker::spawn(|| Box::new(FakeEngine::new(99, vec![info("w1", 1, false)], vec![])));
+        let far = now_ms() + 60_000;
+        worker.perform(request(json!({ "kind": "attach", "window_id": "w1", "mode": "observe" }), "w1", 1, far)).unwrap();
+        assert_eq!(worker.perform(request(shot(1), "w1", 1, far)).unwrap()["kind"], "screenshot");
+        assert!(worker.capture("a1".into()).unwrap().is_some());
+        worker.release_capture("a1".into()).unwrap();
+        assert!(worker.capture("a1".into()).unwrap().is_none());
     }
 
     fn drive_controller() -> (Controller, Arc<Mutex<Vec<String>>>) {

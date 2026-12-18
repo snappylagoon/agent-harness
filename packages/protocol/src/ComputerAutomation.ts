@@ -62,7 +62,6 @@ export const ComputerControllerRequestWireSchema = z.strictObject({ identity: Co
   const observeOnly = request.authority.mode === ComputerGrantMode.Observe;
   if (observeOnly && DRIVE_ACTIONS.includes(request.action.kind)) context.addIssue({ code: "custom", message: "the grant is observe only" });
   if (observeOnly && request.action.kind === ComputerActionKind.Attach && request.action.mode === ComputerGrantMode.Drive) context.addIssue({ code: "custom", message: "the grant is observe only" });
-  if (request.action.kind === ComputerActionKind.Screenshot && !request.authority.screenshots) context.addIssue({ code: "custom", message: "screenshot capture is not authorized" });
 });
 
 export interface ComputerSnapshotNode { readonly elementRef: string; readonly role: string; readonly name: string; readonly value?: string }

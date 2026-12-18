@@ -27,7 +27,7 @@ async function world() {
 
 test("the controller methods and the takeover report need the computer:control scope", () => {
   const own = METHOD_LIST.filter(method => method.scope === Scope.ComputerControl);
-  expect(own.map(method => method.method)).toEqual(["computer.controller.bind", "computer.controller.unbind", "computer.actions.pending", "computer.actions.claim", "computer.actions.receipt", "computer.takeover.report"]);
+  expect(own.map(method => method.method)).toEqual(["computer.controller.bind", "computer.controller.unbind", "computer.actions.pending", "computer.actions.claim", "computer.actions.receipt", "computer.takeover.report", "computer.captures.upload"]);
 });
 
 test("a bound controller sees the queued action, claims it once and has one receipt accepted", async () => {
@@ -57,4 +57,35 @@ test("a controller of another epoch cannot claim", async () => {
 test("a receipt that names another action is refused invalid_input", async () => {
   const w = await world();
   await expect(w.client.computer.actions.receipt({ actionId: "other", receipt: w.attached("Notepad") })).rejects.toMatchObject({ code: "invalid_input" });
+});
+
+const upload = (w: Awaited<ReturnType<typeof world>>, reference: typeof REFERENCE) => w.client.computer.captures.upload({ actionId: w.queued.id, ...reference, artifactId: "art", dataBase64: "AA==" });
+
+test.each([
+  ["the controller was unbound", async (w: Awaited<ReturnType<typeof world>>) => { await w.client.computer.controller.unbind({}); return REFERENCE; }],
+  ["the epoch is another one", async () => ({ ...REFERENCE, controllerEpoch: 2 })],
+])("a capture upload is refused version_conflict when %s", async (_name, change) => {
+  const w = await world();
+  await expect(upload(w, await change(w))).rejects.toMatchObject({ code: "version_conflict" });
+});
+
+test("a capture upload for an action that waits for no bytes is refused version_conflict", async () => {
+  const w = await world();
+  await expect(upload(w, REFERENCE)).rejects.toMatchObject({ code: "version_conflict" });
+});
+
+test("the screenshot consent of the person is off by default, set by the method, and cleared when the controller unbinds or another binds", async () => {
+  const w = await world();
+  const relay = w.host.computerAutomationRelay;
+  expect(relay.screenshotsToModel).toBe(false);
+  await w.client.computer.consent.screenshots({ enabled: true });
+  expect(relay.screenshotsToModel).toBe(true);
+  await w.client.computer.consent.screenshots({ enabled: true });
+  expect(relay.screenshotsToModel).toBe(true);
+  await w.client.computer.controller.unbind({});
+  expect(relay.screenshotsToModel).toBe(false);
+  await w.bind();
+  await w.client.computer.consent.screenshots({ enabled: true });
+  await w.client.computer.controller.bind({ controllerInstanceId: "other", controllerEpoch: 1 });
+  expect(relay.screenshotsToModel).toBe(false);
 });

@@ -4,6 +4,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { newId } from "@agent-harness/core/BrowserInput";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { dockChatSessionIds } from "./Sessions";
+import { createConsentSync } from "./ConsentSync";
 import type { ComputerShellPort } from "./Shell";
 
 /** The Tauri shell as the drain sees it. A computer target has no pane: the shell holds the one attached window. */
@@ -13,6 +14,10 @@ export interface ComputerAutomationPort {
   perform(request: ComputerControllerRequest): Promise<ComputerActionReceipt>;
   cancel(actionId: string): Promise<void>;
   reset(): Promise<void>;
+  /** The PNG a screenshot receipt describes, base64, or null when the shell holds none. Reading does not release it. */
+  capture?(actionId: string): Promise<string | null>;
+  /** The app is done with the capture of this action (uploaded, failed or cancelled): the shell overwrites and drops it. */
+  releaseCapture?(actionId: string): Promise<void>;
 }
 export interface ComputerAdapter { readonly automation: ComputerAutomationPort; /** The person's controls: the shell's facts and commands. */ readonly shell?: ComputerShellPort }
 
@@ -46,6 +51,7 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
   const consumed = new Set<string>();
   const active = new Map<string, AbortController>();
   const instanceId = newId();
+  const consent = createConsentSync(client);
   let bound: Promise<{ controllerInstanceId: string; controllerEpoch: number }> | null = null;
   let generation = 0, stopped = false;
   let queue: Promise<void> = Promise.resolve();
@@ -55,12 +61,24 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
       await port.bind();
       const reference = { controllerInstanceId: instanceId, controllerEpoch: 1 };
       await client.computer.controller.bind(reference);
+      await consent.bound();
       return reference;
     })();
     bound.catch(() => { bound = null; });
     return bound;
   };
-  const post = async (receipt: ComputerActionReceipt): Promise<void> => { await client.computer.actions.receipt({ actionId: receipt.actionId, receipt }).catch(() => undefined); };
+  const post = async (receipt: ComputerActionReceipt): Promise<boolean> => client.computer.actions.receipt({ actionId: receipt.actionId, receipt }).then(() => true, () => false);
+  /** The bytes of a posted screenshot receipt go to the host (it made the capture record from the receipt), then the shell buffer is released. A failure or an abort uploads nothing more: the host ends an unfinished capture at its deadline. */
+  const upload = async (receipt: ComputerActionReceipt, reference: { controllerInstanceId: string; controllerEpoch: number }, abort: AbortController): Promise<void> => {
+    if (receipt.kind !== ComputerReceiptKind.Screenshot) return;
+    try {
+      if (abort.signal.aborted || stopped || !port.capture) return;
+      const dataBase64 = await port.capture(receipt.actionId);
+      if (dataBase64 === null || abort.signal.aborted || stopped) return;
+      await client.computer.captures.upload({ actionId: receipt.actionId, ...reference, artifactId: receipt.capture.artifactId, dataBase64 });
+    } catch { /* not uploaded: nothing false is posted */ }
+    finally { await port.releaseCapture?.(receipt.actionId).catch(() => undefined); }
+  };
   const cancel = (actionId: string): void => { if (!consumed.has(actionId)) return; active.get(actionId)?.abort(); void port.cancel(actionId).catch(() => undefined); };
 
   const run = async (actionId: string, abort: AbortController, started: number): Promise<void> => {
@@ -85,8 +103,10 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
       let receipt: ComputerActionReceipt;
       try { receipt = await port.perform(request); }
       catch { receipt = refusedReceipt(request, ComputerRefusalCode.NativeUnavailable); }
-      await post(receipt);
+      const posted = await post(receipt);
       step(E.ReceiptPosted);
+      if (posted) await upload(receipt, reference, abort);
+      else if (receipt.kind === ComputerReceiptKind.Screenshot) await port.releaseCapture?.(receipt.actionId).catch(() => undefined);
     } catch { step(E.Failed); }
     finally { clearTimeout(timeout); active.delete(actionId); }
   };
@@ -99,10 +119,10 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
     const started = generation;
     queue = queue.then(() => (stopped || abort.signal.aborted || generation !== started ? undefined : run(actionId, abort, started)));
   };
-  const reset = (): void => { generation++; bound = null; for (const id of active.keys()) cancel(id); void port.reset().catch(() => undefined); };
+  const reset = (): void => { generation++; bound = null; consent.unbound(); for (const id of active.keys()) cancel(id); void port.reset().catch(() => undefined); };
   return {
     enqueue, cancel, reset,
-    stop(): void { stopped = true; reset(); void client.computer.controller.unbind({}).catch(() => undefined); },
+    stop(): void { stopped = true; reset(); consent.stop(); void client.computer.controller.unbind({}).catch(() => undefined); },
   };
 }
 

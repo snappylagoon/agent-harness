@@ -224,6 +224,14 @@ export const AiErrorCode = {
   TaskFolderWriterBusy: "task_folder_writer_busy",
   /** `turn_changes.undo`: the session is not in a task folder, so there are no checkpoints to restore from. */
   TaskFolderRequired: "task_folder_required",
+  /** `sessions.branches.switch`: the repo has no local branch with this name. */
+  BranchNotFound: "branch_not_found",
+  /** `sessions.branches.switch`: another worktree holds the branch; data: its path. */
+  BranchCheckedOutElsewhere: "branch_checked_out_elsewhere",
+  /** `sessions.branches.switch`: the working tree has uncommitted changes to tracked files. */
+  WorkingTreeDirty: "working_tree_dirty",
+  /** `sessions.branches.switch`: a turn of the session is running or queued. */
+  SwitchBusy: "switch_busy",
   /** No task folder with this name in the project. */
   WorktreeNotFound: "worktree_not_found",
   /** A branch of the task folder has commits no default branch or remote has: remove it with `force`. */

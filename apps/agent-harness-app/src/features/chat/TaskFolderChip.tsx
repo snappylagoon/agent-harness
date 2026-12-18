@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { GitBranchIcon } from "lucide-react";
+import { FolderIcon } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
@@ -85,7 +85,7 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
 
   const content = (
     <>
-      <GitBranchIcon aria-hidden="true" className={taskFolderIconTone(view.kind)} />
+      <FolderIcon aria-hidden="true" className={taskFolderIconTone(view.kind)} />
       <span className={TASK_FOLDER_LABEL_CLASS}>{view.label}</span>
     </>
   );

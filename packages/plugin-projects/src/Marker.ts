@@ -1,8 +1,8 @@
 import { readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 
-import { IndeterminateWhy, markerAbove, probeGit } from "./Probe";
-import type { IProbeOptions, ProbeResult } from "./Probe";
+import { IndeterminateWhy, markerAbove, probeGit, probeGitAsync } from "./Probe";
+import type { IProbeAsyncOptions, IProbeOptions, ProbeResult } from "./Probe";
 import { remoteOf } from "./Remotes";
 import type { IRemote } from "./Remotes";
 
@@ -117,8 +117,8 @@ export type MarkerProbe = {
   readonly remotes: readonly IRemote[] | null;
 };
 
-export function probeOrMarker(path: string, options: IProbeOptions = {}): MarkerProbe {
-  const probe = probeGit(path, options);
+/** The answer when git did not answer (`indeterminate`, `error`) is read from the `.git` files; shared by `probeOrMarker` and `probeOrMarkerAsync`. */
+function withMarker(probe: ProbeResult, path: string): MarkerProbe {
   if (probe.kind !== "indeterminate" && probe.kind !== "error") {
     return { probe, via: "git", warning: null, remotes: null };
   }
@@ -130,4 +130,13 @@ export function probeOrMarker(path: string, options: IProbeOptions = {}): Marker
   const warning = `${GIT_COULD_NOT_RUN}: ${probe.kind === "error" ? probe.message : probe.why === IndeterminateWhy.NotFound ? GIT_NOT_FOUND_TEXT : GIT_TIMED_OUT_TEXT}`;
   const repo: ProbeResult = { kind: "repo", root: found.root, branch: found.branch, defaultBranch: found.defaultBranch, linkedWorktree: found.linkedWorktree, mainCheckout: found.mainCheckout };
   return { probe: repo, via: "marker", warning, remotes: found.remotes };
+}
+
+export function probeOrMarker(path: string, options: IProbeOptions = {}): MarkerProbe {
+  return withMarker(probeGit(path, options), path);
+}
+
+/** `probeOrMarker` with an awaited git runner (sync or async): the same answer, and the event loop is free while git runs. */
+export async function probeOrMarkerAsync(path: string, options: IProbeAsyncOptions = {}): Promise<MarkerProbe> {
+  return withMarker(await probeGitAsync(path, options), path);
 }

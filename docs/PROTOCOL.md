@@ -168,7 +168,7 @@ One endpoint, `/api/v1/harness/ws`, subprotocol `agent-harness.v1`. A frame is o
 
 ### The feed
 
-`FeedLine` is `{ v: 1, c, e }` with `c` one of `commit`, `observe`, `session`, `marker`, and `e` an event discriminated on `kind`: the 45 loop events, the 3 `hook.*` events (`hook.started`, `hook.completed`, `hook.failed`, class `observe`; the catalogue predates them, so they come from [HOOKS.md](HOOKS.md)), the 14 session events and the 3 markers (`feed.gap`, `feed.end`, `trace.dropped`). The catalogue lists the payload field names of each event, not their types: a field whose type the catalogue or the code states is typed, the rest are `unknown` and optional. A client that does not know a `kind` ignores it.
+`FeedLine` is `{ v: 1, c, e }` with `c` one of `commit`, `observe`, `session`, `marker`, and `e` an event discriminated on `kind`: the 45 loop events, the 3 `hook.*` events (`hook.started`, `hook.completed`, `hook.failed`, class `observe`; the catalogue predates them, so they come from [HOOKS.md](HOOKS.md)), the 14 session events and the 3 markers (`feed.gap`, `feed.end`, `trace.dropped`). The catalogue lists the payload field names of each event, not their types: a field whose type the catalogue or the code states is typed, the rest are `unknown` and optional. The `state` of a `turn.ended` line is a turn state word (`TURN_STATES`), not the engine outcome word. `feed.end` repeats the `seq` of the last event: a reader applies it even when that `seq` is not new. A client that does not know a `kind` ignores it.
 
 ### Server-Sent Events
 

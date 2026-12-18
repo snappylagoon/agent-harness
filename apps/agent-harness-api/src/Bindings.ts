@@ -220,7 +220,7 @@ function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void,
 export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "browser.actions.pending": async (c, p) => ({ items: await c.host.pendingBrowserActions({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }) }),
   "computer.controller.bind": (c, p) => c.host.bindComputerController({ caller: automationCaller(c), controllerInstanceId: p.controllerInstanceId, controllerEpoch: p.controllerEpoch }),
-  "computer.controller.unbind": (c) => c.host.unbindComputerController({ caller: automationCaller(c) }),
+  "computer.controller.unbind": (c, p) => c.host.unbindComputerController({ caller: automationCaller(c), controllerInstanceId: p.controllerInstanceId }),
   "computer.actions.pending": async (c, p) => ({ items: await c.host.pendingComputerActions({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }) }),
   "computer.actions.claim": (c, p) => c.host.claimComputerAction({ caller: automationCaller(c), actionId: p.actionId, controllerInstanceId: p.controllerInstanceId, controllerEpoch: p.controllerEpoch }),
   "computer.actions.receipt": (c, p) => c.host.submitComputerReceipt({ caller: automationCaller(c), actionId: p.actionId, receipt: p.receipt }),

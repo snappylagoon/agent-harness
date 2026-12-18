@@ -83,11 +83,11 @@ export class FakeComputerEngine {
 }
 
 /** A port over the fake engine: `begin` gives a generation whose `prepare` runs the engine at once and `await` returns the terminal view. `unavailable` gives the refused begin. */
-export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" | "no_owner" | "elevated_host", options: { readonly pixels?: boolean } = {}): IComputerAutomationPort & { readonly prepared: FakeAction[]; readonly cancelled: number } {
+export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" | "no_turn" | "no_controller" | "elevated_host", options: { readonly pixels?: boolean; /** Refuse only the first N begins, then give a generation (a controller that binds late). Default: refuse every begin. */ readonly refuseTimes?: number } = {}): IComputerAutomationPort & { readonly prepared: FakeAction[]; readonly cancelled: number; readonly begins: number } {
   const done = new Map<string, IComputerActionView>();
   const prepared: FakeAction[] = [];
   const captures = new Map<string, typeof FAKE_CAPTURE>();
-  const state = { prepared, cancelled: 0 };
+  const state = { prepared, cancelled: 0, begins: 0 };
   const generation: IComputerGeneration = {
     check: () => undefined,
     restriction: async () => undefined,
@@ -106,10 +106,11 @@ export function fakeComputerPort(engine: FakeComputerEngine, unavailable?: "os" 
     async cancelAll() { state.cancelled += 1; },
   };
   return {
-    begin: () => (unavailable === undefined ? generation : { unavailable: true as const, reason: unavailable }),
+    begin: () => { state.begins += 1; return unavailable === undefined || (options.refuseTimes !== undefined && state.begins > options.refuseTimes) ? generation : { unavailable: true as const, reason: unavailable }; },
     checkSecrets: () => undefined,
     redact: (text: string) => text,
     prepared,
     get cancelled() { return state.cancelled; },
+    get begins() { return state.begins; },
   };
 }

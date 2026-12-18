@@ -50,7 +50,10 @@ export function RightSidebar() {
     const widthAt = (x: number): number => clampWidth(start + startX - x, window.innerWidth);
     const paint = (next: number): void => {
       if (aside === null || !aside.isConnected) return; // the column was closed under the drag: nothing to draw
-      for (const { box } of boxes) box.style.width = `${next}px`;
+      for (const { box } of boxes) {
+        box.style.width = `${next}px`;
+        probeCount(ProbeCounter.DragWidthWrite);
+      }
       handle.setAttribute("aria-valuenow", String(next));
     };
     return {

@@ -11,6 +11,8 @@ import { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDeri
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
 import { BrowserProfileErrorCode, browserProfileSlug } from "../../../../packages/core/src/BrowserProfiles";
 import { parseBrowserProfilePatterns } from "@agent-harness/protocol/BrowserAutomation";
+import { ComputerProfileErrorCode, computerProfileSlug } from "../../../../packages/core/src/ComputerProfiles";
+import { parseComputerProfilePatterns } from "@agent-harness/protocol/ComputerAutomation";
 import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
 import { matchMembers } from "../features/settings/ToolGroupEditor";
@@ -329,6 +331,20 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
     return byName[0];
   };
+  // the person's computer access profiles (computer_profiles.put), host-wide, in memory
+  const computerProfiles = new Map<string, DemoProfile>();
+  const computerProfileView = (id: string) => {
+    const { name, description, mode, patterns, createdAt, updatedAt } = computerProfiles.get(id)!;
+    return { id, name, description, mode, patterns, revision: hashOf({ name, description, mode, patterns: [...patterns] }), createdAt, updatedAt };
+  };
+  const computerProfileOf = (key: string): string => {
+    if (computerProfiles.has(key)) return key;
+    const byName = [...computerProfiles].find(([, profile]) => profile.name === key);
+    if (byName === undefined) {
+      throw fail(ComputerProfileErrorCode.NotFound, `no computer profile "${key}"`);
+    }
+    return byName[0];
+  };
   const script: Script = {
     ...files.script,
     "browser_profiles.list": () => ({ items: [...profiles.keys()].map(profileView).sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }),
@@ -356,6 +372,32 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
       }
       return { removed: profiles.delete(profileOf(String(params.profileId))) };
+    },
+    "computer_profiles.list": () => ({ items: [...computerProfiles.keys()].map(computerProfileView).sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }),
+    "computer_profiles.get": (params) => ({ profile: computerProfileView(computerProfileOf(String(params.profileId))) }),
+    "computer_profiles.put": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      const { profileId, name, description, mode, patterns } = params as { profileId?: string; name: string; description?: string; mode: string; patterns: string[] };
+      const id = profileId ?? computerProfileSlug(name);
+      const taken = [...computerProfiles].some(([other, profile]) => other !== id && profile.name.toLowerCase() === name.trim().toLowerCase());
+      if (id === "" || taken) {
+        throw fail(ComputerProfileErrorCode.NameTaken, `a profile named "${name}" exists`);
+      }
+      const parsed = parseComputerProfilePatterns(patterns);
+      if (!parsed.ok) {
+        throw fail(ComputerProfileErrorCode.InvalidPattern, `"${parsed.pattern}" is not a valid pattern (${parsed.problem})`);
+      }
+      const now = new Date().toISOString();
+      computerProfiles.set(id, { name: name.trim(), description: description ?? "", mode, patterns: parsed.patterns, createdAt: computerProfiles.get(id)?.createdAt ?? now, updatedAt: now });
+      return { profile: computerProfileView(id) };
+    },
+    "computer_profiles.delete": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      return { removed: computerProfiles.delete(computerProfileOf(String(params.profileId))) };
     },
     "tool_groups.list": () => ({ items: toolGroupViews(), nextCursor: null }),
     "tool_groups.put": (params) => {

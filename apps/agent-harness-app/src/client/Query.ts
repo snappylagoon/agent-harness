@@ -171,6 +171,8 @@ export const keys = {
     toolGroups: ["commands", "tool-groups"] as const,
     /** The browser access profile queries (`browser_profiles.list`, `.get`); `browser_profiles.changed` invalidates it. */
     browserProfiles: ["commands", "browser-profiles"] as const,
+    /** The computer access profile queries (`computer_profiles.list`, `.get`); `computer_profiles.changed` invalidates it. */
+    computerProfiles: ["commands", "computer-profiles"] as const,
     plugins: ["commands", "plugins"] as const,
     /** The Prompts tab's library (`commands.list` with no session), one prompt's file (`commands.get`) and its export (`commands.export`); a save, an import or a delete invalidates `["commands"]`, so the composer's lists follow. */
     library: ["commands", "library"] as const,

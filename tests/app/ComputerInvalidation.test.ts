@@ -17,3 +17,8 @@ test("every computer event type has a row that makes the computer status stale",
 test("the status key of a session sits under the computer family key", () => {
   expect(keys.computer.status("s1").slice(0, keys.computer.all.length)).toEqual([...keys.computer.all]);
 });
+
+test("a change of the computer profiles makes the profile list stale, not the status", () => {
+  expect(COMPUTER_INVALIDATES[EventType.ComputerProfilesChanged]).toEqual([keys.commands.computerProfiles]);
+  expect(invalidatesOf(EventType.ComputerProfilesChanged)).toEqual([keys.commands.computerProfiles]);
+});

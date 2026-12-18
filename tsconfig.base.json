@@ -100,6 +100,9 @@
       "@agent-harness/plugin-script-tools/*": [
         "./packages/plugin-script-tools/src/*"
       ],
+      "@agent-harness/plugin-browser-tools/*": [
+        "./packages/plugin-browser-tools/src/*"
+      ],
       "@agent-harness/plugin-mcp/*": [
         "./packages/plugin-mcp/src/*"
       ],

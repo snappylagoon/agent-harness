@@ -117,7 +117,7 @@ describe("the catalogue as delegates", () => {
     const host = await open({ catalogDelegates: true });
     const root = host.kernel.root;
     const placeholder = {} as never;
-    const offered = catalogDelegates(root, placeholder, new Set(), { id: "lead", delegates: ["lead", "reviewer", "writer"] });
+    const offered = catalogDelegates(root, placeholder, new Set(), { id: "lead", delegates: ["lead", "reviewer", "writer"] }, undefined, () => ({}));
     expect(offered.map((delegate) => [delegate.name, delegate.background])).toEqual([["agent_reviewer", true], ["agent_writer", true]]);
   });
 });

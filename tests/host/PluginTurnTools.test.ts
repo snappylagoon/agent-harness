@@ -8,6 +8,7 @@ import { aiToolListEverything } from "@agent-harness/agent";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 
+import { pluginTurnToolRows } from "../../packages/host/src/methods/Commands";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
 // Plugin turn tools in the host (docs/PLUGIN_CAPABILITIES.md, "Turn tools"): per-turn factories, default closed, fail closed, cleanup once.
@@ -17,7 +18,7 @@ afterAll(() => rmSync(project, { recursive: true, force: true }));
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const g = globalThis as Record<string, unknown>;
 const log = (): string[] => (g["ttLog"] ??= []) as string[];
-const config = (value: Record<string, { names: string[]; throws?: boolean; delayMs?: number; hangCleanup?: boolean }>): void => void (g["ttConfig"] = value);
+const config = (value: Record<string, { names: string[]; throws?: boolean; delayMs?: number; hangCleanup?: boolean; rows?: unknown[]; listThrows?: boolean }>): void => void (g["ttConfig"] = value);
 beforeEach(() => {
   log().length = 0;
   config({});
@@ -122,5 +123,36 @@ describe("plugin turn tools in the host", () => {
     expect(reasons.some(([source, reason]) => source === "plugin:p" && reason.includes("timed out"))).toBe(true);
     expect(log()).toContain("close:p");
     await kernel.dispose();
+  }, 60_000);
+
+  test("list rows come from live granted entries (a throwing list gives none); toolsEnabled filters the union and the call", async () => {
+    const row = { name: "r1", description: "d", access: "read", scope: "user", skill: "sk" };
+    const listed: [string, Record<string, { names: string[]; rows?: unknown[]; listThrows?: boolean }>, Record<string, string[]> | undefined, unknown[]][] = [
+      ["granted rows, tagged with the plugin", { p: { names: [], rows: [row] } }, { p: GRANT }, [{ plugin: "p", row }]],
+      ["a throwing list gives no rows", { p: { names: [], listThrows: true } }, { p: GRANT }, []],
+      ["no grant gives no rows", { p: { names: [], rows: [row] } }, undefined, []],
+    ];
+    for (const [, one, allow, expected] of listed) {
+      config(one);
+      const kernel = await world(["p"], allow);
+      expect(await pluginTurnToolRows({ kernel } as never, null)).toEqual(expected);
+      await kernel.dispose();
+    }
+    const filtered: [string, readonly string[] | null, string[], number][] = [
+      ["narrow list", ["t1"], ["t1"], 0],
+      ["null keeps all", null, ["t1", "t2"], 1],
+    ];
+    for (const [, toolsEnabled, shown, hiddenInvokes] of filtered) {
+      log().length = 0;
+      config({ p: { names: ["t1", "t2"] } });
+      const kernel = await world(["p"], { p: GRANT });
+      const plugged = await pluginTurnTools(kernel, session, { toolsEnabled });
+      expect(await names(plugged.runtime)).toEqual(shown);
+      expect([...plugged.owners.keys()]).toEqual(shown);
+      await plugged.runtime?.invoke({ tool: "t2", enabled: aiToolListEverything() } as never);
+      expect(log().filter((line) => line === "invoke:p")).toHaveLength(hiddenInvokes);
+      await plugged.runtime?.aclose?.();
+      await kernel.dispose();
+    }
   }, 60_000);
 });

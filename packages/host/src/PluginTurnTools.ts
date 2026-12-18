@@ -28,6 +28,8 @@ export interface PluginTurnToolsOptions {
   readonly cleanupTimeoutMs?: number;
   /** The global kill (`pluginHooks: false`): with it false only bundled plugins offer tools. */
   readonly enabled?: () => boolean;
+  /** The agent's `tools.enabled` list: a plugged tool not in it is dropped after the union and refused in a call. Null or unset: no filter. */
+  readonly toolsEnabled?: readonly string[] | null;
   /** Tool names other sources of the turn already serve (never shadowed). */
   readonly reserved?: ReadonlySet<string>;
   /** Told why a plugin's tools were left out of the turn (`plugin:<id>` and a reason). */
@@ -56,7 +58,7 @@ async function bounded(work: () => void | Promise<void>, ms: number): Promise<vo
 }
 
 /** The one predicate of the grant: live, declares `turn_tools`, and under the global kill only bundled. Used at turn start and at each call. */
-function mayOffer(row: { readonly status: string; readonly capabilities: readonly string[]; readonly trust: string } | undefined, enabled: boolean): boolean {
+export function mayOffer(row: { readonly status: string; readonly capabilities: readonly string[]; readonly trust: string } | undefined, enabled: boolean): boolean {
   if (row === undefined || row.status !== PluginStatus.Active || !row.capabilities.includes(PluginCapability.TurnTools)) {
     return false;
   }
@@ -83,6 +85,7 @@ class PluggedRuntime implements IAiToolRuntime {
     private readonly log: (source: string, reason: string) => void,
     private readonly granted: (owner: string) => boolean,
     private readonly cleanupMs: number,
+    private readonly toolsEnabled: readonly string[] | null = null,
   ) {}
 
   async open(): Promise<this> {
@@ -106,6 +109,9 @@ class PluggedRuntime implements IAiToolRuntime {
       }
       for (const spec of specs) {
         const name = spec.tool.name;
+        if (this.toolsEnabled !== null && !this.toolsEnabled.includes(name)) {
+          continue;
+        }
         if (name === "" || this.reserved.has(name) || this.routes.has(name)) {
           this.log(`plugin:${one.owner}`, `tool "${name}" not offered: empty or already served`);
           continue;
@@ -236,5 +242,5 @@ export async function pluginTurnTools(kernel: Pick<IKernel, "root" | "snapshot">
     return { runtime: undefined, owners };
   }
   const granted = (owner: string): boolean => mayOffer(kernel.snapshot().plugins.find((plugin) => plugin.id === owner), options.enabled?.() !== false);
-  return { runtime: new PluggedRuntime(held, owners, reserved, controller, log, granted, cleanupMs), owners };
+  return { runtime: new PluggedRuntime(held, owners, reserved, controller, log, granted, cleanupMs, options.toolsEnabled ?? null), owners };
 }

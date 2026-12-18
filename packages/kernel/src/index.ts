@@ -36,6 +36,8 @@ export {
   uiOwnerOf,
 } from "./Services";
 export type { IHookEntry, RegistryKey, SeamKey } from "./Services";
+export { HostLookup, requireLookupAccess, scopeLookups } from "./HookLookups";
+export type { IHookIssueFilter, IHookIssueView, IHookLookupScope, IHookLookupSource, IHookLookups, IHookProjectView, IHookSessionView } from "./HookLookups";
 export { HOOK_TIMEOUT_MS, registerHook } from "./Hooks";
 export type { IPluginHookSpec } from "./Hooks";
 export { UI_CONTRACT, UI_SLOT_SINCE } from "@agent-harness/protocol/wire";

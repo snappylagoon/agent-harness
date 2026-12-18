@@ -29,6 +29,7 @@ import type {
 } from "./Entries";
 import { UI_LIMITS, UI_SLOT_CARDINALITY, UI_SLOT_IDS, uiEntryProblems, uiUnknownSlotProblem } from "@agent-harness/protocol/wire";
 
+import type { IHookLookups } from "./HookLookups";
 import { Registry } from "./Registry";
 import type { IRegistryChange } from "./Registry";
 
@@ -41,7 +42,7 @@ export interface IHookEntry {
   readonly event: string;
   readonly kind: "observe" | "gate";
   readonly matcher?: string | readonly string[] | null;
-  readonly handler: (payload: Record<string, unknown>, call: { hookId: string; event: string; signal: AbortSignal }) => unknown;
+  readonly handler: (payload: Record<string, unknown>, call: { hookId: string; event: string; signal: AbortSignal; lookups: IHookLookups }) => unknown;
   readonly timeoutMs?: number;
   readonly failure?: "closed" | "open";
 }

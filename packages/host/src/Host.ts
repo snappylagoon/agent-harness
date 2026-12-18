@@ -94,7 +94,7 @@ import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiP
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
 import type { ExportSessionInput, ExportSessionOutput } from "./methods/Export";
-import { BUILTIN_HOOKS, issueBeforeDelegationHook, scriptToolGateHook } from "./BuiltinHooks";
+import { BUILTIN_HOOKS, scriptToolGateHook } from "./BuiltinHooks";
 import { createGitReader } from "./GitReader";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
@@ -1710,16 +1710,6 @@ class Host implements IHost {
         trustOf: (name, projectRoot) => scriptTools()?.trustOf(name, projectRoot) ?? SCRIPT_TOOL_TRUST.unknown,
         projectRootOf: async (sessionId) => (await scriptTools()?.projectRootOf?.(sessionId)) ?? null,
       }),
-      issueBeforeDelegationHook(async (sessionId, number) =>
-        await this.withEnv(async (env) => {
-          const bound = await env.uow.sessionProjects.get(sessionId);
-          if (bound === null) {
-            return { project: false, state: null };
-          }
-          const issue = number === 0 ? null : await env.uow.issues.getByNumber(this.tenant, bound.projectId, number);
-          return { project: true, state: issue === null ? null : issue.state };
-        }),
-      ),
     ]);
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));

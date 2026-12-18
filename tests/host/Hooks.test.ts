@@ -11,8 +11,8 @@ import type { HostOptions, IHost } from "@agent-harness/host";
 import { MemoryFileStore } from "@agent-harness/sessions/FileStores";
 import { BUILTIN_HOOKS, BUILTIN_HOOK_IDS } from "../../packages/host/src/BuiltinHooks";
 
-/** The guards every host holds: the static ones, then the issue-first guard the host builds over its own lookup. */
-const BUILTIN_IDS = [...BUILTIN_HOOKS.map((hook) => hook.id), BUILTIN_HOOK_IDS.IssueBeforeDelegation];
+/** The guards every host holds: the static ones, then the script tool gate the host builds over its own lookup. */
+const BUILTIN_IDS = [...BUILTIN_HOOKS.map((hook) => hook.id), BUILTIN_HOOK_IDS.ScriptToolGate];
 
 const caller = AiCallerSchema.parse({ id: "ann" });
 const dirs: string[] = [];

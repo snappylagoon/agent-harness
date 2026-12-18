@@ -229,7 +229,7 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
 
 /** Ids and state only: no tenant, caller, request id or controller evidence. */
 function actionView(record: ComputerActionRecord): IComputerActionView {
-  return { id: record.id, targetId: record.targetId, state: record.state as unknown as IComputerActionView["state"] };
+  return { id: record.id, ...(record.targetId === null ? {} : { targetId: record.targetId }), state: record.state as unknown as IComputerActionView["state"] };
 }
 
 /** `ctx.computerAutomation`: the port as a kernel service, so the guarded plugin context can hand out a checked view of it. */

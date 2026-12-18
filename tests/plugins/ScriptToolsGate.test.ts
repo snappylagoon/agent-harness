@@ -2,13 +2,13 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HookDecisionKind, HookDispatcher, HookEvent, SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
+import { HookDecisionKind, HookDispatcher, HookEvent, HookKind, SCRIPT_TOOL_TRUST, builtinHook } from "@agent-harness/agent";
 import type { HookPayload, ScriptToolTrust } from "@agent-harness/agent";
 import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 import { SCRIPT_TOOL_GATE_HOOK_ID } from "@agent-harness/plugin-script-tools/Tools";
 import { SCRIPT_TOOL_GATE_MATCHER, scriptToolDecision as pluginDecision } from "@agent-harness/plugin-script-tools/Gate";
-import { BUILTIN_HOOKS, scriptToolDecision as coreDecision, scriptToolGateHook } from "../../packages/host/src/BuiltinHooks";
+import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 import { mountPluginHooks } from "../../packages/host/src/PluginHooks";
 
 const ASK = HookDecisionKind.Ask;
@@ -22,7 +22,7 @@ interface GateCase {
   readonly contains?: readonly string[];
 }
 
-/** One case list, run by the core gate and by the plugin gate. */
+/** One case list, run by the plugin gate. */
 const CASES: readonly GateCase[] = [
   { label: "create asks", toolName: SCRIPT_TOOL_NAMES.write, toolInput: { op: "create", name: "greet", scope: "user" }, asks: true },
   { label: "update asks", toolName: SCRIPT_TOOL_NAMES.write, toolInput: { op: "update", name: "greet", scope: "project" }, trust: SCRIPT_TOOL_TRUST.trusted, asks: true },
@@ -52,30 +52,19 @@ const CASES: readonly GateCase[] = [
   },
 ];
 
-const decide = (run: typeof coreDecision, c: GateCase) => run({ toolName: c.toolName, toolInput: c.toolInput, ...(c.trust === undefined ? {} : { trust: c.trust }) });
+const decide = (c: GateCase) => pluginDecision({ toolName: c.toolName, toolInput: c.toolInput, ...(c.trust === undefined ? {} : { trust: c.trust }) });
 
-describe.each([
-  ["core", coreDecision],
-  ["plugin", pluginDecision],
-] as const)("scriptToolDecision (%s)", (_runner, run) => {
+describe("scriptToolDecision (plugin)", () => {
   test.each(CASES.map((c) => [c.label, c] as const))("%s", (_label, c) => {
-    const result = decide(run, c);
+    const result = decide(c);
     expect(result?.decision ?? null).toBe(c.asks ? ASK : null);
     for (const part of c.contains ?? []) {
       expect(result?.reason ?? "").toContain(part);
     }
   });
-});
 
-describe("the plugin gate copy", () => {
-  test("it gives the same result as core for every case", () => {
-    for (const c of CASES) {
-      expect(decide(pluginDecision, c)).toEqual(decide(coreDecision, c));
-    }
-  });
-
-  test("its matcher is the matcher of the core hook", () => {
-    expect(SCRIPT_TOOL_GATE_MATCHER).toEqual(scriptToolGateHook().matcher as readonly string[]);
+  test("its matcher is the write tool, the run tool and every native script tool", () => {
+    expect(SCRIPT_TOOL_GATE_MATCHER).toEqual([SCRIPT_TOOL_NAMES.write, SCRIPT_TOOL_NAMES.run, `${SCRIPT_TOOL_PREFIX}*`]);
   });
 });
 
@@ -86,7 +75,7 @@ describe("through the real path", () => {
   const payload = (tool: string, input: unknown, extra: Record<string, unknown> = {}): HookPayload => ({ ...base, tool_name: tool, tool_input: input, ...extra }) as unknown as HookPayload;
   const GRANT = [PluginCapability.ContributeTools, PluginCapability.HooksGate];
 
-  async function world(allow: Record<string, string[]> | undefined, withCore = false) {
+  async function world(allow: Record<string, string[]> | undefined, withBlock = false) {
     const dispatcher = new HookDispatcher();
     for (const hook of BUILTIN_HOOKS) {
       dispatcher.register(hook);
@@ -98,8 +87,8 @@ describe("through the real path", () => {
       reload: { cacheDir: dir },
       ...(allow === undefined ? {} : { allow }),
     });
-    if (withCore) {
-      dispatcher.register(scriptToolGateHook({ trustOf: (name, root) => (name === "known" ? SCRIPT_TOOL_TRUST.needsApproval : SCRIPT_TOOL_TRUST.unknown), projectRootOf: () => null }));
+    if (withBlock) {
+      dispatcher.register(builtinHook({ id: "builtin:test_block_script_write", event: HookEvent.PreToolUse, kind: HookKind.Gate, matcher: [SCRIPT_TOOL_NAMES.write], handler: async () => ({ decision: HookDecisionKind.Block, reason: "blocked by a built-in" }) }));
     }
     const stop = mountPluginHooks(kernel, dispatcher, () => true, () => ({}) as never);
     return { dispatcher, kernel, stop };
@@ -136,12 +125,11 @@ describe("through the real path", () => {
     await kernel.dispose();
   }, 60_000);
 
-  test("strictest wins: with the core hook too, a create asks with the text of the plugin", async () => {
+  test("strictest wins: a built-in block beats the plugin ask on the same create", async () => {
     const { dispatcher, kernel, stop } = await world({ "script-tools": GRANT }, true);
-    const input = { op: "create", name: "x", scope: "user" };
-    const out = await dispatcher.gate(HookEvent.PreToolUse, payload(SCRIPT_TOOL_NAMES.write, input));
-    expect(out.decision).toBe(ASK);
-    expect(out.reason).toBe(pluginDecision({ toolName: SCRIPT_TOOL_NAMES.write, toolInput: input })?.reason as string);
+    const out = await dispatcher.gate(HookEvent.PreToolUse, payload(SCRIPT_TOOL_NAMES.write, { op: "create", name: "x", scope: "user" }));
+    expect(out.decision).toBe(HookDecisionKind.Block);
+    expect(out.reason).toContain("blocked by a built-in");
     stop();
     await kernel.dispose();
   }, 60_000);

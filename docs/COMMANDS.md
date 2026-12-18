@@ -125,7 +125,7 @@ The three that run the engine on demand (`/compact`, `/export`, `/rename` with n
 | `open_queue`, `open_context`, `open_cost`, `open_usage` | `/queue`, `/context`, `/cost`, `/usage` | the queue menu; the meter card, cost and usage |
 | `open_settings`, `open_memory`, `open_labels` | `/settings`, `/memory`, `/labels` | the session settings dialog, the Memory screen, the labels manager |
 | `attach_files`, `open_files`, `open_workspace` | `/attach`, `/files`, `/workspace` | the file picker, the attachments dialog, the working folder |
-| `open_delegates`, `open_skills`, `open_tools`, `open_plugins` | `/delegates`, `/skills`, `/tools`, `/plugins` | the sub-agent menu, the skills list of the "+" menu, and the Tools and Plugins tabs of Settings (`tools.list`, `plugins.list`) |
+| `open_delegates`, `open_skills`, `open_tools`, `open_plugins` | `/delegates`, `/skills`, `/tools`, `/plugins` | the sub-agent menu, the skills list of the "+" menu, and the Tools tab of Settings and the plugins modal (`tools.list`, `plugins.list`) |
 | `open_trace`, `open_doctor`, `explain_setting` | `/trace`, `/doctor`, `/explain <key>` | the last turn's trace, Settings > Doctor, the explanation of `key` |
 | `show_help`, `set_theme`, `toggle_sidebar`, `show_version`, `open_search` | `/help [name]`, `/theme [mode]`, `/sidebar`, `/version`, `/search [query]` | the list of commands, `light`, `dark` or `system`, the sidebar, the versions, the history search |
 

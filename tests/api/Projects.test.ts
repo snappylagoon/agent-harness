@@ -106,7 +106,7 @@ describe("task folders over REST", () => {
     const W = `${P}/${project.id}/workspaces`;
     const made = await call(running, "POST", W, { body: { name: "fix-login", branch: "fix-login" } });
     expect(made.status).toBe(200);
-    expect(made.json.data).toMatchObject({ name: "fix-login", repos: [{ name: "tasks-api", kind: "git", mode: "worktree", branch: "fix-login", created: true, hook: "none" }] });
+    expect(made.json.data).toMatchObject({ name: "fix-login", repos: [{ name: "tasks-api", kind: "git", mode: "worktree", branch: "fix-login", created: true, setup: { state: "none", command: null, hash: null } }] });
 
     writeFileSync(join(made.json.data.repos[0].path, "scratch.txt"), "x");
     const listed = await call(running, "GET", W);
@@ -114,7 +114,7 @@ describe("task folders over REST", () => {
 
     const refused = await call(running, "DELETE", `${W}/fix-login`);
     expect({ status: refused.status, code: refused.json.error.code }).toEqual({ status: 409, code: "worktree_dirty" });
-    expect((await call(running, "DELETE", `${W}/fix-login?force=true`)).json).toEqual({ ok: true, data: {} });
+    expect((await call(running, "DELETE", `${W}/fix-login?force=true`)).json).toEqual({ ok: true, data: { repos: [{ repo: "tasks-api", branch: { name: "fix-login", deleted: true } }] } });
     expect((await call(running, "GET", W)).json.data.items).toEqual([]);
   });
 

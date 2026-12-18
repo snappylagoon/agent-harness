@@ -24,7 +24,6 @@ const SNAKE = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 /** Names that break the rule and cannot be renamed, with why. None today. */
 const ALLOWED: ReadonlySet<string> = new Set<string>([]);
 
-const PLUGINS = join(import.meta.dir, "..", "..", "packages").replaceAll("\\", "/");
 
 type Found = { readonly tool: string; readonly schema: Record<string, unknown> };
 
@@ -73,9 +72,9 @@ steps.step("every tool the registries and builtins register, and the search tool
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const kernel = await bootHarness({ plugins: [] });
   world.asyncCleanups.push(async () => await kernel.dispose());
-  await kernel.mount({ id: "builtin", module: `${PLUGINS}/plugin-tools/src/Builtin.ts`, options: { root, tools: [BuiltinTool.CurrentTime, ...DEFAULT_BUILTIN_TOOLS, ...FILES] } } as never);
-  await kernel.mount({ id: "embedding", module: `${PLUGINS}/plugin-seams/src/Embedding.ts`, options: { model: "fake:embed" } } as never);
-  await kernel.mount({ id: "memory", module: `${PLUGINS}/plugin-tools/src/Memory.ts`, options: { tenant: "acme" } } as never);
+  await kernel.mount({ id: "builtin", module: `@agent-harness/plugin-tools/Builtin`, options: { root, tools: [BuiltinTool.CurrentTime, ...DEFAULT_BUILTIN_TOOLS, ...FILES] } } as never);
+  await kernel.mount({ id: "embedding", module: `@agent-harness/plugin-seams/Embedding`, options: { model: "fake:embed" } } as never);
+  await kernel.mount({ id: "memory", module: `@agent-harness/plugin-tools/Memory`, options: { tenant: "acme" } } as never);
   const registered = kernel.root.tools.ids();
   for (const id of registered) {
     found.push({ tool: id, schema: (kernel.root.tools.require(id).inputSchema ?? {}) as Record<string, unknown> });

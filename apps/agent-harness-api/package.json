@@ -13,6 +13,7 @@
     "./Modules": "./src/Modules.ts",
     "./Requests": "./src/Requests.ts",
     "./Vitals": "./src/Vitals.ts",
+    "./Issues": "./src/Issues.ts",
     "./ConsumerPlugins": "./src/ConsumerPlugins.ts",
     "./DesktopProfile": "./src/DesktopProfile.ts"
   },

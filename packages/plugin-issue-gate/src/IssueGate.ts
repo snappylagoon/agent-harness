@@ -1,6 +1,6 @@
 import { HookDecisionKind } from "@agent-harness/agent";
 import { ISSUE_WRITE, IssueState } from "@agent-harness/core";
-import { definePlugin, registerHook } from "@agent-harness/kernel";
+import { PluginCapability, definePlugin, registerHook } from "@agent-harness/kernel";
 import type { IHookLookups } from "@agent-harness/kernel";
 
 // The issue-first guard (docs/ISSUES.md) as a bundled plugin: a delegation of a project chat may leave `issue` out; one that gives it
@@ -51,7 +51,7 @@ export async function issueGateDecision(input: {
 export default definePlugin({
   name: "issue-gate",
   inject: ["hooks"],
-  capabilities: ["hooks_gate"],
+  capabilities: [PluginCapability.HooksGate],
   apply(ctx) {
     registerHook(ctx, {
       id: ISSUE_GATE_HOOK_ID,

@@ -231,7 +231,7 @@ describe("capabilities", () => {
       image: [true, ["openrouter"]],
       video: [true, ["openrouter"]],
       speech: [true, ["openrouter", "openai"]],
-      transcription: [true, ["openrouter", "openai"]],
+      transcription: [true, ["openrouter", "openai", "transcribe_cpp"]],
     });
   });
 });

@@ -6,7 +6,7 @@ import { HARNESS_PREFIX } from "@agent-harness/protocol";
 import { GrantStatus, PluginCapability, PluginTrust } from "@agent-harness/kernel";
 import { PluginCapabilityState, PluginGrants, confirmStep } from "@agent-harness/host/PluginGrants";
 import type { IGrantStore } from "@agent-harness/host/PluginGrants";
-import type { PluginGrantRecord, PluginGrantRow } from "@agent-harness/storage/orm/mikro/repositories/PluginGrants";
+import type { PluginGrantRecord, PluginGrantRow } from "@agent-harness/storage";
 
 import { call, cleanup, startServer } from "../api/Support";
 
@@ -35,7 +35,8 @@ function memoryStore(): IGrantStore & { rows: Map<string, PluginGrantRow> } {
         return { applied: false };
       }
       const next: PluginGrantRecord = input.next;
-      rows.set(key, { ...next, tenant: "t", pluginId: input.plugin, bundleHash: input.bundleHash, capability: input.capability, updatedAt: new Date(0) });
+      const columns = { requestId: null, grantedBy: null, grantedAt: null, expiresAt: null, textHash: null, ...("at" in next ? { grantedAt: next.at } : next) };
+      rows.set(key, { ...columns, state: next.state, tenant: "t", pluginId: input.plugin, bundleHash: input.bundleHash, capability: input.capability, updatedAt: new Date(0) });
       return { applied: true };
     },
     async purgeOldHashes(plugin, keep) {
@@ -132,7 +133,7 @@ describe("stale events", () => {
     const second = grants.get("p", "h1", Tools);
     expect(second).not.toEqual(first);
     // the stored row holds the new request: a write that expects the old one is not applied
-    const stale = await store.applyGrant({ plugin: "p", bundleHash: "h1", capability: Tools, next: { state: GrantStatus.Granted, requestId: "old", grantedBy: "x", grantedAt: null, expiresAt: null, textHash: null }, expectRequestId: first && "requestId" in first ? first.requestId : null });
+    const stale = await store.applyGrant({ plugin: "p", bundleHash: "h1", capability: Tools, next: { state: GrantStatus.Granted, requestId: "old", grantedBy: "x", grantedAt: new Date(0) }, expectRequestId: first && "requestId" in first ? first.requestId : null });
     expect(stale.applied).toBe(false);
     expect(grants.get("p", "h1", Tools)?.status).toBe(GrantStatus.Requested);
   });

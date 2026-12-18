@@ -5,12 +5,12 @@ import { parsePluginsConfig } from "@agent-harness/kernel";
 const row = (extra: Record<string, unknown>) => ({ plugins: [{ id: "p", module: "./p.ts", ...extra }] });
 
 describe("plugins file: isolation", () => {
-  test.each([
+  test.each<[string, Record<string, unknown>]>([
     ["absent", {}],
     ["process", { isolation: "process" }],
   ])("%s is accepted", (_name, extra) => {
     const parsed = parsePluginsConfig(row(extra));
-    expect(parsed.plugins[0]?.isolation).toBe((extra as { isolation?: string }).isolation);
+    expect(parsed.plugins[0]?.isolation).toBe(extra.isolation as "process" | undefined);
   });
 
   test("a row without the field parses unchanged", () => {

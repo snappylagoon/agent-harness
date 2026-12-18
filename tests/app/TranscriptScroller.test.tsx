@@ -29,25 +29,27 @@ async function mounted(top = 400, height = 1000) {
   fireEvent.wheel(viewport, { deltaY: -10 });
   layout.top = top;
   fireEvent.scroll(viewport);
-  return { view, viewport, layout, content, start: view.getByRole("button", { name: "Scroll to start" }), end: view.getByRole("button", { name: "Scroll to end" }) };
+  return { view, viewport, layout, content, start: view.container.querySelector<HTMLButtonElement>("[data-slot=message-scroller-button][data-direction=start]")!, end: view.getByRole("button", { name: "Scroll to end" }) };
 }
 
 describe("transcript jump buttons", () => {
   test.each([
     { top: 0, height: 1000, start: false, end: true },
     { top: 400, height: 1000, start: true, end: true },
-    { top: 800, height: 1000, start: true, end: false },
+    { top: 791, height: 1000, start: true, end: true },
+    { top: 792, height: 1000, start: false, end: false },
+    { top: 800, height: 1000, start: false, end: false },
     { top: 0, height: 200, start: false, end: false },
   ])("at $top with content height $height, start=$start end=$end", async row => {
     const ui = await mounted(row.top, row.height);
     await waitFor(() => {
-      expect(ui.start.getAttribute("data-active")).toBe(String(row.start));
+      expect(!ui.start.hidden && ui.start.getAttribute("data-active") === "true").toBe(row.start);
       expect(ui.end.getAttribute("data-active")).toBe(String(row.end));
     });
   });
 
   test("jumping to the top holds during growth, and the down button returns to the end", async () => {
-    const ui = await mounted(800);
+    const ui = await mounted(400);
     await waitFor(() => expect(ui.start.getAttribute("data-active")).toBe("true"));
     fireEvent.click(ui.start);
     await waitFor(() => expect(ui.layout.top).toBe(0));
@@ -61,5 +63,6 @@ describe("transcript jump buttons", () => {
     await waitFor(() => expect(ui.end.getAttribute("data-active")).toBe("true"));
     fireEvent.click(ui.end);
     await waitFor(() => expect(ui.layout.top).toBe(1000));
+    await waitFor(() => expect(ui.start.hidden).toBe(true));
   });
 });

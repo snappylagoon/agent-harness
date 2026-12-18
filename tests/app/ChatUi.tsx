@@ -70,7 +70,7 @@ export function chatTests(): void {
     };
     test.each([
       ["delegate_question", "Which file?", "Question from Explorer"],
-      ["delegate_result", "It is a.ts", "Result from Explorer"],
+      ["delegate_result", "It is a.ts", "Explorer result"],
     ])("a %s block shows the avatar and the name of its session's agent", async (tag, body, label) => {
       const view = viewOfLive(emptyLiveTurn(`<${tag} session="s1">\n${body}\n</${tag}>`, "t1"), "t1");
       const ui = render(

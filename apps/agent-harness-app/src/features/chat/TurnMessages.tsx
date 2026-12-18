@@ -29,7 +29,7 @@ import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import { agentLabel, delegationsOf, GroupKind, RowState, rowStateOf } from "../subagents/Rows";
+import { agentLabel, agentResultLabel, delegationsOf, GroupKind, RowState, rowStateOf } from "../subagents/Rows";
 import { markOf, taskOf } from "../subagents/States";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { taskLine } from "../sidebar/Agents";
@@ -165,7 +165,6 @@ function blockMeta(block: AgentBlock): string[] {
 }
 
 const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from a sub-agent", [AgentBlockKind.Result]: "Sub-agent result" };
-const NAMED_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from", [AgentBlockKind.Result]: "Result from" };
 
 /** A block of an unknown sender (no session, or no chat to look it up in) or whose delegate is not listed: the generic robot and the plain label. */
 function PlainBlockBubble({ block, clampKey }: { readonly block: AgentBlock; readonly clampKey: string }): ReactNode {
@@ -181,7 +180,8 @@ function NamedBlockBubble({ block, sessionId, session, clampKey }: { readonly bl
   }
   const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
   const task = item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
-  const label = [`${NAMED_LABEL[block.kind]} ${agentLabel(item.agentRef)}`, task].filter((part) => part !== "").join(" · ");
+  const heading = block.kind === AgentBlockKind.Result ? agentResultLabel(item.agentRef) : `Question from ${agentLabel(item.agentRef)}`;
+  const label = [heading, task].filter((part) => part !== "").join(" · ");
   return <BlockBubble icon={agentIconOf(item.agentRef)} lead={<AgentAvatar agentRef={item.agentRef} mark={mark} failed={rowStateOf(mark) === RowState.Failed} />} label={label} text={block.text} meta={blockMeta(block)} clampKey={clampKey} />;
 }
 

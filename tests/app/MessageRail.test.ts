@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { RailLabel, activeIndexOf, activeIndexesOf, plainOf, railMarksOf, sampleOf, tickCapacityOf } from "@agent-harness/app/features/chat/MessageRail";
 import type { RailMark } from "@agent-harness/app/features/chat/MessageRail";
-import type { ToolView } from "@agent-harness/app/feed/Reducer";
+import type { DelegateResult, ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
@@ -35,8 +35,31 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
   ...change,
 });
 const markOf = (change: Partial<TurnView>): RailMark => railMarksOf([view(change)])[0]!;
+const resultOf = (session: string): DelegateResult => ({ session_id: session, job_id: `job-${session}`, call_id: null, status: "done", issue: null, summary: "Done", text: "Done" });
 
 describe("the mark of a turn", () => {
+  test.each([
+    { refs: ["builder"], expected: "Builder result" },
+    { refs: ["reviewer"], expected: "Reviewer result" },
+    { refs: ["qa_reviewer"], expected: "Qa reviewer result" },
+    { refs: ["builder", "reviewer"], expected: "Builder result · Reviewer result" },
+    { refs: ["builder", "builder"], expected: "Builder result" },
+    { refs: [""], expected: RailLabel.SubAgent },
+  ])("delegate refs $refs produce $expected", ({ refs, expected }) => {
+    const results = refs.map((_, at) => resultOf(`child-${at}`));
+    const agents = new Map(refs.map((ref, at) => [`child-${at}`, ref]));
+    expect(railMarksOf([view({ userText: "", userMessages: [], trigger: "job_result", delegateResults: results })], agents)[0]?.title).toBe(expected);
+  });
+
+  test("late agent metadata refreshes the cached title and stable roles reuse the mark", () => {
+    const one = view({ userText: "", userMessages: [], trigger: "job_result", delegateResults: [resultOf("child")] });
+    expect(railMarksOf([one])[0]?.title).toBe(RailLabel.SubAgent);
+    const builder = railMarksOf([one], new Map([["child", "builder"]]))[0];
+    expect(builder?.title).toBe("Builder result");
+    expect(railMarksOf([one], new Map([["child", "builder"]]))[0]).toBe(builder);
+    expect(railMarksOf([one], new Map([["child", "reviewer"]]))[0]?.title).toBe("Reviewer result");
+  });
+
   const rows: readonly (readonly [string, Partial<TurnView>, Partial<RailMark>])[] = [
     ["title is the first non-empty line of what the person said", { userText: "\n\n  First line \nsecond" }, { title: "First line" }],
     ["a turn with only attachments is Attachment", { userText: "", userMessages: [{ messageId: null, text: "", attachments: [{ fileId: "f", name: "a.png", mediaType: "image/png" }] }] }, { title: RailLabel.Attachment }],

@@ -1,5 +1,6 @@
 import { finalTextOf, workOf } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
+import { agentResultLabel } from "../subagents/Rows";
 
 // The pure part of the message rail (docs/APP.md, "Message navigation"): one mark per turn, which marks are drawn as ticks, and which mark is active.
 // The card state is `MessageRailState.ts`; the drawing is `MessageRailView.tsx`.
@@ -37,35 +38,43 @@ export function plainOf(markdown: string): string {
 
 const firstLineOf = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
 
-function titleOf(view: TurnView): string {
+function titleOf(view: TurnView, agentRefs?: ReadonlyMap<string, string>): string {
   const line = firstLineOf(view.userText);
   if (line !== "") return line;
-  if (view.trigger !== null || view.delegateResults.length > 0) return RailLabel.SubAgent;
+  if (view.delegateResults.length > 0) {
+    const labels = view.delegateResults.map(result => {
+      const agentRef = result.session_id === null ? undefined : agentRefs?.get(result.session_id);
+      return agentRef?.trim() ? agentResultLabel(agentRef) : RailLabel.SubAgent;
+    });
+    return [...new Set(labels)].join(" · ");
+  }
+  if (view.trigger !== null) return RailLabel.SubAgent;
   if (view.userMessages.some((message) => message.attachments.length > 0)) return RailLabel.Attachment;
   return RailLabel.Message;
 }
 
-function markOf(view: TurnView): RailMark {
+function markOf(view: TurnView, title: string): RailMark {
   const final = finalTextOf(view, workOf(view));
   const preview = final === null ? "" : plainOf(final);
   const hasFinal = final !== null && preview !== "";
-  return { turnId: view.turnId, title: titleOf(view), preview: hasFinal ? preview : view.live ? RailLabel.Working : "", hasFinal };
+  return { turnId: view.turnId, title, preview: hasFinal ? preview : view.live ? RailLabel.Working : "", hasFinal };
 }
 
-// A view that did not change gives the same mark, so a streaming reply recomputes only its own turn.
-const cache = new WeakMap<TurnView, RailMark>();
+// A stable view and delegate lookup reuse their mark; incoming text recomputes only its own turn.
+const cache = new WeakMap<TurnView, { readonly mark: RailMark; readonly agentRefs: ReadonlyMap<string, string> | undefined }>();
 
 /** One mark per turn, in order, including the turns a sub-agent's result started. */
-export function railMarksOf(views: readonly TurnView[]): RailMark[] {
-  return views.map(railMarkOf);
+export function railMarksOf(views: readonly TurnView[], agentRefs?: ReadonlyMap<string, string>): RailMark[] {
+  return views.map(view => railMarkOf(view, agentRefs));
 }
 
 /** The live mark is replaced independently of the stable history marks. */
-export function railMarkOf(view: TurnView): RailMark {
+export function railMarkOf(view: TurnView, agentRefs?: ReadonlyMap<string, string>): RailMark {
   const known = cache.get(view);
-  if (known !== undefined) return known;
-  const mark = markOf(view);
-  cache.set(view, mark);
+  if (known !== undefined && (view.delegateResults.length === 0 || known.agentRefs === agentRefs)) return known.mark;
+  const title = titleOf(view, agentRefs);
+  const mark = known?.mark.title === title ? known.mark : markOf(view, title);
+  cache.set(view, { mark, agentRefs: view.delegateResults.length === 0 ? undefined : agentRefs });
   return mark;
 }
 

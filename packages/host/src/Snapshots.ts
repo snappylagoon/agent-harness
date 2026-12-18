@@ -7,6 +7,7 @@ import { holdsSecrets } from "@agent-harness/agent";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { runGitAsync } from "@agent-harness/plugin-projects";
+import { GitLane } from "@agent-harness/plugin-projects/GitAsync";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 
 // The per-turn snapshot of a session's working folder (docs/specs/FREEHAND_ADOPTION_PLAN.md, F6a): a hidden git
@@ -240,7 +241,9 @@ function sameDir(a: string, b: string): boolean {
 }
 
 export function createTurnSnapshots(options: TurnSnapshotsOptions): TurnSnapshots {
-  const run = options.run ?? runGitAsync;
+  const base = options.run ?? runGitAsync;
+  // every snapshot git call goes through the snapshot lane: a slow snapshot never starves turn_changes.list, branches.list or branch changes
+  const run: GitRunnerLike = (args, cwd, gitOptions) => base(args, cwd, { lane: GitLane.Snapshot, ...gitOptions });
   // one checkpoint or restore at a time in this host: the walk and the git calls of two sessions never pile up
   const queue = new AsyncLock();
   const useGitList = options.useGitList ?? true;

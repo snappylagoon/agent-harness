@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
 
-import { issueView } from "../../apps/agent-harness-api/src/Issues";
+import { issueView } from "@agent-harness/api/Issues";
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 

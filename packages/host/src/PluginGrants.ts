@@ -8,7 +8,7 @@
  * loses it (the safe side).
  */
 
-import { AiErrorCode } from "@agent-harness/core";
+import { AiErrorCode, AsyncLock, newId } from "@agent-harness/core";
 import { createHash } from "node:crypto";
 import {
   ENFORCED_CAPABILITIES,
@@ -28,7 +28,7 @@ import type { GrantEvent, GrantState, IGrantSource, PluginCapabilityName } from 
 import { SessionRefused } from "@agent-harness/sessions/services";
 import { PluginAuditKind, SYSTEM_ACTOR } from "./PluginAudit";
 import type { PluginAudit } from "./PluginAudit";
-import type { PluginGrantRecord, PluginGrantRow } from "@agent-harness/storage/orm/mikro/repositories/PluginGrants";
+import type { PluginGrantRecord, PluginGrantRow } from "@agent-harness/storage";
 
 /** What the list says of one declared capability: a grant status, or `refused` (the tier never allows it now). */
 export const PluginCapabilityState = { ...GrantStatus, Refused: "refused" } as const;
@@ -111,18 +111,17 @@ const requestIdOf = (state: GrantState | null): string | null => (state?.status 
 function recordOf(state: GrantState): PluginGrantRecord {
   switch (state.status) {
     case GrantStatus.Requested:
-      return { state: state.status, requestId: state.requestId, grantedBy: null, grantedAt: null, expiresAt: null, textHash: null };
+      return { state: state.status, requestId: state.requestId };
     case GrantStatus.Granted:
       return {
         state: state.status,
         requestId: state.requestId,
         grantedBy: state.grantedBy,
         grantedAt: new Date(state.grantedAt),
-        expiresAt: state.expiresAt === null ? null : new Date(state.expiresAt),
-        textHash: null,
+        ...(state.expiresAt === null ? {} : { expiresAt: new Date(state.expiresAt) }),
       };
     default:
-      return { state: state.status, requestId: null, grantedBy: null, grantedAt: new Date(state.at), expiresAt: null, textHash: null };
+      return { state: state.status, at: new Date(state.at) };
   }
 }
 
@@ -154,7 +153,7 @@ export class PluginGrants implements IGrantSource {
   private readonly cache = new Map<string, GrantState>();
   /** The first confirmation of a two-approval grant, by record key. */
   private readonly firsts = new Map<string, string>();
-  private tail: Promise<void> = Promise.resolve();
+  private readonly writes = new AsyncLock();
   /** Write failures (storage gone); the memory stays the truth the kernel reads. */
   readonly failures: string[] = [];
 
@@ -189,7 +188,7 @@ export class PluginGrants implements IGrantSource {
       if (!key.startsWith(prefix) || hash === newHash || this.cache.has(keyOf(pluginId, newHash, wire))) {
         continue;
       }
-      this.step(pluginId, newHash, wire, { kind: GrantEventKind.CodeChanged, bundleHash: newHash, requestId: crypto.randomUUID(), trust }, record);
+      this.step(pluginId, newHash, wire, { kind: GrantEventKind.CodeChanged, bundleHash: newHash, requestId: newId(), trust }, record);
     }
     this.enqueue(async (store) => void (await store.purgeOldHashes(pluginId, newHash)));
   }
@@ -330,7 +329,7 @@ export class PluginGrants implements IGrantSource {
 
   /** Wait for the writes queued so far. */
   async flush(): Promise<void> {
-    await this.tail;
+    await this.writes.run(async () => undefined);
   }
 
   // ---- inside ------------------------------------------------------------------------------------------------------------------
@@ -360,7 +359,7 @@ export class PluginGrants implements IGrantSource {
     if (!parsed.ok || isRefusedNow(tierRule(parsed.name, trust))) {
       return null;
     }
-    return { kind: GrantEventKind.Declared, trust, requestId: crypto.randomUUID(), bundleHash: hash, now: this.deps.now() };
+    return { kind: GrantEventKind.Declared, trust, requestId: newId(), bundleHash: hash, now: this.deps.now() };
   }
 
   private async settle(pluginId: string, hash: string, wire: string, event?: GrantEvent, actor?: string): Promise<IGrantOutcome> {
@@ -397,7 +396,7 @@ export class PluginGrants implements IGrantSource {
   }
 
   private enqueue(write: (store: IGrantStore) => Promise<void>): void {
-    this.tail = this.tail.then(async () => {
+    void this.writes.run(async () => {
       try {
         await this.deps.withStore(write);
       } catch (error) {

@@ -69,29 +69,29 @@ export const ask = (extra: Partial<NearestQuery["within"]> = {}, rest: Partial<N
   ...rest,
 });
 
-/** The rules every `IVectorIndex` keeps (the default brute force, and the opt-in pgvector one): `open` gives a unit of work on a fresh store. */
-export function vectorIndexRules(name: string, open: () => Promise<ISessionUnitOfWork>): void {
+/** The rules every `IVectorIndex` keeps (the default brute force, and the opt-in pgvector one): `open` gives a unit of work on a fresh store. `timeoutMs` is the per-test ceiling of a server-backed index (`setDefaultTimeout` of another file in the same process decides the default, so it is not relied on). */
+export function vectorIndexRules(name: string, open: () => Promise<ISessionUnitOfWork>, timeoutMs?: number): void {
   describe(`the vector index: ${name}`, () => {
     test("ranks by cosine, nearest first, and keeps Float32 precision", async () => {
       const found = await (await world(open)).vectorIndex.nearest(ask());
       expect(found.hits.map((hit) => hit.ownerId)).toEqual(["ann", "bob"]);
       expect(found.hits[1]?.score).toBeCloseTo(0.6, 6);
-    });
+    }, timeoutMs);
 
     test("k limits the owners returned", async () => {
       const found = await (await world(open)).vectorIndex.nearest(ask({}, { k: 1 }));
       expect(found.hits.map((hit) => hit.ownerId)).toEqual(["ann"]);
-    });
+    }, timeoutMs);
 
     test("tenant bound: another tenant's vector is never a candidate, whatever the visibility says", async () => {
       const found = await (await world(open)).vectorIndex.nearest(ask({ visible: createVisibility({ everything: true }) }));
       expect(found.hits.map((hit) => hit.ownerId)).not.toContain("carol");
-    });
+    }, timeoutMs);
 
     test("visibility: only the sessions the caller may view are ranked", async () => {
       const found = await (await world(open)).vectorIndex.nearest(ask({ visible: createVisibility({ ownerIds: ["bob"], tenant: T1 }) }));
       expect(found.hits.map((hit) => hit.ownerId)).toEqual(["bob"]);
-    });
+    }, timeoutMs);
 
     test.each([
       ["everything in the tenant", {}, [], ["file-ann", "file-bob"]],
@@ -101,12 +101,12 @@ export function vectorIndexRules(name: string, open: () => Promise<ISessionUnitO
     ])("file units: %s", async (_name, within, deleted, expected) => {
       const found = await (await fileUnitWorld(open, deleted)).vectorIndex.nearest(askUnits(within));
       expect(found.hits.map((hit) => hit.ownerId).sort()).toEqual(expected);
-    });
+    }, timeoutMs);
 
     test("remove drops every vector of an owner", async () => {
       const uow = await world(open);
       expect(await uow.vectorIndex.remove("turn_summary", "ann")).toBe(1);
       expect((await uow.vectorIndex.nearest(ask())).hits.map((hit) => hit.ownerId)).toEqual(["bob"]);
-    });
+    }, timeoutMs);
   });
 }

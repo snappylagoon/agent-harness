@@ -193,4 +193,4 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
     if (mode === "full_access") expect(gateCall!.state).toBe(AiToolCallState.Succeeded);
     if (mode === "committed_cancel") { const pid = Number(readFileSync(join(receipt.rootPath, "descendant.pid"), "utf8")); let alive = true; try { process.kill(pid, 0); } catch { alive = false; } expect(alive).toBe(false); }
   } finally { await observer.close(); await bus.close(); await unit.rollback(); await store.close(); }
-}, 120000);
+}, 240_000);

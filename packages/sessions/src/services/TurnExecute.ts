@@ -7,6 +7,7 @@ import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, OPERATIONS, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
+import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { SessionApprover } from "../Answers";
 import { isBuiltAgent } from "../Agents";
@@ -54,8 +55,10 @@ import { INLINE, type TurnResult } from "./TurnTypes";
 /** The workspace probe's answer; null when there is no probe or it failed (a separator is only a label: it never fails a turn). */
 async function probeFolders(env: SessionEnv, sessionId: string): Promise<readonly WorkspaceFolderFact[] | null> {
   try {
-    return env.workspaceProbe === undefined || env.workspaceProbe === null ? null : await env.workspaceProbe.folders(sessionId);
-  } catch {
+    // through the turn's own unit: a unit of its own would wait for the lease the turn holds
+    return env.workspaceProbe === undefined || env.workspaceProbe === null ? null : await env.workspaceProbe.folders(sessionId, env.uow);
+  } catch (error) {
+    hostLog(HostLogLevel.Warn, HostLogKind.WorkspaceProbe, { sessionId, error: error instanceof Error ? error.message : String(error) });
     return null;
   }
 }

@@ -25,6 +25,7 @@
 
 import { z } from "zod";
 import type { Session, SessionTurn } from "./records";
+import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
 export const SeparatorKind = {
   SettingsChanged: "settings_changed",
@@ -77,7 +78,8 @@ export type WorkspaceFolderFact = { readonly path: string; readonly branch: stri
 
 /** What the host's workspace probe is asked: the git folders a session reaches, with their branches. It never throws: null when it could not read at all; a folder git cannot read is left out. */
 export interface IWorkspaceProbe {
-  folders(sessionId: string): Promise<readonly WorkspaceFolderFact[] | null>;
+  /** `uow` is the unit the caller holds: read the database through it, never open another (a store with one connection would wait for its own lease). */
+  folders(sessionId: string, uow?: ISessionUnitOfWork): Promise<readonly WorkspaceFolderFact[] | null>;
 }
 
 const FolderFactSchema = z.strictObject({ path: z.string(), branch: z.string().nullable() });

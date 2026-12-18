@@ -185,6 +185,9 @@ export class MikroUnit {
   /** The unit that holds this unit's connection lease now (this one or another), or null. It never takes the lease. */
   leaseHolder(): LeaseHolder | null { return this.connectionTransactions?.current ?? null; }
 
+  /** True while THIS unit holds the connection lease (its transaction is begun). Always false on a store with a connection per unit. */
+  holdsLease(): boolean { return this.connectionTransactions !== null && this.transaction.kind === "active"; }
+
   /** Weakly held across commits (a rollback drops them): an atomic write refreshes records loaded by this unit. */
   private readonly remembered = new Map<string, WeakRef<object>[]>();
 

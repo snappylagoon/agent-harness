@@ -3,11 +3,12 @@ import { dirname, join, resolve } from "node:path";
 import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
 import { HookDecisionKind, HookEvent, HookKind, SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
 import type { IScriptToolsService, ISkillWriterService, ScriptToolListing, ScriptToolTrust } from "@agent-harness/agent";
-import { definePlugin, PluginCapability, registerHook } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability, registerHook, registerTurnTools } from "@agent-harness/kernel";
 import { Service } from "@deepseek-ai/cordis";
 
 import { SCRIPT_TOOL_GATE_MATCHER, scriptToolDecision } from "./Gate";
 import { MAX_EXPOSED_NAME, buildScriptTurnTools } from "./Exposure";
+import { scriptTurnToolsFactory } from "./TurnToolsEntry";
 import { executeTool, schemaProblem } from "./Execute";
 import type { IExecuteDeps, RunScript } from "./Execute";
 import { SKILL_NAME_RULE, ToolManifestSchema, TOOL_ACCESS, TOOL_INTERPRETERS } from "./Manifest";
@@ -113,8 +114,8 @@ export const SCRIPT_TOOL_GATE_HOOK_ID = "script_tool_gate";
 
 export default definePlugin<IScriptToolsOptions>({
   name: "script-tools",
-  inject: ["tools", "hooks"],
-  capabilities: [PluginCapability.ContributeTools, PluginCapability.HooksGate],
+  inject: ["tools", "hooks", "turnTools"],
+  capabilities: [PluginCapability.ContributeTools, PluginCapability.HooksGate, PluginCapability.TurnTools],
   apply(ctx, options) {
     const userDir = resolve(options.userDir);
     const trust = new ToolTrust(options.trustFile);
@@ -519,6 +520,7 @@ export default definePlugin<IScriptToolsOptions>({
     void service;
 
     // The gate: a person decides every create or update of a script tool and every run of one that is new or changed. A failed read of the trust asks (never throws).
+    let gateRegistered = false;
     registerHook(ctx, {
       id: SCRIPT_TOOL_GATE_HOOK_ID,
       event: HookEvent.PreToolUse,
@@ -538,5 +540,9 @@ export default definePlugin<IScriptToolsOptions>({
         }
       },
     });
+    gateRegistered = true;
+
+    // The next-turn tools: `script___<name>` through `turn_tools`, only while the gate above is registered (no gate, no script tools).
+    registerTurnTools(ctx, { id: "script_tools", factory: scriptTurnToolsFactory({ deps, rootsOf, sessionFolder, gateRegistered: () => gateRegistered }) });
   },
 });

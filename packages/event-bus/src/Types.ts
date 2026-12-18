@@ -109,3 +109,63 @@ export const PLUGIN_DATA_EVENT_PREFIX = "plugin.";
 export function pluginDataEventType(plugin: string, collection: string, op: string): string {
   return `${PLUGIN_DATA_EVENT_PREFIX}${plugin}.${collection}.${op}`;
 }
+
+/** The `source` of an event a plugin published: `plugin:<id>`. The host stamps it; a plugin never sets it. */
+export const PLUGIN_EVENT_SOURCE_PREFIX = "plugin:";
+
+/** Plugin ids that are the second segment of a host event (`plugin.enabled`, `plugin.disabled`), so a plugin of that id would forge them. */
+export const RESERVED_PLUGIN_EVENT_IDS: readonly string[] = ["enabled", "disabled"];
+
+/** The collection change ops of a plugin data wake. A four-segment plugin event ending in one of them would forge a wake. */
+const PLUGIN_DATA_WAKE_OPS: readonly string[] = ["create", "update", "delete"];
+
+export function pluginEventSource(pluginId: string): string {
+  return `${PLUGIN_EVENT_SOURCE_PREFIX}${pluginId}`;
+}
+
+/** The prefix of every event of one plugin: `plugin.<id>.`. */
+export function pluginEventPrefix(pluginId: string): string {
+  return `${PLUGIN_DATA_EVENT_PREFIX}${pluginId}.`;
+}
+
+export type PluginEventCheck = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Whether `pluginId` may publish an event of `type`: the type is `plugin.<id>.<one or more segments>`, has no wildcard and no empty
+ * segment, the id is not reserved, and a four-segment type does not end in `create|update|delete` (it would look like a data wake).
+ */
+export function checkPluginEventType(pluginId: string, type: string): PluginEventCheck {
+  if (pluginId === "" || pluginId.includes(".") || /[*]/.test(pluginId)) {
+    return { ok: false, reason: `plugin id "${pluginId}" is not a valid event id` };
+  }
+  if (RESERVED_PLUGIN_EVENT_IDS.includes(pluginId)) {
+    return { ok: false, reason: `plugin id "${pluginId}" is reserved` };
+  }
+  if (type.includes("*")) {
+    return { ok: false, reason: "a published type has no wildcard" };
+  }
+  const prefix = pluginEventPrefix(pluginId);
+  if (!type.startsWith(prefix)) {
+    return { ok: false, reason: `the type must start with "${prefix}"` };
+  }
+  const rest = type.slice(prefix.length).split(".");
+  if (rest.some((segment) => segment === "")) {
+    return { ok: false, reason: "the type needs at least one segment after the prefix and no empty segment" };
+  }
+  if (rest.length === 2 && PLUGIN_DATA_WAKE_OPS.includes(rest[1] as string)) {
+    return { ok: false, reason: "a four-segment type ending in create, update or delete is a plugin data wake" };
+  }
+  return { ok: true };
+}
+
+/** A problem with a subscribe topic (the `matchTopic` syntax), or null: no empty segment, `**` only as the last segment. */
+export function pluginSubscribeTopicProblem(topic: string): string | null {
+  const parts = topic.split(".");
+  if (topic === "" || parts.some((part) => part === "")) {
+    return "a topic has no empty segment";
+  }
+  if (parts.some((part, i) => part.includes("*") && part !== "*" && part !== "**") || parts.indexOf("**") !== -1 && parts.indexOf("**") !== parts.length - 1) {
+    return "`*` is a whole segment and `**` only the last";
+  }
+  return null;
+}

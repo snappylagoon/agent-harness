@@ -14,6 +14,8 @@ export interface IPluginHookSpec extends IHookEntry {
 /**
  * Register a plugin hook in the `hooks` registry for the life of `ctx` (it goes when the plugin unmounts).
  * The id gets exactly one `plugin:<row>:` prefix; `builtin` is dropped; a gate always fails closed; the timeout is at most 5000 ms.
+ * The handler gets `call.lookups`: read-only host lookups (issues, session, project) bound to the payload's session; each call
+ * needs `hooks_observe` or `hooks_gate` (throws `capability_denied`), checked at call time.
  * The registry gate needs `hooks_gate` for a gate and `hooks_observe` or `hooks_gate` for an observer (throws `capability_denied`).
  */
 export function registerHook(ctx: Context, spec: IPluginHookSpec): () => void {

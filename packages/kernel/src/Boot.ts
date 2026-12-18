@@ -13,7 +13,7 @@ import { assertNever } from "@agent-harness/protocol/Never";
 import { parseCapability } from "./Capabilities";
 import type { PluginCapabilityName } from "./Capabilities";
 import { REGISTRY_CAPABILITY, declaredWires, effectiveSetOf, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
-import type { IDeclaring, IGrantSource } from "./CapabilityCtx";
+import type { IDeclaring, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";
 import {
@@ -204,6 +204,8 @@ export interface IKernel {
   /** Delete stale bundles and collect garbage; also done automatically every `sweepEvery` swaps. */
   sweep(): Promise<SweepReport>;
   snapshot(): IKernelSnapshot;
+  /** The guard options of one plugin owner (its live effective set and the denial callback): the host builds `scopeLookups` with them. */
+  lookupGuard(owner: string): IGuardOptions;
   /** The plugin rows as given, options included (the snapshot leaves them out). For a reader that must not print them: `doctor` lists the secret references in them. */
   pluginRows(): readonly IPluginRow[];
   /** Dispose every plugin and the registries. */
@@ -311,6 +313,14 @@ class Kernel implements IKernel {
       return PluginTrust.User;
     }
     return this.modules[module] !== undefined ? PluginTrust.Bundled : trustOfModule(module);
+  }
+
+  lookupGuard(owner: string): IGuardOptions {
+    return {
+      pluginId: owner,
+      effective: () => this.effectiveOf(owner),
+      ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }),
+    };
   }
 
   private effectiveOf(id: string): PluginCapabilityName[] {

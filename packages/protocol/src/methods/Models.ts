@@ -56,7 +56,7 @@ export const models = methodsOf([
     params: z.strictObject({
       ...usageScope,
       group_by: z
-        .enum(["none", "owner", "agent", "type", "trigger", "source", "label", "aspect", "operation"])
+        .enum(["none", "owner", "agent", "type", "trigger", "source", "harness", "label", "aspect", "operation"])
         .default("none")
         .meta({ description: "`aspect` and `operation` group the spend of operations (the usage ledger's purposes): a row counts calls, one per attempt, in `turns`" }),
       label_key: str.optional().meta({ description: "With group_by=label, and only then" }),

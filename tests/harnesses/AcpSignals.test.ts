@@ -11,7 +11,7 @@ import {
   type AcpSessionUpdate,
 } from "../../packages/acp/src";
 import { AiApprovalDuration } from "@agent-harness/core/ask/index";
-import { AcpTurnSignals, endOfStopReason, permissionOutcome, toolNameOfKind } from "@agent-harness/harnesses";
+import { AcpTurnSignals, endOfStopReason, permissionOutcome, toolNameOfKind, usageOfAcpResult } from "@agent-harness/harnesses";
 
 const text = (t: string): AcpSessionUpdate => ({ sessionUpdate: U.AgentMessageChunk, content: { type: "text", text: t } });
 const mapper = () => new AcpTurnSignals({ turnId: "t1", address: "grok-test" });
@@ -68,6 +68,25 @@ describe("session/update to signals", () => {
     ];
     expect(kinds(out)).toEqual(["model_started", "model_finished"]);
     expect(kinds(out)).not.toContain("tool_started");
+  });
+
+  test("finish forwards prompt usage onto model_finished", () => {
+    const m = mapper();
+    const usage = usageOfAcpResult({
+      stopReason: "end_turn",
+      usage: { inputTokens: 120, outputTokens: 45, cachedReadTokens: 80, cachedWriteTokens: 10, thoughtTokens: 15 },
+    });
+    expect(usage).toMatchObject({ inputTokens: 120, outputTokens: 45, cacheReadTokens: 80, cacheWriteTokens: 10, reasoningTokens: 15 });
+    const out = [...m.update(text("Done")), ...m.finish(endOfStopReason(S.EndTurn), usage)];
+    const finished = out.find((s) => s.signal === "model_finished") as { generation?: { usage?: unknown } } | undefined;
+    expect(finished?.generation?.usage).toMatchObject({ inputTokens: 120, outputTokens: 45, cacheReadTokens: 80, cacheWriteTokens: 10, reasoningTokens: 15 });
+  });
+
+  test("usageOfAcpResult reads Grok _meta.usage and ignores empty usage", () => {
+    expect(
+      usageOfAcpResult({ stopReason: "end_turn", _meta: { usage: { inputTokens: 500, outputTokens: 50, cachedReadTokens: 400, cacheCreationTokens: 20 } } }),
+    ).toMatchObject({ inputTokens: 500, outputTokens: 50, cacheReadTokens: 400, cacheWriteTokens: 20, reasoningTokens: 0 });
+    expect(usageOfAcpResult({ stopReason: "end_turn" })).toBeNull();
   });
 
   test("plan and usage updates give no signal and are counted", () => {

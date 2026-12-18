@@ -37,6 +37,8 @@ export type TurnView = {
   readonly usage: Usage | null;
   /** The model address that answered the turn (`<provider>:<model>`), or null when the engine did not record it. */
   readonly model: string | null;
+  /** The harness that ran the turn (`internal`, `codex`, `antigravity`, `claude_code`, `grok`), or null when not recorded. */
+  readonly harness?: string | null;
   /** The message a branch starts from: the assistant message that ended the turn. */
   readonly answerMessageId: string | null;
   /** The user message of the turn (what edit-and-regenerate replaces). */
@@ -205,6 +207,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     retrying: null,
     usage: usageOf(item.turn),
     model: item.turn.model ?? null,
+    harness: item.turn.harness ?? null,
     answerMessageId: state === TurnStage.FinalAnswer && last?.kind === "text" ? answerMessageId : null,
     userMessageId,
     separators: item.separators,

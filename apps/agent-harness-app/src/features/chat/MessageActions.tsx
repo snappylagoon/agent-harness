@@ -20,7 +20,23 @@ import { callRowCells } from "./CallRows";
 import { useMessageMenu } from "./MessageReveal";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycle } from "./Versions";
+import { HarnessId } from "@agent-harness/core/Harnesses";
+import { DEFAULT_HARNESS_NAME } from "../sessions/HarnessChoices";
 import { TurnSection } from "./TurnSections";
+
+const HARNESS_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  internal: DEFAULT_HARNESS_NAME,
+  [HarnessId.ClaudeCode]: "Claude Code",
+  [HarnessId.Codex]: "Codex",
+  [HarnessId.Grok]: "Grok",
+  [HarnessId.Antigravity]: "Antigravity",
+};
+
+/** Human-readable harness name for a turn's stored harness id (`internal` or absent -> `agha`). */
+export function turnHarnessLabel(harness: string | null | undefined): string {
+  if (harness === null || harness === undefined || harness === "") return DEFAULT_HARNESS_NAME;
+  return HARNESS_DISPLAY_NAMES[harness] ?? harness;
+}
 
 // The always-visible actions under a message: one icon Button each (a Tooltip below it names it, an aria-label too), Copy, the rating, and the
 // cycle through versions. TurnCard wraps the row in a `TooltipGroup` (neighbours' tooltips open at once) and decides which message gets which.
@@ -95,6 +111,7 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
   const callsId = useId();
   const turnContext = { sessionId, turnId: view.turnId, turnState: view.state, sessionType, route: "chat" };
   const rows: readonly (readonly [string, string])[] = [
+    ["Harness", turnHarnessLabel(view.harness)],
     ["Model", view.model ?? MODEL_NOT_RECORDED],
     ["State", badgeOf(view.state).label],
     ["Input tokens", usage === null ? "-" : String(usage.inputTokens)],

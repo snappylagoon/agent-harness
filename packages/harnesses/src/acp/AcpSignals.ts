@@ -32,7 +32,7 @@ import {
   type AcpSessionUpdate,
   type AcpToolCallContent,
 } from "@agent-harness/acp";
-import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { AiErrorCode, AiStopReason, type AiUsage } from "@agent-harness/core";
 import { AiApprovalDuration, AiCallErrorKind } from "@agent-harness/core";
 import { aiCallError } from "@agent-harness/core/generation/index";
 import {
@@ -202,8 +202,11 @@ export class AcpTurnSignals implements IAiCallsKnown {
     return events;
   }
 
-  private closeMessage(): AiHarnessSignal[] {
+  private closeMessage(usage?: AiUsage | null): AiHarnessSignal[] {
     const out = this.commitText();
+    if (usage !== undefined && usage !== null) {
+      out.push(...this.normaliser.feed([{ type: "message_end", stopReason: AiStopReason.EndTurn, usage }]));
+    }
     out.push(...this.normaliser.feed([{ type: "message_stop" }]));
     this.currentId = null;
     this.hasTools = false;
@@ -267,8 +270,12 @@ export class AcpTurnSignals implements IAiCallsKnown {
   readonly waitsForPerson = new Set<string>();
 
   /** Everything still open, then the report and `end`: the last signals of the turn. */
-  finish(end: AiHarnessEnd): AiHarnessSignal[] {
-    const out = this.closeMessage();
+  finish(end: AiHarnessEnd, usage?: AiUsage | null): AiHarnessSignal[] {
+    const out: AiHarnessSignal[] = [];
+    if (usage !== undefined && usage !== null && this.currentId === null) {
+      out.push(...this.openMessage(false));
+    }
+    out.push(...this.closeMessage(usage));
     out.push(this.normaliser.report(), end);
     return out;
   }

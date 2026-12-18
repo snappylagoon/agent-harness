@@ -85,6 +85,7 @@ type UsageSource = {
   readonly sessionType: string;
   readonly trigger: string;
   readonly source: string | null;
+  readonly harness: string | null;
   readonly labels: Record<string, string>;
 };
 
@@ -518,6 +519,8 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
           return row.trigger;
         case UsageGroup.Source:
           return row.source;
+        case UsageGroup.Harness:
+          return row.harness ?? "internal";
         case UsageGroup.Label:
           return labelKey === null ? null : (row.labels[labelKey] ?? null);
       }
@@ -532,7 +535,7 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     const found = await select<Record<string, unknown>>(
       this.unit,
       `select session_turns.session_id as "sessionId", session_turns.input_tokens as "inputTokens", session_turns.output_tokens as "outputTokens", ` +
-        `session_turns.cost_usd as "costUsd", session_turns.ended_at as "endedAt", sessions.owner_id as "ownerId", ${effectiveAgent()} as "agentRef", ` +
+        `session_turns.cost_usd as "costUsd", session_turns.ended_at as "endedAt", session_turns.harness as harness, sessions.owner_id as "ownerId", ${effectiveAgent()} as "agentRef", ` +
         `sessions.session_type as "sessionType", sessions."trigger" as "trigger", sessions.source as source, sessions.labels as labels ` +
         `from session_turns inner join sessions on sessions.id = session_turns.session_id where ${clause.text}`,
       clause.params,
@@ -549,6 +552,7 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
         sessionType: String(row["sessionType"]),
         trigger: String(row["trigger"]),
         source: (row["source"] as string | null) ?? null,
+        harness: (row["harness"] as string | null) ?? null,
         labels: decodeJson(String(row["labels"])) as Record<string, string>,
       }),
     );

@@ -3,7 +3,7 @@
  * process, and `AcpHarness`, which runs an ACP agent (Grok, Antigravity) as a harness.
  */
 export { AcpHarness, type AcpHarnessOptions } from "./AcpHarness";
-export { AcpClient, AcpStartError, DEFAULT_CANCEL_TIMEOUT_MS, type AcpClientHandlers, type AcpClientOptions, type AcpOpened, type AcpPromptOutcome } from "./AcpClient";
+export { AcpClient, AcpStartError, DEFAULT_CANCEL_TIMEOUT_MS, usageOfAcpResult, type AcpClientHandlers, type AcpClientOptions, type AcpOpened, type AcpPromptOutcome } from "./AcpClient";
 export {
   AcpEffectKind,
   AcpSessionEventKind,

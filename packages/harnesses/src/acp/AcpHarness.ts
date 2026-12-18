@@ -232,6 +232,7 @@ export class AcpHarness extends AiSignalHarness {
     while (true) {
       const item = await host.inbox.get();
       let end: AiHarnessEnd | null = null;
+      let usage = null;
       const out: AiHarnessSignal[] = [];
       if (isItem(item)) {
         if (item.type === "update") {
@@ -240,6 +241,7 @@ export class AcpHarness extends AiSignalHarness {
           end = failedAcpEnd(AiErrorCode.CliNoResult, item.reason);
         } else if (item.outcome.kind === "stopped") {
           end = endOfStopReason(item.outcome.stopReason);
+          usage = item.outcome.usage ?? null;
         } else if (item.outcome.kind === "lost") {
           end = failedAcpEnd(AiErrorCode.CliNoResult, item.outcome.reason);
         } else {
@@ -254,7 +256,7 @@ export class AcpHarness extends AiSignalHarness {
       yield* released;
       if (ended) return;
       if (end !== null) {
-        yield* mapper.finish(end);
+        yield* mapper.finish(end, usage);
         return;
       }
     }

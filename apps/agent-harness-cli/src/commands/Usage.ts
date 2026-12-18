@@ -4,7 +4,7 @@ import type { Command, Context } from "../Command";
 import { orNone, renderPairs, renderTable } from "../Format";
 
 // The dimensions `usage.report` groups by (its `group_by` enum, in wire spelling).
-const GROUP_BY = ["none", "owner", "agent", "type", "trigger", "source", "label", "aspect", "operation"] as const;
+const GROUP_BY = ["none", "owner", "agent", "type", "trigger", "source", "harness", "label", "aspect", "operation"] as const;
 type GroupBy = (typeof GROUP_BY)[number];
 
 const FILTER_FLAGS = [

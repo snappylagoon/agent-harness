@@ -87,10 +87,10 @@ mod tests {
         WindowIdentity { window_id: window.into(), process_id: pid, process_creation_time: 10 }
     }
     fn window(window: &str, pid: u32, elevated: bool) -> WindowInfo {
-        WindowInfo { identity: identity(window, pid), title: format!("title {window}"), visible: true, elevated }
+        WindowInfo { identity: identity(window, pid), title: format!("title {window}"), process_name: String::new(), visible: true, elevated }
     }
     fn node(n: u32, name: &str, pw: bool) -> RawNode {
-        RawNode { element_ref: format!("e{n}"), role: "edit".into(), name: name.into(), is_password: pw }
+        RawNode { element_ref: format!("e{n}"), role: "edit".into(), name: name.into(), value: None, is_password: pw }
     }
     fn engine() -> FakeEngine {
         FakeEngine::new(

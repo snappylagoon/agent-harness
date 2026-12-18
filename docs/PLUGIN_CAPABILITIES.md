@@ -118,6 +118,10 @@ In-process code cannot be sandboxed. Planned enforcement (w1 and later):
 - **Promise only**, until `isolation: worker` (w9): `network`, `fs` and `native` from plugin code. The grant is a promise and an audit line.
 - **Native** goes through one host command with a fixed allow-list (w8, spec only): see Native bridge below.
 
+### Isolation: worker (not built)
+
+A plugins-file row may later say `isolation: worker`: the module runs in a Bun Worker and its `ctx` is an RPC proxy to the host, so `network`, `fs` and `native` are enforced. It is specified in [the spec](specs/2026-12-18-plugin-worker-isolation-spec.md) and not built. Today the field is not in the schema, so a row that has it is an error, and `worker` will stay refused until built.
+
 ## The never-list
 
 No plugin reaches these, at any tier:

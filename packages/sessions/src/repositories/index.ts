@@ -27,6 +27,7 @@ export type { ISessionApprovalAskRepository } from "./ApprovalAsks";
 export type { ISessionJobRepository } from "./Jobs";
 export type { IIssueRepository, IssueFilter } from "./Issues";
 export type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository } from "./Projects";
+export type { ISessionFolderRepository } from "./SessionFolders";
 export type { ISessionMemoryRepository, MemoryPageCursor } from "./Memories";
 export type { ISessionMessageRepository } from "./Messages";
 export type { ISessionOperationRunRepository, OperationRunQuery } from "./OperationRuns";

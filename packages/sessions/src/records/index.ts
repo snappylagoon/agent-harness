@@ -53,6 +53,7 @@ export * from "./IssueLink";
 export * from "./Project";
 export * from "./ProjectPerson";
 export * from "./SessionProject";
+export * from "./SessionFolder";
 export * from "./Version";
 export * from "./SessionView";
 export { selfEditJobRecord, type SelfEditJobRecord } from "./SelfEditJob";

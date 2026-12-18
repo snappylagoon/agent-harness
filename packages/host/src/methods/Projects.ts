@@ -1,15 +1,14 @@
 import { dirname, join, resolve } from "node:path";
 
-import { WorkspaceAccess, workspaceFolderStore } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
-import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
+import type { AiCaller, ProjectRole } from "@agent-harness/core";
 import { runGitAsync, type GitRunner } from "@agent-harness/plugin-projects";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
-import { lookupFolders, MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
+import { MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { ISessionUnitOfWork, LineageRecord } from "@agent-harness/sessions";
-import type { ProjectWorkspaceServiceOptions, ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import type { ProjectWorkspaceServiceOptions, ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { writerOf } from "../ProjectBinding";
@@ -20,8 +19,8 @@ import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
 /**
  * The host's methods of projects (docs/PROJECTS.md): a named folder under the projects base that holds one or many repos. They are the
- * `ProjectService` run in a unit of work that is committed when the method returns. The service asks the access policy; a repo's folder is
- * also given to the file tools through the list of workspace folders, when the host keeps one.
+ * `ProjectService` run in a unit of work that is committed when the method returns. The service asks the access policy; a repo stays in the project (`project_repos`)
+ * and is never written into the list of workspace folders (the library, docs/PLUGINS.md).
  */
 
 type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
@@ -47,27 +46,16 @@ function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
   return store;
 }
 
-/** What the file tools may reach: a repo is added with `ask` access (a write asks first), and taken away with the repo. */
-function registryOf(host: ProjectsHost): ProjectFolderRegistry | null {
-  const file = host.workspaceFoldersFile;
-  if (file === null) {
-    return null;
-  }
-  const store = workspaceFolderStore(file);
-  return { add: (path) => void store.add(path, WorkspaceAccess.Ask), remove: (path) => void store.remove(path) };
-}
-
 /**
  * The runner the sync paths (add, clone, remove, create) get: the host's own runner, or none (the service then uses its sync runner) when the host
- * runs the async default. The async default serves the git phases that run outside the lease (`lookupFolders`, `listFromPlan`).
+ * runs the async default. The async default serves the git phases that run outside the lease (`listFromPlan`).
  */
 function syncGitOf(host: ProjectsHost): GitRunner | undefined {
   return host.projectsGit === runGitAsync ? undefined : (host.projectsGit as GitRunner);
 }
 
 async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Promise<T>): Promise<T> {
-  const folders = registryOf(host);
-  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: syncGitOf(host), folders })));
+  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: syncGitOf(host) })));
 }
 
 export type CallerInput = { readonly caller: AiCaller };
@@ -164,7 +152,7 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
 
 function workspaceServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork; readonly hooks: ProjectWorkspaceServiceOptions["hooks"] }, git: GitRunner | undefined = syncGitOf(host)): ProjectWorkspaceService {
   const access = liveAccess(host.kernel.root);
-  const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: git, folders: registryOf(host) });
+  const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: git });
   const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
   return new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish, scanner: worktreeWatchOf(host).scanner, ...(git === undefined ? {} : { runGit: git }) });
 }
@@ -215,34 +203,6 @@ export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: Call
   const removed = await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
   statusServiceOf(host).removed(input.projectId, input.name);
   return removed;
-}
-
-/** The project a given folder is in: its id and kind (`workspace.folders.add` and `.list` carry it). */
-export type FolderProject = { readonly id: string; readonly kind: ProjectKind };
-
-const folderProjectOf = (view: ProjectView): FolderProject => ({ id: view.project.id, kind: view.project.kind });
-
-/**
- * The project of a folder just given to the file tools: the one it is already in, else the one made now (`add`'s one-call form). The folder
- * is already stored, so this never fails the caller: any refusal or failure (no project store, a folder git cannot read) is null.
- */
-export async function hostEnsureFolderProject(host: ProjectsHost, input: CallerInput & { readonly path: string }): Promise<FolderProject | null> {
-  try {
-    return folderProjectOf(await run(host, (service) => service.ensure(input.caller, { path: input.path })));
-  } catch {
-    return null;
-  }
-}
-
-/** For each path, the project it is in (that the caller may view) or null. A host that cannot read its projects gives null for all. */
-export async function hostFolderProjects(host: ProjectsHost, input: CallerInput & { readonly paths: readonly string[] }): Promise<(FolderProject | null)[]> {
-  try {
-    // the database phase holds the lease and commits; the git probes run after it, with no lease and off the event loop
-    const plan = await host.withEnv((env) => new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: syncGitOf(host), folders: registryOf(host) }).lookupPlan(input.caller));
-    return (await lookupFolders(plan, input.paths, host.projectsGit)).map((view) => (view === null ? null : folderProjectOf(view)));
-  } catch {
-    return input.paths.map(() => null);
-  }
 }
 
 /** Make a task folder that is gone again, on the branches it had. */

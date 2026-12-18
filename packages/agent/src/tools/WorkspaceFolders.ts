@@ -55,26 +55,52 @@ export function validWorkspaceFolder(path: string): string {
 const isAccess = (value: unknown): value is WorkspaceAccess => value === WorkspaceAccess.Ask || value === WorkspaceAccess.Full;
 
 /** Folders read from a file's text; what is not shaped as a folder is left out, and an unreadable file is an empty list. */
-function parsed(text: string): readonly WorkspaceFolder[] {
+function parsed(text: string): { readonly folders: readonly WorkspaceFolder[]; readonly cleaned: boolean } {
   try {
-    const found = (JSON.parse(text) as { folders?: unknown }).folders;
+    const file = JSON.parse(text) as { folders?: unknown; library_cleaned?: unknown };
+    const found = file.folders;
+    const cleaned = file.library_cleaned === true;
     if (!Array.isArray(found)) {
-      return [];
+      return { folders: [], cleaned };
     }
-    return found.flatMap((item): WorkspaceFolder[] => {
+    const folders = found.flatMap((item): WorkspaceFolder[] => {
       const one = item as { path?: unknown; access?: unknown };
       return typeof one.path === "string" && isAbsolute(one.path) ? [{ path: one.path, access: isAccess(one.access) ? one.access : WorkspaceAccess.Ask }] : [];
     });
+    return { folders, cleaned };
   } catch {
-    return [];
+    return { folders: [], cleaned: false };
   }
 }
 
 export class WorkspaceFolderStore {
   private folders: readonly WorkspaceFolder[];
+  /** The marker of the one-time library cleanup (`cleanup`); kept in the file as `library_cleaned`. */
+  private cleaned: boolean;
 
   constructor(private readonly file: string) {
-    this.folders = existsSync(file) ? parsed(readFileSync(file, "utf8")) : [];
+    const read = existsSync(file) ? parsed(readFileSync(file, "utf8")) : { folders: [], cleaned: false };
+    this.folders = read.folders;
+    this.cleaned = read.cleaned;
+  }
+
+  /** Whether the one-time library cleanup has run. */
+  get isCleaned(): boolean {
+    return this.cleaned;
+  }
+
+  /**
+   * The one-time cleanup: it does nothing when the marker is set. Else it removes every folder whose place a project repo holds and whose access is `ask`
+   * (the library cannot tell such a folder from one added by hand), then sets the marker, also when nothing was removed. The removed paths.
+   */
+  cleanup(isProjectRepo: (path: string) => boolean): readonly string[] {
+    if (this.cleaned) {
+      return [];
+    }
+    const removed = this.folders.filter((one) => one.access === WorkspaceAccess.Ask && isProjectRepo(one.path)).map((one) => one.path);
+    this.cleaned = true;
+    this.save(this.folders.filter((one) => !removed.includes(one.path)));
+    return removed;
   }
 
   /** The folders given now, as a function the tools call on each call. */
@@ -105,7 +131,7 @@ export class WorkspaceFolderStore {
 
   private save(next: readonly WorkspaceFolder[]): void {
     mkdirSync(dirname(this.file), { recursive: true });
-    const text = JSON.stringify({ folders: next }, null, 2);
+    const text = JSON.stringify({ folders: next, ...(this.cleaned ? { library_cleaned: true } : {}) }, null, 2);
     const temporary = `${this.file}.${process.pid}.tmp`;
     writeFileSync(temporary, text, "utf8");
     replaced(temporary, this.file, text);

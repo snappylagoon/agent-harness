@@ -124,9 +124,9 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `agents versions <agent>` | The versions of one agent, newest first (who, when, where from, note) |
 | `agents diff <agent> [<from> [<to>]]` | What changed between two versions of a agent: text hunks and a list of changes (to defaults to latest, from to the one before) |
 | `agents restore <agent> <version>` | Write an old version of a agent back as a new version (the document's own checks run again) |
-| `folders ls` | The extra folders the model's file tools can reach, with their access |
-| `folders add <absolute-path>` | Give the file tools a folder and make it a project (coding with git, else folder), or change its access (full needs an operator) |
-| `folders rm <path>` | Take a folder away from the file tools |
+| `folders ls` | The library of extra folders (the Global scope: a new chat starts with a copy of it), with their access; a chat's own list is `session.folders.*`, not in the CLI |
+| `folders add <absolute-path>` | Put a folder in the library, or change its access (full needs an operator) |
+| `folders rm <path>` | Take a folder out of the library (chats keep their copies) |
 | `sessions read <session-id \| hit-path>` | Read turns of a session as a model reads them (a session id, or a hit path from `agha search`) |
 | `jobs ls <session-id>` | List the background tool calls (jobs) of a session, newest first |
 | `jobs show <job-id>` | One job: tool, state, times, delivery, output and error |

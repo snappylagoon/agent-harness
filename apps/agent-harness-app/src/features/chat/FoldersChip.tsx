@@ -6,7 +6,7 @@ import { STATUS_FOLDERS_CHIP } from "./ComposerCompact";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { Tip } from "../sidebar/Tip";
 import { folderName } from "../settings/Folders";
-import { folderTip, givenChipFolders, repoChipFolders, useProjectRepos, useWorkspaceFolders } from "../settings/FolderLists";
+import { folderTip, givenChipFolders, repoChipFolders, sessionChipFolders, useProjectRepos, useSessionFolders, useWorkspaceFolders } from "../settings/FolderLists";
 
 // What the composer says of the folders the model's file tools can reach besides the session's own (docs/PLUGINS.md, "Folders you add"): one chip in the status row under the composer card, with the folder's name (or how many), and each folder with its access in the tooltip. Nothing when none is given or the list cannot be read
 // (a host with no list, a token that may not read it). In a project the chip names only that project's folders (its repos), not every folder given to the model; elsewhere it names the
@@ -19,11 +19,13 @@ export function chipFolders<T>(projectId: string | null, workspace: readonly T[]
 
 const FolderIcon = fileIconFor("", PathKind.Folder);
 
-export function FoldersChip({ onOpen }: { onOpen: () => void }) {
+// A chat reads its own list (`session.folders.list`). A chat not started has no session id and no list yet: it shows the library, the list the chat will start from (the first read copies it).
+export function FoldersChip({ sessionId, onOpen }: { sessionId: string | null; onOpen: () => void }) {
   const projectId = useSidebarProject();
-  const list = useWorkspaceFolders({ enabled: projectId === null, select: givenChipFolders });
+  const library = useWorkspaceFolders({ enabled: projectId === null && sessionId === null, select: givenChipFolders });
+  const chat = useSessionFolders(sessionId, { enabled: projectId === null, select: sessionChipFolders });
   const repos = useProjectRepos(projectId, { select: repoChipFolders });
-  const folders = chipFolders(projectId, list.data ?? [], repos.data ?? []);
+  const folders = chipFolders(projectId, (sessionId === null ? library.data : chat.data) ?? [], repos.data ?? []);
   if (folders.length === 0) {
     return null;
   }

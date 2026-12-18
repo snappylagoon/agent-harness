@@ -27,6 +27,8 @@ export const Scope = {
   AutomationAuthorize: "automation:authorize",
   BrowserRead: "browser:read",
   BrowserAuthorize: "browser:authorize",
+  /** The app's native computer controller: bind, list, claim and answer computer actions of the person's own desktop. */
+  ComputerControl: "computer:control",
   HistoryRead: "history:read",
   MemoryRead: "memory:read",
   MemoryWrite: "memory:write",
@@ -65,6 +67,7 @@ export type ScopeName = (typeof Scope)[keyof typeof Scope];
 export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: ScopeName; readonly methods: string }[] = [
   { access: "view (session-owned visible browser consent, action reconciliation and PNG captures)", scope: Scope.BrowserRead, methods: "browser.grants.list; browser.actions.pending; browser.captures.get, list, read" },
   { access: "admin and a person (grant or revoke visible browser authority)", scope: Scope.BrowserAuthorize, methods: "browser.grants.create, revoke" },
+  { access: "a person (the app's native desktop controller: bind, list queued actions, claim, receipt)", scope: Scope.ComputerControl, methods: "computer.controller.bind, unbind; computer.actions.pending, claim, receipt" },
   { access: "run (request approved automation execution or cancellation)", scope: Scope.AutomationRun, methods: "automation.grants.request; automation.runs.start, cancel" },
   { access: "admin and a person (decide or revoke exact automation authority)", scope: Scope.AutomationAuthorize, methods: "automation.grants.decide, revoke" },
   { access: "view (automation execution status and approvals)", scope: Scope.AutomationRead, methods: "automation.grants.get, list; automation.runs.get, list; automation.artifacts.list, read" },
@@ -131,6 +134,7 @@ export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly sc
   { pattern: "webhook.*", scope: Scope.WebhooksRead },
   { pattern: "automation.*", scope: Scope.AutomationRead },
   { pattern: "browser.*", scope: Scope.BrowserRead },
+  { pattern: "computer.*", scope: Scope.ComputerControl },
   { pattern: "self_edit.*", scope: Scope.AdminOperator },
   { pattern: "host.*", scope: Scope.AdminOperator },
   { pattern: "harness.*", scope: Scope.EventsRead },

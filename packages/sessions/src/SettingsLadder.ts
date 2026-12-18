@@ -299,6 +299,7 @@ export function agentLayerOf(binding: SessionAgent | null | undefined): SessionC
     ...(definition.tools?.enabled === undefined ? {} : { tools: { enabled: withSkillTurnTools(definition.tools.enabled, definition.skills) } }),
     ...(permissions === undefined ? {} : { permissions }),
     ...(definition.browser_profile === undefined ? {} : { browser: { profile: definition.browser_profile } }),
+    ...(definition.computer_profile === undefined ? {} : { computer: { profile: definition.computer_profile } }),
   };
   return Object.keys(agent).length === 0 ? null : SessionConfigSchema.parse({ agent });
 }

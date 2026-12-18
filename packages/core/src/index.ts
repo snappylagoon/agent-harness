@@ -19,6 +19,11 @@ export { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX, TOOL_TOPICS, ToolGroupErrorCode,
 export type { ToolTopicRow } from "./ToolGroups";
 export { BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileSlug } from "./BrowserProfiles";
 export { browserProfileRevision } from "./BrowserProfileRevision";
+export { ComputerAccessProfileMode, ComputerProfileErrorCode, computerProfileSlug } from "./ComputerProfiles";
+export { computerProfileRevision } from "./ComputerProfileRevision";
+export type { ComputerProfileContent } from "./ComputerProfiles";
+export type { ComputerProfileRestriction, ComputerRestrictionProfile } from "@agent-harness/protocol/ComputerAutomation";
+export { COMPUTER_PROFILE_LIMITS, ComputerProfilePatternProblem, ComputerRestrictionRule, computerRestrictionVerdict, parseComputerProfilePatterns } from "@agent-harness/protocol/ComputerAutomation";
 export type { BrowserProfileContent } from "./BrowserProfiles";
 export type { BrowserProfileRestriction, BrowserRestrictionProfile } from "@agent-harness/protocol/BrowserAutomation";
 export { BROWSER_PROFILE_LIMITS } from "@agent-harness/protocol/BrowserAutomation";

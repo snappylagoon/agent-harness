@@ -14,6 +14,8 @@ export type SessionAgentSnapshot = {
   skills: { name: string; hash: string | null }[];
   /** The browser access profile the definition names and its revision when bound (`null`: no such profile then). Absent when the definition names none. */
   browserProfile?: { name: string; revision: string | null };
+  /** The computer access profile the definition names and its revision when bound (`null`: no such profile then). Absent when the definition names none. */
+  computerProfile?: { name: string; revision: string | null };
 };
 
 /**

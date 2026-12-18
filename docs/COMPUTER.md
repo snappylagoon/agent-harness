@@ -1,6 +1,6 @@
 # Computer use
 
-Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0 and c1 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`): the tool words, the wire contract and the target state machine. Nothing here touches the screen yet.
+Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0, c1 and c2 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`): the tool words, the wire contract, the target state machine, the host port and the tool plugin. Nothing here touches the screen yet.
 
 ## The words
 
@@ -91,6 +91,34 @@ The first rule that matches wins. The gate reads the window title of the target,
 
 In this slice there is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) that names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The decider (rule 3) is not built.
 
+## The plugin (c2)
+
+`packages/plugin-computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.
+
+- **Names.** `src/Names.ts` is the one home of its strings: the plugin name `computer-tools`, the turn-tools id `computer`, the tool names (taken from `COMPUTER_TOOL_NAMES` in core), the capability list and the fence label `UNTRUSTED_SCREEN_CONTENT`. The capability string itself is spelled only in `packages/kernel/src/Capabilities.ts`.
+- **Tools offered so far.** `computer_apps`, `computer_attach`, `computer_snapshot` and `computer_close`. The descriptions in `src/Descriptions.ts` are provisional. `computer_click`, `computer_type`, `computer_key` and `computer_screenshot` are described and built in later steps; a words test keeps the described names a subset of `COMPUTER_TOOL_NAMES`. Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
+- **A call.** The tool checks the generation, `prepare`s one action through the port, then `await`s its terminal view. The view (`src/View.ts`) holds ids, epochs, outcomes and refusal codes, and never the controller identity, the typed text, the process id or a private path. Every string read from the screen (window title, element name, role, value, process name) is fenced as `UNTRUSTED_SCREEN_CONTENT` with a nonce, after the port redacts the registered secrets.
+- **Port unavailable.** When the plugin has no port, the factory offers nothing. When the port is there but `begin` answers `{ unavailable: true, reason }` (`os`, `elevated_host` or `no_owner`), the tools are still offered and every call is refused with a text that names the reason. Cleanup calls `cancelAll` of the generation.
+- **Limits.** A tool call times out after 40 s. The output ceiling is 90000 characters.
+- **Off by default.** The rows `computer-tools` in `config/plugins.yaml` and `config/plugins.desktop.yaml` are `enabled: false`. They are not in the consumer config. There is no `computer.enabled` setting: the row plus the person's grant is the switch.
+- **The fake engine.** `tests/fixtures/computer-fake/Engine.ts` is an in-memory engine (window list, window tree, snapshot, close; one window at a time) and `fakeComputerPort` wraps it as an `IComputerAutomationPort`, so host tests can drive the plugin with no OS call.
+
+The Rust side of the engine is described under its own heading below.
+
 ## Not built
 
-The plugin `computer-tools`, the decider of the gate (rule 3), the consent methods and screens, the native Windows engine (`src-tauri`), the plugin rows in `config/` and the app screens are not built. No tool runs and no window is read or controlled. The journal and the port exist (slice c1), but nothing binds a native controller yet.
+The tools `computer_click`, `computer_type`, `computer_key` and `computer_screenshot`, the decider of the gate (rule 3), the consent methods and screens, the native Windows engine (`src-tauri`), and the app screens are not built. No tool runs and no window is read or controlled. The journal and the port exist (slice c1), but nothing binds a native controller yet.
+
+## Native engine seam
+
+This section covers the native side as built in slice c2. It holds the seam only. No OS call exists yet.
+
+The code is in `apps/agent-harness-app/src-tauri/src/computer/`. The trait `ComputerEngine` (`engine.rs`) has five calls: `capabilities`, `list_windows`, `attach` (by window identity: window id, process id and process creation time), `snapshot` (bounded nodes with `element_ref`, `role` and `name`, and a `truncated` flag) and `close`. A failed call returns an `EngineError`. Its `code()` is the wire refusal code (`native_unavailable`, `stale_target`, `stale_element`, `elevated_window`, `unsupported_target`). These strings have one home on the native side, the `refusal` module.
+
+`EngineCapabilities` has the flags `can_observe`, `can_drive`, `can_screenshot` and `reports_elevated`. A target without native code (macOS, Linux) uses `EngineCapabilities::NONE` and answers `native_unavailable`.
+
+Every decision is a pure function with a unit test: `filter_windows` (drops the own process and invisible windows, caps the list), `same_window` and `check_attach` (stale or elevated), `strip_format_chars` (Unicode Cf characters), `clamp_chars` and `build_snapshot` (skips password fields, caps nodes and name text, sets `truncated`). The limits mirror `COMPUTER_CONTROLLER_LIMITS`.
+
+`FakeEngine` (`fake.rs`, tests only) has a scripted window list and tree, deterministic ids and one-shot failure injection (`Unavailable`, `StaleTarget`).
+
+The real engine, built on Windows UI Automation with the `windows` crate, comes in slice c3.

@@ -26,5 +26,18 @@ export { abortableSleep } from "./Sleep";
 export type { Sleep } from "./Sleep";
 export { matchesAny, matchTopic } from "./Topic";
 export type { TopicFilter } from "./Topic";
-export { EventActorKind, EventType, PLUGIN_DATA_EVENT_PREFIX, PluginAuditKind, externalEventType, pluginDataEventType } from "./Types";
-export type { EventTypeName, PluginAuditPayload } from "./Types";
+export {
+  EventActorKind,
+  EventType,
+  PLUGIN_DATA_EVENT_PREFIX,
+  PLUGIN_EVENT_SOURCE_PREFIX,
+  PluginAuditKind,
+  RESERVED_PLUGIN_EVENT_IDS,
+  checkPluginEventType,
+  externalEventType,
+  pluginDataEventType,
+  pluginEventPrefix,
+  pluginEventSource,
+  pluginSubscribeTopicProblem,
+} from "./Types";
+export type { EventTypeName, PluginAuditPayload, PluginEventCheck } from "./Types";

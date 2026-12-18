@@ -59,6 +59,23 @@ export default definePlugin<{ prefix?: string }>({
 
 A plugin **declares** what it needs with `capabilities` (wire strings such as `contribute_tools`, `data:notes`, `network:example.com`); a `data` declaration adds `data:<collection>`, `files` and `vectors`. Default closed: a plugin that comes from a path gets nothing until a person approves it (docs/PLUGIN_CAPABILITIES.md). A bundled plugin is granted by the host. `definePlugin` keeps the field.
 
+**Events.** A plugin that declares `events_publish` and `events_subscribe:<topic>` (and holds the grants) reaches the bus through `ctx.pluginEvents`, never a bus handle. The host stamps the source and the tenant. Without a grant, both calls throw `capability_denied`. Rules and the deny list: docs/EVENT_BUS.md, "Plugin events service".
+
+```ts
+export default definePlugin({
+  name: "notes-sync",
+  capabilities: ["events_publish", "events_subscribe:turn.*"],
+  apply(ctx) {
+    // publishes "plugin.notes-sync.synced" with source "plugin:notes-sync"; data is ids and small state
+    void ctx.pluginEvents.publish("plugin.notes-sync.synced", { note_id: "n1" });
+    const stop = ctx.pluginEvents.subscribe(["turn.started"], (event) => {
+      // event is a frozen copy: seq, id, type, source, subject, time, data
+    });
+    ctx.effect(() => stop);
+  },
+});
+```
+
 To **provide a seam**, construct a `Service` subclass in `apply`: `class Clock extends Service { constructor(ctx) { super(ctx, "clock"); } }`
 and `new Clock(ctx)`. Replacing that plugin disposes every dependent, then applies them again on the new provider.
 

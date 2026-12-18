@@ -6,7 +6,7 @@
 
 import { PluginDataScope } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { EventType, PLUGIN_DATA_EVENT_PREFIX } from "@agent-harness/event-bus";
+import { EventType, PLUGIN_DATA_EVENT_PREFIX, PLUGIN_EVENT_SOURCE_PREFIX } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
 import type { OpsHost } from "./Context";
 import { isOperator } from "./Admin";
@@ -90,6 +90,9 @@ export async function mayReceive(host: OpsHost, caller: AiCaller, event: BusEven
     const bound = event.data["project_id"];
     return typeof bound === "string" && bound !== "" && (await host.withEnv(async (env) => isProjectMember(env, caller, bound)));
   }
+  // an event a plugin published (the host stamps source `plugin:<id>`, and the tenant checked above) is host-wide in the tenant, like the tool group
+  // events: no scope. Decided by source, so a four-segment `plugin.<p>.<x>.<op>` type from a plugin is not read as a data wake (the host source is).
+  if (event.source.startsWith(PLUGIN_EVENT_SOURCE_PREFIX)) return true;
   if (isPluginDataWake(event.type)) {
     return await mayReceivePluginWake(host, caller, event);
   }

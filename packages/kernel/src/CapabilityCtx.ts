@@ -6,6 +6,8 @@ import { PluginCapability, parseCapability } from "./Capabilities";
 import type { PluginCapabilityName } from "./Capabilities";
 import { effectiveCapabilities, isGranted } from "./Grants";
 import type { GrantState } from "./Grants";
+import type { IEventsService } from "./Entries";
+import { pluginEventsView } from "./PluginEvents";
 import type { IPluginDataDeclaration } from "./Plugin";
 import type { RegistryKey } from "./Services";
 import { PluginTrust, trustFromSource } from "./Trust";
@@ -177,6 +179,8 @@ export interface IGuardOptions {
   readonly effective: readonly PluginCapabilityName[] | (() => readonly PluginCapabilityName[]);
   /** Told of each refused use before it throws (the host turns it into an audit event). */
   readonly onDenied?: (plugin: string, capability: PluginCapabilityName) => void;
+  /** The `events_subscribe:<topic>` arguments granted to the plugin, read at each use. Absent: none (default closed). */
+  readonly grantedTopics?: () => readonly string[];
 }
 
 /** Throw `capability_denied` (after calling `onDenied`) when `capability` is not in the set. The one check every gate uses. */
@@ -203,9 +207,16 @@ export function requireHookCapability(options: IGuardOptions, kind: "observe" | 
  */
 export function guardCtx(ctx: Context, options: IGuardOptions): Context {
   const registries = new Map<string, unknown>();
+  let events: { service: unknown; view: unknown } | undefined;
   return new Proxy(ctx, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target) as unknown;
+      if (prop === "pluginEvents" && typeof value === "object" && value !== null) {
+        if (events === undefined || events.service !== value) {
+          events = { service: value, view: pluginEventsView(value as IEventsService, { ...options, grantedTopics: options.grantedTopics ?? (() => []) }) };
+        }
+        return events.view;
+      }
       const capability = typeof prop === "string" ? REGISTRY_CAPABILITY[prop as RegistryKey] : undefined;
       if (capability === undefined || typeof value !== "object" || value === null) {
         return typeof value === "function" ? value.bind(target) : value;

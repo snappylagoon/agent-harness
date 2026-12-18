@@ -8,6 +8,7 @@
  */
 
 import { isDeepStrictEqual } from "node:util";
+import type { IWorkspaceProbe } from "../Separators";
 
 import { AiHarnessRegistry, type HookDispatcher, type IPromptSource } from "@agent-harness/agent";
 import { type AiCaller, newId, ProjectRole, systemClock, type Clock, type AiClient } from "@agent-harness/core";
@@ -83,6 +84,8 @@ export type SessionEnv = {
   readonly hooks: HookDispatcher | null;
   /** Makes the task folder a delegate's `task_folder` asks for (the host's create path); null or left out: such a call is refused. */
   readonly taskFolders?: ITaskFolderMaker | null;
+  /** Reads the git folders a session reaches and their branches at a turn's start (the host's, over `GitReader`), for the `folder_added` and `branch_changed` separators; null or left out: none are told. */
+  readonly workspaceProbe?: IWorkspaceProbe | null;
   /** The model client for the session side's own calls (a memory search embeds its query's text); null: full text only. */
   readonly client: AiClient | null;
   /**

@@ -5,7 +5,7 @@
 // One host session per run. The host echoes the run given to `speech.start` on every event and requires it on `speech.audio` and `speech.stop`,
 // so the session keeps that run (`hostRun`); a Retry opens a new reducer run but talks to the same host session.
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SpeechEventKind } from "@agent-harness/core/Speech";
+import { SpeechEventKind, type SpeechEarly, type SpeechVad } from "@agent-harness/core/Speech";
 import { ignoreUnknown } from "@agent-harness/protocol/Never";
 
 import type { AudioSource, AudioSourceError, Unsubscribe } from "./AudioSource";
@@ -21,7 +21,7 @@ import { toSourceError } from "./SourceFailure";
 
 /** The part of the client's `speech.*` the session uses. */
 export interface SpeechApi {
-  start(input: { model?: string; language?: string; vad?: string; early?: string; run: number }): Promise<{ sessionId: string; run: number }>;
+  start(input: { model?: string; language?: string; vad?: SpeechVad; early?: SpeechEarly; run: number }): Promise<{ sessionId: string; run: number }>;
   audio(input: { sessionId: string; run: number; seq: number; pcmB64: string }): Promise<unknown>;
   stop(input: { sessionId: string; run: number; cancel?: boolean }): Promise<unknown>;
   follow(input: { sessionId: string }): AsyncIterable<unknown> & { close?(): unknown };
@@ -40,7 +40,7 @@ export interface DictationControllerDeps {
   language?: string;
   deviceId?: string;
   /** Read at the start of each session (Settings > Voice): wins over `language` and `deviceId`, so a change applies to the next dictation. */
-  voice?: () => { language: string | undefined; deviceId: string | null; /** Insert each phrase while speaking (dictation.live_text). Read per session; absent means off. */ liveText?: boolean; /** Setting `dictation.vad`. */ vad?: string; /** Setting `dictation.early`. */ early?: string };
+  voice?: () => { language: string | undefined; deviceId: string | null; /** Insert each phrase while speaking (dictation.live_text). Read per session; absent means off. */ liveText?: boolean; /** Setting `dictation.vad`. */ vad?: SpeechVad; /** Setting `dictation.early`. */ early?: SpeechEarly };
   /** The text of a finished recording that is not in the draft yet: the whole text (Buffer) or the rest after the phrases inserted live. Also a live phrase `onInsert` could not place. */
   onCommit(text: string): void;
   /**

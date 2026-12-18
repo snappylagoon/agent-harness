@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DEMO_PHRASE } from "@agent-harness/app/demo/Speech";
 import { AudioSourceErrorKind } from "@agent-harness/app/features/dictation/AudioSource";
-import { SPEECH_FRAME_BYTES } from "@agent-harness/core/Speech";
+import { SPEECH_FRAME_BYTES, type SpeechEarly, type SpeechVad } from "@agent-harness/core/Speech";
 import { createDictationController, pcm16ToBase64, type DictationTimers, type SpeechApi } from "@agent-harness/app/features/dictation/DictationController";
 import type { Span } from "@agent-harness/app/features/dictation/Commit";
 import { DictationErrorReason as R, DictationPhase as P, NO_SPEECH_CLEAR_MS } from "@agent-harness/app/features/dictation/DictationState";
@@ -210,7 +210,7 @@ async function liveWorld() {
 }
 
 describe("the detector and early transcription on speech.start", () => {
-  test.each<[string, { vad?: string; early?: string }, object]>([
+  test.each<[string, { vad?: SpeechVad; early?: SpeechEarly }, object]>([
     ["are sent when the voice preference has them", { vad: "adaptive", early: "off" }, { vad: "adaptive", early: "off" }],
     ["are left out when it has none", {}, {}],
   ])("%s", async (_name, voice, expected) => {

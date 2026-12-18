@@ -1,11 +1,11 @@
 import type { IComputerActionView, IComputerAutomationPort, IComputerGeneration, IComputerReceipt } from "@agent-harness/kernel";
-import { ComputerActionKind, ComputerReceiptKind, ComputerRefusalCode } from "@agent-harness/core";
+import { ComputerActionKind, ComputerReceiptKind, ComputerRefusalCode, ComputerUncertainCode } from "@agent-harness/core";
 
 /**
  * An in-memory fake of the native computer engine (docs/COMPUTER.md, c2): a window list, a window tree, a snapshot and a close. No screen, no OS call, no journal.
  * It answers the typed actions the way the native engine will (receipts in camelCase), so a host test can drive the plugin end to end. One window at a time.
  */
-export interface FakeNode { readonly role: string; readonly name: string; readonly value?: string; readonly children?: readonly FakeNode[] }
+export interface FakeNode { readonly role: string; readonly name: string; readonly value?: string; readonly password?: true; readonly children?: readonly FakeNode[] }
 export interface FakeWindow { readonly windowId: string; readonly processId: number; readonly title: string; readonly processName: string; readonly tree: FakeNode }
 export interface FakeAction { readonly kind: string; readonly [field: string]: unknown }
 
@@ -19,7 +19,9 @@ const flatten = (node: FakeNode, out: FakeNode[] = []): FakeNode[] => { out.push
 export class FakeComputerEngine {
   private attached: { window: FakeWindow; targetId: string; epoch: number; snapshotId?: string } | undefined;
   private counter = 0;
-  constructor(readonly windows: readonly FakeWindow[] = FAKE_WINDOWS) {}
+  /** `uncertain`: every click, type and key ends uncertain (the mutation may have happened). `acted` records what was done to the window. */
+  readonly acted: FakeAction[] = [];
+  constructor(readonly windows: readonly FakeWindow[] = FAKE_WINDOWS, private readonly options: { readonly uncertain?: boolean } = {}) {}
 
   /** The receipt (structural, camelCase) of one action. A refusal carries a code of `ComputerRefusalCode`. */
   run(action: FakeAction, targetId?: string): { readonly targetId?: string; readonly receipt: IComputerReceipt } {
@@ -41,6 +43,23 @@ export class FakeComputerEngine {
         current.snapshotId = `s${++this.counter}`;
         const nodes = flatten(current.window.tree).slice(1, Number(action["maxNodes"] ?? 500) + 1).map((node, index) => ({ elementRef: `e${index + 1}`, role: node.role, name: node.name, ...(node.value === undefined ? {} : { value: node.value }) }));
         return { targetId: current.targetId, receipt: { kind: ComputerReceiptKind.Snapshot, targetEpoch: current.epoch, snapshotId: current.snapshotId, nodes, truncated: false } };
+      }
+      case ComputerActionKind.Click:
+      case ComputerActionKind.Type:
+      case ComputerActionKind.Key: {
+        const current = this.attached;
+        if (current === undefined || current.targetId !== targetId || action["expectedTargetEpoch"] !== current.epoch) return refuse(ComputerRefusalCode.StaleTarget);
+        if (action.kind !== ComputerActionKind.Key) {
+          if (action["snapshotId"] !== current.snapshotId) return refuse(ComputerRefusalCode.StaleSnapshot);
+          const nodes = flatten(current.window.tree).slice(1);
+          const match = /^e(\d+)$/.exec(String(action["elementRef"]));
+          const node = match === null ? undefined : nodes[Number(match[1]) - 1];
+          if (node === undefined) return refuse(ComputerRefusalCode.StaleElement);
+          if (action.kind === ComputerActionKind.Type && node.password === true) return refuse(ComputerRefusalCode.PasswordField);
+        }
+        if (this.options.uncertain === true) return { targetId: current.targetId, receipt: { kind: ComputerReceiptKind.Uncertain, code: ComputerUncertainCode.MutationOutcomeUnknown } };
+        this.acted.push(action);
+        return { targetId: current.targetId, receipt: { kind: ComputerReceiptKind.Acted, targetEpoch: current.epoch } };
       }
       case ComputerActionKind.Close: {
         const current = this.attached;

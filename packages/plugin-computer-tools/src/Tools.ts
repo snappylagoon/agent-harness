@@ -2,7 +2,7 @@ import { z } from "zod";
 import { definePlugin, registerTurnTools } from "@agent-harness/kernel";
 import type { IComputerAutomationPort, IComputerGeneration, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import { HostedTool, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
-import { AiErrorCode, ComputerActionKind, ComputerGrantMode } from "@agent-harness/core";
+import { AiErrorCode, ComputerActionKind, ComputerGrantMode, COMPUTER_CONTROLLER_LIMITS } from "@agent-harness/core";
 import { computerToolDescriptions } from "./Descriptions";
 import { COMPUTER_CAPABILITIES, ComputerLimit, ComputerPlugin, ComputerRule, ComputerTool } from "./Names";
 import type { SecretRedactor } from "./Fence";
@@ -10,20 +10,27 @@ import { computerActionToolView } from "./View";
 
 const id = z.string().min(1).max(256), epoch = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const target = { target_id: id, expected_target_epoch: epoch };
+const element = { ...target, snapshot_id: id, element_ref: id };
 const schemas = {
   [ComputerTool.Apps]: z.strictObject({}),
   [ComputerTool.Attach]: z.strictObject({ window_id: id, mode: z.enum(ComputerGrantMode) }),
   [ComputerTool.Snapshot]: z.strictObject(target),
+  [ComputerTool.Click]: z.strictObject(element),
+  [ComputerTool.Type]: z.strictObject({ ...element, text: z.string().min(1).max(COMPUTER_CONTROLLER_LIMITS.typeChars).refine(text => text.isWellFormed(), "text must be well-formed") }),
+  [ComputerTool.Key]: z.strictObject({ ...target, key: z.string().min(1).max(64).refine(key => key.isWellFormed(), "key must be well-formed") }),
   [ComputerTool.Close]: z.strictObject(target),
 };
 type DescribedTool = keyof typeof schemas;
 /** One computer action as the port takes it (checked by `command` first). */
 type ComputerAction = { kind: string; [field: string]: unknown };
-function command(name: DescribedTool, raw: Record<string, unknown>): { targetId?: string; action: ComputerAction } {
+function command(name: DescribedTool, raw: Record<string, unknown>, port?: ComputerPort): { targetId?: string; action: ComputerAction } {
   switch (name) {
     case ComputerTool.Apps: schemas[name].parse(raw); return { action: { kind: ComputerActionKind.Apps } };
     case ComputerTool.Attach: { const input = schemas[name].parse(raw); return { action: { kind: ComputerActionKind.Attach, windowId: input.window_id, mode: input.mode } }; }
     case ComputerTool.Snapshot: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Snapshot, expectedTargetEpoch: input.expected_target_epoch, maxNodes: ComputerLimit.MaxNodes, maxTextChars: ComputerLimit.MaxTextChars } }; }
+    case ComputerTool.Click: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Click, expectedTargetEpoch: input.expected_target_epoch, snapshotId: input.snapshot_id, elementRef: input.element_ref } }; }
+    case ComputerTool.Type: { const input = schemas[name].parse(raw); port?.checkSecrets(input.text); return { targetId: input.target_id, action: { kind: ComputerActionKind.Type, expectedTargetEpoch: input.expected_target_epoch, snapshotId: input.snapshot_id, elementRef: input.element_ref, text: input.text } }; }
+    case ComputerTool.Key: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Key, expectedTargetEpoch: input.expected_target_epoch, key: input.key } }; }
     case ComputerTool.Close: { const input = schemas[name].parse(raw); return { targetId: input.target_id, action: { kind: ComputerActionKind.Close, expectedTargetEpoch: input.expected_target_epoch } }; }
   }
 }
@@ -34,7 +41,7 @@ export function computerRefusalText(error: unknown): string {
   const issues = error !== null && typeof error === "object" && "issues" in error && Array.isArray(error.issues) ? (error.issues as { path?: unknown[]; message?: string }[]) : null;
   if (issues?.[0]) rule = `invalid input ${(issues[0].path ?? []).join(".")}: ${issues[0].message ?? ""}`;
   rule = rule.replace(/^rule: /, "").slice(0, 240);
-  const hint = new RegExp(ComputerRule.Unavailable).test(rule) ? "computer control is not available for this turn (see the reason); do not retry or switch to another route silently" : /gate_denied/.test(rule) ? "tell the person what was refused" : /grant|consent|window/i.test(rule) ? "ask the person to grant this window" : "take a fresh snapshot, or tell the person what was refused";
+  const hint = new RegExp(ComputerRule.Unavailable).test(rule) ? "computer control is not available for this turn (see the reason); do not retry or switch to another route silently" : rule.includes(ComputerRule.DriveUnavailable) ? "drive mode is not available yet: tell the person, and use observe (read only) instead" : rule.includes(ComputerRule.GateDenied) ? "name the rule that refused this action to the person; they can do it themselves, or change the request to one the rules allow. Do not retry the same action or look for a way around the rule" : /grant|consent|window/i.test(rule) ? "ask the person to grant this window" : "take a fresh snapshot, or tell the person what was refused";
   return `Computer request refused or stopped: ${rule}. To continue: ${hint}. No successful action is implied.`;
 }
 /** The access of a computer tool: reading is `read`, every other action `write`. */
@@ -67,7 +74,7 @@ export function computerTurnTools(port: ComputerPort, session: { readonly id: st
       try {
         const active = generation();
         active.check();
-        const parsed = command(name, raw);
+        const parsed = command(name, raw, port);
         const actionId = await active.prepare({ callId: where.callId, caller, signal: where.signal, ...(parsed.targetId === undefined ? {} : { targetId: parsed.targetId }), action: parsed.action });
         prepared = true;
         const output = JSON.stringify(computerActionToolView(await active.await(actionId, where.signal), secrets));

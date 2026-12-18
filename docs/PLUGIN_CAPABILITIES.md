@@ -132,10 +132,46 @@ No plugin reaches these, at any tier:
 - Terminals and the pty, the WebSocket Origin check and the sidecar launch.
 - The supervisor, promotion and swap code.
 
+## Audit, safe mode and kill (w6)
+
+### Audit
+
+The host keeps an append-only trail of plugin facts. `PluginAudit` (`packages/host/src/PluginAudit.ts`) has one write, `record`, which publishes a `plugin.audit` event (`EventType.PluginAudit`) after the change it describes was committed. It has no update and no delete. Only the host writes it: the plugin `ctx` has no handle to it, and the kernel `CapabilityCtx` only calls the `onCapabilityDenied` hook it is given. `tests/guards/PluginAuditWritePath.test.ts` keeps this true.
+
+| `data` field | Meaning |
+|---|---|
+| `kind` | `PluginAuditKind`: `grant_transition`, `capability_denied`, `sensitive_use`, `kill`, `safe_mode` |
+| `plugin` | the plugin id |
+| `capability` | the capability wire string; empty when the fact is about the whole plugin (a kill) |
+| `tier` | the trust tier when the fact happened |
+| `code_hash` | the bundle hash of the plugin code when the fact happened |
+| `actor` | a person id, the bundled grantor or `system` |
+| `at` | epoch milliseconds |
+| `before_hash`, `after_hash` | for a grant change: a hash of the record before and after |
+
+The payload holds small facts and hashes, never a secret, a prompt or an argument. `sensitive_use` is recorded for `secrets`, `native` and `network` only.
+
+### Safe mode
+
+Safe mode means only bundled plugins mount. A plugin of any other tier is refused at mount with `capability_denied`. It starts with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`, `safeModeFromEnv`, one home in `packages/kernel/src/Kill.ts`; the UI plugin store reads the same name). The operator method `plugins.safe_mode.set { enabled }` (scope `config:admin`) keeps the choice; it takes effect when the host restarts. Each change is recorded as a `safe_mode` audit fact.
+
+### Kill
+
+`plugins.kill { id }` (operator, `config:admin`) drops what one plugin put in the host, in a fixed order, then turns its row off so it stays off at the next boot. A stage that throws does not stop the next ones.
+
+| Order | `KillStage` | Drops | Filled by |
+|---|---|---|---|
+| 1 | `hooks` | the hooks the plugin registered | the hook registry (w2) plugs in with `registerKillStage` |
+| 2 | `turn_tools` | the turn tools the plugin registered | the turn-tools registry (w4) plugs in with `registerKillStage` |
+| 3 | `services` | the plugin registrations and services (the unmount) | the kernel |
+
+`KILL_ORDER` lists the stages. Until w2 and w4 land, the `hooks` and `turn_tools` stages have no handler and are skipped. The global kill flag, `plugins.kill_all.set { enabled }`, makes the kernel refuse a plugin that is not bundled at register and mount, and stops the hooks of the running ones once. Bundled plugins are not affected. Each kill is recorded as a `kill` audit fact.
+
 ## Status
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
-- w2 to w10 planned: see the plan.
+- w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages wait for the w2 and w4 registries.
+- w2 to w5 and w7 to w10 planned: see the plan.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

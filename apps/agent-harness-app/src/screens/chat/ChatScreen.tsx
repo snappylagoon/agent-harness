@@ -1,6 +1,7 @@
 import "./chat-chrome.css";
 
-import { PendingSessionKind, usePendingSession } from "../../features/chat/PendingSession";
+import { PendingEventKind, PendingSessionKind, dispatchPending, usePendingSession } from "../../features/chat/PendingSession";
+import { firstTurnView, hasUserMessage, isFirstTurnId, slotOf, storedFirst, withFirstText } from "../../features/chat/FirstTurn";
 import { PendingChat } from "./PendingChat";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
@@ -70,14 +71,17 @@ type Outgoing = { readonly text: string; readonly files: readonly File[]; readon
 /** `embedded`: shown in a tab of another chat's workspace, so the workspace owns its title band. */
 /** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
 type ChatViewProps = { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean };
+/** `first`: the first message of a new session, sent and not yet read back (`PendingSession.ts`, `settling`). */
+type FirstSend = { readonly sessionId: string; readonly text: string; readonly externalRef: string };
 
 /** The chat of a session. While the session is one the client made and the host has not confirmed (the optimistic first message), the pending view shows the message; then the stored chat takes over in the same pane. */
 export function ChatView(props: ChatViewProps) {
   const pending = usePendingSession(props.sessionId);
-  return pending.kind === PendingSessionKind.Draft ? <StoredChatView {...props} /> : <PendingChat state={pending} />;
+  // creating or failed: the host does not have the session yet. Settling: the host has the turn, so the stored chat opens at once and draws the person's message until a read holds it.
+  return pending.kind === PendingSessionKind.Creating || pending.kind === PendingSessionKind.Failed ? <PendingChat state={pending} /> : <StoredChatView {...props} first={pending.kind === PendingSessionKind.Settling ? pending : null} />;
 }
 
-function StoredChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: ChatViewProps) {
+function StoredChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true, first = null }: ChatViewProps & { first?: FirstSend | null }) {
   const client = useClient();
   const queries = useQueryClient();
   const [timelineId, setTimelineId] = useState<string | null>(null);
@@ -292,7 +296,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
   }, [stored, follower.live, follower.turnId]);
 
   // An optimistic branch is drawn after the turns of its seeded thread, until the server names the turn (or a read already holds it).
-  const views: TurnView[] = useMemo(() => {
+  const threadViews: TurnView[] = useMemo(() => {
     const optimistic = requestShown(regen.state);
     const confirmed = regen.state.kind === RegenKind.Confirmed ? regen.state.turnId : null;
     // nothing to add once a read or the live view holds the turn of the request
@@ -303,6 +307,23 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
     return [...merged.filter((view) => confirmed === null || view.turnId !== confirmed), pendingView(optimistic, base === undefined ? null : viewOfStored(base))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [merged, regen.state, transcript.data]);
+
+  // The first message of a new session is drawn at once (never a skeleton) until a read of the thread holds the turn the client named; the card keeps its key then.
+  const firstRef = useRef<string | null>(null);
+  if (first !== null) firstRef.current = first.externalRef;
+  const heldFirst = firstRef.current === null ? null : storedFirst(transcript.data?.items, firstRef.current);
+  // The read of a turn the host just started has no user message yet (it is written when the run begins): the person's text is put into that card until it has one.
+  const firstAt = heldFirst === null ? -1 : threadViews.findIndex((view) => view.turnId === heldFirst.id);
+  const views: TurnView[] = useMemo(() => {
+    if (first === null) return threadViews;
+    if (firstAt < 0) return [...threadViews, firstTurnView(first.externalRef, first.text)];
+    return threadViews.map((view, at) => (at === firstAt ? withFirstText(view, first.text) : view));
+  }, [threadViews, first, firstAt]);
+  const firstHasMessage = firstAt >= 0 && hasUserMessage(threadViews[firstAt]!);
+  useEffect(() => {
+    if (first !== null && firstHasMessage) dispatchPending({ kind: PendingEventKind.Confirmed, sessionId, externalRef: first.externalRef });
+  }, [first, firstHasMessage, sessionId]);
+  const slotKey = (turnId: string): string => slotOf(turnId, firstRef.current, heldFirst?.id ?? null) ?? slotKeyOf(regen.state, turnId);
 
   const modelName = useCallback((address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address, [offerings.data]);
 
@@ -425,7 +446,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
                 {views.slice(hidden).map((view, offset) => {
                   const index = hidden + offset;
                   return (
-                  <MessageScrollerItem key={slotKeyOf(regen.state, view.turnId)} messageId={slotKeyOf(regen.state, view.turnId)}>
+                  <MessageScrollerItem key={slotKey(view.turnId)} messageId={slotKey(view.turnId)}>
                     <TurnCard
                       view={view}
                       sessionId={sessionId}
@@ -438,7 +459,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
                       modelName={modelName}
                       sessionType={session.data?.session.sessionType ?? null}
                       actions={{
-                        onCancel: () => (isOptimistic(regen.state) ? undefined : cancel.mutate(view.turnId)),
+                        onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
                         onRetry: () => send.mutate({ text: view.userText, files: [] }),
                         onRegenerate: () => branchAgain(view.turnId, null),
                         onEdit: (text) => branchAgain(view.turnId, text),
@@ -454,7 +475,7 @@ function StoredChatView({ sessionId, embedded = false, workspaceId = null, onSho
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <StableComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+          <StableComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
         </ComposerDock>
         )}
         </div>

@@ -24,10 +24,13 @@ export { useTranscriptJump } from "./TranscriptJump";
 
 const distanceOf = (viewport: HTMLElement): number => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
 const scrollableOf = (viewport: HTMLElement): boolean => viewport.scrollHeight - viewport.clientHeight > END_EDGE;
+const JumpDirection = { Start: "start", End: "end" } as const;
+type JumpDirection = (typeof JumpDirection)[keyof typeof JumpDirection];
+type ScrollJump = { readonly direction: JumpDirection; readonly sequence: number };
 
 export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay }: Props) {
   const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
-  const [jumps, setJumps] = useState(0);
+  const [jump, setJump] = useState<ScrollJump | null>(null);
   const previousTop = useRef(0);
   const viewport = useRef<HTMLDivElement | null>(null);
 
@@ -49,9 +52,9 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     const trigger = event.target instanceof Element ? event.target.closest("[data-slot=work-drawer-trigger]") : null;
     if (trigger?.getAttribute("aria-expanded") === "false") dispatch({ type: FollowEventType.WorkOpened });
   }, []);
-  const onPress = useCallback(() => {
-    dispatch({ type: FollowEventType.ScrollToEndPressed });
-    setJumps((count) => count + 1);
+  const onPress = useCallback((direction: JumpDirection) => {
+    dispatch({ type: direction === JumpDirection.End ? FollowEventType.ScrollToEndPressed : FollowEventType.JumpedAway });
+    setJump(previous => ({ direction, sequence: (previous?.sequence ?? 0) + 1 }));
   }, []);
 
   return (
@@ -61,7 +64,7 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
         <MessageScrollerViewport ref={viewport} aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}>
           {children}
         </MessageScrollerViewport>
-        <ScrollToEnd jumps={jumps} onPress={onPress} style={buttonStyle} />
+        <ScrollControls jump={jump} onPress={onPress} endStyle={buttonStyle} />
         {overlay}
       </MessageScroller>
       </TranscriptJumpProvider>
@@ -69,23 +72,34 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   );
 }
 
-/** The control: it follows again first (autoScroll true), and only then scrolls, smoothly, so the library pins the end it reaches. */
-function ScrollToEnd({ jumps, onPress, style }: { readonly jumps: number; readonly onPress: () => void; readonly style?: CSSProperties }) {
-  const { scrollToEnd } = useMessageScroller();
+/** Apply the follow transition before scrolling: top releases the pin, end restores it. Only the newest committed jump runs. */
+function ScrollControls({ jump, onPress, endStyle }: { readonly jump: ScrollJump | null; readonly onPress: (direction: JumpDirection) => void; readonly endStyle?: CSSProperties }) {
+  const { scrollToStart, scrollToEnd } = useMessageScroller();
   const done = useRef(0);
   useEffect(() => {
-    if (jumps === done.current) return;
-    done.current = jumps;
-    scrollToEnd({ behavior: "smooth" });
-  }, [jumps, scrollToEnd]);
+    if (jump === null || jump.sequence === done.current) return;
+    done.current = jump.sequence;
+    const scroll = jump.direction === JumpDirection.Start ? scrollToStart : scrollToEnd;
+    scroll({ behavior: "smooth" });
+  }, [jump, scrollToStart, scrollToEnd]);
   return (
-    <MessageScrollerButton
-      className="rounded-full"
-      style={style}
-      onClick={(event) => {
-        event.preventDefault();
-        onPress();
-      }}
-    />
+    <>
+      <MessageScrollerButton
+        direction={JumpDirection.Start}
+        className="rounded-full"
+        onClick={(event) => {
+          event.preventDefault();
+          onPress(JumpDirection.Start);
+        }}
+      />
+      <MessageScrollerButton
+        className="rounded-full"
+        style={endStyle}
+        onClick={(event) => {
+          event.preventDefault();
+          onPress(JumpDirection.End);
+        }}
+      />
+    </>
   );
 }

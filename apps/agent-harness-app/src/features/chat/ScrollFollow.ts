@@ -8,7 +8,7 @@ import { assertNever } from "@agent-harness/client-sdk";
 //   Following  Scrolled, top fell and not at the end        Escaped   (scrollbar drag, touch, trackpad, even inside the edge threshold)
 //   Escaped    Scrolled, top did not fall, at the end       Following
 //   Following  WorkOpened (a "Worked for" row opened by hand)  Escaped   (what grows is above the end: the pin must not carry the row the person pressed out from under the pointer)
-//   Following  JumpedAway (the message rail jumped to a turn)  Escaped   (the jump leaves the end: streaming must not pull the view back; same reasoning as WorkOpened)
+//   Following  JumpedAway (message rail or scroll-to-start button)  Escaped   (the jump leaves the end: streaming must not pull the view back; same reasoning as WorkOpened)
 //   any        ScrollToEndPressed                           Following (the screen then scrolls to the end, smoothly)
 //   any        ContentGrew, ProgrammaticScroll              unchanged (growth is never a reason to pin or to release)
 //

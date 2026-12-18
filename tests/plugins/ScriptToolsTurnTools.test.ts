@@ -13,7 +13,7 @@ import { createTool } from "@agent-harness/plugin-script-tools/Store";
 import type { IToolInput } from "@agent-harness/plugin-script-tools/Store";
 import { setDisabled } from "@agent-harness/plugin-script-tools/State";
 import { ToolTrust } from "@agent-harness/plugin-script-tools/Trust";
-import { scriptTurnToolsFactory } from "@agent-harness/plugin-script-tools/TurnToolsEntry";
+import { scriptTurnToolsFactory, scriptTurnToolsList } from "@agent-harness/plugin-script-tools/TurnToolsEntry";
 
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
@@ -88,4 +88,35 @@ describe("through the host", () => {
     expect((await served(kernel, null)).length).toBe(2); // the two user tools: this session has no project
     await kernel.dispose();
   }, 60_000);
+});
+
+describe("the script turn tools list", () => {
+  // two project folders: both have "shared" (the first keeps it), "only-b" is in the second, "a-user" is a (disabled) user tool; the store refuses a project tool named like a user tool, so the shadowing rule is the merge of the two scopes of one name
+  const projectA = join(dir, "pa");
+  const projectB = join(dir, "pb");
+  const userDir = join(dir, "tools-list");
+  const at = (projectRoot: string | null): IToolRoots => ({ userDir, projectRoot });
+  const named = (name: string, description: string): IToolInput => ({ ...input(name), fields: { ...input(name).fields, description } });
+  createTool(ToolScope.user, at(null), named("a-user", "user a"));
+  createTool(ToolScope.project, at(projectA), named("shared", "project a"));
+  createTool(ToolScope.project, at(projectB), named("shared", "project b"));
+  createTool(ToolScope.project, at(projectB), named("only-b", "project b only"));
+  setDisabled(join(toolsDirOf(ToolScope.user, at(null)), "a-user"), true);
+  const list = scriptTurnToolsList({ rootsOf: (id) => at(id === "s1" ? projectB : null) });
+  const shown = (rows: readonly { name: string; scope?: string; description: string; state?: string }[]) => rows.map((row) => [row.name, row.scope, row.description]);
+
+  test.each([
+    ["projectRoots: the user scope and every project, the earlier project keeps a name", { projectRoots: [projectA, projectB] }, [
+      [`${SCRIPT_TOOL_PREFIX}a-user`, "user", "user a"], [`${SCRIPT_TOOL_PREFIX}only-b`, "project", "project b only"], [`${SCRIPT_TOOL_PREFIX}shared`, "project", "project a"],
+    ]],
+    ["no project roots: the user scope", { projectRoots: [] }, [[`${SCRIPT_TOOL_PREFIX}a-user`, "user", "user a"]]],
+    ["a session: the user scope and its project", { sessionId: "s-1" }, [[`${SCRIPT_TOOL_PREFIX}a-user`, "user", "user a"], [`${SCRIPT_TOOL_PREFIX}only-b`, "project", "project b only"], [`${SCRIPT_TOOL_PREFIX}shared`, "project", "project b"]]],
+  ] as const)("%s", (_label, query, expected) => {
+    expect(shown(list(query as never))).toEqual(expected);
+  });
+
+  test("a disabled tool is listed with its state; a failing read lists nothing", () => {
+    expect(list({ projectRoot: null }).find((row) => row.name === `${SCRIPT_TOOL_PREFIX}a-user`)?.state).toBe("disabled");
+    expect(scriptTurnToolsList({ rootsOf: () => { throw new Error("boom"); } })({ projectRoot: null })).toEqual([]);
+  });
 });

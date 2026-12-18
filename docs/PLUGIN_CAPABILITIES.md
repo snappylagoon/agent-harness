@@ -129,7 +129,7 @@ In the host (`packages/host/src/PluginTurnTools.ts`, wired in `registryAgentSour
 - **Fail closed.** A factory that throws or takes longer than 2 s (hard maximum 5 s) offers nothing for that turn; the reason is logged as `plugin:<id>` and the turn does not fail.
 - **Not allowed means not offered.** A tool with an empty name, or a name that a core tool, another source or an earlier plugin already has, is dropped before the union (it never shadows a core id and never makes the union throw).
 - **Provenance.** The host keeps the owner of each plugin tool of a session's latest turn: `host.toolOwner(sessionId, toolName)` gives the plugin id.
-- **Listing without a turn.** A turn-tools entry may give `list(query)` (`{ sessionId }` or `{ projectRoot: null }`) returning rows `{ name, description, access, scope?, skill?, state? }`. `tools.list` shows the rows of each live `turn_tools` owner (never twice, never shadowing a core, browser or script tool; a `state` other than `active` shows the tool off), and `skills.list` derives `linked_tools` from the `skill` of a row. A `list` that throws or rejects gives no rows and is logged; the call never fails. After the union, the plugged tools are filtered by the agent's `tools.enabled` (null: all): a name not in it is not offered and its call is refused as an unknown tool.
+- **Listing without a turn.** A turn-tools entry may give `list(query)` (`{ sessionId }`, `{ projectRoot }` or, for the settings screens, `{ projectRoots }`: the roots of the projects the caller can list) returning rows `{ name, description, access, scope?, skill?, state? }`. `tools.list` shows the rows of each live `turn_tools` owner (never twice, never shadowing a core or browser tool; a `state` other than `active` shows the tool off), and `skills.list` derives `linked_tools` from the `skill` of a row. A `list` that throws or rejects gives no rows and is logged; the call never fails. After the union, the plugged tools are filtered by the agent's `tools.enabled` (null: all): a name not in it is not offered and its call is refused as an unknown tool.
 - **Cleanup once.** The plugin runtime's `aclose` aborts the services signal and runs every `cleanup` once (each guarded), then closes the plugin runtimes. Each cleanup and each runtime close is bounded at 5 s; a timeout is logged as `plugin:<id>` and never holds the end of the turn. The agent closes its turn tools at turn end, on cancel and on failure, and `registryAgentSource` closes them too when building the agent fails.
 
 ## Enforced and promised
@@ -180,11 +180,11 @@ A turn tool checks its grant at each call. A revoked or expired grant gives `cap
 
 ### List and the enabled filter
 
-A turn-tools entry may give `list(query)`, with `query` as `{ sessionId }` or `{ projectRoot }`. Rows are `{ name, description, access, scope?, skill?, state? }`. They feed `tools.list` and the `linked_tools` of `skills.list`. A `list` that throws gives no rows and is logged. After the union, the host filters the plugged tools by the agent's `tools.enabled`.
+A turn-tools entry may give `list(query)`, with `query` as `{ sessionId }`, `{ projectRoot }` or `{ projectRoots }`. Rows are `{ name, description, access, scope?, skill?, state? }`. They feed `tools.list` and the `linked_tools` of `skills.list`. A `list` that throws gives no rows and is logged. After the union, the host filters the plugged tools by the agent's `tools.enabled`.
 
 ### Plugin events in the app
 
-The event `plugin.<id>.changed` refreshes the plugins list and the tool and skill lists in the app (the invalidation table in `apps/agent-harness-app/src/features/events/invalidation/index.ts`). `plugin.audit` has no screen: it is read on demand.
+The event `plugin.<id>.changed` refreshes the plugins list, the tool and skill lists and the tool groups in the app (the invalidation table in `apps/agent-harness-app/src/features/events/invalidation/index.ts`). `plugin.audit` has no screen: it is read on demand.
 
 ### Trust from the source
 

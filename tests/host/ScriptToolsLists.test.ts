@@ -7,7 +7,6 @@ import { AiCallerSchema } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
-import { mergeScriptTools, scriptToolsOf } from "@agent-harness/host/methods/Commands";
 
 // `tools.list` and `skills.list` show the script tools with their scope and skill link; a change reaches the bus as one `script_tools.changed` (docs/SCRIPT_TOOLS.md).
 
@@ -77,31 +76,10 @@ test("a burst of script tool changes in one tick is one bus event, named by the 
   expect(events[0]!.data).toMatchObject({ name: "b", scope: "project", op: "update" });
 });
 
-// The settings screens have no session: the script tools of every project the caller can list are listed next to the user ones.
-const row = (name: string, scope: "user" | "project", description = "") => ({ name, description, access: "read" as const, scope, skill: null, state: "active" });
-
-test.each([
-  ["a project row beats a user row of the same name", [[row("a", "user")], [row("a", "project")]], [["a", "project"]]],
-  ["the earlier project keeps a name", [[row("a", "project", "first")], [row("a", "project", "second")]], [["a", "project"]]],
-  ["rows of all lists are kept and sorted by name", [[row("z", "user")], [row("b", "project")], [row("a", "user")]], [["a", "user"], ["b", "project"], ["z", "user"]]],
-])("mergeScriptTools: %s", (_label, lists, expected) => {
-  expect(mergeScriptTools(lists).map((one) => [one.name, one.scope])).toEqual(expected);
-});
-
-test("scriptToolsOf: no session lists the user scope and every project folder; a session lists its own root", async () => {
-  const asked: (string | null)[] = [];
-  const service = {
-    list: async (root: string | null) => {
-      asked.push(root);
-      return root === null ? [row("mine", "user")] : [row("mine", "user"), row(`in-${root}`, "project")];
-    },
-    projectRootOf: () => "/p/one",
-  };
-  const host = { kernel: { root: { get: () => service } }, listProjects: async () => [{ rootPath: "/p/one" }, { rootPath: "/p/two" }] } as never;
-  expect((await scriptToolsOf(host, null, ann)).map((one) => one.name)).toEqual(["in-/p/one", "in-/p/two", "mine"]);
-  expect(asked).toEqual([null, "/p/one", "/p/two"]);
-  asked.length = 0;
-  expect((await scriptToolsOf(host, "s-1", ann)).map((one) => one.name)).toEqual(["mine", "in-/p/one"]);
-  expect(asked).toEqual(["/p/one"]);
-  expect(await scriptToolsOf({ kernel: { root: { get: () => undefined } } } as never, null, ann)).toEqual([]);
+test("tools.list: a narrow tools.enabled of the session shows the script tool, off", async () => {
+  await create("x");
+  const sessionId = (await host.createSession({ caller: ann })).session.id;
+  await host.updateSessionSettings({ caller: ann, sessionId, config: { agent: { tools: { enabled: ["current_time"] } } } as never });
+  const row = (await host.listTools({ caller: ann, sessionId })).items.find((item) => item.name === "script___x");
+  expect(row).toMatchObject({ plugin: "script-tools", enabled: false });
 });

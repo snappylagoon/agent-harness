@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added a `plugin.json` to each of the 28 bundled `packages/plugin-*` folders (id, title, description, category, experimental, capabilities); `tests/kernel/BundledManifests.test.ts` checks them. The review table is `docs/specs/reports/2026-12-18-core-community-descriptions.md`.
 - Added the `plugins.list` row fields `title`, `description`, `category`, `author`, `repo`, `experimental` and `kind` (`core` for the bundled tier, `community` for the others): the host reads them from `plugin.json`, then `package.json`, then defaults. The wire words are `PluginKindWire` and `PluginCategoryWire` in `@agent-harness/protocol/wire`. `ui.plugins.list` rows are unchanged.
 - Fixed the switches of Settings > Extensions in the desktop app ("this host keeps no plugin overrides"): the sidecar now keeps the person's plugin overrides in `<data folder>/plugin-overrides.json` when `AGENT_HARNESS_PLUGIN_OVERRIDES` names no other file (`apps/agent-harness-api/src/Serve.ts`); `PLUGIN_OVERRIDES_ENV` is exported from `@agent-harness/host`.
 - Added a search box to Settings > Extensions (app): it filters the three groups by id, name, module, origin, status, entries and registries (every word, any order, any case), hides the empty groups and says when nothing matches; the pure filter is `filterPlugins` in `features/settings/PluginManager.ts`.

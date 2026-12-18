@@ -30,6 +30,7 @@ import type {
   IProjectRepository,
   ISessionAgentRepository,
   ISessionViewRepository,
+  ISessionFolderRepository,
   ISessionProjectRepository,
   ISessionMemoryLabelRepository,
   IBrowserProfileRepository,
@@ -87,6 +88,7 @@ import { MikroSessionUsageRepository } from "./repositories/Usage";
 import { MikroSessionJobRepository } from "./repositories/Jobs";
 import { MikroDocumentVersionRepository } from "./repositories/DocumentVersions";
 import { MikroIssueRepository } from "./repositories/Issues";
+import { MikroSessionFolderRepository } from "./repositories/SessionFolders";
 import { MikroProjectPersonRepository, MikroProjectRepository, MikroSessionProjectRepository } from "./repositories/Projects";
 import { MikroSessionAgentRepository } from "./repositories/SessionAgents";
 import { MikroSessionViewRepository } from "./repositories/SessionViews";
@@ -145,6 +147,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly sessionViews: ISessionViewRepository;
   readonly projects: IProjectRepository;
   readonly sessionProjects: ISessionProjectRepository;
+  readonly sessionFolders: ISessionFolderRepository;
   readonly projectPeople: IProjectPersonRepository;
   readonly issues: IIssueRepository;
   readonly documentVersions: IDocumentVersionRepository;
@@ -235,6 +238,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.sessionViews = new MikroSessionViewRepository(unit);
     this.projects = new MikroProjectRepository(unit);
     this.sessionProjects = new MikroSessionProjectRepository(unit);
+    this.sessionFolders = new MikroSessionFolderRepository(unit);
     this.projectPeople = new MikroProjectPersonRepository(unit);
     this.issues = new MikroIssueRepository(unit);
     this.documentVersions = new MikroDocumentVersionRepository(unit);

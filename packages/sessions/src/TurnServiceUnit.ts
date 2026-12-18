@@ -20,6 +20,7 @@ const REPOSITORIES = {
   sessionViews: { upsert: true, ofSessions: true },
   projects: { create: true, get: true, getBySlug: true, list: true, update: true, remove: true, addRepo: true, listRepos: true, getRepo: true, updateRepo: true, removeRepo: true },
   sessionProjects: { bind: true, get: true, listByProject: true, remove: true },
+  sessionFolders: { list: true, prefs: true, add: true, remove: true, setAccess: true, setProjectFolders: true, seedOnce: true },
   projectPeople: { add: true, list: true, remove: true },
   issues: { create: true, get: true, getByNumber: true, list: true, update: true, setLabels: true, listLabels: true, listLabelsOf: true, addLink: true, listLinks: true, listLinksOf: true, appendEvent: true, listEvents: true, removeByProject: true },
   documentVersions: { append: true, latest: true, get: true, list: true, keys: true, purgeContent: true, prune: true, putBlob: true, getBlobs: true },

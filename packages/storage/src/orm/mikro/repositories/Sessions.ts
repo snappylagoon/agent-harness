@@ -260,6 +260,8 @@ export class MikroSessionRepository implements ISessionRepository {
       "automation_runs",
       "automation_grants",
       "session_projects",
+      "session_folders",
+      "session_folder_prefs",
       "session_files",
     ]) {
       await run(this.unit, `delete from ${table} where session_id = ?`, [sessionId]);

@@ -290,6 +290,16 @@ describe("a live recording on a scripted host", () => {
     expect(w.controller.getState()).toMatchObject({ phase: P.Listening, mode: "buffer" });
   });
 
+  test("a host partial shows as the interim text and the next phrase clears it", async () => {
+    const w = await liveWorld();
+    w.speech.push({ kind: "partial", run: 1, text: "hel" });
+    await until(() => w.controller.getView().interim === "hel", "interim");
+    expect(w.inserts).toEqual([]);
+    w.speech.push({ kind: "phrase", run: 1, text: "hello" });
+    await until(() => w.controller.getView().interim === "", "cleared");
+    expect(w.inserts.length).toBe(1);
+  });
+
   test("a Buffer recording (live text off) inserts nothing before the end", async () => {
     const w = await scriptedWorld();
     w.speech.push({ kind: "phrase", run: 1, text: "wait" });

@@ -7,6 +7,7 @@ import type { SessionFolder } from "@agent-harness/sessions";
 import { SessionAction, SessionForbidden, SessionNotFound, SessionRefused, loadSession } from "@agent-harness/sessions/services";
 import type { SessionEnv } from "@agent-harness/sessions/services";
 
+import { seedChatFolders } from "../ChatReach";
 import type { IHost } from "../Host";
 import { isOperator } from "./Config";
 import { announceWorkspaceFolders, storeOf } from "./WorkspaceFolders";
@@ -53,8 +54,7 @@ function guardFull(host: IHost, caller: AiCaller, access: WorkspaceAccess, curre
 /** Load the session (`session_not_found`, `session_forbidden`) and copy the library into its list once. */
 async function seeded(host: IHost, env: SessionEnv, who: Who, action: SessionAction): Promise<void> {
   await loadSession(env, who.sessionId, who.caller, { action });
-  const library = libraryOf(host).map((folder, position) => newSessionFolder({ sessionId: who.sessionId, path: folder.path, access: folder.access, position }));
-  await env.uow.sessionFolders.seedOnce(who.sessionId, library, new Date());
+  await seedChatFolders(env.uow, who.sessionId, libraryOf(host));
 }
 
 async function rowOf(host: IHost, env: SessionEnv, sessionId: string, path: string): Promise<SessionFolderRow> {
@@ -94,6 +94,7 @@ export async function addSessionFolder(host: IHost, input: Who & Scoped & { read
     return await rowOf(host, env, input.sessionId, real);
   });
   if (input.scope === FolderScope.Global) await announceWorkspaceFolders(host);
+  await host.sessionReach(input.sessionId);
   return row;
 }
 
@@ -109,6 +110,7 @@ export async function removeSessionFolder(host: IHost, input: Who & Scoped & { r
     }
   });
   if (input.scope === FolderScope.Global) await announceWorkspaceFolders(host);
+  await host.sessionReach(input.sessionId);
   return {};
 }
 
@@ -134,13 +136,16 @@ export async function setSessionFolderAccess(host: IHost, input: Who & Scoped & 
     return await rowOf(host, env, input.sessionId, current.path);
   });
   if (input.scope === FolderScope.Global) await announceWorkspaceFolders(host);
+  await host.sessionReach(input.sessionId);
   return row;
 }
 
 export async function setSessionProjectFolders(host: IHost, input: Who & { readonly enabled: boolean }): Promise<{ readonly project_folders_enabled: boolean }> {
-  return await host.withEnv(async (env) => {
+  const result = await host.withEnv(async (env) => {
     await seeded(host, env, input, SessionAction.Admin);
     await env.uow.sessionFolders.setProjectFolders(input.sessionId, input.enabled);
     return { project_folders_enabled: input.enabled };
   });
+  await host.sessionReach(input.sessionId);
+  return result;
 }

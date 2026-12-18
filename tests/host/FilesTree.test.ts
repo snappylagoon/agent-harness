@@ -5,11 +5,10 @@ import { join } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { workspaceFolderStore } from "@agent-harness/agent";
 import type { IHost } from "@agent-harness/host";
 import { filesTree } from "@agent-harness/host/methods/FilesTree";
 
-// `files.tree` (docs/API_SERVER.md): one level of the granted folders, never content, never outside a root. The host is the three members the method reads.
+// `files.tree` (docs/API_SERVER.md): one level of the granted folders, never content, never outside a root. The host is the few members the method reads.
 
 const caller = { id: "ann" } as unknown as AiCaller;
 let base: string;
@@ -17,13 +16,13 @@ let work: string;
 let extra: string;
 let outside: string;
 let skeleton: string;
-let foldersFile: string;
 let linked = false;
 
 const hostOf = (workspace: string | null, repos: { name: string; path: string }[] = []): IHost =>
   ({
     sessionWorkspace: async () => ({ path: workspace, exists: workspace !== null }),
-    workspaceFoldersFile: foldersFile,
+    // the session's reach: here one folder the chat was given (the library is not read)
+    sessionReach: async () => [{ path: extra, access: "ask" }],
     listProjectRepos: async () => repos,
   }) as unknown as IHost;
 const tree = (host: IHost, input: { sessionId?: string; projectId?: string; path?: string }) => filesTree(host, { caller, ...input }) as Promise<any>;
@@ -40,8 +39,6 @@ beforeAll(() => {
   writeFileSync(join(work, "b.txt"), "secret content");
   writeFileSync(join(work, "A.txt"), "x");
   writeFileSync(join(outside, "o.txt"), "o");
-  foldersFile = join(base, "folders.json");
-  workspaceFolderStore(foldersFile).add(extra, "ask");
   try {
     symlinkSync(outside, join(work, "out"), process.platform === "win32" ? "junction" : "dir");
     linked = true;
@@ -85,7 +82,7 @@ describe("files.tree", () => {
   });
 
   test("no root granted lists nothing, and a path is refused, never read from the disk", async () => {
-    const host = { ...hostOf(null), workspaceFoldersFile: null } as unknown as IHost;
+    const host = { ...hostOf(null), sessionReach: async () => [] } as unknown as IHost;
     expect(await tree(host, { sessionId: "s" })).toEqual({ roots: [] });
     await expect(tree(host, { sessionId: "s", path: outside })).rejects.toMatchObject({ code: AiErrorCode.PathNotGranted });
   });
@@ -100,7 +97,6 @@ describe("files.tree: the project root", () => {
         }
         return { project: { rootPath } };
       },
-      workspaceFoldersFile: foldersFile,
       listProjectRepos: async () => repos,
     }) as unknown as IHost;
   const names = (out: { roots: { name: string }[] }) => out.roots.map((root) => root.name);

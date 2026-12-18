@@ -52,23 +52,6 @@ export function sessionShell(root: IKernel["root"], ...enabled: (readonly string
 /** A folder a person gave the file tools besides the working folder. */
 export type GivenFolder = { readonly path: string; readonly access: "ask" | "full" };
 
-/**
- * The folders given to the file tools for chat sessions, from the first enabled file tool that lists some (the same list for every chat session; a
- * project session is told none: its repos are in the project note). `enabled` narrows the tool ids as `sessionWorkspace` does.
- */
-export function sessionFolders(root: IKernel["root"], projectBound: boolean, ...enabled: (readonly string[] | null | undefined)[]): readonly GivenFolder[] {
-  for (const id of root.tools.ids()) {
-    if (enabled.some((list) => list !== null && list !== undefined && !list.includes(id))) {
-      continue;
-    }
-    const folders = root.tools.get(id)?.folders;
-    if (folders !== undefined) {
-      return projectBound ? [] : folders();
-    }
-  }
-  return [];
-}
-
 /** The name of the turn note that lists the given folders (`<note name="workspace_folders">`). */
 export const FOLDERS_NOTE = NoteName.Folders;
 

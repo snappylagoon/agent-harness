@@ -177,6 +177,8 @@ With a unit of work (`within`) the event is published after its commit: a rolled
 
 Delivery is read-only: the handler gets a frozen copy (`seq`, `id`, `type`, `source`, `subject`, `time`, `data`), never the bus. A handler is not awaited: a throw or a rejected promise is counted (`handlerErrors`) and dropped. A gap (the cursor is older than the bus keeps) is skipped and counted (`gaps`); the plugin view has no gap shape. A bus that ends by itself is reopened up to 5 times from the last seen `seq`.
 
+The plugin `capability-sample` is an example: it publishes `plugin.capability-sample.changed` and `plugin.capability-sample.note_added` and subscribes to `plugin.capability-sample.*` with exactly `events_publish` and `events_subscribe:plugin.capability-sample.*` (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
+
 ### The watches are views over the bus
 
 `sessions.watch`, `approvals.watch`, `jobs.watch`, `memory.watch` and `ui.watch` read `host.changes({ after?, signal? })`, a view that turns each event into the change a client knows (reading the row by id; a row that is gone is skipped, a `deleted` session is sent only in its recorded tenant, with its recorded owner retained for the subscriber check). The old mechanism is gone: no in-process announce, no 30 s timer, no poll mark, no outbox.

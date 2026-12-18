@@ -34,7 +34,7 @@ async function lookupsFor(effective: PluginCapabilityName[], payload: { tenant: 
   const denied: string[] = [];
   const kernel = { lookupGuard: (owner: string) => ({ pluginId: owner, effective: () => effective, onDenied: (_p: string, cap: string) => denied.push(cap) }) } as unknown as IKernel;
   let got: IHookLookups | undefined;
-  const input = hookInputOf("plugin:p:h", { event: HookEvent.PreToolUse, kind: "observe", handler: (_payload, call) => (got = call.lookups) } as never, { source, kernel, owner: "p" });
+  const input = hookInputOf("plugin:p:h", { event: HookEvent.PreToolUse, kind: "observe", handler: (_payload: unknown, call: { lookups: IHookLookups }) => (got = call.lookups) } as never, { source, kernel, owner: "p" });
   await input.handler(payload as never, { hookId: "plugin:p:h", event: HookEvent.PreToolUse, signal: new AbortController().signal } as never);
   return { lookups: got!, denied };
 }

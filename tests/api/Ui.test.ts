@@ -8,6 +8,7 @@ import { HOST_STREAMS } from "@agent-harness/api/Bindings";
 import type { CallContext } from "@agent-harness/api/Context";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 
+import * as uiFixture from "../kernel/fixtures/UiPlugin";
 import { createClient } from "@agent-harness/client-sdk/index";
 
 import { ANN, call, cleanup, startServer } from "./Support";
@@ -17,7 +18,9 @@ import type { Running } from "./Support";
 // token's scopes and the manifest contract filter it, and a plugin reload changes what the next call returns. This is the whole server
 // path the desktop app reads: kernel registry, host, REST binding, the SDK.
 
-const FIXTURE = join(import.meta.dir, "..", "kernel", "fixtures", "UiPlugin.ts");
+// The fixture is handed to the host as a held module: a held module is `bundled` and keeps its power (a path module is `user` and has no grant).
+const FIXTURE = "ui-fixture";
+const HELD = { [FIXTURE]: uiFixture };
 const pin = (label: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
   slot: "chat.turn.assistant.actions",
   order: 10,
@@ -30,7 +33,7 @@ const pin = (label: string, extra: Record<string, unknown> = {}): Record<string,
 
 let running: Running;
 beforeAll(async () => {
-  running = await startServer();
+  running = await startServer({ modules: HELD });
   await running.host.kernel.mount({
     id: "acme",
     module: FIXTURE,

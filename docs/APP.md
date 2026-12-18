@@ -1032,6 +1032,8 @@ Checking real geometry: DOM tests cannot prove layout. In the app, `window.__res
 
 ## Resize probe
 
+For the freeze at a turn boundary, see the freeze probe in [FREEZE.md](FREEZE.md) (`lib/FreezeProbe.ts`, `window.__freezeProbe`).
+
 A frame-time probe for drag-resizing (the left sidebar, the right sidebar and the dock dividers). It is diagnostic: it changes no resize behaviour. `lib/ResizeProbe.ts`; the tests are `tests/app/ResizeProbe.test.ts` and `tests/scripts/ResizeProbeRun.test.ts`.
 
 - **Counters.** Hot paths call `probeCount(ProbeCounter.X)`, a no-op until the probe is armed: `dock_layout` (`SyncResize.ts`, each `api.layout`), `layout_changed` (`DockviewView.tsx`, each dock layout event), `native_measure` (`NativeBrowserPane.tsx`, `useBrowserOverlayBox.ts`), `native_geometry_ipc` (`Surface.ts`, each geometry command to the shell), `sidebar_render` (the left rail), `right_sidebar_render`, `pty_resize` (the terminal size sent to the host after the debounce), `drag_width_write` (`ProbeCounter.DragWidthWrite`, `sidebar.tsx` and `RightSidebar.tsx`: one per inline width written by the drag).

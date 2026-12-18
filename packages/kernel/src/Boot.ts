@@ -12,7 +12,7 @@ import { assertNever } from "@agent-harness/protocol/Never";
 
 import { parseCapability } from "./Capabilities";
 import type { PluginCapabilityName } from "./Capabilities";
-import { REGISTRY_CAPABILITY, declaredWires, effectiveSetOf, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
+import { REGISTRY_CAPABILITY, capabilityDenied, declaredWires, effectiveSetOf, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
 import type { IDeclaring, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";

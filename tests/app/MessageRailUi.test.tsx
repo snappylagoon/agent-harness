@@ -8,6 +8,7 @@ import { MessageScrollerProvider } from "@/components/ui/message-scroller";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { railMarksOf } from "@agent-harness/app/features/chat/MessageRail";
+import type { RailMark } from "@agent-harness/app/features/chat/MessageRail";
 import { MessageRail } from "@agent-harness/app/features/chat/MessageRailView";
 import { FINAL_ANCHOR, JumpTarget, SETTLE_FRAMES, TranscriptJumpContext, land, targetOf } from "@agent-harness/app/features/chat/TranscriptJump";
 import type { Jump } from "@agent-harness/app/features/chat/TranscriptJump";
@@ -107,6 +108,23 @@ describe("the rail", () => {
     );
   const ticks = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-slot=message-rail-tick]")];
   const card = (): HTMLElement | null => document.querySelector("[data-slot=message-rail-card]");
+
+  test("the live preview updates independently of stable history marks", async () => {
+    const marks = railMarksOf(turns);
+    const tree = (liveMark: RailMark | null) => (
+      <MessageScrollerProvider>
+        <TranscriptJumpContext.Provider value={{ jumpTo: () => undefined, forwardWheel: () => undefined }}>
+          <MessageRail marks={marks} liveMark={liveMark} inset={0} onReveal={() => undefined} />
+        </TranscriptJumpContext.Provider>
+      </MessageScrollerProvider>
+    );
+    const screen = render(tree(null));
+    fireEvent.pointerEnter(ticks()[1]!, { pointerType: "mouse" });
+    await waitFor(() => expect(card()?.textContent).toContain("Second answer."));
+    screen.rerender(tree({ ...marks[1]!, preview: "Updated live answer" }));
+    await waitFor(() => expect(card()?.textContent).toContain("Updated live answer"));
+    expect(marks[1]!.preview).toBe("Second answer.");
+  });
 
   test("is one toolbar with a labelled tick per turn and one tab stop; the last turn is current", () => {
     const { getByRole } = draw();

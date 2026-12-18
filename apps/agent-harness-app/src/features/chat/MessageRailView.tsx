@@ -20,6 +20,7 @@ const FALLBACK_HEIGHT = 600;
 
 type Props = {
   readonly marks: readonly RailMark[];
+  readonly liveMark?: RailMark | null;
   /** The height of what covers the bottom of the chat (the composer dock): the rail is centred above it. */
   readonly inset: number;
   /** Draws a turn that the window of the chat left out, before a jump to it (the same as "Show earlier turns"). */
@@ -34,7 +35,7 @@ const focusVisible = (element: HTMLElement): boolean => {
   }
 };
 
-export function MessageRail({ marks, inset, onReveal }: Props): ReactNode {
+export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactNode {
   const { jumpTo, forwardWheel } = useTranscriptJump();
   const { visibleMessageIds } = useMessageScrollerVisibility();
   const scrollable = useMessageScrollerScrollable();
@@ -193,7 +194,8 @@ export function MessageRail({ marks, inset, onReveal }: Props): ReactNode {
     if (next !== undefined) move(next.turnId);
   };
 
-  const shown = marks.find((mark) => mark.turnId === previewed);
+  const storedShown = useMemo(() => marks.find((mark) => mark.turnId === previewed), [marks, previewed]);
+  const shown = liveMark?.turnId === previewed ? liveMark : storedShown;
   const lastShown = useRef<RailMark | undefined>(undefined);
   if (shown !== undefined) lastShown.current = shown;
   const open = isOpen(state) && shown !== undefined;
@@ -217,7 +219,8 @@ export function MessageRail({ marks, inset, onReveal }: Props): ReactNode {
         }}
       >
         {drawn.map((index) => {
-          const mark = marks[index]!;
+          const base = marks[index]!;
+          const mark = liveMark?.turnId === base.turnId ? liveMark : base;
           const isActive = actives.includes(index);
           return (
             <button

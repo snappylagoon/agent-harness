@@ -101,7 +101,7 @@ export const keys = {
     queue: (sessionId: string) => ["sessions", "queue", sessionId] as const,
     /** Under `sessions`, so what refreshes the chat (a turn ended, the model changed) refreshes the meter. */
     context: (sessionId: string, timelineId: string | null) => ["sessions", "context", sessionId, timelineId] as const,
-    /** The prefixes of the queries a turn boundary makes stale, for every session (the bus has no session id in its keys): never `all`, which reads git, settings and the rest again. */
+    /** Broad fallback prefixes for a turn event without session identity. The bus scopes these with data.session_id when present. */
     boundary: [["sessions", "thread"], ["sessions", "timelines"], ["sessions", "turns"], ["sessions", "queue"], ["sessions", "get"], ["sessions", "context"], ["sessions", "list"]] as const,
     /** The same queries of ONE session: what the chat of that session reads again at a boundary. */
     boundaryOf: (sessionId: string) => [["sessions", "thread", sessionId], ["sessions", "timelines", sessionId], ["sessions", "turns", sessionId], ["sessions", "queue", sessionId], ["sessions", "get", sessionId], ["sessions", "context", sessionId]] as const,

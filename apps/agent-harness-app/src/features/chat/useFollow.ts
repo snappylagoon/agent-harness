@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { assertNever } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
@@ -55,15 +55,45 @@ export const FRAME_MS = 16;
 const nextFrame = (run: () => void): number => setTimeout(run, FRAME_MS) as unknown as number;
 const cancelFrame = (id: number): void => clearTimeout(id);
 
-export function useFollow(client: AgentClient, sessionId: string): Follower {
-  const [state, dispatch] = useReducer(followReducer, idle);
+/** Canonical feed state advances even when its pane only subscribes to lifecycle changes. */
+function createFollowState() {
+  let state = idle;
+  let background = idle;
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: (): State => state,
+    getBackgroundSnapshot: (): State => background,
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    dispatch: (action: Action): void => {
+      const next = followReducer(state, action);
+      if (next === state) return;
+      state = next;
+      // This cached projection is invalidated by lifecycle changes, never by token-only progress.
+      if (background.turnId !== state.turnId || background.error !== state.error ||
+          (background.live === null) !== (state.live === null) ||
+          background.live?.state !== state.live?.state || background.live?.ended !== state.live?.ended) background = state;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+export function useFollow(client: AgentClient, sessionId: string, visible = true): Follower {
+  const store = useMemo(createFollowState, [client, sessionId]);
+  // Visible + delta -> publish the current view; hidden + delta -> keep the lifecycle snapshot.
+  // Hidden + begin/end/failure/clear -> publish lifecycle so queued turns and terminal hand-off still work.
+  // Reveal -> read the latest complete view. Unmount/session change -> close only this subscription.
+  const state = useSyncExternalStore(store.subscribe, visible ? store.getSnapshot : store.getBackgroundSnapshot);
+  const dispatch = store.dispatch;
   const stop = useRef<(() => void) | null>(null);
 
   const clear = useCallback(() => {
     stop.current?.();
     stop.current = null;
     dispatch({ type: "clear" });
-  }, []);
+  }, [dispatch]);
 
   const follow = useCallback(
     (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void) => {
@@ -123,11 +153,11 @@ export function useFollow(client: AgentClient, sessionId: string): Follower {
         }
       })();
     },
-    [client, sessionId],
+    [client, sessionId, dispatch],
   );
 
   // leaving the session ends the subscription; the turn itself keeps running on the server
-  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => () => stop.current?.(), [client, sessionId]);
 
   return { ...state, follow, clear };
 }

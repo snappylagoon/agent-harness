@@ -57,13 +57,16 @@ const cache = new WeakMap<TurnView, RailMark>();
 
 /** One mark per turn, in order, including the turns a sub-agent's result started. */
 export function railMarksOf(views: readonly TurnView[]): RailMark[] {
-  return views.map((view) => {
-    const known = cache.get(view);
-    if (known !== undefined) return known;
-    const mark = markOf(view);
-    cache.set(view, mark);
-    return mark;
-  });
+  return views.map(railMarkOf);
+}
+
+/** The live mark is replaced independently of the stable history marks. */
+export function railMarkOf(view: TurnView): RailMark {
+  const known = cache.get(view);
+  if (known !== undefined) return known;
+  const mark = markOf(view);
+  cache.set(view, mark);
+  return mark;
 }
 
 /** Each tick's hit height in px: 4.5px of padding either side of a 2px mark. */

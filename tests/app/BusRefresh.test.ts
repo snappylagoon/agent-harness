@@ -61,6 +61,38 @@ test.each([
 });
 const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all]);
 
+test.each([
+  [EventType.TurnStarted, true], [EventType.TurnEnded, true], [EventType.TurnFailed, true], [EventType.TurnCancelled, true],
+  [EventType.TurnWaiting, true], [EventType.TurnCancelRequested, true], [EventType.TurnSteered, true],
+  [EventType.TurnQueueChanged, false], [EventType.SessionUpdated, false],
+] as const)("%s targets the named session", (type, thread) => {
+  const scoped = invalidatesOf(type, { session_id: "s1" });
+  const matches = (key: readonly unknown[]) => scoped.some((prefix) => prefix.every((part, at) => key[at] === part));
+  expect(matches(keys.sessions.get("s1"))).toBe(true);
+  expect(matches(keys.sessions.thread("s1", null))).toBe(thread);
+  expect(matches(keys.sessions.get("s2"))).toBe(false);
+  expect(matches(keys.sessions.thread("s2", null))).toBe(false);
+});
+
+test("scoped turn completion preserves shared list, usage, approval and summary refreshes", () => {
+  const scoped = invalidatesOf(EventType.TurnEnded, { session_id: "s1" });
+  for (const key of [keys.sessions.lists, keys.usage.all, keys.approvals.all, keys.projects.summaries]) expect(scoped).toContainEqual(key);
+});
+
+test.each([undefined, null, {}, { session_id: "" }, { session_id: " " }, { session_id: 3 }])("a missing or invalid event identity preserves broad recovery: %j", (data) => {
+  expect(invalidatesOf(EventType.TurnEnded, data)).toBe(INVALIDATES[EventType.TurnEnded]!);
+});
+
+test("duplicate scoped turn facts for two sessions are joined through the bus", async () => {
+  const { demo, calls, start } = await world();
+  await start();
+  for (const sessionId of ["s1", "s1", "s2"]) {
+    await demo.bus.publish({ type: EventType.TurnEnded, source: "host", subject: sessionId, data: { session_id: sessionId } });
+  }
+  await until(() => calls.length === 2, "scoped turn invalidation");
+  expect(calls[1]).toEqual([...new Set(ids([...invalidatesOf(EventType.TurnEnded, { session_id: "s1" }), ...invalidatesOf(EventType.TurnEnded, { session_id: "s2" })]))].sort());
+});
+
 /** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */
 async function world(options: DemoOptions = {}) {
   const demo = createDemoBackend({ validate: true, ...options });

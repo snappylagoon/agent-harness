@@ -6,6 +6,9 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds";
 import { useFollow } from "@agent-harness/app/features/chat/useFollow";
+import { FeedKind } from "@agent-harness/app/feed/Kinds";
+import type { FeedLine } from "@agent-harness/app/feed/Reducer";
+import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
 import { cleanup, releaseDom, render, setOnScreen, waitFor } from "./Dom";
 
@@ -15,6 +18,83 @@ releaseDom();
 afterEach(() => { cleanup(); resetSessionFeeds(); renderProbe.on = null; setOnScreen(() => true); });
 
 const line = (seq: number, kind: string, extra: Record<string, unknown> = {}) => ({ e: { seq, kind, turnId: "t1", at: new Date(2026, 0, 1, 0, 0, seq).toISOString(), ...extra } });
+
+function controlledFeed() {
+  const queue: (FeedLine | Error)[] = [];
+  let wake: (() => void) | undefined;
+  let closed = false;
+  return {
+    push: (...items: (FeedLine | Error)[]) => { queue.push(...items); wake?.(); },
+    stream: {
+      async *[Symbol.asyncIterator]() {
+        while (!closed) {
+          if (queue.length === 0) await new Promise<void>((resolve) => { wake = resolve; });
+          while (!closed && queue.length > 0) {
+            const item = queue.shift()!;
+            if (item instanceof Error) throw item;
+            yield item;
+          }
+        }
+      },
+      close: async () => { closed = true; wake?.(); },
+    },
+  };
+}
+
+test.each(["streaming", "completed", "cancelled", "failed"] as const)("a hidden chat processes %s without token renders and catches up on reveal", async (result) => {
+  const feed = controlledFeed();
+  const client = { turns: { follow: () => feed.stream } };
+  let renders = 0;
+  let ended = 0;
+  let failed = 0;
+  let latest: ReturnType<typeof useFollow> | null = null;
+  function Probe({ visible }: { visible: boolean }) { renders++; latest = useFollow(client as never, "s1", visible); return null; }
+  const screen = render(<Probe visible />);
+  latest!.follow("t1", "hi", () => { ended++; }, () => { failed++; });
+  feed.push(line(1, FeedKind.turnStarted));
+  await waitFor(() => expect(latest!.live?.lastSeq).toBe(1));
+  screen.rerender(<Probe visible={false} />);
+  const before = renders;
+  feed.push(line(2, FeedKind.modelDelta, { delta: { kind: "text", text: "background answer" } }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(renders).toBe(before);
+  if (result === "completed") feed.push(line(3, FeedKind.feedEnd));
+  else if (result === "cancelled") feed.push(line(3, FeedKind.turnEnded, { state: TurnStage.Canceled }), line(4, FeedKind.feedEnd));
+  else if (result === "failed") feed.push(new Error("disconnected"));
+  if (result !== "streaming") await waitFor(() => expect(ended + failed).toBe(1));
+  screen.rerender(<Probe visible />);
+  await waitFor(() => {
+    if (result === "streaming") expect(latest!.live?.streaming).toBe("background answer");
+    else if (result === "completed") expect(latest!.live?.ended).toBe(true);
+    else if (result === "cancelled") expect(latest!.live?.state).toBe(TurnStage.Canceled);
+    else expect(latest!.error).toBe("disconnected");
+  });
+});
+
+test("streaming a long history updates the live card without rebuilding transcript structure or rail", async () => {
+  const demo = createDemoBackend({ validate: false });
+  const { session } = await demo.client.sessions.create({ title: "Long stream" });
+  await demo.client.turns.start({ sessionId: session.id, message: "hello" });
+  await waitFor(async () => expect((await demo.client.sessions.transcript({ sessionId: session.id })).items[0]?.turn.state).toBe(TurnStage.FinalAnswer));
+  const template = await demo.client.sessions.transcript({ sessionId: session.id });
+  const original = template.items[0]!;
+  const items = Array.from({ length: 300 }, (_, index) => ({ ...original, turn: { ...original.turn, id: index === 299 ? "t1" : `old-${index}`, depth: index + 1, state: index === 299 ? TurnStage.Running : TurnStage.FinalAnswer } }));
+  const feed = controlledFeed();
+  demo.client.sessions.transcript = async (args) => ({ ...template, items: items.filter((item) => item.turn.depth > Number(args.cursor ?? 0)), nextCursor: null });
+  demo.client.turns.follow = (() => feed.stream) as unknown as typeof demo.client.turns.follow;
+  window.location.hash = `#/sessions/${session.id}`;
+  render(<App connection={{ mode: "demo", client: demo.client, label: "test", dispose: () => demo.client.close() } as unknown as Connection} />);
+  await waitFor(() => expect(document.querySelector('article[data-turn="t1"]')).not.toBeNull(), { timeout: 15000 });
+  feed.push(line(1, FeedKind.turnStarted), line(2, FeedKind.modelDelta, { delta: { kind: "text", text: "first-token" } }));
+  await waitFor(() => expect(document.querySelector('article[data-turn="t1"]')?.textContent).toContain("first-token"));
+  let structure = 0;
+  renderProbe.on = (name) => { if (name === "transcript-structure" || name === "transcript-rail") structure++; };
+  for (let seq = 3; seq <= 6; seq++) {
+    feed.push(line(seq, FeedKind.modelDelta, { delta: { kind: "text", text: ` token-${seq}` } }));
+    await waitFor(() => expect(document.querySelector('article[data-turn="t1"]')?.textContent).toContain(`token-${seq}`));
+  }
+  expect(structure).toBe(0);
+}, 25000);
 
 test("60 feed lines of one burst make a few renders, and the text is the whole of them", async () => {
   const lines = [line(1, "turn.started"), ...Array.from({ length: 58 }, (_, index) => line(index + 2, "model.delta", { delta: { kind: "text", text: `w${index} ` } }))];

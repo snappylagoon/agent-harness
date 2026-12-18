@@ -260,6 +260,20 @@ A project's top-level sessions are the orchestrator kind because `sessions.creat
 
 ### Chat
 
+**Streaming work.** The stored-history structure and message-rail marks stay stable during token deltas. The live view replaces only its displayed card, the composer context and the live rail preview; history is rebuilt when membership, stored data or the opening user text changes. `tests/app/StreamRenders.test.tsx` checks this with 300 retained turns. Completed Markdown blocks remain memoized; the active growing block still parses as it changes.
+
+**Hidden chat panes.** Dock visibility selects the feed's presentation snapshot (`features/chat/useFollow.ts`). One canonical reducer continues consuming the feed and invoking completion/failure callbacks. A hidden pane receives lifecycle changes, but token-only progress does not render its transcript. Revealing it reads the latest complete snapshot without reconnecting. Drafts and scroll state remain mounted. This reduces presentation work; background feed reduction and query updates still run.
+
+| Visibility/event | Result |
+|---|---|
+| Visible, feed batch | Reduce and publish the current view |
+| Hidden, token-only batch | Reduce without changing the background presentation snapshot |
+| Either, begin, stage change, completion, failure or clear | Publish lifecycle changes; terminal callbacks and transcript hand-off still run |
+| Hidden to visible | Read the latest canonical snapshot |
+| Unmount or session/client change | Unsubscribe and close that view's feed; the host turn continues |
+
+**Turn-boundary refresh.** The existing bus owner uses a valid `data.session_id` to select this session's thread, timelines, turns, queue, row, context and recorded-change keys. Shared lists, summaries, approvals and usage retain their event mappings. A missing/invalid identity, a gap or reconnect retains broad recovery. Job/delegate events retain broad invalidation because they can affect both child and parent. `tests/app/TurnBoundaryRequests.test.ts` observes two sessions and checks that one session's turn events do not refetch the other's detail queries.
+
 The stored turns come from `sessions.transcript` (on the active timeline, or the one picked in the session settings dialog (Branches, Show)); the running turn comes from `turns.follow`. `src/feed/TurnView.ts` turns both into one `TurnView`, so a turn looks the same while it runs and after it is stored. The feed hides every leading `<note name="...">` text part of a user message (`textOf` in `src/feed/Reducer.ts`), not only the first. The skill body of a `$skill` mention is its own text part with a `source` of kind `skill` (and the skill name): `textOf` skips it, so the bubble shows what was typed, and `skillsOf` lists the names, one `$name` badge each above the bubble. The demo backend stores the same parts (`userContent` in `demo/Commands.ts`).
 
 **Opening a long session** (`src/features/chat/Transcript.ts`, `src/features/chat/useNearViewport.ts`; measured by `tests/app/SessionLoadDom.test.tsx`). The thread is read at once with `sessions.get` (the host answers with the active timeline when none is named) and is every page of `sessions.transcript` (200 turns a page, `limit` and `cursor`), so a session longer than a page is shown whole; a refresh after a change reads only after the last turn that had ended (`readTranscript`). Only the newest 30 turns are drawn (`TRANSCRIPT_WINDOW`); "Show earlier turns (N)" draws 50 more. A `TurnCard` is `memo`ized and draws again only when its own turn, the model names or its flags change (`actions` is left out of the comparison), and the view of a stored turn is made once per item (`viewOfStored`). The caller's rating of an answer (`turns.feedback.get`, one call per turn) is read when the card is within 600 px of the visible part of the thread, not for every turn at once. Numbers are in docs/STORAGE.md, "Opening a session".

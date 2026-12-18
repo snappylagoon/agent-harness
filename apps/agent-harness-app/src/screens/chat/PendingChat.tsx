@@ -12,10 +12,14 @@ import { SESSIONS_ROUTE } from "../sessions/paths";
 // first turn started, a status line. A failure offers Retry (resumes at the step that failed) and Discard. `ChatView` takes over when it started.
 
 export function PendingChat({ state }: { readonly state: PendingState }) {
-  if (state.kind === PendingSessionKind.Live || state.kind === PendingSessionKind.Draft) return null;
+  if (state.kind !== PendingSessionKind.Creating && state.kind !== PendingSessionKind.Failed) return null;
   const message = state.kind !== PendingSessionKind.Failed ? "" : state.error instanceof Error ? state.error.message : String(state.error);
   return (
     <section aria-label="Chat" data-state={state.kind} className={`${CHAT_CONTAINER} main-surface relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
+      {/* the stored chat's header row, so the takeover does not move the thread */}
+      <header className="chat-header relative z-20 flex h-(--chrome-height) shrink-0 items-center gap-2 border-b">
+        <span className="truncate text-sm font-medium">Untitled session</span>
+      </header>
       <div className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-6 ${CHAT_GUTTERS}`}>
         <MessageRow align="end">
           <MessageBubble side={BubbleSide.Right}><span className="whitespace-pre-wrap">{state.text}</span></MessageBubble>

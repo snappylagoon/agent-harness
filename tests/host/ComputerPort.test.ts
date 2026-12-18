@@ -1,21 +1,23 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import type { Bus } from "@agent-harness/event-bus";
 import type { IComputerActionView, IComputerAutomationPort, IComputerGeneration } from "@agent-harness/kernel";
-import { createComputerAutomationPort, type ComputerPortDeps } from "../../packages/host/src/computer/Port";
+import { createComputerAutomationPort, MODE_DRIVE_UNAVAILABLE, type ComputerPortDeps } from "../../packages/host/src/computer/Port";
+import { SecretPlaceholders } from "../../packages/host/src/browser/Secrets";
 
 const caller = { kind: "user", id: "u" } as never;
 const controller = { controllerInstanceId: "c1", controllerEpoch: 1 };
 
 /** The port over fakes: counts the restriction reads and records what `prepare` was given. */
-function fixture(options: { controller?: typeof controller | null; os?: boolean; elevated?: boolean } = {}) {
+function fixture(options: { controller?: typeof controller | null; os?: boolean; elevated?: boolean; runFails?: boolean; secrets?: SecretPlaceholders } = {}) {
   const seen: Record<string, unknown>[] = [];
   const reads = { restriction: 0 };
   const session = { id: "s1", tenant: "t", sessionType: "chat" };
-  const services = { sessionId: "s1", turnId: "turn1", run: async (_scope: unknown, work: (env: unknown) => unknown) => work({}) };
+  const services = { sessionId: "s1", turnId: "turn1", run: async (_scope: unknown, work: (env: unknown) => unknown) => { if (options.runFails === true) throw new Error("journal read failed"); return work({}); } };
   const deps = {
     relay: { authority: () => ({ tenant: "t", controller: options.controller === undefined ? controller : options.controller }) },
     bus: async () => ({}) as Bus,
     turn: () => ({ session, services }),
+    secrets: () => options.secrets,
     os: () => options.os ?? true,
     elevated: () => options.elevated ?? false,
     restriction: async () => { reads.restriction++; return undefined; },
@@ -60,5 +62,51 @@ describe("the computer port", () => {
     await started.prepare({ callId: "c2", caller, action: { kind: "apps" } });
     await started.restriction();
     expect(reads.restriction).toBe(1);
+  });
+
+  test.each([
+    ["drive", false],
+    ["observe", true],
+  ] as const)("an attach in %s mode is allowed: %p (drive is not reachable before the stop control exists)", async (mode, allowed) => {
+    const { port, seen } = fixture();
+    const attempt = generationOf(port).prepare({ callId: "c", caller, action: { kind: "attach", windowId: "w1", mode } });
+    if (allowed) { await attempt; expect(seen).toHaveLength(1); return; }
+    await expect(attempt).rejects.toThrow(MODE_DRIVE_UNAVAILABLE);
+    expect(MODE_DRIVE_UNAVAILABLE).toContain("mode_drive_unavailable");
+    expect(MODE_DRIVE_UNAVAILABLE).toContain("observe mode");
+    expect(seen).toHaveLength(0);
+  });
+
+  test.each([
+    ["a deny", { runFails: false }, { kind: "key", key: "Alt+F4" }, "hard_deny_destructive_combo"],
+    ["a confirm", { runFails: false }, { kind: "key", key: "Ctrl+W" }, "confirm_key_combo"],
+    ["a gate error (fail closed)", { runFails: true }, { kind: "key", key: "Ctrl+C" }, "deny_gate_error"],
+  ] as const)("%s refuses the action and writes no journal record", async (_name, options, action, rule) => {
+    const { port, seen } = fixture(options);
+    await expect(generationOf(port).prepare({ callId: "c", caller, targetId: "t1", action } as never)).rejects.toThrow(rule);
+    expect(seen).toHaveLength(0);
+  });
+
+  test("a safe key is allowed and reaches the journal", async () => {
+    const { port, seen } = fixture();
+    await generationOf(port).prepare({ callId: "c", caller, action: { kind: "key", key: "Ctrl+C" } } as never);
+    expect(seen).toHaveLength(1);
+  });
+
+  describe("secrets", () => {
+    const secrets = new SecretPlaceholders();
+    const placeholder = secrets.register("pw", "hunter2-value");
+    test("an unknown placeholder is refused early", () => {
+      const { port } = fixture({ secrets });
+      expect(() => port.checkSecrets("{{secret:missing}}")).toThrow();
+      expect(() => port.checkSecrets(`use ${placeholder}`)).not.toThrow();
+    });
+    test("the value is absent from the journal input and from a redacted text", async () => {
+      const { port, seen } = fixture({ secrets });
+      await generationOf(port).prepare({ callId: "c", caller, action: { kind: "type", elementRef: "e1", text: `pass ${placeholder}` } } as never);
+      expect(JSON.stringify(seen)).not.toContain("hunter2-value");
+      expect(JSON.stringify(seen)).toContain(placeholder);
+      expect(port.redact("typed hunter2-value")).toBe(`typed ${placeholder}`);
+    });
   });
 });

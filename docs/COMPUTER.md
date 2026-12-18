@@ -91,6 +91,8 @@ The first rule that matches wins. The gate reads the window title of the target,
 
 In this slice there is no screen for the person to approve one action. A `confirm` verdict therefore ends the call as a refusal (`gate_denied`) that names the rule, says the action was not done and says the person can do it in the window. A `deny` verdict ends the same way. The decider (rule 3) is not built.
 
+The gate fails closed: if reading the action input or running the rules throws, the verdict is a `deny` (rule `deny_gate_error`). While `COMPUTER_DRIVE_REACHABLE` (core, `ComputerTools.ts`) is false, the port refuses an `attach` in `drive` mode with `rule: mode_drive_unavailable` before any journal write; the step that builds the stop control flips it. A `type` text may hold `{{secret:name}}`: the journal and the model see the placeholder; the relay resolves it only when it hands the request to the controller.
+
 ## The plugin (c2)
 
 `packages/plugin-computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.

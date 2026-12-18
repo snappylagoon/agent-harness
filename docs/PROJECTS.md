@@ -38,7 +38,7 @@ The detection below lives in `packages/plugin-projects` and is pure: no database
 
 `probeGitAsync` and `probeOrMarkerAsync` give the same answers as `probeGit` and `probeOrMarker`. They await the git runner, which can be sync or async. The event loop stays free while git runs. Both versions share the code that maps git answers to a result.
 
-`ProjectService.lookup` and `ProjectWorkspaceService.list` have two phases. The database phase (`lookupPlan`, `listPlan`) reads the rows with the unit of work and returns plain data. The git phase (`lookupFolders`, `listFromPlan`) uses no unit of work, so the host can run it outside the lease. `lookup` and `list` run both phases one after the other. `listFromPlan` does not store a new git root of a moved repo unless the caller gives an `onRoot` function.
+`ProjectWorkspaceService.list` has two phases. The database phase (`listPlan`) reads the rows with the unit of work and returns plain data. The git phase (`listFromPlan`) uses no unit of work, so the host can run it outside the lease. `list` runs both phases one after the other. `listFromPlan` does not store a new git root of a moved repo unless the caller gives an `onRoot` function.
 
 ## The marker reader
 
@@ -67,7 +67,7 @@ A folder git does not know (not a repo, a bare repo) is left to `folder`; with g
 
 ## The projects service
 
-`ProjectService` (`packages/sessions/src/services/Projects.ts`) is built from the unit of work, the access policy, the tenant, the projects base (an absolute folder the host resolves) and, optionally, a git runner (tests pass real temporary repos) and a registry of workspace folders. It never commits: the unit is the caller's.
+`ProjectService` (`packages/sessions/src/services/Projects.ts`) is built from the unit of work, the access policy, the tenant, the projects base (an absolute folder the host resolves) and, optionally, a git runner (tests pass real temporary repos). It never commits: the unit is the caller's.
 
 | Method | Does |
 |---|---|
@@ -93,7 +93,7 @@ A folder git does not know (not a repo, a bare repo) is left to `folder`; with g
 
 ## Folders you add
 
-Giving the file tools a folder (`workspace.folders.add`, `agha folders add`, the app's Folders tab and "+" menu) always makes a project (docs/PLUGINS.md, "Folders you add"): after the folder is validated and stored the host calls `ProjectService.ensure(path)`, which keeps the project the folder is already in (one of its repos is the same repo by the dedupe keys) or makes one with `add(path)`: `coding` when the folder holds git, else `folder`. The list itself is for chat sessions: a project session does not reach the folders in it (only its own repos and reference folders). It is idempotent (adding twice, or adding a repo of a project, makes no second project), uses the caller's tenant and owner as `projects.add` does, and never fails the folder add: a host that cannot make the project (no store, a path git refuses) answers the folder as before with no `project`. The access the caller gave the folder is kept. `workspace.folders.list` carries `project` (`id`, `kind`) for a folder that is in one (`ProjectService.lookup`: one probe per repo), so a folder added before this change shows none and `projects.add` makes its project. `workspace.folders.remove` does not remove the project.
+Giving the file tools a folder (`workspace.folders.add`, `agha folders add`, the app's Folders tab and "+" menu) makes no project (docs/PLUGINS.md, "Folders you add"). The list is the library of folders (the Global scope): a new chat gets a copy of it once, and a chat keeps its own list (`session.folders.*`, docs/PLUGINS.md). A project session reaches neither (only its own repos and reference folders). A chat can also reach the repos of its project through its per-chat project folders switch (default off). A repo of a project is kept in `project_repos` only: adding or removing a repo, or removing the project, never writes the library, and `workspace.folders.list` shows only what a person gave. A remove touches the list of its own store only. One time, when the host opens, a cleanup removes from the library what the earlier version wrote for project repos: a library path is removed only when a project repo holds the same path and its access is `ask` (the library cannot tell such a path from one added by hand), the removed paths are listed in the host log, and a marker `library_cleaned: true` in the file stops a second run. A failure skips the cleanup and leaves the marker unset. A project is made with `projects.create` or `projects.add`; a repo of a project that a person also wants in the library is added there by hand.
 
 ## Binding to sessions
 
@@ -285,7 +285,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 
 ### Shared folders
 
-`projects.folders.shared` answers with every folder that is a repo of two or more projects the caller may view, each with those projects (`{ path, projects: [{ id, name }] }`). A folder counts once per project (distinct project ids), and two paths are the same place by the rule the file tools use (case-insensitive on Windows, any separator, no trailing separator); `path` is the first spelling seen. Only projects' repos count: the folders given in the chat list (`workspace.folders.*`) are not offered. `exclude_project_id` leaves out every folder that project already holds, so a picker for that project lists only what it could still add. The app's picker that uses it is not built yet.
+`projects.folders.shared` answers with every folder that is a repo of two or more projects the caller may view, each with those projects (`{ path, projects: [{ id, name }] }`). A folder counts once per project (distinct project ids), and two paths are the same place by the rule the file tools use (case-insensitive on Windows, any separator, no trailing separator); `path` is the first spelling seen. Only projects' repos count: the folders of the library (`workspace.folders.*`) and of a chat's list (`session.folders.*`) are not offered. `exclude_project_id` leaves out every folder that project already holds, so a picker for that project lists only what it could still add. The app's picker that uses it is not built yet.
 
 ## CLI
 

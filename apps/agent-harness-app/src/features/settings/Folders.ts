@@ -1,4 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { FolderOrigin } from "@agent-harness/core/SessionFolders";
 
 // The pure part of the folders given to the file tools (the Folders tab of the settings, the "+" menu's Add folder): what each access means, in the words the
 // person reads.
@@ -6,8 +7,12 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 export type GivenFolder = MethodResult<"workspace.folders.list">["items"][number];
 export type FolderAccess = GivenFolder["access"];
 
-/** The kind of the project a folder is in, as the person reads it. */
-export const KIND_LABEL: Readonly<Record<NonNullable<GivenFolder["project"]>["kind"], string>> = { coding: "Coding", folder: "Folder" };
+/** One row of a chat's folder list (`session.folders.list`): the path, its access and where it comes from. */
+export type SessionFolder = MethodResult<"session.folders.list">["items"][number];
+
+/** The badge of a row of a chat's list. */
+export const ORIGIN_LABEL: Readonly<Record<FolderOrigin, string>> = { [FolderOrigin.Global]: "Global", [FolderOrigin.Chat]: "This chat" };
+
 
 export const ACCESS_LABEL: Readonly<Record<FolderAccess, string>> = { ask: "Ask before writing", full: "Full access" };
 

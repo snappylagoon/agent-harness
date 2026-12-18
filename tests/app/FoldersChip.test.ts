@@ -5,7 +5,9 @@ import "./DomRegister";
 
 import { modalText, type ModalTexts } from "@agent-harness/app/features/chat/ModalText";
 import { chipFolders } from "@agent-harness/app/features/chat/FoldersChip";
-import { folderTip, givenChipFolders, repoChipFolders, type ChipFolder } from "@agent-harness/app/features/settings/FolderLists";
+import { ORIGIN_LABEL } from "@agent-harness/app/features/settings/Folders";
+import { FolderOrigin } from "@agent-harness/core/SessionFolders";
+import { folderTip, sessionChipFolders, givenChipFolders, repoChipFolders, type ChipFolder } from "@agent-harness/app/features/settings/FolderLists";
 
 describe("the folders the composer names", () => {
   const workspace = ["/everything/a", "/everything/b"];
@@ -15,6 +17,19 @@ describe("the folders the composer names", () => {
     ["outside a project: the folders given to every session", null, [], workspace],
   ])("%s", (_name, projectId, repos, expected) => {
     expect(chipFolders(projectId, workspace, repos)).toEqual(expected);
+  });
+});
+
+describe("a chat's own list", () => {
+  test("the chip names the rows of the list with their access", () => {
+    const list = { items: [{ path: "/a", access: "ask" as const, origin: FolderOrigin.Global }, { path: "/b", access: "full" as const, origin: FolderOrigin.Chat }], projectFoldersEnabled: false };
+    expect(sessionChipFolders(list)).toEqual([{ path: "/a", access: "ask" }, { path: "/b", access: "full" }]);
+  });
+  test.each([
+    [FolderOrigin.Global, "Global"],
+    [FolderOrigin.Chat, "This chat"],
+  ])("the %s badge reads %s", (origin, label) => {
+    expect(ORIGIN_LABEL[origin]).toBe(label);
   });
 });
 

@@ -2,7 +2,7 @@ import { join, resolve } from "node:path";
 
 import { definePlugin, liveClock, PluginCapability } from "@agent-harness/kernel";
 
-import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, sessionWorkspaces, toolCallContext, workspaceFolderStore } from "@agent-harness/agent";
+import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, sessionReach, sessionWorkspaces, toolCallContext } from "@agent-harness/agent";
 import type { AgentTerminalPort, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
@@ -84,17 +84,15 @@ export default definePlugin<IBuiltinToolsOptions>({
   async apply(ctx, options) {
     const given = typeof options.workspaces === "string" ? options.workspaces : options.workspaces?.base;
     const resolver = sessionWorkspaces({ option: given, env: process.env[WORKSPACES_ENV], fallback: join(process.cwd(), "workspaces"), ...(options.sessionFolder === undefined ? {} : { folder: options.sessionFolder }) });
-    const store = options.foldersFile === undefined ? null : workspaceFolderStore(options.foldersFile);
-    // the given folders plus the session's own, de-duplicated by path (the session's entry wins)
+    // the session's own list (the host resolves it: the chat list, or the project folders for a project session); no session reaches nothing
     const foldersOf = (context?: ToolCallContext): readonly WorkspaceFolder[] => {
-      const own = context === undefined ? [] : (options.sessionFolders?.(context) ?? []);
-      if (context !== undefined && options.projectBound?.(context) === true) {
-        return own;
+      if (context === undefined) {
+        return sessionReach(undefined);
       }
-      const paths = new Set(own.map((folder) => resolve(folder.path)));
-      return [...own, ...(store?.list() ?? []).filter((folder) => !paths.has(resolve(folder.path)))];
+      const own = options.sessionFolders?.(context) ?? [];
+      return sessionReach({ projectBound: options.projectBound?.(context) === true, projectFolders: own, chatList: own, projectFoldersEnabled: false, chatProjectRepos: [] });
     };
-    const withFolders = store !== null || options.sessionFolders !== undefined;
+    const withFolders = options.sessionFolders !== undefined;
     const serving = options.tools ?? DEFAULT_BUILTIN_TOOLS;
     const shell = serving.includes(BuiltinTool.Bash) ? chooseShell() : null;
     const runtime = builtinTools(options.root ?? resolver, {
@@ -122,8 +120,8 @@ export default definePlugin<IBuiltinToolsOptions>({
       ...(tool === BuiltinTool.TerminalSend ? { unasked: terminalSendUnasked } : {}),
       ...(tool === BuiltinTool.TerminalRun ? { unasked: terminalRunUnasked } : {}),
       ...(FOLDER_TOOLS.includes(tool as BuiltinTool) ? { workspace: folder, ...(withFolders ? { folders: (where?: { readonly conversationId: string | null }) => foldersOf(where === undefined ? undefined : toolCallContext(where.conversationId)) } : {}) } : {}),
-      ...(store !== null && writes.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => inFullFolder(reach(session), input["path"]) } : {}),
-      ...(store !== null && moves.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => inFullFolder(reach(session), input["from"]) && inFullFolder(reach(session), input["to"]) } : {}),
+      ...(withFolders && writes.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => inFullFolder(reach(session), input["path"]) } : {}),
+      ...(withFolders && moves.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => inFullFolder(reach(session), input["from"]) && inFullFolder(reach(session), input["to"]) } : {}),
     }));
   },
 });

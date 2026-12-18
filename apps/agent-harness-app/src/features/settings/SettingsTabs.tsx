@@ -10,7 +10,7 @@ import { ModelsTab } from "../models/ModelsTab";
 import { AgentsTab } from "./AgentsTab";
 import { BrowserProfilesTab } from "./BrowserProfilesTab";
 import { ExtensionsTab } from "./ExtensionsTab";
-import { FoldersTab } from "./FoldersTab";
+import { FoldersSections } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
 import { HarnessesTab } from "./HarnessesTab";
 import { McpServers } from "./McpServers";
@@ -46,7 +46,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   tools: () => <ToolsTab />,
   models: () => <ModelsTab />,
   extensions: () => <ExtensionsTab />,
-  folders: () => <FoldersTab />,
+  folders: () => <FoldersSections />,
   projects: () => <ProjectsTab />,
   webhooks: () => <WebhooksTab />,
   files: (ctx) => (ctx.report === null ? null : <FilesAndEmbedding report={ctx.report} />),

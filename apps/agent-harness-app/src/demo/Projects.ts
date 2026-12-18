@@ -85,8 +85,8 @@ const URL_OK = /^([a-z][a-z0-9+.-]*:\/\/\S+|[^@/\\\s]+@[^:/\\\s]+:\S+)$/i;
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
 const keyOf = (path: string): string => path.replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
 
-/** The project script, and what the folders script needs: `ensure` (the project of a folder just given: the one it is in, else a new one) and `projectOf`. */
-export type DemoProjects = { script: Script; ensure(path: string): { id: string; kind: Kind } | undefined; projectOf(path: string): { id: string; kind: Kind } | undefined };
+/** The project script. */
+export type DemoProjects = { script: Script };
 
 const demoDirty = (name: string): boolean => name.startsWith("dirty-");
 // a demo task folder named external-* is a git worktree made outside the project (not a task folder): the list shows it under `external`
@@ -208,19 +208,6 @@ export function createProjects(context: DemoContext): DemoProjects {
     }
     projects.push(project);
     return project;
-  };
-  const projectOf =(path: string): { id: string; kind: Kind } | undefined => {
-    const found = projects.find((project) => project.repos.some((repo) => keyOf(repo.path) === keyOf(path)));
-    return found === undefined ? undefined : { id: found.id, kind: kindOf(found) };
-  };
-  // as the host: a folder just given is made a project, and a failure here never fails the add
-  const ensure = (path: string): { id: string; kind: Kind } | undefined => {
-    try {
-      const made = projectOf(path) === undefined ? make(lastPart(path), [path]) : undefined;
-      return made === undefined ? projectOf(path) : { id: made.id, kind: kindOf(made) };
-    } catch {
-      return undefined;
-    }
   };
   context.bindSession =(sessionId, project, workspace) => {
     if (project === undefined) {
@@ -532,5 +519,5 @@ export function createProjects(context: DemoContext): DemoProjects {
       return { ...gone, repos: gone.repos.map((repo) => ({ ...repo, created: true })) };
     },
   };
-  return { script, ensure, projectOf };
+  return { script };
 }

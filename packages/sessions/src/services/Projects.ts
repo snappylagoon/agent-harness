@@ -15,7 +15,7 @@ import { basename, join, relative, resolve, isAbsolute } from "node:path";
 import { WorkspaceFolderRefused, samePlace, validWorkspaceFolder } from "@agent-harness/agent";
 import { AiErrorCode, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource, ProjectRole, systemClock } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
-import { dedupeKeys, parseCloneUrl, probeOrMarker, probeOrMarkerAsync, readRemotes, redactUrl, runGit, sameRepo } from "@agent-harness/plugin-projects";
+import { dedupeKeys, parseCloneUrl, probeOrMarker, readRemotes, redactUrl, runGit, sameRepo } from "@agent-harness/plugin-projects";
 import type { GitRunner, GitRunnerLike } from "@agent-harness/plugin-projects";
 
 import { ProjectAction, projectAllowed, withProjectPeople } from "../Access";
@@ -24,12 +24,6 @@ import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } fr
 import { SessionState, newProject, newProjectPerson, newProjectRepo } from "../records";
 import type { Project, ProjectPerson, ProjectRepo, ProjectRepoDetected } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
-
-/** The folders the file tools may reach: the host supplies this so a repo of a project is a workspace folder (docs/PLUGINS.md). */
-export type ProjectFolderRegistry = {
-  add(path: string): void;
-  remove(path: string): void;
-};
 
 export type ProjectServiceOptions = {
   readonly uow: ISessionUnitOfWork;
@@ -41,7 +35,6 @@ export type ProjectServiceOptions = {
   readonly clock?: Clock;
   /** Sync or async. `lookup` awaits it; the add, clone and remove paths need a sync one and refuse an async one. */
   readonly runGit?: GitRunnerLike;
-  readonly folders?: ProjectFolderRegistry | null;
 };
 
 export const PROJECT_SUBFOLDERS = ["workspaces", "repos", "scratch"] as const;
@@ -92,9 +85,6 @@ export function kindOfRepos(repos: readonly Pick<ProjectRepo, "kind">[]): Projec
   return repos.some((repo) => repo.kind === ProjectRepoKind.Git) ? ProjectKind.Coding : ProjectKind.Folder;
 }
 
-/** What `lookup` reads from the database: the visible projects and their repos. */
-export type LookupPlan = { readonly views: readonly ProjectView[] };
-
 /** A sync runner from one that may be async: a runner that returns a promise is a programming error on a sync path. */
 function syncRunner(run: GitRunnerLike): GitRunner {
   return (args, cwd, options) => {
@@ -107,42 +97,13 @@ function syncRunner(run: GitRunnerLike): GitRunner {
   };
 }
 
-/**
- * The git phase of `lookup`: for each path, the view of the project that holds the same repo (by the dedupe keys), or null; a path that is not a folder is null.
- * One probe per repo, not per pair. It uses no unit of work, so the host can run it outside the lease. The probes are awaited one after another.
- */
-export async function lookupFolders(plan: LookupPlan, paths: readonly string[], runGit: GitRunnerLike): Promise<(ProjectView | null)[]> {
-  const keyed: { view: ProjectView; keys: ReturnType<typeof dedupeKeys>[] }[] = [];
-  for (const view of plan.views) {
-    const keys: ReturnType<typeof dedupeKeys>[] = [];
-    for (const repo of view.repos) keys.push(dedupeKeys(repo.path, (await probeOrMarkerAsync(repo.path, { runGit })).probe));
-    keyed.push({ view, keys });
-  }
-  const found: (ProjectView | null)[] = [];
-  for (const path of paths) {
-    let keys: ReturnType<typeof dedupeKeys>;
-    try {
-      const real = validWorkspaceFolder(path);
-      keys = dedupeKeys(real, (await probeOrMarkerAsync(real, { runGit })).probe);
-    } catch {
-      found.push(null);
-      continue;
-    }
-    found.push(keyed.find((one) => one.keys.some((other) => sameRepo(keys, other)))?.view ?? null);
-  }
-  return found;
-}
-
 export class ProjectService {
   private readonly clock: Clock;
   /** The runner for the sync paths (add, clone, remove). */
   private readonly git: GitRunner;
-  /** The runner for `lookup`: awaited, so an async one keeps the event loop free. */
-  private readonly lookupGit: GitRunnerLike;
 
   constructor(private readonly options: ProjectServiceOptions) {
     this.clock = options.clock ?? systemClock;
-    this.lookupGit = options.runGit ?? runGit;
     this.git = syncRunner(options.runGit ?? runGit);
   }
 
@@ -181,7 +142,6 @@ export class ProjectService {
     for (const [position, one] of checked.entries()) {
       const repo = this.repoOf(project, one, undefined, repos, position);
       await this.projects.addRepo(repo);
-      this.options.folders?.add(repo.path);
       repos.push(repo);
     }
     const kind = kindOfRepos(repos);
@@ -195,33 +155,6 @@ export class ProjectService {
   /** The one-call form: a project named for the folder, with that folder as its one repo. */
   async add(caller: AiCaller, input: { readonly path: string }): Promise<ProjectView> {
     return await this.create(caller, { name: basename(resolve(input.path)) || "project", repos: [input.path] });
-  }
-
-  /**
-   * The project a folder is already in (one of its repos is the same repo, by the dedupe keys), else the one-call form made now.
-   * `created` says which. A path that is not a folder to give is refused as in `add`.
-   */
-  async ensure(caller: AiCaller, input: { readonly path: string }): Promise<ProjectView & { readonly created: boolean }> {
-    const one = this.inspect(input.path);
-    const [found] = await this.lookup(caller, [one.path]);
-    if (found !== null && found !== undefined) {
-      return { ...found, created: false };
-    }
-    return { ...(await this.add(caller, { path: input.path })), created: true };
-  }
-
-  /** For each path, the project (visible to the caller) that holds the same repo, or null; a path that is not a folder is null. One probe per repo, not per pair. */
-  async lookup(caller: AiCaller, paths: readonly string[]): Promise<(ProjectView | null)[]> {
-    return await lookupFolders(await this.lookupPlan(caller), paths, this.lookupGit);
-  }
-
-  /** The DB phase of `lookup`: the visible projects with their repos, as plain data. The git phase is `lookupFolders`, which needs no unit of work. */
-  async lookupPlan(caller: AiCaller): Promise<LookupPlan> {
-    const views: ProjectView[] = [];
-    for (const project of await this.list(caller)) {
-      views.push({ project, repos: await this.projects.listRepos(project.id) });
-    }
-    return { views };
   }
 
   /**
@@ -328,7 +261,6 @@ export class ProjectService {
   async remove(caller: AiCaller, id: string): Promise<void> {
     const project = await this.load(caller, id, ProjectAction.Admin);
     for (const repo of await this.projects.listRepos(project.id)) {
-      this.options.folders?.remove(repo.path);
     }
     await this.projects.remove(project.tenant, project.id);
     const root = resolve(project.rootPath);
@@ -367,7 +299,6 @@ export class ProjectService {
     }
     const repo = this.repoOf(project, one, cloned?.name ?? given, repos, repos.length, cloned === null ? ProjectRepoSource.Linked : ProjectRepoSource.Cloned);
     await this.projects.addRepo(repo);
-    this.options.folders?.add(repo.path);
     await this.touch(project, [...repos, repo]);
     return repo;
   }
@@ -388,7 +319,6 @@ export class ProjectService {
       throw new SessionConflict(AiErrorCode.ProjectRepoDirty, `the clone '${repo.name}' has uncommitted files: remove it with force`);
     }
     await this.projects.removeRepo(project.id, repo.id);
-    this.options.folders?.remove(repo.path);
     if (deletable) {
       rmSync(repo.path, { recursive: true, force: true });
     }

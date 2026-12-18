@@ -6,6 +6,7 @@ import { APPROVAL_INVALIDATES } from "./approvals";
 import { AUTOMATION_INVALIDATES } from "./automation";
 import { BROWSER_INVALIDATES } from "./browser";
 import { COMPUTER_INVALIDATES } from "./computer";
+import { FOLDER_INVALIDATES } from "./folders";
 import { HARNESS_INVALIDATES } from "./harnesses";
 import { ISSUE_INVALIDATES } from "./issues";
 import { PROJECT_INVALIDATES } from "./projects";
@@ -23,6 +24,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   ...BROWSER_INVALIDATES,
   ...COMPUTER_INVALIDATES,
   ...HARNESS_INVALIDATES,
+  ...FOLDER_INVALIDATES,
 };
 
 /** Event types that make no query stale; every EventType member is in INVALIDATES or here (tests/app/BusRefresh.test.ts). None of them is subscribed by the invalidation stream except HostRestarting. */

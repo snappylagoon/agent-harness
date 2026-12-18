@@ -398,7 +398,7 @@ export function composerTests(): void {
       expect(body().getAllByRole("dialog")).toHaveLength(1);
       fireEvent.change(await waitFor(() => within(form).getByLabelText("Folder")), { target: { value: String.raw`C:\Demo\Chosen` } });
       fireEvent.click(within(form).getByRole("button", { name: "Add folder" }));
-      await waitFor(async () => expect((await ui.client.workspace.folders.list({})).items).toContainEqual(expect.objectContaining({ path: String.raw`C:\Demo\Chosen`, access: "ask", project: expect.objectContaining({ kind: "folder" }) })));
+      await waitFor(async () => expect((await ui.client.workspace.folders.list({})).items).toContainEqual(expect.objectContaining({ path: String.raw`C:\Demo\Chosen`, access: "ask" })));
     });
 
     test("Add folder also makes the folder a project: Coding for a git folder", async () => {

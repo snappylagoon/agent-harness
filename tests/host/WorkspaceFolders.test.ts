@@ -10,7 +10,7 @@ import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
-import { foldersNote, sessionFolders, workspaceNote } from "@agent-harness/host/Workspace";
+import { foldersNote, workspaceNote } from "@agent-harness/host/Workspace";
 import { quietChat } from "./QuietChat";
 
 // The folders a person gave the file tools: kept for every session in one file, told to the model, reachable by its tools, and a write in one given
@@ -160,8 +160,7 @@ describe("what the model can do in a given folder", () => {
     mkdirSync(other);
     await opened.host.addWorkspaceFolder({ caller: root, path: opened.given, access: "full" });
     await opened.host.addWorkspaceFolder({ caller: root, path: other, access: "ask" });
-    const folders = sessionFolders(opened.host.kernel.root, false);
-    expect(folders).toEqual(opened.host.listWorkspaceFolders().items);
+    const folders = opened.host.listWorkspaceFolders().items;
     const note = foldersNote(folders).text;
     expect(note).toContain(`${opened.given} (folder access: full)`);
     expect(note).toContain(`${other} (folder access: ask)`);

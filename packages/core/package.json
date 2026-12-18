@@ -13,6 +13,7 @@
     "./BrowserInput": "./src/BrowserInput.ts",
     "./SkillOrigin": "./src/SkillOrigin.ts",
     "./ErrorCodes": "./src/ErrorCodes.ts",
+    "./SessionFolders": "./src/SessionFolders.ts",
     "./Issues": "./src/Issues.ts",
     "./ContextReferenceKind": "./src/ContextReferenceKind.ts",
     "./Speech": "./src/Speech.ts",

@@ -8,7 +8,7 @@ import type { AiCaller } from "@agent-harness/core";
 import { GitError, runGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
-import { ProjectService, PROJECT_SUBFOLDERS, lookupFolders } from "@agent-harness/sessions/services/Projects";
+import { ProjectService, PROJECT_SUBFOLDERS } from "@agent-harness/sessions/services/Projects";
 import { fresh } from "../db/support";
 
 // These tests start real git processes; on a loaded Windows machine one takes over the 5 s default.
@@ -45,7 +45,6 @@ function plainFolder(name: string): string {
 function world(runGit?: GitRunner) {
   const { uow, clock } = fresh();
   const base = join(scratch(), "projects");
-  const registered: string[] = [];
   const service = new ProjectService({
     uow,
     clock,
@@ -53,9 +52,8 @@ function world(runGit?: GitRunner) {
     tenant: "default",
     runGit,
     access: new OwnerOnly("default"),
-    folders: { add: (path) => void registered.push(path), remove: (path) => void registered.splice(registered.indexOf(path), 1) },
   });
-  return { service, base, uow, registered };
+  return { service, base, uow };
 }
 
 const code = async (work: Promise<unknown>): Promise<string | null> => await work.then(() => null, (error: { code?: string }) => error.code ?? "?");
@@ -116,14 +114,11 @@ describe("a repo is in a project once", () => {
     expect(await code(service.addRepo(ann, project.id, { path: plainFolder("x"), name: "same" }))).toBe(AiErrorCode.ProjectRepoDuplicate);
   });
 
-  test("a path that is not a folder is refused and the file tools get the repos", async () => {
-    const { service, registered } = world();
+  test("a path that is not a folder is refused", async () => {
+    const { service } = world();
     const file = join(scratch(), "f.txt");
     writeFileSync(file, "x");
     expect(await code(service.create(ann, { name: "Bad", repos: [file] }))).toBe(AiErrorCode.ProjectPathInvalid);
-    const dir = plainFolder("ok");
-    await service.add(ann, { path: dir });
-    expect(registered).toHaveLength(1);
   });
 });
 
@@ -217,60 +212,5 @@ describe("a git that cannot answer", () => {
     const { project } = await service.create(ann, { name: "Once", repos: [repo] });
     expect(await code(service.addRepo(ann, project.id, { path: join(repo, "src") }))).toBe(AiErrorCode.ProjectRepoDuplicate);
     expect((await service.addRepo(ann, project.id, { path: plainFolder("notes") })).kind).toBe(ProjectRepoKind.Folder);
-  });
-});
-
-describe("lookup with an async git runner", () => {
-  const delay = async (ms: number): Promise<void> => await new Promise((done) => setTimeout(done, ms));
-  const asyncRun = (ms: number): ((...args: Parameters<GitRunner>) => Promise<string>) => async (args, cwd, options) => {
-    await delay(ms);
-    return runGit(args, cwd, options);
-  };
-
-  const cases: readonly { name: string; path: (repo: string) => string; found: boolean }[] = [
-    { name: "no match", path: () => gitRepo("other"), found: false },
-    { name: "the same repo", path: (repo) => repo, found: true },
-    {
-      name: "a linked worktree of the repo",
-      path: (repo) => {
-        const linked = join(scratch(), "linked");
-        runGit(["worktree", "add", "-q", "-b", "side", linked], repo);
-        return linked;
-      },
-      found: true,
-    },
-    { name: "a path that is not a folder", path: (repo) => join(repo, "missing"), found: false },
-  ];
-
-  test.each(cases)("$name gives the same view as the sync runner", async ({ path, found }) => {
-    const { service, uow } = world();
-    const repo = gitRepo("main-repo");
-    const { project } = await service.create(ann, { name: "P", repos: [repo] });
-    const asked = path(repo);
-    const sync = await service.lookup(ann, [asked]);
-    const async = await new ProjectService({ uow, base: join(scratch(), "b"), tenant: "default", access: new OwnerOnly("default"), runGit: asyncRun(1) }).lookup(ann, [asked]);
-    expect(async.map((view) => view?.project.id ?? null)).toEqual(sync.map((view) => view?.project.id ?? null));
-    expect(async[0]?.project.id ?? null).toBe(found ? project.id : null);
-  });
-
-  test("lookupFolders uses no unit of work", async () => {
-    const { service } = world();
-    const repo = gitRepo("main-repo");
-    await service.create(ann, { name: "P", repos: [repo] });
-    const plan = await service.lookupPlan(ann);
-    const found = await lookupFolders(plan, [repo], runGit);
-    expect(found[0]?.project.name).toBe("P");
-  });
-
-  test("a slow async git leaves the event loop free", async () => {
-    const { service } = world();
-    const repo = gitRepo("main-repo");
-    await service.create(ann, { name: "P", repos: [repo] });
-    const plan = await service.lookupPlan(ann);
-    let ticks = 0;
-    const timer = setInterval(() => void ticks++, 10);
-    await lookupFolders(plan, [repo], asyncRun(100));
-    clearInterval(timer);
-    expect(ticks).toBeGreaterThan(0);
   });
 });

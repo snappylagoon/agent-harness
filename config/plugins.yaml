@@ -165,3 +165,7 @@ plugins:
   - id: file-tools
     module: ./packages/plugin-tools/src/Files.ts
     enabled: false
+
+  # The eight visible browser tools (docs/BROWSER.md), built on the browser automation port; with no native browser every call is refused with the reason.
+  - id: browser-tools
+    module: "@agent-harness/plugin-browser-tools/Tools"

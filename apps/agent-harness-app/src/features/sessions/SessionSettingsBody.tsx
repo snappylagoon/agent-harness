@@ -158,7 +158,7 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
             <div>
               <ModelSelector sessionId={null} labels={session.labels} draft={{ value: picked, onChange: setChoice }} />
             </div>
-            <FieldDescription>Used for the next message, here and in the composer. Default model leaves it to the session defaults.</FieldDescription>
+            <FieldDescription>Used for the next message, here and in the composer.</FieldDescription>
           </Field>
           <HarnessField
             value={typeof form.draft["harness"] === "string" ? form.draft["harness"] : null}

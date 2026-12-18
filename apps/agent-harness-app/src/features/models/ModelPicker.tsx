@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
+import { DefaultMark } from "@/components/ui/default-mark";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { assertNever } from "@agent-harness/client-sdk";
 import { ALL_CHIP, FAVORITES_CHIP, SHORTCUT_COUNT, carryEffort, chipGroups, displayOrder, effortLabel, entryOf, loadChip, loadFavorites, saveChip, saveFavorites, shortName, shortcutIndex, startChip, toggleFavorite, visibleGroups } from "../chat/Models";
@@ -37,8 +38,10 @@ export type ModelListProps = {
   readonly entries: readonly ModelEntry[];
   readonly value: string;
   readonly onChoose: (address: string) => void;
-  /** The row that clears the choice ("Default model"); without it the list has no such row. */
+  /** The row that clears the choice; without it the list has no such row. */
   readonly emptyLabel?: string;
+  /** The address that runs when none is chosen. With it, the clearing row names that model (marked as the default) instead of `emptyLabel`, and its own row is marked too. */
+  readonly defaultAddress?: string;
   readonly filter?: (entry: ModelEntry) => boolean;
   /** Only when given the reasoning footer shows (the agent form omits it). */
   readonly reasoning?: ReasoningProp;
@@ -81,6 +84,8 @@ export type ModelPickerProps = {
   readonly value: string;
   readonly onChange: (address: string) => void;
   readonly emptyLabel: string;
+  /** The model that runs when none is chosen: an empty value then shows its name, marked as the default (the mark also shows on it when chosen). */
+  readonly defaultAddress?: string;
   readonly filter?: (entry: ModelEntry) => boolean;
   readonly reasoning?: ReasoningProp;
   readonly disabled?: boolean;
@@ -99,22 +104,26 @@ export function labelOf(entries: readonly ModelEntry[], value: string, emptyLabe
   return entry === undefined ? { text: value, offered: false } : { text: entry.name, offered: true };
 }
 
-export function ModelPicker({ value, onChange, emptyLabel, filter, reasoning, disabled, ariaLabel = "Choose model", id, variant = "field", storageKey }: ModelPickerProps) {
+export function ModelPicker({ value, onChange, emptyLabel, defaultAddress, filter, reasoning, disabled, ariaLabel = "Choose model", id, variant = "field", storageKey }: ModelPickerProps) {
   const offerings = useOfferings();
   const entries = useMemo(() => (offerings.data ?? []).map(entryOf), [offerings.data]);
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const shown = labelOf(entries, value, emptyLabel);
-  const entry = entries.find((one) => one.address === value);
+  const effective = value === "" && defaultAddress !== undefined && entries.some((one) => one.address === defaultAddress) ? defaultAddress : value;
+  const shown = labelOf(entries, effective, emptyLabel);
+  const entry = entries.find((one) => one.address === effective);
+  const marked = defaultAddress !== undefined && effective === defaultAddress;
   const keyed = storageKey ?? (variant === "field" ? FIELD_STORAGE_KEY : undefined);
   const content = (onChoose: (address: string) => void, kind: "popover" | "field") => (
-    <ModelList input={input} entries={entries} value={value} onChoose={onChoose} emptyLabel={emptyLabel} variant={kind} {...(filter === undefined ? {} : { filter })} {...(reasoning === undefined ? {} : { reasoning })} {...(keyed === undefined ? {} : { storageKey: keyed })} />
+    <ModelList input={input} entries={entries} value={value} onChoose={onChoose} emptyLabel={emptyLabel} variant={kind} {...(defaultAddress === undefined ? {} : { defaultAddress })} {...(filter === undefined ? {} : { filter })} {...(reasoning === undefined ? {} : { reasoning })} {...(keyed === undefined ? {} : { storageKey: keyed })} />
   );
   const face = (
     <>
-      {value === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? value} icon={iconOf(entry, value)} />}
-      <span className="min-w-0 flex-1 truncate text-left">{shown.text}</span>
+      {effective === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? effective} icon={iconOf(entry, effective)} />}
+      <span className="min-w-0 truncate text-left">{shown.text}</span>
+      {marked ? <DefaultMark /> : null}
+      <span className="flex-1" />
       {shown.offered ? null : <span className="shrink-0 text-xs text-muted-foreground">not offered</span>}
       <ChevronDownIcon aria-hidden />
     </>
@@ -153,12 +162,13 @@ export function ModelPicker({ value, onChange, emptyLabel, filter, reasoning, di
   );
 }
 
-export function ModelList({ input, entries: all, value, onChoose, emptyLabel, filter, reasoning, pinned, variant = "popover", storageKey }: ModelListProps) {
+export function ModelList({ input, entries: all, value, onChoose, emptyLabel, defaultAddress, filter, reasoning, pinned, variant = "popover", storageKey }: ModelListProps) {
   const entries = useMemo(() => (filter === undefined ? all : all.filter(filter)), [all, filter]);
   const groups = useMemo(() => chipGroups(entries), [entries]);
   const field = variant === "field";
   const selected = all.find((one) => one.address === value);
   const unknown = value !== "" && selected === undefined;
+  const defaultEntry = defaultAddress === undefined ? undefined : all.find((one) => one.address === defaultAddress);
   const [favorites, setFavorites] = useState(loadFavorites);
   const [chip, setChip] = useState(() => startChip(loadChip(storageKey), groups, favorites));
   const [query, setQuery] = useState("");
@@ -305,6 +315,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
                         >
                           <AiMark name={entry.name} {...iconOf(entry, entry.address)} scope={AiIconScope.Lab} />
                           <span className="truncate">{entry.name}</span>
+                          {entry.address === defaultAddress ? <DefaultMark variant="text" /> : null}
                           {field ? <span className="truncate text-xs text-muted-foreground">{entry.address}</span> : null}
                           {chosen ? <CheckIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}
                         </button>
@@ -352,7 +363,8 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
             onClick={() => onChoose("")}
           >
             <AiMark name="" size={AiMarkSize.Sm} />
-            {emptyLabel}
+            {defaultEntry === undefined ? emptyLabel : defaultEntry.name}
+            {defaultEntry === undefined ? null : <DefaultMark variant="text" />}
             {value === "" ? <CheckIcon aria-hidden className="size-4" /> : null}
           </button>
         )}

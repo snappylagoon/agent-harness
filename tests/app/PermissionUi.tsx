@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { withDefaultText } from "@agent-harness/app/lib/Defaults";
 import { PERMISSION_MODES, PermissionChoice, permissionModeOf } from "@agent-harness/app/features/chat/PermissionMode";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
@@ -20,10 +21,13 @@ const settingsOf = async (client: Connection["client"], sessionId: string) => (a
 const permissionsIn = (config: unknown): unknown => (config as { agent?: { permissions?: unknown } }).agent?.permissions;
 const connectionOf = (client: Connection["client"]): Connection => ({ mode: "demo", client, label: "Demo", dispose: async () => undefined });
 
+// the default mode is marked "(default)" in the menu
+const itemName = (label: string): string => (label === ASK!.label ? withDefaultText(label) : label);
+
 async function pick(form: ReturnType<typeof within>, label: string): Promise<void> {
   fireEvent.click(trigger(form));
   const menu = await waitFor(() => body().getByRole("menu"));
-  fireEvent.click(within(menu).getByRole("menuitemradio", { name: label }));
+  fireEvent.click(within(menu).getByRole("menuitemradio", { name: itemName(label) }));
   await waitUntilGone(() => body().queryByRole("menu"));
 }
 
@@ -45,7 +49,7 @@ export function permissionTests(): void {
       expect(trigger(ui.form).querySelector("svg")).not.toBeNull();
       fireEvent.click(trigger(ui.form));
       const menu = await waitFor(() => body().getByRole("menu"));
-      expect(within(menu).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(PERMISSION_MODES.map((mode) => mode.label));
+      expect(within(menu).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(PERMISSION_MODES.map((mode) => itemName(mode.label)));
     });
 
     test("hovering the trigger shows a tooltip with the current mode's label", async () => {
@@ -61,7 +65,7 @@ export function permissionTests(): void {
       const ui = await chat(false);
       fireEvent.click(trigger(ui.form));
       const menu = await waitFor(() => body().getByRole("menu"));
-      const item = within(menu).getByRole("menuitemradio", { name: label });
+      const item = within(menu).getByRole("menuitemradio", { name: itemName(label) });
       expect(document.getElementById(item.getAttribute("aria-describedby")!)?.textContent).toBe(tooltip);
       fireEvent.pointerEnter(item, { pointerType: "mouse" });
       fireEvent.mouseEnter(item);
@@ -80,8 +84,8 @@ export function permissionTests(): void {
       fireEvent.click(trigger(ui.form));
       const menu = await waitFor(() => body().getByRole("menu"));
       const rows = within(menu).getAllByRole("menuitemradio");
-      expect(rows.filter(hasCheck).map((row) => row.textContent)).toEqual([label]);
-      expect(rows.filter((row) => row.getAttribute("aria-checked") === "true").map((row) => row.textContent)).toEqual([label]);
+      expect(rows.filter(hasCheck).map((row) => row.textContent)).toEqual([itemName(label)]);
+      expect(rows.filter((row) => row.getAttribute("aria-checked") === "true").map((row) => row.textContent)).toEqual([itemName(label)]);
       expect(menu.querySelector(".rounded-full")).toBeNull();
     });
 

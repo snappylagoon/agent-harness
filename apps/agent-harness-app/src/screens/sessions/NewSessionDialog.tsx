@@ -3,6 +3,7 @@ import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DefaultMark } from "@/components/ui/default-mark";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -10,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { AiMark } from "../../features/models/AiIcon";
 import { AiIconScope, iconOf } from "../../features/models/AiIcons";
+import { resolvedModel } from "../../features/chat/Models";
 import { useOfferings } from "../../features/models/Offerings";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
@@ -19,14 +21,15 @@ import { useCreateSession } from "./useCreateSession";
 // New session: an optional title and a model. The models
 // are the enabled offerings of `models.list`, chosen in a Model Selector (a Dropdown Menu in an Input Group).
 
-const DEFAULT_MODEL = "Default model";
 
 export function NewSessionDialog({ onClose }: { onClose: () => void }) {
   const createSession = useCreateSession();
   const [model, setModel] = useState("");
   const [title, setTitle] = useState("");
   const models = useOfferings();
-  const chosen = models.data?.find((offering) => offering.address === model);
+  const defaultAddress = resolvedModel("", null, models.data ?? []);
+  // no model chosen: the one that runs (the first on offer, as the composer names it), marked as the default
+  const shown = models.data?.find((offering) => offering.address === (model === "" ? defaultAddress : model));
 
   const create = useMutation({
     mutationFn: () => createSession({ title, model }),
@@ -50,7 +53,7 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
         >
           <DialogHeader>
             <DialogTitle>New session</DialogTitle>
-            <DialogDescription>Choose a model, or leave it to the default.</DialogDescription>
+            <DialogDescription>Choose a model. The one marked D is used when you choose none.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <Field>
@@ -60,19 +63,21 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
             <Field>
               <FieldLabel htmlFor="new-session-model">Model</FieldLabel>
               <InputGroup>
-                <InputGroupInput id="new-session-model" readOnly value={chosen === undefined ? DEFAULT_MODEL : (chosen.name ?? chosen.address)} />
+                <InputGroupInput id="new-session-model" readOnly value={shown === undefined ? "" : (shown.name ?? shown.address)} />
                 <InputGroupAddon align="inline-end">
+                  {shown !== undefined && shown.address === defaultAddress ? <DefaultMark /> : null}
                   <DropdownMenu>
                     <DropdownMenuTrigger render={<InputGroupButton variant="ghost" size="icon-xs" aria-label="Choose a model" />}>
                       <ChevronDownIcon />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuRadioGroup value={model} onValueChange={(value) => setModel(String(value))}>
-                        <DropdownMenuRadioItem value="">{DEFAULT_MODEL}</DropdownMenuRadioItem>
+                      {/* choosing the default model keeps the "none chosen" value */}
+                      <DropdownMenuRadioGroup value={model === "" ? defaultAddress : model} onValueChange={(value) => setModel(value === defaultAddress ? "" : String(value))}>
                         {models.data?.map((offering) => (
                           <DropdownMenuRadioItem key={offering.address} value={offering.address}>
                             <AiMark name={offering.name ?? offering.address} {...iconOf(offering, offering.address)} scope={AiIconScope.Lab} />
                             {offering.name ?? offering.address}
+                            {offering.address === defaultAddress ? <DefaultMark variant="text" /> : null}
                           </DropdownMenuRadioItem>
                         ))}
                       </DropdownMenuRadioGroup>
@@ -80,7 +85,7 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
                   </DropdownMenu>
                 </InputGroupAddon>
               </InputGroup>
-              {models.isError ? <FieldDescription>The model list could not be loaded; the default model will be used.</FieldDescription> : null}
+              {models.isError ? <FieldDescription>The model list could not be loaded; the model marked as the default will be used.</FieldDescription> : null}
             </Field>
           </FieldGroup>
           <DialogFooter>

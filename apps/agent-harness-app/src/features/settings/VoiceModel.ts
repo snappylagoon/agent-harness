@@ -81,6 +81,12 @@ export function microphoneChoices(devices: readonly { kind: string; deviceId: st
   return devices.filter((device) => device.kind === "audioinput" && device.deviceId !== "" && device.deviceId !== "default").map((device) => ({ deviceId: device.deviceId, label: device.label }));
 }
 
+/** The name the system gives its default microphone: the entry the browser lists as "default" (labelled "Default - <name>"), or null when it has no label (before permission). */
+export function defaultMicrophoneName(devices: readonly { kind: string; deviceId: string; label: string }[]): string | null {
+  const label = devices.find((device) => device.kind === "audioinput" && device.deviceId === "default")?.label.replace(/^default\s*-\s*/i, "").trim() ?? "";
+  return label === "" ? null : label;
+}
+
 /** The part of a listed model the picker reads (`ai.transcriptions.models`). */
 export interface TranscriptionEntry {
   readonly id: string;

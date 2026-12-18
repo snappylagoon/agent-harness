@@ -1,7 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef } from "react";
 
-import { beginResizeHold } from "./ResizeHold";
+import { beginResizeHold, ResizeHoldKind } from "./ResizeHold";
 
 // One drag of a panel edge that never touches React state. `pointermove` only stores the latest x; once per frame (requestAnimationFrame) the
 // session's `resize(x)` writes the width straight on the DOM nodes it holds. React state, storage and shared CSS variables are written once, in
@@ -52,6 +52,17 @@ export function reduceResizeDrag(state: ResizeDragState, event: ResizeDragEvent)
   }
 }
 
+/** A transparent full-viewport layer for the length of a drag: a native embed or webview under the pointer cannot swallow the pointer up. */
+export const DRAG_OVERLAY_SLOT = "resize-drag-overlay";
+function showDragOverlay(): HTMLElement {
+  const overlay = document.createElement("div");
+  overlay.setAttribute("data-slot", DRAG_OVERLAY_SLOT);
+  overlay.setAttribute("aria-hidden", "true");
+  overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent;cursor:col-resize";
+  document.body.appendChild(overlay);
+  return overlay;
+}
+
 /** What a drag does to the page. `resize` runs at most once per frame; `finish` once at pointer up; `cancel` once when the drag is abandoned. */
 export type ResizeSession = {
   /** Write the width for pointer x on the DOM nodes (a style write). No React state, no storage. */
@@ -84,7 +95,8 @@ type Run = {
  * The handlers of one drag handle. `begin` runs on the primary-button press and returns the session (or null to ignore the press); it reads the
  * nodes it will write and the start width then. A press, the frames, the end paths and the unmount are all that touch the page.
  */
-export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => ResizeSession | null): ResizeDragHandlers {
+export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => ResizeSession | null, options: { readonly kind?: ResizeHoldKind } = {}): ResizeDragHandlers {
+  const kind = options.kind ?? ResizeHoldKind.Other;
   const beginRef = useRef(begin);
   beginRef.current = begin;
   const run = useRef<Run | null>(null);
@@ -132,7 +144,8 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
       if (session === null) {
         return;
       }
-      const endHold = beginResizeHold();
+      const endHold = beginResizeHold(kind);
+      const overlay = showDragOverlay();
       const abandon = (): void => stop({ kind: ResizeDragEventKind.Abandon }, null);
       const onHidden = (): void => {
         if (document.visibilityState === "hidden") {
@@ -149,6 +162,7 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
         document.removeEventListener("visibilitychange", onHidden);
         document.body.style.removeProperty("user-select");
         document.body.style.removeProperty("cursor");
+        overlay.remove();
         try {
           element.releasePointerCapture(pointerId);
         } catch {
@@ -162,7 +176,7 @@ export function useResizeDrag(begin: (event: ReactPointerEvent<HTMLElement>) => 
         // No capture (a test DOM): the drag still follows the events it gets.
       }
     },
-    [stop],
+    [stop, kind],
   );
 
   const onPointerMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {

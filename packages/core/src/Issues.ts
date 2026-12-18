@@ -18,6 +18,11 @@ export const IssueActorKind = { Person: "person", Agent: "agent" } as const;
 export type IssueActorKind = (typeof IssueActorKind)[keyof typeof IssueActorKind];
 export const ISSUE_ACTOR_KINDS = Object.values(IssueActorKind) as [IssueActorKind, ...IssueActorKind[]];
 
+/** What a link ties an issue to: the turn that created it, the worker that picked it up, the reviewer. */
+export const IssueLinkRole = { Origin: "origin", Worker: "worker", Reviewer: "reviewer" } as const;
+export type IssueLinkRole = (typeof IssueLinkRole)[keyof typeof IssueLinkRole];
+export const ISSUE_LINK_ROLES = Object.values(IssueLinkRole) as [IssueLinkRole, ...IssueLinkRole[]];
+
 /** What an `issue_events` row records. The log is append-only. */
 export const IssueEventKind = {
   Created: "created",
@@ -28,6 +33,7 @@ export const IssueEventKind = {
   Unlabeled: "unlabeled",
   Commented: "commented",
   Updated: "updated",
+  Linked: "linked",
 } as const;
 export type IssueEventKind = (typeof IssueEventKind)[keyof typeof IssueEventKind];
 export const ISSUE_EVENT_KINDS = Object.values(IssueEventKind) as [IssueEventKind, ...IssueEventKind[]];
@@ -56,14 +62,22 @@ export const ISSUE_LIMITS = {
   maxPageSize: 200,
 } as const;
 
-/** The two tools an agent works the board with (`packages/sessions/src/IssueTools.ts`); the wire names and the `op` values, spelled once. */
+/** The three tools an agent works the board with (`packages/sessions/src/IssueTools.ts`); the wire names and the `op` values, spelled once. */
 export const ISSUE_READ = "issue_read";
 export const ISSUE_WRITE = "issue_write";
-export const ISSUE_TOOL_NAMES = [ISSUE_READ, ISSUE_WRITE] as const;
+export const ISSUE_REVIEW = "issue_review";
+export const ISSUE_TOOL_NAMES = [ISSUE_READ, ISSUE_WRITE, ISSUE_REVIEW] as const;
 export type IssueToolName = (typeof ISSUE_TOOL_NAMES)[number];
+/** The `result` of `issue_review`: `complete` closes the task as completed, `incomplete` sends it back to `in_progress`. */
+export const IssueReviewResult = { Complete: "complete", Incomplete: "incomplete" } as const;
+export type IssueReviewResult = (typeof IssueReviewResult)[keyof typeof IssueReviewResult];
+export const ISSUE_REVIEW_RESULTS = Object.values(IssueReviewResult) as [IssueReviewResult, ...IssueReviewResult[]];
 /** The `op` of `issue_read`. */
 export const IssueReadOp = { List: "list" } as const;
 export type IssueReadOp = (typeof IssueReadOp)[keyof typeof IssueReadOp];
+/** The `scope` of `issue_read`: `project` (default) is every task of the chat's project, `session` only the tasks of the chat's own board. */
+export const IssueReadScope = { Project: "project", Session: "session" } as const;
+export type IssueReadScope = (typeof IssueReadScope)[keyof typeof IssueReadScope];
 /** The `op` of `issue_write`. */
 export const IssueWriteOp = { Create: "create", Update: "update", Comment: "comment" } as const;
 export type IssueWriteOp = (typeof IssueWriteOp)[keyof typeof IssueWriteOp];

@@ -91,3 +91,41 @@
 .toaster [data-sonner-toast].cn-toast {
   padding-right: 2.5rem;
 }
+
+/* The center while the left sidebar or the shell rail is dragged (`lib/CenterFreeze.ts`). `data-center-frozen` is set once at the start of the drag with
+   `--center-frozen-width` (the width then): each child of the center keeps that width and sits against the right edge, and the center clips, so the
+   transcript, the composer and the dock do not re-wrap or move; only the left edge of the clip moves. Both go at release and the center reflows once.
+   `data-center-resizing` (any drag): no easing, no balanced or pretty wrapping, containment for the drag only. */
+[data-slot="sidebar-inset"][data-center-frozen] {
+  overflow: hidden;
+  align-items: flex-end;
+}
+[data-slot="sidebar-inset"][data-center-frozen] > * {
+  width: var(--center-frozen-width);
+  min-width: var(--center-frozen-width);
+  max-width: none;
+}
+[data-slot="sidebar-inset"][data-center-resizing] {
+  contain: layout paint;
+}
+[data-slot="sidebar-inset"][data-center-resizing] :where(*) {
+  text-wrap: wrap;
+  transition: none !important;
+}
+/* The right frame is a fixed width and never reflows during a drag: it is its own layout, paint and size scope while its edge is dragged. A popover
+   is rendered in a portal, so it is not clipped; a focus ring at the frame edge is (it is already clipped by the inner clip). */
+[data-slot="right-sidebar-frame"][data-resizing] {
+  contain: size layout paint;
+}
+
+/* A scrollbar that appears or goes does not shift the transcript text. */
+[data-slot="message-scroller-viewport"] {
+  scrollbar-gutter: stable;
+}
+
+/* The ghost of a dragged card: its space is there at once (the cards below move at once); it only fades and grows from 0.97 to 1 around its center. Transform and opacity only, so the compositor runs it. */
+@keyframes board-ghost-in {
+  from { opacity: 0; transform: scale(0.97); }
+}
+.board-ghost-in { animation: board-ghost-in 140ms ease-out backwards; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .board-ghost-in { animation: none; } }

@@ -78,7 +78,7 @@ Shipped agent files (`config/agents/`), project scope may override any by name.
 - The result comes back by the engine's job delivery (`docs/JOBS_AND_SUBAGENT_SESSIONS.md`): steered into the running turn, or, if the turn ended, a continuation or a new turn queued like a message, so it never interrupts a turn in progress.
 - A delegate that needs a decision or an approval does not freeze the chat: its ask stays pending at the root and the Agents pane shows the agent `blocked`.
 
-**Issue-first.** Nothing is delegated without an issue.
+**Issue-first.** Nothing is delegated without an issue. (Original design: step s0 of the orchestrator-review plan made the `issue` optional; a given number is still checked.)
 - The delegate tools of a project chat take a required `issue` (the issue's number) next to the `task` brief.
 - A **built-in hook**, `builtin:issue_before_delegation` (`pre_tool_use`, matcher: the delegate tools), blocks a call whose `issue` is missing, unknown in the chat's project, or closed. The reason names the fix ("create the issue with `issue_create`, then delegate with its number"). It is a guarantee in the engine, not an instruction the model may forget.
 - When the call passes: the issue's assignee becomes the agent, its state `in_progress`, the issue's number is stored on the child session (shown in the Agents pane as a link), and the issue's text is added to the brief.

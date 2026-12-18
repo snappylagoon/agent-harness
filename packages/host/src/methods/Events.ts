@@ -31,6 +31,8 @@ const PUBLIC_METADATA = new Set<string>([
   EventType.ScriptToolsChanged,
   // Host-wide browser access profiles: the event carries a profile id only.
   EventType.BrowserProfilesChanged,
+  // Host-wide computer access profiles: the event carries a profile id only.
+  EventType.ComputerProfilesChanged,
 ]);
 
 /** Sessionless, projectless events every caller of the tenant may see: the plugin metadata and the host's restart notice. */

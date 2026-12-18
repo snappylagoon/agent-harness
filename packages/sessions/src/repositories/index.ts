@@ -38,6 +38,7 @@ export type { ISecretKeys, ISecrets, SecretKey, SecretValuePatch } from "./Secre
 export type { HistoryEdgeRow, HistoryScan, HistorySummaryRow, ISessionSearchRepository } from "./Search";
 export type { ISessionMemoryLabelRepository } from "./MemoryLabels";
 export type { IBrowserProfileRepository } from "./BrowserProfiles";
+export type { IComputerProfileRepository } from "./ComputerProfiles";
 export type { ILineageRepository } from "./Lineage";
 export type { IToolGroupRepository } from "./ToolGroups";
 export type { IPluginDataRepository, IPluginTableRepository, PluginTableSpec, PluginDataCollectionKey, PluginDataKey, PluginDataPage, PluginDataQuery, PluginWriteMeta } from "./PluginData";

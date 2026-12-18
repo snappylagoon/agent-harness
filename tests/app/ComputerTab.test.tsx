@@ -54,7 +54,9 @@ describe("Settings > Computer on the demo backend", () => {
     expect(text).toContain("This app tells the host your choice while it is open");
     expect(text).not.toContain("Kept in this app only");
   });
-  test("the allowed applications section is a disabled placeholder", () => {
-    expect(open().container.querySelector("[aria-disabled=true]")?.textContent).toContain("Not available yet");
+  test("the allowed applications section is the profile list, not a placeholder", async () => {
+    const view = open();
+    await waitFor(() => expect(view.getByText("No computer profile yet. Without one an agent may use any window you grant.")).toBeTruthy());
+    expect(view.container.querySelector("[aria-disabled=true]")).toBeNull();
   });
 });

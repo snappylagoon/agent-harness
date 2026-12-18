@@ -10,4 +10,5 @@ export const COMPUTER_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>>
   [EventType.ComputerGrantChanged]: [keys.computer.all],
   [EventType.ComputerTakeoverDetected]: [keys.computer.all],
   [EventType.ComputerPersonResumed]: [keys.computer.all],
+  [EventType.ComputerProfilesChanged]: [keys.commands.computerProfiles],
 };

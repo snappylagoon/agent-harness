@@ -1,6 +1,6 @@
 # Computer use
 
-Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0 to c3 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`), including click, type and key: the tool words, the wire contract, the target state machine, the host port, the tool plugin and the native engine. The app reads windows. It acts in one only when drive mode is reachable, which it is not yet.
+Computer use lets an agent look at and control one desktop window that the person grants. This page describes what exists after slices c0 to c5 and c7 of the plan (`docs/specs/2026-12-17-computer-use-plan.md`), including click, type and key: the tool words, the wire contract, the target state machine, the host port, the tool plugin and the native engine. The app reads windows. It acts in one only when drive mode is reachable, which it is not yet.
 
 ## The words
 
@@ -69,7 +69,7 @@ A new grant gets `computerLeaseExpiresAt(now)`, which is 10 minutes. A lease is 
 
 The first two rows are one pure function, `computerHostUnavailable` (`Port.ts`); `computer.status` reads the same facts through `computerStatusReason` (below).
 
-A generation captures the controller at `begin`. `check` throws when the controller or the tenant changed. The access profile restriction is read once, at the first `prepare` or `restriction()`, never in `begin`. In this slice the host reads none (profiles for computer use are a later slice).
+A generation captures the controller at `begin`. `check` throws when the controller or the tenant changed. The access profile restriction is read once, at the first `prepare` or `restriction()`, never in `begin`. The host reads the computer profile that the agent layer names (see "Application profiles (c7)"); with no profile it reads none and the window is open.
 
 **One grant per desktop.** The journal refuses a second live grant on the same desktop as `busy`, from any session.
 
@@ -251,9 +251,41 @@ Run on Windows in the fixture app (a text box, a button named Save, a button nam
 8. Stop the run in the middle of a long type. No key stays held.
 9. Close the fixture app after dispatch, before the receipt. The receipt is `uncertain` and the action is not repeated.
 
+## Application profiles (c7)
+
+A computer profile is a person's named list of applications. It narrows which window an agent may attach to. It follows `docs/BROWSER_PROFILES.md`.
+
+**Model.** `id` (the slug of the name), `name` (1 to 80 characters), `description` (at most 300), `mode` (`allow_list` or `deny_list`, enum `ComputerAccessProfileMode`), `patterns` (at most 200, each at most 253 characters), `revision` (12 hex characters). A pattern is `process:<exact file name>` (for example `process:notepad.exe`) or `title:<glob>` (`*` matches any run; at least one other character). Matching is case-insensitive. Patterns are lowercased and de-duplicated.
+
+**Evaluation.** The host port checks at `computer_attach`, in `prepare`, after it read the restriction (lazily at the first `prepare`, never in `begin`; the factory limit is 2 s). A window matches a profile when its process name or its title matches any pattern. The order:
+
+| Step | Result |
+|---|---|
+| a deny list matches the window | refused |
+| an allow list has no match | refused |
+| no profile applies | open |
+| the window facts (process name, title) are unknown while a profile applies | refused (fail closed) |
+
+The refusal code is `profile_refused` (in `ComputerRefusalCode`). Its text names the profile and the rule, never the pattern list. The restriction is a trusted host value: it never appears in a `computer_*` schema, result, note or view. A profile only narrows. It does not mint consent and does not widen the always-refused rules of the gate.
+
+**Attachment.** Only the agent layer names a profile: the agent file key `computer_profile` (snake_case; the name of a profile), the layer setting `agent.computer.profile`. There is no type or session layer in this slice. A name with no profile is `missing` and adds nothing. The agent snapshot records `computerProfile { name, revision }`.
+
+**Methods.** The routes are under `/api/v1/harness/computer-profiles`.
+
+| Method | Route | Caller |
+|---|---|---|
+| `computer_profiles.list` | `GET /computer-profiles` | any |
+| `computer_profiles.get` | `GET /computer-profiles/{profile_id}` | any |
+| `computer_profiles.put` | `PUT /computer-profiles` | `config:admin` |
+| `computer_profiles.delete` | `DELETE /computer-profiles/{profile_id}` | `config:admin` |
+
+Errors: `computer_profile_not_found` (404), `computer_profile_name_taken` (409), `computer_profile_invalid_pattern` (422; the codes are `ComputerProfileErrorCode`). The event is `computer_profiles.changed` (`profile_id`). Versions use the kind `computer_profile`. The table is `computer_profiles`.
+
+**Settings.** Settings > Computer > Allowed applications lists, creates, edits and deletes profiles (operators). The editor is one reducer, with a live sample check: the person types a process name and a title and sees the verdict.
+
 ## Not built
 
-Access profiles (c7) are not built. Screenshots and the decider are built (see Screenshots (c6)). The stop, resume, status and takeover methods exist on the host; the shell that reports a takeover and the app screens that call them are described in their own sections once built.
+Screenshots and the decider are built (see Screenshots (c6)); access profiles are built. The stop, resume, status and takeover methods exist on the host; the shell that reports a takeover is described in its own section once built.
 
 ## The person's controls
 
@@ -263,4 +295,4 @@ The person is always above the agent. Three things stop or pause it, all in the 
 - **Double Escape.** The shell reports `stop_all` when Escape is pressed twice within 500 ms. The app does the same as Stop for every active grant of the chats on screen.
 - **Takeover.** The shell reports `takeover_detected` (the person used the input) or `elevated_window_focused`. The app calls `computer.takeover.report` for the attached target; the target waits for the person. The control shows the reason and a Resume button: it calls `computer.resume` and the shell `resume`, and the next ref is stale.
 
-Settings > Computer shows whether computer use is available (and what is missing: not Windows, the host elevated, no native controller), the active grant and its mode, and the person preference "Send screenshots to the model" (off by default). The code is in `apps/agent-harness-app/src/features/computer/`; see docs/APP.md and docs/UI_PLUGINS.md for why these are core app features.
+Settings > Computer shows whether computer use is available (and what is missing: not Windows, the host elevated, no native controller), the active grant and its mode, and the person preference "Send screenshots to the model" (off by default), and the section "Allowed applications" (the computer profiles, above). The code is in `apps/agent-harness-app/src/features/computer/`; see docs/APP.md and docs/UI_PLUGINS.md for why these are core app features.

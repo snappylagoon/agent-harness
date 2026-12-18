@@ -22,6 +22,7 @@
         "@agent-harness/plugin-agent": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
+        "@agent-harness/plugin-capability-sample": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-code-review": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",

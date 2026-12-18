@@ -52,7 +52,7 @@ describe("phrase timing", () => {
     const { feed, timings } = setup();
     await feed("SSS......");
     expect(timings).toHaveLength(1);
-    expect(timings[0]?.closedMs - (timings[0]?.speechEndMs ?? 0)).toBe(6 * FRAME_MS);
+    expect((timings[0]?.closedMs ?? 0) - (timings[0]?.speechEndMs ?? 0)).toBe(6 * FRAME_MS);
     expect(timings[0]?.flushed).toBe(false);
     expect(timings[0]?.phraseSeq).toBe(1);
   });
@@ -74,7 +74,7 @@ describe("phrase timing", () => {
     const { feed, timings } = setup({ decodeMs: 340 });
     await feed("SS......");
     const timing = timings[0];
-    expect(timing?.decodeEndMs - (timing?.decodeStartMs ?? 0)).toBe(340);
+    expect((timing?.decodeEndMs ?? 0) - (timing?.decodeStartMs ?? 0)).toBe(340);
     expect(timing?.decodeStartMs).toBe(timing?.closedMs ?? -1);
   });
 

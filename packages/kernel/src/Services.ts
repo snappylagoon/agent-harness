@@ -129,6 +129,8 @@ export interface IComputerCall {
   readonly caller: AiCaller;
   /** The abort signal of the tool call: an abort while the action is prepared rolls the prepare back. */
   readonly signal?: AbortSignal;
+  /** The target the action works on (every action but `apps` and `attach`). */
+  readonly targetId?: string;
   /** The action, already checked by the plugin. */
   readonly action: { readonly kind: string; readonly [field: string]: unknown };
 }

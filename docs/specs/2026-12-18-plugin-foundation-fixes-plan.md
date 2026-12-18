@@ -1,6 +1,6 @@
 # Plugin foundation fixes: the gaps that affect every plugin
 
-Status: Proposed, 2026-12-18 (nothing built). It collects the gaps and bugs found by the five migration specs (script tools, browser tools, orchestrator review, dictation, the sample plugin) and by the final golden runs of the plugin capabilities work. Each step below is built before the migrations. The `file:line` references come from those specs and were not re-read one by one: each step starts by reading the code it names.
+Status: Built, 2026-12-18: steps f0 to f8 and f10 (f0 gate rule, f1 audit scope and `plugins.audit.list`, f2 capability rule, f3 revoke and cleanup, f4 list rows and enabled filter, f5 plugin events in the app, f6 trust from the source, f7 workspace link check, f8 investigation: stale expectations, no code change, see `reports/2026-12-18-combined-run-test-failures.md`, f10 docs). The follow-on rows are decisions only. It collects the gaps and bugs found by the five migration specs (script tools, browser tools, orchestrator review, dictation, the sample plugin) and by the final golden runs of the plugin capabilities work. Each step below is built before the migrations. The `file:line` references come from those specs and were not re-read one by one: each step starts by reading the code it names.
 
 ## Goal
 
@@ -31,8 +31,8 @@ Every plugin gets the same safe, complete seams. The fixes here are small and ad
 | 19 | The native bridge is request and response only | **Decision only** |
 | 20 | Stale docs (`PLUGIN_CAPABILITIES.md` status line, `:90`, `:144`; `HOOKS.md:151`) | **Built: f10** |
 | 21 | A guarded text from a plugin needs an evidence row; a plugin cannot add rows | **Built: f10** (documented rule) |
-| 22 | The workspace link check says a new plugin package is "not linked" after `bun install` | **Built: f7** |
-| 23 | Tests that fail in the combined run and pass alone (`ui.contributions.list`, the method count) | **Built: f8** (find the cause; fix if small) |
+| 22 | The workspace link check says a new plugin package is "not linked" after `bun install` | **Built: f7** (the check compares real paths) |
+| 23 | Tests that fail in the combined run and pass alone (`ui.contributions.list`, the method count) | **Built: f8** (cause: stale expectations, no code change) |
 
 ## What exists today
 

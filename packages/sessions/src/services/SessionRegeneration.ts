@@ -18,9 +18,11 @@ import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
 import { expandCommandMessage } from "../Commands";
-import { SessionNotFound, SessionRefused } from "../Errors";
+import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
+import { specOf } from "../Spec";
 import { BranchReason, type Session, type SessionTimeline, type SessionTurn } from "../records";
 import { SessionRun } from "./Run";
+import { turnRequestOf } from "./TurnRequest";
 import { branchIn } from "./SessionBranching";
 import { type SessionEnv, loadSession, timelineOf } from "./Support";
 import { delegatesOf } from "./SessionTurns";
@@ -39,6 +41,10 @@ export type AnswerAgainInput = {
   readonly instructions?: string | null;
   readonly stream?: boolean;
   readonly metadata?: Readonly<Record<string, string>>;
+  /** The id the client chose for the new branch: it can draw the branch before the answer comes. Taken: `timeline_exists`. */
+  readonly newTimelineId?: string | null;
+  /** The client's id for the new turn: the same one sent twice returns the first branch, never makes a second. */
+  readonly externalRef?: string | null;
 };
 
 export type AnswerAgainOutput = {
@@ -51,6 +57,14 @@ export type AnswerAgainOutput = {
   readonly response: AiAgentResponse;
   /** The last turn the two branches share; null when they share nothing. */
   readonly branchedFromTurnId: string | null;
+};
+
+/** What a client needs to draw the new branch without reading the transcript: the new turn's user message and how many turns it shares. */
+export type AnswerAgainReconcile = {
+  /** The message the new turn answers (a regenerate: the old one's content, `id` null; the loop names it). */
+  readonly userMessage: AiMessage;
+  /** How many turns the new branch shares with the one it came from (the unchanged prefix). */
+  readonly sharedTurns: number;
 };
 
 export type RegenerateInput = Omit<AnswerAgainInput, "message">;
@@ -85,7 +99,9 @@ export type StartAnswerAgainOutput = {
   /** `pending`: a worker (or the caller, with `executeTurn`) runs it. */
   readonly turn: SessionTurn;
   readonly branchedFromTurnId: string | null;
-};
+  /** True when the client's `externalRef` found its branch already made: nothing was written and nothing should run. */
+  readonly replayed: boolean;
+} & AnswerAgainReconcile;
 
 /**
  * `answerAgain` without the loop: branch, and write the new turn `pending` on the new timeline (made active). Nothing runs and
@@ -94,6 +110,10 @@ export type StartAnswerAgainOutput = {
  */
 export async function startAnswerAgain(env: SessionEnv, input: AnswerAgainInput): Promise<StartAnswerAgainOutput> {
   const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Run });
+  const replay = await replayOf(env, session, input);
+  if (replay !== null) {
+    return replay;
+  }
   await ensureCanRun(env, session);
   const source = await timelineOf(env, session, input.timelineId);
   const again = await againMessage(env, session, input);
@@ -101,6 +121,7 @@ export async function startAnswerAgain(env: SessionEnv, input: AnswerAgainInput)
     source,
     targetTurnId: input.turnId,
     reason: input.message !== undefined ? BranchReason.Edit : BranchReason.Regenerate,
+    timelineId: input.newTimelineId ?? null,
   });
   const request = newTurnRequest({
     caller: input.caller,
@@ -110,8 +131,53 @@ export async function startAnswerAgain(env: SessionEnv, input: AnswerAgainInput)
     stream: input.stream ?? true,
     metadata: { ...(input.metadata ?? {}) },
   });
-  const turn = await createTurn(env, session, branched.timeline, request, { activate: true });
-  return { session, timeline: branched.timeline, turn, branchedFromTurnId: branched.timeline.branchedFromTurnId };
+  // the session was checked above and the branch holds only turns that ended: no second check, no history read
+  const turn = await createTurn(env, session, branched.timeline, request, {
+    activate: true,
+    externalRef: input.externalRef ?? null,
+    branched: { head: branched.last, spec: specOf(branched.target) },
+  });
+  return {
+    session,
+    timeline: branched.timeline,
+    turn,
+    branchedFromTurnId: branched.timeline.branchedFromTurnId,
+    replayed: false,
+    userMessage: messageOfRequest(again),
+    sharedTurns: branched.sharedTurns,
+  };
+}
+
+/** The request's message as a stored one: a plain string becomes a user message of the caller's. */
+function messageOfRequest(message: string | AiMessage): AiMessage {
+  return typeof message === "string" ? aiMessageFromText(AiRole.USER, message) : message;
+}
+
+/**
+ * The client's `externalRef` names a turn of this session already: its branch is returned as it is, so a request sent twice
+ * (a retry after a lost answer) makes one branch. Another session's turn with that ref is `external_ref_taken`.
+ */
+async function replayOf(env: SessionEnv, session: Session, input: AnswerAgainInput): Promise<StartAnswerAgainOutput | null> {
+  if (input.externalRef === undefined || input.externalRef === null) {
+    return null;
+  }
+  const seen = await env.uow.turns.byExternalRef(session.tenant, input.externalRef);
+  if (seen === null) {
+    return null;
+  }
+  const timeline = seen.sessionId === session.id ? await env.uow.timelines.get(seen.originTimelineId) : null;
+  if (timeline === null) {
+    throw new SessionConflict("external_ref_taken", `${JSON.stringify(input.externalRef)} names a turn that is not a branch of this session`);
+  }
+  return {
+    session,
+    timeline,
+    turn: seen,
+    branchedFromTurnId: timeline.branchedFromTurnId,
+    replayed: true,
+    userMessage: messageOfRequest(turnRequestOf(seen.request).message),
+    sharedTurns: seen.depth - 1,
+  };
 }
 
 export function answerAgain(env: SessionEnv, input: AnswerAgainInput): SessionRun<AnswerAgainOutput> {

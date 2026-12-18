@@ -12038,6 +12038,10 @@
                   "team_ref": {
                     "type": "string"
                   },
+                  "session_id": {
+                    "description": "The id the new session takes (8 to 64 letters, digits, - or _), made by the client so it can show the chat at once. A session with this id that the caller may view is returned with created false; another person's id is refused as idempotency_key_taken",
+                    "type": "string"
+                  },
                   "agent": {
                     "description": "A catalogue agent to bind the new session to (as `sessions.agent.bind`); when it is refused no session is made",
                     "type": "string"
@@ -14969,6 +14973,15 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "new_timeline_id": {
+                    "description": "The id the client chose for the new branch, so it can draw the branch before the answer comes; one that exists is refused (`timeline_exists`)",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "external_ref": {
+                    "description": "The client's id for the new turn, unique in the tenant: the same one sent again returns the first branch (nothing is written, nothing runs twice)",
+                    "type": "string"
                   }
                 },
                 "required": [],
@@ -15011,13 +15024,24 @@
                             }
                           ],
                           "description": "Null when the first turn is answered again"
+                        },
+                        "user_message": {
+                          "description": "The message the new turn answers (a regenerate: the old one's content with a null id, the loop names it)",
+                          "$ref": "#/components/schemas/AiMessage"
+                        },
+                        "shared_turns": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "How many turns the new branch shares with the one it came from: the first ones of a client's copy are unchanged"
                         }
                       },
                       "required": [
                         "session",
                         "timeline",
                         "turn",
-                        "branched_from_turn_id"
+                        "branched_from_turn_id",
+                        "user_message",
+                        "shared_turns"
                       ],
                       "additionalProperties": false
                     }
@@ -15083,7 +15107,7 @@
             ]
           },
           "409": {
-            "description": "Error: session_state, turn_in_flight, turn_not_terminal",
+            "description": "Error: external_ref_taken, session_state, timeline_exists, turn_in_flight, turn_not_terminal",
             "content": {
               "application/json": {
                 "schema": {
@@ -15092,7 +15116,9 @@
               }
             },
             "x-error-codes": [
+              "external_ref_taken",
               "session_state",
+              "timeline_exists",
               "turn_in_flight",
               "turn_not_terminal"
             ]
@@ -15225,6 +15251,15 @@
                       "type": "string"
                     }
                   },
+                  "new_timeline_id": {
+                    "description": "The id the client chose for the new branch, so it can draw the branch before the answer comes; one that exists is refused (`timeline_exists`)",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "external_ref": {
+                    "description": "The client's id for the new turn, unique in the tenant: the same one sent again returns the first branch (nothing is written, nothing runs twice)",
+                    "type": "string"
+                  },
                   "message": {
                     "anyOf": [
                       {
@@ -15279,13 +15314,24 @@
                             }
                           ],
                           "description": "Null when the first turn is answered again"
+                        },
+                        "user_message": {
+                          "description": "The message the new turn answers (a regenerate: the old one's content with a null id, the loop names it)",
+                          "$ref": "#/components/schemas/AiMessage"
+                        },
+                        "shared_turns": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "How many turns the new branch shares with the one it came from: the first ones of a client's copy are unchanged"
                         }
                       },
                       "required": [
                         "session",
                         "timeline",
                         "turn",
-                        "branched_from_turn_id"
+                        "branched_from_turn_id",
+                        "user_message",
+                        "shared_turns"
                       ],
                       "additionalProperties": false
                     }
@@ -15351,7 +15397,7 @@
             ]
           },
           "409": {
-            "description": "Error: session_state, turn_in_flight, turn_not_terminal",
+            "description": "Error: external_ref_taken, session_state, timeline_exists, turn_in_flight, turn_not_terminal",
             "content": {
               "application/json": {
                 "schema": {
@@ -15360,7 +15406,9 @@
               }
             },
             "x-error-codes": [
+              "external_ref_taken",
               "session_state",
+              "timeline_exists",
               "turn_in_flight",
               "turn_not_terminal"
             ]
@@ -39240,6 +39288,56 @@
                                   "vectors"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "trust": {
+                                "type": "string",
+                                "enum": [
+                                  "bundled",
+                                  "user",
+                                  "marketplace",
+                                  "self_edited"
+                                ],
+                                "description": "The trust tier, from where the plugin comes from; a plugin never sets it"
+                              },
+                              "capabilities": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "capability": {
+                                      "type": "string",
+                                      "description": "A declared capability, as its wire string (`contribute_tools`, `data:notes`)"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "requested",
+                                        "granted",
+                                        "denied",
+                                        "revoked",
+                                        "expired",
+                                        "refused"
+                                      ],
+                                      "description": "`granted`: in force (a bundled plugin, an operator allow or an approval). `requested`: declared, waiting for a person. `refused`: the plugin's tier never gets it now. Default closed: only `granted` is in force"
+                                    },
+                                    "enforced": {
+                                      "type": "boolean",
+                                      "description": "False for a capability no code path checks yet (network, fs, native, mcp_servers): a grant of it changes nothing"
+                                    },
+                                    "needs_second": {
+                                      "type": "boolean",
+                                      "description": "True when the first of two approvals is taken and the second is missing"
+                                    }
+                                  },
+                                  "required": [
+                                    "capability",
+                                    "state",
+                                    "enforced",
+                                    "needs_second"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "The capabilities the plugin declares and where each stands"
                               }
                             },
                             "required": [
@@ -39250,7 +39348,9 @@
                               "status",
                               "origin",
                               "enabled",
-                              "can_disable"
+                              "can_disable",
+                              "trust",
+                              "capabilities"
                             ],
                             "additionalProperties": false
                           }
@@ -39486,6 +39586,56 @@
                             "vectors"
                           ],
                           "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "bundled",
+                            "user",
+                            "marketplace",
+                            "self_edited"
+                          ],
+                          "description": "The trust tier, from where the plugin comes from; a plugin never sets it"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "capability": {
+                                "type": "string",
+                                "description": "A declared capability, as its wire string (`contribute_tools`, `data:notes`)"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "granted",
+                                  "denied",
+                                  "revoked",
+                                  "expired",
+                                  "refused"
+                                ],
+                                "description": "`granted`: in force (a bundled plugin, an operator allow or an approval). `requested`: declared, waiting for a person. `refused`: the plugin's tier never gets it now. Default closed: only `granted` is in force"
+                              },
+                              "enforced": {
+                                "type": "boolean",
+                                "description": "False for a capability no code path checks yet (network, fs, native, mcp_servers): a grant of it changes nothing"
+                              },
+                              "needs_second": {
+                                "type": "boolean",
+                                "description": "True when the first of two approvals is taken and the second is missing"
+                              }
+                            },
+                            "required": [
+                              "capability",
+                              "state",
+                              "enforced",
+                              "needs_second"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The capabilities the plugin declares and where each stands"
                         }
                       },
                       "required": [
@@ -39496,7 +39646,9 @@
                         "status",
                         "origin",
                         "enabled",
-                        "can_disable"
+                        "can_disable",
+                        "trust",
+                        "capabilities"
                       ],
                       "additionalProperties": false
                     }
@@ -39545,6 +39697,1378 @@
               }
             },
             "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/{id}/grants/approve": {
+      "post": {
+        "operationId": "plugins_grants_approve",
+        "summary": "A person approves a declared capability of a plugin (a capability that needs two approvals stays requested after the first). Refused for a service caller and for a capability the plugin's tier never gets",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.grants.approve",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "capability": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A capability the plugin declares, as its wire string"
+                  },
+                  "confirmation_id": {
+                    "description": "For a capability that needs two approvals (`replace_seam`): the id of this confirmation; the second approval needs another id",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expiry": {
+                    "description": "How long the grant lasts; default by capability and trust (high risk: once)",
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "once",
+                      "session",
+                      "30_days"
+                    ]
+                  }
+                },
+                "required": [
+                  "capability"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "registries": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "mounted",
+                            "failed",
+                            "disabled",
+                            "loading"
+                          ]
+                        },
+                        "origin": {
+                          "type": "string",
+                          "enum": [
+                            "builtin",
+                            "user",
+                            "system_modified"
+                          ],
+                          "description": "`builtin` (as shipped) or `system_modified` (the person turned it on or off against what ships); never `user`: those are the `ui.plugins.list` rows"
+                        },
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "Whether the row is switched on now (a failed one is still enabled)"
+                        },
+                        "can_disable": {
+                          "type": "boolean",
+                          "description": "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host"
+                        },
+                        "data": {
+                          "description": "The data the plugin declared (`ctx.data`); left out when it declared none",
+                          "type": "object",
+                          "properties": {
+                            "collections": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "string"
+                                  },
+                                  "scopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "api": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "tier",
+                                  "scopes",
+                                  "api"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "The collections the plugin declared (never its options)"
+                            },
+                            "files": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a file field"
+                            },
+                            "vectors": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a vector"
+                            }
+                          },
+                          "required": [
+                            "collections",
+                            "files",
+                            "vectors"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "bundled",
+                            "user",
+                            "marketplace",
+                            "self_edited"
+                          ],
+                          "description": "The trust tier, from where the plugin comes from; a plugin never sets it"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "capability": {
+                                "type": "string",
+                                "description": "A declared capability, as its wire string (`contribute_tools`, `data:notes`)"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "granted",
+                                  "denied",
+                                  "revoked",
+                                  "expired",
+                                  "refused"
+                                ],
+                                "description": "`granted`: in force (a bundled plugin, an operator allow or an approval). `requested`: declared, waiting for a person. `refused`: the plugin's tier never gets it now. Default closed: only `granted` is in force"
+                              },
+                              "enforced": {
+                                "type": "boolean",
+                                "description": "False for a capability no code path checks yet (network, fs, native, mcp_servers): a grant of it changes nothing"
+                              },
+                              "needs_second": {
+                                "type": "boolean",
+                                "description": "True when the first of two approvals is taken and the second is missing"
+                              }
+                            },
+                            "required": [
+                              "capability",
+                              "state",
+                              "enforced",
+                              "needs_second"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The capabilities the plugin declares and where each stands"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "module",
+                        "registries",
+                        "version",
+                        "status",
+                        "origin",
+                        "enabled",
+                        "can_disable",
+                        "trust",
+                        "capabilities"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: capability_denied, forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "capability_denied",
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/{id}/grants/deny": {
+      "post": {
+        "operationId": "plugins_grants_deny",
+        "summary": "A person denies a requested capability of a plugin",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.grants.deny",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "capability": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A capability the plugin declares, as its wire string"
+                  }
+                },
+                "required": [
+                  "capability"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "registries": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "mounted",
+                            "failed",
+                            "disabled",
+                            "loading"
+                          ]
+                        },
+                        "origin": {
+                          "type": "string",
+                          "enum": [
+                            "builtin",
+                            "user",
+                            "system_modified"
+                          ],
+                          "description": "`builtin` (as shipped) or `system_modified` (the person turned it on or off against what ships); never `user`: those are the `ui.plugins.list` rows"
+                        },
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "Whether the row is switched on now (a failed one is still enabled)"
+                        },
+                        "can_disable": {
+                          "type": "boolean",
+                          "description": "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host"
+                        },
+                        "data": {
+                          "description": "The data the plugin declared (`ctx.data`); left out when it declared none",
+                          "type": "object",
+                          "properties": {
+                            "collections": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "string"
+                                  },
+                                  "scopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "api": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "tier",
+                                  "scopes",
+                                  "api"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "The collections the plugin declared (never its options)"
+                            },
+                            "files": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a file field"
+                            },
+                            "vectors": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a vector"
+                            }
+                          },
+                          "required": [
+                            "collections",
+                            "files",
+                            "vectors"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "bundled",
+                            "user",
+                            "marketplace",
+                            "self_edited"
+                          ],
+                          "description": "The trust tier, from where the plugin comes from; a plugin never sets it"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "capability": {
+                                "type": "string",
+                                "description": "A declared capability, as its wire string (`contribute_tools`, `data:notes`)"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "granted",
+                                  "denied",
+                                  "revoked",
+                                  "expired",
+                                  "refused"
+                                ],
+                                "description": "`granted`: in force (a bundled plugin, an operator allow or an approval). `requested`: declared, waiting for a person. `refused`: the plugin's tier never gets it now. Default closed: only `granted` is in force"
+                              },
+                              "enforced": {
+                                "type": "boolean",
+                                "description": "False for a capability no code path checks yet (network, fs, native, mcp_servers): a grant of it changes nothing"
+                              },
+                              "needs_second": {
+                                "type": "boolean",
+                                "description": "True when the first of two approvals is taken and the second is missing"
+                              }
+                            },
+                            "required": [
+                              "capability",
+                              "state",
+                              "enforced",
+                              "needs_second"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The capabilities the plugin declares and where each stands"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "module",
+                        "registries",
+                        "version",
+                        "status",
+                        "origin",
+                        "enabled",
+                        "can_disable",
+                        "trust",
+                        "capabilities"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/{id}/grants/revoke": {
+      "post": {
+        "operationId": "plugins_grants_revoke",
+        "summary": "A person takes back a granted capability of a plugin; the plugin is remounted without it",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.grants.revoke",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "capability": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A capability the plugin declares, as its wire string"
+                  }
+                },
+                "required": [
+                  "capability"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "registries": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "mounted",
+                            "failed",
+                            "disabled",
+                            "loading"
+                          ]
+                        },
+                        "origin": {
+                          "type": "string",
+                          "enum": [
+                            "builtin",
+                            "user",
+                            "system_modified"
+                          ],
+                          "description": "`builtin` (as shipped) or `system_modified` (the person turned it on or off against what ships); never `user`: those are the `ui.plugins.list` rows"
+                        },
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "Whether the row is switched on now (a failed one is still enabled)"
+                        },
+                        "can_disable": {
+                          "type": "boolean",
+                          "description": "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host"
+                        },
+                        "data": {
+                          "description": "The data the plugin declared (`ctx.data`); left out when it declared none",
+                          "type": "object",
+                          "properties": {
+                            "collections": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "tier": {
+                                    "type": "string"
+                                  },
+                                  "scopes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "api": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "tier",
+                                  "scopes",
+                                  "api"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "The collections the plugin declared (never its options)"
+                            },
+                            "files": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a file field"
+                            },
+                            "vectors": {
+                              "type": "boolean",
+                              "description": "Whether a declared collection has a vector"
+                            }
+                          },
+                          "required": [
+                            "collections",
+                            "files",
+                            "vectors"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "bundled",
+                            "user",
+                            "marketplace",
+                            "self_edited"
+                          ],
+                          "description": "The trust tier, from where the plugin comes from; a plugin never sets it"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "capability": {
+                                "type": "string",
+                                "description": "A declared capability, as its wire string (`contribute_tools`, `data:notes`)"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "granted",
+                                  "denied",
+                                  "revoked",
+                                  "expired",
+                                  "refused"
+                                ],
+                                "description": "`granted`: in force (a bundled plugin, an operator allow or an approval). `requested`: declared, waiting for a person. `refused`: the plugin's tier never gets it now. Default closed: only `granted` is in force"
+                              },
+                              "enforced": {
+                                "type": "boolean",
+                                "description": "False for a capability no code path checks yet (network, fs, native, mcp_servers): a grant of it changes nothing"
+                              },
+                              "needs_second": {
+                                "type": "boolean",
+                                "description": "True when the first of two approvals is taken and the second is missing"
+                              }
+                            },
+                            "required": [
+                              "capability",
+                              "state",
+                              "enforced",
+                              "needs_second"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The capabilities the plugin declares and where each stands"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "module",
+                        "registries",
+                        "version",
+                        "status",
+                        "origin",
+                        "enabled",
+                        "can_disable",
+                        "trust",
+                        "capabilities"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/{id}/kill": {
+      "post": {
+        "operationId": "plugins_kill",
+        "summary": "The operator kills one plugin: what it put in hooks, turn tools and services is dropped in that order, the row is turned off and stays off at the next boot. Recorded in the audit trail",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.kill",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "stages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "stage": {
+                                "type": "string",
+                                "enum": [
+                                  "hooks",
+                                  "turn_tools",
+                                  "services"
+                                ]
+                              },
+                              "error": {
+                                "description": "The message of a stage that threw; the later stages still ran",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "stage"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The stages the kill ran, in order"
+                        },
+                        "persisted": {
+                          "type": "boolean",
+                          "description": "Whether the plugin stays off at the next boot (false when the host keeps no plugin overrides file)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "stages",
+                        "persisted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: capability_denied, forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "capability_denied",
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/safe-mode": {
+      "post": {
+        "operationId": "plugins_safe_mode_set",
+        "summary": "The operator asks for safe mode (only bundled plugins mount) or takes it back. The choice is kept and takes effect when the host restarts",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.safe_mode.set",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "takes_effect": {
+                          "type": "string",
+                          "const": "restart",
+                          "description": "Safe mode starts when the host restarts; the running plugins are not touched now"
+                        },
+                        "persisted": {
+                          "type": "boolean",
+                          "description": "Whether the choice is kept for the next boot (false when the host keeps no plugin overrides file)"
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "takes_effect",
+                        "persisted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: capability_denied, forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "capability_denied",
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/plugins/kill-all": {
+      "post": {
+        "operationId": "plugins_kill_all_set",
+        "summary": "The operator turns the global kill flag on or off. While on, a plugin that is not bundled cannot register or mount, and the hooks of the running ones are stopped once",
+        "tags": [
+          "plugins"
+        ],
+        "x-method": "plugins.kill_all.set",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "enabled"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: capability_denied, forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "capability_denied",
               "forbidden_scope"
             ]
           },
@@ -39725,6 +41249,56 @@
                             "vectors"
                           ],
                           "additionalProperties": false
+                        },
+                        "trust": {
+                          "type": "string",
+                          "enum": [
+                            "bundled",
+                            "user",
+                            "marketplace",
+                            "self_edited"
+                          ],
+                          "description": "The trust tier, from where the plugin comes from; a plugin never sets it"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "capability": {
+                                "type": "string",
+                                "description": "A declared capability, as its wire string (`contribute_tools`, `data:notes`)"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "requested",
+                                  "granted",
+                                  "denied",
+                                  "revoked",
+                                  "expired",
+                                  "refused"
+                                ],
+                                "description": "`granted`: in force (a bundled plugin, an operator allow or an approval). `requested`: declared, waiting for a person. `refused`: the plugin's tier never gets it now. Default closed: only `granted` is in force"
+                              },
+                              "enforced": {
+                                "type": "boolean",
+                                "description": "False for a capability no code path checks yet (network, fs, native, mcp_servers): a grant of it changes nothing"
+                              },
+                              "needs_second": {
+                                "type": "boolean",
+                                "description": "True when the first of two approvals is taken and the second is missing"
+                              }
+                            },
+                            "required": [
+                              "capability",
+                              "state",
+                              "enforced",
+                              "needs_second"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "The capabilities the plugin declares and where each stands"
                         }
                       },
                       "required": [
@@ -39735,7 +41309,9 @@
                         "status",
                         "origin",
                         "enabled",
-                        "can_disable"
+                        "can_disable",
+                        "trust",
+                        "capabilities"
                       ],
                       "additionalProperties": false
                     }
@@ -66460,6 +68036,7 @@
           "browser_profile_not_found",
           "browser_resource_not_found",
           "cancel_is_not_a_resolution",
+          "capability_denied",
           "checksum_mismatch",
           "command_disabled",
           "command_exists",
@@ -66656,6 +68233,7 @@
           "terminal_not_shared",
           "terminal_shell_not_found",
           "terminals_not_configured",
+          "timeline_exists",
           "timeline_not_found",
           "token_admin_required",
           "token_expired",
@@ -67904,6 +69482,237 @@
         ],
         "additionalProperties": false
       },
+      "AiMessagePart": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "text"
+              },
+              "text": {
+                "type": "string"
+              },
+              "source": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "skill",
+                      "command",
+                      "command_line"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "reasoning"
+              },
+              "text": {
+                "type": "string"
+              },
+              "signature": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redacted_data": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "tool_use"
+              },
+              "tool_use_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "input": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "kind",
+              "tool_use_id",
+              "name",
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "tool_result"
+              },
+              "tool_use_id": {
+                "type": "string"
+              },
+              "output": {
+                "type": "string"
+              },
+              "is_error": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "tool_use_id",
+              "output",
+              "is_error"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "file"
+              },
+              "media_type": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "uri"
+                      },
+                      "uri": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "uri"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "bytes"
+                      },
+                      "data": {
+                        "type": "string",
+                        "description": "base64"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "provider_file"
+                      },
+                      "provider": {
+                        "type": "string"
+                      },
+                      "file_id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "provider",
+                      "file_id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "stored_file"
+                      },
+                      "file_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sha256": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "file_id",
+                      "sha256"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "media_type",
+              "source"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "AiMessage": {
         "type": "object",
         "properties": {
@@ -67948,228 +69757,8 @@
         "required": [
           "role",
           "content"
-        ]
-      },
-      "AiMessagePart": {
-        "oneOf": [
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "text"
-              },
-              "text": {
-                "type": "string"
-              },
-              "source": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "skill",
-                      "command",
-                      "command_line"
-                    ]
-                  },
-                  "name": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "name"
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "text"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "reasoning"
-              },
-              "text": {
-                "type": "string"
-              },
-              "signature": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "redacted_data": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "text"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "tool_use"
-              },
-              "tool_use_id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "input": {
-                "type": "object",
-                "propertyNames": {
-                  "type": "string"
-                },
-                "additionalProperties": {}
-              }
-            },
-            "required": [
-              "kind",
-              "tool_use_id",
-              "name",
-              "input"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "tool_result"
-              },
-              "tool_use_id": {
-                "type": "string"
-              },
-              "output": {
-                "type": "string"
-              },
-              "is_error": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "kind",
-              "tool_use_id",
-              "output",
-              "is_error"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "const": "file"
-              },
-              "media_type": {
-                "type": "string"
-              },
-              "name": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "source": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "uri"
-                      },
-                      "uri": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "uri"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "bytes"
-                      },
-                      "data": {
-                        "type": "string",
-                        "description": "base64"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "data"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "provider_file"
-                      },
-                      "provider": {
-                        "type": "string"
-                      },
-                      "file_id": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "provider",
-                      "file_id"
-                    ]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
-                        "const": "stored_file"
-                      },
-                      "file_id": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "sha256": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "file_id",
-                      "sha256"
-                    ]
-                  }
-                ]
-              }
-            },
-            "required": [
-              "kind",
-              "media_type",
-              "source"
-            ]
-          }
-        ]
+        ],
+        "additionalProperties": false
       },
       "TranscriptTurn": {
         "type": "object",

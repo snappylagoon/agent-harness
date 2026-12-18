@@ -122,3 +122,10 @@
 [data-slot="message-scroller-viewport"] {
   scrollbar-gutter: stable;
 }
+
+/* The ghost of a dragged card: its space is there at once (the cards below move at once); it only fades and grows from 0.97 to 1 around its center. Transform and opacity only, so the compositor runs it. */
+@keyframes board-ghost-in {
+  from { opacity: 0; transform: scale(0.97); }
+}
+.board-ghost-in { animation: board-ghost-in 140ms ease-out backwards; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .board-ghost-in { animation: none; } }

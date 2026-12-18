@@ -1,0 +1,96 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { aiToolListEverything } from "@agent-harness/agent";
+import { PluginCapability, bootHarness } from "@agent-harness/kernel";
+
+import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
+
+// Plugin turn tools in the host (docs/PLUGIN_CAPABILITIES.md, "Turn tools"): per-turn factories, default closed, fail closed, cleanup once.
+
+const project = mkdtempSync(join(tmpdir(), "host-turn-tools-"));
+afterAll(() => rmSync(project, { recursive: true, force: true }));
+const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
+const g = globalThis as Record<string, unknown>;
+const log = (): string[] => (g["ttLog"] ??= []) as string[];
+const config = (value: Record<string, { names: string[]; throws?: boolean; delayMs?: number }>): void => void (g["ttConfig"] = value);
+beforeEach(() => {
+  log().length = 0;
+  config({});
+});
+
+const GRANT = [PluginCapability.TurnTools];
+const session = { id: "s1" };
+
+async function world(ids: string[], allow: Record<string, string[]> | undefined) {
+  const plugins = ids.map((id) => ({ id, module: "./fixtures/TurnToolsRecorder.ts" }));
+  return await bootHarness({ plugins, baseUrl, reload: { cacheDir: project }, ...(allow === undefined ? {} : { allow }) });
+}
+const names = async (runtime: { tools(enabled: never): Promise<{ tool: { name: string } }[]> } | undefined): Promise<string[]> =>
+  runtime === undefined ? [] : (await runtime.tools(aiToolListEverything() as never)).map((spec) => spec.tool.name);
+
+describe("plugin turn tools in the host", () => {
+  test("a grant offers the tool with its owner; unmount withdraws it", async () => {
+    config({ p: { names: ["t1"] } });
+    const kernel = await world(["p"], { p: GRANT });
+    const first = await pluginTurnTools(kernel, session, { turnId: "turn-1" });
+    expect(await names(first.runtime)).toEqual(["t1"]);
+    expect([...first.owners]).toEqual([["t1", "p"]]);
+    await first.runtime?.aclose?.();
+    await kernel.unmount("p");
+    expect((await pluginTurnTools(kernel, session)).runtime).toBeUndefined();
+    await kernel.dispose();
+  }, 60_000);
+
+  test("no grant, or the global kill for a plugin that is not bundled: nothing offered and the factory never runs", async () => {
+    config({ p: { names: ["t1"] } });
+    const closed = await world(["p"], undefined);
+    expect((await pluginTurnTools(closed, session)).runtime).toBeUndefined();
+    await closed.dispose();
+    const killed = await world(["p"], { p: GRANT });
+    expect((await pluginTurnTools(killed, session, { enabled: () => false })).runtime).toBeUndefined();
+    expect(log()).toEqual([]);
+    await killed.dispose();
+  }, 60_000);
+
+  test("a tool named like a core tool or another source is dropped, not thrown; plugins never share a name", async () => {
+    config({ p: { names: ["bash", "other", "mine", ""] }, q: { names: ["mine", "theirs"] } });
+    const kernel = await world(["p", "q"], { p: GRANT, q: GRANT });
+    const plugged = await pluginTurnTools(kernel, session, { reserved: new Set(["bash", "other"]) });
+    expect(await names(plugged.runtime)).toEqual(["mine", "theirs"]);
+    expect([...plugged.owners]).toEqual([["mine", "p"], ["theirs", "q"]]);
+    await plugged.runtime?.aclose?.();
+    await kernel.dispose();
+  }, 60_000);
+
+  test("cleanup runs once at close and the signal is aborted; a second close does nothing", async () => {
+    config({ p: { names: ["t1"] } });
+    const kernel = await world(["p"], { p: GRANT });
+    const plugged = await pluginTurnTools(kernel, session, { turnId: "turn-9" });
+    await plugged.runtime?.aclose?.();
+    await plugged.runtime?.aclose?.();
+    expect(log()).toEqual(["factory:p:turn-9", "abort:p", "cleanup:p", "close:p"]);
+    await kernel.dispose();
+  }, 60_000);
+
+  test("a factory that throws or is too slow drops only its plugin; the turn goes on", async () => {
+    const table: [string, Record<string, { names: string[]; throws?: boolean; delayMs?: number }>][] = [
+      ["throws", { p: { names: ["t1"] }, q: { names: ["t2"], throws: true } }],
+      ["too slow", { p: { names: ["t1"] }, q: { names: ["t2"], delayMs: 400 } }],
+    ];
+    for (const [, one] of table) {
+      log().length = 0;
+      config(one);
+      const kernel = await world(["p", "q"], { p: GRANT, q: GRANT });
+      const reasons: string[] = [];
+      const plugged = await pluginTurnTools(kernel, session, { timeoutMs: 100, log: (source) => reasons.push(source) });
+      expect(await names(plugged.runtime)).toEqual(["t1"]);
+      expect(reasons).toContain("plugin:q");
+      await plugged.runtime?.aclose?.();
+      await kernel.dispose();
+    }
+  }, 60_000);
+});

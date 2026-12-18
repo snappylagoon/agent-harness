@@ -56,7 +56,7 @@ const NOT_FOUND = [
 ] as const;
 
 const FORBIDDEN = [
-  "automation_authorization_required", "presence_client_bound",
+  "automation_authorization_required", "capability_denied", "presence_client_bound",
   "session_forbidden", "attribution_rejected", "rater_not_a_person", "answer_not_by_caller", "history_search_forbidden",
   "memory_search_forbidden", "read_full_forbidden", "memory_admin_forbidden", "memory_remove_forbidden", "command_forbidden", "tombstone_lift_forbidden", "type_settings_forbidden", "session_settings_forbidden", "marketplace_source_not_allowed", "workspace_folder_forbidden", "path_not_granted", "project_forbidden", "agent_read_only", "command_read_only",
 ] as const;
@@ -64,7 +64,7 @@ const FORBIDDEN = [
 const CONFLICT = [
   "self_edit_conflict",
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
-  "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
+  "turn_in_flight", "timeline_exists", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "approval_claimed", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
   "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required",
   "checksum_mismatch", "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy",
@@ -159,7 +159,7 @@ export const AI_ERROR_CODES = [
   "unresolvable_settings", "unsent_message", "unsupported_content", "unsupported_kind", "unsupported_model", "unsupported_setting",
   "unsupported_source", "unsupported_value",
   "version_conflict", "version_content_too_large", "version_kind_unsupported", "version_not_found", "version_record_failed", "versions_not_configured",
-  "plugin_data_quota", "plugin_data_not_found", "checksum_mismatch", "cursor_expired", "reaction_not_found", "reaction_invalid", "reaction_depth_exceeded", "vector_dimension_mismatch",
+  "capability_denied", "plugin_data_quota", "plugin_data_not_found", "checksum_mismatch", "cursor_expired", "reaction_not_found", "reaction_invalid", "reaction_depth_exceeded", "vector_dimension_mismatch",
   "project_clone_failed", "project_conflict", "project_forbidden", "project_not_found", "project_owner_required", "project_path_invalid", "project_repo_dirty", "project_repo_duplicate", "project_repo_not_found", "project_slug_taken", "project_url_invalid",
   "base_missing", "path_too_long", "task_folder_missing", "task_folder_required", "task_folder_writer_busy", "workspace_name_invalid", "worktree_dirty", "worktree_hook_refused", "worktree_in_use", "worktree_not_found", "worktree_unmerged", "worktree_at_risk", "protected_path",
   "daily_spend_reached", "generation_not_found", "kind_not_implemented", "model_not_allowed", "output_limit_exceeded", "rate_limited",

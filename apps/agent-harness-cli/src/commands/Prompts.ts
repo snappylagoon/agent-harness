@@ -110,4 +110,4 @@ const reset: Command = {
   },
 };
 
-export const PROMPT_COMMANDS: readonly Command[] = [ls, show, set, reset, ...versionCommands(["prompts"], DOCUMENT_KINDS[1], "prompt", { builtin: true })];
+export const PROMPT_COMMANDS: readonly Command[] = [ls, show, set, reset, ...versionCommands(["prompts"], DOCUMENT_KINDS[1], "prompt", { allowBuiltin: true })];

@@ -15,8 +15,8 @@ import { DESKTOP_ID, runDesktopCheck } from "./DesktopCheck";
 
 // measured on this machine: tests/app 420 s (Ui.test.tsx alone 392 s), the bdd suite 230 s; each runs next to other steps
 export const STATIC_TIMEOUT_MS = 15 * 60 * 1000;
-// `bun run app:test` took 420 s alone but hit the 900 s limit next to the unit and bdd steps (3 static jobs): it ended STALE with 162 load-timeouts
-export const APP_SUITE_TIMEOUT_MS = 40 * 60 * 1000;
+// the bdd suite (460 scenarios, embedded PostgreSQL) takes 230 s alone but was stopped at 900 s (326 scenarios done, 0 failures, log growing) next to five other steps
+export const BDD_TIMEOUT_MS = 45 * 60 * 1000;
 // `bun run test:unit` (3,765+ tests, the process-tools binding tests take 15 s or more each) passed with 0 failures and a growing log, but ran past 900 s next to other steps; a later run hit 1800 s at about 3,994 tests with the log still growing (tests took 20 to 28 s each under load)
 export const UNIT_TIMEOUT_MS = 60 * 60 * 1000;
 // the plain `bun test` (11,944 tests, 532 files, LIVE=0) took 1772 s alone on this machine and ran past 1800 s next to other steps, its log growing throughout (the 2 minute stale check still applies)
@@ -244,7 +244,7 @@ export function buildSteps(options: StepsOptions): Step[] {
   const steps: Step[] = [];
 
   for (const { id, argv } of STATIC_COMMANDS) {
-    const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : id === `${OFFLINE_ID}-app` ? APP_SUITE_TIMEOUT_MS : STATIC_TIMEOUT_MS;
+    const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : id === `${OFFLINE_ID}-bdd` ? BDD_TIMEOUT_MS : STATIC_TIMEOUT_MS;
     steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs, run: command(id, argv, baseEnv, false) });
   }
   const helperArgv = bunTest([...found.helpers, ...RUNNER_TESTS]);

@@ -1,4 +1,16 @@
 export { Context, Service } from "@deepseek-ai/cordis";
+export { CAPABILITY_SCOPES, PluginCapability, formatCapability, parseCapability } from "./Capabilities";
+export type { CapabilityParse, ParsedCapability, PluginCapabilityName } from "./Capabilities";
+export { CAPABILITY_POLICY, GrantExpiry, PluginTrust, TierRule, defaultExpiry, isRefusedNow, tierRule, trustFromSource } from "./Trust";
+export type { PluginSource } from "./Trust";
+export { BUNDLED_GRANTOR, GrantEventKind, GrantStatus, effectiveCapabilities, grantStep, isGranted } from "./Grants";
+export type { GrantEvent, GrantState } from "./Grants";
+export { CapabilityDeniedError, ENFORCED_CAPABILITIES, REGISTRY_CAPABILITY, capabilityDenied, declaredCapabilities, declaredWires, effectiveSetOf, guardCtx, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
+export { pluginEventsView, topicCovers } from "./PluginEvents";
+export type { IPluginEventsFacade, IPluginEventsOptions } from "./PluginEvents";
+export type { IDeclaring, IEffectiveInput, IGrantSource, IGuardOptions } from "./CapabilityCtx";
+export { KILL_ORDER, KILLED_CAPABILITY, KillStage, SAFE_MODE_ENV, SAFE_MODE_REASON, killPlan, safeModeFromEnv } from "./Kill";
+export type { IKillHandler, IKillReport } from "./Kill";
 export { definePlugin } from "./Plugin";
 export type { IPlugin, IPluginDefinition, ServiceKey } from "./Plugin";
 export { detectProjectType } from "./Detect";
@@ -9,6 +21,8 @@ export {
   AgentsRegistry,
   CommandsRegistry,
   HarnessesRegistry,
+  HooksRegistry,
+  TurnToolsRegistry,
   ModelsRegistry,
   ProjectTypesRegistry,
   PromptsRegistry,
@@ -22,7 +36,13 @@ export {
   UiRegistry,
   uiOwnerOf,
 } from "./Services";
-export type { RegistryKey, SeamKey } from "./Services";
+export type { IHookEntry, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolsResult } from "./Services";
+export { registerTurnTools } from "./TurnTools";
+export type { IPluginTurnToolsSpec } from "./TurnTools";
+export { HostLookup, requireLookupAccess, scopeLookups } from "./HookLookups";
+export type { IHookIssueFilter, IHookIssueView, IHookLookupScope, IHookLookupSource, IHookLookups, IHookProjectView, IHookSessionView } from "./HookLookups";
+export { HOOK_TIMEOUT_MS, registerHook } from "./Hooks";
+export type { IPluginHookSpec } from "./Hooks";
 export { UI_CONTRACT, UI_SLOT_SINCE } from "@agent-harness/protocol/wire";
 export { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires } from "./Entries";
 export type {
@@ -32,6 +52,8 @@ export type {
   IAgentRequires,
   IClockService,
   IDataService,
+  IEventsService,
+  IPluginEventView,
   ICommandArgument,
   ICommandContext,
   ICommandEntry,
@@ -81,7 +103,7 @@ export { liveClock, liveService, onRegistryChange } from "./Live";
 export { isWatching, watchFiles } from "./Watch";
 export { Reloader } from "./reload";
 export type { PluginHandle, PluginInfo, PluginSpec, ReloadResult, ReloadStatus, SweepReport } from "./reload";
-export { PluginRowSchema, PluginsConfigSchema, loadPluginsConfig, parsePluginsConfig, parsePluginsYaml } from "./Config";
+export { PluginIsolation, PluginRowSchema, PluginsConfigSchema, loadPluginsConfig, parsePluginsConfig, parsePluginsYaml } from "./Config";
 export type { IPluginRow, IPluginRowInput, IPluginsConfig } from "./Config";
 export { ProvenanceService } from "./Provenance";
 export type { IProvenance, IProvenanceRecord, IProvenanceSubject } from "./Provenance";

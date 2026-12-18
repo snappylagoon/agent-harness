@@ -10,7 +10,7 @@ import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { AiToolCallState } from "@agent-harness/agent/tools/Call";
 import { ISSUE_WRITE, IssueEventKind, IssueState, parseAgentYaml } from "@agent-harness/core";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
-import { BUILTIN_HOOK_IDS, issueBeforeDelegationHook } from "@agent-harness/host/BuiltinHooks";
+import { ISSUE_GATE_HOOK_ID, issueGateDecision } from "@agent-harness/plugin-issue-gate";
 
 import { PROCESS_PREFIX } from "../../../scripts/Golden";
 import { askAndWait, live, openLiveHost, tempFolder, toolCalls } from "../files/Live";
@@ -22,7 +22,7 @@ import { makeRepo } from "./Repos";
 // G62: the orchestrator's issue flow on a real model. A project chat bound to the shipped orchestrator gets a request that needs one
 // explorer job. Structure only (tool calls and their arguments, issue states and events): the orchestrator files an issue, delegates
 // with its number, the delegate tool returns a handle at once and the chat turn ends, then the child's result moves the issue to
-// `in_review` with a comment. A delegation naming an unknown issue is refused, and one with no issue goes on, by `builtin:issue_before_delegation` (a decision check, no model).
+// `in_review` with a comment. A delegation naming an unknown issue is refused, and one with no issue goes on, by `plugin:issue-gate:issue_before_delegation` (the bundled plugin issue-gate; a decision check, no model).
 
 export const manifest = defineManifest({ id: "G62", tier: "live", cost: "cents", lane: "parallel", events: [{ kind: AiAgentEventKind.TurnEnded, min: 1 }] });
 export const manifests = [manifest] as const;
@@ -70,7 +70,10 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     world = await openLiveHost({
       projects: tempFolder(root, "projects"),
       tools: [BuiltinTool.Bash, BuiltinTool.FileRead, BuiltinTool.Grep, BuiltinTool.Glob],
-      plugins: [{ id: "issues", module: "@agent-harness/plugin-tools/Issues", options: { tenant: "default" } }],
+      plugins: [
+        { id: "issues", module: "@agent-harness/plugin-tools/Issues", options: { tenant: "default" } },
+        { id: "issue-gate", module: "@agent-harness/plugin-issue-gate/IssueGate" },
+      ],
     });
     const live = world;
     const { host, caller } = live;
@@ -120,9 +123,9 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     ["an issue number the project does not have is refused, and the reason names issue_write", { task: "read readme.txt", issue: 9 }, true],
     ["an explorer delegation with no issue goes on: it starts and leaves no task", { task: "read readme.txt" }, false],
   ])("%s", async (_name, toolInput, blocked) => {
-    const hook = issueBeforeDelegationHook(async () => ({ project: true, state: null }));
-    expect(hook.id).toBe(BUILTIN_HOOK_IDS.IssueBeforeDelegation);
-    const decision = (await hook.handler!({ tool_input: toolInput, session_id: "s1" } as never, {} as never)) as { decision: string; reason: string } | undefined;
+    expect(ISSUE_GATE_HOOK_ID).toBe("issue_before_delegation");
+    const lookups = { getIssue: async () => null, listIssues: async () => [], getSession: async () => ({ id: "s1", projectId: "p1" }), getProject: async () => null };
+    const decision = await issueGateDecision({ toolInput, sessionId: "s1", lookups });
     expect(decision?.decision).toBe(blocked ? HookDecisionKind.Block : undefined);
     if (blocked) {
       expect(decision?.reason).toContain(ISSUE_WRITE);

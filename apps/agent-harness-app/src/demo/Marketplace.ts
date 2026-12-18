@@ -96,13 +96,13 @@ export function createMarketplace(context: DemoContext, baseSkills: readonly Dic
     },
     "skills.list": () => ({
       items: [
-        ...baseSkills.map((skill) => ({ ...skill, ...countsOf(String(skill["name"])) })),
+        ...baseSkills.map((skill) => ({ ...skill, ...countsOf(String(skill["name"])), scope: null, linkedTools: [] })),
         ...installed.filter((one) => one.enabled).flatMap((one) => {
           const { entry } = pluginOf(one.spec);
-          return entry.skills.map((skill) => ({ name: `${entry.plugin}:${skill}`, description: `${skill} from ${one.spec}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${entry.plugin}`, editable: false, referenceCount: 0, brokenCount: 0 }));
+          return entry.skills.map((skill) => ({ name: `${entry.plugin}:${skill}`, description: `${skill} from ${one.spec}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${entry.plugin}`, editable: false, referenceCount: 0, brokenCount: 0, scope: null, linkedTools: [] }));
         }),
-        ...imports.flatMap((one) => one.skills.map((skill) => ({ name: `${one.name}:${skill}`, description: `${skill} from ${one.source}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${one.name}`, editable: false, referenceCount: 0, brokenCount: 0 }))),
-      ].map((row: Record<string, unknown>) => ({ ...row, ...skillTokensOf(String(row["name"]), String(row["description"])), scope: null, linkedTools: [] })),
+        ...imports.flatMap((one) => one.skills.map((skill) => ({ name: `${one.name}:${skill}`, description: `${skill} from ${one.source}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${one.name}`, editable: false, referenceCount: 0, brokenCount: 0, scope: null, linkedTools: [] }))),
+      ].map((row: Record<string, unknown>) => ({ ...row, ...skillTokensOf(String(row["name"]), String(row["description"])) })),
       nextCursor: null,
     }),
     "marketplace.list": () => {

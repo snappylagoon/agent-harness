@@ -1,6 +1,17 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 
+import { parseCapability } from "./Capabilities";
+
+/** Where a plugin runs. Absent means `process`. */
+export const PluginIsolation = { Process: "process", Worker: "worker" } as const;
+export type PluginIsolation = (typeof PluginIsolation)[keyof typeof PluginIsolation];
+
+/** Flip to true when worker isolation is built (plan step w9); until then a `worker` row is rejected. */
+export const WORKER_ISOLATION_BUILT = false;
+export const WORKER_ISOLATION_NOT_BUILT_MESSAGE =
+  'isolation: worker is not built yet (plan step w9, docs/specs/2026-12-18-plugin-worker-isolation-spec.md); the plugin would run in process. Remove the field or use "process".';
+
 /**
  * One row of `config/plugins.yaml`: a plugin to mount. The module is imported by specifier (a package name, or a path
  * relative to the config's base URL), and its default export (or `apply`) is the plugin.
@@ -15,11 +26,28 @@ export const PluginRowSchema = z
     module: z.string().min(1),
     options: z.record(z.string(), z.unknown()).default({}),
     enabled: z.boolean().default(true),
+    isolation: z.enum([PluginIsolation.Process, PluginIsolation.Worker]).optional(),
   })
   .strict();
 
+/** One wire string of the operator allow list: it must parse (`contribute_tools`, `data:notes`, `fs:/work:read`). */
+const CapabilityWireSchema = z.string().superRefine((wire, issues) => {
+  const parsed = parseCapability(wire);
+  if (!parsed.ok) {
+    issues.addIssue({ code: "custom", message: `invalid capability "${wire}": ${parsed.reason}` });
+  }
+});
+
 export const PluginsConfigSchema = z
-  .object({ plugins: z.array(PluginRowSchema).default([]) })
+  .object({
+    plugins: z.array(PluginRowSchema).default([]),
+    /**
+     * The operator allow list, `{ <plugin id>: [capability] }`: a ceiling (a plugin with an entry gets nothing beyond it) and
+     * a pre-approval (a listed capability needs no ask). The only part of this file that touches grants. A capability the
+     * tier refuses stays refused.
+     */
+    allow: z.record(z.string(), z.array(CapabilityWireSchema)).default({}),
+  })
   .strict()
   .superRefine((config, issues) => {
     const seen = new Set<string>();
@@ -28,6 +56,9 @@ export const PluginsConfigSchema = z
         issues.addIssue({ code: "custom", path: ["plugins", index, "id"], message: `duplicate plugin id "${row.id}"` });
       }
       seen.add(row.id);
+      if (row.isolation === PluginIsolation.Worker && !WORKER_ISOLATION_BUILT) {
+        issues.addIssue({ code: "custom", path: ["plugins", index, "isolation"], message: WORKER_ISOLATION_NOT_BUILT_MESSAGE });
+      }
     });
   });
 

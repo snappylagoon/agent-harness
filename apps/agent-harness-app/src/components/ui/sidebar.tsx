@@ -337,7 +337,10 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
     const start = width
     const widthAt = (x: number) => clampSidebarWidth(start + x - startX)
     const paint = (next: number) => {
-      for (const box of boxes) box.style.width = `${next}px`
+      for (const box of boxes) {
+        box.style.width = `${next}px`
+        probeCount(ProbeCounter.DragWidthWrite)
+      }
       rail.setAttribute("aria-valuenow", String(next))
     }
     const clear = () => {

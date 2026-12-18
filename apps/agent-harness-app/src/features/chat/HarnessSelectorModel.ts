@@ -22,12 +22,6 @@ export function harnessLabel(value: string, wires: readonly HarnessWire[]): { re
   return value === INHERIT_HARNESS ? { name: DEFAULT_HARNESS_NAME, isDefault: true } : { name: wires.find((wire) => wire.harnessId === value)?.name ?? value, isDefault: false };
 }
 
-/** The tooltip of the model button: the model and its level, then the harness that runs it (always; the default one says so in words). */
-export function modelButtonTip(base: string, value: string, wires: readonly HarnessWire[]): string {
-  const harness = harnessLabel(value, wires);
-  return `${base} · ${harness.name}${harness.isDefault ? " (default)" : ""}`;
-}
-
 /** The `harnesses.models` rows with their display names (from `harnesses.status`; the id when the name is not known). */
 export function harnessModelRows(models: readonly { readonly harnessId: string; readonly models: HarnessModelsRow["models"] }[], wires: readonly HarnessWire[]): HarnessModelsRow[] {
   return models.map((row) => ({ harnessId: row.harnessId, name: wires.find((wire) => wire.harnessId === row.harnessId)?.name ?? row.harnessId, models: row.models }));

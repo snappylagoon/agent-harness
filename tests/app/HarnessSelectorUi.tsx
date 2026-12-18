@@ -49,12 +49,13 @@ export function harnessSelectorTests(): void {
       expect(option(section, "codex").getAttribute("aria-disabled")).toBe("true");
     });
 
-    test("the selected harness is shown by name, agha with the soft D marker", async () => {
+    test("the harness and its default marker appear only inside the selector", async () => {
       const ui = await chat(false);
       const { section } = await openSection(ui.form);
       expect(within(section).getByText("agha", { selector: "[data-slot=harness-name]" })).toBeTruthy();
       expect(section.querySelector("[data-slot=default-mark]")).toBeTruthy();
-      expect(modelButton(ui.form).querySelector("[data-slot=harness-suffix]")?.textContent).toContain("agha");
+      expect(modelButton(ui.form).textContent).not.toContain("agha");
+      expect(modelButton(ui.form).querySelector("[data-slot=default-mark]")).toBeNull();
     });
 
     test("choosing a ready harness writes the layer key, and agha removes it", async () => {
@@ -62,7 +63,7 @@ export function harnessSelectorTests(): void {
       const { section } = await openSection(ui.form);
       fireEvent.click(option(section, "claude_code"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBe("claude_code"));
-      await waitFor(() => expect(modelButton(ui.form).querySelector("[data-slot=harness-suffix]")?.textContent).toContain("Claude Code"));
+      await waitFor(() => expect(section.querySelector("[data-slot=harness-name]")?.textContent).toBe("Claude Code"));
       fireEvent.click(option(section, "builtin"));
       await waitFor(async () => expect((await layerOf(ui.client, ui.sessionId))["harness"]).toBeUndefined());
     });

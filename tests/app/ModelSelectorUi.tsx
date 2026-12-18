@@ -108,8 +108,7 @@ export function modelSelectorTests(): void {
   describe("model selector", () => {
     test("the trigger reads the model's short name and its reasoning level", async () => {
       const { trigger } = await openSelector({ model: SONNET, reasoning: "xhigh" });
-      expect(trigger.textContent).toContain("Sonnet 5.5");
-      expect(trigger.textContent).toContain("xHigh");
+      expect(trigger.textContent).toBe("Sonnet 5.5xHigh");
     });
 
     test("with no model the trigger names the model that will run, never \"Default model\"", async () => {

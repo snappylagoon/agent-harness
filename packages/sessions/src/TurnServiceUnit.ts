@@ -5,6 +5,7 @@ type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "com
 /** Runtime surface of the erased repository contracts. Adding a port/member requires an explicit borrowing decision. */
 const REPOSITORIES = {
   browserAutomation: { get: true, byRequest: true, list: true, pendingCaptures: true, pendingActions: true, add: true, replace: true, deleteForSession: true },
+  computerAutomation: { get: true, byRequest: true, list: true, approvedGrants: true, pendingCaptures: true, pendingActions: true, add: true, replace: true, deleteForSession: true },
   selfEditJobs: { get: true, byRequest: true, page: true, add: true, update: true },
   automationScripts: { add: true, get: true, list: true, replace: true },
   automationRuns: { get: true, byGrant: true, byRequest: true, add: true, replace: true, list: true, active: true, hasActive: true },

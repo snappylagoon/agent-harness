@@ -218,6 +218,7 @@ export const CASES: readonly Case[] = [
   { method: "plugins.catalogue.list", params: () => ({}), error: "marketplace_not_configured" },
   { method: "marketplace.community.inspect", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
   { method: "marketplace.community.install", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
+  { method: "marketplace.community.add_url", params: () => ({ url: "acme/clock" }), error: "marketplace_not_configured" },
   { method: "marketplace.community.update_check", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
   { method: "marketplace.community.update", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },
   { method: "marketplace.community.uninstall", params: () => ({ id: "clock" }), error: "marketplace_not_configured" },

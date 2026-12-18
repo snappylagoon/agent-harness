@@ -331,6 +331,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "marketplace.community.install": "config:admin",
   "marketplace.community.update_check": "config:admin",
   "marketplace.community.update": "config:admin",
+  "marketplace.community.add_url": "config:admin",
   "marketplace.community.uninstall": "config:admin",
   "plugins.reset": "config:admin",
   "ui.contributions.list": "*",

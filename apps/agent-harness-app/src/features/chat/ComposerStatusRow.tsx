@@ -11,7 +11,7 @@ export function ComposerStatusRow({ sessionId, running, onOpenFolders }: { sessi
   return (
     <div data-slot="composer-status-row" className={STATUS_ROW}>
       <div className={STATUS_START}>
-        <FoldersChip onOpen={onOpenFolders} />
+        <FoldersChip sessionId={sessionId} onOpen={onOpenFolders} />
         <TaskFolderChip sessionId={sessionId} />
         <GitBranchChip sessionId={sessionId} running={running} />
       </div>

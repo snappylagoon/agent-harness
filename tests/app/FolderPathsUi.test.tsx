@@ -22,7 +22,9 @@ afterEach(() => cleanup());
 const DOWNLOADS = String.raw`C:\Users\U005345\Downloads`;
 const PICTURES = String.raw`C:\Users\U005345\Pictures`;
 const SENTENCE = `please identify all of the pictures in this folder "${DOWNLOADS}" and move them into the images folder "${PICTURES}"`;
-const listed = async (client: Awaited<ReturnType<typeof chat>>["client"]): Promise<string[]> => (await client.workspace.folders.list({})).items.map((folder) => folder.path);
+// a pasted folder goes to the chat's own list, not to the library
+const listed = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.session.folders.list({ sessionId: ui.sessionId })).items.map((folder) => folder.path);
+const library = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.workspace.folders.list({})).items.map((folder) => folder.path);
 
 const addedNotice = (container: HTMLElement): Promise<HTMLElement> =>
   waitFor(() => {
@@ -42,7 +44,8 @@ describe("a folder path pasted into the composer", () => {
     });
     expect(notices[0]!.textContent).toContain("Downloads");
     expect(notices[1]!.textContent).toContain("Pictures");
-    expect(await listed(ui.client)).toEqual(expect.arrayContaining([DOWNLOADS, PICTURES]));
+    expect(await listed(ui)).toEqual(expect.arrayContaining([DOWNLOADS, PICTURES]));
+    expect(await library(ui)).not.toContain(DOWNLOADS);
   });
 
   test("Undo takes the folder back out and the notice goes", async () => {
@@ -51,7 +54,7 @@ describe("a folder path pasted into the composer", () => {
     const notice = await addedNotice(ui.view.container);
     fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
     await waitUntilGone(() => ui.view.container.querySelector("[data-slot=folder-added]"));
-    expect(await listed(ui.client)).not.toContain(DOWNLOADS);
+    expect(await listed(ui)).not.toContain(DOWNLOADS);
   });
 
   test("the close button hides the notice and keeps the folder", async () => {
@@ -60,17 +63,17 @@ describe("a folder path pasted into the composer", () => {
     const notice = await addedNotice(ui.view.container);
     fireEvent.click(within(notice).getByRole("button", { name: /^Dismiss/ }));
     await waitUntilGone(() => ui.view.container.querySelector("[data-slot=folder-added]"));
-    expect(await listed(ui.client)).toContain(DOWNLOADS);
+    expect(await listed(ui)).toContain(DOWNLOADS);
   });
 
   test("text with no folder path gives nothing", async () => {
     const ui = await chat(false);
-    const before = await listed(ui.client);
+    const before = await listed(ui);
     paste(ui.box, "hello, see https://example.com/a and Downloads\\x");
     type(ui.box, "hello");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(ui.view.container.querySelector("[data-slot=folder-added]")).toBeNull();
-    expect(await listed(ui.client)).toEqual(before);
+    expect(await listed(ui)).toEqual(before);
   });
 
   test("in a project the folder becomes a repo of the project", async () => {

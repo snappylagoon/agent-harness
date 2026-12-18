@@ -94,6 +94,15 @@
   }
 }
 
+/* While a sidebar edge is dragged (`data-resizing` on the left wrapper or on the right frame) the feather is off: the scroll-driven animation and the mask would repaint
+   every strip on every frame. Both return when the attribute goes, at the end of the drag. */
+[data-resizing] .dock-theme .dv-tabs-container,
+[data-resizing] .app-tabs:not([aria-orientation="vertical"]),
+[data-slot="right-sidebar-frame"][data-resizing] .app-tabs:not([aria-orientation="vertical"]) {
+  animation: none;
+  mask-image: none;
+}
+
 /* One geometry for every group's tab strip, in every scope (chats and projects draw the same dock): each part of the strip is one chrome row high and centres its
    content on the row's middle line, so a tab, the "+" and the overflow count share one baseline whatever the tabs hold (an icon, a long title, a count). Heights are the
    shared tokens only. The "+" after the last tab and the one at the far end are the same control (`DockPlusMenu`). */

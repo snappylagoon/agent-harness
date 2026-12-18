@@ -256,13 +256,26 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 
 The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks"]` and `capabilities: ["hooks_gate"]`, registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
 
+## Proof: script-tools
+
+The script-tools glue moved from the host core into the bundled plugin `script-tools` (`packages/plugin-script-tools`). It declares `capabilities: ["contribute_tools", "hooks_gate", "turn_tools"]`. The list is explicit and nothing is implicit. The plugin is bundled, so the three grants are automatic.
+
+- The gate is a plugin hook, ``plugin:script-tools:script_tool_gate``, registered with `registerHook`. Its matcher is narrow: `tool_write`, `tool_run` and the `script___` prefix. A narrow matcher keeps the budget of 50 gate calls per turn for the matched script calls only.
+- The `script___<name>` tools reach the turn with `registerTurnTools`. The same entry gives `list(query)` for `tools.list` and `skills.list`.
+- The gate and the tools are one unit. The plugin offers the tools only while its gate hook is registered. With no gate there are no tools.
+- A revoke of a grant remounts the plugin, so the hook and the turn tools go with it.
+- The `list` query gained the add-only member `{ projectRoots }`. With no session, the host passes the roots of the projects the caller can list, and the plugin returns the user and project rows.
+- The host has no code that reads the service `script-tools` for the gate, the turn tools or the lists. The one exception is the forwarder of the bus event `script_tools.changed` (`Host.ts`). The rename of that event is not built.
+
+The tests are `tests/plugins/ScriptToolsGate.test.ts`, `tests/plugins/ScriptToolsTurnTools.test.ts`, `tests/host/ScriptToolsLists.test.ts` and `tests/host/PluginTurnTools.test.ts`. The built-in gate `builtin:script_tool_gate` and the core script source were deleted. Golden G50 and G62 run the plugin. See [SCRIPT_TOOLS.md](SCRIPT_TOOLS.md).
+
 ## Status
 
 - w0 built: types, parser, `PluginTrust`, `GrantState`, `grantStep`, the tier table and `capability_denied`.
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
 - w8 spec only: the native bridge spec, `native:<cap>` refused for marketplace and self_edited, not enforced for the rest; no Tauri code.
 - w5 built: the kernel `ctx.pluginEvents` gate (`events_publish`, `events_subscribe:<topic>`), the host service on the transactional bus, `mayPluginReceive` and its guards.
-- w3 built: host lookups for hooks. w7 built: the bundled plugin `issue-gate`. w9 (worker isolation) and w10 are not built.
+- w3 built: host lookups for hooks. w7 built: the bundled plugin `issue-gate`. The script-tools glue moved into the plugin `script-tools` (m0 to m4, m6 and m7 built; m5, the event rename, is deferred). w9 (worker isolation) and w10 are not built.
 - w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host).
 - w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages are filled by the w2 and w4 registries.
 - f0 to f6 built (foundation fixes): the gate rule, `plugins.audit.list` and its scope, the capability rule, per-call revoke and bounded cleanup, `list` and the enabled filter, the plugin event pattern in the app, trust from the source. f7 built: the workspace link check compares real paths. f8: the combined-run failures were stale expectations, no code change (`specs/reports/2026-12-18-combined-run-test-failures.md`). f10: this page.

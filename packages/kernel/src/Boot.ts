@@ -12,7 +12,7 @@ import { assertNever } from "@agent-harness/protocol/Never";
 
 import { parseCapability } from "./Capabilities";
 import type { PluginCapabilityName } from "./Capabilities";
-import { REGISTRY_CAPABILITY, capabilityDenied, declaredWires, effectiveSetOf, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
+import { REGISTRY_CAPABILITY, capabilityDenied, declaredWires, legacyCapabilitiesWarning, effectiveSetOf, requireCapability, requireHookCapability, trustOfModule } from "./CapabilityCtx";
 import type { IDeclaring, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";
@@ -319,9 +319,15 @@ class Kernel implements IKernel {
     );
   }
 
+  private readonly legacyWarned = new Set<string>();
+
   private declare(id: string, handle: unknown): void {
     const plugin = (typeof handle === "object" && handle !== null && "default" in handle ? (handle as { default: unknown }).default : handle) as IDeclaring | null | undefined;
     this.declared.set(id, { ...(plugin?.capabilities === undefined ? {} : { capabilities: plugin.capabilities }), ...(plugin?.data === undefined ? {} : { data: plugin.data }) });
+    if (plugin?.capabilities === undefined && !this.legacyWarned.has(id) && this.trustOf(id) === PluginTrust.Bundled) {
+      this.legacyWarned.add(id);
+      console.warn(legacyCapabilitiesWarning(id));
+    }
   }
 
   /** The trust tier of a plugin: the grant source when it knows (marketplace, agent), else from the row's module. Unknown: `user` (closed). */

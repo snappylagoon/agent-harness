@@ -1,6 +1,6 @@
 import type { AiCaller, ComputerActionReceipt, ComputerCapture, ComputerControllerIdentity, ComputerControllerRequest, ComputerWindowIdentity } from "@agent-harness/core";
-import { COMPUTER_CONTROLLER_LIMITS, ComputerActionPhase, ComputerGrantMode, ComputerReceiptKind, ComputerTargetReason } from "@agent-harness/core";
-export { ComputerActionPhase } from "@agent-harness/core";
+import { COMPUTER_CONTROLLER_LIMITS, ComputerActionPhase, ComputerGrantMode, ComputerReceiptKind, ComputerTargetPhase, ComputerTargetReason } from "@agent-harness/core";
+export { ComputerActionPhase, ComputerTargetPhase } from "@agent-harness/core";
 
 export const ComputerRecordKind = { Grant: "grant", Target: "target", Action: "action", Capture: "capture" } as const;
 interface ComputerRecordBase { id: string; tenant: string; sessionId: string; callerId: string; requestId: string; revision: number; createdAt: number; updatedAt: number }
@@ -21,7 +21,6 @@ export interface ComputerGrant extends ComputerRecordBase {
 /** The last observed state of the window: its epoch (bumped by the engine on every change it sees) and its title. */
 export interface ComputerCurrentTarget { targetEpoch: number; windowTitle?: string }
 export interface ComputerReadyTarget { target: ComputerCurrentTarget; snapshot: Extract<ComputerActionReceipt, { kind: "snapshot" }> | null }
-export const ComputerTargetPhase = { Ready: "ready", Busy: "busy", Uncertain: "uncertain", AwaitingPerson: "awaiting_person", Closed: "closed" } as const;
 export interface ComputerTarget extends ComputerRecordBase {
   kind: "target"; identity: ComputerControllerIdentity;
   state: { phase: "ready"; observation: ComputerReadyTarget }

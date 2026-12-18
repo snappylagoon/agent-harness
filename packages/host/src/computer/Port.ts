@@ -1,5 +1,5 @@
 import type { AiCaller, ComputerAction, ComputerWindowIdentity } from "@agent-harness/core";
-import { ComputerActionKind, ComputerGrantMode, COMPUTER_DRIVE_REACHABLE, AiErrorCode, withTimeout } from "@agent-harness/core";
+import { ComputerActionKind, withTimeout, AiErrorCode, ComputerStatusReason } from "@agent-harness/core";
 import { EventType, type Bus } from "@agent-harness/event-bus";
 import { ComputerUnavailableReason, Service } from "@agent-harness/kernel";
 import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerActionView, IComputerCaptureView } from "@agent-harness/kernel";
@@ -19,6 +19,19 @@ import { assessAction, gateErrorVerdict, type GateInput, type GateVerdict } from
  * The restriction (a database read, 5 s) is read once at the first `prepare` or `restriction()`, never in `begin`.
  * Consent: the host sets `implicitConsent: true` inside the journal call; the call type has no such field.
  */
+
+/** The host facts that make computer use unavailable before any turn matters: an unsupported OS, then an elevated host. One home, read by `begin` and by `computer.status`. */
+export function computerHostUnavailable(os: boolean, elevated: boolean): typeof ComputerUnavailableReason.Os | typeof ComputerUnavailableReason.ElevatedHost | undefined {
+  if (!os) return ComputerUnavailableReason.Os;
+  return elevated ? ComputerUnavailableReason.ElevatedHost : undefined;
+}
+/** Why `computer.status` says unavailable (a missing controller is the one reason a turn cannot see: it reads `no_owner` there), or undefined when computer use is available. */
+export function computerStatusReason(facts: { os: boolean; elevated: boolean; controller: boolean }): typeof ComputerStatusReason[keyof typeof ComputerStatusReason] | undefined {
+  const host = computerHostUnavailable(facts.os, facts.elevated);
+  if (host === ComputerUnavailableReason.Os) return ComputerStatusReason.Os;
+  if (host === ComputerUnavailableReason.ElevatedHost) return ComputerStatusReason.ElevatedHost;
+  return facts.controller ? undefined : ComputerStatusReason.NoController;
+}
 
 /** The turn a computer generation may start for: the session and the services of its active turn. */
 export interface ComputerTurn { readonly session: Session; readonly services: TurnServices }
@@ -62,8 +75,8 @@ export function createComputerAutomationPort(deps: ComputerPortDeps): IComputerA
   const supported = deps.os ?? (() => process.platform === "win32");
   return {
     begin(sessionId, turnId) {
-      if (!supported()) return { unavailable: true, reason: ComputerUnavailableReason.Os };
-      if (deps.elevated?.() === true) return { unavailable: true, reason: ComputerUnavailableReason.ElevatedHost };
+      const host = computerHostUnavailable(supported(), deps.elevated?.() === true);
+      if (host !== undefined) return { unavailable: true, reason: host };
       const none = { unavailable: true, reason: ComputerUnavailableReason.NoOwner } as const;
       if (turnId === undefined) return none;
       const turn = lookup(sessionId);
@@ -79,9 +92,6 @@ export function createComputerAutomationPort(deps: ComputerPortDeps): IComputerA
 
 type Controller = NonNullable<ReturnType<HostComputerAutomationRelay["authority"]>["controller"]>;
 const WRITE_ACTIONS: readonly string[] = [ComputerActionKind.Click, ComputerActionKind.Type, ComputerActionKind.Key];
-
-/** The refusal of a drive attach while the stop control is not built (`COMPUTER_DRIVE_REACHABLE`). */
-export const MODE_DRIVE_UNAVAILABLE = "rule: mode_drive_unavailable: the stop control is not built yet; attach in observe mode. The person can do the action in the window themselves.";
 
 function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: ComputerTurn, controller: Controller): IComputerGeneration {
   const { session, services } = turn;
@@ -124,7 +134,6 @@ function generation(deps: ComputerPortDeps, ops: ComputerPortOps, turn: Computer
       check();
       await readRestriction();
       const signal = AbortSignal.any([call.signal ?? new AbortController().signal, AbortSignal.timeout(5000)]);
-      if (call.action.kind === ComputerActionKind.Attach && call.action["mode"] === ComputerGrantMode.Drive && !COMPUTER_DRIVE_REACHABLE) throw new SessionRefused(AiErrorCode.InvalidInput, MODE_DRIVE_UNAVAILABLE);
       if (WRITE_ACTIONS.includes(call.action.kind)) {
         // fail closed: a throw while reading the input or running the rules is a deny, never an allow
         let verdict: GateVerdict;

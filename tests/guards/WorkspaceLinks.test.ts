@@ -80,6 +80,18 @@ describe("the workspace links", () => {
     expect(missingLinks(root)).toEqual(kind === "correct" ? [] : ["@x/runner"]);
   });
 
+  test.each(["junction", "lower_drive_letter", "other_folder_same_name"] as const)("link form: %s", kind => {
+    if (kind === "lower_drive_letter" && process.platform !== "win32") return;
+    const root = fake(["@x/a"], [], ["@x/a"]);
+    const target = join(root, "packages", "a");
+    mkdirSync(join(root, "node_modules", "@x"), { recursive: true });
+    const slot = join(root, "node_modules", "@x", "a");
+    if (kind === "junction") symlinkSync(target, slot, "junction");
+    if (kind === "lower_drive_letter") symlinkSync(target.replace(/^[A-Z]:/, m => m.toLowerCase()), slot, "junction");
+    if (kind === "other_folder_same_name") symlinkSync(join(fake(["@x/a"], [], []), "packages", "a"), slot, "junction");
+    expect(missingLinks(root)).toEqual(kind === "other_folder_same_name" ? ["@x/a"] : []);
+  });
+
   test("a folder with no package.json is not a package", () => {
     const root = fake(["@x/a"], ["@x/a"]);
     mkdirSync(join(root, "packages", "stray"), { recursive: true });

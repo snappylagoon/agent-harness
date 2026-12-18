@@ -65,6 +65,8 @@ property utilities. They are not aliases to identically named `@theme` variables
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |
 | `--radius-selector` | `calc(var(--radius) * 0.8)` | Reserved for selector adapters |
 | `--radius-box` | `calc(var(--radius) * 1.4)` | Reserved for container adapters |
+| `--composer-radius` | `calc(var(--radius) * 2.4)` (24px at the default root) | Chat composer's outer InputGroup surface |
+| `--composer-action-radius` | `9999px` | Composer Send, Queue, Save edit and Cancel edit buttons |
 | `--size-field` | Eight Tailwind spacing units (32px by default) | Input height |
 | `--size-selector` | Four Tailwind spacing units (16px by default) | Reserved for selector adapters |
 | `--border-width` | `1px` | Input border width |
@@ -74,7 +76,8 @@ property utilities. They are not aliases to identically named `@theme` variables
 Input's other styles, props and behavior remain the same. A caller's `className`
 can still supply an explicit height, radius or border width. Other components,
 including InputGroup, Textarea, Button, Checkbox, Select and Card, retain their
-existing size and radius utilities. Setting these extensions does not resize or
+existing size and radius utilities unless a caller opts into its own adapter, as
+the chat composer does with its two dedicated radius tokens. Setting these extensions does not resize or
 restyle them. Depth and noise have no visual effect until an adapter defines how
 to interpret them; they are not promises of automatic third-party consumption.
 

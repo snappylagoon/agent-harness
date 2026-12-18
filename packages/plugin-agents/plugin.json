@@ -1,0 +1,12 @@
+{
+  "id": "agents",
+  "title": "Agents",
+  "description": "Reads agent files from the shipped examples, your folder, projects and bundles. It adds each one to the agents list.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_agents"
+  ]
+}

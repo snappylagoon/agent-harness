@@ -20,11 +20,11 @@ export function messageWithFiles(text: string, files: readonly FileReceipt[]): M
 }
 
 type StartParams = MethodParams<"turns.start">;
-type StartInput = { readonly sessionId: string; readonly message: MessageInput; readonly references?: StartParams["references"] | undefined; readonly timelineId?: string | null | undefined; readonly settings?: StartParams["settings"] | undefined };
+type StartInput = { readonly sessionId: string; readonly message: MessageInput; readonly references?: Readonly<StartParams["references"]> | undefined; readonly timelineId?: string | null | undefined; readonly settings?: StartParams["settings"] | undefined };
 
 /** The one `turns.start` request of a send: `references` only when there are some, `timelineId` and `settings` only when set. */
 export function startRequest({ sessionId, message, references, timelineId, settings }: StartInput): StartParams {
-  return { sessionId, message, expandCommands: true, ...(references === undefined || references.length === 0 ? {} : { references }), ...(timelineId === undefined || timelineId === null ? {} : { timelineId }), ...(settings === undefined ? {} : { settings }) };
+  return { sessionId, message, expandCommands: true, ...(references === undefined || references.length === 0 ? {} : { references: [...references] }), ...(timelineId === undefined || timelineId === null ? {} : { timelineId }), ...(settings === undefined ? {} : { settings }) };
 }
 
 const unknownOutcome = (error: unknown): boolean => error instanceof AgentError && (error.code === WireErrorCode.RequestTimeout || (error.status !== null ? error.status >= 500 || error.status === 408 : [CLIENT_ERROR_CODES.network, CLIENT_ERROR_CODES.aborted, CLIENT_ERROR_CODES.badResponse].some((code) => code === error.code)));

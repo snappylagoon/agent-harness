@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the package `@agent-harness/plugin-capability-sample` (step w10 of the plugin capabilities plan; exports `./Sample` and `./Probe`, both in `BUNDLED_MODULES`; rows `capability-sample` and `capability-sample-probe` in `config/plugins.desktop.yaml` with `enabled: false`): one bundled plugin that uses a gate hook (`plugin:capability-sample:acme_scrub`, `post_tool_use`, matcher `sample_*`), a per-turn tool (`sample_note`), the data collection `sample-notes` and the events `plugin.capability-sample.note_added` and `plugin.capability-sample.changed`; the probe declares only `hooks_observe`. Added the skill `agha-add-plugin-hook` (`.claude/skills/agha-add-plugin-hook/SKILL.md`). docs/PLUGIN_CAPABILITIES.md.
+
 - Added the packages `@agent-harness/acp` (Agent Client Protocol framing, types and a fake peer, no external dependency) and `@agent-harness/acp-agent` (agha as an ACP agent over the client SDK) and the command `agha acp` (standard input and output, for Zed, JetBrains and other editors). docs/ACP.md, docs/CLI.md.
 
 - Added the harness `grok` (plugin `@agent-harness/plugin-harnesses/Grok`, export `grok`, in `BUNDLED_MODULES`): `grok agent stdio` over ACP (`AcpHarness`, `GROK_DIALECT`) on the person's own `grok login` (row option `allowAmbientLogin: true`) or an API key by reference (`apiKeySecret`, set as `XAI_API_KEY` in the child env only). Experimental; its desktop row in `config/plugins.desktop.yaml` is off. docs/HARNESSES.md.

@@ -1,6 +1,6 @@
 # Plugin sample proof: one bundled plugin that uses hook, turn tool, event and data together
 
-Status: Proposed, updated 2026-12-18 after the plugin foundation fixes; nothing built
+Status: Built (s0 to s8 and s10); s9 (live script and WebView2 run) written, not run; the how-it-works text moved to docs/PLUGIN_CAPABILITIES.md
 
 This is step w10 of [the plugin capabilities plan](2026-12-17-plugin-capabilities-plan.md) (`2026-12-17-plugin-capabilities-plan.md:167`). Steps w0 to w7 are built. w10 is not built. The foundation fixes f0 to f8 and f10 are built and merged into `dev` ([the fixes plan](2026-12-18-plugin-foundation-fixes-plan.md)). This update re-read every `file:line` below on `dev` after those merges. Each build step still starts by reading the code it names.
 

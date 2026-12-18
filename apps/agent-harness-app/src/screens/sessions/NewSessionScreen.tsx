@@ -72,11 +72,14 @@ export function NewSessionScreen() {
   // (OptimisticSend.ts). A failure shows Retry in the chat; a retry resumes at the step that failed, on the session already made (SendSteps.ts).
   const send = async (text: string, files: readonly File[], references?: readonly ContextReference[]): Promise<void> => {
     const sessionId = newId();
+    // the client's id of the first turn: the host stores it on the turn, so the message drawn now and the stored turn are one card (features/chat/FirstTurn.ts)
+    const externalRef = newId();
     const store: SendStore = { current: IDLE_SEND };
     let made: { readonly id: string; readonly labels: Readonly<Record<string, string>> } | null = null;
     seedSession(queries, optimisticSession(sessionId, labelsForModel(choice.model, choice.reasoning)), project);
     startOptimistic({
       sessionId,
+      externalRef,
       text,
       fileNames: files.map((file) => file.name),
       store,
@@ -93,13 +96,15 @@ export function NewSessionScreen() {
           },
           start: async (id, message, idempotencyKey, signal) => {
             const settings = turnSettings(labelsForModel(choice.model, choice.reasoning));
-            await client.turns.start(startRequest({ sessionId: id, message, references, settings }), { idempotencyKey, signal });
+            await client.turns.start({ ...startRequest({ sessionId: id, message, references, settings }), externalRef }, { idempotencyKey, signal });
           },
         },
         files,
         text,
       ),
       onStarted: () => {
+        // the session the caches hold is the client's guess (no model stamp, no head): the next read of it is the host's
+        void queries.invalidateQueries({ queryKey: keys.sessions.get(sessionId) });
         dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
         if (files.length > 0) void queries.invalidateQueries({ queryKey: keys.files.all });
         // a session made with no model choice records the model it runs on, after its turn started (SessionModel.ts)

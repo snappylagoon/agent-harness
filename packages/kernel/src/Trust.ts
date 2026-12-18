@@ -62,6 +62,7 @@ export const CAPABILITY_POLICY: Record<PluginCapabilityName, Row> = {
   hooks_observe: intercept,
   hooks_gate: intercept,
   turn_tools: intercept,
+  delegate_options: intercept,
   data: intercept,
   files: intercept,
   vectors: intercept,

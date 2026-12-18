@@ -305,7 +305,7 @@ Context: a collection with `tier: table` has its own SQL table. The manifest `fi
 ## Permissions
 
 - **Manifest `data` block.** `definePlugin` takes an optional plain-data field `data: { collections, files?, vectors? }`. It says what the plugin will use of `ctx.data`.
-- **Plugins manager.** The rows of `plugins.list` have an optional `data` field: the collections the plugin declared (`name`, `tier`, `scopes`, `api`) and the flags `files` and `vectors`. It never holds the options. The row has no `data` when the plugin declared nothing. The Plugins tab of the app shows one line of chips.
+- **Plugins manager.** The rows of `plugins.list` have an optional `data` field: the collections the plugin declared (`name`, `tier`, `scopes`, `api`) and the flags `files` and `vectors`. It never holds the options. The row has no `data` when the plugin declared nothing. The detail of a plugin in the Extensions tab of the app can show them.
 - **Ask once.** The rule is `needsAsk` in `packages/plugin-data/src/Consent.ts`. A person-initiated `create_collection`, `create_reaction` or `purge` asks the person once, through a `ConsentAsk` that the host gives to the data service (the ask machinery is `packages/core/src/ask`). An approval wider than `once` is remembered for that plugin and action.
 - **Unattended never asks.** An agent woken by a reaction, or run unattended, never asks. The reaction binding fixes the tool set and the access level. A tool outside it is not offered.
 

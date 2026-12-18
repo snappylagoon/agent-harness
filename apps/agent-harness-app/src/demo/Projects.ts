@@ -245,6 +245,26 @@ export function createProjects(context: DemoContext): DemoProjects {
     const folder = (workspaces.get(binding.projectId) ?? []).find((one) => one.name === binding.workspace);
     return { name: binding.workspace, repos: folder === undefined ? null : folder.repos.map(({ name, path, branch }) => ({ name, path, branch })) };
   };
+  // the git repos a session works in: those of its task folder, else the repos of its project (on the branch they were found on); the same rows back `workspaces.status`, so a switch shows there too
+  const gitRepoRows = (sessionId: string) => {
+    const binding = bindings.get(sessionId);
+    const project = projects.find((one) => one.id === binding?.projectId);
+    if (binding === undefined || project === undefined) {
+      return [];
+    }
+    if (binding.workspace !== null) {
+      const folder = (workspaces.get(project.id) ?? []).find((one) => one.name === binding.workspace);
+      return (folder?.repos ?? []).filter((repo) => repo.kind === "git").map((repo) => ({ name: repo.name, path: repo.path, workspace: binding.workspace, get branch() { return repo.branch; }, set branch(value: string | null) { repo.branch = value; } }));
+    }
+    return project.repos.filter((repo) => repo.kind === "git" && repo.detected !== null).map((repo) => ({ name: repo.name, path: repo.path, workspace: null, get branch() { return repo.detected?.branch ?? null; }, set branch(value: string | null) { if (repo.detected !== null) repo.detected.branch = value; } }));
+  };
+  context.gitReposOf = (sessionId) => gitRepoRows(sessionId).map((row) => ({ name: row.name, path: row.path, branch: row.branch, workspace: row.workspace }));
+  context.setGitBranch = (sessionId, path, branch) => {
+    const row = gitRepoRows(sessionId).find((one) => one.path === path);
+    if (row !== undefined) {
+      row.branch = branch;
+    }
+  };
   context.assertTaskFolder = (sessionId) => {
     const binding = bindings.get(sessionId);
     if (binding === undefined || binding.workspace === null || (workspaces.get(binding.projectId) ?? []).some((one) => one.name === binding.workspace)) {

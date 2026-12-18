@@ -16,6 +16,10 @@ export type DemoContext = {
   isProjectBound?: (sessionId: string) => boolean;
   /** The task folder a session is bound to (its repos are null when the folder is gone), or undefined when it is bound to none. Set by the projects part. */
   taskFolderOf?: (sessionId: string) => { name: string; repos: { name: string; path: string; branch: string | null }[] | null } | undefined;
+  /** The git repos a session works in (a task folder's repos, else the project's repos), by folder path, with the branch each is on (null: detached); empty for a session with none. Set by the projects part. */
+  gitReposOf?: (sessionId: string) => { name: string; path: string; branch: string | null; workspace: string | null }[];
+  /** Puts a repo of a session on a branch (the demo's `git switch`); tells the views, as the host does. Set by the projects part. */
+  setGitBranch?: (sessionId: string, path: string, branch: string) => void;
   /** Throws `task_folder_missing` when a session is bound to a task folder that is gone (a turn never falls back to the project root). Set by the projects part. */
   assertTaskFolder?: (sessionId: string) => void;
   /** Publishes an event on the demo bus (the parts that change the world tell the views, as the host does). */

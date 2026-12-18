@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClient } from "../../client/ClientProvider";
+import { eventHubOf } from "../events/EventHub";
 import { SELF_EDIT_EVENTS } from "./Notifications";
 import { formatUsd } from "../../lib/Format";
 
@@ -66,21 +67,41 @@ export function resetSelfEditApprovals(): void {
   publish([]);
 }
 
-/** Mounted once by the shell (through `NotificationSync`): the subscription to `self_edit.*` from the start of the log. */
+/** The log is read in pages of this size when the window needs every request again. */
+const REPLAY_PAGE = 500;
+
+/**
+ * Mounted once by the shell (through `NotificationSync`): the open requests of `self_edit.*`. The live events come from the window's one event stream
+ * (features/events/EventHub.ts); at each (re)open the log is read again from the start, so a window opened late still sees every request and none is lost
+ * in a gap. A request applied twice is the same request (`applyEvent` keeps one per approval id).
+ */
 export function useSelfEditApprovalEvents(): void {
   const client = useClient();
   useEffect(() => {
-    const abort = new AbortController();
-    void (async () => {
+    let stopped = false;
+    let generation = 0;
+    const replay = async (): Promise<void> => {
+      const mine = ++generation;
       try {
-        for await (const item of client.events.subscribe({ types: [SELF_EDIT_EVENTS.pattern], after: "0" }, { signal: abort.signal })) {
-          publish(applyEvent(pending, item as { type?: unknown; data?: Record<string, unknown> }));
+        let after = 0;
+        let next: readonly PendingApproval[] = [];
+        for (;;) {
+          const page = await client.events.read({ types: [SELF_EDIT_EVENTS.pattern], after, limit: REPLAY_PAGE });
+          if (stopped || mine !== generation) return;
+          for (const item of page.events) next = applyEvent(next, item as { type?: unknown; data?: Record<string, unknown> });
+          after = page.events.at(-1)?.seq ?? after;
+          if (page.events.length < REPLAY_PAGE) break;
         }
+        publish(next);
       } catch {
-        // an older host, or a transport with no stream: no card is shown
+        // an older host, or a transport with no log read: no card is shown
       }
-    })();
-    return () => abort.abort();
+    };
+    const stop = eventHubOf(client).on("self_edit.", {
+      onReset: () => void replay(),
+      onEvent: (event) => publish(applyEvent(pending, event as { type?: unknown; data?: Record<string, unknown> })),
+    });
+    return () => { stopped = true; stop(); };
   }, [client]);
 }
 

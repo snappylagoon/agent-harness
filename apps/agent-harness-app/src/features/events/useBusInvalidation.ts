@@ -17,6 +17,7 @@ import type {ComputerActionFeed} from "../computer/Automation";
 import {connectComputerFacts} from "../computer/Facts";
 import {dockChatSessionIds} from "../computer/Sessions";
 import {dockOnScreen} from "../layout/useDockKeys";
+import {eventHubOf} from "./EventHub";
 import {createNativeHalves} from "../native/Halves";
 import type {NativeHalves} from "../native/Halves";
 
@@ -57,7 +58,8 @@ export function invalidatesOf(type: string): readonly QueryKey[] {
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
 // as one pattern per topic family (`session.**`): the host takes at most 32 topic patterns, and the types are more than that. A type in a family with no entry above invalidates nothing.
-export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`)), `${PLUGIN_DATA_EVENT_PREFIX}**`];
+/** The families the one stream of a window carries: what has an invalidation row, plus the two the event hub hands to the notification and self-edit listeners. */
+export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`)), `${PLUGIN_DATA_EVENT_PREFIX}**`, "notification.**", "self_edit.**"];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 
@@ -69,6 +71,7 @@ type Item = { readonly kind?: unknown; readonly type?: unknown;readonly data?:un
  */
 export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel;readonly browser?:BrowserActionFeed;readonly computer?:ComputerActionFeed;readonly halves?:NativeHalves } = {}): () => void {
   const { swap,browser,computer,halves } = options;
+  const hub = eventHubOf(client);
   const abort = new AbortController();
   const pending = new Map<string, QueryKey>();
   let burst = 0; // events marked since the last flush: a busy session (sub-agents) makes the next window longer
@@ -110,8 +113,8 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         last = (await client.events.read({ types, limit: 1 })).head;
       }
       if (abort.signal.aborted) return;
-      stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);browser?.disconnect();browser?.reconcile();computer?.disconnect();halves?.lost();computer?.reconcile();halves?.start();}} });
-      browser?.reconcile();computer?.reconcile();halves?.start();
+      stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);hub.reset();browser?.disconnect();browser?.reconcile();computer?.disconnect();halves?.lost();computer?.reconcile();halves?.start();}} });
+      hub.reset();browser?.reconcile();computer?.reconcile();halves?.start();
       if (first) {
         first = false;
         mark(EVERYTHING); // what was fetched before the head was read
@@ -120,13 +123,13 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         attempt = 0;
         const one = item as Item;
         if (one.kind === "gap") {
-          mark(EVERYTHING);
+          mark(EVERYTHING);hub.reset();
           browser?.disconnect();browser?.reconcile();computer?.disconnect();halves?.lost();computer?.reconcile();halves?.start();
         } else if (one.type === EventType.HostRestarting) {
           browser?.disconnect();computer?.disconnect();halves?.lost();
           swap?.markPending(); // the stream is expected to drop next
         } else {
-          browser?.fact(one);computer?.fact(one);
+          browser?.fact(one);computer?.fact(one);hub.publish(one);
           mark(invalidatesOf(String(one.type)));
         }
       }

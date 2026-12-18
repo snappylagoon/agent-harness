@@ -3,6 +3,7 @@ export * from "./FileView";
 export * from "./Automation";
 export * from "./AutomationExecution";
 export * from "./BrowserAutomation";
+export * from "./ComputerAutomation";
 export * from "./BrowserDriverScript";
 export * from "./HostLoop";
 export * from "./Method";

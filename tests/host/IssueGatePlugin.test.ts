@@ -12,25 +12,14 @@ import type { IHookLookupSource, IHookLookups } from "@agent-harness/kernel";
 import { ISSUE_GATE_MATCHER, issueGateDecision } from "@agent-harness/plugin-issue-gate";
 
 import { CATALOG_DELEGATE_PREFIX } from "../../packages/host/src/BoundAgent";
-import { BUILTIN_HOOKS, issueBeforeDelegationDecision } from "../../packages/host/src/BuiltinHooks";
-import type { DelegationIssueLookupFn } from "../../packages/host/src/BuiltinHooks";
+import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 import { mountPluginHooks } from "../../packages/host/src/PluginHooks";
 
-// The issue-first guard as a bundled plugin (docs/ISSUES.md) decides exactly like the core guard it replaces: one table runs on both.
+// The issue-first guard as a bundled plugin (docs/ISSUES.md; it replaced the former core guard): the table of its decision.
 
 const states: Record<number, IssueState> = { 1: IssueState.Open, 2: IssueState.InProgress, 3: IssueState.Closed };
 
 /** The board of one project chat: issue 1 is open, 2 in progress, 3 closed. Session "plain" has no project, "broken" throws. */
-const lookup: DelegationIssueLookupFn = async (sessionId, number) => {
-  if (sessionId === "plain") {
-    return { project: false, state: null };
-  }
-  if (sessionId === "broken") {
-    throw new Error("storage is down");
-  }
-  return { project: true, state: states[number] ?? null };
-};
-
 const lookupsOf = (sessionId: string): IHookLookups => ({
   getIssue: async (number) => {
     if (sessionId === "broken") {
@@ -64,24 +53,14 @@ const CASES: readonly (readonly [name: string, session: string, toolInput: unkno
   ["a lookup that throws", "broken", { issue: 1 }, true, "storage is down"],
 ];
 
-describe.each([
-  ["core guard", (session: string, toolInput: unknown) => issueBeforeDelegationDecision({ toolInput, sessionId: session === "none" ? null : session, lookup })],
-  ["plugin", (session: string, toolInput: unknown) => issueGateDecision({ toolInput, sessionId: session === "none" ? null : session, lookups: lookupsOf(session) })],
-] as const)("%s", (_who, decide) => {
+describe("the decision", () => {
   test.each(CASES)("%s", async (_name, session, toolInput, blocked, reason) => {
-    const out = await decide(session, toolInput);
+    const out = await issueGateDecision({ toolInput, sessionId: session === "none" ? null : session, lookups: lookupsOf(session) });
     expect(out?.decision ?? null).toBe(blocked ? HookDecisionKind.Block : null);
     if (reason !== null) {
       expect(out?.reason).toContain(reason);
     }
   });
-});
-
-test("the plugin's block reasons equal the core guard's, byte for byte", async () => {
-  for (const [, session, toolInput, blocked] of CASES.filter((row) => row[3] && row[1] !== "broken")) {
-    expect((await issueGateDecision({ toolInput, sessionId: session, lookups: lookupsOf(session) }))?.reason).toBe((await issueBeforeDelegationDecision({ toolInput, sessionId: session, lookup }))?.reason);
-    expect(blocked).toBe(true);
-  }
 });
 
 test("its matcher is the host's catalog delegate prefix", () => {

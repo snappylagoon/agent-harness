@@ -48,7 +48,7 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.ReplaceSeam,
 ]);
 
-/** The capability a registry's `register` needs. A registry not listed (models, providers, harnesses, projectTypes) is not gated. */
+/** The capability a registry's `register` needs. A registry not listed (models, providers, harnesses, projectTypes) is not gated; `hooks` is gated by `requireHookCapability`, which needs the hook kind. */
 export const REGISTRY_CAPABILITY: Partial<Record<RegistryKey, PluginCapabilityName>> = {
   tools: PluginCapability.ContributeTools,
   skills: PluginCapability.ContributeSkills,
@@ -185,6 +185,14 @@ export function requireCapability(options: IGuardOptions, capability: PluginCapa
   if (!set.includes(capability)) {
     options.onDenied?.(options.pluginId, capability);
     throw capabilityDenied(options.pluginId, capability);
+  }
+}
+
+/** What registering a hook needs: `hooks_gate` for a gate, `hooks_observe` or `hooks_gate` for an observer. */
+export function requireHookCapability(options: IGuardOptions, kind: "observe" | "gate"): void {
+  const set = typeof options.effective === "function" ? options.effective() : options.effective;
+  if (kind === "gate" || !set.includes(PluginCapability.HooksObserve)) {
+    requireCapability(options, PluginCapability.HooksGate);
   }
 }
 

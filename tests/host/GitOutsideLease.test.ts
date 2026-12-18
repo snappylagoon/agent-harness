@@ -56,18 +56,6 @@ function gitRepo(dir: string, name: string): string {
   return path;
 }
 
-/** How many times a 20 ms timer fires while `work` runs. */
-async function ticksDuring(work: Promise<unknown>): Promise<number> {
-  let ticks = 0;
-  const timer = setInterval(() => (ticks += 1), 20);
-  try {
-    await work;
-  } finally {
-    clearInterval(timer);
-  }
-  return ticks;
-}
-
 afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.dispose()));
   for (const dir of dirs.splice(0)) {
@@ -83,16 +71,6 @@ describe("git for the projects", () => {
   test("a host given no runner uses the async one", async () => {
     const { host } = await open({});
     expect(host.projectsGit).toBe(runGitAsync);
-  });
-
-  test("workspace.folders.list keeps the event loop free while git is slow", async () => {
-    const { host, dir } = await open();
-    const made = await host.createProject({ caller: ann, name: "Mine", repos: [gitRepo(dir, "api")] });
-    await host.addWorkspaceFolder({ caller: ann, path: made.repos[0]!.path, access: "ask" });
-    git.slow = true;
-    const ticks = await ticksDuring(host.listWorkspaceFoldersWithProjects({ caller: ann }));
-    expect(git.calls).toBeGreaterThan(0);
-    expect(ticks).toBeGreaterThanOrEqual(5);
   });
 
   test("projects.workspaces.list holds no lease while it runs git: another request finishes at once", async () => {

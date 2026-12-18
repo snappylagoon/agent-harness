@@ -34,10 +34,13 @@ export type SpeechOptions = {
   readonly backlog?: number;
 };
 
+export { SpeechError };
+export type { ModelStatus, SpeechStreamItem };
+
 export type CallerInput = { readonly caller: AiCaller };
 
-/** What the host gives the state: the engine port and the call to the transcription model. */
-export type SpeechDeps = {
+/** The speech code sees the host only through this port: the engine and the call to the transcription model. */
+export type SpeechPort = {
   readonly transcriber: LocalTranscriber | undefined;
   readonly transcribe: SpeechServiceOptions["transcribe"];
 };
@@ -102,7 +105,7 @@ export class SpeechState {
   private readonly transcriber: LocalTranscriber | undefined;
   private readonly control: EngineControl | undefined;
 
-  constructor(options: SpeechOptions, deps: SpeechDeps) {
+  constructor(options: SpeechOptions, deps: SpeechPort) {
     this.transcriber = deps.transcriber;
     this.control = options.engine;
     this.models = options.models ?? new ModelLibrary({ dataDir: resolve(options.dataDir ?? "data") });

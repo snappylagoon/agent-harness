@@ -148,7 +148,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const imageUrls = useAttachmentUrls(chips);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   // folder paths in what is pasted or sent are given to the model's file tools, with a notice and an undo (FolderPaths.ts)
-  const folderPaths = useFolderPaths();
+  const folderPaths = useFolderPaths(sessionId);
   const forgetFolderNotices = folderPaths.reset;
   const [previewState, setPreview] = useState<Preview>({ kind: PreviewKind.Closed });
   const preview = previewState.kind === PreviewKind.Text ? previewState.file : null;

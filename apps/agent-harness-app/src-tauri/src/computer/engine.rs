@@ -12,6 +12,15 @@ pub(crate) mod refusal {
     pub(crate) const UNSUPPORTED_TARGET: &str = "unsupported_target";
     pub(crate) const EXPIRED: &str = "expired";
     pub(crate) const CANCELLED_BEFORE_DISPATCH: &str = "cancelled_before_dispatch";
+    pub(crate) const NOT_ACTIONABLE: &str = "not_actionable";
+    pub(crate) const SECURE_INPUT: &str = "secure_input";
+    pub(crate) const MODE_OBSERVE_ONLY: &str = "mode_observe_only";
+}
+
+/// Uncertain codes of the wire (`ComputerUncertainCode`): the engine acted and the outcome is not known. Never replayed.
+pub(crate) mod uncertain {
+    pub(crate) const MUTATION_OUTCOME_UNKNOWN: &str = "mutation_outcome_unknown";
+    pub(crate) const CANCELLED_AFTER_DISPATCH: &str = "cancelled_after_dispatch";
 }
 
 /// Snapshot limits (`COMPUTER_CONTROLLER_LIMITS` on the TypeScript side).
@@ -19,6 +28,8 @@ pub(crate) const MAX_APPS_LISTED: usize = 50;
 pub(crate) const MAX_SNAPSHOT_NODES: usize = 500;
 pub(crate) const MAX_SNAPSHOT_TEXT_CHARS: usize = 20_000;
 pub(crate) const MAX_NAME_CHARS: usize = 2000;
+/// Pause between two typed characters in ms (`COMPUTER_CONTROLLER_LIMITS.typingPaceMs`).
+pub(crate) const TYPING_PACE_MS: u64 = 15;
 
 /// What one engine can do. The host reads these flags and never assumes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +99,14 @@ pub(crate) enum EngineError {
     StaleElement,
     ElevatedWindow,
     UnsupportedTarget,
+    /// The element cannot take this action (disabled, off screen, unreachable, a key that does not parse).
+    NotActionable,
+    /// `type` into a password field: refused before any input.
+    PasswordField,
+    /// The foreground is a secure desktop (for example a UAC prompt): no input goes there.
+    SecureInput,
+    /// A fault after input was dispatched: the outcome is unknown and the controller never replays it. Holds an `uncertain` code.
+    Uncertain(&'static str),
 }
 
 impl EngineError {
@@ -98,7 +117,16 @@ impl EngineError {
             EngineError::StaleElement => refusal::STALE_ELEMENT,
             EngineError::ElevatedWindow => refusal::ELEVATED_WINDOW,
             EngineError::UnsupportedTarget => refusal::UNSUPPORTED_TARGET,
+            EngineError::NotActionable => refusal::NOT_ACTIONABLE,
+            EngineError::PasswordField => refusal::PASSWORD_FIELD,
+            EngineError::SecureInput => refusal::SECURE_INPUT,
+            EngineError::Uncertain(code) => code,
         }
+    }
+
+    /// True for a fault after dispatch: the receipt is `uncertain`, not `refused`.
+    pub(crate) fn is_uncertain(&self) -> bool {
+        matches!(self, EngineError::Uncertain(_))
     }
 }
 
@@ -115,6 +143,22 @@ pub(crate) trait ComputerEngine {
     fn snapshot(&mut self) -> EngineResult<Snapshot>;
     /// Release the attached window. Detaching with nothing attached is not an error.
     fn close(&mut self) -> EngineResult<()>;
+    /// Click an element of the latest snapshot: a UI Automation pattern first, input second.
+    fn click(&mut self, _element_ref: &str) -> EngineResult<()> {
+        Err(EngineError::NativeUnavailable)
+    }
+    /// Type text into an element of the latest snapshot. Refuses a password field before any input.
+    fn type_text(&mut self, _element_ref: &str, _text: &str) -> EngineResult<()> {
+        Err(EngineError::NativeUnavailable)
+    }
+    /// Press a key or a key combination (`Ctrl+Shift+A`, `Enter`, `F5`).
+    fn press_key(&mut self, _key: &str) -> EngineResult<()> {
+        Err(EngineError::NativeUnavailable)
+    }
+    /// Release every key and button still held. Called on reset, close and drop. Nothing held is not an error.
+    fn release_input(&mut self) -> EngineResult<()> {
+        Ok(())
+    }
 }
 
 /// Remove Unicode format characters (category Cf: bidi controls, zero-width, tag characters) from a name.
@@ -201,10 +245,21 @@ mod tests {
             (EngineError::StaleElement, "stale_element"),
             (EngineError::ElevatedWindow, "elevated_window"),
             (EngineError::UnsupportedTarget, "unsupported_target"),
+            (EngineError::NotActionable, "not_actionable"),
+            (EngineError::PasswordField, "password_field"),
+            (EngineError::SecureInput, "secure_input"),
+            (EngineError::Uncertain(uncertain::MUTATION_OUTCOME_UNKNOWN), "mutation_outcome_unknown"),
+            (EngineError::Uncertain(uncertain::CANCELLED_AFTER_DISPATCH), "cancelled_after_dispatch"),
         ];
         for (error, code) in table {
             assert_eq!(error.code(), code);
         }
+    }
+
+    #[test]
+    fn only_a_fault_after_dispatch_is_uncertain() {
+        assert!(EngineError::Uncertain(uncertain::MUTATION_OUTCOME_UNKNOWN).is_uncertain());
+        assert!(!EngineError::NotActionable.is_uncertain());
     }
 
     #[test]

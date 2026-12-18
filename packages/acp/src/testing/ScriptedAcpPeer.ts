@@ -78,6 +78,10 @@ export interface ScriptedAcpPeerOptions {
   script: PeerStep[];
 }
 
+/** The peer: between steps (idle), inside `advance` (running), or closed for good (disposed). */
+const PeerPhase = { Idle: "idle", Running: "running", Disposed: "disposed" } as const;
+type PeerPhase = (typeof PeerPhase)[keyof typeof PeerPhase];
+
 interface PendingExpectReply {
   id: JsonRpcId;
   params: unknown;
@@ -103,8 +107,7 @@ export class ScriptedAcpPeer {
   private nextRequestId = 1;
   private nextAnon = 0;
   private waiters: Array<() => void> = [];
-  private running = false;
-  private disposed = false;
+  private phase: PeerPhase = PeerPhase.Idle;
 
   constructor(
     private readonly script: PeerStep[],
@@ -164,7 +167,7 @@ export class ScriptedAcpPeer {
   }
 
   dispose(): void {
-    this.disposed = true;
+    this.phase = PeerPhase.Disposed;
     if (this.delayTimer) clearTimeout(this.delayTimer);
     try {
       this.duplex?.close();
@@ -213,8 +216,8 @@ export class ScriptedAcpPeer {
   }
 
   private advance(): void {
-    if (this.running || this.disposed) return;
-    this.running = true;
+    if (this.phase !== PeerPhase.Idle) return;
+    this.phase = PeerPhase.Running;
     try {
       for (;;) {
         if (this.awaiting) {
@@ -253,7 +256,7 @@ export class ScriptedAcpPeer {
         }
       }
     } finally {
-      this.running = false;
+      if (this.phase === PeerPhase.Running) this.phase = PeerPhase.Idle;
       this.wake();
     }
   }

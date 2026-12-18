@@ -4,8 +4,8 @@ import {
   type AcpAvailableCommand,
   type AcpSessionUpdate,
 } from "@agent-harness/acp";
-import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
-import { AiToolCallState } from "@agent-harness/agent/tools/Call";
+import { AiAgentEventKind } from "@agent-harness/agent";
+import { AiToolCallState } from "@agent-harness/agent/ToolAuthorization";
 import { AcpCommandPrefix, AcpModeId, AghaDeltaKind } from "./Constants.ts";
 import { newTranslateContext, translateFeedEvent, type FeedEvent, type TranslateContext } from "./Translate.ts";
 
@@ -83,11 +83,13 @@ export function transcriptToUpdates(turns: readonly unknown[], sessionId = "repl
         if (!isRecord(part)) {
           continue;
         }
-        switch (part.kind) {
+        // the stored part is open wire data (any kind a later version writes): an unknown kind is skipped, so the switch is on a plain string
+        const kind = str(part.kind);
+        switch (kind) {
           case "text":
           case "reasoning":
             if (message.role === "assistant") {
-              feed({ kind: AiAgentEventKind.ModelDelta, delta: { kind: part.kind === "text" ? AghaDeltaKind.Text : AghaDeltaKind.Reasoning, text: part.text } });
+              feed({ kind: AiAgentEventKind.ModelDelta, delta: { kind: kind === "text" ? AghaDeltaKind.Text : AghaDeltaKind.Reasoning, text: part.text } });
             }
             break;
           case "tool_use": {

@@ -6,8 +6,8 @@ import {
   type AcpSessionUpdate,
   type AcpToolCallContent,
 } from "@agent-harness/acp";
-import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
-import { AiToolCallState } from "@agent-harness/agent/tools/Call";
+import { AiAgentEventKind } from "@agent-harness/agent";
+import { AiToolCallState } from "@agent-harness/agent/ToolAuthorization";
 import { AghaDeltaKind, acpToolKindOf } from "./Constants.ts";
 
 /**

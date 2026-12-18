@@ -1,6 +1,7 @@
 import { EventType } from "@agent-harness/event-bus";
 import { HARNESS_IDS, HarnessAvailability, HarnessId } from "@agent-harness/core/Harnesses";
 import { fail } from "@agent-harness/client-sdk/testing";
+import { WireErrorCode } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
@@ -75,7 +76,7 @@ export function createHarnesses(deps: HarnessesDeps): Script {
     "harnesses.signIn": (params) => {
       const id = String((params as { harnessId: string }).harnessId) as HarnessId;
       const seed = SEEDS[id];
-      if (seed === undefined) throw fail("invalid_params", `No harness ${id}`);
+      if (seed === undefined) throw fail(WireErrorCode.InvalidParams, `No harness ${id}`);
       if (stateOf(id) !== HarnessAvailability.SignedOut) throw fail("harness_not_signed_out", `${seed.name} is not signed out`);
       const terminal = deps.openTerminal();
       // The demo login ends at once: the harness becomes ready and the host tells the list.

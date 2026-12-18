@@ -1,5 +1,5 @@
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import {
+  AiCallErrorKind,
   type AiCallError,
   isAiCallError,
   type AiTurn,

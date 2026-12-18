@@ -10,7 +10,7 @@ export const SAFE_MODE_ENV = "AGENT_HARNESS_SAFE_MODE";
 export const safeModeFromEnv = (env: Readonly<Record<string, string | undefined>> = process.env): boolean => env[SAFE_MODE_ENV] === "1";
 
 /** The stages of a kill, in order: what a plugin put in hooks, then in the turn tools, then its services (the registrations, last). */
-export const KillStage = { Hooks: "hooks", TurnTools: "turn_tools", Services: "services" } as const;
+export const KillStage = { Hooks: "hooks", TurnTools: PluginCapability.TurnTools, Services: "services" } as const;
 export type KillStage = (typeof KillStage)[keyof typeof KillStage];
 
 export const KILL_ORDER: readonly KillStage[] = [KillStage.Hooks, KillStage.TurnTools, KillStage.Services];

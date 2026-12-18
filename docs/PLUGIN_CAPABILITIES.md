@@ -1,6 +1,6 @@
 # Plugin capabilities
 
-Status: Partly built. Step w0 is built: the capability enum and parser, the trust tiers, the grant reducer and the error code. Nothing is enforced yet. Steps w1 to w10 are planned. See `specs/2026-12-17-plugin-capabilities-plan.md`.
+Status: Partly built. Steps w0 to w7 are built, except w8 (the native bridge, spec only) and w9 (worker isolation, spec only). The foundation fixes f0 to f8 are built (`specs/2026-12-18-plugin-foundation-fixes-plan.md`). `network`, `fs`, `native` and `mcp_servers` are declared only: no code path checks them. See `specs/2026-12-17-plugin-capabilities-plan.md`.
 
 ## Purpose
 
@@ -87,7 +87,7 @@ Default expiry: `once` or `session` for high-risk capabilities, 30 days for the 
 
 ## Error code
 
-`capability_denied` is `AiErrorCode.CapabilityDenied` in `packages/core/src/ErrorCodes.ts`. A use of a capability outside the effective set throws it (w1: the registry gates and the guarded `ctx`). The kernel also tells the host through `onCapabilityDenied`; the host keeps the last 100 in memory (`PluginGrants.denials()`). The audit event on the bus is w6.
+`capability_denied` is `AiErrorCode.CapabilityDenied` in `packages/core/src/ErrorCodes.ts`. A use of a capability outside the effective set throws it (w1: the registry gates and the guarded `ctx`). The kernel also tells the host through `onCapabilityDenied`. The host records each denial as a `plugin.audit` event (`config:admin` scope). A person reads the trail through the method `plugins.audit.list`: rows `{ plugin, capability, tier, kind, at }`, with no payload. See "Audit, safe mode and kill (w6)".
 
 ## Grants in the host (w1)
 
@@ -134,15 +134,15 @@ In the host (`packages/host/src/PluginTurnTools.ts`, wired in `registryAgentSour
 
 ## Enforced and promised
 
-In-process code cannot be sandboxed. Planned enforcement (w1 and later):
+In-process code cannot be sandboxed. Enforcement today:
 
 - **Enforced:** registry `register` calls, hooks, turn tools, events, `ctx.data`, `ctx.secrets` and seam replacement. Each plugin gets a capability-checked `ctx`.
 - **Promise only**, until `isolation: worker` (w9): `network`, `fs` and `native` from plugin code. The grant is a promise and an audit line.
 - **Native** goes through one host command with a fixed allow-list (w8, spec only): see Native bridge below.
 
-### Isolation: worker (not built)
+### Isolation: worker (not built, refused)
 
-A plugins-file row may later say `isolation: worker`: the module runs in a Bun Worker and its `ctx` is an RPC proxy to the host, so `network`, `fs` and `native` are enforced. It is specified in [the spec](specs/2026-12-18-plugin-worker-isolation-spec.md) and not built. Today the field is not in the schema, so a row that has it is an error, and `worker` will stay refused until built.
+A plugins-file row may later say `isolation: worker`: the module runs in a Bun Worker and its `ctx` is an RPC proxy to the host, so `network`, `fs` and `native` are enforced. It is specified in [the spec](specs/2026-12-18-plugin-worker-isolation-spec.md) and not built. Today the plugins-file schema accepts `isolation: process` (the default) and `isolation: worker`, but the parser refuses a `worker` row with an error (`WORKER_ISOLATION_NOT_BUILT_MESSAGE` in `packages/kernel/src/Config.ts`) until w9 is built. The plugin never runs in a worker.
 
 ## Events (w5)
 
@@ -153,6 +153,47 @@ A plugin reaches the bus only through `ctx.pluginEvents` (docs/EVENT_BUS.md, "Pl
 - **Deny list.** Whatever the grant, a plugin is never told `external.*`, a per-person type (`notification.*`, `approval.*`, the self-edit approval pair) or an event of another tenant. Another plugin's `plugin.<other>.**` needs a topic that names it.
 - **Read only.** The handler gets a frozen copy of the event, never a bus handle.
 - **Tier.** `events_*` is auto for bundled and ask for the other tiers (the tier table).
+
+## Foundation rules (f0 to f6, f10)
+
+### Capability rule
+
+| `capabilities` field | Effective declared set |
+|---|---|
+| absent | the legacy set: every `contribute_*`, nothing else (no `turn_tools`, no `hooks_*`) |
+| present | exactly the listed capabilities, nothing implicit |
+
+A bundled plugin that omits the field logs one warning that names the plugin. Every bundled plugin lists its capabilities explicitly.
+
+### Gate rule
+
+| Hook | Breaker | Result |
+|---|---|---|
+| gate | open | `block` (fail closed), with a reason that names the plugin |
+| observer | open | skipped, no verdict |
+
+The budget of 50 invocations per turn counts matched calls only. A built-in `block` runs before a plugin `ask` and wins. See [HOOKS.md](HOOKS.md).
+
+### Revoke rule
+
+A turn tool checks its grant at each call. A revoked or expired grant gives `capability_denied` from the next call in the same turn. `PluggedRuntime.aclose` bounds each cleanup at 5 s and logs `plugin:<id>` on a timeout.
+
+### List and the enabled filter
+
+A turn-tools entry may give `list(query)`, with `query` as `{ sessionId }` or `{ projectRoot }`. Rows are `{ name, description, access, scope?, skill?, state? }`. They feed `tools.list` and the `linked_tools` of `skills.list`. A `list` that throws gives no rows and is logged. After the union, the host filters the plugged tools by the agent's `tools.enabled`.
+
+### Plugin events in the app
+
+The event `plugin.<id>.changed` refreshes the plugins list and the tool and skill lists in the app (the invalidation table in `apps/agent-harness-app/src/features/events/invalidation/index.ts`). `plugin.audit` has no screen: it is read on demand.
+
+### Trust from the source
+
+The host passes the row source (`marketplace`, `agent`, `bundled` or `path`) to the kernel. `trustFromSource` maps it to a tier. A `path` stays `user`. A `marketplace` plugin that asks for `native` is refused.
+
+### Rules with no code
+
+- **Names.** A plugin tool never shadows a core tool. A migration of a core tool into a plugin therefore switches at one point: remove the core tool and add the plugin tool in the same change. The parallel run is a test.
+- **Evidence.** A guarded text of a bundled plugin needs a row `<plugin>/<id>` in `tests/guards/evidence-gate.json`, with a benchmark report in `docs/specs/reports/`. A plugin cannot add rows, and the file is on the never-list, so a person adds the row.
 
 ## The never-list
 
@@ -221,8 +262,9 @@ The issue-first guard moved from the host core into the bundled plugin `issue-ga
 - w1 built: declared capabilities, the registry and `ctx` gates, `plugin_grants`, the host grant service, the operator `allow` list, `plugins.grants.*` and the `plugins.list` fields. `network`, `fs`, `native` and `mcp_servers` are declared only.
 - w8 spec only: the native bridge spec, `native:<cap>` refused for marketplace and self_edited, not enforced for the rest; no Tauri code.
 - w5 built: the kernel `ctx.pluginEvents` gate (`events_publish`, `events_subscribe:<topic>`), the host service on the transactional bus, `mayPluginReceive` and its guards.
-- w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host). The later steps are not built.
-- w3 to w5, w7 and w10 planned: see the plan (w4 is built, see above).
-- w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages wait for the w2 and w4 registries.
+- w3 built: host lookups for hooks. w7 built: the bundled plugin `issue-gate`. w9 (worker isolation) and w10 are not built.
+- w2 built: the `hooks` registry and `registerHook`, `hooks_observe` and `hooks_gate` enforced, plugin hooks in the host dispatcher (order, budget, breaker, fail closed, cancel, unmount, global kill), and `builtinHook` as the only mint of a built-in. w4 built: the `turnTools` registry and `registerTurnTools` (kernel), the per-turn union, owner and cleanup (host).
+- w6 built: the host audit trail (`PluginAudit`, `plugin.audit`), safe mode for every non-bundled plugin, the per-plugin kill with its stage order, the global kill flag and the methods `plugins.kill`, `plugins.safe_mode.set` and `plugins.kill_all.set`. The `hooks` and `turn_tools` stages are filled by the w2 and w4 registries.
+- f0 to f6 built (foundation fixes): the gate rule, `plugins.audit.list` and its scope, the capability rule, per-call revoke and bounded cleanup, `list` and the enabled filter, the plugin event pattern in the app, trust from the source. f7 built: the workspace link check compares real paths. f8: the combined-run failures were stale expectations, no code change (`specs/reports/2026-12-18-combined-run-test-failures.md`). f10: this page.
 
 See also [PLUGINS.md](PLUGINS.md), [HOOKS.md](HOOKS.md) and [PLUGIN_DATA.md](PLUGIN_DATA.md).

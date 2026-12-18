@@ -70,6 +70,17 @@ mod engine_win {
         PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use ::windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible};
+    use super::super::input::*;
+    use ::windows::Win32::Foundation::RECT;
+    use ::windows::Win32::UI::Accessibility::IUIAutomationElement;
+    use ::windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
+        MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
+    };
+    use ::windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetSystemMetrics, GetWindowRect, IsIconic, SetForegroundWindow, ShowWindow, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+        SM_YVIRTUALSCREEN, SW_RESTORE,
+    };
 
     /// Process facts that the identity and the elevation check need.
     struct ProcessFacts {
@@ -158,6 +169,76 @@ mod engine_win {
         handles
     }
 
+    /// Time the OS gets to move the foreground after `SetForegroundWindow`.
+    const FOREGROUND_SETTLE_MS: u64 = 50;
+
+    /// One `SendInput` call with one event. Every event carries `OWN_INPUT_TAG`. True when the OS took it.
+    fn send(input: INPUT) -> bool {
+        unsafe { SendInput(&[input], std::mem::size_of::<INPUT>() as i32) == 1 }
+    }
+
+    fn key_event(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: OWN_INPUT_TAG } } }
+    }
+
+    fn mouse_event(dx: i32, dy: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
+        INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: OWN_INPUT_TAG } } }
+    }
+
+    fn sent(ok: bool) -> StepResult {
+        if ok {
+            StepResult::Done
+        } else {
+            StepResult::Failed
+        }
+    }
+
+    fn virtual_desktop() -> Rect {
+        unsafe {
+            let (x, y) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
+            Rect { left: x, top: y, right: x + GetSystemMetrics(SM_CXVIRTUALSCREEN), bottom: y + GetSystemMetrics(SM_CYVIRTUALSCREEN) }
+        }
+    }
+
+    fn window_rect(hwnd: HWND) -> Option<Rect> {
+        let mut rect = RECT::default();
+        unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
+        Some(Rect { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })
+    }
+
+    fn foreground_now(target: HWND) -> ForegroundState {
+        let foreground = unsafe { GetForegroundWindow() };
+        let foreground_pid = if foreground.0.is_null() { 0 } else { window_pid(foreground) };
+        foreground_state(foreground.0 as isize, target.0 as isize, foreground_pid, window_pid(target))
+    }
+
+    /// Bring the granted window to the front only when it is not there. Input never goes out before this says `Done`.
+    fn ensure_foreground(target: HWND) -> StepResult {
+        match foreground_now(target) {
+            ForegroundState::Ready => StepResult::Done,
+            ForegroundState::Secure => StepResult::Refuse(EngineError::SecureInput),
+            ForegroundState::Bring => {
+                unsafe {
+                    if IsIconic(target).as_bool() {
+                        let _ = ShowWindow(target, SW_RESTORE);
+                    }
+                    let _ = SetForegroundWindow(target);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(FOREGROUND_SETTLE_MS));
+                match foreground_now(target) {
+                    ForegroundState::Ready => StepResult::Done,
+                    ForegroundState::Secure => StepResult::Refuse(EngineError::SecureInput),
+                    ForegroundState::Bring => StepResult::NotSupported,
+                }
+            }
+        }
+    }
+
+    fn move_pointer(x: i32, y: i32) -> StepResult {
+        let (nx, ny) = normalize_absolute(x, y, virtual_desktop());
+        sent(send(mouse_event(nx, ny, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)))
+    }
+
     /// The real engine: reads windows and their UI Automation tree. It lives on one thread (COM apartment).
     pub(crate) struct WindowsEngine {
         automation: uia_win::Automation,
@@ -165,6 +246,7 @@ mod engine_win {
         own_elevated: bool,
         attached: Option<(WindowIdentity, isize)>,
         refs: RefTable,
+        held: HeldInput,
     }
 
     impl WindowsEngine {
@@ -175,7 +257,7 @@ mod engine_win {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             }
             let automation = uia_win::Automation::new().map_err(|_| EngineError::NativeUnavailable)?;
-            Ok(WindowsEngine { automation, own_process_id: unsafe { GetCurrentProcessId() }, own_elevated: own_elevated(), attached: None, refs: RefTable::default() })
+            Ok(WindowsEngine { automation, own_process_id: unsafe { GetCurrentProcessId() }, own_elevated: own_elevated(), attached: None, refs: RefTable::default(), held: HeldInput::default() })
         }
 
         fn live_window(&self, identity: &WindowIdentity) -> EngineResult<(WindowInfo, isize)> {
@@ -191,11 +273,64 @@ mod engine_win {
             check_attach(identity, &live)?;
             Ok((live, handle))
         }
+
+        /// The live element of a ref of the latest snapshot. A foreign or older ref is `StaleElement`.
+        fn element(&self, element_ref: &str) -> EngineResult<IUIAutomationElement> {
+            let (_, handle) = self.attached.as_ref().ok_or(EngineError::StaleTarget)?;
+            let id = self.refs.resolve(element_ref)?;
+            self.automation.find(HWND(*handle as *mut _), id).ok_or(EngineError::StaleElement)
+        }
+
+        /// The window must still be the granted one and not elevated before any input; returns its handle.
+        fn drive_window(&self) -> EngineResult<HWND> {
+            let (identity, _) = self.attached.clone().ok_or(EngineError::StaleTarget)?;
+            let (_, handle) = self.live_window(&identity)?;
+            Ok(HWND(handle as *mut _))
+        }
+
+        /// Perform one step. Thin: the decision of which step and what follows is `run_plan`'s.
+        fn exec(&self, step: &Step) -> StepResult {
+            let hwnd = self.attached.as_ref().map(|(_, handle)| HWND(*handle as *mut _));
+            let on_element = |element_ref: &str, act: &dyn Fn(&IUIAutomationElement) -> StepResult| match self.element(element_ref) {
+                Ok(element) => act(&element),
+                Err(error) => StepResult::Refuse(error),
+            };
+            match step {
+                Step::UiaInvoke { element_ref } => on_element(element_ref, &uia_win::invoke),
+                Step::UiaSetValue { element_ref, text } => on_element(element_ref, &|e| uia_win::set_value(e, &text.0)),
+                Step::UiaFocus { element_ref } => on_element(element_ref, &uia_win::focus),
+                Step::Foreground => hwnd.map_or(StepResult::Failed, ensure_foreground),
+                Step::MoveToElement { element_ref } => {
+                    let Some(window) = hwnd.and_then(window_rect) else { return StepResult::Failed };
+                    on_element(element_ref, &|e| match pointer_target(uia_win::facts(e).1, window) {
+                        Some((x, y)) => move_pointer(x, y),
+                        None => StepResult::NotSupported,
+                    })
+                }
+                Step::KeyDown(k) => sent(send(key_event(k.vk, 0, if k.extended { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) }))),
+                Step::KeyUp(k) => sent(send(key_event(k.vk, 0, KEYEVENTF_KEYUP | if k.extended { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) }))),
+                Step::UnicodeDown(unit) => sent(send(key_event(0, *unit, KEYEVENTF_UNICODE))),
+                Step::UnicodeUp(unit) => sent(send(key_event(0, *unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP))),
+                Step::MouseDown(Button::Left) => sent(send(mouse_event(0, 0, MOUSEEVENTF_LEFTDOWN))),
+                Step::MouseUp(Button::Left) => sent(send(mouse_event(0, 0, MOUSEEVENTF_LEFTUP))),
+                Step::Pause(ms) => {
+                    std::thread::sleep(std::time::Duration::from_millis(*ms));
+                    StepResult::Done
+                }
+            }
+        }
+
+        fn run(&mut self, plan: Plan) -> EngineResult<()> {
+            let mut held = std::mem::take(&mut self.held);
+            let result = run_plan(&plan, &mut held, &|| false, &mut |step| self.exec(step));
+            self.held = held;
+            result
+        }
     }
 
     impl ComputerEngine for WindowsEngine {
         fn capabilities(&self) -> EngineCapabilities {
-            EngineCapabilities { can_observe: true, can_drive: false, can_screenshot: false, reports_elevated: true }
+            EngineCapabilities { can_observe: true, can_drive: true, can_screenshot: false, reports_elevated: true }
         }
 
         fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {
@@ -222,9 +357,44 @@ mod engine_win {
         }
 
         fn close(&mut self) -> EngineResult<()> {
+            let _ = self.release_input();
             self.attached = None;
             self.refs.clear();
             Ok(())
+        }
+
+        fn click(&mut self, element_ref: &str) -> EngineResult<()> {
+            self.drive_window()?;
+            let (facts, _) = uia_win::facts(&self.element(element_ref)?);
+            let plan = InputPlanner::default().plan_click(element_ref, &facts)?;
+            self.run(plan)
+        }
+
+        fn type_text(&mut self, element_ref: &str, text: &str) -> EngineResult<()> {
+            self.drive_window()?;
+            let (facts, _) = uia_win::facts(&self.element(element_ref)?);
+            let plan = InputPlanner::default().plan_type(element_ref, text, &facts)?;
+            self.run(plan)
+        }
+
+        fn press_key(&mut self, key: &str) -> EngineResult<()> {
+            self.drive_window()?;
+            let plan = InputPlanner::default().plan_key(key)?;
+            self.run(plan)
+        }
+
+        fn release_input(&mut self) -> EngineResult<()> {
+            for step in self.held.release_all() {
+                let _ = self.exec(&step);
+            }
+            Ok(())
+        }
+    }
+
+    impl Drop for WindowsEngine {
+        /// Nothing stays pressed when the engine goes away.
+        fn drop(&mut self) {
+            let _ = self.release_input();
         }
     }
 

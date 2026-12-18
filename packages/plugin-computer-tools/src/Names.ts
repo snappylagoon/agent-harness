@@ -23,6 +23,9 @@ export const UNTRUSTED_SCREEN_CONTENT = "UNTRUSTED_SCREEN_CONTENT";
 /** The rules of a call that the plugin refuses itself. */
 export const ComputerRule = {
   Unavailable: "computer_unavailable",
+  /** The port refuses attach with mode drive while drive is not reachable (step s5). */
+  DriveUnavailable: "mode_drive_unavailable",
+  GateDenied: "gate_denied",
   NoBinding: "Computer generation binding unavailable",
   OutputCeiling: "Computer observation exceeds output ceiling",
 } as const;

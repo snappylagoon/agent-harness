@@ -40,7 +40,7 @@ import type { HarnessModelList } from "@agent-harness/harnesses";
 import type { HarnessStatusView, HarnessesOptions, SignInResult } from "./methods/Harnesses";
 import { hostLookupSource } from "./HookLookups";
 import { mountPluginHooks } from "./PluginHooks";
-import { hostDefaultOptions, pluginDelegateOptions } from "./PluginDelegates";
+import { pluginDelegateOptions } from "./PluginDelegates";
 import { pluginTurnTools } from "./PluginTurnTools";
 import type { PluggedTools } from "./PluginTurnTools";
 import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
@@ -1428,8 +1428,8 @@ export function registryAgentSource(
         const placeholder = await registryAgent(root, { ...agent, name: "agent", tools: [], delegates: [], commit: options.commit, provenance: false });
         const lead = catalogLeadOf(bound);
         const delegateScope = { sessionId: session.id, projectId: project === null ? null : project.projectId, leadId: lead.id };
-        // what each delegate's tool takes: the plugins' options folded now (the host default where none spoke); no plugin source: the default
-        const optionsOf = lead.delegates.length === 0 ? (): IDelegateOptions => ({}) : delegateOptions === undefined ? (): IDelegateOptions => hostDefaultOptions(delegateScope) : await delegateOptions(delegateScope, lead.delegates);
+        // what each delegate's tool takes: the plugins' options folded now (nothing where none spoke); no plugin source: nothing
+        const optionsOf = lead.delegates.length === 0 ? (): IDelegateOptions => ({}) : delegateOptions === undefined ? (): IDelegateOptions => ({}) : await delegateOptions(delegateScope, lead.delegates);
         delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, optionsOf)];
       }
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after

@@ -96,6 +96,15 @@ describe("session/update to signals", () => {
     expect(m.update({ sessionUpdate: U.UsageUpdate })).toEqual([]);
     expect(Object.fromEntries(m.ignored)).toEqual({ plan: 1, usage_update: 2 });
   });
+
+  test("session_info_update with a title emits session_titled and ignores blank titles", () => {
+    const m = mapper();
+    expect(m.update({ sessionUpdate: U.SessionInfoUpdate, title: "  Fix branch sync  " })).toEqual([
+      { signal: "session_titled", title: "Fix branch sync" },
+    ]);
+    expect(m.update({ sessionUpdate: U.SessionInfoUpdate, title: "   " })).toEqual([]);
+    expect(m.update({ sessionUpdate: U.SessionInfoUpdate, title: null })).toEqual([]);
+  });
 });
 
 describe("stop reason to end", () => {

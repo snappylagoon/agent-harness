@@ -38,6 +38,7 @@ import {
   aiModelFailure,
   aiModelFinished,
   aiModelStarted,
+  aiSessionTitled,
   aiToolEnded,
   aiToolStarted,
 } from "../Signals";
@@ -176,6 +177,10 @@ export class Normaliser {
           this.ranOn(model);
         }
         return this.flush();
+      }
+      case "session_title": {
+        const title = event.title.trim();
+        return title === "" ? [] : [aiSessionTitled(title)];
       }
       case "unrecognised": {
         this.unrecognised.push(event);

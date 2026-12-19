@@ -88,6 +88,7 @@ export const CodexNotification = {
   ReasoningTextDelta: "item/reasoning/textDelta",
   ReasoningSummaryPartAdded: "item/reasoning/summaryPartAdded",
   TokenUsageUpdated: "thread/tokenUsage/updated",
+  ThreadNameUpdated: "thread/name/updated",
   Error: "error",
 } as const;
 export type CodexNotification = (typeof CodexNotification)[keyof typeof CodexNotification];
@@ -95,7 +96,6 @@ export type CodexNotification = (typeof CodexNotification)[keyof typeof CodexNot
 /** Notifications Codex prints that a turn does not need: read and dropped, not reported as unrecognised (all named in the 0.178 schema). */
 export const CodexQuietNotification = {
   ThreadStatusChanged: "thread/status/changed",
-  ThreadNameUpdated: "thread/name/updated",
   McpStartupStatus: "mcpServer/startupStatus/updated",
   CommandOutputDelta: "item/commandExecution/outputDelta",
   FileChangeOutputDelta: "item/fileChange/outputDelta",

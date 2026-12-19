@@ -27,6 +27,7 @@ export {
   AiQuestionAnsweredSchema,
   AiQuestionAskedSchema,
   AiQuestionExpiredSchema,
+  AiSessionTitledSchema,
   AiToolEndedSchema,
   AiToolStartedSchema,
   aiApprovalAsked,
@@ -40,6 +41,7 @@ export {
   aiQuestionAnswered,
   aiQuestionAsked,
   aiQuestionExpired,
+  aiSessionTitled,
   aiToolEnded,
   aiToolStarted,
 } from "./Signals";
@@ -56,6 +58,7 @@ export type {
   AiQuestionAnswered,
   AiQuestionAsked,
   AiQuestionExpired,
+  AiSessionTitled,
   AiToolEnded,
   AiToolStarted,
 } from "./Signals";

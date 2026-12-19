@@ -6,14 +6,18 @@ import {
   aiHarnessEnd,
   aiModelFinished,
   aiModelStarted,
+  aiSessionTitled,
   aiToolEnded,
   aiToolStarted,
 } from "@agent-harness/agent/harness/Signals";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { aiToolCompleted } from "@agent-harness/agent/tools/Contract";
-import { AiRole } from "@agent-harness/core/Messages";
-import { agentContext, eventsOf, recordingStep, toolCall } from "./EngineSupport";
+import { AiRole, aiMessageToolResults } from "@agent-harness/core/Messages";
+import { AiStopReason, AiTurnSchema, AiUsageSchema, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
+import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
+import { titled } from "@agent-harness/agent/records/Messages";
+import { agentContext, answer, eventsOf, recordingStep, toolCall, user } from "./EngineSupport";
 
 const done = aiToolCompleted("ok");
 
@@ -52,5 +56,151 @@ describe("a harness that says a tool ended more than once", () => {
     const { result, events } = await run(aiToolEnded("t1", done), aiToolEnded("t1", aiToolCompleted("again")));
     expect(result.status).toBe(AiTurnOutcome.Completed);
     expect(eventsOf(events, "tool.result")).toHaveLength(1);
+  });
+});
+
+describe("a harness that emits another assistant message while a tool call is still open", () => {
+  test("closes the open call before appending a follow-up text message and ignores late tool signals", async () => {
+    const { step, events } = recordingStep();
+    const result = await drive(
+      script(
+        aiModelStarted("m1", "antigravity:test"),
+        aiModelFinished(toolCall("execute", { id: "call_1" })),
+        aiModelStarted("m2", "antigravity:test"),
+        aiModelFinished(answer("continuing after background command")),
+        aiToolStarted("call_1"),
+        aiToolEnded("call_1", done),
+        aiHarnessEnd(AiTurnOutcome.Completed),
+      ),
+      agentContext(),
+      step,
+      { name: "antigravity", closer: CLOSE },
+    );
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(aiMessagesOpenToolUseIds(result.context.messages)).toEqual([]);
+    const toolMessages = result.context.turn.messages.filter((m) => m.role === AiRole.TOOL);
+    expect(toolMessages).toHaveLength(1);
+    expect(aiMessageToolResults(toolMessages[0]!)[0]?.toolUseId).toBe("call_1");
+    expect(eventsOf(events, "tool.result")).toHaveLength(1);
+  });
+
+  test("closes an overlapping tool call before appending a second tool call message", async () => {
+    const { step } = recordingStep();
+    const result = await drive(
+      script(
+        aiModelStarted("m1", "codex:test"),
+        aiModelFinished(toolCall("shell", { id: "exec-1" })),
+        aiToolStarted("exec-1"),
+        aiModelStarted("m2", "codex:test"),
+        aiModelFinished(toolCall("shell", { id: "exec-2" })),
+        aiToolStarted("exec-2"),
+        aiToolEnded("exec-1", aiToolCompleted("late-1")),
+        aiToolEnded("exec-2", aiToolCompleted("ok-2")),
+        aiHarnessEnd(AiTurnOutcome.Completed),
+      ),
+      agentContext(),
+      step,
+      { name: "codex", closer: CLOSE },
+    );
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(aiMessagesOpenToolUseIds(result.context.messages)).toEqual([]);
+    const toolMessages = result.context.turn.messages.filter((m) => m.role === AiRole.TOOL);
+    expect(toolMessages).toHaveLength(2);
+    expect(aiMessageToolResults(toolMessages[0]!)[0]?.toolUseId).toBe("exec-1");
+    expect(aiMessageToolResults(toolMessages[1]!)[0]).toMatchObject({ toolUseId: "exec-2", output: "ok-2", isError: false });
+  });
+
+  test("flushes completed sibling results before closing the remaining open call in a batch", async () => {
+    const { step } = recordingStep();
+    const batch = AiTurnSchema.parse({
+      message: {
+        id: null,
+        role: AiRole.ASSISTANT,
+        content: [
+          { kind: "tool_use", toolUseId: "c1", name: "read", input: {} },
+          { kind: "tool_use", toolUseId: "c2", name: "execute", input: {} },
+        ],
+      },
+      stopReason: AiStopReason.ToolUse,
+      usage: AiUsageSchema.parse({ inputTokens: 1, outputTokens: 1 }),
+    });
+    const result = await drive(
+      script(
+        aiModelStarted("m1", "antigravity:test"),
+        aiModelFinished(batch),
+        aiToolEnded("c1", aiToolCompleted("file-body")),
+        aiModelStarted("m2", "antigravity:test"),
+        aiModelFinished(answer("done")),
+        aiHarnessEnd(AiTurnOutcome.Completed),
+      ),
+      agentContext(),
+      step,
+      { name: "antigravity", closer: CLOSE },
+    );
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(aiMessagesOpenToolUseIds(result.context.messages)).toEqual([]);
+    const toolMessages = result.context.turn.messages.filter((m) => m.role === AiRole.TOOL);
+    expect(toolMessages.flatMap((m) => aiMessageToolResults(m))).toMatchObject([
+      { toolUseId: "c1", output: "file-body", isError: false },
+      { toolUseId: "c2", isError: true },
+    ]);
+  });
+
+  test("closes open tool calls via message.appended even when the signal stream throws", async () => {
+    const { step, events } = recordingStep();
+    async function* failing(): AsyncGenerator<AiHarnessSignal, void, undefined> {
+      yield aiModelStarted("m1", "antigravity:test");
+      yield aiModelFinished(toolCall("execute", { id: "call_boom" }));
+      throw new Error("stream crashed");
+    }
+    await expect(drive(failing(), agentContext(), step, { name: "antigravity", closer: CLOSE })).rejects.toThrow("stream crashed");
+    const appended = eventsOf(events, "message.appended").map((e) => e.message);
+    expect(aiMessagesOpenToolUseIds(appended)).toEqual([]);
+  });
+});
+
+describe("external harness session titles", () => {
+  test("sets a first_sentence title immediately at turn start and upgrades it on session_titled", async () => {
+    const { step, events } = recordingStep();
+    const result = await drive(
+      script(
+        aiSessionTitled("Investigate harness titles"),
+        aiSessionTitled("Investigate harness titles"),
+        aiModelStarted("m1", "antigravity:test"),
+        aiModelFinished(answer("done")),
+        aiHarnessEnd(AiTurnOutcome.Completed),
+      ),
+      agentContext([user("m-1", "Check why sessions come out untitled. Then fix it.")]),
+      step,
+      { name: "antigravity", closer: CLOSE },
+    );
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(titled(result.context.messages)).toMatchObject({
+      text: "Investigate harness titles",
+      address: "harness:antigravity",
+    });
+    const completedTitles = eventsOf(events, "operation.completed").filter((e) => e.run.operation === "title.generate");
+    expect(completedTitles.map((e) => e.run.result)).toMatchObject([
+      { text: "Check why sessions come out untitled", address: FIRST_SENTENCE },
+      { text: "Investigate harness titles", address: "harness:antigravity" },
+    ]);
+  });
+
+  test("keeps the first_sentence title when the harness never emits session_titled", async () => {
+    const { step } = recordingStep();
+    const result = await drive(
+      script(
+        aiModelStarted("m1", "claude_code:test"),
+        aiModelFinished(answer("done")),
+        aiHarnessEnd(AiTurnOutcome.Completed),
+      ),
+      agentContext([user("m-1", "Refactor sidebar layout")]),
+      step,
+      { name: "claude_code", closer: CLOSE },
+    );
+    expect(titled(result.context.messages)).toMatchObject({
+      text: "Refactor sidebar layout",
+      address: FIRST_SENTENCE,
+    });
   });
 });

@@ -84,6 +84,9 @@ export type AiCliResult = {
   readonly sessionId?: string | null;
 };
 
+/** The CLI reported a title for the session/thread. */
+export type AiCliSessionTitle = { readonly type: "session_title"; readonly title: string };
+
 /** A line the binding does not read, with why. */
 export type AiCliUnrecognised = { readonly type: "unrecognised"; readonly line: string; readonly why: string };
 
@@ -99,4 +102,5 @@ export type AiCliEvent =
   | AiCliToolResult
   | AiCliApiError
   | AiCliResult
+  | AiCliSessionTitle
   | AiCliUnrecognised;

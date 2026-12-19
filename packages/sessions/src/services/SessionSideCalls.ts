@@ -23,9 +23,10 @@ import {
 } from "@agent-harness/agent";
 import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/operations/Chat";
 import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
-import { type AiCaller, type IAiGenerator, OPERATIONS } from "@agent-harness/core";
-import { OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
+import { type AiCaller, type IAiGenerator, OPERATIONS, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
+import { OperationDecidedBy, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
+import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
 import { operationHistoryOf } from "../OperationRuns";
 import type { SessionJournal } from "../SessionJournal";
 import type { JournalPolicy } from "../JournalPolicy";
@@ -141,9 +142,10 @@ export async function runAfterTurn(
   const context = sideCallContext(env, scope);
   const sent = aiAgentContextSentMessages(agentContext);
   if (policy.title) {
+    const upgrade = await needsTitle(env, session);
     const untitled: OperationDefinition<TitleInput, unknown> = {
       ...AFTERWARDS.title,
-      skip: () => (session.title === null ? null : OperationSkipReason.NotNeeded),
+      skip: () => (upgrade ? null : OperationSkipReason.NotNeeded),
     };
     await attempt("title", () => runOperation(untitled, { messages: sent, about: "" }, context));
   }
@@ -157,4 +159,21 @@ export async function runAfterTurn(
     const own = agentContext.turn.messages.filter((message) => message.role.sent && !(message.id !== null && hidden.has(message.id)));
     await attempt("turn summary", () => runOperation<TurnSummaryInput, unknown>(AFTERWARDS.turnSummary, { messages: own }, context));
   }
+}
+
+/** Whether the session still needs a generated title (missing, placeholder, or only the `first_sentence` stand-in). */
+async function needsTitle(env: SessionEnv, session: Session): Promise<boolean> {
+  const current = (await env.uow.sessions.get(session.id)) ?? session;
+  if (current.title === null) {
+    return true;
+  }
+  if (current.titleRunId === null) {
+    return current.title === PROJECT_ORCHESTRATOR_TITLE;
+  }
+  const prior = await env.uow.operationRuns.get(current.titleRunId);
+  if (prior === null || prior.decidedBy !== OperationDecidedBy.Executor) {
+    return false;
+  }
+  const result = prior.result as { address?: unknown } | null;
+  return result?.address === FIRST_SENTENCE;
 }

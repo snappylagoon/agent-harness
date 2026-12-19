@@ -36,6 +36,9 @@ import {
   isAiCallError,
   AiMessageSchema,
   AiRole,
+  AiUsageSchema,
+  OPERATIONS,
+  aiMessageModelText,
   roughTextTokens,
   assertNever,
   roughContextComponents,
@@ -43,9 +46,11 @@ import {
 } from "@agent-harness/core";
 import { AiAnswerOutcome, AiApprovalKind, aiApprovalDuration } from "@agent-harness/core/ask/index";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
+import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
 import { aiMessageWithId } from "@agent-harness/core/Messages";
 import type { AiToolResult } from "@agent-harness/core/Messages";
+import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
+import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved } from "../tools/Call";
 import type { AiToolCall } from "../tools/Call";
 import { AiToolAccess, aiToolErrorForModel } from "../tools/Contract";
@@ -55,7 +60,7 @@ import { elapsedSeconds, exhaustedBy } from "../engine/Budget";
 import { AiGraphError } from "../engine/Graph";
 import type { AiGraphResult } from "../engine/Graph";
 import type { AiNode } from "../engine/Node";
-import { aiEnding, aiEndingKindOf, aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../engine/Step";
+import { AiEndingKind, aiEnding, aiEndingKindOf, aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../engine/Step";
 import type { AiGraphStep } from "../engine/Step";
 import { announce } from "../engine/ToolNotes";
 import { announceCancel, appendMessages, settleCancel, settleSteers } from "../engine/Transcript";
@@ -80,7 +85,7 @@ import {
 } from "../events/Kinds";
 import { answersOf } from "../records/Calls";
 import { budgetCause, safeCause, safeCauseOfEnd } from "../records/Cause";
-import { AiBudgetDimension, aiAgentContextCalls, aiAgentContextToContext, aiAgentContextWithTurn, aiTurnContextStep, aiTurnSpendWithStep } from "../records/Context";
+import { AiBudgetDimension, aiAgentContextCalls, aiAgentContextSentMessages, aiAgentContextToContext, aiAgentContextWithTurn, aiTurnContextStep, aiTurnSpendWithStep } from "../records/Context";
 import type { AiAgentContext } from "../records/Context";
 import {
   AiAnsweredExtension,
@@ -88,11 +93,14 @@ import {
   AiGeneratedExtension,
   AiHarnessRunExtension,
   AiPermissionDecidedExtension,
+  AiTitledSchema,
   AiToolDispatchedExtension,
   AiToolErroredExtension,
   recalledIn,
   stepMessage,
+  titled,
 } from "../records/Messages";
+import { emitOperationRunEvent } from "../operations/Emit";
 import { AiTurnOutcome } from "../records/Outcome";
 import { aiTurnEndOf } from "../records/TurnEnd";
 import { AiMemoryRecalledExtension, recalledText } from "../records/Recall";
@@ -110,6 +118,7 @@ import type {
   AiQuestionAnswered,
   AiQuestionAsked,
   AiQuestionExpired,
+  AiSessionTitled,
   AiToolEnded,
   AiToolStarted,
 } from "./Signals";
@@ -150,6 +159,8 @@ class Turn {
   /** Results of the current batch's calls that ended, not yet appended. */
   /** The calls whose end was already taken: a harness may say `tool_ended` twice, and the second says nothing new. */
   readonly endedCalls = new Set<string>();
+  /** Calls closed early before a subsequent assistant message, so late `tool_started` signals are ignored. */
+  private readonly closedCalls = new Set<string>();
   results = new Map<string, AiToolResult>();
 
   failures: ReturnType<typeof AiToolErroredExtension.schema.parse>[] = [];
@@ -158,6 +169,7 @@ class Turn {
     context: AiAgentContext,
     readonly step: AiGraphStep,
     readonly name: string,
+    readonly closer: AiNode,
   ) {
     this.context = context;
   }
@@ -195,6 +207,12 @@ class Turn {
   }
 
   async modelFinished(signal: AiModelFinished): Promise<void> {
+    // External harnesses (ACP, Codex) may flush a tool_use as soon as it starts and then emit
+    // another assistant message (commentary or a parallel tool call) before that call's result
+    // arrives. Flush any completed results and close remaining open calls so the transcript
+    // never violates the pairing rule (`tool_use unanswered before the next assistant message`).
+    await this.flush();
+    await this.closeOpenCalls("the harness continued before this call reported a result", AiEndingKind.Closed);
     const generation = signal.generation;
     await emitEvent(this.step, AiModelGeneratedEvent, {
       step: aiTurnContextStep(this.context.turn),
@@ -368,6 +386,9 @@ class Turn {
   }
 
   async toolStarted(signal: AiToolStarted): Promise<void> {
+    if (this.closedCalls.has(signal.toolUseId)) {
+      return;
+    }
     const call = this.call(signal.toolUseId);
     if (call.state !== AiToolCallState.Pending && call.state !== AiToolCallState.Replied) {
       // already running, or ended (a denied call): a harness may say so twice
@@ -438,6 +459,21 @@ class Turn {
     this.context = await appendMessages(this.context, [stepMessage([run])], this.step);
   }
 
+  async sessionTitled(signal: AiSessionTitled): Promise<void> {
+    if (this.context.settings.operations?.title?.enabled === false) {
+      return;
+    }
+    const text = signal.title.trim().replace(/\s+/g, " ");
+    if (!text) {
+      return;
+    }
+    const current = titled(this.context.messages);
+    if (current !== null && current.address !== FIRST_SENTENCE && current.text === text) {
+      return;
+    }
+    this.context = await recordTitle(this.context, this.step, this.name, text, `harness:${this.name}`);
+  }
+
   /** The results that ended, as one `tool` message in call order: the whole batch, or what arrived before the end. */
   async flush(): Promise<void> {
     if (this.results.size === 0) {
@@ -454,6 +490,25 @@ class Turn {
     this.resultId = null;
     this.results = new Map();
     this.failures = [];
+  }
+
+  /** Close any open `tool_use` calls in the transcript via `closer`, marking them ended so late signals are ignored. */
+  async closeOpenCalls(reason: string, kind: AiEndingKind): Promise<void> {
+    const openIds = aiMessagesOpenToolUseIds(this.context.messages);
+    if (openIds.length === 0) {
+      return;
+    }
+    const closing: AiGraphStep = {
+      ...this.step,
+      enteredBy: `${this.name}.close_open_calls`,
+      ending: aiEnding(reason, kind),
+    };
+    const closed = await this.closer.run(this.closer.inputFor(this.context), closing);
+    this.context = await appendMessages(this.context, closed.messages, this.step, { closing: true });
+    for (const id of openIds) {
+      this.endedCalls.add(id);
+      this.closedCalls.add(id);
+    }
   }
 }
 
@@ -480,8 +535,20 @@ export async function drive(
     readonly grace?: number;
   },
 ): Promise<AiGraphResult> {
-  const turn = new Turn(await recallInto(context, step, options.name), step, options.name);
-  const end = await consume(signals, turn, options.held ?? ((): number => 0), options.grace ?? 0, options.stop ?? null);
+  const recalled = await recallInto(context, step, options.name);
+  const initial = await firstTitleInto(recalled, step, options.name);
+  const turn = new Turn(initial, step, options.name, options.closer);
+  let end: AiHarnessEnd;
+  try {
+    end = await consume(signals, turn, options.held ?? ((): number => 0), options.grace ?? 0, options.stop ?? null);
+  } catch (error) {
+    // Best-effort cleanup so a throwing harness never leaves open tool_use calls in the persisted transcript.
+    await turn.flush().catch(() => undefined);
+    await turn
+      .closeOpenCalls(error instanceof Error ? error.message : String(error), AiEndingKind.Failed)
+      .catch(() => undefined);
+    throw error;
+  }
   await turn.flush();
   return await finishHarness(turn.context, turn.step, turn.name, end, options.closer);
 }
@@ -502,6 +569,67 @@ export async function recallInto(context: AiAgentContext, step: AiGraphStep, nam
   const facts: AiRecalledFact[] = recall.candidates.map((c) => ({ id: c.id, kind: c.kind, statement: c.statement }));
   const tokens = roughTextTokens(recalledText(facts));
   const record = AiMemoryRecalledExtension.schema.parse({ node: name, facts, judged: false, tokens });
+  return await appendMessages(context, [stepMessage([record])], step);
+}
+
+/**
+ * Title an untitled non-graph turn immediately with the first sentence of the user's first message (no model call),
+ * matching `FirstTitle` in `Conversation.ts`. A native harness title (`session_titled`) or after-turn model title can
+ * later replace it; if neither succeeds, the session is never left as "Untitled Session".
+ */
+export async function firstTitleInto(context: AiAgentContext, step: AiGraphStep, name: string): Promise<AiAgentContext> {
+  if (titled(context.messages) !== null) {
+    return context;
+  }
+  if (context.settings.operations?.title?.enabled === false) {
+    return context;
+  }
+  const first = aiAgentContextSentMessages(context).find((m) => m.role === AiRole.USER);
+  const text = first !== undefined ? firstSentence(aiMessageModelText(first)) : "";
+  if (!text) {
+    return context;
+  }
+  return await recordTitle(context, step, name, text, FIRST_SENTENCE);
+}
+
+async function recordTitle(
+  context: AiAgentContext,
+  step: AiGraphStep,
+  node: string,
+  text: string,
+  address: string,
+): Promise<AiAgentContext> {
+  const usage = AiUsageSchema.parse({ inputTokens: 0, outputTokens: 0 });
+  const record = AiTitledSchema.parse({ node, text, address, usage });
+  const now = step.clock.now();
+  const session = context.conversationId ?? "";
+  await emitOperationRunEvent(step, {
+    kind: OperationEventKind.Completed,
+    node,
+    run: {
+      id: newRunId(),
+      tenant: "",
+      sessionId: session,
+      timelineId: session,
+      turnId: step.emit.turnId,
+      aspect: OPERATIONS["title.generate"].aspect,
+      operation: OPERATIONS["title.generate"].id,
+      trigger: OperationTrigger.Turn,
+      status: OperationRunStatus.Ok,
+      skipReason: null,
+      result: { text, address, usage },
+      refs: {},
+      supersedesRunId: null,
+      settingsDigest: "",
+      inputDigest: "",
+      decidedBy: OperationDecidedBy.Executor,
+      startedAt: now,
+      finishedAt: now,
+    },
+    attempts: [],
+    error: null,
+    required: false,
+  });
   return await appendMessages(context, [stepMessage([record])], step);
 }
 
@@ -634,6 +762,9 @@ async function consume(
           break;
         case "tool_ended":
           await turn.toolEnded(signal);
+          break;
+        case "session_titled":
+          await turn.sessionTitled(signal);
           break;
         case "harness_reported":
           await turn.flush();

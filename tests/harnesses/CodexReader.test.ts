@@ -29,6 +29,7 @@ describe("codex reader: one notification, its events", () => {
     ["a failed turn is an error result", "turn/completed", { turn: { id: "u", status: "failed", error: { message: "boom" } } }, [{ type: "api_error", message: "boom" }, { type: "result", isError: true, kind: "turn_failed" }]],
     ["an interrupted turn has no result of its own", "turn/completed", { turn: { id: "u", status: "interrupted" } }, []],
     ["a completed turn with no message is a result", "turn/completed", { turn: { id: "u", status: "completed" } }, [{ type: "result", isError: false, kind: "completed" }]],
+    ["a thread name update is a session title", "thread/name/updated", { threadId: "thr", threadName: "Fix flaky tests" }, [{ type: "session_title", title: "Fix flaky tests" }]],
     ["a quiet notification is dropped", "thread/status/changed", {}, []],
   ];
   for (const [name, method, params, expected] of table) {

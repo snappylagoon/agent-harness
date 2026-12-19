@@ -37,6 +37,7 @@ import { AiApprovalDuration, AiCallErrorKind } from "@agent-harness/core";
 import { aiCallError } from "@agent-harness/core/generation/index";
 import {
   aiHarnessEnd,
+  aiSessionTitled,
   aiToolStarted,
   type AiHarnessEnd,
   type AiHarnessSignal,
@@ -167,6 +168,10 @@ export class AcpTurnSignals implements IAiCallsKnown {
         return this.toolCall(update.toolCallId, update.title, update.kind, update.status, update.rawInput, update.content, update.rawOutput);
       case AcpSessionUpdateKind.ToolCallUpdate:
         return this.toolCall(update.toolCallId, update.title, update.kind, update.status, update.rawInput, update.content, update.rawOutput);
+      case AcpSessionUpdateKind.SessionInfoUpdate: {
+        const title = typeof update.title === "string" ? update.title.trim() : "";
+        return title === "" ? [] : [aiSessionTitled(title)];
+      }
       default:
         return this.ignore(update.sessionUpdate);
     }

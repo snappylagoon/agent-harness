@@ -130,6 +130,10 @@ export class CodexReader {
         this.usage = addUsage(this.usage, usageOf(rowOf(rowOf(params.tokenUsage).last)));
         return [];
       }
+      case CodexNotification.ThreadNameUpdated: {
+        const title = (text(params.threadName) || text(params.name) || text(params.title)).trim();
+        return title === "" ? [] : [{ type: "session_title", title }];
+      }
       case CodexNotification.Error: {
         const message = text(rowOf(params.error).message) || "the server reported an error";
         if (params.willRetry === true) {

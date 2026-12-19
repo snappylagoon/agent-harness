@@ -142,6 +142,12 @@ export const AiQuestionExpiredSchema = z
   .readonly();
 export type AiQuestionExpired = z.infer<typeof AiQuestionExpiredSchema>;
 
+/** The harness reported a title for the session (e.g. ACP `session_info_update`, Codex `thread/name/updated`). */
+export const AiSessionTitledSchema = z
+  .strictObject({ signal: z.literal("session_titled"), title: z.string().min(1) })
+  .readonly();
+export type AiSessionTitled = z.infer<typeof AiSessionTitledSchema>;
+
 /**
  * What the harness says of the turn as a whole, as it says it: its own session id, its version, the models it used,
  * where it ran, its count of turns, and the vendor's cost (information, never spend). Reported once, before the end.
@@ -205,6 +211,7 @@ export type AiHarnessSignal =
   | AiQuestionExpired
   | AiToolStarted
   | AiToolEnded
+  | AiSessionTitled
   | AiHarnessReported
   | AiHarnessEnd;
 
@@ -221,6 +228,7 @@ export const AiHarnessSignalSchema = z.discriminatedUnion("signal", [
   AiQuestionExpiredSchema,
   AiToolStartedSchema,
   AiToolEndedSchema,
+  AiSessionTitledSchema,
   AiHarnessReportedSchema,
   AiHarnessEndSchema,
 ]);
@@ -249,6 +257,10 @@ export function aiToolStarted(toolUseId: string): AiToolStarted {
 
 export function aiToolEnded(toolUseId: string, outcome: AiToolCompleted | AiToolFailed): AiToolEnded {
   return { signal: "tool_ended", toolUseId, outcome };
+}
+
+export function aiSessionTitled(title: string): AiSessionTitled {
+  return { signal: "session_titled", title };
 }
 
 export function aiApprovalAsked(

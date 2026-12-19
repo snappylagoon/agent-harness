@@ -25,7 +25,7 @@ Everything else is real and tested: the UI in a DOM (happy-dom) with an axe-core
 | UI | React 19 | the plan's recommendation; the SDK is plain promises and async iterators, so anything fits |
 | Build | Vite 8 | one config, a dev server on a fixed port for Tauri, a static `dist` for the bundle |
 | Server state | TanStack Query 5 | caching, invalidation by key prefix, polling; the stream is the exception (below) |
-| Markdown | Streamdown 2.8.3, existing custom elements and no raw HTML plugin | retains the app's styles, theme tokens and safety policy; repairs incomplete syntax during streaming ([Streaming Markdown](STREAMING_MARKDOWN.md)) |
+| Markdown | Streamdown 2.8.3 with GFM tables, shared Shiki highlighting and no raw HTML plugin | retains the app's styles, theme tokens and safety policy; repairs incomplete syntax during streaming ([Streaming Markdown](STREAMING_MARKDOWN.md)) |
 | Routing | hash transport and typed workspace routes (`src/router/Router.tsx`, `src/features/navigation/`) | portable desktop deep links; one navigation owner resolves scope before selecting components and tabs |
 | Styling | Tailwind v4 and shadcn/ui on Base UI ([The UI](#the-ui)); `src/index.css` imports Tailwind and the shared `src/theme/tokens.css` contract, plus application styles | components that are copied in and owned, with one set of tokens for light and dark; the move was [specs/APP_UI_REFACTOR_PLAN.md](specs/APP_UI_REFACTOR_PLAN.md) |
 | Tauri | `@tauri-apps/api`, plugins shell, dialog, notification, opener | the JavaScript side of the shell; imported only by `src/native/Tauri.ts` and `src/sidecar/TauriSpawner.ts`, loaded on demand |
@@ -923,7 +923,7 @@ Left as data bags on purpose: `LiveTurn`, `TurnView`, the demo backend's records
 
 Model text, tool output and extracted documents are untrusted, and the data-tag escaping of the prompts is not a substitute for HTML sanitising ([the plan](specs/SDK_CLI_API_UI_PLAN.md), "Risks"). The rules, enforced in `src/features/markdown/`:
 
-- Streamdown builds React elements with its default remark/rehype plugins disabled; raw HTML in the text (`<script>`, `<img onerror>`, `<iframe>`) is shown as escaped text and never reaches the page as markup. The app's custom components retain the existing styling and theme tokens ([Streaming Markdown](STREAMING_MARKDOWN.md)).
+- Streamdown builds React elements with GFM enabled and raw-HTML rehype plugins disabled; raw HTML in the text (`<script>`, `<img onerror>`, `<iframe>`) is shown as escaped text and never reaches the page as markup. Tables use the shared Table components and fenced code uses the existing Shiki highlighter; custom components retain the existing styling and theme tokens ([Streaming Markdown](STREAMING_MARKDOWN.md)).
 - A link is rendered only for `http`, `https`, `mailto` or a `#` anchor (`safeLinkUrl`); `javascript:`, `data:`, `file:`, `blob:`, a scheme broken with control characters, and a relative path are refused and shown as plain text. A link opens outside the app only after the person confirms the address (`window.confirm`, then `native.openExternal`).
 - An image is never loaded (a remote image is a tracking beacon and a way to leak what the model saw); it shows its alt text, and the address on hover.
 - Tool input and output are plain text in a Code Block.

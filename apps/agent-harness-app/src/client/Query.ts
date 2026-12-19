@@ -152,6 +152,7 @@ export const keys = {
     summaries: (sessionId: string, timelineId: string | null) => ["tree", "summaries", sessionId, timelineId] as const,
   },
   usage: {
+    accounts: ["usage", "accounts"] as const,
     all: ["usage"] as const,
     session: (sessionId: string) => ["usage", "session", sessionId] as const,
     turns: (sessionId: string) => ["usage", "turns", sessionId] as const,

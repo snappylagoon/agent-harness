@@ -1,0 +1,53 @@
+# Account usage and balances
+
+The **Used** row above the sidebar navigation shows account limits and balances.
+Click it for the **Usage · all accounts** panel. The same panel is on **Models and
+usage**, alongside the existing session usage history. Refresh reads the accounts
+again; a failed refresh leaves the previous snapshot visible.
+
+| Account | Source | Display |
+|---|---|---|
+| Codex | The selected CLI account's `account/rateLimits/read` | Plan, each reported rolling window's percent used and reset time |
+| DeepSeek | `DEEPSEEK_API_KEY`, `GET /user/balance` | Remaining balance in every currency returned |
+| OpenRouter | `OPENROUTER_API_KEY`, `GET /api/v1/credits` and `/api/v1/key` | Account balance and key spend; if account credits are restricted, key allowance remaining when reported |
+| Claude Code, Grok, Antigravity | No account-usage adapter yet | An explicit unavailable message |
+
+The Codex probe reuses the executable and profile selection used for model
+discovery. It starts no thread or model turn and does not read authentication
+files itself. API keys stay in the host environment and authorization headers;
+the UI receives only the usage snapshot. Set the environment variables before
+starting the desktop app. Restart the app after changing them. After updating
+this feature, restart `bun run app:desktop` to rebuild the host sidecar too.
+
+Balances are remaining funds; key spend is cumulative spending for that key.
+Subscription percentages describe the account's reported rolling windows. These
+are distinct from the tokens and cost recorded by this app's session history.
+An unavailable source is never represented as a zero balance or zero usage.
+
+`usage.accounts` is a read-only REST method under the existing `usage:read` scope.
+The host caches settled snapshots for 60 seconds and joins concurrent requests.
+Explicit refresh bypasses a settled cache; it joins an already running probe.
+Provider HTTP requests have a 10-second timeout and refuse redirects; the Codex
+account process has the existing 20-second discovery timeout and is reaped.
+There is no background polling loop. Each row says when its snapshot was checked.
+
+The cache transitions are `empty → loading → ready`; a failed aggregate read
+returns to `empty`. Each account independently returns limits, balances, or an
+unavailable reason. Missing credentials, unsupported adapters, malformed data and
+request failures do not hide other accounts. Raw provider errors and account
+identifiers are not sent to the UI.
+
+The implementation lives in `packages/host/src/methods/AccountUsage.ts`,
+`packages/harnesses/src/codex/Account.ts` and
+`apps/agent-harness-app/src/features/cost/AccountUsage.tsx`. Focused tests cover
+parsing, missing versus zero data, restricted OpenRouter keys, cache refresh,
+concurrent reads, secret redaction, CLI account modes and UI refresh behavior.
+A read-only live check on 2026-12-19 returned valid Codex, DeepSeek and OpenRouter
+snapshots; no model turns were started. The demo panel was checked in Orca's
+browser at 1097 × 826: the popup fits the viewport and both sidebar footer rows
+measure the shared 40px chrome height; the usage button measures 32px.
+
+Provider references: [DeepSeek balance](https://api-docs.deepseek.com/api/get-user-balance/),
+[OpenRouter credits](https://openrouter.ai/docs/api/api-reference/credits/get-remaining-credits),
+[OpenRouter key usage](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key),
+[Codex account API](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md).

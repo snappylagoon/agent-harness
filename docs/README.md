@@ -8,6 +8,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 
 | Page | What it covers |
 |---|---|
+| [ACCOUNT_USAGE.md](ACCOUNT_USAGE.md) | Codex subscription windows, DeepSeek and OpenRouter balances, credentials, refresh and supported sources |
 | [AUTOMATION.md](AUTOMATION.md) | Session-owned immutable automation source catalogue, access/revision behavior and the currently unavailable managed execution gate |
 | [BROWSER.md](BROWSER.md) | Windows native Browser navigation, workspace profiles, typed agent control with real DeepSeek debug acceptance, file/permission decisions and verified activation/isolation limits |
 | [COMPUTER.md](COMPUTER.md) | Computer use (slices c0 to c8): activation, the eight `computer_*` tools, consent, the gate, the host port, the native Windows engine, the stop control, application profiles, the skill, agent and tool group, where the code lives, how to prove it and what a person must still do |

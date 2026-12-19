@@ -6,6 +6,10 @@ A harness is whatever runs the loop of one turn. This page covers the six we hav
 
 ## TLDR
 
+Account limits and API balances are shown by the sidebar's **Used** row and on
+Models and usage. See [ACCOUNT_USAGE.md](ACCOUNT_USAGE.md) for supported sources
+and the distinction between subscription limits, balances and session costs.
+
 - A harness is an `IAiHarness` (`packages/agent/src/harness/Port.ts`): `run(context, step, { closer })` returns how the turn ended.
 - `agent-harness` is our own graph; every other harness is an `AiSignalHarness` that **yields signals** and `drive` (`Drive.ts`)
   turns them into the same events, records and spend, so subscribers cannot tell which one ran.

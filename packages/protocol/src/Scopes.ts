@@ -94,7 +94,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "search_memory, view (facts)", scope: Scope.MemoryRead, methods: "memory.search, memory.facts.list, get, history, members; memory.watch" },
   { access: "admin (one session's facts)", scope: Scope.MemoryWrite, methods: "memory.facts.add, edit, remove, import" },
   { access: "tenant admin (memory)", scope: Scope.MemoryAdmin, methods: "memory.admin.*" },
-  { access: "view (usage and cost)", scope: Scope.UsageRead, methods: "usage.report, usage.active, sessions.usage, turns.calls" },
+  { access: "view (usage and cost)", scope: Scope.UsageRead, methods: "usage.report, usage.active, usage.accounts, sessions.usage, turns.calls" },
   { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, tool_groups.put, delete, browser_profiles.put, delete, computer_profiles.put, delete, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*, plugins.grants.* (a person approves, denies or revokes a plugin capability grant), plugins.audit.list (the plugin audit trail)" },
   { access: "view (traces)", scope: Scope.TracesRead, methods: "traces.*" },
   { access: "view (jobs)", scope: Scope.JobsRead, methods: "jobs.list, get, watch" },

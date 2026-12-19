@@ -6,6 +6,7 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
 import { Count, Id, IsoInstant, StringMap } from "../wire/Primitives";
 import { ModelOffering, TURN_STATES, UsageRow } from "../wire/Views";
+import { AccountUsage } from "../wire/AccountUsage";
 
 const str = z.string();
 
@@ -22,6 +23,15 @@ const usageScope = {
 };
 
 export const models = methodsOf([
+  defineMethod({
+    method: "usage.accounts",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/usage/accounts`, status: 200 },
+    summary: "Account subscription limits and provider balances from this host's configured credentials; never credentials or account identifiers",
+    params: z.strictObject({ refresh: z.boolean().optional() }),
+    result: z.object({ accounts: z.array(AccountUsage) }),
+    errors: [], scope: Scope.UsageRead, host: "NEW", hostStatus: "NEW", idempotent: true,
+  }),
   defineMethod({
     method: "models.list",
     transport: "rest",

@@ -29,6 +29,8 @@ import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@a
 import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
 import { registryClient } from "@agent-harness/plugin-providers";
+import { AccountUsageState } from "./methods/AccountUsage";
+import type { AccountUsageRow } from "@agent-harness/protocol";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { ProjectTeam } from "@agent-harness/sessions/services";
@@ -872,6 +874,7 @@ export interface IHost {
   model(input: { readonly address: string }): Promise<ModelOffering>;
   /** Turns, tokens and cost over the sessions the caller may view. */
   usageReport(input: UsageReportInput): Promise<UsageReportOutput>;
+  accountUsage(input?: { readonly refresh?: boolean | undefined }): Promise<{ readonly accounts: readonly AccountUsageRow[] }>;
   /** The turns not ended, by state, over the sessions the caller may view. */
   countActiveTurns(input: CountActiveTurnsInput): Promise<CountActiveTurnsOutput>;
   /** What one session has used (`session_not_found` when the caller may not view it). */
@@ -2784,6 +2787,8 @@ class Host implements IHost {
   models = (input?: { readonly providerId?: string }) => listModels(this, input);
   model = (input: { readonly address: string }) => getModel(this, input);
   usageReport = (input: UsageReportInput) => getUsageReport(this, input);
+  private readonly accountUsageState = new AccountUsageState();
+  accountUsage = (input: { readonly refresh?: boolean | undefined } = {}) => this.accountUsageState.read(input.refresh);
   countActiveTurns = (input: CountActiveTurnsInput) => getActiveTurns(this, input);
   sessionUsage = (input: GetSessionUsageInput) => getUsageOfSession(this, input);
   turnCalls = (input: ListTurnCallsInput) => getTurnCalls(this, input);

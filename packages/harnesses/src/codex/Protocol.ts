@@ -57,6 +57,7 @@ export const CodexMethod = {
   TurnStart: "turn/start",
   TurnInterrupt: "turn/interrupt",
   AccountRead: "account/read",
+  AccountRateLimitsRead: "account/rateLimits/read",
   ModelList: "model/list",
 } as const;
 

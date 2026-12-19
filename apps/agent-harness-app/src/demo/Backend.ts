@@ -30,6 +30,7 @@ import { createTokens } from "./Tokens";
 import { createOperations } from "./Operations";
 import { createIssues } from "./Issues";
 import { createHarnesses } from "./Harnesses";
+import { AccountUsageKind, UsageAccountId } from "@agent-harness/protocol";
 import type { DemoIssues } from "./Issues";
 import { createSpeech } from "./Speech";
 import { createTerminals } from "./Terminals";
@@ -929,6 +930,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...memory.script,
     ...operations.script,
     ...createAdmin(context, files, operations),
+    "usage.accounts": () => ({ accounts: [
+      { id: UsageAccountId.Codex, name: "Codex", checkedAt: new Date().toISOString(), state: AccountUsageKind.Limits, plan: "ProLite", windows: [{ label: "5h", usedPercent: 12, resetsAt: new Date(Date.now() + 2 * 3_600_000).toISOString() }, { label: "7d", usedPercent: 3, resetsAt: new Date(Date.now() + 95 * 3_600_000).toISOString() }] },
+      { id: UsageAccountId.DeepSeek, name: "DeepSeek", checkedAt: new Date().toISOString(), state: AccountUsageKind.Balance, balances: [{ currency: "USD", remaining: "76.44", label: "Balance" }], spent: null, note: null },
+      { id: UsageAccountId.OpenRouter, name: "OpenRouter", checkedAt: new Date().toISOString(), state: AccountUsageKind.Balance, balances: [{ currency: "USD", remaining: "24.50", label: "Account balance" }], spent: "5.50", note: null },
+    ] }),
     ...createMcp(context, versions),
     ...versions.script,
     ...createModelCatalogue().script,

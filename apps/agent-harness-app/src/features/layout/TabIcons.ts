@@ -1,5 +1,5 @@
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
-import { BotIcon, CompassIcon, FileDiffIcon, FileIcon, GlobeIcon, HammerIcon, KanbanIcon, MessageSquareIcon, PlugIcon, RobotArmIcon, ScanSearchIcon, SquareTerminalIcon } from "lucide-react";
+import { BotIcon, CompassIcon, FileDiffIcon, FileIcon, GlobeIcon, HammerIcon, KanbanIcon, MessageCircle, PlugIcon, RobotArmIcon, ScanSearchIcon, SquareTerminalIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { PaneKind } from "./Constants";
@@ -13,7 +13,7 @@ export const AgentRole = { Orchestrator: DEFAULT_PROJECT_AGENT, Builder: "builde
 export type AgentRole = (typeof AgentRole)[keyof typeof AgentRole];
 
 export const PANE_ICON: Readonly<Record<PaneKind, LucideIcon>> = {
-  [PaneKind.Chat]: MessageSquareIcon,
+  [PaneKind.Chat]: MessageCircle,
   [PaneKind.Tasks]: KanbanIcon,
   [PaneKind.Terminal]: SquareTerminalIcon,
   [PaneKind.Browser]: GlobeIcon,

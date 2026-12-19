@@ -58,19 +58,18 @@ function PlusMenu({ scope, group, align }: { scope: LayoutScope; group: IDockvie
         <PlusIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-60">
-        <div className="flex items-stretch">
-          <DropdownMenuItem className="min-w-0 flex-1 rounded-r-none" onClick={() => void openChat(null)}>
+        <div className="flex items-stretch rounded-md hover:bg-accent/50 has-focus-visible:bg-accent/50">
+          <DropdownMenuItem className="min-w-0 flex-1 rounded-r-none focus:not-hover:not-focus-visible:bg-transparent hover:bg-accent" onClick={() => void openChat(null)}>
             <MessageCirclePlusIcon />
             {PLUS_MENU_TEXT.newChat}
           </DropdownMenuItem>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger aria-label="Choose agent for new chat" className="justify-center rounded-l-none border-l border-border px-2" />
+            <DropdownMenuSubTrigger aria-label="Choose agent for new chat" className="justify-center rounded-l-none px-2 focus:not-hover:not-focus-visible:not-data-popup-open:bg-transparent hover:bg-accent" />
             <DropdownMenuSubContent className="w-64" aria-label="Choose agent for new chat">
               <AgentSessionMenuItems onChoose={(agent) => void openChat(agent)} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         </div>
-        <DropdownMenuSeparator />
         {terminals ? (
           <DropdownMenuItem onClick={() => void openTerminal(client, { here: false }).then((message) => (message === null ? undefined : notifyError(message)))}>
             <SquareTerminalIcon />

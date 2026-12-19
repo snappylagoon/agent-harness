@@ -33,9 +33,9 @@ function NewSessionButton() {
   const plan = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const path = plan.kind === NewSessionKind.Orchestrator ? plan.path : SESSIONS_ROUTE;
   return (
-    <div role="group" aria-label="New session" className="inline-flex shrink-0 items-center">
+    <div role="group" aria-label="New session" className="inline-flex shrink-0 items-center rounded-lg hover:bg-muted/50 has-focus-visible:bg-muted/50">
       <Tip label="New session" side="bottom">
-        <Button size="sm" className="h-(--chrome-control-height) rounded-r-none" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
+        <Button variant="ghost" size="sm" className="h-(--chrome-control-height) rounded-r-none" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
           <PlusIcon data-icon="inline-start" />
           <span className="hidden @xl/chat:inline">New session</span>
         </Button>
@@ -44,7 +44,7 @@ function NewSessionButton() {
         if (open) restoreTriggerFocus.current = true;
       }}>
         <Tip label="Choose agent for new session" side="bottom">
-          <DropdownMenuTrigger render={<Button size="icon-sm" className="size-(--chrome-control-height) rounded-l-none border-l border-primary-foreground/30" aria-label="Choose agent for new session" />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="size-(--chrome-control-height) rounded-l-none" aria-label="Choose agent for new session" />}>
             <ChevronDownIcon />
           </DropdownMenuTrigger>
         </Tip>

@@ -292,11 +292,30 @@ impl Controller {
         Ok(match &req.action {
             ActionWire::Apps => match self.engine.list_windows() {
                 Ok(windows) => {
+                    let displays: Vec<Value> = self
+                        .engine
+                        .list_displays()
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|d| json!({ "display_id": d.display_id, "index": d.index, "x": d.x, "y": d.y, "width": d.width, "height": d.height, "is_primary": d.is_primary }))
+                        .collect();
                     let apps: Vec<Value> = windows
                         .iter()
-                        .map(|w| json!({ "window_id": w.identity.window_id, "process_id": w.identity.process_id, "title": clamp_chars(&strip_format_chars(&w.title), MAX_NAME_CHARS), "process_name": clamp_chars(&w.process_name, 256) }))
+                        .map(|w| {
+                            let mut entry = json!({ "window_id": w.identity.window_id, "process_id": w.identity.process_id, "process_creation_time": w.identity.process_creation_time, "title": clamp_chars(&strip_format_chars(&w.title), MAX_NAME_CHARS), "process_name": clamp_chars(&w.process_name, 256) });
+                            if let (Some(did), Some(map)) = (w.display_id, entry.as_object_mut()) {
+                                map.insert("display_id".into(), json!(did));
+                            }
+                            entry
+                        })
                         .collect();
-                    receipt(&req, "apps", json!({ "apps": apps }))
+                    let mut body = json!({ "apps": apps });
+                    if !displays.is_empty() {
+                        if let Some(map) = body.as_object_mut() {
+                            map.insert("displays".into(), Value::Array(displays));
+                        }
+                    }
+                    receipt(&req, "apps", body)
                 }
                 Err(e) => refused(&req, e.code()),
             },
@@ -566,7 +585,7 @@ mod tests {
         WindowIdentity { window_id: window.into(), process_id: pid, process_creation_time: 10 }
     }
     fn info(window: &str, pid: u32, elevated: bool) -> WindowInfo {
-        WindowInfo { identity: identity(window, pid), title: format!("title {window}"), process_name: "app.exe".into(), visible: true, elevated }
+        WindowInfo { identity: identity(window, pid), title: format!("title {window}"), process_name: "app.exe".into(), visible: true, elevated, display_id: None }
     }
     fn node(n: u32, name: &str) -> RawNode {
         RawNode { element_ref: format!("e1-{n}"), role: "button".into(), name: name.into(), value: None, is_password: false }
@@ -604,6 +623,7 @@ mod tests {
         assert_eq!(receipt["action_id"], "a1");
         assert_eq!(receipt["identity"]["tenant"], "t");
         assert_eq!(receipt["apps"][0]["window_id"], "w1");
+        assert_eq!(receipt["apps"][0]["process_creation_time"], 10);
         assert_eq!(receipt["apps"][0]["process_name"], "app.exe");
         assert_eq!(receipt["apps"].as_array().unwrap().len(), 2);
     }

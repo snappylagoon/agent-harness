@@ -64,7 +64,7 @@ describe("the commands that start the app prepare it first", () => {
   });
 
   // the desktop commands also stop what an earlier run of the checkout left (a running sidecar blocks the Tauri build), after the same preparation
-  test.each(["app:desktop", "app:desktop:watch", "app:desktop:build"])("%s prepares the app, then stops what an earlier run left", (name) => {
+  test.each(["app:desktop", "app:desktop:watch", "app:desktop:build", "app:desktop:local:build"])("%s prepares the app, then stops what an earlier run left", (name) => {
     expect(scripts[`pre${name}`]).toBe("bun run app:prepare:desktop");
     expect(scripts["app:prepare:desktop"]).toBe("bun run app:prepare && bun scripts/StopStaleDesktop.ts");
   });

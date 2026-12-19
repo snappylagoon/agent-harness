@@ -20,6 +20,9 @@ describe("which processes are stale", () => {
   test.each([
     ["the sidecar of the debug build", one(1, API, win(TARGET, "debug", API)), true],
     ["the app of the debug build", one(2, APP, win(TARGET, "debug", APP)), true],
+    ["the normal outer launcher of the debug build", one(14, "normal-outer.exe", win(TARGET, "debug", "managed", "abc", "normal-outer.exe")), true],
+    ["the managed runtime of the debug build", one(15, "bun.exe", win(TARGET, "debug", "managed", "abc", "runtime", "bun.exe")), true],
+    ["a managed runtime of another checkout", one(16, "bun.exe", win("C:", "Other", NAME, "apps", `${NAME}-app`, "src-tauri", "target", "debug", "managed", "abc", "runtime", "bun.exe")), false],
     ["the sidecar of the release build", one(3, API, win(TARGET, "release", API)), true],
     ["the same path in another case or with slashes", one(4, API, `c:/work/${NAME.replace("a", "A")}/apps/${NAME}-app/src-tauri/target/debug/${API}`), true],
     ["the Vite server of the app", one(5, "node.exe", null, vite(ROOT)), true],
@@ -118,6 +121,8 @@ describe("when the registration is checked", () => {
       expect(command.indexOf("app:sidecar")).toBeLessThan(command.indexOf("StopStaleDesktop.ts --registration"));
       expect(command.indexOf("StopStaleDesktop.ts --registration")).toBeLessThan(command.indexOf("tauri"));
     }
+    const localBuild = scripts["app:desktop:local:build"]!;
+    expect(localBuild.indexOf("BuildManagedDesktop.ts")).toBeLessThan(localBuild.indexOf("StopStaleDesktop.ts --registration"));
   });
 });
 

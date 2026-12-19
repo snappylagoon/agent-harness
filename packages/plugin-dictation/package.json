@@ -1,0 +1,24 @@
+{
+  "name": "@agent-harness/plugin-dictation",
+  "version": "0.1.0",
+  "description": "Dictation plugin: exposes ctx.dictation with utterance subscriptions and spoken stop-word detection",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Dictation": "./src/Dictation.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

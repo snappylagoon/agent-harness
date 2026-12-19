@@ -174,7 +174,7 @@ export async function claimComputerAction(env: SessionEnv, actionId: string, ref
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== ComputerActionPhase.Queued || action.request.deadlineAt <= at(env) || action.request.identity.controllerInstanceId !== reference.controllerInstanceId || action.request.identity.controllerEpoch !== reference.controllerEpoch || reference.controllerInstanceId !== scope.controller?.controllerInstanceId || reference.controllerEpoch !== scope.controller.controllerEpoch) return null;
   if (!(await computerActionAuthorized(env, action, scope))) return null;
   if (action.targetId !== null) {
-    const target = await env.uow.computerAutomation.get(action.targetId);
+    const target = action.targetId === null ? null : await env.uow.computerAutomation.get(action.targetId);
     if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id) return null;
   }
   await save(env, { ...action, state: nextComputerAction(action.state, { kind: "claim" }) });
@@ -197,11 +197,12 @@ function targetAfter(state: Extract<ComputerTargetState, { phase: "busy" }>, rec
     case ComputerReceiptKind.Closed: return nextComputerTarget(state, { kind: "closed", reason: "closed" });
     case ComputerReceiptKind.Uncertain: return nextComputerTarget(state, { kind: "fault_after_dispatch" });
     case ComputerReceiptKind.Refused:
+      if (state.prior === null) return { phase: ComputerTargetPhase.Closed, reason: receipt.code };
       switch (receipt.code) {
         case ComputerRefusalCode.LeaseRevoked: case ComputerRefusalCode.AuthorityUnavailable: return { phase: ComputerTargetPhase.Closed, reason: receipt.code };
         case ComputerRefusalCode.ElevatedWindow: return nextComputerTarget(state, { kind: "elevated_window_focused" });
         case ComputerRefusalCode.AwaitingPerson: return nextComputerTarget(state, { kind: "takeover_detected" });
-        default: return state.prior === null ? { phase: ComputerTargetPhase.Closed, reason: receipt.code } : { phase: ComputerTargetPhase.Ready, observation: { ...state.prior, snapshot: receipt.code === ComputerRefusalCode.StaleElement || receipt.code === ComputerRefusalCode.StaleSnapshot ? null : state.prior.snapshot } };
+        default: return { phase: ComputerTargetPhase.Ready, observation: { ...state.prior, snapshot: receipt.code === ComputerRefusalCode.StaleElement || receipt.code === ComputerRefusalCode.StaleSnapshot ? null : state.prior.snapshot } };
       }
     default: return nextComputerTarget(state, { kind: "receipt_ok", receipt });
   }
@@ -217,7 +218,7 @@ export async function acceptComputerReceipt(env: SessionEnv, value: ComputerActi
     // no target or grant to move: the receipt settles the action alone
     return save(env, { ...action, state: nextComputerAction(action.state, { kind: "receipt", receipt }) });
   }
-  const target = await env.uow.computerAutomation.get(action.targetId);
+  const target = action.targetId === null ? null : await env.uow.computerAutomation.get(action.targetId);
   const grant = await env.uow.computerAutomation.get(receipt.identity.grantId);
   if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id || grant?.kind !== "grant" || !live(grant, scope, at(env))) return null;
   if (receipt.kind === ComputerReceiptKind.Attached && !sameWindow(receipt.window, grant.window)) return null;
@@ -241,7 +242,7 @@ export async function advanceComputerCapture(env: SessionEnv, input: { captureId
   const action = await env.uow.computerAutomation.get(next.actionId);
   // a cancellation or revocation is never undone by a late release acknowledgement
   if (action?.kind !== "action" || action.state.phase !== ComputerActionPhase.CapturePending || action.request.deadlineAt <= at(env) || !(await computerActionAuthorized(env, action, scope))) return next;
-  const target = await env.uow.computerAutomation.get(action.targetId);
+  const target = action.targetId === null ? null : await env.uow.computerAutomation.get(action.targetId);
   if (target?.kind !== "target" || target.state.phase !== ComputerTargetPhase.Busy || target.state.actionId !== action.id) return next;
   await save(env, { ...action, state: nextComputerAction(action.state, { kind: "capture_committed" }) });
   await save(env, { ...target, state: nextComputerTarget(target.state, { kind: "receipt_ok", receipt: action.state.receipt }) });

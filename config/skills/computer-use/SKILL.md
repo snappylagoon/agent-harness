@@ -1,5 +1,5 @@
 ---
-name: computer-requests
+name: computer-use
 description: "Looks at and controls one granted window of the person's Windows desktop with the computer_* tools: list windows, attach, snapshot, click, type, key, screenshot, close."
 when_to_use: The person asks to look at or operate a desktop application window on their own computer, and `computer_apps` is offered. Not for web pages (use the browser) and not for windows the person did not grant.
 loading: on_demand
@@ -20,7 +20,7 @@ Context: you work in one granted window of the person's own Windows desktop. The
 
 ## Loop
 
-1. `computer_apps` lists the visible windows (`window_id`, title, process). Pick the one the person named.
+1. `computer_apps` lists the visible windows (`window_id`, title, process, and `display_id` when known) and the connected `displays` (1..N screens, primary first, then left-to-right). Pick the window (and screen, if the person named one) that the person asked for.
 2. `computer_attach` with `window_id` and `mode` (`observe` or `drive`). The person approves. Keep `target_id` and the target epoch.
 3. `computer_snapshot` with `target_id` and `expected_target_epoch`. It gives `snapshot_id` and nodes with `element_ref`, role and name. The snapshot is bounded: if it is truncated, say so.
 4. Act with `computer_click`, `computer_type` (`text`) or `computer_key` (`key`). Each needs `target_id`, `expected_target_epoch` and, for click and type, `snapshot_id` and `element_ref` from the latest snapshot.

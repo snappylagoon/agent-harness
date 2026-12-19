@@ -9,7 +9,7 @@ import { INTERNAL_SKILLS } from "@agent-harness/plugin-skills/Internal";
 import { COMPUTER_AGENT_NAME, COMPUTER_SKILL_NAME, REFUSAL_CODES, openLoop, refusedClick, scriptedTurn } from "./ComputerSkill";
 import type { Step } from "./ComputerSkill";
 
-// The skill computer-requests and the agent computer-operator on the fake engine: no model, no desktop (the live proof is pending for a person).
+// The skill computer-use and the agent computer-operator on the fake engine: no model, no desktop (the live proof is pending for a person).
 
 const ROOT = join(import.meta.dir, "../..");
 

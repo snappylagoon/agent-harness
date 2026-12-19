@@ -1,0 +1,12 @@
+{
+  "id": "computer-use-dictation",
+  "title": "Computer use dictation",
+  "description": "Combines dictation and computer-use: spoken stop words immediately cancel active computer actions, and voice phrases route to active computer-use sessions.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "computer",
+  "experimental": true,
+  "capabilities": [
+    "events_publish"
+  ]
+}

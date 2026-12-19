@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ComputerUnavailableReason, definePlugin, registerTurnTools } from "@agent-harness/kernel";
-import type { IComputerAutomationPort, IComputerGeneration, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
+import { ComputerUnavailableReason, Service, definePlugin, registerTurnTools } from "@agent-harness/kernel";
+import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerUseService, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import { HostedTool, AiToolFiles, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
 import { AiErrorCode, AiFileSchema, ComputerActionKind, ComputerGrantMode, COMPUTER_CONTROLLER_LIMITS } from "@agent-harness/core";
 import { computerToolDescriptions } from "./Descriptions";
@@ -110,17 +110,46 @@ export function computerTurnTools(port: ComputerPort, session: { readonly id: st
   return { tools: new AiToolUnion(tools), cleanup: async () => { await live()?.cancelAll(); } };
 }
 
+/** Service provided by `computer-tools` (`ctx.computerUse`) so downstream plugins (e.g. `computer-use-dictation`) can `inject: ["computerUse"]`. */
+class ComputerUseService extends Service implements IComputerUseService {
+  constructor(ctx: Context, private readonly active: ReadonlyMap<string, ReadonlySet<() => Promise<void>>>) {
+    super(ctx, "computerUse");
+  }
+  isActive(): boolean { return this.active.size > 0; }
+  activeSessions(): readonly string[] { return [...this.active.keys()]; }
+  async cancelAll(): Promise<void> {
+    const tasks: Promise<void>[] = [];
+    for (const set of this.active.values()) for (const cancel of set) tasks.push(cancel().catch(() => undefined));
+    await Promise.all(tasks);
+  }
+}
+
 export default definePlugin({
   name: ComputerPlugin.Name,
   inject: ["turnTools"],
   capabilities: [...COMPUTER_CAPABILITIES],
   apply(ctx) {
+    const active = new Map<string, Set<() => Promise<void>>>();
+    new ComputerUseService(ctx, active);
     registerTurnTools(ctx, {
       id: ComputerPlugin.TurnTools,
       list: query => computerToolCatalogue(query),
       factory: (session, services) => {
         const port = (ctx as unknown as { computerAutomation?: ComputerPort }).computerAutomation;
-        return port === undefined ? undefined : computerTurnTools(port, session, services.turnId);
+        if (port === undefined) return undefined;
+        const built = computerTurnTools(port, session, services.turnId);
+        let bucket = active.get(session.id);
+        if (bucket === undefined) { bucket = new Set(); active.set(session.id, bucket); }
+        const cancel = () => built.cleanup();
+        bucket.add(cancel);
+        return {
+          tools: built.tools,
+          cleanup: async () => {
+            bucket?.delete(cancel);
+            if (bucket?.size === 0) active.delete(session.id);
+            await built.cleanup();
+          },
+        };
       },
     });
   },

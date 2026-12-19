@@ -1,5 +1,5 @@
-import type { ComputerActionReceipt, ComputerControllerIdentity, ComputerControllerRequest } from "@agent-harness/core";
-import { ComputerActionKind, ComputerReceiptKind, deferred, withTimeout } from "@agent-harness/core";
+import type { ComputerActionReceipt, ComputerControllerIdentity, ComputerControllerRequest, ComputerWindowIdentity } from "@agent-harness/core";
+import { ComputerActionKind, ComputerReceiptKind, ComputerTargetPhase, deferred, withTimeout } from "@agent-harness/core";
 import { acceptComputerReceipt, advanceComputerCapture, claimComputerAction, ComputerCaptureService, reconcileComputerActions, type AutomationTransactions, type ComputerServiceAuthority } from "@agent-harness/sessions/services";
 import { computerCaptureId } from "@agent-harness/sessions";
 import type { SecretPlaceholders } from "../browser/Secrets";
@@ -24,6 +24,8 @@ export class HostComputerAutomationRelay {
   secrets?: SecretPlaceholders;
   private readonly targets = new Map<string, ComputerControllerIdentity>();
   private readonly nativeCaptures = new Set<string>();
+  /** Trusted window directory populated from the bound controller's `apps` receipts; cleared on unbind or controller switch. */
+  private readonly windows = new Map<string, { readonly title: string; readonly processName: string; readonly identity?: ComputerWindowIdentity }>();
   /** The person's consent for pixels to reach the model: in memory, off by default, cleared when the controller unbinds or a new one binds. The app tells the host through `computer.consent.screenshots`. */
   private screenshots = false;
   private readonly captures: ComputerCaptureService;
@@ -38,10 +40,20 @@ export class HostComputerAutomationRelay {
   }
   get screenshotsToModel(): boolean { return this.screenshots; }
   setScreenshotsToModel(enabled: boolean): void { this.screenshots = enabled; }
+  /** Trusted window identity from the bound controller's latest `apps` receipt, or undefined when unbound or unknown. */
+  resolveWindow(windowId: string): ComputerWindowIdentity | undefined {
+    return this.authority().controller === null ? undefined : this.windows.get(windowId)?.identity;
+  }
+  /** Trusted window title and process name from the bound controller's latest `apps` receipt, or undefined when unbound or unknown. */
+  describeWindow(windowId: string): { readonly title: string; readonly processName: string } | undefined {
+    if (this.authority().controller === null) return undefined;
+    const entry = this.windows.get(windowId);
+    return entry === undefined ? undefined : { title: entry.title, processName: entry.processName };
+  }
   readonly bindController = (reference: ComputerControllerReference | null): void => {
-    if (reference === null) { this.binding = null; this.screenshots = false; return; }
+    if (reference === null) { this.binding = null; this.screenshots = false; this.windows.clear(); return; }
     if ((this.targets.size > 0 || this.nativeCaptures.size > 0) && (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch)) throw new Error("native computer cleanup is unconfirmed; controller replacement refused");
-    if (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch) this.screenshots = false;
+    if (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch) { this.screenshots = false; this.windows.clear(); }
     this.binding = { phase: "active", reference: Object.freeze({ controllerInstanceId: reference.controllerInstanceId, controllerEpoch: reference.controllerEpoch }) };
     for (const wake of [...this.bindWaiters]) wake();
   };
@@ -85,6 +97,10 @@ export class HostComputerAutomationRelay {
     for (const sessionId of new Set(actions.map(action => action.sessionId))) await this.transaction(env => reconcileComputerActions(env, sessionId, this.authority()));
     const captures = await this.transaction(env => env.uow.computerAutomation.pendingCaptures(this.tenant(), 16));
     for (const capture of captures) if (capture.tenant === this.tenant()) await this.captures.reconcile(capture.id);
+    for (const targetId of [...this.targets.keys()]) {
+      const record = await this.transaction(env => env.uow.computerAutomation.get(targetId));
+      if (record?.kind !== "target" || record.state.phase === ComputerTargetPhase.Closed) this.releaseTarget(targetId);
+    }
   }
   private check(reference: ComputerControllerReference, operation: ComputerControllerOperation, cleanup = false) {
     operation.signal.throwIfAborted();
@@ -95,16 +111,19 @@ export class HostComputerAutomationRelay {
     const result = await this.transaction(async env => { this.check(reference, operation); const request = await claimComputerAction(env, actionId, reference, this.authority()); this.check(reference, operation); return request; });
     await operation.assertCurrent(); this.check(reference, operation);
     if (result === null) return null;
-    const targetId = result.identity.targetId;
-    const prior = this.targets.get(targetId);
-    if (prior === undefined && this.targets.size >= COMPUTER_RELAY_LIMITS.retainedTargets) throw new Error("retained native target quota exhausted");
-    if (this.targets.size === 0) this.targetsDrained = deferred<void>();
-    this.targets.set(targetId, result.identity);
+    if (result.action.kind !== ComputerActionKind.Apps) {
+      const targetId = result.identity.targetId;
+      const prior = this.targets.get(targetId);
+      if (prior === undefined && this.targets.size >= COMPUTER_RELAY_LIMITS.retainedTargets) throw new Error("retained native target quota exhausted");
+      if (this.targets.size === 0) this.targetsDrained = deferred<void>();
+      this.targets.set(targetId, result.identity);
+    }
     const action = result.action;
     return this.secrets && action.kind === ComputerActionKind.Type ? { ...result, action: { ...action, text: this.secrets.resolve(action.text) } } : result;
   }
   async receipt(receipt: ComputerActionReceipt, operation: ComputerControllerOperation): Promise<void> {
     await operation.assertCurrent(); this.check(receipt.identity, operation);
+    let targetClosed = receipt.kind === ComputerReceiptKind.Closed;
     await this.transaction(async env => {
       this.check(receipt.identity, operation);
       const saved = await acceptComputerReceipt(env, receipt, this.authority());
@@ -112,10 +131,23 @@ export class HostComputerAutomationRelay {
         const prior = await env.uow.computerAutomation.get(receipt.actionId);
         const previous = prior?.kind === "action" && prior.tenant === this.tenant() && prior.state.phase !== "queued" && prior.state.phase !== "claimed" ? prior.state.receipt : null;
         if (previous === null || JSON.stringify(previous) !== JSON.stringify(receipt)) throw new Error("computer receipt refused");
+      } else if (receipt.kind === ComputerReceiptKind.Refused && saved.targetId !== null) {
+        const target = await env.uow.computerAutomation.get(saved.targetId);
+        if (target?.kind === "target" && target.state.phase === ComputerTargetPhase.Closed) targetClosed = true;
       }
       this.check(receipt.identity, operation);
     });
-    if (receipt.kind === ComputerReceiptKind.Closed) this.releaseTarget(receipt.identity.targetId);
+    if (receipt.kind === ComputerReceiptKind.Apps) {
+      this.windows.clear();
+      for (const app of receipt.apps) {
+        this.windows.set(app.windowId, {
+          title: app.title,
+          processName: app.processName,
+          ...(app.processCreationTime === undefined ? {} : { identity: { windowId: app.windowId, processId: app.processId, processCreationTime: app.processCreationTime } }),
+        });
+      }
+    }
+    if (targetClosed) this.releaseTarget(receipt.identity.targetId);
     if (receipt.kind === ComputerReceiptKind.Screenshot && !this.nativeCaptures.has(receipt.actionId)) {
       const capture = await this.transaction(env => env.uow.computerAutomation.get(computerCaptureId(receipt.actionId)));
       if (capture?.kind === "capture" && capture.nativeRelease !== "released") {

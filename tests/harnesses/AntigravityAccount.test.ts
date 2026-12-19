@@ -6,6 +6,7 @@ import {
   AcpHarness,
   antigravityBuildRuntime,
   captureAntigravityRuntime,
+  parseAntigravityAccountUsage,
   parseAntigravityModels,
 } from "@agent-harness/harnesses";
 
@@ -113,5 +114,42 @@ describe("AcpHarness nativeModel textSettings", () => {
     const harness = new AcpHarness({ dialect: ANTIGRAVITY_DIALECT, cwd: ".", nativeModel: true, model: "gemini-4-neon" });
     const resolved = await harness.textSettings("gemini-4-neon", { reasoning: "high" });
     expect(resolved).toMatchObject({ modelId: "gemini-4-neon", maxOutputTokens: 8192 });
+  });
+});
+
+describe("parseAntigravityAccountUsage", () => {
+  test("maps Antigravity quota groups and buckets to rolling windows", () => {
+    const parsed = parseAntigravityAccountUsage({
+      status: "SUCCESS",
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [
+                { id: "gemini-weekly", window: "weekly", remaining_fraction: 0.82, reset_time: "2026-12-23T22:54:24Z" },
+                { id: "gemini-5h", window: "5h", remaining_fraction: 0.35, reset_time: "2026-12-19T03:20:37Z" },
+              ],
+            },
+            {
+              name: "Claude and GPT models",
+              buckets: [
+                { id: "3p-weekly", window: "weekly", remaining_fraction: 1 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    expect(parsed).toEqual({
+      plan: null,
+      windows: [
+        { label: "Gemini 7d", usedPercent: 18, resetsAt: "2026-12-23T22:54:24.000Z" },
+        { label: "Gemini 5h", usedPercent: 65, resetsAt: "2026-12-19T03:20:37.000Z" },
+        { label: "Claude/GPT 7d", usedPercent: 0, resetsAt: null },
+      ],
+    });
+    expect(parseAntigravityAccountUsage({})).toBeNull();
   });
 });

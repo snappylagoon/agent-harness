@@ -9,7 +9,7 @@ import type { GrantState } from "./Grants";
 import type { IEventsService } from "./Entries";
 import { pluginEventsView } from "./PluginEvents";
 import type { IPluginDataDeclaration } from "./Plugin";
-import type { IBrowserAutomationPort, IBrowserGeneration, IComputerAutomationPort, IComputerGeneration, RegistryKey } from "./Services";
+import type { IBrowserAutomationPort, IBrowserGeneration, IComputerAutomationPort, IComputerGeneration, IDictationPort, RegistryKey } from "./Services";
 import { PluginTrust, trustFromSource } from "./Trust";
 
 /**
@@ -49,6 +49,7 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.Secrets,
   PluginCapability.BrowserAutomation,
   PluginCapability.ComputerAutomation,
+  PluginCapability.Dictation,
   PluginCapability.ReplacePrompt,
   PluginCapability.ReplaceSeam,
 ]);
@@ -272,6 +273,16 @@ function computerPortView(port: IComputerAutomationPort, options: IGuardOptions)
   };
 }
 
+/** The dictation port behind its capability: every verb checks the grant at its own call. */
+function dictationPortView(port: IDictationPort, options: IGuardOptions): IDictationPort {
+  const need = () => requireCapability(options, PluginCapability.Dictation);
+  return {
+    subscribe: (listener) => { need(); return port.subscribe(listener); },
+    isListening: () => { need(); return port.isListening(); },
+    stop: () => { need(); return port.stop(); },
+  };
+}
+
 /**
  * The capability-checked view of a plugin's context: `ctx.<registry>.register(...)` of a gated registry needs its `contribute_*`.
  * Everything else passes through to the real context. The kernel enforces the same check at `Registry.register` for every row
@@ -282,6 +293,7 @@ export function guardCtx(ctx: Context, options: IGuardOptions): Context {
   let events: { service: unknown; view: unknown } | undefined;
   let browser: { service: unknown; view: unknown } | undefined;
   let computer: { service: unknown; view: unknown } | undefined;
+  let dictation: { service: unknown; view: unknown } | undefined;
   return new Proxy(ctx, {
     get(target, prop) {
       const value = Reflect.get(target, prop, target) as unknown;
@@ -302,6 +314,12 @@ export function guardCtx(ctx: Context, options: IGuardOptions): Context {
           computer = { service: value, view: computerPortView(value as IComputerAutomationPort, options) };
         }
         return computer.view;
+      }
+      if (prop === "dictationPort" && typeof value === "object" && value !== null) {
+        if (dictation === undefined || dictation.service !== value) {
+          dictation = { service: value, view: dictationPortView(value as IDictationPort, options) };
+        }
+        return dictation.view;
       }
       const capability = typeof prop === "string" ? REGISTRY_CAPABILITY[prop as RegistryKey] : undefined;
       if (capability === undefined || typeof value !== "object" || value === null) {

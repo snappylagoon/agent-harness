@@ -19,7 +19,7 @@ export const ComputerActionOutcome = { Completed: "completed", Refused: "refused
 export const ComputerReceiptKind = { Apps: "apps", Attached: "attached", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const ComputerRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StaleTarget: "stale_target", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable", Occluded: "occluded", NotStable: "not_stable", NotActionable: "not_actionable", Busy: "busy", AwaitingPerson: "awaiting_person", ElevatedWindow: "elevated_window", SecureInput: "secure_input", PasswordField: "password_field", ModeObserveOnly: "mode_observe_only", GateDenied: "gate_denied", ProfileRefused: "profile_refused" } as const;
 export const ComputerUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
-export const COMPUTER_CONTROLLER_LIMITS = { appsListed: 50, snapshotNodes: 500, snapshotTextChars: 20_000, nameChars: 2000, typeChars: 4096, captureBytes: 16 * 1024 * 1024, captureWidth: 8192, captureHeight: 8192, capturePixels: 16_777_216, actionDurationMs: 30_000, leaseDurationMs: 600_000, typingPaceMs: 15 } as const;
+export const COMPUTER_CONTROLLER_LIMITS = { appsListed: 50, displaysListed: 16, snapshotNodes: 500, snapshotTextChars: 20_000, nameChars: 2000, typeChars: 4096, captureBytes: 16 * 1024 * 1024, captureWidth: 8192, captureHeight: 8192, capturePixels: 16_777_216, actionDurationMs: 30_000, leaseDurationMs: 600_000, typingPaceMs: 15 } as const;
 
 const id = z.string().min(1).max(256).regex(/^[^\x00-\x20\x7f]+$/);
 const epoch = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
@@ -64,14 +64,16 @@ export const ComputerControllerRequestWireSchema = z.strictObject({ identity: Co
   if (observeOnly && request.action.kind === ComputerActionKind.Attach && request.action.mode === ComputerGrantMode.Drive) context.addIssue({ code: "custom", message: "the grant is observe only" });
 });
 
+export interface ComputerDisplay { readonly displayId: number; readonly index: number; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly isPrimary: boolean }
+export const ComputerDisplayWireSchema = z.strictObject({ display_id: epoch, index: epoch, x: z.number().int(), y: z.number().int(), width: z.number().int().min(0), height: z.number().int().min(0), is_primary: z.boolean() });
 export interface ComputerSnapshotNode { readonly elementRef: string; readonly role: string; readonly name: string; readonly value?: string }
-export interface ComputerApp { readonly windowId: string; readonly processId: number; readonly title: string; readonly processName: string }
+export interface ComputerApp { readonly windowId: string; readonly processId: number; readonly processCreationTime?: number; readonly displayId?: number; readonly title: string; readonly processName: string }
 export interface ComputerCapture { readonly artifactId: string; readonly sha256: string; readonly bytes: number; readonly width: number; readonly height: number; readonly mediaType: "image/png" }
 export const ComputerCaptureWireSchema = z.strictObject({ artifact_id: artifactId, sha256: hash, bytes: z.number().int().min(1).max(COMPUTER_CONTROLLER_LIMITS.captureBytes), width: z.number().int().min(1).max(COMPUTER_CONTROLLER_LIMITS.captureWidth), height: z.number().int().min(1).max(COMPUTER_CONTROLLER_LIMITS.captureHeight), media_type: z.literal("image/png") }).refine(capture => capture.width * capture.height <= COMPUTER_CONTROLLER_LIMITS.capturePixels, "capture pixel ceiling exceeded");
 
 type ReceiptIdentity = { readonly identity: ComputerControllerIdentity; readonly actionId: string };
 export type ComputerActionReceipt = ReceiptIdentity & (
-  | { readonly kind: "apps"; readonly apps: readonly ComputerApp[] }
+  | { readonly kind: "apps"; readonly apps: readonly ComputerApp[]; readonly displays?: readonly ComputerDisplay[] }
   | { readonly kind: "attached"; readonly targetEpoch: number; readonly window: ComputerWindowIdentity; readonly title: string }
   | { readonly kind: "snapshot"; readonly targetEpoch: number; readonly snapshotId: string; readonly nodes: readonly ComputerSnapshotNode[]; readonly truncated: boolean }
   | { readonly kind: "acted"; readonly targetEpoch: number }
@@ -82,9 +84,9 @@ export type ComputerActionReceipt = ReceiptIdentity & (
 );
 const receipt = { identity: ComputerControllerIdentityWireSchema, action_id: id };
 const node = z.strictObject({ element_ref: id, role: z.string().max(64), name: z.string().max(COMPUTER_CONTROLLER_LIMITS.nameChars), value: z.string().max(COMPUTER_CONTROLLER_LIMITS.nameChars).optional() });
-const app = z.strictObject({ window_id: id, process_id: epoch, title: z.string().max(COMPUTER_CONTROLLER_LIMITS.nameChars), process_name: z.string().max(256) });
+const app = z.strictObject({ window_id: id, process_id: epoch, process_creation_time: epoch.optional(), display_id: epoch.optional(), title: z.string().max(COMPUTER_CONTROLLER_LIMITS.nameChars), process_name: z.string().max(256) });
 export const ComputerActionReceiptWireSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ ...receipt, kind: z.literal(ComputerReceiptKind.Apps), apps: z.array(app).max(COMPUTER_CONTROLLER_LIMITS.appsListed) }),
+  z.strictObject({ ...receipt, kind: z.literal(ComputerReceiptKind.Apps), apps: z.array(app).max(COMPUTER_CONTROLLER_LIMITS.appsListed), displays: z.array(ComputerDisplayWireSchema).max(COMPUTER_CONTROLLER_LIMITS.displaysListed).optional() }),
   z.strictObject({ ...receipt, kind: z.literal(ComputerReceiptKind.Attached), target_epoch: epoch, window: ComputerWindowIdentityWireSchema, title: z.string().max(COMPUTER_CONTROLLER_LIMITS.nameChars) }),
   z.strictObject({ ...receipt, kind: z.literal(ComputerReceiptKind.Snapshot), target_epoch: epoch, snapshot_id: id, nodes: z.array(node).max(COMPUTER_CONTROLLER_LIMITS.snapshotNodes), truncated: z.boolean() }).refine(value => value.nodes.reduce((sum, item) => sum + item.role.length + item.name.length + (item.value?.length ?? 0), 0) <= COMPUTER_CONTROLLER_LIMITS.snapshotTextChars, "snapshot text ceiling exceeded"),
   z.strictObject({ ...receipt, kind: z.literal(ComputerReceiptKind.Acted), target_epoch: epoch }),

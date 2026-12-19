@@ -44,6 +44,8 @@
     "@agent-harness/plugin-script-tools": "workspace:*",
     "@agent-harness/plugin-browser-tools": "workspace:*",
     "@agent-harness/plugin-computer-tools": "workspace:*",
+    "@agent-harness/plugin-computer-use-dictation": "workspace:*",
+    "@agent-harness/plugin-dictation": "workspace:*",
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",

@@ -106,23 +106,38 @@ function TraceCollapsible({
 function TraceCollapsibleTrigger({
   className,
   children,
+  chevron,
   ...props
-}: React.ComponentProps<typeof CollapsibleTrigger>) {
+}: React.ComponentProps<typeof CollapsibleTrigger> & {
+  /** Where the chevron sits: after the title, or at the end of the full-row trigger (the default). */
+  chevron?: "after-title"
+}) {
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
       className={cn(
         "group/trace-collapsible-trigger flex w-full max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 has-[[data-status=error]]:text-destructive has-[[data-status=warning]]:text-amber-600 dark:has-[[data-status=warning]]:text-amber-400",
+        chevron === "after-title" && "w-fit",
         className
       )}
       {...props}
     >
       {children}
-      <TraceIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90">
-        <ChevronRightIcon
-        />
-      </TraceIcon>
+      {chevron === "after-title" ? null : (
+        <TraceIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90">
+          <ChevronRightIcon />
+        </TraceIcon>
+      )}
     </CollapsibleTrigger>
+  )
+}
+
+/** The chevron of a trace trigger placed after its title (`chevron="after-title"`), at the end of the label instead of the full row. */
+function TraceChevron() {
+  return (
+    <TraceIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90">
+      <ChevronRightIcon />
+    </TraceIcon>
   )
 }
 
@@ -154,6 +169,7 @@ export {
   Trace,
   TraceLine,
   TraceIcon,
+  TraceChevron,
   TraceTitle,
   TraceDescription,
   TraceCollapsible,

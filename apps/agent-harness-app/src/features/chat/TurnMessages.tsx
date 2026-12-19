@@ -19,7 +19,7 @@ import { agentIconOf } from "../layout/TabIcons";
 import { LightbulbIcon } from "lucide-react";
 import { TOOL_ICONS } from "../kinds/KindIcons";
 import { toolIconKindOf } from "./ToolIcons";
-import { Trace, TraceCollapsible, TraceIcon, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { Trace, TraceChevron, TraceCollapsible, TraceIcon, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
 import { show } from "../../lib/Json";
@@ -124,10 +124,11 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
   return (
     <Trace data-tool={tool.name} data-status={tool.status} data-outcome={outcome.status}>
       <TraceCollapsible open={open} onOpenChange={(open) => setDisclosure({ callId: tool.callId, open })}>
-        <TraceCollapsibleTrigger>
+        <TraceCollapsibleTrigger chevron={iconKind === "agent" ? "after-title" : undefined}>
           <TraceLine status={line.status}>
             <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
             <TraceTitle>{title}</TraceTitle>
+            {iconKind === "agent" ? <TraceChevron /> : null}
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="flex flex-col gap-2">

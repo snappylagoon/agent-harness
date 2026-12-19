@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import type { DelegateResult } from "../../feed/Reducer";
@@ -164,10 +164,11 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
 /** A report uses the same borderless full-row trigger and inline chevron as tool calls. */
 function ReportTrigger({ agentRef, mark, failed }: { readonly agentRef: string; readonly mark: Mark; readonly failed: boolean }): ReactNode {
   return (
-    <TraceCollapsibleTrigger data-slot="subagent-report-trigger" aria-label={reportLabel(agentRef)}>
+    <TraceCollapsibleTrigger data-slot="subagent-report-trigger" aria-label={reportLabel(agentRef)} chevron="after-title">
       <TraceLine>
         <AgentAvatar agentRef={agentRef} mark={mark} failed={failed} />
         <TraceTitle>{reportLabel(agentRef)}</TraceTitle>
+        <TraceChevron />
       </TraceLine>
     </TraceCollapsibleTrigger>
   );
@@ -246,10 +247,11 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
     return row(states[0] as (typeof states)[number], true);
   }
   const header = (
-    <TraceCollapsibleTrigger title={summaryDetails(summary)}>
+    <TraceCollapsibleTrigger title={summaryDetails(summary)} chevron="after-title">
       <TraceLine status={running ? "running" : undefined}>
         <BotIcon aria-hidden className="size-4 shrink-0" />
         <TraceTitle>{headerText(kind, summary)}</TraceTitle>
+        <TraceChevron />
       </TraceLine>
     </TraceCollapsibleTrigger>
   );

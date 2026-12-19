@@ -76,3 +76,32 @@ test("a cancelled row is a warning line, not an error line", () => {
   const view = render(<ToolTrace tool={presentationTool({ output: "[aborted after 0.1 s: the turn was cancelled and the command killed]" })} />);
   expect(view.container.querySelector('[data-slot="trace-line"]')?.getAttribute("data-status")).toBe("warning");
 });
+
+test.each([
+  ["agent_message", "agent"],
+  ["agent_session", "agent"],
+  ["agent_ask_parent", "agent"],
+])("agent tool %s places its chevron immediately after the label", (name, iconKind) => {
+  const view = render(<ToolTrace tool={presentationTool({ name, input: {}, output: "x" })} />);
+  const trigger = view.container.querySelector('[data-slot="trace-collapsible-trigger"]')!;
+  const line = trigger.querySelector('[data-slot="trace-line"]')!;
+  const titleIndex = [...line.children].findIndex((child) => child.getAttribute("data-slot") === "trace-title");
+  const chevron = line.children[titleIndex + 1]!;
+  expect(titleIndex).toBeGreaterThanOrEqual(0);
+  expect(chevron.getAttribute("data-slot")).toBe("trace-icon");
+  expect(chevron.querySelector("svg")).not.toBeNull();
+  expect(trigger.lastElementChild).toBe(line);
+  expect(trigger.className).toContain("w-fit");
+  expect(line.querySelector(`[data-tool-icon="${iconKind}"]`)).not.toBeNull();
+});
+
+test("regular tool rows keep the end-of-row chevron", () => {
+  const view = render(<ToolTrace tool={presentationTool({ name: "file_read", input: {}, output: "x" })} />);
+  const trigger = view.container.querySelector('[data-slot="trace-collapsible-trigger"]')!;
+  const line = trigger.querySelector('[data-slot="trace-line"]')!;
+  const chevron = trigger.lastElementChild!;
+  expect(trigger.className).not.toContain("w-fit");
+  expect(chevron.getAttribute("data-slot")).toBe("trace-icon");
+  expect(chevron.querySelector("svg")).not.toBeNull();
+  expect(line.querySelector('[data-slot="trace-icon"]')?.getAttribute("data-tool-icon")).toBe("read");
+});

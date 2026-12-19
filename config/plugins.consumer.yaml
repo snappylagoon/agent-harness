@@ -28,12 +28,9 @@ plugins:
   - id: builtin
     module: "@agent-harness/plugin-tools/Builtin"
     options: { root: ., tools: [current_time, bash, file_read, file_write] }
-  # the four issue tools the shipped builder, reviewer and orchestrator use (docs/ISSUES.md)
-  - id: issues
-    module: "@agent-harness/plugin-tools/Issues"
-  # the issue-first guard (docs/ISSUES.md): a delegation that names an unknown or closed issue is blocked
-  - id: issue-gate
-    module: "@agent-harness/plugin-issue-gate/IssueGate"
+  # Task Board core plugin (docs/ISSUES.md): issue tools, delegation gate/options, review lifecycle, skills, and board UI
+  - id: task-board
+    module: "@agent-harness/plugin-task-board/TaskBoard"
 
   # the three delegate talk tools (agent_message, agent_session, agent_ask_parent) a lead and its delegates talk with
   - id: delegate-talk

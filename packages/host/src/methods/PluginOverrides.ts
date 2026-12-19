@@ -29,6 +29,10 @@ export function readPluginOverrides(path: string | undefined): PluginOverrideMap
         found[id] = { enabled: value.enabled };
       }
     }
+    if (found["task-board"] === undefined && (found["issues"] !== undefined || found["issue-gate"] !== undefined)) {
+      const enabled = (found["issues"]?.enabled ?? true) && (found["issue-gate"]?.enabled ?? true);
+      found["task-board"] = { enabled };
+    }
     return found;
   } catch {
     return {};

@@ -112,6 +112,8 @@ export const AiErrorCode = {
   /** The call asks for more output tokens than the token's `maxOutputTokens`. */
   OutputLimitExceeded: "output_limit_exceeded",
   PlaintextSecretRefused: "plaintext_secret_refused",
+  /** A feature's owning plugin is disabled. */
+  PluginDisabled: "plugin_disabled",
   /** A plugin data budget refused the write: `max_rows`, `max_bytes` or a rate (docs/PLUGIN_DATA.md). */
   PluginDataQuota: "plugin_data_quota",
   /** The public API has no such collection or record, or the collection is closed to it (the two look the same: a closed one is not revealed). */

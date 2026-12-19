@@ -48,6 +48,7 @@
     "@agent-harness/plugin-dictation": "workspace:*",
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*",
+    "@agent-harness/plugin-task-board": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
     "@agent-harness/storage": "workspace:*",

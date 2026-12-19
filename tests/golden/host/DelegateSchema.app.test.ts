@@ -19,7 +19,7 @@ import type { SpawnedSidecar } from "../../../scripts/golden/SpawnSidecar";
 //   bun scripts/BundledGrepProof.ts --kind compiled --work <new folder>   (the new key inside a compiled bundle)
 // and the G62 live step (a real delegation in the app).
 
-const GATE_ID = "issue-gate";
+const GATE_ID = "task-board";
 
 type CapabilityRow = { readonly capability: string; readonly state: string };
 type PluginRow = { readonly id: string; readonly status: string; readonly capabilities: readonly CapabilityRow[] };

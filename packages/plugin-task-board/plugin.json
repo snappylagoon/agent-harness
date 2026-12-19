@@ -1,0 +1,15 @@
+{
+  "id": "task-board",
+  "title": "Task Board",
+  "description": "Project task board, issue tools, delegation gate, review lifecycle, task skills, and board UI.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "review",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools",
+    "contribute_skills",
+    "hooks_gate",
+    "delegate_options"
+  ]
+}

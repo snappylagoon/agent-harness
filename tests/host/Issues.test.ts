@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { IssueCloseReason, IssueEventKind, IssueLinkRole, IssueState } from "@agent-harness/core";
+import { AiErrorCode, ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE, IssueCloseReason, IssueEventKind, IssueLinkRole, IssueState } from "@agent-harness/core";
 import { IssueService } from "@agent-harness/sessions/services/Issues";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { createHost } from "@agent-harness/host";
@@ -27,6 +27,7 @@ async function open() {
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+      { id: "task-board", module: "@agent-harness/plugin-task-board/TaskBoard" },
     ] as never,
     projects: join(dir, "projects"),
     workspaceFolders: join(dir, "state", "workspace-folders.json"),
@@ -122,5 +123,25 @@ describe("the links of an issue", () => {
     expect(linked).toHaveLength(1);
     expect(linked[0]!.data).toMatchObject({ change: IssueEventKind.Linked, issue_id: issue.id });
     expect(JSON.stringify(linked[0]!.data)).not.toContain("ses_w");
+  });
+
+  test("disabling task-board removes its surfaces while preserving tasks and restoring them on re-enable", async () => {
+    const { host, projectId } = await open();
+    const { issue } = await host.createIssue({ caller: ann, projectId, title: "Persist across disable" });
+    expect(host.kernel.root.tools.ids()).toEqual(expect.arrayContaining([ISSUE_READ, ISSUE_WRITE, ISSUE_REVIEW]));
+    expect(host.kernel.root.get("taskBoard")).toBeDefined();
+
+    await host.kernel.replace("task-board", { enabled: false });
+    expect(host.kernel.root.get("taskBoard")).toBeUndefined();
+    expect(host.kernel.root.tools.ids()).not.toContain(ISSUE_READ);
+    expect(host.kernel.root.tools.ids()).not.toContain(ISSUE_WRITE);
+    expect(host.kernel.root.tools.ids()).not.toContain(ISSUE_REVIEW);
+    await expect(host.listIssues({ caller: ann, projectId })).rejects.toMatchObject({ code: AiErrorCode.PluginDisabled });
+
+    await host.kernel.replace("task-board", { enabled: true });
+    expect(host.kernel.root.get("taskBoard")).toBeDefined();
+    expect(host.kernel.root.tools.ids()).toEqual(expect.arrayContaining([ISSUE_READ, ISSUE_WRITE, ISSUE_REVIEW]));
+    const restored = await host.listIssues({ caller: ann, projectId });
+    expect(restored.map((one) => one.issue.id)).toEqual([issue.id]);
   });
 });

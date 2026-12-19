@@ -1,0 +1,35 @@
+{
+  "name": "@agent-harness/plugin-task-board",
+  "version": "0.1.0",
+  "description": "Task Board core plugin: owns issue tools, delegation gating, review lifecycle, task skills, and board UI",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./TaskBoard": "./src/TaskBoard.ts",
+    "./Service": "./src/Service.ts",
+    "./Gate": "./src/Gate.ts",
+    "./Skills": "./src/Skills.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-seams": "workspace:*",
+    "@agent-harness/plugin-secrets": "workspace:*",
+    "@agent-harness/plugin-tools": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "@deepseek-ai/cordis": "^4.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

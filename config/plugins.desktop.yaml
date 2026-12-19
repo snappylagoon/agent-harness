@@ -73,12 +73,9 @@ plugins:
     module: "@agent-harness/plugin-tools/Builtin"
     # `bash`, and the two file tools the shipped builder uses (file_read, file_write; the other agents narrow them away). A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
     options: { tools: [bash, file_read, file_write] }
-  # the two issue tools (issue_read, issue_write) the shipped agents use for the task board (docs/ISSUES.md)
-  - id: issues
-    module: "@agent-harness/plugin-tools/Issues"
-  # the issue-first guard (docs/ISSUES.md): a delegation that names an unknown or closed issue is blocked
-  - id: issue-gate
-    module: "@agent-harness/plugin-issue-gate/IssueGate"
+  # Task Board core plugin (docs/ISSUES.md): issue tools, delegation gate/options, review lifecycle, skills, and board UI
+  - id: task-board
+    module: "@agent-harness/plugin-task-board/TaskBoard"
   # experimental, proof only, off by default: the capability sample proves what a bundled plugin does with its declared capabilities
   - id: capability-sample
     module: "@agent-harness/plugin-capability-sample/Sample"

@@ -15,6 +15,7 @@ const SINGLE_PLUGIN_IDS: ReadonlyArray<readonly [string, string]> = [
   ["plugin-auth", "auth"],
   ["plugin-data", "data"],
   ["plugin-issue-gate", "issue-gate"],
+  ["plugin-task-board", "task-board"],
   ["plugin-script-tools", "script-tools"],
   ["plugin-browser-tools", "browser-tools"],
   ["plugin-storage", "storage"],
@@ -23,7 +24,7 @@ const SINGLE_PLUGIN_IDS: ReadonlyArray<readonly [string, string]> = [
 
 describe("bundled plugin manifests", () => {
   test("the packages are found on disk", () => {
-    expect(folders.length).toBe(28);
+    expect(folders.length).toBe(29);
   });
 
   describe.each(folders)("%s", (folder) => {

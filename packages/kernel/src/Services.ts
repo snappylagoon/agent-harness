@@ -130,6 +130,25 @@ export interface IComputerUseService {
   /** Cancel all in-flight computer actions across every active generation. */
   cancelAll(): Promise<void>;
 }
+/** Plugin-provided Task Board service (`ctx.taskBoard`), injected by host methods and downstream plugins. */
+export interface ITaskBoardService {
+  /** Create an issue in the given unit of work (caller commits). */
+  create(uow: unknown, caller: unknown, input: unknown): Promise<unknown>;
+  /** Fetch one issue by id in the given unit of work. */
+  get(uow: unknown, caller: unknown, issueId: string): Promise<unknown>;
+  /** Fetch one issue by project id and number in the given unit of work. */
+  getByNumber(uow: unknown, caller: unknown, projectId: string, number: number): Promise<unknown>;
+  /** List issues matching a filter in the given unit of work. */
+  list(uow: unknown, caller: unknown, input: unknown): Promise<readonly unknown[]>;
+  /** Update an issue in the given unit of work (caller commits). */
+  update(uow: unknown, caller: unknown, issueId: string, changes: unknown): Promise<unknown>;
+  /** Append a comment to an issue in the given unit of work (caller commits). */
+  comment(uow: unknown, caller: unknown, issueId: string, text: string): Promise<unknown>;
+  /** List events for an issue in the given unit of work. */
+  events(uow: unknown, caller: unknown, issueId: string): Promise<readonly unknown[]>;
+  /** Whether a session requires a reviewer before closing an `in_review` issue. */
+  reviewRequired(uow: unknown, sessionId: string): Promise<boolean>;
+}
 
 /** Why the computer port is not available for a turn. */
 export const ComputerUnavailableReason = { Os: "os", NoTurn: "no_turn", NoController: "no_controller", ElevatedHost: "elevated_host" } as const;
@@ -229,6 +248,25 @@ export interface IComputerUseService {
   activeSessions(): readonly string[];
   /** Cancel all in-flight computer actions across every active generation. */
   cancelAll(): Promise<void>;
+}
+/** Plugin-provided Task Board service (`ctx.taskBoard`), injected by host methods and downstream plugins. */
+export interface ITaskBoardService {
+  /** Create an issue in the given unit of work (caller commits). */
+  create(uow: unknown, caller: unknown, input: unknown): Promise<unknown>;
+  /** Fetch one issue by id in the given unit of work. */
+  get(uow: unknown, caller: unknown, issueId: string): Promise<unknown>;
+  /** Fetch one issue by project id and number in the given unit of work. */
+  getByNumber(uow: unknown, caller: unknown, projectId: string, number: number): Promise<unknown>;
+  /** List issues matching a filter in the given unit of work. */
+  list(uow: unknown, caller: unknown, input: unknown): Promise<readonly unknown[]>;
+  /** Update an issue in the given unit of work (caller commits). */
+  update(uow: unknown, caller: unknown, issueId: string, changes: unknown): Promise<unknown>;
+  /** Append a comment to an issue in the given unit of work (caller commits). */
+  comment(uow: unknown, caller: unknown, issueId: string, text: string): Promise<unknown>;
+  /** List events for an issue in the given unit of work. */
+  events(uow: unknown, caller: unknown, issueId: string): Promise<readonly unknown[]>;
+  /** Whether a session requires a reviewer before closing an `in_review` issue. */
+  reviewRequired(uow: unknown, sessionId: string): Promise<boolean>;
 }
 
 /** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
@@ -364,6 +402,8 @@ declare module "@deepseek-ai/cordis" {
     dictation: IDictationService;
     /** Computer-use service provided by `@agent-harness/plugin-computer-tools` for downstream plugins to `inject`. */
     computerUse: IComputerUseService;
+    /** Task Board service provided by `@agent-harness/plugin-task-board` for the host and downstream plugins to `inject`. */
+    taskBoard: ITaskBoardService;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

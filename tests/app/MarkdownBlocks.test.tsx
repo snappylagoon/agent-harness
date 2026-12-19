@@ -128,11 +128,14 @@ test("code can fold and expand without changing copied source", async () => {
   const text = "function example() {\n  return 42;\n}\n";
   const view = render(<Markdown>{"```ts\n" + text + "```"}</Markdown>);
   await waitFor(() => expect(view.container.querySelector(".cm-foldGutter [title]")).not.toBeNull());
-  fireEvent.click(within(view.container).getByRole("button", { name: "Collapse all" }));
+  expect(view.container.querySelector('[data-slot=markdown-block-actions]')?.querySelectorAll('button')).toHaveLength(2);
+  fireEvent.click(within(view.container).getByRole("button", { name: "ts options" }));
+  fireEvent.click(await within(document.body).findByRole("menuitem", { name: "Collapse all" }));
   await waitFor(() => expect(view.container.querySelector(".cm-foldPlaceholder")).not.toBeNull());
   const copy = spyOn(navigator.clipboard, "writeText").mockResolvedValue();
   try { fireEvent.click(within(view.container).getByRole("button", { name: "Copy ts" })); await waitFor(() => expect(copy).toHaveBeenCalledWith(text)); } finally { copy.mockRestore(); }
-  fireEvent.click(within(view.container).getByRole("button", { name: "Expand all" }));
+  fireEvent.click(within(view.container).getByRole("button", { name: "ts options" }));
+  fireEvent.click(await within(document.body).findByRole("menuitem", { name: "Expand all" }));
   expect(view.container.querySelector(".cm-foldPlaceholder")).toBeNull();
   expect(codeText(view.container)).toBe(text);
 });
@@ -144,11 +147,13 @@ test("streamed C# gains line folds when closing braces arrive and preserves them
   expect(ui.container.querySelector('.cm-foldGutter [title="Fold line"]')).toBeNull();
   ui.rerender(<Markdown streaming>{'```csharp\n' + start + '  }\n}\n'}</Markdown>);
   await waitFor(() => expect(ui.container.querySelector('.cm-foldGutter [title="Fold line"]')).not.toBeNull());
-  fireEvent.click(within(ui.container).getByRole('button', { name: 'Collapse all' }));
+  fireEvent.click(within(ui.container).getByRole('button', { name: 'csharp options' }));
+  fireEvent.click(await within(document.body).findByRole('menuitem', { name: 'Collapse all' }));
   await waitFor(() => expect(ui.container.querySelector('.cm-foldPlaceholder')).not.toBeNull());
   ui.rerender(<Markdown>{'```csharp\n' + start + '  }\n}\n// end\n```'}</Markdown>);
   expect(ui.container.querySelector('.cm-foldPlaceholder')).not.toBeNull();
-  fireEvent.click(within(ui.container).getByRole('button', { name: 'Expand all' }));
+  fireEvent.click(within(ui.container).getByRole('button', { name: 'csharp options' }));
+  fireEvent.click(await within(document.body).findByRole('menuitem', { name: 'Expand all' }));
   expect(ui.container.querySelector('.cm-foldPlaceholder')).toBeNull();
 });
 
@@ -170,9 +175,13 @@ describe("rich block headers", () => {
     try {
       const ui = render(<Markdown>{text}</Markdown>);
       if (type === "ts") await waitFor(() => expect(ui.container.querySelector(".cm-content")).not.toBeNull());
-      fireEvent.click(within(ui.container).getByRole('button', { name: `Copy ${type}` }));
+      const visual = type !== 'ts' && type !== 'Table';
+      if (visual) {
+        fireEvent.click(within(ui.container).getByRole('button', { name: `${type} options` }));
+        fireEvent.click(await within(document.body).findByRole('menuitem', { name: 'Copy as code' }));
+      } else fireEvent.click(within(ui.container).getByRole('button', { name: `Copy ${type}` }));
       await waitFor(() => expect(copy).toHaveBeenCalledWith(expected));
-      await waitFor(() => expect(within(ui.container).getByRole('button', { name: `Copied ${type}` })).toBeDefined());
+      if (!visual) await waitFor(() => expect(within(ui.container).getByRole('button', { name: `Copied ${type}` })).toBeDefined());
     } finally { copy.mockRestore(); }
   });
 });

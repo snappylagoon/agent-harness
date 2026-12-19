@@ -29,7 +29,8 @@ remain disabled. Raw HTML stays escaped text, images stay alt-text buttons until
 and links retain `safeLinkUrl`, the app's confirmation and the native opener.
 
 Fenced code uses a lazy, read-only CodeMirror 6 editor with line numbers,
-centered Lucide folding chevrons and icon controls with Collapse all / Expand all tooltips. The `codemirror-theme-ayu` package
+centered Lucide folding chevrons. Its header contains only Options and Copy icons;
+the options menu holds Collapse all and Expand all. The `codemirror-theme-ayu` package
 supplies Ayu Light and Ayu Dark; the editor follows the app's resolved theme class.
 The CodeMirror language-data registry matches names, aliases, extensions and
 filenames, then dynamically imports only the detected grammar. It includes C#
@@ -56,8 +57,10 @@ Headers and bodies share `--code-block-background` (Ayu light/dark). The outline
 uses `--border` and rounded clipping, including at the top corners. The header's
 local geometry has three positions: flow, sticky and end. A divider fades in only
 while sticky and disappears when the block's bottom reaches the header.
-The extra top padding applies only while sticky and animates over 120ms using
-`--ease-quick-out`. An equal negative content margin animates with it, so code
+The extra top padding applies only while sticky and animates over 300ms using
+`--ease-in-cubic`, starting slowly and accelerating. The duration and easing use
+`--rich-block-header-padding-duration` and `--rich-block-header-padding-ease`.
+An equal negative content margin animates with it, so code
 lines and block height remain fixed. The end boundary uses the fully expanded
 header height to prevent phase oscillation during that animation. Reduced motion
 disables both transitions.
@@ -84,7 +87,15 @@ JSON waits for more input; invalid completed specifications show the source and
 an icon to retry. New source, theme changes and unmount finalize the previous view;
 stale asynchronous completions cannot replace a newer chart.
 
-Mermaid, math and charts have Expand and Copy as image controls. The shared
+Mermaid, math and charts have Options and Expand icons. Their options menu offers
+Show source, Copy as code, Copy as image and Download image. Show source opens a
+read-only CodeMirror dialog using Mermaid, JSON or LaTeX syntax; it receives the
+original source, including subsequent streamed updates. Inline, source and expanded
+are mutually exclusive view modes; closing either dialog returns to inline.
+Copy and download use the same rendered PNG, and download object URLs are released
+after handoff. Export failures use the existing error toast. Floating controls
+remain visible while their menu is open. Tables retain their single Copy control.
+The shared
 viewer also opens Markdown images on explicit click, preserving the rule against
 automatic remote-image fetching. A viewer supports drag to pan, wheel or icon
 buttons to zoom, reset, PNG copying and the standard dialog close/Escape actions.

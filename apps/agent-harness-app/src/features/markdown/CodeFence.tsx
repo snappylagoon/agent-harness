@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ComponentType } from "react";
-import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { RichBlock } from "./RichBlock";
 import { RefreshCwIcon } from "lucide-react";
-import { Tip } from "../sidebar/Tip";
 
 export type CodeFenceProps = { text: string; language: string };
 const LoadState = { Loading: "loading", Ready: "ready", Failed: "failed" } as const;
@@ -19,7 +18,7 @@ export function CodeFence(props: CodeFenceProps) {
     return () => { live = false; };
   }, [load.kind]);
   if (load.kind === LoadState.Ready) return <load.component {...props} />;
-  return <RichBlock code type={props.language} copyText={() => props.text} actions={load.kind === LoadState.Failed ? <Tip label="Retry editor"><Button size="icon-xs" variant="ghost" aria-label="Retry editor" onClick={() => setLoad({ kind: LoadState.Loading })}><RefreshCwIcon /></Button></Tip> : undefined}>
+  return <RichBlock code type={props.language} copyText={() => props.text} actions={load.kind === LoadState.Failed ? <DropdownMenuItem onClick={() => setLoad({ kind: LoadState.Loading })}><RefreshCwIcon />Retry editor</DropdownMenuItem> : undefined}>
     <pre className="overflow-auto rounded-b-md bg-(--code-block-background) p-2 font-mono text-[0.8125rem]"><code data-language={props.language}>{props.text}</code></pre>
   </RichBlock>;
 }

@@ -10,13 +10,29 @@ test("visual blocks use unlabeled overlay controls and open a zoomable modal", a
   const ui = render(<Markdown>{'$$\nx^2\n$$'}</Markdown>);
   const header = ui.container.querySelector('[data-slot=markdown-block-header]')!;
   expect(header.querySelector('span.font-mono')).toBeNull();
-  expect(within(ui.container).getByRole('button', { name: 'Copy KaTeX as image' })).toBeDefined();
+  expect(header.querySelectorAll('button')).toHaveLength(2);
   fireEvent.click(within(ui.container).getByRole('button', { name: 'Expand KaTeX' }));
   const modal = await waitFor(() => within(document.body).getByRole('dialog'));
   fireEvent.click(within(modal).getByRole('button', { name: 'Zoom in' }));
   expect(modal.querySelector('[data-slot=visual-content]')?.getAttribute('data-zoom')).toBe('1.25');
   fireEvent.click(within(modal).getByRole('button', { name: 'Reset view' }));
   expect(modal.querySelector('[data-slot=visual-content]')?.getAttribute('data-zoom')).toBe('1');
+});
+
+test.each([
+  ['KaTeX', '$$\nx^2\n$$', 'latex', 'x^2'],
+  ['Mermaid', '```mermaid\ngraph TD\nA --> B\n```', 'mermaid', 'graph TD\nA --> B\n'],
+  ['Vega-Lite', '```vega-lite\n{"mark":"bar","data":{"values":[]}}\n```', 'json', '{"mark":"bar","data":{"values":[]}}\n'],
+])('%s options show the original source in a CodeMirror dialog', async (type, text, language, source) => {
+  const ui = render(<Markdown>{text}</Markdown>);
+  fireEvent.click(within(ui.container).getByRole('button', { name: `${type} options` }));
+  const menu = await within(document.body).findByRole('menu');
+  expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Show source', 'Copy as code', 'Copy as image', 'Download image']);
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Show source' }));
+  const dialog = await within(document.body).findByRole('dialog');
+  await waitFor(() => expect(dialog.querySelector('[data-slot=markdown-code-editor]')?.getAttribute('data-language')).toBe(language));
+  expect([...dialog.querySelectorAll('.cm-line')].map(line => line.textContent).join('\n')).toBe(source);
+  expect(document.querySelectorAll('[role=dialog]')).toHaveLength(1);
 });
 test("Markdown images load only after the viewer is opened", async () => {
   const ui = render(<Markdown>{'![Example](https://example.com/image.png)'}</Markdown>);

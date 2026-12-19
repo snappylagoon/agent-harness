@@ -11,3 +11,14 @@ export async function visualPng(content: HTMLElement): Promise<Blob> {
   if (blob === null) throw new Error("The visual could not be copied as an image.");
   return blob;
 }
+
+/** Use the same PNG capture as copying; release the download URL after handoff. */
+export async function downloadVisual(content: HTMLElement, type: string): Promise<void> {
+  const blob = await visualPng(content);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${type.toLowerCase().replace(/[^a-z0-9-]+/g, "-")}.png`;
+  document.body.append(link);
+  try { link.click(); } finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+}

@@ -81,6 +81,7 @@
   transition: opacity 120ms ease;
 }
 [data-floating-controls="true"]:hover > [data-slot="markdown-block-header"],
+[data-floating-controls="true"]:has([data-popup-open]) > [data-slot="markdown-block-header"],
 [data-floating-controls="true"]:focus-within > [data-slot="markdown-block-header"] { opacity: 1; pointer-events: auto; }
 [data-floating-controls="true"] [data-slot="markdown-block-actions"] { border-radius: var(--radius-md); background: color-mix(in oklab, var(--background) 90%, transparent); padding: 2px; }
 [data-type="Table"] { border: 0; background: transparent; }

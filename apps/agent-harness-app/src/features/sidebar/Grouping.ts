@@ -53,9 +53,9 @@ export const rowTierLabel = (item: AttentionItem): string => (item.restored ? `$
 export const RowIndicator = { None: "none", Working: "working", DoneUnseen: "done_unseen" } as const;
 export type RowIndicator = (typeof RowIndicator)[keyof typeof RowIndicator];
 
-/** Which status indicator a plain session row shows from its attention tier and whether it is the open session. */
-export function rowIndicatorOf(tier: AttentionTier | undefined, current: boolean): RowIndicator {
-  if (tier === AttentionTier.Working) {
+/** Which status indicator a plain session row shows, from its attention tier, whether it is the open session and whether a sub-agent of it is working: a sub-agent's work is the session's work in progress, so it shows the spinner too. */
+export function rowIndicatorOf(tier: AttentionTier | undefined, current: boolean, subAgentWorking = false): RowIndicator {
+  if (tier === AttentionTier.Working || subAgentWorking) {
     return RowIndicator.Working;
   }
   if (tier === AttentionTier.RecentlyDone && !current) {

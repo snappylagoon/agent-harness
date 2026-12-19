@@ -14,6 +14,7 @@ import {
   turnRequestOf,
   turnRequestStored,
   turnSettings,
+  withSessionLabels,
 } from "@agent-harness/sessions/services/TurnRunner";
 import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
@@ -90,6 +91,49 @@ describe("what the session can take, and what a turn runs with", () => {
       settings: AiAgentConfigSchema.parse({ budget: { maxCostUsd: 1 } }),
     });
     expect(Number(own.budget?.maxCostUsd)).toBe(1);
+  });
+
+  test.each([
+    [
+      "applies session model and reasoning labels when request sets none",
+      { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" },
+      null,
+      { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" },
+    ],
+    [
+      "keeps session reasoning when request names the same model without reasoning",
+      { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" },
+      AiAgentConfigSchema.parse({ generation: { text: { model: "openrouter:openai/gpt-6-luna" } } }),
+      { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" },
+    ],
+    [
+      "does not carry old reasoning when request switches to another model",
+      { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" },
+      AiAgentConfigSchema.parse({ generation: { text: { model: "anthropic:claude-sonnet-4" } } }),
+      { model: "anthropic:claude-sonnet-4", reasoning: undefined },
+    ],
+    [
+      "ignores an unrecognized reasoning label without dropping the model",
+      { model: "openrouter:openai/gpt-6-luna", reasoning: "not-an-effort" },
+      null,
+      { model: "openrouter:openai/gpt-6-luna", reasoning: undefined },
+    ],
+  ])("withSessionLabels %s", (_label, labels, requestSettings, expected) => {
+    const merged = withSessionLabels(AiAgentConfigSchema.parse({}), labels, requestSettings);
+    const effective = requestSettings === null ? merged : AiAgentConfigSchema.parse({
+      ...merged,
+      generation: { text: { ...merged.generation?.text, ...requestSettings.generation?.text } },
+    });
+    expect(effective.generation?.text?.model).toBe(expected.model);
+    expect(effective.generation?.text?.reasoning).toBe(expected.reasoning);
+  });
+
+  test("turnSettings applies session labels so server-initiated turns stay on the session model and reasoning", async () => {
+    const { env, session } = await freshEnv(new ScriptedGenerator(answer("x")));
+    session.labels = { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" };
+    const effective = await turnSettings(env, session, {} as never, newTurnRequest({ caller, message: "<delegate_question>hi</delegate_question>" }));
+    expect(effective.generation?.text?.model).toBe("openrouter:openai/gpt-6-luna");
+    expect(effective.generation?.text?.reasoning).toBe("medium");
   });
 });
 

@@ -160,6 +160,51 @@ export function reportLabel(agentRef: string): string {
   return `Message from ${agentLabel(agentRef)}`;
 }
 
+/** A sub-agent's question to the chat: "Question from Explorer", its name made readable (`agentLabel`). */
+export function questionLabel(agentRef: string): string {
+  return `Question from ${agentLabel(agentRef)}`;
+}
+
+/** What a sub-agent's row calls it while it works: "Starting Explorer" before its first turn has anything, "Started Explorer" once it runs (or once it ended). */
+export const SubAgentRowPrefix = { Starting: "Starting", Started: "Started" } as const;
+export type SubAgentRowPrefix = (typeof SubAgentRowPrefix)[keyof typeof SubAgentRowPrefix];
+
+export function agentRowLabel(prefix: SubAgentRowPrefix, agentRef: string): string {
+  return `${prefix} ${agentLabel(agentRef)}`;
+}
+
+/** What a running sub-agent's body shows when it has nothing to report yet: "Starting" while it has no turn, its current tool otherwise. */
+export function subAgentActivity(turns: readonly Pick<TurnView, "parts" | "tools" | "live">[]): string {
+  const last = turns.at(-1);
+  return last === undefined || !last.live ? "Starting" : (currentTool(turns) ?? "Thinking");
+}
+
+/**
+ * The input a starting (running) tool call asked for, as one line: a shell call's command, else its `task` (a delegation), `command`, `path`, `query` or
+ * `prompt` argument, else the arguments as compact JSON; "" when the call carries none. It replaces the generic tool name in a starting row.
+ */
+export function requestInputOf(name: string, input: Readonly<Record<string, unknown>>): string {
+  const text = (value: unknown): string => (typeof value === "string" ? value : "");
+  const firstLine = (value: string): string => value.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";
+  // the shell tool is `bash` (`BASH_TOOL`, Adapter.ts); a host may spell it `Bash`, so the name is compared without case
+  const command = name.toLowerCase() === "bash" ? firstLine(text(input["command"])) : "";
+  if (command !== "") {
+    return command;
+  }
+  for (const key of ["task", "command", "path", "query", "prompt"]) {
+    const value = firstLine(text(input[key]));
+    if (value !== "") {
+      return value;
+    }
+  }
+  try {
+    const json = JSON.stringify(input);
+    return json === undefined || json === "{}" || json === "null" ? "" : json;
+  } catch {
+    return "";
+  }
+}
+
 /** "general-purpose" reads "General purpose". */
 export function agentLabel(agentRef: string): string {
   const words = agentRef.replace(/^agent_/, "").replace(/[-_]+/g, " ").trim();

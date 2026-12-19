@@ -24,7 +24,7 @@ import { useFlag } from "../settings/Flags";
 import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
-import { GroupKind, GroupLayout, RowState, agentLabel, summaryDetails, currentTool, detailLine, finalMessage, formatElapsed, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
+import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, subAgentActivity, summaryDetails, detailLine, finalMessage, formatElapsed, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { chipGroups, entryOf, shortName } from "./Models";
@@ -145,7 +145,7 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   if (working) {
     return (
       <Card>
-        <span data-slot="subagent-current-tool" className="font-medium text-foreground">{currentTool(turns) ?? "Starting"}</span>
+        <span data-slot="subagent-current-tool" className="font-medium text-foreground">{subAgentActivity(turns)}</span>
         <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">{mark}{detail}</span>
       </Card>
     );
@@ -161,48 +161,62 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   );
 }
 
-/** A report uses the same borderless full-row trigger and inline chevron as tool calls. */
-function ReportTrigger({ agentRef, mark, failed }: { readonly agentRef: string; readonly mark: Mark; readonly failed: boolean }): ReactNode {
+/** The phases of a sub-agent row, each with its own accent on the row line: Starting (amber, the working line shimmers), Started (neutral), Message (sky) and Question (violet). It is what tells a starting call, a question and a message apart at a glance, not only the words. */
+export const Phases = { Starting: "starting", Started: "started", Message: "message", Question: "question" } as const;
+export type Phase = (typeof Phases)[keyof typeof Phases];
+
+const PHASE_ACCENT: Readonly<Record<Phase, string>> = {
+  starting: "text-amber-700 dark:text-amber-400 [&_[data-slot=trace-title]]:font-medium",
+  started: "",
+  message: "text-sky-700 dark:text-sky-400 [&_[data-slot=trace-title]]:font-medium",
+  question: "text-violet-700 dark:text-violet-400 [&_[data-slot=trace-title]]:font-medium",
+};
+
+/** A TraceLine with its row's phase accent (`data-phase` for styling and tests). */
+function PhasedLine({ phase, ...props }: React.ComponentProps<typeof TraceLine> & { readonly phase: Phase }): ReactNode {
+  return <TraceLine data-phase={phase} className={PHASE_ACCENT[phase]} {...props} />;
+}
+
+/** The Open sub-agent chat control of a row with a session: a real button next to the trigger (Tab reaches it, a click on it does not toggle the row). */
+function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
   return (
-    <TraceCollapsibleTrigger data-slot="subagent-report-trigger" aria-label={reportLabel(agentRef)} chevron="after-title">
-      <TraceLine>
+    <button type="button" data-slot="subagent-open-chat" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSession(sessionId)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <ArrowUpRightIcon aria-hidden className="size-3.5" />
+    </button>
+  );
+}
+
+/** A sub-agent row's trigger (a started or working child, or a report): the avatar, its label ("Starting <Agent>" or "Started <Agent>" for a child, "Message from <Agent>" for a report) and the chevron right after the label. The whole trigger is the button that opens and closes the row; the Open sub-agent chat button sits beside it, on the same line (the edge icon). */
+function RowTrigger({ agentRef, mark, failed, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly mark: Mark; readonly failed: boolean; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
+  return (
+    <TraceCollapsibleTrigger data-slot={phase === Phases.Message ? "subagent-report-trigger" : "subagent-trigger"} aria-label={label} aria-expanded={open} title={title} onClick={onToggle} chevron="after-title" className="min-w-0 flex-1">
+      <PhasedLine phase={phase} status={working ? "running" : undefined}>
         <AgentAvatar agentRef={agentRef} mark={mark} failed={failed} />
-        <TraceTitle>{reportLabel(agentRef)}</TraceTitle>
+        <TraceTitle>{label}</TraceTitle>
         <TraceChevron />
-      </TraceLine>
+      </PhasedLine>
     </TraceCollapsibleTrigger>
   );
 }
 
+/** The sub-agent row's header: its trigger (phase accent, label, the chevron right after the label), the Open sub-agent chat button as the row's edge icon when the row has a session, then the time of day. With the dock on the Open beside button follows. */
 function ChildRow({ entry, item, open, setOpen, merged }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; /** A lone reporter: its header is the trigger `Message from <Agent>` instead of the task title. */ readonly merged: boolean }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
   const title = titleOf(entry, item);
+  const agentRef = item?.agentRef ?? entry.agentRef;
+  const working = state === RowState.Working;
   const toggle = (): void => setOpen(!open);
+  // a report with no results (an opening result row with nothing in it) is still a Message; a lone report is the merged row
+  const phase = merged ? Phases.Message : working ? Phases.Starting : Phases.Started;
+  const label = merged ? reportLabel(agentRef) : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef);
   return (
-    <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined}>
+    <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={merged ? "message" : working ? "starting" : "started"}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
-          {merged ? (
-            // the report trigger carries the chevron, so a lone reporter has no separate expand button: the trigger, Open sub-agent chat and the time of day
-            <div className="min-w-0 flex-1"><ReportTrigger agentRef={item?.agentRef ?? entry.agentRef} mark={mark} failed={state === RowState.Failed} /></div>
-          ) : (
-            <button type="button" aria-expanded={open} onClick={toggle} title={item?.task || entry.task || title} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-              <AgentAvatar agentRef={item?.agentRef ?? entry.agentRef} mark={mark} failed={state === RowState.Failed} />
-              <TraceTitle className={state === RowState.Working ? "shimmer" : undefined}>{agentLabel(item?.agentRef ?? entry.agentRef)}</TraceTitle>
-            </button>
-          )}
-          {entry.sessionId === null ? null : (
-            <button type="button" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSession(entry.sessionId as string)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted hover:text-foreground">
-              <ArrowUpRightIcon aria-hidden className="size-3.5" />
-            </button>
-          )}
+          <RowTrigger agentRef={agentRef} mark={mark} failed={state === RowState.Failed} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
+          {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
           {dock && entry.sessionId !== null ? <OpenBeside name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
-          {merged ? null : (
-            <button type="button" aria-label={open ? "Collapse sub-agent" : "Expand sub-agent"} aria-expanded={open} onClick={toggle} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted hover:text-foreground">
-              <ChevronRightIcon aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-            </button>
-          )}
           <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
@@ -212,6 +226,7 @@ function ChildRow({ entry, item, open, setOpen, merged }: { readonly entry: Entr
     </Trace>
   );
 }
+
 
 /** The group header and its rows: the sub-agents of one turn, started (`KickedOff`) or reported back (`Reported`). */
 export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: GroupKind; readonly entries: readonly Entry[]; readonly sessionId: string }): ReactNode {

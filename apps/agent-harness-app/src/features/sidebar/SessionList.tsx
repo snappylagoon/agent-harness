@@ -1,7 +1,7 @@
 import { FadeText } from "@/components/ui/fade-text";
-import { ArrowDownWideNarrowIcon, Loader2Icon, ShieldQuestionIcon } from "lucide-react";
+import { ArrowDownWideNarrowIcon, InfoIcon, Loader2Icon, ShieldQuestionIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
-import { useMemo } from "react";
+import { createContext, useContext, useMemo } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@agent-harness/client-sdk";
@@ -26,6 +26,7 @@ import { useWhoami } from "./Whoami";
 import { useRowModel } from "../chat/SessionModel";
 import { useAttentionTiers } from "./AttentionTiers";
 import { setSortMode, toggleSort, useSortMode } from "./SortPref";
+import { workingSessionsOf } from "./Agents";
 import { NestedChildren, SubAgentToggle, useNestedDisclosure } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
@@ -75,6 +76,9 @@ function RowDot({ blocked }: { blocked: boolean }) {
   return dock && blocked ? <StateDot state={AttentionState.NeedsYou} /> : null;
 }
 
+/** The sessions whose sub-agent tree has work in progress: the rows that show the working spinner while a sub-agent works (`workingSessionsOf`, `Agents.ts`). */
+const WorkingChildren = createContext<ReadonlySet<string>>(new Set());
+
 // The row is the link only: the hover and current background belong to the container (`SESSION_ROW`), which also holds the More options button, so one surface lights up.
 const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
 
@@ -107,12 +111,14 @@ function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
 /** A session that needs attention: the title in bold with the approval marking (its text is for a screen reader), then the model and the time. */
 function AttentionItem({ row, current, tier }: { row: SessionRow; current: boolean; tier?: AttentionItem }) {
   const drag = useRowDrag(row.id);
+  const subAgentWorking = useContext(WorkingChildren).has(row.id);
   return (
     <Tip label={sessionTitle(row)} side="right">
       <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground")}>
         <span className="flex items-center gap-1.5">
           <RowDot blocked />
           <FadeText className="min-w-0 flex-1 text-sm font-semibold text-foreground">{sessionTitle(row)}</FadeText>
+          {subAgentWorking ? <RowStatus indicator={RowIndicator.Working} /> : null}
           <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
           <span className="sr-only">Needs approval</span>
         </span>
@@ -122,35 +128,33 @@ function AttentionItem({ row, current, tier }: { row: SessionRow; current: boole
   );
 }
 
-/** The status indicator on a plain session row: a spinner while working, or a dot when done and not yet checked. */
-function RowStatus({ status }: { status: RowIndicator }) {
-  switch (status) {
-    case RowIndicator.Working:
-      return (
-        <>
-          <Loader2Icon data-slot="session-working" aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
-          <span className="sr-only">{ATTENTION_TEXT.working}</span>
-        </>
-      );
-    case RowIndicator.DoneUnseen:
-      return <StateDot state={AttentionState.DoneUnseen} />;
-    case RowIndicator.None:
-      return null;
-    default:
-      return assertNever(status, "row indicator");
-  }
+/** The status of a row, the same size for every state: a spinner while it has work in progress (its own, or a sub-agent's), the unseen dot when it is done and not yet checked, an information icon when there is nothing to show. Its words are its accessible name. */
+function RowStatus({ indicator }: { indicator: RowIndicator }) {
+  const label = indicator === RowIndicator.Working ? ATTENTION_TEXT.working : indicator === RowIndicator.DoneUnseen ? ATTENTION_TEXT.doneUnseen : ATTENTION_TEXT.status;
+  return (
+    <span data-slot="session-status" data-status={indicator} role="img" aria-label={label} title={label} className="inline-flex size-4 shrink-0 items-center justify-center">
+      {indicator === RowIndicator.Working ? (
+        <Loader2Icon data-slot="session-working" aria-hidden="true" className="size-3.5 text-muted-foreground motion-safe:animate-spin" />
+      ) : indicator === RowIndicator.DoneUnseen ? (
+        <StateDot state={AttentionState.DoneUnseen} />
+      ) : (
+        <InfoIcon aria-hidden="true" className="size-3.5 text-muted-foreground/60" />
+      )}
+    </span>
+  );
 }
 
 /** A session with nothing waiting: the title (with a working spinner or a done-unseen dot when applicable), then the model and the time. */
 export function PlainItem({ row, current, tier, showTier = false }: { row: SessionRow; current: boolean; tier?: AttentionItem; showTier?: boolean }) {
   const drag = useRowDrag(row.id);
-  const indicator = rowIndicatorOf(tier?.tier, current);
+  const subAgentWorking = useContext(WorkingChildren).has(row.id);
+  const indicator = rowIndicatorOf(tier?.tier, current, subAgentWorking);
   return (
     <Tip label={sessionTitle(row)} side="right">
       <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground")}>
         <span className="flex items-center gap-1.5">
           <FadeText className={cn("min-w-0 flex-1 text-sm", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{sessionTitle(row)}</FadeText>
-          <RowStatus status={indicator} />
+          <RowStatus indicator={indicator} />
         </span>
         <Secondary row={row} tier={showTier ? tier : undefined} />
       </Link>
@@ -163,10 +167,13 @@ export function PlainItem({ row, current, tier, showTier = false }: { row: Sessi
  * button (`RowReveal.ts`), and its nested sub-agent strip/list — all inside one `SESSION_ROW` container so the whole section shares hover, active
  * and open-menu surfaces.
  */
-function SessionSection({ row, label, actions, run, menu, currentId, isRoot, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; isRoot: boolean; children: ReactNode }) {
+function SessionSection({ row, label, actions, run, menu, currentId, isRoot, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; /** The open chat's root row: its sub-agents start expanded and it shows their loading and error notes. */ isRoot: boolean; children: ReactNode }) {
   const reveal = useRowReveal();
+  // Each row owns its delegate read and disclosure state: the hook is called here, per row, never inside a call of the list's map, so the order of hooks never depends on the rows.
   const disclosure = useNestedDisclosure(row.id, isRoot);
   const title = sessionTitle(row);
+  // The row's own delegate read (`sessions.delegates` through `useNestedDisclosure`, the `keys.agents` entry the strip shares: one request per row) tells whether work is in progress in the row's sub-agent tree, so the row's status shows the working spinner.
+  const working = workingSessionsOf(disclosure.query.data ?? []);
   // The row keeps the layout it opened the menu with (row hover and pointer focus count while the menu is open, `ProjectRowState.ts`).
   const menuOpenChange = (open: boolean): void => {
     reveal.onMenuOpenChange(open);
@@ -174,7 +181,7 @@ function SessionSection({ row, label, actions, run, menu, currentId, isRoot, chi
   return (
     <div data-slot="session-section" className={SESSION_ROW}>
       <RowContextMenu className={disclosure.hasChildren ? REVEAL_ROW_WIDE : REVEAL_ROW} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
-        {item}
+        <WorkingChildren.Provider value={working}>{item}</WorkingChildren.Provider>
         {disclosure.hasChildren ? <SubAgentToggle disclosure={disclosure} title={title} /> : null}
         <div className={REVEAL_CELL} data-reveal={reveal.revealed}>
           {menu(menuOpenChange)}
@@ -197,7 +204,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
   // Deleting the open session leaves its chat: it is gone.
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
-  // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent): one read, for that row only.
+  // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent).
   const { rootId } = useRootScope(currentId);
   const isCurrent = (id: string): boolean => id === currentId;
   const run = useRowActionRunner();

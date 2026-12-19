@@ -45,7 +45,14 @@ export function chatTests(): void {
   describe("a sub-agent's question", () => {
     test("is a left agent bubble with the question and muted ids, never the person's bubble", () => {
       const text = '<delegate_question session="s1" job="j1">\nWhich file?\n</delegate_question>';
-      const ui = render(<TurnMessages view={viewOfLive(emptyLiveTurn(text, "t1"), "t1")} />);
+      const unknown = { sessions: { get: async () => ({ session: { parentSessionId: null } }), project: { get: async () => ({ project: null }) }, delegates: async () => ({ items: [] }) } };
+      const ui = render(
+        <ClientProvider value={{ client: unknown as never, mode: "browser", label: "stub" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <TurnMessages view={viewOfLive(emptyLiveTurn(text, "t1"), "t1")} sessionId="root" />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
       expect(ui.container.querySelectorAll("[data-slot=bubble][data-align=end]").length).toBe(0);
       const bubble = ui.container.querySelector("[data-slot=agent-message] [data-slot=bubble][data-side=left]") as HTMLElement;
       expect(bubble.textContent).toContain("Which file?");
@@ -54,7 +61,8 @@ export function chatTests(): void {
       // the icon and the label are ONE header line, the bubble comes after it
       const header = ui.container.querySelector("[data-slot=agent-message] > [data-slot=agent-message-header]") as HTMLElement;
       expect(header.querySelector("svg")).not.toBeNull();
-      expect(header.textContent).toBe("Question from a sub-agent");
+      expect(header.textContent).toBe("Question from Agent");
+      expect(header.querySelector("[data-slot=agent-message-chevron]")).not.toBeNull();
       expect(header.nextElementSibling).toBe(bubble);
     });
   });
@@ -104,6 +112,9 @@ export function chatTests(): void {
       expect(pill.textContent).toContain("Message from ");
       expect(pill.querySelector("[data-slot=trace-line]")).not.toBeNull();
       expect(pill.querySelector("[data-slot=trace-line]")?.getAttribute("data-status")).toBeNull();
+      // a report is accented as a Message (sky), distinct from a question and from Starting
+      expect(pill.querySelector("[data-slot=trace-line]")?.getAttribute("data-phase")).toBe("message");
+      expect(pill.querySelector("[data-slot=trace-line]")?.className).toContain("text-sky-700");
       const reportLine = pill.querySelector("[data-slot=trace-line]")!;
       expect(reportLine.querySelector("[data-slot=trace-title]")?.nextElementSibling?.querySelector("svg")).not.toBeNull();
       expect(pill.lastElementChild).toBe(reportLine);
@@ -141,6 +152,125 @@ export function chatTests(): void {
     }, 20000);
   });
 
+  describe("a sub-agent row's header", () => {
+    test("a working sub-agent reads Starting <Agent>: the chevron right after the label, then the edge icon on the same line", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      await connection.client.turns.start({ sessionId: session.id, message: "delegate a crew and hold" });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const group = await waitFor(() => {
+        const found = ui.view.container.querySelector("[data-slot=subagent-group][data-kind=kicked_off]") as HTMLElement | null;
+        expect(found?.textContent).toContain("Started 3 subagents");
+        return found!;
+      }, { timeout: 8000 });
+      fireEvent.click(within(group).getByText(/Started 3 subagents/));
+      const groupRow = await waitFor(() => ui.view.container.querySelector("[data-slot=subagent-group][data-kind=kicked_off]") as HTMLElement, { timeout: 8000 });
+      const rows = await waitFor(() => {
+        const found = groupRow.querySelectorAll("[data-slot=subagent-row]");
+        expect(found.length).toBe(3);
+        return [...found] as HTMLElement[];
+      }, { timeout: 8000 });
+      const row = rows.find((one) => one.getAttribute("data-state") === "working") ?? rows[0]!;
+      expect(row.getAttribute("data-state")).toBe("working");
+      const trigger = row.querySelector("button[aria-expanded]") as HTMLButtonElement;
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      const title = trigger.querySelector("[data-slot=trace-title]")!;
+      expect(title.textContent).toBe("Starting General purpose");
+      // the chevron comes right after the label; the label is not at the end of the trigger, and the row has one expand control (the trigger), not two
+      expect(title.nextElementSibling?.getAttribute("data-slot")).toBe("trace-icon");
+      expect(title.nextElementSibling?.querySelector("svg")).not.toBeNull();
+      const line = trigger.querySelector("[data-slot=trace-line]")!;
+      // a starting row is accented amber (distinct from Started's neutral and Message's sky)
+      expect(line.getAttribute("data-phase")).toBe("starting");
+      expect(line.className).toContain("text-amber-700");
+      // the chevron is the last thing inside the trigger's line; the Open sub-agent chat control is its own real button beside the trigger (Tab reaches it)
+      expect(line.lastElementChild?.getAttribute("data-slot")).toBe("trace-icon");
+      expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
+      expect(within(row).getAllByRole("button").filter((button) => button.getAttribute("aria-expanded") !== null)).toHaveLength(1);
+      const openChat = within(row).getByRole("button", { name: "Open sub-agent chat" });
+      expect(openChat.tagName).toBe("BUTTON");
+      expect(openChat.getAttribute("data-slot")).toBe("subagent-open-chat");
+      expect(trigger.contains(openChat)).toBe(false);
+      // clicking the Open button does not toggle the row
+      fireEvent.click(openChat);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+      // the whole trigger opens and closes the row
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      await waitFor(() => expect(row.querySelector("[data-slot=subagent-current-tool]")).not.toBeNull(), { timeout: 8000 });
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    }, 30000);
+
+    test("a finished sub-agent reads Started <Agent>", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      await connection.client.turns.start({ sessionId: session.id, message: "delegate it" });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const row = await waitFor(() => { const found = ui.view.container.querySelector("[data-slot=subagent-row][data-state=done]") as HTMLElement | null; expect(found).not.toBeNull(); return found!; }, { timeout: 8000 });
+      expect(row.querySelector("[data-slot=trace-title]")!.textContent).toBe("Started Researcher");
+      expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
+      expect(within(row).getByRole("button", { name: /Started Researcher/ })).toBeTruthy();
+      // Started is neutral (no accent class), unlike Starting; the Open sub-agent chat button is there
+      const startedLine = row.querySelector("[data-slot=trace-line]")!;
+      expect(startedLine.getAttribute("data-phase")).toBe("started");
+      expect(startedLine.className).not.toContain("text-amber-700");
+      expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
+    }, 30000);
+  });
+
+  describe("a delegate's question that opens a turn", () => {
+    const delegates = async () => ({ items: [{ id: "s1", agentRef: "explorer", agentState: "blocked", agentStateCause: null, title: "Find the file", task: "Find the file", parentSessionId: "root" }] });
+    const stub = {
+      sessions: {
+        get: async () => ({ session: { parentSessionId: null }, turns: [] }),
+        project: { get: async () => ({ project: null }) },
+        delegates,
+      },
+    };
+
+    test("is the row Question from <Agent>: the chevron right after the label and the question in its bubble, open at first", async () => {
+      const view = viewOfLive(emptyLiveTurn('<delegate_question session="s1">\nWhich file?\n</delegate_question>', "t1"), "t1");
+      const ui = render(
+        <ClientProvider value={{ client: stub as never, mode: "browser", label: "stub" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <TurnMessages view={view} sessionId="root" />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      const header = await waitFor(() => ui.container.querySelector("[data-slot=agent-message-header]") as HTMLElement | null);
+      await waitFor(() => expect(header!.querySelector("[data-slot=subagent-avatar]")).not.toBeNull());
+      const agent = ui.container.querySelector("[data-slot=agent-message][data-kind=delegate_question]") as HTMLElement;
+      expect(agent).not.toBeNull();
+      const label = within(header!).getByText("Question from Explorer");
+      // the label, then the chevron right after it, then the question's bubble under the header line
+      expect(label.nextElementSibling?.getAttribute("data-slot")).toBe("agent-message-chevron");
+      expect(header!.getAttribute("aria-expanded")).toBe("true");
+      expect(agent.querySelector("[data-slot=bubble][data-side=left]")!.textContent).toContain("Which file?");
+      // the question has its own accent (violet), different from Starting (amber) and Message (sky)
+      expect(agent.getAttribute("data-phase")).toBe("question");
+      expect(header!.className).toContain("text-violet-700");
+      fireEvent.click(header!);
+      expect(header!.getAttribute("aria-expanded")).toBe("false");
+      expect(agent.querySelector("[data-slot=bubble]")).toBeNull();
+    });
+
+    test("a question inside a result-started turn is still the named bubble, headed Question from <Agent>", async () => {
+      const view = viewOfLive(emptyLiveTurn('<delegate_question session="s1">\nWhich file?\n</delegate_question>', "t1"), "t1");
+      const ui = render(
+        <ClientProvider value={{ client: stub as never, mode: "browser", label: "stub" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <TurnMessages view={{ ...view, trigger: "job_result" }} sessionId="root" />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      // a question inside a result-started turn stays the named bubble: the agent's avatar and "Question from <Agent>" as its heading (a question that is a turn's own message is the row in the test above instead)
+      await waitFor(() => expect(ui.container.querySelector("[data-slot=agent-message-header] [data-slot=subagent-avatar]")).not.toBeNull(), { timeout: 4000 });
+      const heading = ui.container.querySelector("[data-slot=agent-message-header]")!.cloneNode(true) as HTMLElement;
+      heading.querySelector("[data-slot=subagent-avatar]")!.remove();
+      expect(heading.textContent).toBe("Question from Explorer");
+    });
+  });
   describe("a lead that delegates", () => {
     test("one sub-agent is its own row, with no Started 1 subagent folder", async () => {
       const connection = demoConnection();
@@ -171,7 +301,7 @@ export function chatTests(): void {
         return [...found] as HTMLElement[];
       });
       expect(rows.every((row) => row.getAttribute("data-state") === "working")).toBe(true);
-      fireEvent.click(within(rows[0]!).getByRole("button", { name: "Expand sub-agent" }));
+      fireEvent.click(within(rows[0]!).getByRole("button", { name: /Starting General purpose/ }));
       await waitFor(() => expect(rows[0]!.querySelector("[data-slot=subagent-current-tool]")?.textContent).toBe("Bash"), { timeout: 8000 });
       expect(rows[0]!.querySelector("[data-slot=subagent-detail]")?.textContent).toMatch(/^General purpose · .*47\.1k tokens$/);
     }, 30000);

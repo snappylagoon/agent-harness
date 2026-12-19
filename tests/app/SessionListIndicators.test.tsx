@@ -8,6 +8,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { DelegateState } from "@agent-harness/client-sdk";
 import { AutomationProvider } from "@agent-harness/app/features/automation/AutomationProvider";
 import { useMarkSeen } from "@agent-harness/app/features/chat/useMarkSeen";
 import { SessionList } from "@agent-harness/app/features/sidebar/SessionList";
@@ -73,7 +74,7 @@ describe("SessionList row indicators", () => {
     const rowOf = (name: string): HTMLAnchorElement => within(list).getByText(name).closest("a")!;
 
     await waitFor(() => expect(rowOf("Beta").querySelector("[data-slot=session-working]")).not.toBeNull());
-    expect(within(rowOf("Beta")).getByText("Working")).toBeTruthy();
+    expect(within(rowOf("Beta")).getByRole("img", { name: "Working" })).toBeTruthy();
     expect(rowOf("Alpha").querySelector("[data-attention-dot=done_unseen]")).not.toBeNull();
     expect(rowOf("Idle").querySelector("[data-slot=session-working]")).toBeNull();
     expect(rowOf("Idle").querySelector("[data-attention-dot=done_unseen]")).toBeNull();
@@ -86,6 +87,32 @@ describe("SessionList row indicators", () => {
     view.rerender(<HarnessWithQueries connection={connection} queries={queries} currentId={beta} />);
     expect(rowOf("Alpha").querySelector("[data-attention-dot=done_unseen]")).toBeNull();
     expect(rowOf("Beta").querySelector("[data-slot=session-working]")).not.toBeNull();
+  });
+
+  test("shows the working status indicator for a parent while one of its sub-agents is working", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
+    const lead = (await demo.client.sessions.create({ title: "Lead" })).session.id;
+    const baseDelegates = demo.client.sessions.delegates.bind(demo.client.sessions);
+    await demo.client.turns.start({ sessionId: lead, message: "delegate a crew hold" });
+    const agents = await baseDelegates({ sessionId: lead });
+    expect(agents.items.some((item) => item.agentState === DelegateState.Working || item.agentState === DelegateState.Unknown)).toBe(true);
+
+    const queries = createQueryClient();
+    const baseAttention = demo.client.sessions.attention.bind(demo.client.sessions);
+    demo.client.sessions.attention = async (params) => {
+      const result = await baseAttention(params);
+      return { items: result.items.map((item) => item.sessionId === lead ? { ...item, tier: "idle" as const } : item) };
+    };
+    // Sidebar with no session open: the list reads the delegate tree of each row (the `keys.agents` entry the strip shares), so Lead's row shows the spinner while its sub-agent works even though its own attention tier is idle.
+    const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={null} />);
+    const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
+    const leadLi = within(list).getByText("Lead").closest("li")!;
+    const status = await waitFor(() => leadLi.querySelector<HTMLElement>('[data-slot="session-status"][data-status="working"]'), { timeout: 3000 });
+    expect(status).not.toBeNull();
+    expect(status!.getAttribute("aria-label")).toBe("Working");
+    expect(status!.querySelector("[data-slot=session-working]")).not.toBeNull();
+    expect(leadLi.querySelector("[data-slot=sub-agent-strip]")).not.toBeNull();
   });
 
   test("finishing a live turn while the session is open marks it seen so switching away does not show an unseen dot", async () => {

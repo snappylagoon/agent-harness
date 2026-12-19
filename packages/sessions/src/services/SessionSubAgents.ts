@@ -30,6 +30,7 @@ import type { DelegateState, DelegateStateCause } from "@agent-harness/core";
 import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
 import { SessionNotFound } from "../Errors";
 import { emitSubagentStart } from "../Hooks";
+import { reasoningOf } from "../Separators";
 import { AiTurnOutcome } from "@agent-harness/agent";
 import { type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
@@ -225,6 +226,27 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     let slot: AiSlot | null = null;
     try {
       await ensureSubAgentSessionType(unit);
+      const parentTurn = await unit.turns.get(this.parentTurnId);
+      const parentModel =
+        (typeof parent.labels.model === "string" && parent.labels.model.trim() !== "" ? parent.labels.model.trim() : null) ??
+        parentTurn?.model ??
+        null;
+      const parentReasoning =
+        (typeof parent.labels.reasoning === "string" && parent.labels.reasoning.trim() !== "" ? parent.labels.reasoning.trim() : null) ??
+        (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
+      const leadModel = input.model ?? parentModel;
+      const switchingModel = input.model !== undefined && input.model !== parentModel;
+      const leadReasoning = switchingModel ? null : parentReasoning;
+      const baseLabels = prepared?.labels ?? parent.labels;
+      const childLabels: Record<string, string> = { ...baseLabels };
+      if (leadModel !== null) {
+        childLabels.model = leadModel;
+      }
+      if (leadReasoning !== null) {
+        childLabels.reasoning = leadReasoning;
+      } else if (switchingModel) {
+        delete childLabels.reasoning;
+      }
       const made = await createSession(childEnv, {
         caller,
         agentRef: catalogId ?? input.delegate.name,
@@ -239,7 +261,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         teamRef: parent.teamRef,
         // the lead's labels too (a team label, a cost centre): a policy that shows a team its sessions by label, and a search
         // that applies it in the SQL, then shows the team the sub-agents' sessions as `mayView` already lets it read them
-        labels: prepared?.labels ?? parent.labels,
+        labels: childLabels,
       });
       const child = made.session;
       childId = child.id;
@@ -252,7 +274,6 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       // The child's layer carries the effective parent grant, reference paths, and harness (unless scoped to the internal boundary).
       const parentConfig = await sessionConfigOf(this.env, parent);
       const references = referencePathsOf(parentConfig);
-      const parentTurn = await unit.turns.get(this.parentTurnId);
       const inheritedHarness = this.binding
         ? undefined
         : parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
@@ -270,8 +291,18 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
           createdBy: caller.id,
         }),
       );
-      // the model: the one the lead named for this delegate, else the one its own turn runs on
-      const leadModel = input.model ?? parentTurn?.model ?? null;
+      const leadText = {
+        ...(leadModel === null ? {} : { model: leadModel }),
+        ...(leadReasoning === null ? {} : { reasoning: leadReasoning }),
+      };
+      const generationOverride =
+        Object.keys(leadText).length === 0
+          ? undefined
+          : (() => {
+              const full = AiAgentConfigSchema.safeParse({ generation: { text: leadText } });
+              if (full.success) return full.data.generation;
+              return leadModel === null ? undefined : AiAgentConfigSchema.parse({ generation: { text: { model: leadModel } } }).generation;
+            })();
       const started = await this.turns.startTurn(childEnv, {
         caller,
         sessionId: child.id,
@@ -279,8 +310,8 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         settings: AiAgentConfigSchema.parse({
           // the limits the delegate names; the child's own type and agent settings say the rest, and none is a limit
           budget: input.budget,
-          // a delegate runs on the model its lead's turn ran on (the lead's call chose it, so the child's own default would be another model)
-          ...(leadModel === null ? {} : { generation: { text: { model: leadModel } } }),
+          // a delegate runs on the model and reasoning its lead's turn ran on (or the lead's explicit override)
+          ...(generationOverride === undefined ? {} : { generation: generationOverride }),
         }),
         instructions: input.instructions ?? null,
         metadata: { delegate: input.delegate.name, delegated_by_call: input.callId, origin_session_id: this.parentSessionId },

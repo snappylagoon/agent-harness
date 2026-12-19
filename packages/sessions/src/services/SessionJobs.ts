@@ -38,6 +38,7 @@ import {
 } from "@agent-harness/agent/tools/Jobs";
 import { SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
+import { reasoningOf } from "../Separators";
 import {
   JOB_BATCH_WINDOW_SECONDS,
   type SessionJob,
@@ -198,6 +199,20 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
   const onTimeline = origin !== null ? await uow.turns.onTimeline(origin.originTimelineId) : [];
   const last = onTimeline[onTimeline.length - 1];
   const continues = origin !== null && last !== undefined && last.id === origin.id ? origin.id : null;
+  const hasSessionModel = typeof session.labels.model === "string" && session.labels.model.trim() !== "";
+  const originReasoning = origin !== null ? reasoningOf(origin.snapshot["settings"]) : null;
+  const fallbackSettings =
+    !hasSessionModel && origin?.model != null
+      ? (() => {
+          const withReasoning =
+            originReasoning !== null
+              ? AiAgentConfigSchema.safeParse({ generation: { text: { model: origin.model, reasoning: originReasoning } } })
+              : null;
+          return withReasoning?.success
+            ? withReasoning.data
+            : AiAgentConfigSchema.parse({ generation: { text: { model: origin.model } } });
+        })()
+      : undefined;
   const sent = await sendMessage(env, {
     caller,
     sessionId: job.sessionId,
@@ -206,8 +221,8 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
     externalRef: key,
     metadata: jobTriggerMetadata(job, continues),
     timelineId: origin !== null ? origin.originTimelineId : null,
-    // the turn this starts speaks on the model the origin turn ran on: nobody chose another, and the host's default may be a model the person never picked
-    ...(origin?.model == null ? {} : { settings: AiAgentConfigSchema.parse({ generation: { text: { model: origin.model } } }) }),
+    // When the session carries model/reasoning labels, `turnSettings` resolves them directly; otherwise inherit the origin turn's model and reasoning.
+    ...(fallbackSettings === undefined ? {} : { settings: fallbackSettings }),
   });
   if (sent.turn === null) {
     // queued behind something: it is a turn when the queue drains, with no link written here

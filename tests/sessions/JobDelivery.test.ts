@@ -185,4 +185,30 @@ describe("results that finish together make one turn", () => {
     expect(blocks(textOf(turn))).toBe(1);
     expect(queued.map((request) => request.idempotencyKey)).toEqual([`job:${second.id}`]);
   });
+
+  test("a delivered job preserves origin reasoning when the session has no model label, and defers to session labels when present", async () => {
+    const unlabelled = await jobWorld("noted");
+    const origin = await endedTurn(unlabelled, "go");
+    origin.model = "openrouter:openai/gpt-6-luna";
+    origin.snapshot = { ...origin.snapshot, settings: { generation: { text: { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" } } } };
+    await unlabelled.uow.turns.save(origin);
+    const job1 = await closedJob(unlabelled, origin);
+    expect(await deliverJob(unlabelled.env, job1)).toBe(true);
+    const delivered1 = (await unlabelled.uow.turns.get((await unlabelled.uow.jobs.get(job1.id))!.deliveredTurnId!))!;
+    await unlabelled.uow.commit();
+    expect(delivered1.request["settings"]).toMatchObject({ generation: { text: { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" } } });
+
+    const labelled = await jobWorld("noted");
+    labelled.session.labels = { model: "openrouter:openai/gpt-6-luna", reasoning: "high" };
+    await labelled.uow.sessions.save(labelled.session);
+    const origin2 = await endedTurn(labelled, "go");
+    origin2.model = "openrouter:openai/gpt-6-luna";
+    await labelled.uow.turns.save(origin2);
+    const job2 = await closedJob(labelled, origin2);
+    expect(await deliverJob(labelled.env, job2)).toBe(true);
+    const delivered2 = (await labelled.uow.turns.get((await labelled.uow.jobs.get(job2.id))!.deliveredTurnId!))!;
+    await labelled.uow.commit();
+    // Session labels drive `turnSettings` directly; `deliverJob` does not write a reasoning-stripped override.
+    expect(delivered2.request["settings"]).toBeUndefined();
+  });
 });

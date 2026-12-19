@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+import { DelegateState, DelegateStateCause, assertNever } from "@agent-harness/client-sdk";
 
 import { AttentionState } from "../attention/Attention";
 
@@ -82,6 +82,30 @@ export function stripDot(view: AgentView): AttentionState | null {
     default:
       return assertNever(view.state, "agent state");
   }
+}
+
+/** A delegate whose work is in progress: it is working, or it has no turn yet and is about to start (`rollup` in `features/subagents/States.ts` counts it the same way). */
+export function isWorkingView(view: AgentView): boolean {
+  return view.state === DelegateState.Working || (view.state === DelegateState.Unknown && view.cause === DelegateStateCause.NoTurn);
+}
+
+/**
+ * The sessions with work in progress in their sub-agent tree, from one `sessions.delegates` read (the whole tree under one chat): a working
+ * delegate's own session, and the session that started it (reading it, the parent row shows the working spinner). A delegate's `id` is its session
+ * and `parentSessionId` its immediate parent.
+ */
+export function workingSessionsOf(items: readonly Pick<DelegateItem, "id" | "parentSessionId" | "agentState" | "agentStateCause">[]): ReadonlySet<string> {
+  const sessions = new Set<string>();
+  for (const item of items) {
+    if (!isWorkingView({ state: item.agentState, cause: item.agentStateCause })) {
+      continue;
+    }
+    sessions.add(item.id);
+    if (item.parentSessionId !== null && item.parentSessionId !== undefined) {
+      sessions.add(item.parentSessionId);
+    }
+  }
+  return sessions;
 }
 
 /** The icons the strip shows and how many more there are. */

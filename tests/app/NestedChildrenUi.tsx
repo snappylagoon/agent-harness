@@ -96,13 +96,13 @@ export function nestedChildrenTests(): void {
       expect(strip.contains(chevron)).toBe(false);
       expect(strip.querySelector("button")).toBeNull();
       expect(within(strip).queryByRole("button")).toBeNull();
-      expect(strip.querySelector("[data-slot=strip-count]")).not.toBeNull();
+      expect(within(strip).getByRole("button", { name: "researcher: Done (unseen)" })).toBeTruthy();
       fireEvent.click(strip);
       expect(chevron.getAttribute("aria-expanded")).toBe("false");
       expect(strip.getAttribute("data-expanded")).toBe("false");
       expect(view.queryByRole("list", { name: "Sub-agents" })).toBeNull();
       expect(heightOf()).toBe(open);
-      expect(strip.querySelector("[data-slot=strip-count]")).toBeNull();
+      expect(within(strip).getByRole("button", { name: "researcher: Done (unseen)" })).toBeTruthy();
       fireEvent.click(view.getByRole("button", { name: "researcher: Done (unseen)" }));
       expect(chevron.getAttribute("aria-expanded")).toBe("false");
       window.location.hash = `#/sessions/${session.id}`;

@@ -80,18 +80,21 @@ describe("a delegate run through a session is a child session", () => {
   });
 
   test.each([
-    ["inherits the lead's model when none is given", undefined, "test:lead-model"],
-    ["runs on the model the lead names for it", "test:chosen", "test:chosen"],
-  ])("a delegate %s", async (_name, chosen, expected) => {
+    ["inherits the lead's model and reasoning when none is given", undefined, "test:lead-model", "medium"],
+    ["runs on the model the lead names for it and clears stale reasoning", "test:chosen", "test:chosen", undefined],
+  ])("a delegate %s", async (_name, chosen, expectedModel, expectedReasoning) => {
     const call = toolCall("researcher", { input: { task: "who owns atlas?", ...(chosen === undefined ? {} : { model: chosen }) } });
     const world = await subAgentWorld([call, answer("It is platform-team.")], () => [{ ...researcher(), validateModel: async () => null }]);
     const model = "test:lead-model";
-    const out = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "Who owns atlas?", settings: { generation: { text: { kind: "text", model } } } });
+    const out = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "Who owns atlas?", settings: { generation: { text: { kind: "text", model, reasoning: "medium" } } } });
     await world.uow.commit();
     const child = (await childrenOfLead(world))[0]!;
     const turns = await world.uow.turns.onTimeline(child.activeTimelineId as string);
     expect(out.turn.model).toBe(model);
-    expect(turns[0]!.model).toBe(expected);
+    expect(turns[0]!.model).toBe(expectedModel);
+    expect((turns[0]!.snapshot["settings"] as { generation?: { text?: { reasoning?: string } } } | undefined)?.generation?.text?.reasoning).toBe(expectedReasoning);
+    expect(child.labels.model).toBe(expectedModel);
+    expect(child.labels.reasoning).toBe(expectedReasoning);
   });
 
   test("the lead's transcript has the session marker on the tool result", async () => {

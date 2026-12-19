@@ -1,7 +1,8 @@
-import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useCallback, useId, useState } from "react";
 
 import { DelegateState } from "@agent-harness/client-sdk";
+import { AttentionState } from "../attention/Attention";
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { StateDot } from "../attention/StateDot";
@@ -90,46 +91,39 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
   const strip = stripOf(children);
   return (
     <div className="pb-1">
-      {/* One full-width info row, the same height open and closed: the state on the left (the branch icon and the count, or the agent icons). A press on any blank part of the row toggles it; the agent buttons keep their own press. The keyboard and screen reader control is the toggle in the root row's hover actions (`SubAgentToggle`, `aria-controls` this list). */}
+      {/* The icons remain visible whether the detailed sub-agent list is expanded or collapsed; the chevron in the parent row controls that list. */}
       <div
         data-slot="sub-agent-strip"
         data-expanded={expanded}
         onClick={toggle}
         className="mx-1 flex h-(--chrome-control-height) cursor-pointer items-center gap-0.5 overflow-hidden rounded-md border border-sidebar-border px-1 hover:bg-sidebar-accent/50"
       >
-        {expanded ? (
-          <span data-slot="strip-count" className="flex min-w-0 items-center gap-1 px-1 text-xs text-muted-foreground">
-            <GitBranchIcon className="size-3" aria-hidden="true" />
-            <span className="tabular-nums">{children.length}</span>
-          </span>
-        ) : (
-          <ul aria-label="Sub-agent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
-            {strip.shown.map((child) => {
-              const Icon = agentIconOf(child.name);
-              const dot = stripDot(child.view);
-              const label = `${child.name}: ${child.label}`;
-              return (
-                <li key={child.id} className="flex shrink-0">
-                  <button
-                    type="button"
-                    data-slot="strip-agent"
-                    data-session={child.id}
-                    data-state={child.view.state}
-                    aria-label={label}
-                    title={label}
-                    aria-current={child.id === currentId ? "page" : undefined}
-                    onClick={(event) => { event.stopPropagation(); open(child.id, child.name); }}
-                    className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
-                  >
-                    <Icon className="size-3.5" aria-hidden="true" />
-                    {dot === null ? null : <StateDot state={dot} className="absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2" />}
-                  </button>
-                </li>
-              );
-            })}
-            {strip.more > 0 ? <li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums" title={`${strip.more} more sub-agents`}>+{strip.more}</li> : null}
-          </ul>
-        )}
+        <ul aria-label="Sub-agent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+          {strip.shown.map((child) => {
+            const Icon = agentIconOf(child.name);
+            const dot = stripDot(child.view);
+            const label = `${child.name}: ${child.label}`;
+            return (
+              <li key={child.id} className="flex shrink-0">
+                <button
+                  type="button"
+                  data-slot="strip-agent"
+                  data-session={child.id}
+                  data-state={child.view.state}
+                  aria-label={label}
+                  title={label}
+                  aria-current={child.id === currentId ? "page" : undefined}
+                  onClick={(event) => { event.stopPropagation(); open(child.id, child.name); }}
+                  className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  {dot === null ? null : <StateDot state={dot} className="absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2" />}
+                </button>
+              </li>
+            );
+          })}
+          {strip.more > 0 ? <li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums" title={`${strip.more} more sub-agents`}>+{strip.more}</li> : null}
+        </ul>
       </div>
       {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null}
       <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-5 flex flex-col pt-1" : "hidden"}>

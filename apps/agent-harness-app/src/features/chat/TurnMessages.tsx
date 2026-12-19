@@ -16,6 +16,7 @@ import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
+import { questionLabel } from "../subagents/Rows";
 import { LightbulbIcon } from "lucide-react";
 import { TOOL_ICONS } from "../kinds/KindIcons";
 import { toolIconKindOf } from "./ToolIcons";
@@ -29,12 +30,12 @@ import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import { agentLabel, agentResultLabel, delegationsOf, GroupKind, RowState, rowStateOf } from "../subagents/Rows";
+import { agentLabel, agentResultLabel, delegationsOf, GroupKind, RowState, requestInputOf, rowStateOf } from "../subagents/Rows";
 import { markOf, taskOf } from "../subagents/States";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { taskLine } from "../sidebar/Agents";
 import { AgentAvatar } from "./AgentAvatar";
-import { entriesOfDelegations, entriesOfResults, SubAgentGroup } from "./SubAgentRows";
+import { entriesOfDelegations, entriesOfResults, Phases, SubAgentGroup } from "./SubAgentRows";
 import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
@@ -112,9 +113,13 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
   const open = disclosure?.callId === tool.callId ? disclosure.open : false;
   const line = toolLine(tool, outcome);
   const iconKind = toolIconKindOf(tool.name, shell, outcome);
+  const input = requestInputOf(tool.name, tool.input);
   const Icon = TOOL_ICONS[iconKind];
   // a shell call is titled by its command, as a terminal shows it
-  const title = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
+  const base = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
+  // A call that is still starting (queued, waiting or running) names the input it asked for instead of the generic tool name; the words before it ("Running file_read") stay its title and accessible name, and the icon names the tool.
+  const starting = input !== "" && STARTING_TITLE.test(base);
+  const title = starting ? input : base;
   // A plugin may show how this tool's result looks (the first entry by order). It replaces the Input and Output blocks only; the trace line stays.
   const context = { sessionId, turnId, toolName: tool.name, input: tool.input, output: tool.output, tool: tool.name };
   const renderers = useSlot(UiSlot.TurnPartTool, context, tool.name);
@@ -124,8 +129,8 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
   return (
     <Trace data-tool={tool.name} data-status={tool.status} data-outcome={outcome.status}>
       <TraceCollapsible open={open} onOpenChange={(open) => setDisclosure({ callId: tool.callId, open })}>
-        <TraceCollapsibleTrigger chevron={iconKind === "agent" ? "after-title" : undefined}>
-          <TraceLine status={line.status}>
+        <TraceCollapsibleTrigger chevron={iconKind === "agent" ? "after-title" : undefined} aria-label={starting ? base : undefined}>
+          <TraceLine status={line.status} title={starting ? base : undefined}>
             <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
             <TraceTitle>{title}</TraceTitle>
             {iconKind === "agent" ? <TraceChevron /> : null}
@@ -165,6 +170,9 @@ function blockMeta(block: AgentBlock): string[] {
   return [block.ending, block.job === null ? null : `job ${block.job}`, block.session === null ? null : `session ${block.session}`].filter((part): part is string => part !== null);
 }
 
+/** The words `toolLine` puts before a tool name while the call has not finished: a queued, waiting or running call is a starting one. */
+const STARTING_TITLE = /^(Queued|Waiting for approval|Running) /;
+
 const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from a sub-agent", [AgentBlockKind.Result]: "Sub-agent result" };
 
 /** A block of an unknown sender (no session, or no chat to look it up in) or whose delegate is not listed: the generic robot and the plain label. */
@@ -181,9 +189,32 @@ function NamedBlockBubble({ block, sessionId, session, clampKey }: { readonly bl
   }
   const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
   const task = item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
-  const heading = block.kind === AgentBlockKind.Result ? agentResultLabel(item.agentRef) : `Question from ${agentLabel(item.agentRef)}`;
-  const label = [heading, task].filter((part) => part !== "").join(" · ");
+  // A question reads "Question from <Agent>", a result keeps its heading and the task it was given.
+  const label = block.kind === AgentBlockKind.Question ? questionLabel(item.agentRef) : [agentResultLabel(item.agentRef), task].filter((part) => part !== "").join(" · ");
   return <BlockBubble icon={agentIconOf(item.agentRef)} lead={<AgentAvatar agentRef={item.agentRef} mark={mark} failed={rowStateOf(mark) === RowState.Failed} />} label={label} text={block.text} meta={blockMeta(block)} clampKey={clampKey} />;
+}
+
+/** A question from a sub-agent: the agent's avatar and icon and "Question from <Agent>", the chevron right after the label, then the question in its bubble (folded, closed at first). Its own component so the open state lives with the row. */
+function QuestionRow({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }): ReactNode {
+  const [open, setOpen] = useState(true);
+  const delegates = useDelegatesOfRoot(sessionId === undefined || sessionId === "" ? null : sessionId).query.data ?? [];
+  const item = block.session === null ? undefined : delegates.find((one) => one.id === block.session);
+  const agentRef = item?.agentRef ?? null;
+  const mark = item === undefined ? null : markOf({ state: item.agentState, cause: item.agentStateCause });
+  return (
+    <BlockBubble
+      dataAttributes={{ "data-kind": block.kind, "data-phase": Phases.Question }}
+      headerClassName="text-violet-700 dark:text-violet-400 [&_[data-slot=agent-message-header]]:font-medium"
+      icon={agentIconOf(agentRef)}
+      lead={item === undefined ? undefined : <AgentAvatar agentRef={item.agentRef} mark={markOf({ state: item.agentState, cause: item.agentStateCause })} failed={rowStateOf(markOf({ state: item.agentState, cause: item.agentStateCause })) === RowState.Failed} />}
+      label={questionLabel(agentRef ?? "")}
+      text={block.text}
+      meta={blockMeta(block)}
+      clampKey={clampKey}
+      open={open}
+      onToggle={() => setOpen((now) => !now)}
+    />
+  );
 }
 
 function AgentBlockBubble({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }): ReactNode {
@@ -215,6 +246,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
   const delegated = new Set(delegations.map((one) => one.callId));
   // What a plugin's note around a message may read (docs/specs/UI_SLOTS.md, "Context"). The slots add around the built-in content, never over it.
   const turn = { sessionId: sessionId ?? "", turnId: view.turnId, turnState: view.state, sessionType: sessionType ?? null, route: "chat" };
+  // A delegate's question that starts a turn on its own (no result it reports back) is the question row "Question from <Agent>", not the plain block bubble.
   // One user message: a block an agent sent (a delegate's question) is that agent's message, a left bubble with its icon, not the person's.
   const userRow = (message: (typeof view.userMessages)[number], index: number): ReactNode => {
     if (message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined)) return null;
@@ -222,7 +254,13 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
     const text = agent.block === null ? message.text : agent.rest;
     return (
       <Fragment key={message.messageId ?? `u${index}`}>
-        {agent.block === null ? null : (
+        {agent.block === null ? null : asked && agent.block.kind === AgentBlockKind.Question ? (
+          <MessageRow align="start">
+            <MessageContent>
+              <QuestionRow block={agent.block} sessionId={sessionId} clampKey={`${view.turnId}:${message.messageId ?? index}:block`} />
+            </MessageContent>
+          </MessageRow>
+        ) : (
           <MessageRow align="start">
             <MessageContent>
               <AgentBlockBubble block={agent.block} sessionId={sessionId} clampKey={`${view.turnId}:${message.messageId ?? index}:block`} />
@@ -258,6 +296,8 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
   // reports that started it, is above them. Reasoning is a part like the rest: a collapsed "Thought" once said, a running "Thinking" line while it streams.
   const reported = new Set(view.parts.flatMap((part) => (part.kind === "report" ? part.results.map((one) => one.job_id) : [])));
   const opening = view.delegateResults.filter((one) => !reported.has(one.job_id));
+  // A delegate's question that is the turn's own message (the turn was not started by a job result) is the question row "Question from <Agent>", not the plain block bubble.
+  const asked = view.trigger === null && view.delegateResults.length === 0;
   const thought = (text: string, live: boolean, key: string): ReactNode => {
     const line = reasoningLine(live);
     return (

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
-import { GroupKind, RowState, agentLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, reportLabel, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
+import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
@@ -121,6 +121,21 @@ describe("layoutOf: one sub-agent or many", () => {
   ])("the pill of a report, %p: %p", (agentRef, text) => expect(reportLabel(agentRef)).toBe(text));
 });
 
+describe("the labels of a sub-agent's rows", () => {
+  test.each([
+    ["explorer", "Question from Explorer"],
+    ["agent_reviewer", "Question from Reviewer"],
+    ["general-purpose", "Question from General purpose"],
+    ["", "Question from Agent"],
+  ])("a question from %p: %p", (agentRef, text) => expect(questionLabel(agentRef)).toBe(text));
+
+  test.each([
+    [SubAgentRowPrefix.Starting, "explorer", "Starting Explorer"],
+    [SubAgentRowPrefix.Started, "explorer", "Started Explorer"],
+    [SubAgentRowPrefix.Starting, "general-purpose", "Starting General purpose"],
+  ])("%s %p: %p", (prefix, agentRef, text) => expect(agentRowLabel(prefix, agentRef)).toBe(text));
+});
+
 describe("what a sub-agent shows", () => {
   const turn = (live: boolean, ...parts: Part[]) => ({ live, parts, tools: { x: tool("x", "Bash", null), y: tool("y", "Read", null) } });
 
@@ -135,4 +150,26 @@ describe("what a sub-agent shows", () => {
     expect(finalMessage([turn(false, { kind: "text", text: "first" }, part("x"), { kind: "text", text: "the end" })])).toBe("the end");
     expect(finalMessage([])).toBe("");
   });
+
+  test.each([
+    { name: "no turn yet: Starting", turns: [], expected: "Starting" },
+    { name: "a turn that is not live yet: Starting", turns: [turn(false, part("x"))], expected: "Starting" },
+    { name: "a running sub-agent shows its current tool", turns: [turn(true, part("x"), part("y"))], expected: "Read" },
+    { name: "a running sub-agent with no call yet is thinking", turns: [turn(true)], expected: "Thinking" },
+  ])("subAgentActivity: $name", ({ turns, expected }) => expect(subAgentActivity(turns)).toBe(expected));
+});
+
+describe("requestInputOf: what a starting tool row shows instead of the tool name", () => {
+  test.each([
+    { name: "a shell call: its command's first line", tool: "Bash", input: { command: "ls -la\nsecond line" }, expected: "ls -la" },
+    { name: "the shell tool spelled in lower case: its command", tool: "bash", input: { command: "git status" }, expected: "git status" },
+    { name: "the shell tool spelled in upper case: its command", tool: "BASH", input: { command: "pwd" }, expected: "pwd" },
+    { name: "a delegation: its task's first line", tool: "general-purpose", input: { task: "Check the tests\nand report" }, expected: "Check the tests" },
+    { name: "a read: its path", tool: "file_read", input: { path: "src/app.ts" }, expected: "src/app.ts" },
+    { name: "a search: its query", tool: "web_search", input: { query: "base ui tooltip" }, expected: "base ui tooltip" },
+    { name: "other arguments: compact JSON", tool: "lookup", input: { limit: 3, flags: ["a"] }, expected: "{\"limit\":3,\"flags\":[\"a\"]}" },
+    { name: "no argument", tool: "ping", input: {}, expected: "" },
+    { name: "a blank command falls through to the other arguments", tool: "Bash", input: { command: "  ", path: "a.ts" }, expected: "a.ts" },
+    { name: "a lowercase bash call with no command falls through to the other arguments", tool: "bash", input: { task: "Look around" }, expected: "Look around" },
+  ])("$name", ({ tool: name, input, expected }) => expect(requestInputOf(name, input)).toBe(expected));
 });

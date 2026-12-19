@@ -76,6 +76,15 @@ describe("rowIndicatorOf", () => {
   ] as [AttentionTier | undefined, boolean, RowIndicator][])("tier %p with current=%p gives %s", (tier, current, expected) => {
     expect(rowIndicatorOf(tier, current)).toBe(expected);
   });
+
+  test.each([
+    [AttentionTier.Idle, false],
+    [AttentionTier.Stale, false],
+    [AttentionTier.RecentlyDone, true],
+    [undefined, false],
+  ] as [AttentionTier | undefined, boolean][])('tier %p with current=%p and a working sub-agent gives the spinner', (tier, current) => {
+    expect(rowIndicatorOf(tier, current, true)).toBe(RowIndicator.Working);
+  });
 });
 
 describe("matchesQuery", () => {

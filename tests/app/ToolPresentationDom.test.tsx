@@ -105,3 +105,24 @@ test("regular tool rows keep the end-of-row chevron", () => {
   expect(chevron.querySelector("svg")).not.toBeNull();
   expect(line.querySelector('[data-slot="trace-icon"]')?.getAttribute("data-tool-icon")).toBe("read");
 });
+
+test.each([
+  ["running", "Running file_read"],
+  ["pending", "Queued file_read"],
+] as const)("a starting tool row (%s) shows the requested input in place of the tool name", (status, words) => {
+  const view = render(<ToolTrace tool={presentationTool({ name: "file_read", input: { path: "src/app.ts" }, output: null, status })} />);
+  const trigger = view.container.querySelector('[data-slot="trace-collapsible-trigger"]')!;
+  const line = trigger.querySelector('[data-slot="trace-line"]')!;
+  expect(line.querySelector('[data-slot="trace-title"]')!.textContent).toBe("src/app.ts");
+  // the words that say what is happening stay the line's title and accessible name; the tool's icon names the tool
+  expect(line.getAttribute("title")).toBe(words);
+  expect(trigger.getAttribute("aria-label")).toBe(words);
+  // a call waiting for a person's yes says so in its label
+  expect(line.textContent).not.toContain("Waiting for approval");
+  expect(line.querySelector('[data-tool-icon="read"]')).not.toBeNull();
+});
+
+test("a finished tool row keeps the tool name, not the input, even when it asked for one", () => {
+  const view = render(<ToolTrace tool={presentationTool({ name: "file_read", input: { path: "src/app.ts" }, output: "x", status: "succeeded" })} />);
+  expect(view.container.querySelector('[data-slot="trace-title"]')!.textContent).toBe("Ran file_read");
+});

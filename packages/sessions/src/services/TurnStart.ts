@@ -71,8 +71,9 @@ export async function ensureCanRun(env: SessionEnv, session: Session, given: Run
 }
 
 /**
- * What the loop runs the turn with: the session's agent settings, then the request's, and a cost budget no wider than what
- * the session has left of `limits.maxCostUsd` (its settled turns' cost), so one turn cannot spend past it.
+ * What the loop runs the turn with: the session's agent settings, its model/reasoning labels, then the request's, and a
+ * cost budget no wider than what the session has left of `limits.maxCostUsd` (its settled turns' cost), so one turn
+ * cannot spend past it.
  */
 export async function turnSettings(
   env: SessionEnv,
@@ -80,7 +81,11 @@ export async function turnSettings(
   config: SessionConfig,
   request: TurnRequest,
 ): Promise<AiAgentConfig> {
-  const base = withSessionOperations(config.agent ?? AiAgentConfigSchema.parse({}), config);
+  const base = withSessionLabels(
+    withSessionOperations(config.agent ?? AiAgentConfigSchema.parse({}), config),
+    session.labels,
+    request.settings,
+  );
   const settings = cappedOutput(aiAgentConfigNarrowedBy(base, request.settings), config.limits?.maxOutputTokens);
   const limit = config.limits?.maxCostUsd;
   if (limit === undefined) {
@@ -99,6 +104,47 @@ export async function turnSettings(
 /** The agent's settings with the session's `operations` laid over the agent's own (the layers' merge: a group the session sets replaces field by field). */
 export function withSessionOperations(settings: AiAgentConfig, config: SessionConfig): AiAgentConfig {
   return config.operations === undefined ? settings : aiAgentConfigOverriddenBy(settings, AiAgentConfigSchema.parse({ operations: config.operations }));
+}
+
+/**
+ * The agent's settings with the session's `model` and `reasoning` labels laid over them so server-initiated turns
+ * (`job_result`, `<delegate_question>`, `<parent_message>`, queued/CLI turns) stay on the session's chosen model and
+ * reasoning. When `request` explicitly switches to a different model without specifying `reasoning`, the session's
+ * previous `reasoning` label is not carried onto the new model.
+ */
+export function withSessionLabels(
+  settings: AiAgentConfig,
+  labels: Readonly<Record<string, string>>,
+  request?: AiAgentConfig | null,
+): AiAgentConfig {
+  const labelModel = typeof labels.model === "string" && labels.model.trim() !== "" ? labels.model.trim() : undefined;
+  const labelReasoning = typeof labels.reasoning === "string" && labels.reasoning.trim() !== "" ? labels.reasoning.trim() : undefined;
+  if (labelModel === undefined && labelReasoning === undefined) {
+    return settings;
+  }
+  const reqText = request?.generation?.text;
+  const reqModel = typeof reqText?.model === "string" && reqText.model.trim() !== "" ? reqText.model.trim() : undefined;
+  const switchingModel = reqModel !== undefined && reqModel !== labelModel;
+  const includeReasoning = labelReasoning !== undefined && reqText?.reasoning === undefined && !switchingModel;
+  const text: Record<string, string> = {
+    ...(labelModel === undefined ? {} : { model: labelModel }),
+    ...(includeReasoning ? { reasoning: labelReasoning } : {}),
+  };
+  if (Object.keys(text).length === 0) {
+    return settings;
+  }
+  const parsed = AiAgentConfigSchema.safeParse({ generation: { text } });
+  if (parsed.success) {
+    return aiAgentConfigOverriddenBy(settings, parsed.data);
+  }
+  // An unrecognized reasoning label must never block the session's model from applying.
+  if (labelModel !== undefined) {
+    const modelOnly = AiAgentConfigSchema.safeParse({ generation: { text: { model: labelModel } } });
+    if (modelOnly.success) {
+      return aiAgentConfigOverriddenBy(settings, modelOnly.data);
+    }
+  }
+  return settings;
 }
 
 /**

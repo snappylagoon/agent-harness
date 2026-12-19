@@ -580,7 +580,7 @@ export function sidebarTests(): void {
       expect(disclosure.getAttribute("data-slot")).toBe("sub-agent-toggle");
       expect(disclosure.closest("li") === nested.closest("li")).toBe(true);
       const strip = nested.parentElement!.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
-      expect(within(strip).queryByRole("button")).toBeNull();
+      expect(within(strip).getByRole("button", { name: /researcher:/ })).toBeTruthy();
       // The sub-agent toggle stays visible outside the hover-reveal cell; the reveal grid wraps the row and the section container wraps both the row and NestedChildren.
       const revealRow = disclosure.parentElement!;
       expect(revealRow.getAttribute("data-reveal")).not.toBeNull();
@@ -607,7 +607,7 @@ export function sidebarTests(): void {
       expect(within(sidebar()).queryByRole("list", { name: "Sub-agents" })).toBeNull();
       expect(window.location.hash).toBe(`#${base}/sessions/${lead}`);
       expect(parent.getAttribute("aria-current")).toBe("page");
-      expect(within(strip).queryByRole("button", { name: /research/ })).not.toBeNull();
+      expect(within(strip).getByRole("button", { name: /researcher:/ })).toBeTruthy();
       expect(within(strip).queryByRole("button", { name: /sub-agent of/ })).toBeNull();
       fireEvent.click(disclosure);
       const row = nested.querySelector<HTMLElement>("[data-slot=nested-agent]")!;

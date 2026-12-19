@@ -95,6 +95,12 @@ export const createXtermHandle: TermFactory = async ({ windowsPty }) => {
       const retheme = (): void => {
         const style = getComputedStyle(element);
         term.options.theme = { background: style.backgroundColor, foreground: style.color, cursor: style.color };
+        // Xterm draws its own track; let its layout owner reserve the same width
+        // as native scrollbars rather than overriding the slider's DOM geometry.
+        const scrollbarSize = parseFloat(style.getPropertyValue("--scrollbar-size"));
+        if (Number.isFinite(scrollbarSize) && scrollbarSize > 0) {
+          term.options.overviewRuler = { ...term.options.overviewRuler, width: scrollbarSize };
+        }
       };
       retheme();
       if (typeof MutationObserver !== "undefined") {

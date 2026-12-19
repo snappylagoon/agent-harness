@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 
 import { FadeScroll } from "@agent-harness/app/components/ui/fade-scroll";
+import { useFadeScroll } from "@agent-harness/app/lib/useFadeScroll";
 
 // happy-dom has no layout: the scroll metrics are mocked per box. These assert the rule on the element (mask, data hooks, gutter), not the pixels.
 
@@ -23,6 +24,21 @@ function mounted(layout: Layout, props: Partial<Parameters<typeof FadeScroll>[0]
 }
 
 describe("FadeScroll", () => {
+  test("the scope receives the measured gutter even without overflow, and releases it on unmount", async () => {
+    function MeasuredScroll() {
+      const fade = useFadeScroll<HTMLDivElement>({ scope: "[data-scroll-scope]" });
+      return <div data-testid="measured" ref={fade.ref} onScroll={fade.onScroll} />;
+    }
+    const ui = render(<div data-scroll-scope><MeasuredScroll /></div>);
+    const box = ui.getByTestId("measured");
+    const scope = box.parentElement!;
+    Object.defineProperty(box, "offsetWidth", { configurable: true, value: 200 });
+    Object.defineProperty(box, "clientWidth", { configurable: true, value: 190 });
+    fireEvent.scroll(box);
+    await waitFor(() => expect(scope.style.getPropertyValue("--scrollbar-gutter")).toBe("10px"));
+    ui.rerender(<div data-scroll-scope />);
+    expect(scope.style.getPropertyValue("--scrollbar-gutter")).toBe("");
+  });
   test.each<[what: string, layout: Layout, top: boolean, bottom: boolean]>([
     ["at the top: no top feather", { scrollTop: 0, clientHeight: 400, scrollHeight: 1000 }, false, true],
     ["in the middle: both", { scrollTop: 300, clientHeight: 400, scrollHeight: 1000 }, true, true],

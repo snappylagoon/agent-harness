@@ -123,7 +123,7 @@ function CommandList({
       onScroll={fade.onScroll}
       style={fade.style}
       className={cn(
-        scrollbar ? "[scrollbar-width:thin] [scrollbar-color:color-mix(in_oklab,var(--foreground)_35%,transparent)_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border" : "no-scrollbar",
+        scrollbar ? "[scrollbar-color:color-mix(in_oklab,var(--foreground)_35%,transparent)_transparent] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border" : "no-scrollbar",
         "max-h-72 scroll-py-1 scroll-pt-(--command-heading-height) scroll-pb-6 [--command-heading-height:calc(var(--spacing)*7)] overflow-x-hidden overflow-y-auto outline-none",
         className
       )}

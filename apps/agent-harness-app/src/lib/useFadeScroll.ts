@@ -16,7 +16,7 @@ export type FadeScrollOptions<E extends HTMLElement> = {
   readonly inset?: number | ((node: E) => number);
   /** `stable` (default, vertical only) reserves the scrollbar's room always, so the feather's clear strip and the content do not move when it appears. */
   readonly gutter?: "stable" | "auto";
-  /** A CSS selector: the nearest ancestor that matches gets `--feather-top` and `--feather-bottom` (0 to 1, the feather as a share of `size`) so a decoration outside the box (the chat apron) follows the same measured feather, gradually, and is off at the edge. */
+  /** A CSS selector: the nearest matching ancestor gets `--feather-top`/`--feather-bottom` (0 to 1) and the measured `--scrollbar-gutter` in pixels, so decorations and sibling overlays align with the scrollport. */
   readonly scope?: string;
   /** Off: no mask, no listeners (a scroll box that fades only sometimes). */
   readonly enabled?: boolean;
@@ -110,11 +110,13 @@ export function useFadeScroll<E extends HTMLElement = HTMLDivElement>({ axis = "
     }
     target.style.setProperty("--feather-top", String(Math.min(1, measured.feather.top / size)));
     target.style.setProperty("--feather-bottom", String(Math.min(1, measured.feather.bottom / size)));
+    target.style.setProperty("--scrollbar-gutter", `${measured.gutter}px`);
     return () => {
       target.style.removeProperty("--feather-top");
       target.style.removeProperty("--feather-bottom");
+      target.style.removeProperty("--scrollbar-gutter");
     };
-  }, [enabled, scope, node, measured.feather.top, measured.feather.bottom, size]);
+  }, [enabled, scope, node, measured.feather.top, measured.feather.bottom, measured.gutter, size]);
 
   const ref = useCallback((next: E | null): void => {
     setNode(next);

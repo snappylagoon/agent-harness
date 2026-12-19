@@ -71,6 +71,9 @@ property utilities. They are not aliases to identically named `@theme` variables
 | `--rich-block-header-padding-x` | `12px` | Rich-block header horizontal padding |
 | `--rich-block-header-padding-y` | `8px` | Rich-block header vertical padding |
 | `--rich-block-header-sticky-padding` | `16px` | Extra top clearance animated only while the code header is sticky; also offsets sticky floating controls below the feather |
+| `--rich-block-header-padding-duration` | `300ms` | Matched header padding and body compensation transitions; reduced motion disables both |
+| `--rich-block-header-padding-ease` | `var(--ease-in-cubic)` | Sticky padding starts slowly and accelerates toward the end |
+| `--scrollbar-size` | `10px` | Native vertical/horizontal tracks, Base UI ScrollArea tracks and Xterm's custom track; native engines without pixel sizing use their thin track |
 | `--diff-added` | `oklch(0.65 0.16 145)` | File-change addition counts and CodeMirror inserted-line backgrounds; exposed as `text-diff-added` |
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |
 | `--radius-selector` | `calc(var(--radius) * 0.8)` | Reserved for selector adapters |
@@ -82,6 +85,12 @@ property utilities. They are not aliases to identically named `@theme` variables
 | `--border-width` | `1px` | Input border width |
 | `--depth` | `0` (unitless, effects off) | Reserved; no shadow/elevation adapter |
 | `--noise` | `0` (unitless, effects off) | Reserved; no texture adapter |
+
+Chat history reserves a stable scrollbar gutter even when its content fits.
+The existing fade-scroll measurement exposes `--scrollbar-gutter` on the chat
+column; the composer uses that measured logical end inset to match the message
+content's left and right edges, including overlay-scrollbar and RTL layouts.
+Intentionally hidden scrollbars, such as tab strips, stay hidden.
 
 Input's other styles, props and behavior remain the same. A caller's `className`
 can still supply an explicit height, radius or border width. Other components,

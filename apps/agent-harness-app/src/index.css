@@ -22,6 +22,16 @@
   html {
     @apply font-sans;
     }
+  /* Match the history's 10px track in both axes; hidden-strip utilities still
+     opt out. Pixel sizing uses WebKit; other engines retain their thin track. */
+  * { scrollbar-width: auto; }
+  *::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }
+  *::-webkit-scrollbar-thumb { background: var(--border); border-radius: var(--radius-lg); }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-button { display: none; }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; }
+  }
   /* Shared buttons, native action rows and selectable menu options use the same hover affordance. */
   :where(button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"]):not(:disabled, [aria-disabled="true"], [data-disabled]:not([data-disabled="false"])) {
     cursor: pointer;

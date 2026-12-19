@@ -23,7 +23,7 @@ export const dockPadding = (height: number): CSSProperties => ({ paddingBottom: 
  * The outer box ignores the pointer (the history stays scrollable around the composer); the inner one is solid and takes it. */
 export function ComposerDock({ dockRef, children }: { dockRef: (element: HTMLDivElement | null) => void; children: ReactNode }) {
   return (
-    <div ref={dockRef} data-slot="composer-dock" className={`pointer-events-none absolute inset-x-0 bottom-0 ${CHAT_GUTTERS}`}>
+    <div ref={dockRef} data-slot="composer-dock" style={{ insetInlineEnd: "var(--scrollbar-gutter, 0px)" }} className={`pointer-events-none absolute inset-x-0 bottom-0 ${CHAT_GUTTERS}`}>
       <div className="bg-background pb-2 has-[[data-slot=composer-status-row]_button]:pb-1 [&>*]:pointer-events-auto">{children}</div>
     </div>
   );

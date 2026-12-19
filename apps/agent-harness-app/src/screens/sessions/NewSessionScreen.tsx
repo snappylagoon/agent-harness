@@ -35,6 +35,7 @@ import type { ContextReference } from "../../slots/Slots";
 import { dispatchTaskFolderPick, useTaskFolderPick } from "../../features/chat/TaskFolderChip";
 import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState";
 import { useCreateSession } from "./useCreateSession";
+import { useFadeScroll } from "../../lib/useFadeScroll";
 
 // The new-session landing (the sidebar's "Sessions"): the app's title with its version, the sessions used last as quick picks, and the
 // composer at the bottom. Sending the first message creates the session (the same call as the new-session dialog, with the model chosen in
@@ -58,6 +59,7 @@ export function NewSessionScreen() {
   const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
   const [harness, setHarness] = useState("");
   const dock = useDock();
+  const history = useFadeScroll<HTMLDivElement>({ scope: ".chat-transcript-column", style: dockPadding(dock.height) });
   const pane = usePane();
   const workspace = useResolvedWorkspace();
   const project = useSidebarProject();
@@ -124,8 +126,8 @@ export function NewSessionScreen() {
   };
 
   return (
-    <section aria-label="New session" className={`${CHAT_CONTAINER} ${pane.paneId === null ? "main-surface routed-surface " : ""}relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
-      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>
+    <section aria-label="New session" className={`${CHAT_CONTAINER} ${pane.paneId === null ? "main-surface routed-surface " : ""}chat-transcript-column relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
+      <div data-slot="new-session-scroller" ref={history.ref} onScroll={history.onScroll} {...history.attributes} className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-6 ${CHAT_GUTTERS}`} style={history.style}>
         {view === LandingView.Preview ? <Suspense fallback={<p role="status">Loading test messages?</p>}><TestChatMessages onClose={() => setView(LandingView.Recent)} /></Suspense> : (
         <div className="m-auto flex w-full max-w-xl flex-col items-center gap-8 py-6">
           <div className="flex flex-col items-center gap-1 text-center">

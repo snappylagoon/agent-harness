@@ -52,6 +52,7 @@
     --chrome-control-height: 32px;
     --workspace-tab-width: 12rem;
     --text-fade-width: 20px;
+    --scrollbar-size: 10px;
     /* Opening and closing of the shell rail and the content sidebar: closing is shorter than opening (curves in easing.css). */
     --sidebar-open-duration: 280ms;
     --sidebar-open-ease: var(--ease-snappy-out);
@@ -65,6 +66,8 @@
     --rich-block-header-padding-x: 12px;
     --rich-block-header-padding-y: 8px;
     --rich-block-header-sticky-padding: 16px;
+    --rich-block-header-padding-duration: 300ms;
+    --rich-block-header-padding-ease: var(--ease-in-cubic);
     /* Ayu surfaces: one background for editor, header and loading fallback. */
     --code-block-background: #fcfcfc;
     --composer-radius: 16px;

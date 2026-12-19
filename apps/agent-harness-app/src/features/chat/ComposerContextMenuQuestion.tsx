@@ -22,7 +22,7 @@ export type ComposerContextMenuQuestionProps = {
   readonly onFolderChosen?: (path: string) => Promise<void>;
 };
 
-const scrollbar = "[scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border";
+const scrollbar = "[scrollbar-width:auto]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border";
 
 export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: ComposerContextMenuQuestionProps) {
   const [state, send] = useReducer(reduceAnswer, START_ANSWER);

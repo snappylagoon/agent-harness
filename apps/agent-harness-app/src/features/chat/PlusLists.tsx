@@ -74,7 +74,7 @@ function SearchList({ what, query, onQuery, state, none, children }: { what: str
   return (
     <Command shouldFilter={false} label={`Search ${what}`} onKeyDown={keepKeys} className="rounded-lg!">
       <CommandInput wrapperClassName="px-0 pb-2" value={query} onValueChange={onQuery} placeholder={`Search ${what}`} aria-label={`Search ${what}`} />
-      <CommandList className={`max-h-72 overflow-y-auto [scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border`}>
+      <CommandList className={`max-h-72 overflow-y-auto [scrollbar-width:auto]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border`}>
         <State state={state} what={what} />
         {none ? <CommandEmpty>{`No ${what} match.`}</CommandEmpty> : null}
         {children}

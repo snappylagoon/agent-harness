@@ -60,7 +60,7 @@ export const COMPOSER_MODALS: Readonly<Record<ComposerModalKind, Entry>> = {
   plugins: {
     title: "Plugins",
     about: "Core plugins ship with the host. Community plugins do not.",
-    Content: lazy(() => import("../settings/ExtensionsTab").then((module) => ({ default: () => <module.ExtensionsTab /> }))),
+    Content: lazy(() => import("../settings/ExtensionsTab").then((module) => ({ default: () => <module.PluginManagerModal /> }))),
   },
 };
 
@@ -78,7 +78,7 @@ export function ComposerModal({ kind, adding, sessionId, onClose }: ComposerModa
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{about}</DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className={kind === ComposerModalKind.Plugins ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-auto"}>
           <Suspense fallback={<p className="text-sm text-muted-foreground">Loading</p>}>
             <Content onClose={onClose} projectId={projectId} sessionId={sessionId} {...(adding === undefined ? {} : { adding })} />
           </Suspense>

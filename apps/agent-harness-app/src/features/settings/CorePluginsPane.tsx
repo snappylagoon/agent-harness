@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LockIcon, SettingsIcon } from "lucide-react";
 import { useState } from "react";
@@ -17,7 +19,7 @@ import type { CorePlugin } from "./PluginManager";
 import { rowActivates } from "./RowActivation";
 import { settingsAddress } from "./SettingsNav";
 
-// The Core plugins sub-tab of Extensions (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that ship with the host, grouped by category.
+// The Core plugins settings page (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that ship with the host, grouped by category.
 // A row has the title and one line, a switch (a lock when the plugin must stay on), a gear when the plugin adds a tab to Settings, and, for a plugin the
 // person switched against what ships, a "Changed from default" badge with Reset.
 
@@ -79,12 +81,14 @@ function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settings
   );
 }
 
-export function CorePluginsPane({ plugins, settingsTabs, onShow }: { plugins: readonly CorePlugin[]; settingsTabs: ReadonlyMap<string, string>; onShow: (id: string) => void }) {
+export function CorePluginsPane({ plugins, settingsTabs, onShow, children }: { children?: ReactNode; plugins: readonly CorePlugin[]; settingsTabs: ReadonlyMap<string, string>; onShow: (id: string) => void }) {
   const [search, setSearch] = useState("");
   const groups = coreCategories(plugins, search);
   return (
-    <div className="flex flex-col gap-6" aria-label="Core plugins">
+    <div className="flex min-h-0 flex-1 flex-col" aria-label="Core plugins">
       <CollectionToolbar noun="core plugins" search={search} onSearch={setSearch} />
+      <ScrollArea fade className="min-h-48 flex-1" viewportClassName="pr-3" viewportProps={{ "data-slot": "plugin-settings-scroll" }}>
+      <div className="flex flex-col gap-6 pb-3">
       {plugins.length > 0 && groups.length === 0 ? <p className="text-sm text-muted-foreground">No core plugin matches “{search.trim()}”.</p> : null}
       {groups.map((group) => (
         <SettingsCategory key={group.category} title={group.label}>
@@ -95,6 +99,9 @@ export function CorePluginsPane({ plugins, settingsTabs, onShow }: { plugins: re
           </SettingsGroup>
         </SettingsCategory>
       ))}
+      {children}
+      </div>
+      </ScrollArea>
     </div>
   );
 }

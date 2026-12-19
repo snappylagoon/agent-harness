@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -21,7 +23,7 @@ import type { CommunityPlugin, PluginCapabilityRow, PluginTrust } from "./Plugin
 import { rowActivates } from "./RowActivation";
 import { settingsAddress } from "./SettingsNav";
 
-// The Community plugins sub-tab of Extensions (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that do not ship with the host. Two
+// The Community plugins settings page (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): the plugins that do not ship with the host. Two
 // views: Installed (from a marketplace), Yours (made by you or by an agent) and Browse (the catalogue, with install, behind the community gate). A card has the trust, the version,
 // what the plugin asks for in plain words with Approve, Deny and Revoke for each, the switch, and Remove with Undo.
 
@@ -189,7 +191,7 @@ function CommunityRow({ plugin, settingsTab, onShow, onHistory, onRemove }: { pl
   );
 }
 
-export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugins: readonly CommunityPlugin[]; settingsTabs: ReadonlyMap<string, string>; onShow: (id: string) => void }) {
+export function CommunityPluginsPane({ plugins, settingsTabs, onShow, children }: { children?: ReactNode; plugins: readonly CommunityPlugin[]; settingsTabs: ReadonlyMap<string, string>; onShow: (id: string) => void }) {
   const client = useClient();
   const queries = useQueryClient();
   const [search, setSearch] = useState("");
@@ -228,7 +230,16 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugin
   const shown = view === CommunityView.Installed ? views.installed : views.yours;
   const browsing = view === CommunityView.Browse;
   return (
-    <div className="flex flex-col gap-6" aria-label="Community plugins">
+    <div className="flex min-h-0 flex-1 flex-col" aria-label="Community plugins">
+      <CollectionToolbar
+        noun="community plugins"
+        search={search}
+        onSearch={setSearch}
+        filters={<FilterGroup label="Community view" options={VIEWS} value={view} onChange={setView} />}
+        {...(browsing ? { newLabel: "Add from GitHub URL", onNew: () => setAdding(true), newDisabled: !allowed, newHint: GATE_REASON } : {})}
+      />
+      <ScrollArea fade className="min-h-48 flex-1" viewportClassName="pr-3" viewportProps={{ "data-slot": "plugin-settings-scroll" }}>
+      <div className="flex flex-col gap-6 pb-3">
       {gate.gate === null ? null : (
         <GatePanel
           gate={gate.gate}
@@ -242,13 +253,7 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugin
         />
       )}
       {gate.error === null || gate.error === undefined ? null : <ProblemAlert message={messageOf(gate.error)} />}
-      <CollectionToolbar
-        noun="community plugins"
-        search={search}
-        onSearch={setSearch}
-        filters={<FilterGroup label="Community view" options={VIEWS} value={view} onChange={setView} />}
-        {...(browsing ? { newLabel: "Add from GitHub URL", onNew: () => setAdding(true), newDisabled: !allowed, newHint: GATE_REASON } : {})}
-      />
+
       {removed === null ? null : (
         <div role="status" className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
           <span>Removed {removed.name}.</span>
@@ -286,6 +291,9 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow }: { plugin
           </EmptyHeader>
         </Empty>
       )}
+      {children}
+      </div>
+      </ScrollArea>
       {adding ? (
         <UrlDialog
           onContinue={(url) => {

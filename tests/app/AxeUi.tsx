@@ -68,7 +68,8 @@ export function axeTests(): void {
       ["settings provider models", () => "#/settings?tab=models&view=provider_models", "Add provider model"],
       ["memory labels", (s: { sessionId: string; fileId: string; turnId: string }) => `#/memory?session=${s.sessionId}&tab=labels`, "Add label"],
       ["trace", (s: { sessionId: string; fileId: string; turnId: string }) => `#/traces/${s.sessionId}/${s.turnId}`, "Trace lines"],
-      ["settings extensions", () => "#/settings?tab=extensions", "Built-in"],
+      ["settings core plugins", () => "#/settings?tab=core-plugins", "Plugins that ship with the host:"],
+      ["settings community plugins", () => "#/settings?tab=community-plugins", "Installed and community plugins:"],
       ["plugin panel", () => "#/x/demo-ui/panel", "Seats"],
       ["plugin settings tab", () => "#/settings?tab=demo-ui%2Fsettings", "Demo plugin"],
     ])("the %s screen has no violation", async (name, hash, ready) => {

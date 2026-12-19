@@ -9,7 +9,7 @@ import { SkillsTab } from "../../screens/settings/SkillsTab";
 import { ModelsTab } from "../models/ModelsTab";
 import { AgentsTab } from "./AgentsTab";
 import { BrowserProfilesTab } from "./BrowserProfilesTab";
-import { ExtensionsTab } from "./ExtensionsTab";
+import { ExtensionsTab, PluginPageKind } from "./ExtensionsTab";
 import { FoldersSections } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
 import { HarnessesTab } from "./HarnessesTab";
@@ -45,7 +45,8 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   mcp: () => <McpServers />,
   tools: () => <ToolsTab />,
   models: () => <ModelsTab />,
-  extensions: () => <ExtensionsTab />,
+  "core-plugins": () => <ExtensionsTab key="core" kind={PluginPageKind.Core} />,
+  "community-plugins": () => <ExtensionsTab key="community" kind={PluginPageKind.Community} />,
   folders: () => <FoldersSections />,
   projects: () => <ProjectsTab />,
   webhooks: () => <WebhooksTab />,

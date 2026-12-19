@@ -43,8 +43,8 @@ export function extensionsTests(): void {
     resetSession();
   });
 
-  describe("the Extensions tab", () => {
-    test("Core plugins is the first sub-tab, the plugins grouped by category", async () => {
+  describe("the plugin settings pages", () => {
+    test("Core plugins is a settings page, with plugins grouped by category", async () => {
       const { view } = world();
       const models = await found(view, "section[aria-label=Models]");
       expect(models.querySelector("[data-core-plugin=bedrock]")).not.toBeNull();
@@ -112,10 +112,10 @@ export function extensionsTests(): void {
     });
   });
 
-  describe("the Community plugins sub-tab", () => {
+  describe("the Community plugins settings page", () => {
     const community = async (refusals: Parameters<typeof world>[0] = [], installed?: readonly never[]) => {
       const opened = world(refusals, installed);
-      fireEvent.click(await opened.view.findByRole("tab", { name: "Community plugins" }, WAIT));
+      fireEvent.click(await opened.view.findByRole("tab", { name: "Community Plugins" }, WAIT));
       return opened;
     };
     const yours = async (view: ReturnType<typeof render>) => fireEvent.click(await view.findByRole("button", { name: "Yours" }, WAIT));

@@ -35,7 +35,8 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "mcp", label: "MCP servers", about: "Servers whose tools the model can use. A tool asks before it runs unless its server says it only reads and you trust that.", group: "Capabilities", operator: true },
   { id: "agents", label: "Agents", about: "Named agents: instructions, skills, MCP servers, tools, a model and limits that a session can run as. Write one, import one, or export one to share.", group: "Capabilities", operator: true },
   { id: "projects", label: "Projects", about: "Projects: a folder of its own and one or many repos, with the branch and remotes git finds in each.", group: "Capabilities", operator: true },
-  { id: "extensions", label: "Extensions", about: "Core plugins ship with the host. Community plugins do not. Turn one off or on, answer what a community plugin asks for, go back to an older version, preview the ones still being tried, and see what the app could not show.", group: "Extensibility", operator: true },
+  { id: "core-plugins", label: "Core Plugins", about: "Plugins that ship with the host: turn them on or off, restore defaults and inspect their status.", group: "Plugins", operator: true },
+  { id: "community-plugins", label: "Community Plugins", about: "Installed and community plugins: browse, install, review permissions and manage versions.", group: "Plugins", operator: true },
   { id: "folders", label: "Folders", about: "Folders for chats.", group: "Data", operator: true },
   { id: "files", label: "Files and embedding", about: "How files are read and how the engine searches by meaning.", group: "Data", operator: true },
   { id: "webhooks", label: "Webhooks", about: "Send the events of this engine to a URL, signed, with a history of what was delivered.", group: "Data", operator: true },
@@ -84,8 +85,8 @@ export function selectedOption(tab: string | null, operator: boolean, plugged: r
   if (tab.includes("/")) {
     return plugged.includes(tab) ? tab : "host";
   }
-  // the old Plugins tab is now the Core plugins sub-tab of Extensions
-  const wanted = tab === "plugins" ? "extensions" : tab;
+  // Older plugin-manager links continue to open the core plugin page.
+  const wanted = tab === "plugins" || tab === "extensions" ? "core-plugins" : tab;
   const known = offered(operator, tabs).some((group) => group.options.some((option) => option.id === wanted));
   return known ? wanted : "host";
 }

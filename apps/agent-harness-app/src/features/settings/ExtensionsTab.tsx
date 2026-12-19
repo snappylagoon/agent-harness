@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Switch } from "@/components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
@@ -21,17 +21,29 @@ import { capabilityStateWords, capabilityWords, mergePlugins } from "./PluginMan
 import type { ManagedPlugin } from "./PluginManager";
 import { useSettingsTabs } from "./SettingsTabs";
 
-// The Extensions tab of the settings screen (docs/specs/2026-12-18-core-community-plugins-plan.md, 5.4): two sub-tabs, Core plugins (they ship with the host) and
-// Community plugins (they do not). Under them: the preview switch of this window, the manifest files the host refused, the pane replacements that lost, and
+// Shared data and diagnostics for the two plugin settings pages: Core plugins (shipped) and Community plugins.
+// Below each list: the preview switch of this window, the manifest files the host refused, the pane replacements that lost, and
 // what this app could not show. The two lists the host serves (`plugins.list` and `ui.plugins.list`) are merged once here.
 
-const SubTab = { Core: "core", Community: "community" } as const;
-type SubTab = (typeof SubTab)[keyof typeof SubTab];
+export const PluginPageKind = { Core: "core", Community: "community" } as const;
+type PluginPageKind = (typeof PluginPageKind)[keyof typeof PluginPageKind];
 
 /** The plugin whose detail is open. */
-type Shown = { readonly kind: SubTab; readonly id: string };
+type Shown = { readonly kind: PluginPageKind; readonly id: string };
 
 const yesNo = (value: boolean): string => (value ? "Yes" : "No");
+
+/** The composer keeps both plugin pages reachable without leaving the chat. Settings selection belongs to its URL. */
+export function PluginManagerModal() {
+  const [kind, setKind] = useState<PluginPageKind>(PluginPageKind.Core);
+  return <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div role="group" aria-label="Plugin categories" className="flex h-(--chrome-height) shrink-0 items-center gap-1">
+      <Button variant={kind === PluginPageKind.Core ? "secondary" : "ghost"} aria-pressed={kind === PluginPageKind.Core} onClick={() => setKind(PluginPageKind.Core)}>Core Plugins</Button>
+      <Button variant={kind === PluginPageKind.Community ? "secondary" : "ghost"} aria-pressed={kind === PluginPageKind.Community} onClick={() => setKind(PluginPageKind.Community)}>Community Plugins</Button>
+    </div>
+    <ExtensionsTab key={kind} kind={kind} />
+  </div>;
+}
 
 function detailOf(plugin: ManagedPlugin): { title: string; fields: DetailField[]; blocks?: { label: string; text: string }[] } {
   const common: DetailField[] = [
@@ -40,7 +52,7 @@ function detailOf(plugin: ManagedPlugin): { title: string; fields: DetailField[]
     { label: "Status", value: plugin.status },
     { label: "Enabled", value: yesNo(plugin.enabled) },
   ];
-  if (plugin.kind === SubTab.Core) {
+  if (plugin.kind === PluginPageKind.Core) {
     return {
       title: plugin.title,
       fields: [
@@ -67,10 +79,9 @@ function detailOf(plugin: ManagedPlugin): { title: string; fields: DetailField[]
   };
 }
 
-export function ExtensionsTab() {
+export function ExtensionsTab({ kind }: { kind: PluginPageKind }) {
   const client = useClient();
   const { preview, safe, needsNewer, skipped } = useSession();
-  const [tab, setTab] = useState<SubTab>(SubTab.Core);
   const detail = useDetail<Shown>();
   const plugins = useQuery({ queryKey: keys.ui.plugins, queryFn: () => client.ui.plugins.list({}), retry: false });
   const system = usePluginList(true);
@@ -87,33 +98,14 @@ export function ExtensionsTab() {
     return tabs;
   }, [plugged]);
   const merged = useMemo(() => mergePlugins(system.data ?? [], plugins.data?.items ?? [], { settingsIds: new Set(settingsTabs.keys()) }), [system.data, plugins.data, settingsTabs]);
-  const shown = detail.shown === null ? null : ((detail.shown.kind === SubTab.Core ? merged.core : merged.community).find((one) => one.id === detail.shown?.id) ?? null);
+  const shown = detail.shown === null ? null : ((detail.shown.kind === PluginPageKind.Core ? merged.core : merged.community).find((one) => one.id === detail.shown?.id) ?? null);
   const shownFields = shown === null ? null : detailOf(shown);
   const served = useQuery({ queryKey: keys.ui.list(preview, safe), queryFn: () => fetchContributions(client, preview, safe), retry: false });
   const refusals = served.data?.refusals ?? [];
   const newer = Object.values(needsNewer).flat();
   const unshown = Object.values(skipped).flat();
   const paneNotes = usePaneReplacements().ignored;
-  return (
-    <div className="flex flex-col gap-6" aria-label="Extensions">
-      {system.isError ? <ProblemAlert message={messageOf(system.error)} /> : null}
-      {plugins.isError ? <ProblemAlert message={messageOf(plugins.error)} /> : null}
-      <Tabs value={tab} onValueChange={(next) => setTab(next as SubTab)}>
-        <TabsList variant="line" aria-label="Kinds of plugins" className="group-data-horizontal/tabs:h-(--chrome-height) w-full max-w-full justify-start overflow-x-auto">
-          <TabsTrigger value={SubTab.Core} className="h-(--chrome-control-height) flex-none">
-            Core plugins
-          </TabsTrigger>
-          <TabsTrigger value={SubTab.Community} className="h-(--chrome-control-height) flex-none">
-            Community plugins
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value={SubTab.Core}>
-          <CorePluginsPane plugins={merged.core} settingsTabs={settingsTabs} onShow={(id) => detail.show({ kind: SubTab.Core, id })} />
-        </TabsContent>
-        <TabsContent value={SubTab.Community}>
-          <CommunityPluginsPane plugins={merged.community} settingsTabs={settingsTabs} onShow={(id) => detail.show({ kind: SubTab.Community, id })} />
-        </TabsContent>
-      </Tabs>
+  const notes = <>
       <SettingsCategory title="This window" description="Applies to this window only; a new window starts without it.">
         <SettingsGroup>
           <SettingsRow label="Preview in this window" description="Also show the entries of plugins still in preview, here only.">
@@ -159,6 +151,14 @@ export function ExtensionsTab() {
           </ul>
         </SettingsCategory>
       )}
+  </>;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4" aria-label={kind === PluginPageKind.Core ? "Core plugins" : "Community plugins"}>
+      {system.isError ? <ProblemAlert message={messageOf(system.error)} /> : null}
+      {plugins.isError ? <ProblemAlert message={messageOf(plugins.error)} /> : null}
+      {kind === PluginPageKind.Core
+        ? <CorePluginsPane plugins={merged.core} settingsTabs={settingsTabs} onShow={(id) => detail.show({ kind: PluginPageKind.Core, id })}>{notes}</CorePluginsPane>
+        : <CommunityPluginsPane plugins={merged.community} settingsTabs={settingsTabs} onShow={(id) => detail.show({ kind: PluginPageKind.Community, id })}>{notes}</CommunityPluginsPane>}
       <DetailDialog open={shownFields !== null} onOpenChange={(open) => (open ? undefined : detail.hide())} title={shownFields?.title ?? ""} fields={shownFields?.fields ?? []} blocks={shownFields?.blocks} />
     </div>
   );

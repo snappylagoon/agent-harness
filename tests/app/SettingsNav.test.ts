@@ -13,11 +13,11 @@ const ids = (operator: boolean): string[] => offered(operator).flatMap((group) =
 
 describe("the options", () => {
   test("an operator is offered every option, group by group", () => {
-    expect(offered(true).map((group) => group.title)).toEqual(["General", "Capabilities", "Extensibility", "Data", "This app"]);
+    expect(offered(true).map((group) => group.title)).toEqual(["General", "Capabilities", "Plugins", "Data", "This app"]);
     expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
       ["host", "types", "models"],
       ["skills", "prompts", "tools", "browser-profiles", "mcp", "agents", "projects"],
-      ["extensions"],
+      ["core-plugins", "community-plugins"],
       ["folders", "files", "webhooks"],
       ["harnesses", "voice", "computer", "experimental"],
     ]);
@@ -55,8 +55,10 @@ describe("the option an address means", () => {
     ["a tab that is now a section of Host (explain)", "explain", false, [], "host", null],
     ["an operator tab for another caller", "folders", false, [], "host", null],
     ["a tab nobody knows", "nothing", true, [], "host", null],
-    ["the old Plugins tab is now Extensions", "plugins", true, [], "extensions", null],
-    ["the old Plugins tab for a caller who is not offered Extensions", "plugins", false, [], "host", null],
+    ["the old Extensions tab opens Core Plugins", "extensions", true, [], "core-plugins", null],
+    ["the community page has its own address", "community-plugins", true, [], "community-plugins", null],
+    ["the old Plugins tab opens Core Plugins", "plugins", true, [], "core-plugins", null],
+    ["the old Plugins tab for a caller who is not offered plugins", "plugins", false, [], "host", null],
     ["a tab the registry does not hold (only Host and Folders are in the table)", "models", true, [], "host", ["host", "folders"]],
     ["a plugin's tab that is there", "acme/panel", true, ["acme/panel"], "acme/panel", null],
     ["a plugin's tab that is gone", "acme/panel", true, [], "host", null],
@@ -98,7 +100,7 @@ describe("the settings search", () => {
     ["a label or a description, ignoring case", "MCP", ["mcp", "agents"]],
     ["a word of the description", "webhooks", ["webhooks"]],
     ["every word must be found", "models providers", ["models"]],
-    ["a group title keeps its options", "extensibility", ["extensions"]],
+    ["a group title keeps its options", "plugins", ["core-plugins", "community-plugins"]],
     ["nothing matches", "zzzz", []],
   ] as [string, string, string[]][])("%s", (_name, query, expected) => {
     expect(titles(query)).toEqual(expected);

@@ -121,14 +121,14 @@ export function fileRow(hit: FileHit): PickerRow {
   };
 }
 
-/** The `/` list: the commands, then the skills (each already filtered, each in its own order). */
-export const mergedRows = (commands: readonly PickerRow[], skills: readonly PickerRow[]): readonly PickerRow[] => [...commands, ...skills];
+/** The `/` list: the skills, then the commands (each already filtered, each in its own order). */
+export const mergedRows = (commands: readonly PickerRow[], skills: readonly PickerRow[]): readonly PickerRow[] => [...skills, ...commands];
 
-/** The rows a scope shows: commands, then skills, then files and folders as the list has them. */
+/** The rows a scope shows: skills, then commands, then files and folders as the list has them. */
 export function rowsForScope(scope: MentionScope, lists: { readonly commands: readonly PickerRow[]; readonly skills: readonly PickerRow[]; readonly files: readonly PickerRow[] }): readonly PickerRow[] {
   switch (scope) {
     case MentionScope.All:
-      return [...lists.commands, ...lists.skills, ...lists.files];
+      return [...lists.skills, ...lists.commands, ...lists.files];
     case MentionScope.Commands:
       return lists.commands;
     case MentionScope.Skills:
@@ -143,7 +143,7 @@ export function rowsForScope(scope: MentionScope, lists: { readonly commands: re
 }
 
 export const KIND_GROUP_LABEL: Readonly<Record<RowKind, string>> = { command: "Commands", skill: "Skills", file: "Files", folder: "Folders" };
-const KIND_ORDER = [RowKind.Command, RowKind.Skill, RowKind.File, RowKind.Folder] as const;
+const KIND_ORDER = [RowKind.Skill, RowKind.Command, RowKind.File, RowKind.Folder] as const;
 
 /** The rows grouped by kind in a fixed order, empty groups dropped. */
 export function groupByKind(rows: readonly PickerRow[]): readonly { readonly kind: RowKind; readonly label: string; readonly rows: readonly PickerRow[] }[] {

@@ -77,14 +77,12 @@ describe("the @ popover states", () => {
 
 describe("the group headings", () => {
   test.each([
-    ["commands and skills", [row(RowKind.Command, "a"), row(RowKind.Skill, "b")], ["Commands", "Skills"]],
+    ["commands and skills", [row(RowKind.Command, "a"), row(RowKind.Skill, "b")], ["Skills", "Commands"]],
     ["files and folders", [file, folder], ["Files", "Folders"]],
     ["one kind", [file, fileRow(hit("b.ts", "src"))], ["Files"]],
   ] as const)("%s", (_name, rows, headings) => {
-    const screen = draw(rows, { kind: SearchViewKind.List, items: [] });
-    for (const label of ["Commands", "Skills", "Files", "Folders"]) {
-      expect(screen.queryAllByText(label).length > 0).toBe((headings as readonly string[]).includes(label));
-    }
+    draw(rows, { kind: SearchViewKind.List, items: [] });
+    expect([...document.querySelectorAll("[cmdk-group-heading]")].map((heading) => heading.textContent)).toEqual([...headings]);
   });
 });
 

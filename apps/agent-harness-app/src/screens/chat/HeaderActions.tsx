@@ -1,6 +1,8 @@
-import { PlusIcon, SettingsIcon } from "lucide-react";
+import { useRef } from "react";
+import { ChevronDownIcon, PlusIcon, SettingsIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AttachmentsControl } from "../../features/attachments/AttachmentsControl";
 import { GLOBAL_WORKSPACE } from "../../features/navigation/Routes";
 import { NewSessionKind, newSessionPlan } from "../../features/navigation/NewSession";
@@ -9,6 +11,7 @@ import { Tip } from "../../features/sidebar/Tip";
 import { Link } from "../../router/Router";
 import { UiSlot } from "../../slots/Slots";
 import type { SlotRegistry } from "../../slots/Slots";
+import { AgentSessionMenuItems, useOpenSession } from "../sessions/AgentSessionMenu";
 import { SESSIONS_ROUTE } from "../sessions/paths";
 
 // The chat header's own buttons as built-ins of `chat.header.actions` (owner `app`): Attachments, Session settings and New session. A plugin's
@@ -23,17 +26,37 @@ export type HeaderApi = {
 
 /** In a project, the button starts another Orchestrator session in that project (the rail's New session button does the same); elsewhere it opens the sessions page. */
 function NewSessionButton() {
+  const openSession = useOpenSession();
+  const restoreTriggerFocus = useRef(true);
   const workspace = useResolvedWorkspace();
   const navigation = useWorkspaceNavigation();
   const plan = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const path = plan.kind === NewSessionKind.Orchestrator ? plan.path : SESSIONS_ROUTE;
   return (
-    <Tip label="New session" side="bottom">
-      <Button size="sm" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
-        <PlusIcon data-icon="inline-start" />
-        <span className="hidden @xl/chat:inline">New session</span>
-      </Button>
-    </Tip>
+    <div role="group" aria-label="New session" className="inline-flex shrink-0 items-center">
+      <Tip label="New session" side="bottom">
+        <Button size="sm" className="h-(--chrome-control-height) rounded-r-none" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
+          <PlusIcon data-icon="inline-start" />
+          <span className="hidden @xl/chat:inline">New session</span>
+        </Button>
+      </Tip>
+      <DropdownMenu onOpenChange={(open) => {
+        if (open) restoreTriggerFocus.current = true;
+      }}>
+        <Tip label="Choose agent for new session" side="bottom">
+          <DropdownMenuTrigger render={<Button size="icon-sm" className="size-(--chrome-control-height) rounded-l-none border-l border-primary-foreground/30" aria-label="Choose agent for new session" />}>
+            <ChevronDownIcon />
+          </DropdownMenuTrigger>
+        </Tip>
+        <DropdownMenuContent align="end" className="w-64" aria-label="Choose agent for new session" finalFocus={() => restoreTriggerFocus.current}>
+          {/* A selection navigates to another pane; restoring this trigger would refocus the old chat. Escape still restores it. */}
+          <AgentSessionMenuItems onChoose={(agent) => {
+            restoreTriggerFocus.current = false;
+            void openSession(agent);
+          }} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 

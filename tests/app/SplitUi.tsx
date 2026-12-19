@@ -25,7 +25,7 @@ import type { Native } from "@agent-harness/app/native/Native";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { PANE_STATE_MAX_CHARS } from "@agent-harness/app/features/layout/Constants";
-import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 // The dock of chat panes (flag `dockEnabled`): panes of one window each hold their own session and stream at the same time; focus decides only the keyboard,
 // the address and the read-only composer. Registered by `Ui.test.tsx`; the pure rules are in Layout.test.ts and SessionFeeds.test.ts.
@@ -188,9 +188,9 @@ export function splitTests(): void {
     };
     const menuNames = (menu: HTMLElement): string[] => within(menu).getAllByRole("menuitem").map((item) => item.textContent ?? "");
 
-    test("it offers a new chat, an agent session, a terminal, a browser and Tasks", async () => {
+    test("it offers a split new chat action, a terminal, a browser and Changes", async () => {
       const { view } = await openDock(["One"]);
-      expect(menuNames(await openMenu(view))).toEqual(["New chat", "Agent session", "Terminal", "Browser", "Changes", "Layout"]);
+      expect(menuNames(await openMenu(view))).toEqual(["New chat", "", "Terminal", "Browser", "Changes", "Layout"]);
     });
 
     test("New chat adds a chat pane tab and focuses it", async () => {
@@ -198,6 +198,42 @@ export function splitTests(): void {
       fireEvent.click(within(await openMenu(view)).getByRole("menuitem", { name: "New chat" }));
       await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 3000 });
       expect(getLayout(GLOBAL).panes[getLayout(GLOBAL).active!]?.kind).toBe(PaneKind.Chat);
+    });
+
+    const agentMenus = [
+      ["dock", "Choose agent for new chat"],
+      ["header", "Choose agent for new session"],
+    ] as const;
+    const openAgents = async (view: ReturnType<typeof render>, surface: string, label: string) => {
+      if (surface === "dock") {
+        fireEvent.click(within(await openMenu(view)).getByRole("menuitem", { name: label }));
+      } else {
+        fireEvent.click(await view.findByRole("button", { name: label }));
+      }
+      return within(await within(document.body).findByRole("menu", { name: label }));
+    };
+
+    test.each(agentMenus)("%s: choosing an agent creates and focuses its session", async (surface, label) => {
+      const { demo, view } = await openDock(["One"]);
+      const menu = await openAgents(view, surface, label);
+      fireEvent.click(await menu.findByRole("menuitem", { name: "code-reviewer" }));
+      await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 3000 });
+      await waitFor(async () => {
+        const active = getLayout(GLOBAL).panes[getLayout(GLOBAL).active!]!;
+        expect((await demo.client.sessions.agent.get({ sessionId: active.sessionId! })).binding?.agentId).toBe("code-reviewer");
+      });
+    });
+
+    test.each(agentMenus)("%s: opening and dismissing agents leaves sessions unchanged", async (surface, label) => {
+      const { demo, view } = await openDock(["One"]);
+      const before = (await demo.client.sessions.list({})).items.length;
+      const menu = await openAgents(view, surface, label);
+      const unavailable = await menu.findByRole("menuitem", { name: "release-notes-writer" });
+      expect(unavailable.hasAttribute("data-disabled")).toBe(true);
+      expect(unavailable.getAttribute("title")).toContain("Missing on this machine");
+      fireEvent.keyDown(within(document.body).getByRole("menu", { name: label }), { key: "Escape" });
+      await waitUntilGone(() => within(document.body).queryByRole("menu", { name: label }), { timeout: 3000 });
+      expect((await demo.client.sessions.list({})).items.length).toBe(before);
     });
 
     test("Browser opens a browser pane", async () => {
@@ -213,7 +249,7 @@ export function splitTests(): void {
       expect(trigger.getAttribute("tabindex")).not.toBe("-1");
       expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
       fireEvent.click(trigger);
-      expect((await within(document.body).findByRole("menuitem", { name: "Agent session" })).getAttribute("aria-haspopup")).toBe("menu");
+      expect((await within(document.body).findByRole("menuitem", { name: "Choose agent for new chat" })).getAttribute("aria-haspopup")).toBe("menu");
     });
   });
 

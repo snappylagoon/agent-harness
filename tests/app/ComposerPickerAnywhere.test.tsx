@@ -91,7 +91,7 @@ for (const editor of EDITORS) {
     await typed(editor, "asd /", 5);
     await waitFor(() => expect(options().length).toBeGreaterThan(0), { timeout: 3000 });
     const found = sections("Commands");
-    expect(found.map(([heading]) => heading)).toEqual(["Commands", "Skills"]);
+    expect(found.map(([heading]) => heading)).toEqual(["Skills", "Commands"]);
     expect(found.every(([, count]) => count > 0)).toBe(true);
   });
 

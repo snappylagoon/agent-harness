@@ -22,7 +22,7 @@ describe("file rows", () => {
 
 describe("what a scope lists", () => {
   test.each<[MentionScope, string[]]>([
-    [MentionScope.All, ["command:a", "command:b", "skill:s", "file:/w/x.ts", "folder:/w/src"]],
+    [MentionScope.All, ["skill:s", "command:a", "command:b", "file:/w/x.ts", "folder:/w/src"]],
     [MentionScope.Commands, ["command:a", "command:b"]],
     [MentionScope.Skills, ["skill:s"]],
     [MentionScope.Files, ["file:/w/x.ts"]],
@@ -31,14 +31,14 @@ describe("what a scope lists", () => {
     expect(rowsForScope(scope, { commands, skills, files }).map((entry) => entry.id)).toEqual(ids);
   });
 
-  test("the slash list is the commands, then the skills", () => {
-    expect(mergedRows(commands, skills).map((entry) => entry.id)).toEqual(["command:a", "command:b", "skill:s"]);
+  test("the slash list is the skills, then the commands", () => {
+    expect(mergedRows(commands, skills).map((entry) => entry.id)).toEqual(["skill:s", "command:a", "command:b"]);
   });
 });
 
 describe("groups", () => {
   test("in a fixed order with their labels, empty ones dropped", () => {
-    expect(groupByKind([...files, ...skills]).map((group) => [group.label, group.rows.length])).toEqual([["Skills", 1], ["Files", 1], ["Folders", 1]]);
+    expect(groupByKind([...files, ...commands, ...skills]).map((group) => [group.label, group.rows.length])).toEqual([["Skills", 1], ["Commands", 2], ["Files", 1], ["Folders", 1]]);
   });
 
   test("one kind is one group with its label", () => {

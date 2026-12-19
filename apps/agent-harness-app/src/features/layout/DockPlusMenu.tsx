@@ -1,16 +1,12 @@
 import type { IDockviewHeaderActionsProps } from "dockview-react";
-import { FileDiffIcon, GlobeIcon, LayoutGridIcon, MessageCirclePlusIcon, PlugIcon, PlusIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
+import { FileDiffIcon, GlobeIcon, LayoutGridIcon, MessageCirclePlusIcon, PlugIcon, PlusIcon, SquareTerminalIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useClient } from "../../client/ClientProvider";
 import { notifyError } from "../../lib/Toast";
-import { navigate, pathFor } from "../../router/Router";
-import { SESSION_ROUTE } from "../../screens/sessions/paths";
-import { useCreateSession } from "../../screens/sessions/useCreateSession";
+import { AgentSessionMenuItems, useOpenSession } from "../../screens/sessions/AgentSessionMenu";
 import { usePaneEntries } from "../../slots/Entries";
-import { disabledReason } from "../chat/AgentPicker";
-import { useAgentList } from "../pickers/Hooks";
 import { useTerminalsAvailable } from "../terminal/Available";
 import { openTerminal } from "../terminal/OpenTerminal";
 import { DockCommand, LayoutCommand } from "./Constants";
@@ -26,7 +22,6 @@ import { runDockCommand } from "./useDockKeys";
 export const PLUS_MENU_TEXT = {
   trigger: "Open a pane",
   newChat: "New chat",
-  agent: "Agent session",
   terminal: "Terminal",
   browser: "Browser",
   changes: "Changes",
@@ -51,53 +46,30 @@ const menuLabel = (id: LayoutCommand): string => layoutLabel(id).replace(/^(?:La
 
 function PlusMenu({ scope, group, align }: { scope: LayoutScope; group: IDockviewHeaderActionsProps["group"]; align: "start" | "end" }) {
   const client = useClient();
-  const create = useCreateSession();
+  const openChat = useOpenSession();
   const { doc } = useLayout(scope);
   const terminals = useTerminalsAvailable();
-  const agents = useAgentList();
   const plugins = usePaneEntries().filter((entry) => entry.replaces === undefined);
 
   const onGroup = (): void => group.activePanel?.api.setActive();
-  const openChat = async (agent: string | null): Promise<void> => {
-    try {
-      const created = await create(agent === null ? {} : { catalogAgent: agent });
-      navigate(pathFor(SESSION_ROUTE, { id: created.session.id }));
-    } catch (error) {
-      notifyError(error);
-    }
-  };
-
   return (
     <DropdownMenu onOpenChange={(open) => (open ? onGroup() : undefined)}>
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" className="size-(--chrome-control-height)" aria-label={PLUS_MENU_TEXT.trigger} data-dock-plus="true" />}>
         <PlusIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-60">
-        <DropdownMenuItem onClick={() => void openChat(null)}>
-          <MessageCirclePlusIcon />
-          {PLUS_MENU_TEXT.newChat}
-        </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <UsersIcon />
-            {PLUS_MENU_TEXT.agent}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-64" aria-label={PLUS_MENU_TEXT.agent}>
-            {(agents.data ?? []).map((agent) => {
-              const reason = disabledReason(agent);
-              return (
-                <DropdownMenuItem key={agent.id} disabled={reason !== null} title={reason ?? undefined} onClick={() => void openChat(agent.id)}>
-                  {agent.name}
-                </DropdownMenuItem>
-              );
-            })}
-            {(agents.data ?? []).length === 0 ? (
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="font-normal">No agents</DropdownMenuLabel>
-              </DropdownMenuGroup>
-            ) : null}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        <div className="flex items-stretch">
+          <DropdownMenuItem className="min-w-0 flex-1 rounded-r-none" onClick={() => void openChat(null)}>
+            <MessageCirclePlusIcon />
+            {PLUS_MENU_TEXT.newChat}
+          </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger aria-label="Choose agent for new chat" className="justify-center rounded-l-none border-l border-border px-2" />
+            <DropdownMenuSubContent className="w-64" aria-label="Choose agent for new chat">
+              <AgentSessionMenuItems onChoose={(agent) => void openChat(agent)} />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </div>
         <DropdownMenuSeparator />
         {terminals ? (
           <DropdownMenuItem onClick={() => void openTerminal(client, { here: false }).then((message) => (message === null ? undefined : notifyError(message)))}>

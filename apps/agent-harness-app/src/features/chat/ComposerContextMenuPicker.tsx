@@ -150,7 +150,7 @@ function AlertRow({ children }: { children: ReactNode }) {
   );
 }
 
-// The hook's index is an index into `rows`. `groupByKind` keeps the kind order Commands, Skills, Files, Folders, which is the order `rowsForScope`
+// The hook's index is an index into `rows`. `groupByKind` keeps the kind order Skills, Commands, Files, Folders, which is the order `rowsForScope`
 // gives `rows`, so the grouped rows stay in the order of `rows` and cmdk's highlight (by row id) stays aligned with the hook's index.
 function Rows({ rows, onChoose, dimmed }: { rows: readonly PickerRow[]; onChoose: (row: PickerRow) => void; dimmed: boolean }) {
   const item = (row: PickerRow) => (

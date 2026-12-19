@@ -251,6 +251,15 @@ export interface ITaskBoardService {
   /** Delegation lifecycle integration (`IDelegateLifecycle` in `@agent-harness/sessions`). */
   readonly delegation: unknown;
 }
+/** Kernel-provided plugin lifecycle service (`ctx.pluginLifecycle`) for active-run tracking and deferred disposal (`Draining`). */
+export interface IPluginLifecycleService {
+  /** Retain an active run against `pluginId`; returns an idempotent release callback. */
+  retain(pluginId: string): () => void;
+  /** Number of currently active retained runs for `pluginId`. */
+  activeRuns(pluginId: string): number;
+  /** Subscribe to drain transitions for `pluginId` (`true` on DrainStarted, `false` on DrainCancelled). */
+  onDrain(pluginId: string, listener: (draining: boolean) => void): () => void;
+}
 
 /** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
 export interface IHookEntry {
@@ -387,6 +396,8 @@ declare module "@deepseek-ai/cordis" {
     computerUse: IComputerUseService;
     /** Task Board service provided by `@agent-harness/plugin-task-board` for the host and downstream plugins to `inject`. */
     taskBoard: ITaskBoardService;
+    /** Kernel-provided active-run and deferred-disposal lifecycle coordinator. */
+    pluginLifecycle: IPluginLifecycleService;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

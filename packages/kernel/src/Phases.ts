@@ -24,6 +24,8 @@ export const PluginPhase = {
   Failed: "failed",
   Disabled: "disabled",
   Lost: "lost",
+  /** Disabled while attached runs are still active; new surfaces are withdrawn and disposal completes once active runs finish. */
+  Draining: "draining",
   Unmounting: "unmounting",
 } as const;
 export type PluginPhase = (typeof PluginPhase)[keyof typeof PluginPhase];
@@ -53,6 +55,10 @@ export const PluginEventKind = {
   SwapLost: "swap_lost",
   /** The row changed in place (options or `enabled`, by the loader). */
   Updated: "updated",
+  /** Disable requested while active runs are attached: enter `draining` until runs finish. */
+  DrainStarted: "drain_started",
+  /** Re-enabled while `draining`: return to `mounted` without disposing attached runs. */
+  DrainCancelled: "drain_cancelled",
   Unmount: "unmount",
 } as const;
 export type PluginEventKind = (typeof PluginEventKind)[keyof typeof PluginEventKind];
@@ -64,6 +70,8 @@ export type PluginEvent =
   | { readonly kind: typeof PluginEventKind.SwapSettled }
   | { readonly kind: typeof PluginEventKind.SwapLost; readonly error: string }
   | { readonly kind: typeof PluginEventKind.Updated; readonly row: IPluginRow }
+  | { readonly kind: typeof PluginEventKind.DrainStarted; readonly row: IPluginRow }
+  | { readonly kind: typeof PluginEventKind.DrainCancelled; readonly row: IPluginRow }
   | { readonly kind: typeof PluginEventKind.Unmount };
 
 /** An event that does not apply in the phase it met: a kernel bug, never a state to carry on from. */
@@ -111,6 +119,14 @@ export function pluginStep(record: PluginRecord, event: PluginEvent): PluginReco
       return record.phase === PluginPhase.Mounted || record.phase === PluginPhase.Disabled || record.phase === PluginPhase.Failed
         ? { phase: event.row.enabled ? PluginPhase.Mounted : PluginPhase.Disabled, row: event.row, via }
         : illegal();
+    case PluginEventKind.DrainStarted:
+      return record.phase === PluginPhase.Mounted
+        ? { phase: PluginPhase.Draining, row: event.row, via }
+        : illegal();
+    case PluginEventKind.DrainCancelled:
+      return record.phase === PluginPhase.Draining
+        ? { phase: PluginPhase.Mounted, row: event.row, via }
+        : illegal();
     default:
       return assertNever(event, "plugin event");
   }
@@ -124,6 +140,7 @@ export const PluginStatus = {
   Loading: "loading",
   Failed: "failed",
   Disabled: "disabled",
+  Draining: "draining",
   Unloading: "unloading",
   /** The reloader is replacing the plugin's code now. */
   Swapping: "swapping",
@@ -167,6 +184,8 @@ export function pluginStatus(record: PluginRecord, fiberState: number | undefine
       return PluginStatus.Disabled;
     case PluginPhase.Lost:
       return PluginStatus.Lost;
+    case PluginPhase.Draining:
+      return PluginStatus.Draining;
     case PluginPhase.Unmounting:
       return PluginStatus.Unloading;
     case PluginPhase.Mounted:

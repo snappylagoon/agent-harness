@@ -907,6 +907,7 @@ function listStatus(status: PluginStatus): PluginListStatus {
       return PluginListStatus.Disabled;
     case PluginStatus.Pending:
     case PluginStatus.Loading:
+    case PluginStatus.Draining:
     case PluginStatus.Unloading:
     case PluginStatus.Swapping:
       return PluginListStatus.Loading;

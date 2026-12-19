@@ -26,7 +26,11 @@ import { settingsAddress } from "./SettingsNav";
 function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settingsTab: string | undefined; onShow: (id: string) => void }) {
   const client = useClient();
   const queries = useQueryClient();
-  const done = () => queries.invalidateQueries({ queryKey: keys.commands.plugins });
+  const done = () => {
+    void queries.invalidateQueries({ queryKey: keys.commands.plugins });
+    void queries.invalidateQueries({ queryKey: keys.ui.all });
+    void queries.invalidateQueries({ queryKey: keys.meta.info });
+  };
   const toggle = useMutation({ mutationFn: () => client.plugins.setEnabled({ id: plugin.id, enabled: !plugin.enabled }), onSettled: done });
   const reset = useMutation({ mutationFn: () => client.plugins.reset({ id: plugin.id }), onSettled: done });
   const mode = coreSwitch(plugin);

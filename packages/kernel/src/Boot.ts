@@ -1,4 +1,4 @@
-import { Context } from "@deepseek-ai/cordis";
+import { Context, Service } from "@deepseek-ai/cordis";
 import type { Fiber } from "@deepseek-ai/cordis";
 import Loader from "@deepseek-ai/cordis-plugin-loader";
 import type { Entry } from "@deepseek-ai/cordis-plugin-loader";
@@ -45,7 +45,7 @@ import { Reloader, SwapEventKind } from "./reload/Reloader";
 import type { PluginHandle, ReloadResult, SwapEvent } from "./reload/Reloader";
 import type { SweepReport } from "./reload/Sweep";
 import { REGISTRY_KEYS, REGISTRY_SERVICES } from "./Services";
-import type { RegistryKey } from "./Services";
+import type { IPluginLifecycleService, RegistryKey } from "./Services";
 import { setWatching } from "./Watch";
 
 /** A plugin row names a path its package does not export: the package and the export, so the fix is one line in its package.json. */
@@ -224,6 +224,12 @@ export interface IKernel {
   /** The global kill flag. While on, a non-bundled plugin cannot register or mount; turning it on stops their hooks once. Turning it off restarts nothing. */
   setGlobalKill(on: boolean): Promise<void>;
   globalKill(): boolean;
+  /** Retain an active run against a plugin so disabling defers disposal (`Draining`) until all retained runs release. */
+  retainRun(id: string): () => void;
+  /** Number of currently active retained runs for a plugin. */
+  activeRuns(id: string): number;
+  /** Subscribe to drain transitions (`true` when entering `Draining`, `false` when re-enabled before drain completes). */
+  onDrain(id: string, listener: (draining: boolean) => void): () => void;
   /** Dispose every plugin and the registries. */
   dispose(): Promise<void>;
 }
@@ -297,6 +303,12 @@ class Kernel implements IKernel {
   private configQueue: Promise<unknown> = Promise.resolve();
 
   private readonly kernelFibers: Fiber[] = [];
+
+  /** Active run counts per plugin id for deferred disposal (`Draining`). */
+  private readonly runCounts = new Map<string, number>();
+
+  /** Drain transition listeners per plugin id (`true` = DrainStarted, `false` = DrainCancelled). */
+  private readonly drainListeners = new Map<string, Set<(draining: boolean) => void>>();
 
   /** What each mounted plugin declares (its `capabilities` and `data`), read from the module it was applied from. */
   private readonly declared = new Map<string, IDeclaring>();
@@ -640,6 +652,23 @@ class Kernel implements IKernel {
     });
     await provenance;
     this.kernelFibers.push(provenance);
+    const kernel = this;
+    const lifecycle = this.root.plugin({
+      name: "pluginLifecycle",
+      apply: (ctx: Context): void => {
+        const svc = new (class extends Service implements IPluginLifecycleService {
+          constructor(c: Context) {
+            super(c, "pluginLifecycle");
+          }
+          retain = (pluginId: string): (() => void) => kernel.retainRun(pluginId);
+          activeRuns = (pluginId: string): number => kernel.activeRuns(pluginId);
+          onDrain = (pluginId: string, listener: (draining: boolean) => void): (() => void) => kernel.onDrain(pluginId, listener);
+        })(ctx);
+        void svc;
+      },
+    });
+    await lifecycle;
+    this.kernelFibers.push(lifecycle);
   }
 
   async mount(input: IPluginRowInput): Promise<void> {
@@ -722,7 +751,7 @@ class Kernel implements IKernel {
         stages.push(error === undefined ? { stage } : { stage, error });
       }
       // last: the row is disabled and the plugin's own registrations go with its stop
-      await this.replaceNow(id, { enabled: false });
+      await this.replaceNow(id, { enabled: false }, { force: true });
       return { id, stages };
     });
   }
@@ -745,14 +774,90 @@ class Kernel implements IKernel {
     });
   }
 
-  private async replaceNow(id: string, patch: Partial<Omit<IPluginRowInput, "id">> = {}): Promise<void> {
-    const current = this.records.get(id)?.row;
-    if (current === undefined) {
+  retainRun(id: string): () => void {
+    this.runCounts.set(id, (this.runCounts.get(id) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) {
+        return;
+      }
+      released = true;
+      const next = (this.runCounts.get(id) ?? 1) - 1;
+      if (next <= 0) {
+        this.runCounts.delete(id);
+        if (this.phase === KernelPhase.Running && this.records.get(id)?.phase === PluginPhase.Draining) {
+          void this.lanes
+            .run(id, async () => {
+              if (this.phase !== KernelPhase.Running) {
+                return;
+              }
+              const rec = this.records.get(id);
+              if (rec?.phase === PluginPhase.Draining && this.activeRuns(id) === 0) {
+                await this.stop(id);
+                await this.start(rec.row);
+              }
+            })
+            .catch(() => undefined);
+        }
+      } else {
+        this.runCounts.set(id, next);
+      }
+    };
+  }
+
+  activeRuns(id: string): number {
+    return this.runCounts.get(id) ?? 0;
+  }
+
+  onDrain(id: string, listener: (draining: boolean) => void): () => void {
+    let set = this.drainListeners.get(id);
+    if (set === undefined) {
+      set = new Set();
+      this.drainListeners.set(id, set);
+    }
+    set.add(listener);
+    return () => {
+      set?.delete(listener);
+      if (set !== undefined && set.size === 0) {
+        this.drainListeners.delete(id);
+      }
+    };
+  }
+
+  private notifyDrain(id: string, draining: boolean): void {
+    const listeners = this.drainListeners.get(id);
+    if (listeners === undefined) {
+      return;
+    }
+    for (const listener of [...listeners]) {
+      try {
+        listener(draining);
+      } catch {
+        // a failing listener never blocks drain transition
+      }
+    }
+  }
+
+  private async replaceNow(id: string, patch: Partial<Omit<IPluginRowInput, "id">> = {}, options: { readonly force?: boolean } = {}): Promise<void> {
+    const record = this.records.get(id);
+    const current = record?.row;
+    if (record === undefined || current === undefined) {
       throw new Error(`plugin "${id}" is not mounted`);
     }
     const [next] = parsePluginsConfig({ plugins: [{ ...current, ...patch, id }] }).plugins;
+    const target = next!;
+    if (options.force !== true && record.phase === PluginPhase.Mounted && target.enabled === false && this.activeRuns(id) > 0) {
+      this.advance(id, { kind: PluginEventKind.DrainStarted, row: target });
+      this.notifyDrain(id, true);
+      return;
+    }
+    if (options.force !== true && record.phase === PluginPhase.Draining && target.enabled === true) {
+      this.advance(id, { kind: PluginEventKind.DrainCancelled, row: target });
+      this.notifyDrain(id, false);
+      return;
+    }
     await this.stop(id);
-    await this.start(next!);
+    await this.start(target);
   }
 
   async sync(input: readonly IPluginRowInput[]): Promise<void> {

@@ -54,8 +54,13 @@ export default definePlugin<TaskBoardOptions>({
   ],
   async apply(ctx, options) {
     const given = TaskBoardOptionsSchema.parse(options ?? {});
+    const rowId = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? "task-board";
+    const lifecycle = ctx.root.get("pluginLifecycle");
 
-    new TaskBoardService(ctx, { ...(given.tenant === undefined ? {} : { tenant: given.tenant }) });
+    new TaskBoardService(ctx, {
+      ...(given.tenant === undefined ? {} : { tenant: given.tenant }),
+      ...(lifecycle === undefined ? {} : { tracker: { acquireRun: () => lifecycle.retain(rowId) } }),
+    });
 
     const open = async (): Promise<LookupUnit> => {
       const uow = await storageOf(ctx).unitOfWork();
@@ -81,22 +86,54 @@ export default definePlugin<TaskBoardOptions>({
       await registerRuntime(ctx, runtime, given.prefix);
     }
 
-    registerHook(ctx, {
-      id: ISSUE_GATE_HOOK_ID,
-      event: "pre_tool_use",
-      kind: "gate",
-      matcher: ISSUE_GATE_MATCHER,
-      handler: async (payload, call) => {
-        const p = payload as { tool_input?: unknown; session_id?: string | null };
-        return (await issueGateDecision({ toolInput: p.tool_input, sessionId: p.session_id ?? null, lookups: call.lookups })) ?? undefined;
-      },
-    });
+    let surfaceDisposers: (() => void)[] = [];
+    const mountNewSurfaces = (): void => {
+      if (surfaceDisposers.length > 0) {
+        return;
+      }
+      surfaceDisposers = [
+        registerHook(ctx, {
+          id: ISSUE_GATE_HOOK_ID,
+          event: "pre_tool_use",
+          kind: "gate",
+          matcher: ISSUE_GATE_MATCHER,
+          handler: async (payload, call) => {
+            const p = payload as { tool_input?: unknown; session_id?: string | null };
+            return (await issueGateDecision({ toolInput: p.tool_input, sessionId: p.session_id ?? null, lookups: call.lookups })) ?? undefined;
+          },
+        }),
+        registerDelegateOptions(ctx, {
+          id: ISSUE_GATE_DELEGATE_OPTIONS_ID,
+          options: (scope) => (scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" }),
+        }),
+        registerTaskBoardSkills(ctx),
+      ];
+    };
+    const unmountNewSurfaces = (): void => {
+      const current = surfaceDisposers;
+      surfaceDisposers = [];
+      for (const dispose of current) {
+        try {
+          dispose();
+        } catch {
+          // ignore already-removed entries
+        }
+      }
+    };
 
-    registerDelegateOptions(ctx, {
-      id: ISSUE_GATE_DELEGATE_OPTIONS_ID,
-      options: (scope) => (scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" }),
-    });
-
-    registerTaskBoardSkills(ctx);
+    mountNewSurfaces();
+    if (lifecycle !== undefined) {
+      const offDrain = lifecycle.onDrain(rowId, (draining) => {
+        if (draining) {
+          unmountNewSurfaces();
+        } else {
+          mountNewSurfaces();
+        }
+      });
+      ctx.effect(() => () => {
+        offDrain();
+        unmountNewSurfaces();
+      });
+    }
   },
 });

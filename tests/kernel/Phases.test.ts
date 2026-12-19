@@ -36,6 +36,8 @@ const EVENTS: Record<PluginEventKind, PluginEvent> = {
   [PluginEventKind.SwapSettled]: { kind: PluginEventKind.SwapSettled },
   [PluginEventKind.SwapLost]: { kind: PluginEventKind.SwapLost, error: "gone" },
   [PluginEventKind.Updated]: { kind: PluginEventKind.Updated, row: row(true) },
+  [PluginEventKind.DrainStarted]: { kind: PluginEventKind.DrainStarted, row: row(false) },
+  [PluginEventKind.DrainCancelled]: { kind: PluginEventKind.DrainCancelled, row: row(true) },
   [PluginEventKind.Unmount]: { kind: PluginEventKind.Unmount },
 };
 
@@ -43,13 +45,14 @@ const EVENTS: Record<PluginEventKind, PluginEvent> = {
 const P = PluginPhase;
 const E = PluginEventKind;
 const TABLE: Record<PluginPhase, Record<PluginEventKind, PluginPhase | "illegal">> = {
-  [P.Mounting]: { [E.Mounted]: P.Mounted, [E.MountFailed]: P.Failed, [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: "illegal", [E.Unmount]: P.Unmounting },
-  [P.Mounted]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: P.Swapping, [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: P.Mounted, [E.Unmount]: P.Unmounting },
-  [P.Swapping]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: P.Mounted, [E.SwapLost]: P.Lost, [E.Updated]: "illegal", [E.Unmount]: P.Unmounting },
-  [P.Failed]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: P.Mounted, [E.Unmount]: P.Unmounting },
-  [P.Disabled]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: P.Mounted, [E.Unmount]: P.Unmounting },
-  [P.Lost]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: "illegal", [E.Unmount]: P.Unmounting },
-  [P.Unmounting]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: "illegal", [E.Unmount]: P.Unmounting },
+  [P.Mounting]: { [E.Mounted]: P.Mounted, [E.MountFailed]: P.Failed, [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: "illegal", [E.DrainStarted]: "illegal", [E.DrainCancelled]: "illegal", [E.Unmount]: P.Unmounting },
+  [P.Mounted]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: P.Swapping, [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: P.Mounted, [E.DrainStarted]: P.Draining, [E.DrainCancelled]: "illegal", [E.Unmount]: P.Unmounting },
+  [P.Swapping]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: P.Mounted, [E.SwapLost]: P.Lost, [E.Updated]: "illegal", [E.DrainStarted]: "illegal", [E.DrainCancelled]: "illegal", [E.Unmount]: P.Unmounting },
+  [P.Failed]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: P.Mounted, [E.DrainStarted]: "illegal", [E.DrainCancelled]: "illegal", [E.Unmount]: P.Unmounting },
+  [P.Disabled]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: P.Mounted, [E.DrainStarted]: "illegal", [E.DrainCancelled]: "illegal", [E.Unmount]: P.Unmounting },
+  [P.Lost]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: "illegal", [E.DrainStarted]: "illegal", [E.DrainCancelled]: "illegal", [E.Unmount]: P.Unmounting },
+  [P.Draining]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: "illegal", [E.DrainStarted]: "illegal", [E.DrainCancelled]: P.Mounted, [E.Unmount]: P.Unmounting },
+  [P.Unmounting]: { [E.Mounted]: "illegal", [E.MountFailed]: "illegal", [E.SwapStarted]: "illegal", [E.SwapSettled]: "illegal", [E.SwapLost]: "illegal", [E.Updated]: "illegal", [E.DrainStarted]: "illegal", [E.DrainCancelled]: "illegal", [E.Unmount]: P.Unmounting },
 };
 
 describe("pluginStep: every phase against every event", () => {

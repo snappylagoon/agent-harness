@@ -28,8 +28,8 @@ Raw-HTML rehype plugins, library controls and the library's link confirmation
 remain disabled. Raw HTML stays escaped text, images stay alt-text buttons until explicitly opened,
 and links retain `safeLinkUrl`, the app's confirmation and the native opener.
 
-Fenced code uses a lazy, read-only CodeMirror 6 editor with line numbers, fold
-arrows and icon controls with Collapse all / Expand all tooltips. The `codemirror-theme-ayu` package
+Fenced code uses a lazy, read-only CodeMirror 6 editor with line numbers,
+centered Lucide folding chevrons and icon controls with Collapse all / Expand all tooltips. The `codemirror-theme-ayu` package
 supplies Ayu Light and Ayu Dark; the editor follows the app's resolved theme class.
 The CodeMirror language-data registry matches names, aliases, extensions and
 filenames, then dynamically imports only the detected grammar. It includes C#
@@ -56,13 +56,16 @@ Headers and bodies share `--code-block-background` (Ayu light/dark). The outline
 uses `--border` and rounded clipping, including at the top corners. The header's
 local geometry has three positions: flow, sticky and end. A divider fades in only
 while sticky and disappears when the block's bottom reaches the header.
-Padding stays constant across transitions, so entering sticky mode does not move
-code lines or change the block height.
+The extra top padding applies only while sticky and animates over 120ms using
+`--ease-quick-out`. An equal negative content margin animates with it, so code
+lines and block height remain fixed. The end boundary uses the fully expanded
+header height to prevent phase oscillation during that animation. Reduced motion
+disables both transitions.
 
 Header padding is configurable per container: `--rich-block-header-padding-x`
 (12px), `--rich-block-header-padding-y` (8px) and
-`--rich-block-header-sticky-padding` (16px extra top clearance, reserved in every
-code-header position). The latter also keeps floating controls below the transcript
+`--rich-block-header-sticky-padding` (16px extra top clearance while the
+code header is sticky). The latter also keeps floating controls below the transcript
 feather. Scroll, resize and folding recompute the position through one pure
 function; listeners, observers and pending animation frames are cleaned up on unmount.
 

@@ -30,10 +30,16 @@ export function RichBlock({ type, copyText, transparent = false, code = false, a
       frame = null;
       // Sticky's containing scrollport includes its padding. Cancel that inset so
       // the header covers the viewport edge rather than leaving code visible above it.
-      const clearance = floating ? parseFloat(getComputedStyle(heading).getPropertyValue("--rich-block-header-sticky-padding")) || 0 : 0;
+      const style = getComputedStyle(heading);
+      const extra = parseFloat(style.getPropertyValue("--rich-block-header-sticky-padding")) || 0;
+      const clearance = floating ? extra : 0;
       heading.style.top = `${clearance - (viewport === null ? 0 : parseFloat(getComputedStyle(viewport).paddingTop) || 0)}px`;
       const bounds = block.getBoundingClientRect();
-      setPosition(headerPosition(bounds.top, bounds.bottom, heading.getBoundingClientRect().height, viewport?.getBoundingClientRect().top ?? 0));
+      // Use the expanded height for the end boundary, independent of animated padding.
+      // Otherwise shrinking at the bottom could toggle end -> sticky -> end repeatedly.
+      const height = heading.getBoundingClientRect().height;
+      const pinnedHeight = floating ? height : height - (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) + extra;
+      setPosition(headerPosition(bounds.top, bounds.bottom, pinnedHeight, viewport?.getBoundingClientRect().top ?? 0));
     };
     const schedule = () => { if (frame === null) frame = requestAnimationFrame(measure); };
     scrollOwner.addEventListener("scroll", schedule, { passive: true });

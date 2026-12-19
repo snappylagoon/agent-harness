@@ -2,7 +2,7 @@ import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import { AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
-import { mcpToolName } from "@agent-harness/core/McpNames";
+import { AGHA_MCP_SERVER, mcpToolName } from "@agent-harness/core/McpNames";
 
 import {
   CodexItemStatus,
@@ -88,7 +88,7 @@ export class CodexReader {
   private usage: AiUsage = AiUsageSchema.parse({ inputTokens: 0, outputTokens: 0 });
 
   /** `server` is the name our MCP server has for Codex: its tools are told by their plain names. */
-  constructor(private readonly server: string = "atlas") {}
+  constructor(private readonly server: string = AGHA_MCP_SERVER) {}
 
   /** One line the harness put in the inbox: `{ "method": ..., "params": ... }`. */
   parse(line: string): AiCliEvent[] {

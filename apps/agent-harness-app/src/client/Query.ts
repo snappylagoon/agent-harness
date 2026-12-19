@@ -75,7 +75,9 @@ export const keys = {
     recent: (project: string) => ["sessions", "recent", project] as const,
     /** Every archived (closed) session with the project each is bound to: the Archived page of the Sessions settings. */
     archived: ["sessions", "archived"] as const,
-    /** The attention tier of each session of a project (`sessions.attention`), for the sidebar's Smart sort; under `sessions`, so a turn or an approval event refreshes it. */
+    /** Prefix of every `sessions.attention` query: invalidated on turn state changes and `sessions.mark_seen`. */
+    attentionAll: ["sessions", "attention"] as const,
+    /** The attention tier of each session of a project (`sessions.attention`), for the sidebar's row indicators and Smart sort; under `sessions`, so turn, approval and session events refresh it. */
     attention: (project: string) => ["sessions", "attention", project] as const,
     get: (sessionId: string) => ["sessions", "get", sessionId] as const,
     root: (sessionId: string | null) => ["sessions", "root", sessionId] as const,

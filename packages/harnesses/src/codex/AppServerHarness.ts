@@ -4,7 +4,7 @@ import { AcpConnection, AcpDiagnosticKind, acpDuplexFromNodeStreams } from "@age
 import { CliHarness } from "@agent-harness/agent/harness/cli/Harness";
 import type { CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
 import { aiCliExit, stopProcess } from "@agent-harness/agent/harness/cli/Process";
-import { AiPermissionMode, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices } from "@agent-harness/agent";
+import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices } from "@agent-harness/agent";
 import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
@@ -71,6 +71,7 @@ export class CodexAppServerHarness extends CliHarness {
   private accountModel: string | null = null;
   private accountEffort: string | null = null;
   private permissionMode: AiPermissionMode = AiPermissionMode.Manual;
+  private readOnly = false;
 
   constructor(config: CliHarnessOptions, binding: CodexBinding = new CodexBinding()) {
     super(binding, config);
@@ -104,6 +105,7 @@ export class CodexAppServerHarness extends CliHarness {
    */
   protected override builtinsFor(step: IAiHarnessServices): string[] {
     this.permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
+    this.readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
     const named = super.builtinsFor(step);
     return step.approver === null ? named : [...new Set([...named, ...this.codex.codingTools])];
   }
@@ -266,7 +268,7 @@ export class CodexAppServerHarness extends CliHarness {
     move({ kind: CodexEventKind.Spawned });
     try {
       const route = this.options.codexRoute as CodexModelRoute | undefined;
-      const { approvalPolicy, sandbox } = codexPermissionsFor(this.permissionMode, this.options, this.codex.codingTools);
+      const { approvalPolicy, sandbox } = codexPermissionsFor(this.permissionMode, this.options, this.codex.codingTools, this.readOnly);
       const options = { cwd: this.cwd, approvalPolicy, sandbox, ...(route?.kind === CodexModelRouteKind.Account ? { modelProvider: "openai", ...(this.accountModel === null ? {} : { model: this.accountModel }) } : {}) };
       await until(connection.request(CodexMethod.Initialize, { clientInfo: CODEX_CLIENT, capabilities: { experimentalApi: false } }));
       connection.notify(CodexMethod.Initialized, {});

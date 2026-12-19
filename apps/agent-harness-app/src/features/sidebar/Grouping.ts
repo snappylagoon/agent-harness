@@ -49,6 +49,21 @@ const TIER_LABEL: Readonly<Record<AttentionTier, string>> = {
 /** The short text of a tier on a row; a restored row (no live event confirmed it yet) adds "Unconfirmed". The host already decays a quiet restored row to stale. */
 export const rowTierLabel = (item: AttentionItem): string => (item.restored ? `${TIER_LABEL[item.tier]} · Unconfirmed` : TIER_LABEL[item.tier]);
 
+/** Status indicator on a plain session row: a spinner while working, an indication dot when done and not yet checked, or none. */
+export const RowIndicator = { None: "none", Working: "working", DoneUnseen: "done_unseen" } as const;
+export type RowIndicator = (typeof RowIndicator)[keyof typeof RowIndicator];
+
+/** Which status indicator a plain session row shows from its attention tier and whether it is the open session. */
+export function rowIndicatorOf(tier: AttentionTier | undefined, current: boolean): RowIndicator {
+  if (tier === AttentionTier.Working) {
+    return RowIndicator.Working;
+  }
+  if (tier === AttentionTier.RecentlyDone && !current) {
+    return RowIndicator.DoneUnseen;
+  }
+  return RowIndicator.None;
+}
+
 const byUpdated = (a: SessionRow, b: SessionRow): number => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
 
 /**

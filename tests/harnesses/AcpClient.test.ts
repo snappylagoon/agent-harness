@@ -2,11 +2,14 @@
 import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
+import { AiPermissionMode, AiToolAccess } from "@agent-harness/agent";
+import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { createScriptedAcpPeer, step, type PeerStep } from "../../packages/acp/src/testing";
-import { AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions } from "@agent-harness/harnesses";
+import { ANTIGRAVITY_DIALECT, AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions } from "@agent-harness/harnesses";
 
 const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: false }, authMethods: [{ id: "cached_token", name: "Cached token" }] };
 const handshake = (init: unknown = INIT): PeerStep[] => [
@@ -73,6 +76,36 @@ const permission = (expectOption: string) =>
 const toolDone = step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", content: [{ type: "content", content: { type: "text", text: "written" } }] } });
 
 describe("AcpHarness over a scripted Grok", () => {
+  test.each([
+    { input: { CommandLine: "git status --short" }, approved: true },
+    { input: { command_line: "git log -n 5 --oneline" }, approved: true },
+    { input: { CommandLine: "git reset --hard" }, approved: false },
+    { input: { CommandLine: "git status --short; unknown_program" }, approved: false },
+    { input: { toolSummary: "No command supplied" }, approved: false },
+  ])("read-only ACP command fields keep their access ceiling: %j", async ({ input, approved }) => {
+    let asked = 0;
+    const request = {
+      sessionId: "sess1",
+      toolCall: { toolCallId: "c1", title: "Run command", kind: "execute", rawInput: input },
+      options: [{ optionId: "ao", name: "Allow", kind: "allow_once" }, { optionId: "ro", name: "Reject", kind: "reject_once" }],
+    };
+    const { peer, harness } = harnessOver([
+      ...handshake(), PROMPT,
+      step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call", ...request.toolCall, status: "pending" } }),
+      step.request("session/request_permission", request, { result: { outcome: { outcome: "selected", optionId: approved ? "ao" : "ro" } } }),
+      step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call_update", toolCallId: "c1", status: approved ? "completed" : "failed" } }), END,
+    ]);
+    const services = {
+      ...stepOf(async () => { asked += 1; return true; }),
+      toolAccess: AiToolAccess.Read,
+      permissions: AiPermissionSettingsSchema.parse({ mode: AiPermissionMode.Bypass }),
+    };
+    const out = await collect(harness, services);
+    expect(asked).toBe(0);
+    expect(endOf(out).status).toBe("completed");
+    await peer.done();
+  });
+
   test("text turn: signals in order and a completed end", async () => {
     const { peer, harness } = harnessOver([...handshake(), PROMPT, chunk("Hel"), chunk("lo"), END]);
     const out = await collect(harness, stepOf(async () => true));
@@ -96,6 +129,53 @@ describe("AcpHarness over a scripted Grok", () => {
     expect(kinds(out)).not.toContain("tool_started");
     expect(kinds(out)).toContain("approval_decided");
     expect(endOf(out).status).toBe("canceled");
+    await peer.done();
+  });
+
+  test("read-only agent denies edit permission without asking the approver", async () => {
+    let asked = 0;
+    const { peer, harness } = harnessOver([...handshake(), PROMPT, toolCall("edit"), permission("ro"), END]);
+    const services = { ...stepOf(async () => { asked += 1; return true; }), toolAccess: AiToolAccess.Read };
+    const out = await collect(harness, services);
+    expect(asked).toBe(0);
+    expect(endOf(out).status).toBe("completed");
+    await peer.done();
+  });
+
+  test("serves agha MCP server in session/new when host tools are offered", async () => {
+    let seenServers: AcpClientOptions["mcpServers"] = [];
+    const { peer, duplex } = createScriptedAcpPeer({
+      role: "agent",
+      script: [
+        step.expect("initialize", { protocolVersion: 1, clientCapabilities: { terminal: false } }, { reply: INIT }),
+        step.expect("authenticate", { methodId: "cached_token" }, { reply: {} }),
+        step.expect("session/new", { cwd: "/work" }, { reply: { sessionId: "sess1" } }),
+        PROMPT,
+        chunk("ok"),
+        END,
+      ],
+    });
+    const harness = new AcpHarness({
+      dialect: GROK_DIALECT,
+      cwd: "/work",
+      clientFactory: (options: AcpClientOptions) => {
+        seenServers = options.mcpServers ?? [];
+        return AcpClient.over(duplex, options);
+      },
+    });
+    const services = {
+      ...stepOf(async () => true),
+      toolset: {
+        specs: new Map([
+          ["agent_explorer", { tool: { name: "agent_explorer", description: "explore", inputSchema: { type: "object", properties: {} } }, access: AiToolAccess.Read, location: "server", approval: "none", timeoutSeconds: 10 }],
+        ]),
+        enabled: { names: new Set(["agent_explorer"]), every: false },
+      },
+    } as unknown as IAiHarnessServices;
+    const out = await collect(harness, services);
+    expect(endOf(out).status).toBe("completed");
+    expect(seenServers).toHaveLength(1);
+    expect(seenServers[0]).toMatchObject({ type: "http", name: AGHA_MCP_SERVER });
     await peer.done();
   });
 
@@ -175,6 +255,43 @@ describe("AcpClient", () => {
     expect(opened.resumed).toBe(loadSession);
     expect(opened.resumeNote === null).toBe(loadSession);
     await client.close();
+  });
+
+  test.each([
+    ["manual", AiPermissionMode.Manual, false, "default", false],
+    ["auto decide", AiPermissionMode.Auto, false, "auto", false],
+    ["full access", AiPermissionMode.Bypass, false, "auto", true],
+    ["read-only in full access", AiPermissionMode.Bypass, true, "default", false],
+  ])("Antigravity translates %s into session/set_mode and skip flag", async (_label, mode, readOnly, expectedMode, expectedSkip) => {
+    let capturedArgv: readonly string[] = [];
+    const { peer, duplex } = createScriptedAcpPeer({
+      role: "agent",
+      script: [
+        step.expect("initialize", {}, { reply: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }),
+        step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "sess1" } }),
+        step.expect("session/set_mode", { sessionId: "sess1", modeId: expectedMode }, { reply: {} }),
+        PROMPT,
+        chunk("ok"),
+        END,
+      ],
+    });
+    const harness = new AcpHarness({
+      dialect: ANTIGRAVITY_DIALECT,
+      cwd: "/work",
+      clientFactory: (options) => {
+        capturedArgv = options.dialect.argv;
+        return AcpClient.over(duplex, options);
+      },
+    });
+    const services = {
+      ...stepOf(async () => true),
+      ...(readOnly ? { toolAccess: AiToolAccess.Read } : {}),
+      permissions: AiPermissionSettingsSchema.parse({ mode }),
+    };
+    const out = await collect(harness, services);
+    expect(endOf(out).status).toBe("completed");
+    expect(capturedArgv.includes("--dangerously-skip-permissions")).toBe(expectedSkip);
+    await peer.done();
   });
 
   test("fs and terminal requests are answered method not found", async () => {

@@ -19,8 +19,8 @@ import type { TurnView } from "./TurnView";
 //   Queued    live and not started (`pending`)             nothing above the messages
 //   Working   live (running, or waiting for a person)      ONE closed row "Working for Ns" per chunk of steps (a chevron; the steps, the open
 //                                                          reasoning and the text said between them open under it), what is placed Outside in
-//                                                          its place between the chunks, and — while `state === Running` — the activity line
-//                                                          "Working <spinner> <activity>" (`activityOf`)
+//                                                          its place between the chunks; while `state === Running`, the active row appends
+//                                                          " · <activity>" (`activityOf`), and the vanilla "<spinner> Working…" row sits underneath
 //   Worked    ended and at least one step                  ONE closed row "Worked for X" per chunk of steps; Outside parts between them
 //   Plain     ended and no step                            no row: the answer (and the error) as they are
 //
@@ -97,7 +97,7 @@ export function elapsedOf(view: Pick<TurnView, "live" | "startedAt" | "endedAt">
   return end === null ? null : end - start;
 }
 
-// ---- the activity line: "Working <spinner> Thinking | Running rg -n foo | Reading app.ts"
+// ---- the activity label: "Working for Ns - Thinking | Running rg -n foo | Reading app.ts"
 
 /** What the activity line reads when no tool runs: the model is reasoning, between two calls, or writing its answer. */
 export const ACTIVITY_THINKING = "Thinking";

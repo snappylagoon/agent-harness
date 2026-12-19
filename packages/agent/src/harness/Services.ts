@@ -47,6 +47,8 @@ export interface IAiHarnessServices {
   readonly autoApprove: AiToolAccess | null;
   /** The turn's mode and rules: its ask rules win over a CLI's allow-list. */
   readonly permissions: AiPermissionSettings | null;
+  /** Maximum tool access ceiling for the agent (e.g. `read` for read-only agents); `null` or absent: unrestricted. */
+  readonly toolAccess?: AiToolAccess | null;
   readonly cancellation: IAiCancelView;
   /** The clock of the turn: `clock.now()` is the turn's time (a plain-object step has no `now()` method). */
   readonly clock: Clock;

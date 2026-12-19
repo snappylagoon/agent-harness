@@ -241,7 +241,21 @@ export async function* executeClaimed(
       // the deployment's hooks run before the agent's own, for every turn of the session
       made.useHooks(env.hooks);
     }
-    let effective = await turnSettings(env, session, config, request);
+    const extraTools = builtAgentValue?.extraTools ?? [];
+    const turnConfig =
+      extraTools.length > 0 && Array.isArray(config.agent?.tools?.enabled)
+        ? {
+            ...config,
+            agent: {
+              ...config.agent,
+              tools: {
+                ...config.agent.tools,
+                enabled: [...new Set([...config.agent.tools.enabled, ...extraTools])],
+              },
+            },
+          }
+        : config;
+    let effective = await turnSettings(env, session, turnConfig, request);
     if (policy.memory) {
       // the label registry as the extraction operation's own argument: it chooses among them (`FactExtraction`)
       effective = withFactLabels(effective, await extractionLabelsOf(uow, session.tenant, policy.memoryLabelsMode));

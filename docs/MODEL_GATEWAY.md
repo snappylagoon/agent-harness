@@ -82,14 +82,14 @@ The gateway calls the client with a `ChatRequest` (the OpenRouter chat shape, bu
   gateway, whatever the provider, because Codex cannot speak to Bedrock or Ollama's own APIs and, since 0.161, only to the
   Responses wire. `route()` names the model by its `<provider>:<model>` address (`-c model=<address>`) and gives its context
   window (`-c model_context_window=<n>`, Codex has no metadata for the name). `startModelEndpoint` starts the gateway and
-  writes a **throw-away `CODEX_HOME`** whose `config.toml` defines one provider (`atlas`: `base_url = <gateway>/v1`,
-  `env_key = "ATLAS_GATEWAY_TOKEN"`, `wire_api = "responses"`) and sets `CODEX_HOME` and the token in the CLI's environment. The
+  writes a **throw-away `CODEX_HOME`** whose `config.toml` defines one provider (`agha`: `base_url = <gateway>/v1`,
+  `env_key = "AGHA_GATEWAY_TOKEN"`, `wire_api = "responses"`) and sets `CODEX_HOME` and the token in the CLI's environment. The
   person's own `~/.codex` is never read or written on a route, and the token is never in a file or an argument. Stopping the
   endpoint stops the gateway and removes the home.
 - Arguments: `app-server -c web_search=disabled -c model=<address> ...`; the prompt goes in as `turn/start` on the JSON-RPC connection (see "Codex app-server protocol" in HARNESSES.md), not on stdin. No argument holds a double quote (Windows
   refuses one when a `.cmd` shim is started): values are passed unquoted (Codex falls back to a raw string when a value is not
   TOML, which was checked) or as TOML literal strings.
-- **Approvals are held.** The thread starts with `approvalPolicy: on-request`; a command or change outside the sandbox arrives as a server request and is put to a person (`AiCliHost.approve`). The sandbox is `read-only`, or `workspace-write` for a coding turn whose `options.tools` has `shell`. Our tools are offered over MCP (`mcp_servers.atlas`, token from `ATLAS_MCP_TOKEN`) and only those that need no approval of ours (`enabled_tools`).
+- **Approvals are held.** The thread starts with `approvalPolicy: on-request`; a command or change outside the sandbox arrives as a server request and is put to a person (`AiCliHost.approve`). The sandbox is `read-only`, or `workspace-write` for a coding turn whose `options.tools` has `shell`. Our tools are offered over MCP (`mcp_servers.agha`, token from `AGHA_MCP_TOKEN`) and only those that need no approval of ours (`enabled_tools`).
 - **Events**: the thread id (`thread/start` result) is the session; an `agentMessage` or `reasoning` item is a block of the model message being built, and `item/agentMessage/delta` streams its text; `commandExecution` is the tool `shell`, `fileChange` is `apply_patch`, `mcpToolCall` of our server is the tool by its plain name; `item/started` shows the call, `item/completed` ends it with its output; `thread/tokenUsage/updated` carries the usage (Codex's `inputTokens` includes the cached ones; ours are kept apart) and `turn/completed` is the result (`failed` is a failed result). An `error` notification is kept as an unrecognised line, not read as the end.
 - **Known limits**: resume goes through `thread/resume`; the turn's usage is attached to its last message;
   the user's own skills under `~/.agents/skills` may still appear in Codex's prompt (seen in the recorded request; not
@@ -130,7 +130,7 @@ Note: the `codex exec --json` facts below were recorded on `codex-cli 0.161.0` f
   (`{"type":"reasoning","text":...}`); `response.completed` with `usage` ends the turn. Reasoning items sent back by Codex
   without encrypted content are dropped by the gateway.
 - `[live]` `-c key=value`: the value is parsed as TOML and, failing that, kept as a raw string, so `-c model=bedrock-eu:global.zai.glm-5.3`,
-  `-c approval_policy=never` and `-c mcp_servers.atlas.url=http://127.0.0.1:1/mcp` work unquoted. `--strict-config` rejects an
+  `-c approval_policy=never` and `-c mcp_servers.agha.url=http://127.0.0.1:1/mcp` work unquoted. `--strict-config` rejects an
   unknown key (`unknown configuration field`) and accepts `web_search`, `approval_policy`, `model_context_window`,
   `mcp_servers.<id>.url`, `.bearer_token_env_var`, `.enabled_tools`, `.default_tools_approval_mode`.
 - `[live]` A top-level `{"type":"error","message":"Reconnecting... waiting for network (...)"}` is printed while Codex retries a
@@ -210,7 +210,7 @@ Note: the `codex exec --json` facts below were recorded on `codex-cli 0.161.0` f
   {"error": ...}` without `[DONE]`. OpenAI SDKs retry on the status; they were not run against the gateway.
 - **The Chat Completions streaming `delta.tool_calls` shape** is the well-known one (index, then id / type / name on the first
   chunk, arguments in fragments after), but the page fetched did not show an example of it. No Chat client was run.
-- **Real Codex against our MCP endpoint** (`mcp_servers.atlas`): the keys are accepted by `--strict-config`, but a Codex call of one
+- **Real Codex against our MCP endpoint** (`mcp_servers.agha`): the keys are accepted by `--strict-config`, but a Codex call of one
   of our tools over MCP was not run, nor that `enabled_tools` withholds a tool, nor that a call needs no approval in `exec`.
 - **File changes (`file_change`) and `mcp_tool_call` items** are read from the source's definitions, not from a live run.
 - **Versions**: only `codex-cli 0.161.0`; `claude` was not run for this change (its behaviour is the existing tests').

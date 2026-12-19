@@ -12,7 +12,7 @@ import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
-// "Working for": ONE closed row while the turn goes, the activity line "Working <spinner> <activity>" under it while the turn runs; ONE closed "Worked for" row when it ended
+// "Working for": ONE closed row while the turn goes, with the spinner and activity inline ("Working for Ns - <activity>") on the active row while running; ONE closed "Worked for" row when it ended
 // (docs/APP.md, "Working and Worked for").
 
 releaseDom();
@@ -76,14 +76,17 @@ const spinnerRow = (container: HTMLElement) => container.querySelector("[data-sl
 const working = (change: Partial<TurnView> = {}): TurnView => view({ live: true, state: TurnStage.Running, answerMessageId: null, startedAt: Date.now() - 12_000, endedAt: null, ...change });
 
 describe("a turn that works", () => {
-  test("is one closed row: Working for Ns is a button, aria-expanded false, and the steps are not in the document", () => {
+  test("is one closed row: Working for Ns · Thinking is a button, aria-expanded false, and the steps are not in the document", () => {
     const { container, queryByText } = draw(working());
     const trigger = drawer(container);
     expect(trigger).not.toBeNull();
     expect(trigger!.getAttribute("aria-expanded")).toBe("false");
     expect(trigger!.textContent).toBe(container.querySelector("[data-slot=work-header]")?.textContent);
-    expect(container.querySelector("[data-slot=work-header]")?.textContent).toMatch(/^Working for \d+s$/);
+    expect(container.querySelector("[data-slot=work-header]")?.textContent).toMatch(/^Working for \d+s · Thinking$/);
     expect(container.querySelector("[data-slot=work-header]")?.getAttribute("aria-live")).toBe("off");
+    expect(container.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
+    expect(container.querySelector("[data-slot=work-activity]")?.closest("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
+    expect(trigger!.querySelector("[data-slot=trace-line]")?.getAttribute("data-status")).toBe("running");
     expect(queryByText("Thought")).toBeNull();
     expect(queryByText(/Ran lookup/)).toBeNull();
     expect(queryByText("First I look around.")).toBeNull();
@@ -106,26 +109,40 @@ describe("a turn that works", () => {
     expect(shown.getByRole("region", { name: "Work steps" })).toBeDefined();
   });
 
-  test("the activity line is in the answer body under the working section and reads Working + Thinking when no tool runs", () => {
+  test("the activity lives in the Working for row, and the vanilla spinner row sits underneath without any action", () => {
     const { container } = draw(working());
+    const trigger = drawer(container);
     const row = spinnerRow(container);
+    expect(trigger).not.toBeNull();
     expect(row).not.toBeNull();
-    expect(row!.closest("[data-slot=message-content]")).not.toBeNull();
-    expect(row!.closest("[data-slot=message-footer]")).toBeNull();
-    expect(spinner(container)?.getAttribute("aria-label")).toBe("Working: Thinking");
-    expect(spinner(container)?.getAttribute("role")).toBe("status");
+    expect(trigger!.querySelector("[data-slot=turn-spinner]")).toBeNull();
     expect(activity(container)).toBe("Thinking");
-    // The row reads "Working" then the activity: the spinner is the icon between them.
-    expect(row!.textContent).toBe("Working Thinking");
-    // Under the working section: the row comes after the drawer trigger in the document.
-    expect(drawer(container)!.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(trigger!.textContent).toMatch(/^Working for \d+s · Thinking$/);
+    expect(spinner(container)?.closest("[data-slot=turn-spinner-row]")).toBe(row);
+    expect(spinner(container)?.closest("[data-slot=message-content]")).not.toBeNull();
+    expect(spinner(container)?.closest("[data-slot=message-footer]")).toBeNull();
+    expect(spinner(container)?.getAttribute("aria-label")).toBe("Working");
+    expect(spinner(container)?.getAttribute("role")).toBe("status");
+    expect(row!.textContent).toBe("Working…");
+    expect(row!.querySelector("[data-slot=work-activity]")).toBeNull();
   });
 
-  test("a running tool is named in the activity line while its step stays folded", () => {
+  test("before any folded step exists, the vanilla spinner row shows Working… without any action", () => {
+    const { container } = draw(working({ parts: [], tools: {} }));
+    expect(drawer(container)).toBeNull();
+    const row = spinnerRow(container);
+    expect(row).not.toBeNull();
+    expect(spinner(container)?.getAttribute("aria-label")).toBe("Working");
+    expect(activity(container)).toBeNull();
+    expect(row!.textContent).toBe("Working…");
+  });
+
+  test("a running tool is named in the Working for row while its step stays folded", () => {
     const turn = working({ tools: { c1: tool("c1", { name: "bash", input: { command: "rg -n foo src" }, status: "running", output: null }) } });
     const { container, queryByText } = draw(turn);
     expect(activity(container)).toBe("Running rg -n foo src");
-    expect(spinner(container)?.getAttribute("aria-label")).toBe("Working: Running rg -n foo src");
+    expect(drawer(container)!.textContent).toMatch(/^Working for \d+s · Running rg -n foo src$/);
+    expect(spinnerRow(container)?.textContent).toBe("Working…");
     expect(queryByText(/Ran lookup/)).toBeNull();
     expect(queryByText(/Running bash/)).toBeNull();
   });
@@ -144,15 +161,16 @@ describe("a turn that works", () => {
     });
     const { container } = draw(turn);
     expect(activity(container)).toBe("Running rg -n foo src, Reading app.ts");
-    expect(spinner(container)?.getAttribute("aria-label")).toBe("Working: Running rg -n foo src, Reading app.ts");
+    expect(spinnerRow(container)?.textContent).toBe("Working…");
   });
 
-  test("the activity line stays under the working section when it is open too", () => {
+  test("the activity on the working header and the vanilla spinner row stay visible when the drawer is open too", () => {
     const { container } = draw(working());
     fireEvent.click(drawer(container)!);
     expect(spinner(container)).not.toBeNull();
     expect(activity(container)).toBe("Thinking");
     expect(spinner(container)!.closest("[data-slot=work-drawer-content]")).toBeNull();
+    expect(spinner(container)!.closest("[data-slot=turn-spinner-row]")).toBe(spinnerRow(container));
   });
 
   test("a call waiting for an approval stays visible while the working steps are collapsed", () => {
@@ -167,10 +185,13 @@ describe("a turn that works", () => {
     });
     const { container, getByText, queryByText } = draw(turn);
     expect(drawer(container)!.getAttribute("aria-expanded")).toBe("false");
+    expect(drawer(container)!.textContent).toMatch(/^Working for \d+s$/);
     expect(getByText(/needs_approval/)).toBeDefined();
     expect(queryByText(/Ran lookup/)).toBeNull();
-    // Waiting for a person: the activity line is not drawn.
+    // Waiting for a person: the spinner, activity, and shimmer are not drawn.
     expect(spinner(container)).toBeNull();
+    expect(activity(container)).toBeNull();
+    expect(container.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(false);
   });
 
   test("two drawers in part order when a steer came between two steps, collapsed until opened", () => {
@@ -189,7 +210,13 @@ describe("a turn that works", () => {
     const triggers = drawers(container);
     expect(triggers).toHaveLength(2);
     expect(triggers.every((trigger) => trigger.getAttribute("aria-expanded") === "false")).toBe(true);
-    expect(triggers.every((trigger) => trigger.textContent === triggers[0]!.textContent && /^Working for \d+s$/.test(trigger.textContent ?? ""))).toBe(true);
+    // Earlier chunk shows only the elapsed time; the last (active) chunk appends the activity and shimmers, and the vanilla spinner row sits underneath.
+    expect(triggers[0]!.textContent).toMatch(/^Working for \d+s$/);
+    expect(triggers[0]!.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(false);
+    expect(triggers[1]!.textContent).toBe(`${triggers[0]!.textContent} · Thinking`);
+    expect(triggers[1]!.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
+    expect(container.querySelectorAll("[data-slot=turn-spinner]")).toHaveLength(1);
+    expect(spinner(container)?.closest("[data-slot=turn-spinner-row]")).toBe(spinnerRow(container));
     // Collapsed: no step and no region in the document.
     expect(queryByText("Thought")).toBeNull();
     expect(queryByText(/Ran lookup/)).toBeNull();

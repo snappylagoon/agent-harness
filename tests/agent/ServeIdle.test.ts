@@ -7,7 +7,7 @@ import { startServing } from "@agent-harness/agent/tools/Serve";
 
 test("a tool call slower than Bun's default idle timeout of 10 seconds is answered, not cut", async () => {
   const served = await startServing({
-    name: "atlas",
+    name: "agha",
     tools: [{ name: "slow", description: "waits", inputSchema: { type: "object", properties: {} } }],
     call: async () => {
       await new Promise((resolve) => setTimeout(resolve, 11_000));
@@ -15,7 +15,7 @@ test("a tool call slower than Bun's default idle timeout of 10 seconds is answer
     },
   });
   try {
-    const { url, headers } = served.endpoint.config.mcpServers["atlas"] as { url: string; headers: Record<string, string> };
+    const { url, headers } = served.endpoint.config.mcpServers["agha"] as { url: string; headers: Record<string, string> };
     const response = await fetch(url, {
       method: "POST",
       headers: { ...headers, "content-type": "application/json", accept: "application/json, text/event-stream" },

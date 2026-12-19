@@ -1,5 +1,8 @@
 /** How a CLI names the tools of an MCP server: `mcp__<server>__<tool>`. The one place the prefix is spelled. */
 
+/** The default MCP server name for agha's own host tools when served to external harnesses. */
+export const AGHA_MCP_SERVER = "agha";
+
 const PREFIX = "mcp__";
 const SEPARATOR = "__";
 

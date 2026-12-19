@@ -108,6 +108,8 @@ export function chatTests(): void {
       expect(reportLine.querySelector("[data-slot=trace-title]")?.nextElementSibling?.querySelector("svg")).not.toBeNull();
       expect(pill.lastElementChild).toBe(reportLine);
       expect(pill.className).toContain("w-fit");
+      expect(pill.classList.contains("w-full")).toBe(true);
+      expect(pill.classList.contains("w-fit")).toBe(false);
       expect(row.textContent).not.toContain("1 subagent reported");
       expect(row.textContent).not.toContain("has reported");
       expect(pill.getAttribute("aria-expanded")).toBe("true");

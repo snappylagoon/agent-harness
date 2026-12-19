@@ -15,6 +15,7 @@
  * kills the process tree (`taskkill /T /F` on Windows). With no turn running it kills at once.
  */
 import {
+  AGHA_MCP_SERVER,
   AiCallErrorKind,
   AiErrorCode,
   AiResolvedTextSettingsSchema,
@@ -25,12 +26,17 @@ import {
 } from "@agent-harness/core";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
-  AiHost,
+  AiCliHost,
   AiPermissionMode,
+  AiShellProfile,
+  AiToolAccess,
   aiPermissionSettingsEffectiveMode,
+  classifyCommand,
+  commandLinesOf,
   failedEnd,
   aiHarnessCapabilities,
   AiSignalHarness,
+  type IAiCliNaming,
   type IAiHarnessServices,
   type AiHarnessEnd,
   type AiHarnessSignal,
@@ -39,6 +45,8 @@ import {
 } from "@agent-harness/agent";
 import {
   AcpSessionUpdateKind,
+  AcpToolKind,
+  type AcpMcpServer,
   type AcpRequestPermissionParams,
   type AcpRequestPermissionResult,
   type AcpSessionUpdate,
@@ -85,10 +93,43 @@ type Item =
   | { readonly type: "outcome"; readonly outcome: AcpPromptOutcome }
   | { readonly type: "lost"; readonly reason: string };
 
-const IDENTITY_NAMING = { cliTool: (tool: string): string => tool, plain: (tool: string): string => tool };
+const ACP_NAMING: IAiCliNaming = {
+  server: AGHA_MCP_SERVER,
+  callIdKey: "acp/toolCallId",
+  cliTool: (tool: string): string => tool,
+  plain: (tool: string): string => tool,
+};
 
 function isItem(value: unknown): value is Item {
   return typeof value === "object" && value !== null && "type" in value;
+}
+
+export interface AntigravityPermissions {
+  /** ACP `session/set_mode` value (`default` or `auto`). */
+  readonly modeId: "default" | "auto";
+  /** Whether `--dangerously-skip-permissions` is passed to `agy acp`. */
+  readonly skipPermissions: boolean;
+}
+
+/**
+ * Translate our permission mode to Antigravity's ACP mode and `--dangerously-skip-permissions` flag.
+ * Read-only agents (`tools.access: read` or `shell_profile: read_only`) always stay in `default` mode
+ * without `--dangerously-skip-permissions` so `AcpHarness.permission` enforces their read-only ceiling.
+ */
+export function antigravityPermissionsFor(
+  mode: AiPermissionMode,
+  readOnly = false,
+): AntigravityPermissions {
+  if (readOnly) {
+    return { modeId: "default", skipPermissions: false };
+  }
+  if (mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous) {
+    return { modeId: "auto", skipPermissions: true };
+  }
+  if (mode === AiPermissionMode.Auto) {
+    return { modeId: "auto", skipPermissions: false };
+  }
+  return { modeId: "default", skipPermissions: false };
 }
 
 export class AcpHarness extends AiSignalHarness {
@@ -103,7 +144,7 @@ export class AcpHarness extends AiSignalHarness {
   /** The agent's session id of the last turn: what `options.resume` takes next time. */
   sessionId: string | null = null;
 
-  private host: AiHost | null = null;
+  private host: AiCliHost | null = null;
   private client: AcpClient | null = null;
   private turnId = "";
   private selectedModel: string | null = null;
@@ -150,7 +191,7 @@ export class AcpHarness extends AiSignalHarness {
     step: IAiHarnessServices,
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
     const { dialect } = this.config;
-    const host = new AiHost(IDENTITY_NAMING, step, ACP_TOOL_NAMES, { context });
+    const host = new AiCliHost(ACP_NAMING, step, ACP_TOOL_NAMES, { context });
     this.host = host;
     const risky = host.refusal();
     if (risky.length > 0) {
@@ -164,6 +205,8 @@ export class AcpHarness extends AiSignalHarness {
     this.turnId = turnId;
     const mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId });
     const seen = new Set<string>();
+    const permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
+    const readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
     const handlers: AcpClientHandlers = {
       onUpdate: (update) => {
         if (update.sessionUpdate === AcpSessionUpdateKind.ToolCall || update.sessionUpdate === AcpSessionUpdateKind.ToolCallUpdate) {
@@ -171,31 +214,45 @@ export class AcpHarness extends AiSignalHarness {
         }
         host.inbox.put({ type: "update", update } satisfies Item);
       },
-      onPermission: (params) => this.permission(host, mapper, seen, params),
+      onPermission: (params) => this.permission(host, mapper, seen, params, readOnly),
       onTurnLost: (reason) => host.inbox.put({ type: "lost", reason } satisfies Item),
     };
-    const permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const isAntigravity = dialect.harness === HarnessId.Antigravity;
-    const skipPermissions = isAntigravity && (permissionMode === AiPermissionMode.Bypass || permissionMode === AiPermissionMode.Autonomous);
-    const activeDialect = skipPermissions && !dialect.argv.includes("--dangerously-skip-permissions")
-      ? { ...dialect, argv: [...dialect.argv, "--dangerously-skip-permissions"] }
-      : dialect;
-    const clientOptions: AcpClientOptions = {
-      dialect: activeDialect,
-      cwd: this.config.cwd,
-      handlers,
-      cancelTimeoutMs: this.config.cancelTimeoutMs,
-    };
-    const parentEnv = this.config.processEnv ?? process.env;
-    const client =
-      this.config.clientFactory?.(clientOptions) ??
-      AcpClient.start({
-        ...clientOptions,
-        command: this.config.command ?? null,
-        env: acpChildEnv(this.config.env ?? dialect.env(parentEnv, this.config.apiKey ?? null), parentEnv),
-      });
-    this.client = client;
+    const antigravityPermissions = isAntigravity ? antigravityPermissionsFor(permissionMode, readOnly) : null;
+    const activeDialect =
+      antigravityPermissions?.skipPermissions && !dialect.argv.includes("--dangerously-skip-permissions")
+        ? { ...dialect, argv: [...dialect.argv, "--dangerously-skip-permissions"] }
+        : dialect;
+    const plan = host.hasTools ? await host.open() : null;
+    const mcpServers: AcpMcpServer[] =
+      plan !== null && plan.url !== ""
+        ? [
+            {
+              type: "http",
+              name: AGHA_MCP_SERVER,
+              url: plan.url,
+              headers: plan.token !== "" ? [{ name: "Authorization", value: `Bearer ${plan.token}` }] : [],
+            },
+          ]
+        : [];
+    let client: AcpClient | null = null;
     try {
+      const clientOptions: AcpClientOptions = {
+        dialect: activeDialect,
+        cwd: this.config.cwd,
+        handlers,
+        mcpServers,
+        cancelTimeoutMs: this.config.cancelTimeoutMs,
+      };
+      const parentEnv = this.config.processEnv ?? process.env;
+      client =
+        this.config.clientFactory?.(clientOptions) ??
+        AcpClient.start({
+          ...clientOptions,
+          command: this.config.command ?? null,
+          env: acpChildEnv(this.config.env ?? dialect.env(parentEnv, this.config.apiKey ?? null), parentEnv),
+        });
+      this.client = client;
       const resumeId = typeof this.config.options?.resume === "string" ? this.config.options.resume : null;
       let opened;
       try {
@@ -209,9 +266,8 @@ export class AcpHarness extends AiSignalHarness {
       }
       this.sessionId = opened.sessionId;
       this.resumeNote = opened.resumeNote;
-      if (isAntigravity) {
-        const agyMode = permissionMode === AiPermissionMode.Manual ? "default" : "auto";
-        await client.setMode(agyMode);
+      if (antigravityPermissions !== null) {
+        await client.setMode(antigravityPermissions.modeId);
       }
       if (this.selectedModel !== null && this.selectedModel !== "") {
         await client.setConfigOption("model", this.selectedModel);
@@ -224,11 +280,14 @@ export class AcpHarness extends AiSignalHarness {
       yield* this.read(host, mapper);
     } finally {
       this.client = null;
-      await client.close("the turn ended");
+      if (client !== null) {
+        await client.close("the turn ended");
+      }
+      await host.aclose();
     }
   }
 
-  private async *read(host: AiHost, mapper: AcpTurnSignals): AsyncGenerator<AiHarnessSignal, void, undefined> {
+  private async *read(host: AiCliHost, mapper: AcpTurnSignals): AsyncGenerator<AiHarnessSignal, void, undefined> {
     while (true) {
       const item = await host.inbox.get();
       let end: AiHarnessEnd | null = null;
@@ -248,7 +307,7 @@ export class AcpHarness extends AiSignalHarness {
           end = failedAcpEnd(AiErrorCode.CliApiError, item.outcome.message);
         }
       } else {
-        host.stash(item as Parameters<AiHost["stash"]>[0]);
+        host.stash(item as Parameters<AiCliHost["stash"]>[0]);
       }
       const [released, ended] = host.release(mapper);
       mapper.noteStarted(released);
@@ -267,12 +326,13 @@ export class AcpHarness extends AiSignalHarness {
     return signals;
   }
 
-  /** A permission request: the call is made known, a person is asked, and the answer picks an option. */
+  /** A permission request: the call is made known, read-only restrictions are enforced, a person is asked, and the answer picks an option. */
   private async permission(
-    host: AiHost,
+    host: AiCliHost,
     mapper: AcpTurnSignals,
     seen: Set<string>,
     params: AcpRequestPermissionParams,
+    readOnly: boolean,
   ): Promise<AcpRequestPermissionResult> {
     const call = params.toolCall;
     if (!call || typeof call.toolCallId !== "string") return PERMISSION_CANCELLED;
@@ -290,14 +350,35 @@ export class AcpHarness extends AiSignalHarness {
         },
       } satisfies Item);
     }
+    const toolName = toolNameOfKind(call.kind);
+    const input = toolInputOf(call.rawInput, call.title);
+    if (readOnly && isBlockedByReadOnly(call.kind, input)) {
+      return permissionOutcome(params.options ?? [], false);
+    }
     mapper.waitsForPerson.add(id);
     const verdict = await host.approve({
-      toolName: toolNameOfKind(call.kind),
-      input: toolInputOf(call.rawInput, call.title),
+      toolName,
+      input,
       toolUseId: id,
     });
     return permissionOutcome(params.options ?? [], verdict.allow);
   }
+}
+
+/** Whether a built-in ACP tool call is blocked for a read-only agent (`tools.access: read` or `shell_profile: read_only`). */
+function isBlockedByReadOnly(
+  kind: AcpToolKind | null | undefined,
+  input: Record<string, unknown>,
+): boolean {
+  if (kind === AcpToolKind.Edit || kind === AcpToolKind.Delete || kind === AcpToolKind.Move) {
+    return true;
+  }
+  if (kind === AcpToolKind.Execute) {
+    const lines = commandLinesOf(input);
+    if (lines.length === 0) return true;
+    return lines.some((line) => classifyCommand(line, { readOnlyGh: true }).risk !== "safe");
+  }
+  return false;
 }
 
 function firstUserText(context: AiAgentContext): string {

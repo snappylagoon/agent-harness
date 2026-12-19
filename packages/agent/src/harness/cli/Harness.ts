@@ -264,7 +264,7 @@ export class CliHarness extends AiSignalHarness {
       await mkdir(this.stateDir, { recursive: true });
       scratch = this.stateDir;
     } else {
-      scratch = await mkdtemp(join(tmpdir(), "atlas-cli-"));
+      scratch = await mkdtemp(join(tmpdir(), "agha-cli-"));
       ownScratch = true;
     }
     try {

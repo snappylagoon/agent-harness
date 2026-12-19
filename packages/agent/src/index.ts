@@ -396,4 +396,6 @@ export {
   modelStreamSlots,
   setMaxModelStreams,
 } from "./Slots";
+export { AiCliHost } from "./harness/cli/Host";
+export type { IAiCliNaming } from "./harness/cli/Host";
 export type { AiSlot } from "./Slots";

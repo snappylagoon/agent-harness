@@ -111,8 +111,8 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   // The answer's row, from the left: the stop button, the state pill (and a plugin's badge), then the built-in actions (versions, copy, rating, regenerate,
   // branch, options, retry: features/chat/TurnActionEntries.tsx) and a plugin's after them, then the chip. The plain "answered" state says nothing the answer does not, so only the other states keep
   // their Badge (a running one has none). Tokens, cost and the trace are in the options.
-  // A working turn shows a closed "Working for Ns" row and, under its content while it runs, the activity line "Working <spinner> Thinking | Running X"
-  // (both drawn by WorkLayout, WorkDrawer.tsx; not while the turn waits for a person). `harnessName` reaches that line through TurnMessages.
+  // A working turn shows a closed "Working for Ns" row (with " · Thinking | Running X" inline on the active row while it runs) and, under its content
+  // while it runs, the vanilla "<spinner> Working…" row (both drawn by WorkLayout, WorkDrawer.tsx; not while the turn waits for a person). `harnessName` reaches it through TurnMessages.
   const state =
     view.state === TurnStage.FinalAnswer || view.state === TurnStage.Running ? null : (
       <Badge variant={badge.variant} data-slot="turn-state" data-state={view.state}>

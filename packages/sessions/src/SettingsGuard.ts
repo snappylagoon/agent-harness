@@ -44,6 +44,11 @@ export function widenings(type: SessionConfig, over: SessionConfig): readonly st
   if (enabled !== undefined && heldTools !== undefined && enabled.some((name) => !heldTools.includes(name))) {
     keys.push("agent.tools.enabled");
   }
+  const access = overAgent.tools?.access;
+  const heldAccess = typeAgent.tools?.access;
+  if (access !== undefined && heldAccess !== undefined && aiToolAccessRank(access) > aiToolAccessRank(heldAccess)) {
+    keys.push("agent.tools.access");
+  }
   const mode = overAgent.routing?.mode;
   if (mode !== undefined && aiGraphRoutingLevel(mode) > aiGraphRoutingLevel(typeAgent.routing?.mode ?? AI_ROUTING_DEFAULTS.mode)) {
     keys.push("agent.routing.mode");

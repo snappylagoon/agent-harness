@@ -19,3 +19,4 @@ examples/.live-*
 # the Syncthing patterns of this device (see AGENTS.md, "Syncthing"): per-device sync config, mirrors this file but is not shared
 /.stignore
 /PROVENANCE.local.md
+/agent-harness-worktrees

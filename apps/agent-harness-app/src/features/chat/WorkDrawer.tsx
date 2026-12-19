@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Loader2Icon } from "lucide-react";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
@@ -16,9 +17,10 @@ import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState"
 //
 //   phase    the drawn section
 //   Working  "Working for Ns" (a chevron, `data-slot="work-drawer-trigger"`, closed until the person opens it; the steps, the open reasoning and the text
-//            said between them are in the "Work steps" region of `data-slot="work-drawer-content"`), what is placed Outside listed where it came, and
-//            the activity line "Working <spinner> Thinking | Running X | Reading Y" (`data-slot="turn-spinner-row"`, drawn while `state === Running`
-//            only): "Waiting for <harness>…" when an external harness prepares the turn, "+N more" past three running tools
+//            said between them are in the "Work steps" region of `data-slot="work-drawer-content"`), what is placed Outside listed where it came; while
+//            `state === Running`, the active (last) working row carries the activity inline ("Working for Ns · Thinking | Running X |
+//            Reading Y", "+N more" past three running tools), and the vanilla spinner row (`data-slot="turn-spinner-row"`) sits underneath
+//            ("<spinner> Working…", or "<spinner> Waiting for <harness>…" while an external harness prepares the turn).
 //   Worked   "Worked for X" (a chevron, closed until the person opens it), the steps in the same region, what is Outside listed where it came
 //   Plain    the parts as they are, no row
 //
@@ -32,24 +34,32 @@ function useWorkingLength(view: TurnView): string | null {
   return formatElapsed(Math.max(0, elapsedOf({ live: true, startedAt: view.startedAt ?? seen, endedAt: null }, now) ?? 0));
 }
 
-/** The title of the live row: "Working for 12s". The seconds change every second, so the title is not announced (the activity line carries the status). */
-function WorkingTitle({ view }: { readonly view: TurnView }): ReactNode {
+/** The title of the live row: "Working for 12s", or "Working for 12s · Thinking" while running. The seconds change every second, so the title is not announced (the spinner carries the status). */
+function WorkingTitle({ view, activity, active }: { readonly view: TurnView; readonly activity: string | null; readonly active: boolean }): ReactNode {
   const length = useWorkingLength(view);
+  const label = length === null ? "Working" : `Working for ${length}`;
   return (
-    <TraceTitle data-slot="work-header" aria-live="off" className="text-sm text-muted-foreground tabular-nums">
-      {length === null ? "Working" : `Working for ${length}`}
+    <TraceTitle data-slot="work-header" aria-live="off" className={cn("tabular-nums", active && "shimmer")}>
+      {label}
+      {activity === null ? null : (
+        <>
+          {" · "}
+          <span data-slot="work-activity">{activity}</span>
+        </>
+      )}
     </TraceTitle>
   );
 }
 
-/** The live row: "Working for 12s" with a chevron; the steps are in the region it opens. Closed until the person opens it. */
-function WorkingDrawer({ view, children }: { readonly view: TurnView; readonly children: ReactNode }): ReactNode {
+/** The live row: "Working for 12s" (or "Working for 12s · <activity>" on the active chunk while running) with a chevron; the steps are in the region it opens. Closed until the person opens it. */
+function WorkingDrawer({ view, active, children }: { readonly view: TurnView; readonly active: boolean; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(view.turnId);
+  const text = active ? activityText(activityOf(view)) : null;
   return (
     <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(view.turnId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
-        <TraceLine>
-          <WorkingTitle view={view} />
+        <TraceLine status={active ? "running" : undefined}>
+          <WorkingTitle view={view} activity={text} active={active} />
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
@@ -81,27 +91,15 @@ function WorkDrawer({ view, children }: { readonly view: TurnView; readonly chil
   );
 }
 /**
- * The activity line under the working section, while the turn runs: the spinner, then "Working", then what the turn is doing right now — the tools that
- * run (`activityOf`: "Running rg -n foo", "Reading app.ts", ...), or "Thinking". When an external harness prepares the turn (no part, no text, no
- * reasoning yet and a harness name) `turnSpinnerStatus` says "Waiting for <harness>…" instead. Not drawn while the turn waits for a person.
+ * The vanilla spinner row under the working section while the turn runs: the spinner and "Working…" (or "Waiting for <harness>…" while an external
+ * harness prepares the turn). Not drawn while the turn waits for a person.
  */
-function WorkingActivity({ view, harnessName }: { readonly view: TurnView; readonly harnessName: string | null }): ReactNode {
+function WorkingSpinner({ view, harnessName }: { readonly view: TurnView; readonly harnessName: string | null }): ReactNode {
   const status = turnSpinnerStatus(view, harnessName);
-  if (status.aria !== "Working") {
-    return (
-      <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2Icon aria-label={status.aria} role="status" data-slot="turn-spinner" className="size-4 motion-safe:animate-spin" />
-        <span aria-hidden="true">{status.label}</span>
-      </div>
-    );
-  }
-  const text = activityText(activityOf(view));
   return (
     <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2Icon aria-label={`Working: ${text}`} role="status" data-slot="turn-spinner" className="size-4 motion-safe:animate-spin" />
-      <span className="min-w-0 truncate">
-        <span>Working</span> <span data-slot="work-activity">{text}</span>
-      </span>
+      <Loader2Icon aria-label={status.aria} role="status" data-slot="turn-spinner" className="size-4 shrink-0 motion-safe:animate-spin" />
+      <span aria-hidden="true">{status.label}</span>
     </div>
   );
 }
@@ -161,12 +159,14 @@ export function WorkLayout({
   });
   // The tail (the reasoning still streaming) goes at the end of the last chunk; the drawer of the phase is the live row while the turn goes and the folded
   // row once it ended. Every chunk reads the same per-turn open choice (`WorkDrawerState.ts`): one press opens or closes them all.
+  const running = working && view.state === TurnStage.Running;
   const drawerAt = new Map<number, ReactNode>(
     chunks.map((chunk, index) => {
-      const children = index === chunks.length - 1 ? [...chunk.nodes, tail] : chunk.nodes;
+      const isLast = index === chunks.length - 1;
+      const children = isLast ? [...chunk.nodes, tail] : chunk.nodes;
       const key = `work-chunk-${index}`;
       const drawer = working ? (
-        <WorkingDrawer key={key} view={view}>
+        <WorkingDrawer key={key} view={view} active={running && isLast}>
           {children}
         </WorkingDrawer>
       ) : (
@@ -186,7 +186,7 @@ export function WorkLayout({
           <Fragment key={`outside-${index}`}>{node}</Fragment>
         ),
       )}
-      {working && view.state === TurnStage.Running ? <WorkingActivity view={view} harnessName={harnessName} /> : null}
+      {running ? <WorkingSpinner view={view} harnessName={harnessName} /> : null}
     </>
   );
 }

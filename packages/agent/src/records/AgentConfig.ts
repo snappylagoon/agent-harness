@@ -177,6 +177,8 @@ export const AiToolSettingsSchema = z
     z.strictObject({
       /** The tools it may call, by name; unset: every one its runtime serves. */
       enabled: z.array(z.string()).readonly().optional(),
+      /** Maximum tool access level allowed for this agent (e.g. `read` for read-only agents). */
+      access: AiToolAccessSchema.optional(),
       /** Calls running at once, per turn (default 4). */
       maxConcurrent: z.number().int().min(1).optional(),
       /** A tool call and the repairs asked for it: the first, and two more (default 3). */
@@ -188,6 +190,7 @@ export type AiToolSettings = z.infer<typeof AiToolSettingsSchema>;
 export const AI_TOOL_DEFAULTS = { maxConcurrent: 4, maxAttempts: 3 } as const;
 export type AiResolvedToolSettings = {
   readonly enabled?: readonly string[];
+  readonly access?: AiToolAccess;
   readonly maxConcurrent: number;
   readonly maxAttempts: number;
 };

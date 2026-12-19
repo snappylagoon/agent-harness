@@ -249,20 +249,29 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       if (inherited !== null) {
         await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: input.taskFolder ?? this.binding?.workspaceId ?? inherited.workspace }));
       }
-      // The child's layer carries the effective parent grant and reference paths, including turn-only restrictions.
-      const references = referencePathsOf(await sessionConfigOf(this.env, parent));
+      // The child's layer carries the effective parent grant, reference paths, and harness (unless scoped to the internal boundary).
+      const parentConfig = await sessionConfigOf(this.env, parent);
+      const references = referencePathsOf(parentConfig);
+      const parentTurn = await unit.turns.get(this.parentTurnId);
+      const inheritedHarness = this.binding
+        ? undefined
+        : parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
       await unit.sessionSettings.add(
         newSessionSettings({
           sessionId: child.id,
           version: 1,
           // A catalog delegate's agent is only a fallback placeholder; its real definition is bound by CatalogDelegateSource.
-          config: { agent: { permissions: aiPermissionSettingsInherited(aiPermissionSettingsInherited(this.permissions, this.binding?.permissions), catalogId === null ? input.delegate.agent.settings.permissions : undefined), ...(this.binding ? { approvals: { autoApprove: this.binding.autoApprove === AiToolAccess.Unknown ? null : this.binding.autoApprove ?? null } } : {}) }, references: { paths: this.binding ? [] : references } },
+          config: {
+            ...(inheritedHarness === undefined ? {} : { harness: inheritedHarness }),
+            agent: { permissions: aiPermissionSettingsInherited(aiPermissionSettingsInherited(this.permissions, this.binding?.permissions), catalogId === null ? input.delegate.agent.settings.permissions : undefined), ...(this.binding ? { approvals: { autoApprove: this.binding.autoApprove === AiToolAccess.Unknown ? null : this.binding.autoApprove ?? null } } : {}) },
+            references: { paths: this.binding ? [] : references },
+          },
           createdAt: this.env.clock.now(),
           createdBy: caller.id,
         }),
       );
       // the model: the one the lead named for this delegate, else the one its own turn runs on
-      const leadModel = input.model ?? (await unit.turns.get(this.parentTurnId))?.model ?? null;
+      const leadModel = input.model ?? parentTurn?.model ?? null;
       const started = await this.turns.startTurn(childEnv, {
         caller,
         sessionId: child.id,

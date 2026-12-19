@@ -9,7 +9,7 @@ import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
 import { type IAiGenerator, resolvedAddress } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
-import { mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
+import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { startModelGateway } from "../model-gateway";
 import { CODEX_RECORDED_AGAINST, CodexApprovalPolicy, CodexSandbox, CodexTool, CodexModelRouteKind, type CodexModelRoute } from "./Protocol";
 import { CodexReader } from "./Reader";
@@ -23,8 +23,8 @@ import { CodexReader } from "./Reader";
  * - **A model is a route through our gateway.** Codex speaks only OpenAI's Responses API (`wire_api = "chat"` is refused by
  *   0.161 and later), so any model is reached through the local model gateway (`model-gateway/`, codec `openai-responses`).
  *   `startModelEndpoint` starts it and writes a **throw-away `CODEX_HOME`** (a `config.toml` with one custom provider
- *   `atlas`), so the person's own `~/.codex` is never read or changed on a route. The per-turn token is in the process
- *   environment (`ATLAS_GATEWAY_TOKEN`), never in a file or an argument.
+ *   `agha`), so the person's own `~/.codex` is never read or changed on a route. The per-turn token is in the process
+ *   environment (`AGHA_GATEWAY_TOKEN`), never in a file or an argument.
  * - **The ambient route** (no model, `allowAmbientLogin`) runs `codex` as the person has it: their own `codex login`, read
  *   from their own home. No token is copied: the environment holds only what a process needs to start.
  * - **Approvals are held.** The thread is started with `approvalPolicy: on-request`; a command or a change outside the
@@ -42,11 +42,11 @@ export const NAME = "codex";
 export const RECORDED_AGAINST: readonly string[] = CODEX_RECORDED_AGAINST;
 
 /** The environment variable the throw-away config names as the provider's key: it holds the gateway's per-turn token. */
-export const TOKEN_ENV = "ATLAS_GATEWAY_TOKEN";
-const MCP_TOKEN_ENV = "ATLAS_MCP_TOKEN";
+export const TOKEN_ENV = "AGHA_GATEWAY_TOKEN";
+const MCP_TOKEN_ENV = "AGHA_MCP_TOKEN";
 
 /** The provider id the throw-away config defines. */
-export const PROVIDER = "atlas";
+export const PROVIDER = AGHA_MCP_SERVER;
 
 /** A TOML basic string (JSON's escapes are TOML's for everything a path, an address or a URL holds). */
 function toml(value: string): string {
@@ -91,12 +91,20 @@ export function sandboxFor(options: Readonly<Record<string, unknown>>, codingToo
   return tools.some((tool) => codingTools.includes(tool)) ? CodexSandbox.WorkspaceWrite : CodexSandbox.ReadOnly;
 }
 
-/** Translate our permission mode to Codex's `approvalPolicy` and `sandbox`. */
+/** Translate our permission mode to Codex's `approvalPolicy` and `sandbox`. Read-only agents always stay in `read-only`. */
 export function codexPermissionsFor(
   mode: AiPermissionMode,
   options: Readonly<Record<string, unknown>>,
   codingTools: readonly string[],
+  readOnly = false,
 ): { readonly approvalPolicy: (typeof CodexApprovalPolicy)[keyof typeof CodexApprovalPolicy]; readonly sandbox: CodexSandbox } {
+  if (readOnly) {
+    const approvalPolicy =
+      mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous
+        ? CodexApprovalPolicy.Never
+        : CodexApprovalPolicy.OnRequest;
+    return { approvalPolicy, sandbox: CodexSandbox.ReadOnly };
+  }
   if (mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous) {
     return { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess };
   }
@@ -121,7 +129,7 @@ export class CodexBinding implements IAiCliBinding {
 
   private reader: CodexReader;
 
-  constructor(server: string = "atlas") {
+  constructor(server: string = AGHA_MCP_SERVER) {
     this.server = server;
     this.reader = new CodexReader(server);
   }
@@ -183,7 +191,7 @@ export class CodexBinding implements IAiCliBinding {
    */
   async startModelEndpoint(generator: IAiGenerator, address: string): Promise<IAiCliModelEndpoint> {
     const served = await startModelGateway(generator, address);
-    const home = await mkdtemp(join(tmpdir(), "atlas-codex-home-"));
+    const home = await mkdtemp(join(tmpdir(), "agha-codex-home-"));
     try {
       await writeFile(join(home, "config.toml"), codexConfig(served.url), "utf-8");
     } catch (error) {
@@ -195,7 +203,7 @@ export class CodexBinding implements IAiCliBinding {
   }
 
   /**
-   * The channel: our tools over MCP (`mcp_servers.atlas`, a streamable HTTP server, its token from the environment), and
+   * The channel: our tools over MCP (`mcp_servers.agha`, a streamable HTTP server, its token from the environment), and
    * of them only those that need no approval of ours (`enabled_tools`: a tool that needs a person's yes is not offered, so
    * `default_tools_approval_mode=approve` approves none that should ask).
    */

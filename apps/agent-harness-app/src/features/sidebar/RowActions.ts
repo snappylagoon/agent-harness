@@ -25,7 +25,11 @@ export type RowTarget = {
 export function useRowActionRunner(): (action: RowAction, target: RowTarget) => void {
   const client = useClient();
   const queries = useQueryClient();
-  const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.agents.all });
+  const refresh = (): Promise<void> =>
+    Promise.all([
+      queries.invalidateQueries({ queryKey: keys.agents.all }),
+      queries.invalidateQueries({ queryKey: keys.sessions.attentionAll }),
+    ]).then(() => undefined);
   return (action, { id, rootId, dialogs }) => {
     switch (action) {
       case RowAction.Open:

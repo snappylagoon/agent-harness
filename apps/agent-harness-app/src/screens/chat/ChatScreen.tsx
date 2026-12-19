@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/message-scroller";
 import { TranscriptScroller } from "../../features/chat/TranscriptScroller";
+import type { TranscriptScrollerHandle } from "../../features/chat/TranscriptScroller";
 import { MessageRail } from "../../features/chat/MessageRailView";
 import { railMarkOf, railMarksOf } from "../../features/chat/MessageRail";
 import { useDelegatesOfRoot } from "../../features/subagents/useDelegates";
@@ -49,6 +50,12 @@ import { RegenEventKind, RegenKind, isOptimistic, pendingView, requestShown, see
 import type { RegenRequest } from "../../features/chat/RegenBranch";
 import { useRegenBranch } from "../../features/chat/useRegenBranch";
 import { useSessionWatch } from "../../features/chat/useSessionWatch";
+import { FollowEventType } from "../../features/chat/ScrollFollow";
+import type { FollowEvent } from "../../features/chat/ScrollFollow";
+import { sendScrollOf } from "../../features/chat/SendScroll";
+
+/** What a send in flight may ask of its scroller, and when: only its reveal when it asked for one (a send queued, refused or answered earlier asks nothing). */
+type SendAsk = FollowEvent | null;
 import { cyclesOf } from "../../features/chat/Versions";
 import { isArchived } from "../../features/sessions/Edit";
 import { useSessionActions } from "../../features/sessions/Actions";
@@ -114,6 +121,14 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const openOverlay = (next: Exclude<Overlay, typeof Overlay.None>): void => sendOverlay({ type: OverlayEventType.Open, overlay: next });
   const closeOverlay = (which: Exclude<Overlay, typeof Overlay.None>): void => sendOverlay({ type: OverlayEventType.Close, overlay: which });
   const [testMessagesSession, setTestMessagesSession] = useState<string | null>(null);
+  // The transcript's follow machine over this reader (docs/APP.md, "Transcript scrolling"): the send asks it to reveal the turn it started, and another chat drops what was pending.
+  const scroller = useRef<TranscriptScrollerHandle | null>(null);
+  const shownSession = useRef(sessionId);
+  useEffect(() => {
+    if (shownSession.current === sessionId) return;
+    shownSession.current = sessionId;
+    scroller.current?.cancel();
+  }, [sessionId]);
   /** `/edit` asks the last message to open for editing: a count, so asking twice opens it twice. */
   const [editAsked, setEditAsked] = useState(0);
   const sessionActions = useSessionActions();
@@ -124,7 +139,6 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const answer = useAnswer();
   const offerings = useOfferings();
   const dock = useDock();
-  useMarkSeen(sessionId);
 
   const session = useQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }) });
   const timelines = useQuery({ queryKey: keys.sessions.timelines(sessionId), queryFn: () => client.sessions.timelines({ sessionId }) });
@@ -220,6 +234,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     void refresh();
   };
 
+  /** The send in flight, the stored turns when it went out (to tell a new turn from a read that already holds one), and the follow event it may ask (None: already answered, replaced, or refused). */
+  const pendingSend = useRef<{ readonly stored: number; event: SendAsk } | null>(null);
   const send = useMutation({
     mutationFn: async ({ text, files, references }: Outgoing) => {
       const result: { value: Awaited<ReturnType<typeof client.turns.start>> | null } = { value: null };
@@ -233,8 +249,22 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       if (result.value === null) throw new Error("This session already has a send in flight.");
       return result.value;
     },
-    onSuccess: (started, { text }) => settle(started, text),
-    onError: notifyError,
+    onMutate: () => {
+      // Asked when the send goes out, on the state of the follow machine then: a reveal that a cancel, a jump or a person's own scroll took over meanwhile is not started again (SendScroll.ts).
+      const stored = queries.getQueryData<Transcript>(threadKey)?.items.length ?? 0;
+      const event = scroller.current === null ? null : sendScrollOf(scroller.current.state(), stored, stored + 1);
+      pendingSend.current = { stored, event: event !== null && event.type === FollowEventType.RevealRequired ? event : null };
+    },
+    onSuccess: (started, { text }) => {
+      settle(started, text);
+      // Only a turn that started (not a queued message, a command or a refusal) has a user message to reveal, and only when the thread now holds it (a new turn).
+      const asked = pendingSend.current;
+      pendingSend.current = null;
+      if (asked === null || asked.event === null || started.turn === null || scroller.current === null) return;
+      // The thread already holds the new turn (the turn's own read may have brought it): only then is there a message to reveal.
+      if ((queries.getQueryData<Transcript>(threadKey)?.items.length ?? 0) > asked.stored) scroller.current.send(asked.event);
+    },
+    onError: (error) => { pendingSend.current = null; notifyError(error); },
     onSettled: (_result, _error, { files }) => files.length === 0 ? undefined : queries.invalidateQueries({ queryKey: keys.files.all }),
   });
 
@@ -428,6 +458,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const lastView = views[views.length - 1];
   const open = lastView === undefined ? undefined : presented(lastView);
   const running = open !== undefined && open.live;
+  useMarkSeen(sessionId, running);
   const archived = session.data !== undefined && isArchived(session.data.session);
   const transcriptState = loadState(transcript);
   const mutation = mutationOf({ send: send.isPending, regenerate: false, answer: answer.isPending, cancel: cancel.isPending, branch: branch.isPending });
@@ -498,7 +529,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} onReveal={revealTurn} />}>
+        <TranscriptScroller handle={scroller} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />

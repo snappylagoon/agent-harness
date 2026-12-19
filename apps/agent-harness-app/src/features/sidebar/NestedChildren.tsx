@@ -18,9 +18,9 @@ import { RowKind, rowActions } from "./RowMenu";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
 
-// Shared by the Chats and Projects lists. Only the visible root reads its whole delegate tree, once (`useNestedDisclosure`: the root row's toggle
-// and the strip below it share the read, the expanded state and the list id). The disclosure button sits in the root row's hover actions
-// (`SubAgentToggle`), a sibling of the parent link; the strip below the row is the info row, and a press on its blank space toggles too.
+// Shared by the Chats and Projects lists. Each session row reads its delegate tree once (`useNestedDisclosure`: the row's toggle and the strip
+// below it share the read, the expanded state and the list id). When a session has sub-agents, `SubAgentToggle` stays visible in the row beside
+// More options; the strip and list below it live inside the same session section container, and a press on the strip's blank space toggles too.
 
 export type NestedDisclosure = {
   readonly query: ReturnType<typeof useDelegates>;
@@ -33,13 +33,14 @@ export type NestedDisclosure = {
   readonly hasChildren: boolean;
 };
 
-/** The root's delegate read and disclosure state, owned by the root row so its toggle and the strip/list of `NestedChildren` stay in sync. */
-export function useNestedDisclosure(rootId: string): NestedDisclosure {
+/** The session's delegate read and disclosure state, owned by the row so its toggle and the strip/list of `NestedChildren` stay in sync. */
+export function useNestedDisclosure(rootId: string, defaultExpanded = true): NestedDisclosure {
   const query = useDelegates({ sessionId: rootId });
   const children = (query.data ?? []).filter((item) => !isArchived(item)).map(rowView);
-  const [expanded, setExpanded] = useState(true);
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const expanded = choice ?? defaultExpanded;
   const listId = useId();
-  const toggle = useCallback((): void => setExpanded((value) => !value), []);
+  const toggle = useCallback((): void => setChoice((current) => !(current ?? defaultExpanded)), [defaultExpanded]);
   const settled = children.length > 0 && !query.isPending && !(query.isError && query.data === undefined);
   return { query, children, expanded, toggle, listId, hasChildren: settled };
 }
@@ -69,19 +70,19 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
   );
 }
 
-/** The strip and the list under the root row. It does not read or hold the disclosure itself: the root row owns it (`useNestedDisclosure`) and passes it in, so its toggle and this strip share one read and one state. */
-export function NestedChildren({ rootId, currentId, disclosure }: { rootId: string; currentId: string | null; disclosure: NestedDisclosure }) {
+/** The strip and the list under the session row. It does not read or hold the disclosure itself: the row owns it (`useNestedDisclosure`) and passes it in, so its toggle and this strip share one read and one state. */
+export function NestedChildren({ rootId, currentId, disclosure, showStatus = true }: { rootId: string; currentId: string | null; disclosure: NestedDisclosure; showStatus?: boolean }) {
   const { query, children, expanded, toggle, listId } = disclosure;
   const dock = useFlag("dockEnabled");
   const run = useRowActionRunner();
   if (query.isPending) {
-    return <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading sub-agents...</p>;
+    return showStatus ? <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading sub-agents...</p> : null;
   }
   if (query.isError && query.data === undefined) {
-    return <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be loaded.</p>;
+    return showStatus ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be loaded.</p> : null;
   }
   if (children.length === 0) {
-    return query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null;
+    return showStatus && query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null;
   }
   const open = (childId: string, name: string): void => {
     navigate(pathFor(SESSION_ROUTE, { id: childId }));
@@ -94,7 +95,7 @@ export function NestedChildren({ rootId, currentId, disclosure }: { rootId: stri
         data-slot="sub-agent-strip"
         data-expanded={expanded}
         onClick={toggle}
-        className="mx-2 flex h-(--chrome-control-height) cursor-pointer items-center gap-0.5 overflow-hidden rounded-md border border-sidebar-border px-1 hover:bg-sidebar-accent/50"
+        className="mx-1 flex h-(--chrome-control-height) cursor-pointer items-center gap-0.5 overflow-hidden rounded-md border border-sidebar-border px-1 hover:bg-sidebar-accent/50"
       >
         {expanded ? (
           <span data-slot="strip-count" className="flex min-w-0 items-center gap-1 px-1 text-xs text-muted-foreground">
@@ -143,7 +144,7 @@ export function NestedChildren({ rootId, currentId, disclosure }: { rootId: stri
               type="button"
               aria-current={child.id === currentId ? "page" : undefined}
               onClick={() => open(child.id, child.name)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
               <span className="min-w-0 flex-1 truncate">{child.name}</span>
               <StateBadge view={child.view} />

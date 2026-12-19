@@ -205,6 +205,14 @@ export async function start(options: {
     return requestError(AiRefusalStage.Tools, "permissions_not_allowed", permissions);
   }
   step.permissions = permissions;
+  step.toolAccess =
+    defaults.toolAccess === null
+      ? request.toolAccess
+      : request.toolAccess === null
+        ? defaults.toolAccess
+        : aiToolAccessRank(request.toolAccess) < aiToolAccessRank(defaults.toolAccess)
+          ? request.toolAccess
+          : defaults.toolAccess;
 
   // 2d · whether a person who cannot be held for is waited for: a request may turn suspending off, never on
   const wait = resolveWaitSettings(defaults.wait);

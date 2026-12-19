@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import { AiPermissionMode, aiPermissionSettingsEffectiveMode, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
+import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
 import { BEDROCK_CONVERSE, OLLAMA, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
@@ -13,7 +13,7 @@ import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness
 import type { AiContent } from "@agent-harness/core/Messages";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { startModelGateway } from "../model-gateway";
-import { mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
+import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 /**
@@ -27,7 +27,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
  *
  * - Claude Code reports its version in the stream (`system/init`) and is told about our endpoint by a file
  *   (`--mcp-config`) and a permission prompt tool; every MCP call carries `_meta["claudecode/toolUseId"]`. Our tools are
- *   `mcp__atlas__<tool>`. The turn is one CLI process, so the budget is given to it: `--max-turns` from `maxSteps` (left
+ *   `mcp__agha__<tool>`. The turn is one CLI process, so the budget is given to it: `--max-turns` from `maxSteps` (left
  *   out when none: no limit) and `--max-budget-usd` from what is left of `maxCostUsd`. Its own stops come back as
  *   `max_turns` / `budget` (`error_max_turns`, `error_max_budget_usd`).
  * - On a model that is not Anthropic's, Claude Code speaks only Anthropic's Messages API. On Bedrock it sends Anthropic's
@@ -118,8 +118,9 @@ class ModelEndpoint implements IAiCliModelEndpoint {
   }
 }
 
-/** Translate our permission mode to Claude Code's `--permission-mode` flag. */
-export function claudePermissionMode(mode: AiPermissionMode): string {
+/** Translate our permission mode to Claude Code's `--permission-mode` flag. Read-only agents stay in `default`. */
+export function claudePermissionMode(mode: AiPermissionMode, readOnly = false): string {
+  if (readOnly) return "default";
   if (mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous) return "bypassPermissions";
   if (mode === AiPermissionMode.Auto) return "acceptEdits";
   return "default";
@@ -144,7 +145,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   /** What the CLI calls our MCP server: its tools are `mcp__<server>__<tool>`. */
   readonly server: string;
 
-  constructor(server: string = "atlas") {
+  constructor(server: string = AGHA_MCP_SERVER) {
     this.server = server;
   }
 
@@ -167,6 +168,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   argv(context: AiAgentContext, step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
     const tools = Array.isArray(options.tools) ? options.tools.map(String) : [];
     const mode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
+    const readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
     const argv = [
       "-p",
       "--output-format",
@@ -177,7 +179,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       "--strict-mcp-config",
       "--permission-mode",
       // Explicit, never left to the CLI: matches the session's permission mode.
-      claudePermissionMode(mode),
+      claudePermissionMode(mode, readOnly),
       "--setting-sources",
       // Never the working folder's `.claude/settings*.json` (a repository must not pre-allow its own writes). `user` is
       // the scratch config dir on a route; on the ambient login it is the person's own settings (an empty value means

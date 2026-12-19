@@ -32,7 +32,7 @@ and the distinction between subscription limits, balances and session costs.
 | `packages/agent/src/harness/Registry.ts` | `AiHarnessRegistry` (name to entry); `namedEntry` for name-only entries |
 | `packages/agent/src/harness/Host.ts`, `cli/Host.ts` | what we give a harness (our tools over MCP) and how we answer its approvals and `ask_user_question` |
 | `packages/agent/src/harness/cli/` | `Process`, `Lines`, `Normaliser`, `Prompt`, `Environment`, `Route`, `Harness` (`CliHarness`), `WindowsShim` |
-| `packages/harnesses/src/bindings/` | `ClaudeCode.ts`, `Pi.ts` (+ `assets/pi_atlas_mcp.ts`); Codex is in `packages/harnesses/src/codex/` |
+| `packages/harnesses/src/bindings/` | `ClaudeCode.ts`, `Pi.ts` (+ `assets/pi_agha_mcp.ts`); Codex is in `packages/harnesses/src/codex/` |
 | `packages/harnesses/src/acp/` | `AcpHarness`, `AcpClient`, `AcpSession` (the session machine), `AcpProcess`, `AcpSignals`, the dialects (`Dialect.ts` holds `GROK_DIALECT`; `AntigravityDialect.ts`) |
 | `packages/harnesses/src/availability/` | `Descriptors.ts` (`HARNESS_DESCRIPTORS`), `Availability.ts` (the reducer), `Probe.ts` (`HarnessProbe`), `Models.ts`, `Versions.ts` |
 | `packages/harnesses/src/model-gateway/` | `Gateway.ts`, `Codec.ts`, `codecs/{Anthropic,OpenAiChat,OpenAiResponses,OpenAiCommon}.ts` |
@@ -129,7 +129,7 @@ sequenceDiagram
 What each hop does, from code:
 
 - **Which CLI uses the gateway.** Codex always (`CodexBinding.route` returns `modelEndpoint: true` whatever the provider, and
-  `startModelEndpoint` writes a throw-away `CODEX_HOME` with a `config.toml`; the token goes in `ATLAS_GATEWAY_TOKEN`). Claude
+  `startModelEndpoint` writes a throw-away `CODEX_HOME` with a `config.toml`; the token goes in `AGHA_GATEWAY_TOKEN`). Claude
   Code only for a Bedrock model that is not Anthropic's (`provider.protocol === BEDROCK_CONVERSE && !anthropic(wire)`); an
   Anthropic model on Bedrock uses Claude Code's own Bedrock route, and Ollama is reached at its base URL directly. Pi never
   uses the gateway (`modelEndpoint: false`): Bedrock natively or Ollama through a written `models.json`.
@@ -218,7 +218,7 @@ A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The
 | | `agent-harness` | `claude_code` | `pi` | `codex` | `grok` | `antigravity` |
 |---|---|---|---|---|---|---|
 | Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex app-server` process: JSON-RPC both ways on stdio | `grok agent stdio` process, over ACP (`AcpHarness`, `GROK_DIALECT`) | `agy acp` process, over ACP (`AcpHarness`, `ANTIGRAVITY_DIALECT`) |
-| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__atlas__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_atlas_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: only those needing no approval of ours) | the agent's own tools; we report them as signals. v1 gives it no client file or terminal methods | the agent's own tools, as for `grok` |
+| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__agha__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_agha_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: only those needing no approval of ours) | the agent's own tools plus ours over MCP (`agha`); we report them as signals. v1 gives it no client file or terminal methods | the agent's own tools plus ours over MCP (`agha`), as for `grok` |
 | Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay capped at 60,000 rough tokens). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay for a new thread; **resume supported**: `options.resume` is sent as `thread/resume` | `session/new`, or `session/load` to resume (UNCONFIRMED until the live gate) | as `grok` (UNCONFIRMED until the live gate) |
 | Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | `item/agentMessage/delta` and the reasoning deltas | `session/update` chunks become text and reasoning deltas | as `grok` |
 | Approvals | `hold` | `hold` for our tools: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules. On the ambient route the person's own `~/.claude` settings also apply | `hold`: the extension blocks any tool the person did not approve, fails closed | `hold`: `approvalPolicy: on-request`; server requests go to `AiCliHost.approve` (a yes is `accept`, a refusal cancels the turn) | `hold`: `session/request_permission` is put to the person | `hold`: as `grok` |
@@ -345,6 +345,15 @@ the person's own `grok` install. Turn it on there, or add the row of `config/plu
 - The composer lists these models under the harness in the Model Selector: see [APP.md](APP.md#the-composers-harness-selector-and-models-per-harness).
 
 ## The antigravity harness
+
+**Full access and read-only agents are independent.** Full access controls approval
+prompts; it does not lift an agent's `tools.access: read` or
+`shell_profile: read_only` ceiling. The shipped Orchestrator is read-only and
+delegates implementation to Builder. ACP keeps such an agent in `default` mode,
+even when its session selected Full access. Its execute requests are classified
+from `CommandLine` (Antigravity), `command_line`, or the existing command fields;
+unreadable, unknown or writing commands remain blocked. A CLI may describe a
+policy rejection as "user denied permission" even when no person was asked.
 
 `antigravity` is an ACP agent like `grok`: the plugin `plugin-harnesses/Antigravity` builds an `AcpHarness` with `ANTIGRAVITY_DIALECT` (`packages/harnesses/src/acp/AntigravityDialect.ts`).
 It starts `agy acp` and speaks ACP to it (docs/ACP.md). The loop is Antigravity's; a `session/request_permission` is held for a person

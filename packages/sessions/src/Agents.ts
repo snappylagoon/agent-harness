@@ -30,14 +30,22 @@ export type BuiltAgent = {
   readonly agent: AiAgent;
   readonly revision: string | null;
   readonly definition: Readonly<Record<string, unknown>>;
+  /** Optional tools contributed by active plugin agent extensions (e.g. `issue_read`, `issue_write`). */
+  readonly extraTools?: readonly string[];
 };
 
 /** A `BuiltAgent` (the Python `BuiltAgent(agent, revision=..., definition=...)`). */
 export function builtAgent(
   agent: AiAgent,
-  options: { readonly revision?: string | null; readonly definition?: Readonly<Record<string, unknown>> } = {},
+  options: { readonly revision?: string | null; readonly definition?: Readonly<Record<string, unknown>>; readonly extraTools?: readonly string[] } = {},
 ): BuiltAgent {
-  return { kind: "built_agent", agent, revision: options.revision ?? null, definition: options.definition ?? {} };
+  return {
+    kind: "built_agent",
+    agent,
+    revision: options.revision ?? null,
+    definition: options.definition ?? {},
+    ...(options.extraTools && options.extraTools.length > 0 ? { extraTools: options.extraTools } : {}),
+  };
 }
 
 /** Whether a source returned a `BuiltAgent` rather than a bare `AiAgent`. */

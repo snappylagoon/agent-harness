@@ -60,8 +60,8 @@ describe("the shipped agents", () => {
     expect(agent("core-builder").deny_commands).toContain(rule);
   });
 
-  test("reviewer reports through issue_review once and cannot write the issue", () => {
-    expect([...(agent("reviewer").tools?.enabled ?? [])].sort()).toEqual(["agent_ask_parent", "agent_session", "bash", "issue_read", "issue_review"]);
+  test("reviewer is read-only and cannot write issues (issue_read/issue_review come from task-board plugin)", () => {
+    expect([...(agent("reviewer").tools?.enabled ?? [])].sort()).toEqual(["agent_ask_parent", "agent_session", "bash"]);
     expect(agent("reviewer").tools?.enabled).not.toContain("issue_write");
   });
 

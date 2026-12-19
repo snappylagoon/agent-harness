@@ -50,7 +50,7 @@ test("plugin.<id>.changed refreshes the tool groups", () => {
 });
 test.each([
   ["plugin.notes.note.create", PLUGIN_FAMILY_INVALIDATES],
-  [EventType.PluginEnabled, []],
+  [EventType.PluginEnabled, INVALIDATES[EventType.PluginEnabled]],
   ["plugin.notes.changed", PLUGIN_CHANGED_INVALIDATES],
   ["plugin.notes.ping", []],
   [EventType.MemoryChanged, INVALIDATES[EventType.MemoryChanged]],

@@ -61,6 +61,9 @@
       "@agent-harness/plugin-issue-gate/*": [
         "./packages/plugin-issue-gate/src/*"
       ],
+      "@agent-harness/plugin-task-board/*": [
+        "./packages/plugin-task-board/src/*"
+      ],
       "@agent-harness/plugin-notes-data/*": [
         "./packages/plugin-notes-data/src/*"
       ],

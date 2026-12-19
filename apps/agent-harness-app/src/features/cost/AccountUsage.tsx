@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AccountUsageKind, UsageAccountId, type AccountUsageRow } from "@agent-harness/protocol";
+import { AccountUsageKind, type AccountUsageRow } from "@agent-harness/protocol";
 import { RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -8,6 +8,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { navigate } from "../../router/Router";
 import { AiIcon } from "../models/AiIcon";
+import { iconOf } from "../models/AiIcons";
 
 export const usageMoney = (value: string, currency: string): string => `${currency === "USD" ? "$" : currency === "CNY" ? "¥" : `${currency} `}${Number(value).toFixed(2)}`;
 export function usageReset(value: string | null, now = Date.now()): string {
@@ -15,7 +16,6 @@ export function usageReset(value: string | null, now = Date.now()): string {
   const hours = Math.max(0, Math.ceil((Date.parse(value) - now) / 3_600_000));
   return hours === 0 ? "Reset due" : hours >= 24 ? `Resets in ${Math.floor(hours / 24)}d ${hours % 24}h` : `Resets in ${hours}h`;
 }
-const iconProvider = (id: AccountUsageRow["id"]) => id === UsageAccountId.Codex ? "openai" : id === UsageAccountId.ClaudeCode ? "anthropic" : id === UsageAccountId.Grok ? "xai" : id === UsageAccountId.Antigravity ? "google" : id;
 
 function useAccountUsage() {
   const client = useClient();
@@ -32,7 +32,7 @@ function useAccountUsage() {
 function AccountRows({ accounts }: { accounts: readonly AccountUsageRow[] }) {
   return <ul aria-label="Account usage" className="divide-y">
     {accounts.map(account => <li key={account.id} className="flex gap-3 py-3" data-account={account.id}>
-      <AiIcon provider={iconProvider(account.id)} className="mt-0.5 size-5 shrink-0" />
+      <AiIcon {...iconOf({ providerId: account.id }, account.id)} className="mt-0.5 size-5 shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2"><span className="font-medium">{account.name}</span>{account.state === AccountUsageKind.Limits && account.plan !== null ? <span className="truncate text-xs text-muted-foreground">{account.plan}</span> : null}</div>
         {account.state === AccountUsageKind.Unavailable ? <p className="mt-1 text-xs text-muted-foreground">{account.reason}</p> : account.state === AccountUsageKind.Limits ? <div className="mt-2 space-y-2">
@@ -68,7 +68,7 @@ export function AccountUsageButton() {
     <PopoverTrigger render={<Button variant="ghost" className="h-(--chrome-control-height) w-full min-w-0 justify-start gap-2 px-2 text-xs" aria-label="Account usage and balances" />}>
       <span className="shrink-0 text-muted-foreground">Used</span>
       <span className="flex min-w-0 items-center gap-3 overflow-hidden">
-        {visible.length === 0 ? <span className="truncate text-muted-foreground">{query.isPending ? "Loading usage…" : "View accounts"}</span> : visible.map(account => <span key={account.id} className="flex shrink-0 items-center gap-1.5"><AiIcon provider={iconProvider(account.id)} className="size-4" />{account.state === AccountUsageKind.Limits ? `${account.windows.at(-1)?.usedPercent ?? "—"}%` : account.state === AccountUsageKind.Balance && account.balances[0] !== undefined ? usageMoney(account.balances[0].remaining, account.balances[0].currency) : "View usage"}</span>)}
+        {visible.length === 0 ? <span className="truncate text-muted-foreground">{query.isPending ? "Loading usage…" : "View accounts"}</span> : visible.map(account => <span key={account.id} className="flex shrink-0 items-center gap-1.5"><AiIcon {...iconOf({ providerId: account.id }, account.id)} className="size-4" />{account.state === AccountUsageKind.Limits ? `${account.windows.at(-1)?.usedPercent ?? "—"}%` : account.state === AccountUsageKind.Balance && account.balances[0] !== undefined ? usageMoney(account.balances[0].remaining, account.balances[0].currency) : "View usage"}</span>)}
       </span>
     </PopoverTrigger>
     <PopoverContent side="top" align="start" aria-label="Account usage" className="max-h-[min(42rem,calc(100vh-3rem))] w-[25rem] max-w-[calc(100vw-2rem)] overflow-y-auto p-4"><AccountUsagePanel /></PopoverContent>

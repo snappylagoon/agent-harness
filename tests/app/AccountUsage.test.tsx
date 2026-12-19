@@ -71,3 +71,26 @@ test.each([true, false])("refresh updates the shared footer or retains the previ
     expect(trigger.textContent).toContain("$76.44");
   }
 });
+
+
+test.each([
+  { left: 0, dy: 40, dx: 0, ctrl: false, next: 40, prevented: true },
+  { left: 50, dy: -30, dx: 0, ctrl: false, next: 20, prevented: true },
+  { left: 200, dy: 40, dx: 0, ctrl: false, next: 200, prevented: false },
+  { left: 0, dy: -40, dx: 0, ctrl: false, next: 0, prevented: false },
+  { left: 0, dy: 0, dx: 40, ctrl: false, next: 0, prevented: false },
+  { left: 0, dy: 40, dx: 0, ctrl: true, next: 0, prevented: false },
+])("usage wheel scrolls sideways only when appropriate: %j", ({ left, dy, dx, ctrl, next, prevented }) => {
+  const { view } = setup();
+  const trigger = view.getByRole("button", { name: "Account usage and balances" });
+  const strip = trigger.querySelector<HTMLElement>('[data-slot="account-usage-strip"]')!;
+  Object.defineProperties(strip, { clientWidth: { value: 100 }, scrollWidth: { value: 300 } });
+  strip.scrollLeft = left;
+  const event = new window.WheelEvent("wheel", { deltaY: dy, deltaX: dx, ctrlKey: ctrl, bubbles: true, cancelable: true });
+  // The test DOM WheelEvent constructor omits modifier keys.
+  Object.defineProperty(event, "ctrlKey", { value: ctrl });
+  fireEvent(strip, event);
+  expect(strip.scrollLeft).toBe(next);
+  expect(event.defaultPrevented).toBe(prevented);
+  expect(view.queryByRole("list", { name: "Account usage" })).toBeNull();
+});

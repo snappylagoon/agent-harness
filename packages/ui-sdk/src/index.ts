@@ -79,12 +79,18 @@ export type UiPaneApi = {
   readonly kind?: string;
   /** The session of a `chat` or `tasks` pane (absent for the others). */
   readonly sessionId?: string;
+  /** The project id of the pane's workspace scope when inside a project layout. */
+  readonly projectId?: string | null;
+  /** The currently focused chat session id in the same workspace, if any. */
+  readonly activeSessionId?: string | null;
   /** The terminal of a `terminal` pane. */
   readonly terminalId?: string;
   /** The address of a `browser` pane. */
   readonly url?: string;
   /** Sets the address of a `browser` pane (no effect for another kind). */
   setUrl(url: string): void;
+  /** Navigate to a specific turn in a chat session (add-only host contract). */
+  openAtTurn?(sessionId: string, turnId: string): void;
   /** JSON kept per entry, at most 64000 characters. */
   readonly state: { get(): unknown; set(value: unknown): void };
   setTitle(text: string): void;

@@ -9,6 +9,7 @@
   "capabilities": [
     "contribute_tools",
     "contribute_skills",
+    "contribute_ui",
     "hooks_gate",
     "delegate_options"
   ]

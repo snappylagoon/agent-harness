@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
+import { useTaskBoardAvailable } from "../board/Available";
 import { effortLabel, entryOf, resolvedModel } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
 import { ModelPicker } from "../models/ModelPicker";
@@ -322,6 +323,7 @@ function LabelsChoice({ value, onChange, disabled, held, source }: { value: Memo
  */
 export function SettingsSections({ form, without = [], subject = "this type" }: { form: SettingsForm; without?: readonly SectionName[]; subject?: string }) {
   const origin = useContext(OriginContext);
+  const tasksAvailable = useTaskBoardAvailable();
   const offerings = useOfferings();
   const { draft, edit, report } = form;
   const entries = useMemo(() => (offerings.data ?? []).map(entryOf), [offerings.data]);
@@ -375,7 +377,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
         </Section>
       ) : null}
 
-      {shown("tasks") ? (
+      {shown("tasks") && tasksAvailable ? (
         <Section title="Tasks" help={`How the tasks that sub-agents of ${subject} finish are checked.`}>
           <>
             <SettingsRow label="Review finished tasks with a reviewer" description="When a sub-agent finishes a task, a reviewer agent checks it before the task closes. Off: the task waits for you." source={source(DELEGATION_REVIEW_PATH)}>

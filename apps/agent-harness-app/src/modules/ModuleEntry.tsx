@@ -15,7 +15,7 @@ import { navigate, useHashPath } from "../router/Router";
 import { recordPluginCrash } from "../slots/Crashes";
 import type { ModuleView } from "../slots/Narrow";
 import { APP_CONTRACT, UiSlot } from "../slots/Slots";
-import { isDesktop, loadUiModule } from "./Loader";
+import { hasBundledUiModule, isDesktop, loadUiModule } from "./Loader";
 import type { ModuleFactory } from "./Loader";
 import { boxKey, boxLifetime, pickFiles, readBox, sameBox, sendBox, updateBox, useBox, useComposerHost } from "./ComposerApi";
 import { useSessionLines } from "./ChatLines";
@@ -56,11 +56,17 @@ export type ModulePaneApi = {
   readonly kind?: string;
   /** The session of a chat or Tasks pane. */
   readonly sessionId?: string;
+  /** The project id of the pane's workspace scope when inside a project layout. */
+  readonly projectId?: string | null;
+  /** The currently focused chat session id in the same workspace, if any. */
+  readonly activeSessionId?: string | null;
   readonly terminalId?: string;
   /** The address of a browser pane. */
   readonly url?: string;
   /** Sets the address of a browser pane (a no-op for another kind); the built-in shows it when the plugin goes away. */
   setUrl(url: string): void;
+  /** Navigate to a specific turn in a chat session. */
+  openAtTurn(sessionId: string, turnId: string): void;
   readonly state: { get(): unknown; set(value: unknown): void };
   setTitle(text: string): void;
   close(): void;
@@ -105,9 +111,12 @@ export function paneApiFor(plugin: string, entryId: string, pane: PaneContextVal
     id: pane.paneId ?? "",
     ...(pane.ref === null ? {} : { kind: pane.ref.kind }),
     ...(pane.sessionId === null ? {} : { sessionId: pane.sessionId }),
+    ...(pane.projectId === undefined ? {} : { projectId: pane.projectId }),
+    ...(pane.activeSessionId === undefined ? {} : { activeSessionId: pane.activeSessionId }),
     ...(pane.ref?.terminalId == null ? {} : { terminalId: pane.ref.terminalId }),
     ...(pane.ref?.url == null ? {} : { url: pane.ref.url }),
     setUrl: guarded(plugin, (url: string) => (pane.ref?.kind === PaneKind.Browser ? pane.actions?.setUrl(String(url).slice(0, PANE_URL_MAX_CHARS)) : undefined)) as ModulePaneApi["setUrl"],
+    openAtTurn: guarded(plugin, (sessionId: string, turnId: string) => navigate(`/sessions/${encodeURIComponent(sessionId)}?turn=${encodeURIComponent(turnId)}`)) as ModulePaneApi["openAtTurn"],
     state: {
       get: guarded(plugin, () => readPluginState<unknown>(plugin, key)) as ModulePaneApi["state"]["get"],
       set: guarded(plugin, (value: unknown) => {
@@ -258,7 +267,7 @@ function Loading({ title, plugin, view, exportName, entryId, slot }: { title: st
 
 /** One module entry. The inner part is keyed by the file's hash: a new hash is a new module, so its state starts again. */
 export function ModuleEntry({ title, view, exportName, entryId, slot }: { title: string; view: ModuleView; exportName: string; entryId: string; slot: string }) {
-  if (!isDesktop()) {
+  if (!isDesktop() && !hasBundledUiModule(view)) {
     return <ModuleUnavailable plugin={view.plugin} />;
   }
   return <Loading key={view.hash} title={title} plugin={view.plugin} view={view} exportName={exportName} entryId={entryId} slot={slot} />;

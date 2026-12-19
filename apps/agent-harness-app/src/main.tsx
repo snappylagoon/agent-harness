@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Boot } from "./Boot";
 import { installLayoutFlush } from "./features/layout/LayoutStore";
 import { installAttribution } from "./modules/Attribution";
+import { registerBundledUiModules } from "./modules/BundledModules";
 import { installHostObject } from "./modules/HostObject";
 import { ErrorBoundary } from "./lib/ErrorBoundary";
 import { clientReporter, installClientReporting } from "./lib/ClientReport";
@@ -20,6 +21,7 @@ if (root === null) {
 // A UI module reads the host object when it loads and its stray errors are attributed to its plugin: both before the first render.
 installHostObject();
 installAttribution();
+registerBundledUiModules();
 // Long tasks, window errors and unhandled rejections go to the host log (batched, at most 20 a minute, no content): docs/LOGGING.md.
 installClientReporting(window);
 installResizeProbe(window, (options, report) => clientReporter.report({ kind: ClientEventKind.ResizeProbe, name: options.target, ms: report.p95, message: reportMessage(report) }));

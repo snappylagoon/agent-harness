@@ -59,6 +59,8 @@ import type { PaneContextValue } from "./PaneContext";
 import { PaneContext, paneIsReadOnly as paneIsReadOnlyOf } from "./PaneContext";
 import { placePluginPane } from "./Placement";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
+import { projectVisibleTasks } from "./ProjectTasks";
+import { useTaskBoardAvailable } from "../board/Available";
 import { setDockController, useDockKeys } from "./useDockKeys";
 
 // Projection of an explicitly validated workspace scope. Navigation owns address and selection; this adapter draws the document and reports user changes.
@@ -66,9 +68,9 @@ import { setDockController, useDockKeys } from "./useDockKeys";
 
 
 /** The pane kinds this build can draw: chats, Tasks, Browser and Changes always, terminals only when the host advertises them (`meta.info`, `features.terminals`), plugin panes only when a plugin offers an `app.pane` entry. */
-export const paneKindsAvailable = (host: { readonly terminals: boolean; readonly pluginPanes?: boolean } = { terminals: false }): readonly PaneKind[] => [
+export const paneKindsAvailable = (host: { readonly terminals: boolean; readonly pluginPanes?: boolean; readonly tasks?: boolean } = { terminals: false }): readonly PaneKind[] => [
   PaneKind.Chat,
-  PaneKind.Tasks,
+  ...(host.tasks === false ? [] : [PaneKind.Tasks]),
   PaneKind.Browser,
   PaneKind.Changes,
   PaneKind.File,
@@ -251,7 +253,12 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
     [scope, paneId, pluginEntries,ref?.kind,browserRuntime.kind],
   );
   const paneRef = useMemo<PaneContextValue["ref"]>(() => (ref === undefined ? null : { kind: ref.kind, terminalId: ref.terminalId ?? null, url: ref.url ?? null }), [ref?.kind, ref?.terminalId, ref?.url]);
-  const value = useMemo<PaneContextValue>(() => ({ paneId, sessionId, ref: paneRef, focused, readOnly, actions }), [paneId, sessionId, paneRef, focused, readOnly, actions]);
+  const projectId = scope.kind === LayoutScopeKind.Project ? scope.id : null;
+  const activeSessionId = chatSessionOf(doc);
+  const value = useMemo<PaneContextValue>(
+    () => ({ paneId, sessionId, projectId, activeSessionId, ref: paneRef, focused, readOnly, actions }),
+    [paneId, sessionId, projectId, activeSessionId, paneRef, focused, readOnly, actions],
+  );
   const replacements = usePaneReplacements();
   const pluginEntry = ref?.kind === PaneKind.Plugin ? pluginEntries.find((entry) => entry.id === ref.pluginEntry) : undefined;
   const pluginTitle = ref?.kind === PaneKind.Plugin ? (ref.title ?? pluginEntry?.label ?? null) : null;
@@ -339,7 +346,9 @@ export function PaneHost({ scope }: { scope: LayoutScope }) {
   const scopeKey=layoutKey(scope.kind,scope.id);return <BrowserRuntimeProvider key={scopeKey} scopeKey={scopeKey}><WorkspacePaneHost scope={scope}/></BrowserRuntimeProvider>;
 }
 function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
-  const { doc } = useLayout(scope);
+  const { doc: storedDoc } = useLayout(scope);
+  const tasksAvailable = useTaskBoardAvailable();
+  const doc = useMemo(() => projectVisibleTasks(storedDoc, tasksAvailable), [storedDoc, tasksAvailable]);
   const dock = useFlag("dockEnabled");
   const navigation = useWorkspaceNavigation();
   const revision = navigation?.state.requestId ?? 0;

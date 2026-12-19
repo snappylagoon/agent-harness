@@ -6,6 +6,7 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { useClient } from "../client/ClientProvider";
 import { keys } from "../client/Query";
 import { retainModules } from "../modules/Loader";
+import { markUiContributionsSynced } from "../features/board/Available";
 import { contributionsOf } from "./Manifest";
 import type { UiView } from "./Manifest";
 import { readModuleView } from "./Narrow";
@@ -195,6 +196,7 @@ export function UiSync() {
     }
     revision.current = `${data.revision}`;
     applyViews(registry, data.items, known.current, new Map(data.owners.map((row) => [row.owner, row.rev])));
+    markUiContributionsSynced(true);
   }, [data, registry, preview, safe]);
   return (
     <>

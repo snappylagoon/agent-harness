@@ -40,6 +40,8 @@ export type RowFacts = {
   readonly running: boolean;
   /** A sub-agent that finished and the person has not opened yet. */
   readonly unseen: boolean;
+  /** Whether the Task Board plugin is available (default true). */
+  readonly tasks?: boolean;
 };
 
 export const NO_FACTS: RowFacts = { dock: false, running: false, unseen: false };
@@ -73,6 +75,8 @@ export function rowActions(kind: RowKind, facts: RowFacts = NO_FACTS): RowAction
         return facts.dock;
       case RowAction.MarkSeen:
         return facts.unseen;
+      case RowAction.OpenTasks:
+        return facts.tasks !== false;
       case RowAction.Stop:
         return facts.running;
       default:

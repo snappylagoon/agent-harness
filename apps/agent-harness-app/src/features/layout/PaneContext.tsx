@@ -10,6 +10,10 @@ import type { LayoutDoc, PaneId } from "./Layout";
 export type PaneContextValue = {
   readonly paneId: PaneId | null;
   readonly sessionId: string | null;
+  /** The project id of the pane's layout scope, when inside a project layout. */
+  readonly projectId?: string | null;
+  /** The active chat session id in the same workspace, if any. */
+  readonly activeSessionId?: string | null;
   /** What the layout keeps of the pane, given to a plugin that replaces its kind (`api.pane`): the kind, a terminal's id, a browser's address. */
   readonly ref: { readonly kind: PaneKind; readonly terminalId: string | null; readonly url: string | null } | null;
   /** The pane has the keyboard (mark_seen, the hash); it does not decide whether the pane streams. */

@@ -13,6 +13,7 @@ import { registerTaskBoardAgentExtensions } from "./AgentExtensions";
 import { ISSUE_GATE_DELEGATE_OPTIONS_ID, ISSUE_GATE_HOOK_ID, ISSUE_GATE_MATCHER, issueGateDecision } from "./Gate";
 import { TaskBoardService } from "./Service";
 import { registerTaskBoardSkills } from "./Skills";
+import { registerTaskBoardUi } from "./Ui";
 
 /**
  * Options for the bundled `task-board` core plugin.
@@ -46,10 +47,11 @@ function storageOf(ctx: Context): IStorageSeam {
  */
 export default definePlugin<TaskBoardOptions>({
   name: "task-board",
-  inject: ["tools", "skills", "hooks", "delegates"],
+  inject: ["tools", "skills", "hooks", "delegates", "ui"],
   capabilities: [
     PluginCapability.ContributeTools,
     PluginCapability.ContributeSkills,
+    PluginCapability.ContributeUi,
     PluginCapability.HooksGate,
     PluginCapability.DelegateOptions,
   ],
@@ -109,6 +111,7 @@ export default definePlugin<TaskBoardOptions>({
         }),
         registerTaskBoardSkills(ctx),
         registerTaskBoardAgentExtensions(ctx),
+        registerTaskBoardUi(ctx),
       ];
     };
     const unmountNewSurfaces = (): void => {

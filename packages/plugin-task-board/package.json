@@ -10,6 +10,8 @@
     "./Service": "./src/Service.ts",
     "./Gate": "./src/Gate.ts",
     "./Skills": "./src/Skills.ts",
+    "./Ui": "./src/Ui.ts",
+    "./ui": "./src/ui/TaskBoardPane.tsx",
     "./*": {
       "repo": "./src/*.ts"
     }
@@ -25,11 +27,14 @@
     "@agent-harness/plugin-secrets": "workspace:*",
     "@agent-harness/plugin-tools": "workspace:*",
     "@agent-harness/sessions": "workspace:*",
+    "@agent-harness/ui-sdk": "workspace:*",
     "@deepseek-ai/cordis": "^4.1.0",
+    "react": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.0",
     "typescript": "^7.0.2"
   }
 }

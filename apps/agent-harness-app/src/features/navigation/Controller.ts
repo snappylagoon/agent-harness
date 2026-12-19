@@ -7,6 +7,7 @@ import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { Axis, LayoutScopeKind, PaneKind } from "../layout/Constants";
 import { SessionActivation, activateSession, closePane, focusPane, groupsOf, isDraftPane, newChatPaneId, openDraftPane, openPane, openSessionPane, sessionPaneOf, splitActive, updatePaneRef } from "../layout/Layout";
 import { openGrid } from "../layout/SplitGrid";
+import { isTaskBoardAvailable } from "../board/Available";
 import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 import { getLayout, observeLayouts, relocateSessionPanes, updateLayout } from "../layout/LayoutStore";
@@ -182,7 +183,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
       if (!refresh && placement === null && requestParams.get(GRID_PARAM) === null && requestParams.get("duplicate") === null && !requestParams.has("beside_session") && activateOpenTab(requestId, target, route, mode, requestResolution.signal)) return;
       if (route.kind === WorkspaceRouteKind.LegacyBoard) {
         const projectId = new URLSearchParams(target.split("?")[1] ?? "").get("project") ?? (previous !== null && (previous.route.kind === "workspace" || previous.route.kind === "new") && previous.route.scope.kind === LayoutScopeKind.Project ? previous.route.scope.id : null);
-        target = projectId === null ? PROJECTS_PATH : panePath({ kind: LayoutScopeKind.Project, id: projectId }, projectTasksPaneId(projectId));
+        target = projectId === null ? PROJECTS_PATH : isTaskBoardAvailable() ? panePath({ kind: LayoutScopeKind.Project, id: projectId }, projectTasksPaneId(projectId)) : workspacePath({ kind: LayoutScopeKind.Project, id: projectId });
         route = parseWorkspaceRoute(target); mode = "replace";
       }
       if (refresh && route.kind === WorkspaceRouteKind.Workspace && route.scope.kind === LayoutScopeKind.Project) {

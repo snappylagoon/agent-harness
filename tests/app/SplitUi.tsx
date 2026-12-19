@@ -231,8 +231,12 @@ export function splitTests(): void {
       const unavailable = await menu.findByRole("menuitem", { name: "release-notes-writer" });
       expect(unavailable.hasAttribute("data-disabled")).toBe(true);
       expect(unavailable.getAttribute("title")).toContain("Missing on this machine");
+      fireEvent.focus(await menu.findByRole("menuitem", { name: "code-reviewer" }));
+      const trigger = surface === "dock" ? within(document.body).getByRole("menuitem", { name: label }) : view.getByRole("button", { name: label });
+      expect(trigger.closest("[data-split-state]")?.getAttribute("data-split-state")).toBe("open");
       fireEvent.keyDown(within(document.body).getByRole("menu", { name: label }), { key: "Escape" });
       await waitUntilGone(() => within(document.body).queryByRole("menu", { name: label }), { timeout: 3000 });
+      expect(document.querySelector("[data-split-state=open]")).toBeNull();
       expect((await demo.client.sessions.list({})).items.length).toBe(before);
     });
 

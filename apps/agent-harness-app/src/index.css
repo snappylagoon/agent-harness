@@ -9,6 +9,8 @@
 
 /* Streamdown's structural utilities; Markdown.tsx owns element styles and theme tokens. */
 @source "../node_modules/streamdown/dist/*.js";
+@source "../node_modules/@streamdown/mermaid/dist/*.js";
+@source "../node_modules/@streamdown/math/dist/*.js";
 
 @layer base {
   * {

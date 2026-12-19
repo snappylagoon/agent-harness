@@ -67,6 +67,7 @@ property utilities. They are not aliases to identically named `@theme` variables
 
 | Property | Default | Current consumption |
 | --- | --- | --- |
+| `--diff-added` | `oklch(0.65 0.16 145)` | File-change addition counts and CodeMirror inserted-line backgrounds; exposed as `text-diff-added` |
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |
 | `--radius-selector` | `calc(var(--radius) * 0.8)` | Reserved for selector adapters |
 | `--radius-box` | `calc(var(--radius) * 1.4)` | Reserved for container adapters |

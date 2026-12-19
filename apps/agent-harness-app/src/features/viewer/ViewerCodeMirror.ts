@@ -1,4 +1,4 @@
-// The only module that statically imports CodeMirror. It is reached through `CodeViewer`, which only `LazyCodeViewer` loads (dynamic import).
+// The read-only file viewer adapter, reached through the lazy `CodeViewer` chunk.
 // A read-only editor: line numbers, folding, search, bracket matching, syntax colours from the app's CSS variables (light and dark follow the theme).
 import { defaultKeymap } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from "@codemirror/language";

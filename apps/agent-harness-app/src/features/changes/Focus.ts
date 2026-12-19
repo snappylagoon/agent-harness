@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import { dockScope } from "../layout/useDockKeys";
-import { openChangesPane } from "../layout/Layout";
+import { openTurnDiffPane, openChangesPane } from "../layout/Layout";
 import { updateLayout } from "../layout/LayoutStore";
 
 // "Show this turn in the Changes pane" (the chip of a turn card): the dock opens or focuses its Changes pane on the session, and the pane is asked to scroll to the turn.
@@ -33,4 +33,10 @@ export function showTurnChanges(sessionId: string, turnId: string): void {
 export function resetChangesTarget(): void {
   target = null;
   listeners.forEach((listener) => listener());
+}
+
+/** Review one snapshot file in a normal, restorable dock tab. */
+export function showTurnFileDiff(sessionId: string, turnId: string, path: string): void {
+  const scope = dockScope();
+  if (scope !== null) updateLayout(scope, (doc) => openTurnDiffPane(doc, sessionId, turnId, path));
 }

@@ -7,6 +7,10 @@ import { AgentError } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
+import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
+import { getLayout, resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
+import { setDockController } from "@agent-harness/app/features/layout/useDockKeys";
+import { TurnDiffPane } from "@agent-harness/app/features/changes/TurnDiffPane";
 import { ChangesPane } from "@agent-harness/app/features/changes/ChangesPane";
 import { resetChangesTarget } from "@agent-harness/app/features/changes/Focus";
 import { TurnChip } from "@agent-harness/app/features/changes/TurnChip";
@@ -73,6 +77,8 @@ afterEach(() => {
   cleanup();
   resetSessionFeeds();
   resetChangesTarget();
+  setDockController(null);
+  resetLayouts();
 });
 
 describe("ChangesPane", () => {
@@ -92,7 +98,7 @@ describe("ChangesPane", () => {
     fireEvent.click(open);
     const diff = await found(view.container, "[data-slot=changes-diff]");
     expect(diff.textContent).toContain("old line");
-    expect(diff.querySelector("[data-diff=added]")?.textContent).toContain("new line");
+    expect(diff.querySelectorAll(".cm-content")[1]?.textContent).toContain("new line");
     expect(calls.find((call) => call.method === "diff")?.params).toEqual({ sessionId: "s1", turnId: "t2", path: "src/b.ts" });
   });
 
@@ -151,7 +157,7 @@ describe("TurnChip", () => {
       </>,
     );
     await waitFor(() => expect(view.container.querySelectorAll("[data-slot=turn-changes-chip]")).toHaveLength(2));
-    expect([...view.container.querySelectorAll("[data-slot=turn-changes-chip]")].map((one) => one.textContent)).toEqual(["2 files +1 -4", "1 file +2 -0"]);
+    expect([...view.container.querySelectorAll("[data-slot=turn-changes-chip]")].map((one) => one.textContent)).toEqual(["2 files changed+1 -4Review", "1 file changed+2 -0Review"]);
     expect(calls.filter((call) => call.method === "list")).toHaveLength(1);
   });
 });
@@ -192,7 +198,7 @@ describe("the chip on a TurnCard", () => {
       </>,
     );
     const chip = await found(ui.container, "[data-slot=turn-changes-chip]");
-    expect(chip.textContent).toBe("2 files +1 -4");
+    expect(chip.textContent).toBe("2 files changed+1 -4Review");
     expect(ui.container.querySelectorAll("[data-slot=turn-changes-chip]")).toHaveLength(1);
   });
 });
@@ -211,4 +217,39 @@ describe("ChangesPane branch view", () => {
     await found(view.container, "[data-slot=changes-diff]");
     expect(calls.find((call) => call.method === "branchDiff")?.params).toEqual({ sessionId: "s1", path: "src/b.ts", repo: "web" });
   });
+});
+
+
+describe("inline file review", () => {
+  test("expansion lists the files and a second press collapses them", async () => {
+    const ui = mount(fake(TURNS).client, <TurnChip sessionId="s1" turnId="t2" />);
+    const summary = await found(ui.container, "[aria-expanded]");
+    expect(ui.container.querySelector("[data-slot=turn-changed-file]")).toBeNull();
+    fireEvent.click(summary);
+    expect([...ui.container.querySelectorAll("[data-slot=turn-changed-file]")].map((row) => row.getAttribute("title"))).toEqual(["src/b.ts", "c.txt"]);
+    fireEvent.click(summary);
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+    expect(ui.container.querySelector("[data-slot=turn-changed-file]")).toBeNull();
+  });
+  test("a file tab loads the requested historical file into read-only CodeMirror editors", async () => {
+    const { client, calls } = fake(TURNS);
+    const ui = mount(client, <TurnDiffPane sessionId="s1" turnId="t2" path="src/b.ts" />);
+    await found(ui.container, ".cm-mergeView");
+    expect([...ui.container.querySelectorAll(".cm-content")].map((editor) => editor.textContent)).toEqual(["old line", "new line"]);
+    expect([...ui.container.querySelectorAll(".cm-content")].every((editor) => editor.getAttribute("contenteditable") === "false")).toBe(true);
+    expect(calls.find((call) => call.method === "diff")?.params).toEqual({ sessionId: "s1", turnId: "t2", path: "src/b.ts" });
+  });
+});
+
+test("choosing an inline file opens its snapshot tab, while Review focuses the first file", async () => {
+  const scope = { kind: LayoutScopeKind.Session, id: "file-review-test" };
+  setDockController({ scope, api: () => null });
+  const ui = mount(fake(TURNS).client, <TurnChip sessionId="s1" turnId="t2" />);
+  fireEvent.click(await found(ui.container, "[aria-expanded]"));
+  fireEvent.click(within(ui.container).getByTitle("c.txt"));
+  let doc = getLayout(scope);
+  expect(doc.panes[doc.active!]).toMatchObject({ sessionId: "s1", turnId: "t2", path: "c.txt" });
+  fireEvent.click(within(ui.container).getByRole("button", { name: "Review" }));
+  doc = getLayout(scope);
+  expect(doc.panes[doc.active!]?.path).toBe("src/b.ts");
 });

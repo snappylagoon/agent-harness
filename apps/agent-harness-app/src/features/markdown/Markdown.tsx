@@ -1,5 +1,11 @@
-import { Fragment, memo } from "react";
-import { Block, Streamdown, defaultRemarkPlugins } from "streamdown";
+import { Fragment, memo, useRef, isValidElement } from "react";
+import type { ReactElement } from "react";
+import type { Element, RootContent } from "hast";
+import { math } from "@streamdown/math";
+import type { DiagramPlugin, MermaidConfig } from "@streamdown/mermaid";
+import "./RichBlocks.css";
+import "katex/dist/katex.min.css";
+import { Block, Streamdown, defaultRemarkPlugins, defaultComponents, extractTableDataFromElement, tableDataToMarkdown } from "streamdown";
 import type { BlockProps, Components, StreamdownProps } from "streamdown";
 import { useHighlightedCode } from "@/components/ui/hooks/use-highlighted-code";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -8,6 +14,7 @@ import { native } from "../../native/Native";
 import { probeRender } from "../../lib/RenderProbe";
 import { splitBlocks } from "./Blocks";
 import { safeLinkUrl } from "./Sanitize";
+import { RichBlock } from "./RichBlock";
 
 // The only way untrusted text reaches the page as formatted content. Raw HTML in the text is shown as text, a link is opened outside
 // the app only after the person confirms the address, and an image is never fetched (a remote image is a tracking beacon and a way to
@@ -33,6 +40,43 @@ const MarkdownCode: NonNullable<Components["code"]> = ({ children, className }) 
     : <code className={className === undefined ? CODE : `${className} ${CODE}`}>{children}</code>;
 };
 
+
+function nodeText(node: RootContent): string {
+  return node.type === "text" ? node.value : "children" in node ? node.children.map(nodeText).join("") : "";
+}
+function mathSource(node: Element): string {
+  if (node.tagName === "annotation") return nodeText(node);
+  for (const child of node.children) {
+    if (child.type === "element") { const source = mathSource(child); if (source !== "") return source; }
+  }
+  return "";
+}
+const DefaultCode = defaultComponents.code!;
+const MarkdownPre: NonNullable<Components["pre"]> = ({ children, node }) => {
+  const code = node?.children.find((child): child is Element => child.type === "element" && child.tagName === "code");
+  const source = code === undefined ? "" : nodeText(code);
+  const className = code?.properties.className;
+  const language = /language-([^\s]+)/.exec(Array.isArray(className) ? className.join(" ") : String(className ?? ""))?.[1] ?? "text";
+  return <RichBlock type={language === "mermaid" ? "Mermaid" : language} copyText={() => source}>
+    {language === "mermaid" && isValidElement(children)
+      ? <DefaultCode {...(children as ReactElement<{ children: string; className?: string }>).props} data-block="true" />
+      : <pre className="overflow-auto rounded-b-md bg-muted p-2 font-mono text-[0.8125rem] [&_code]:bg-transparent [&_code]:p-0">{children}</pre>}
+  </RichBlock>;
+};
+const MarkdownTable: NonNullable<Components["table"]> = ({ children }) => {
+  const root = useRef<HTMLDivElement>(null);
+  return <RichBlock type="Table" transparent copyText={() => {
+    const table = root.current?.querySelector("table");
+    return table == null ? "" : tableDataToMarkdown(extractTableDataFromElement(table));
+  }}><div ref={root}><Table>{children}</Table></div></RichBlock>;
+};
+const MarkdownSpan: NonNullable<Components["span"]> = ({ children, className, node, ...props }) => {
+  if (className?.split(" ").includes("katex-display") && node !== undefined) {
+    return <RichBlock type="KaTeX" copyText={() => mathSource(node)}><div className="overflow-x-auto rounded-b-md bg-muted p-2"><span className={className}>{children}</span></div></RichBlock>;
+  }
+  return <span {...props} className={className}>{children}</span>;
+};
+
 // The look of formatted text: Tailwind classes on each element (there is no typography plugin and no global element CSS).
 const components: Components = {
   // Explicit margins retain our spacing over Streamdown's first/last-child resets.
@@ -50,9 +94,10 @@ const components: Components = {
   em: ({ children }) => <em>{children}</em>,
   blockquote: ({ children }) => <blockquote className="mb-2! border-l-2 pl-3 text-muted-foreground">{children}</blockquote>,
   hr: () => <hr className="my-3!" />,
-  pre: ({ children }) => <pre className="mb-2! overflow-auto rounded-md bg-muted p-2 font-mono text-[0.8125rem] [&_code]:bg-transparent [&_code]:p-0">{children}</pre>,
+  pre: MarkdownPre,
+  span: MarkdownSpan,
   code: MarkdownCode,
-  table: ({ children }) => <Table className="mb-2!">{children}</Table>,
+  table: MarkdownTable,
   thead: ({ children }) => <TableHeader>{children}</TableHeader>,
   tbody: ({ children }) => <TableBody>{children}</TableBody>,
   tr: ({ children }) => <TableRow>{children}</TableRow>,
@@ -93,6 +138,20 @@ const components: Components = {
 
 const urlTransform = (url: string): string => safeLinkUrl(url) ?? "";
 const noPlugins: [] = [];
+// Diagram code is loaded only when a Mermaid fence is rendered.
+const mermaid: DiagramPlugin = {
+  name: "mermaid", type: "diagram", language: "mermaid",
+  getMermaid(initial) {
+    let config: MermaidConfig = initial ?? {};
+    return {
+      initialize(next) { config = next; },
+      async render(id, source) {
+        const { createMermaidPlugin } = await import("@streamdown/mermaid");
+        return createMermaidPlugin().getMermaid({ ...config, securityLevel: "strict", flowchart: { ...config.flowchart, htmlLabels: false } }).render(id, source);
+      },
+    };
+  },
+};
 const remarkPlugins = Object.values(defaultRemarkPlugins);
 const singleBlock = (text: string): string[] => [text];
 const linkSafety = { enabled: false } as const; // Our link component owns confirmation and native opening.
@@ -106,6 +165,8 @@ const StreamdownBlock = memo(function StreamdownBlock(props: BlockProps) {
 /** One theme and safety policy for every formatted surface; GFM enables tables while raw HTML stays disabled. */
 const markdownOptions = {
   components, urlTransform, remarkPlugins, rehypePlugins: noPlugins,
+  plugins: { math, mermaid },
+  mermaid: { config: { securityLevel: "strict", flowchart: { htmlLabels: false } } },
   controls: false, linkSafety, BlockComponent: StreamdownBlock,
   className: "min-w-0 break-words space-y-0", parseIncompleteMarkdown: false,
 } satisfies Omit<StreamdownProps, "children">;

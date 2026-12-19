@@ -1,20 +1,17 @@
-import { CornerUpRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { ArrowRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Tip } from "../sidebar/Tip";
-import { panelNote, actionsOf } from "./QueueMachines";
-import type { PanelMode } from "./QueueMachines";
+import { actionsOf } from "./QueueMachines";
 import { textOfEntry } from "./useQueue";
 import type { QueueItem, UseQueue } from "./useQueue";
 
-// The queue menu's body (lazy: it loads when the menu first opens): the note about a locked or paused queue, and two groups. Steering is what the
+// The inline queue card's body (lazy): Steering and Queued groups. Steering is what the
 // running turn applies at its next step; Queued is what becomes the next turns. Each item is a two-line preview with its buttons to the right:
 // Steer, Edit and Delete for a queued message; Delete only for a steering one (a steer is taken back and said again, never edited).
 
 export type QueuePanelProps = {
   readonly queue: UseQueue;
-  readonly mode: PanelMode;
-  readonly running: boolean;
   readonly onEdit: (requestId: string) => void;
 };
 
@@ -30,7 +27,7 @@ function Row({ item, steerable, queue, onEdit }: { item: QueueItem; steerable: b
             <>
               <Tip label="Steer: stop the running command and answer now">
                 <Button type="button" variant="ghost" size="icon-xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
-                  <CornerUpRightIcon />
+                  <ArrowRightIcon />
                 </Button>
               </Tip>
               <Tip label="Edit">
@@ -62,7 +59,7 @@ function Group({ title, items, steerable, queue, onEdit }: { title: string; item
   }
   return (
     <section aria-label={title} className="flex flex-col">
-      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+      <h3 className={steerable && queue.steering.length === 0 ? "sr-only" : "text-xs font-medium text-muted-foreground"}>{title}</h3>
       <ul className="divide-y">
         {items.map((item) => (
           <Row key={item.entry.id} item={item} steerable={steerable} queue={queue} onEdit={onEdit} />
@@ -72,15 +69,9 @@ function Group({ title, items, steerable, queue, onEdit }: { title: string; item
   );
 }
 
-export default function QueuePanel({ queue, mode, running, onEdit }: QueuePanelProps) {
-  const note = panelNote(mode, running);
+export default function QueuePanel({ queue, onEdit }: QueuePanelProps) {
   return (
     <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
-      {note === null ? null : (
-        <p role="status" data-slot="queue-note" className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
-          {note}
-        </p>
-      )}
       <Group title="Steering (said right away)" items={queue.steering} steerable={false} queue={queue} onEdit={onEdit} />
       <Group title="Queued (next turns)" items={queue.queued} steerable queue={queue} onEdit={onEdit} />
     </div>

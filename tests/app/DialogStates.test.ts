@@ -67,27 +67,27 @@ describe("fact dialog", () => {
 describe("composer popup", () => {
   const plus = (sub: string | null): Popup => ({ kind: PopupKind.Plus, sub: sub as never });
   const open = (popup: Popup): PopupEvent => ({ type: PopupEventType.Open, popup: popup as never });
-  const queue: Popup = { kind: PopupKind.Queue };
+  const meter: Popup = { kind: PopupKind.Meter };
   const subOpened = (sub: string): PopupEvent => ({ type: PopupEventType.Plus, event: { type: PlusEventType.SubOpened, sub: sub as never } });
   const plusClosed: PopupEvent = { type: PopupEventType.Plus, event: { type: PlusEventType.Closed } };
   test.each([
-    ["queue opens on nothing", NO_POPUP, open(queue), queue],
-    ["/queue while the + menu is open replaces it: one popup", plus(null), open(queue), queue],
+    ["meter opens on nothing", NO_POPUP, open(meter), meter],
+    ["the meter while the + menu is open replaces it: one popup", plus(null), open(meter), meter],
     ["help replaces the meter", { kind: PopupKind.Meter } as Popup, open({ kind: PopupKind.Help, search: "x" }), { kind: PopupKind.Help, search: "x" }],
-    ["the + menu opened by a command takes over from the queue", queue, { type: PopupEventType.Plus, event: { type: PlusEventType.Opened, sub: "tools" as never } }, plus("tools")],
+    ["the + menu opened by a command takes over from the meter", meter, { type: PopupEventType.Plus, event: { type: PlusEventType.Opened, sub: "tools" as never } }, plus("tools")],
     ["a submenu of the + menu opens inside it", plus(null), subOpened("tools"), plus("tools")],
-    ["a submenu event while another popup shows changes nothing", queue, subOpened("tools"), queue],
+    ["a submenu event while another popup shows changes nothing", meter, subOpened("tools"), meter],
     ["the + menu closing itself", plus("tools"), plusClosed, NO_POPUP],
-    ["the + menu closing late while the queue shows keeps the queue", queue, plusClosed, queue],
+    ["the + menu closing late while the meter shows keeps the meter", meter, plusClosed, meter],
     ["close of the showing popup", { kind: PopupKind.Meter } as Popup, { type: PopupEventType.Close, kind: PopupKind.Meter }, NO_POPUP],
-    ["close of a popup that was replaced is ignored", queue, { type: PopupEventType.Close, kind: PopupKind.Meter }, queue],
+    ["close of a popup that was replaced is ignored", meter, { type: PopupEventType.Close, kind: PopupKind.Help }, meter],
   ] as const)("%s", (_name, state, event, expected) => {
     expect(reducePopup(state as Popup, event as PopupEvent)).toEqual(expected as never);
   });
 
   test("the + menu's own state is open only while it is the popup", () => {
     expect(plusOf(plus("tools"))).toEqual({ kind: PlusKind.Open, sub: "tools" } as never);
-    expect(plusOf(queue).kind).toBe(PlusKind.Closed);
+    expect(plusOf(meter).kind).toBe(PlusKind.Closed);
   });
 });
 

@@ -1,12 +1,12 @@
-import { ListIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { Suspense, lazy } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Item } from "@/components/ui/item";
+import { panelNote } from "./QueueMachines";
 import type { UseQueue } from "./useQueue";
-
-// The "Queue (n)" button above the composer, shown only while something waits, and the menu it opens (QueuePanel, loaded on first open).
-// Edit closes the menu: the message goes into the composer, and the person reopens the menu to see the lock.
 
 const QueuePanel = lazy(() => import("./QueuePanel"));
 
@@ -14,34 +14,36 @@ export type QueueMenuProps = {
   readonly queue: UseQueue;
   readonly running: boolean;
   readonly onEdit: (requestId: string) => void;
-  /** The menu is open: the composer owns this, so `/queue` can open it. */
+  /** Independent presentation preference; /queue expands it without opening a popup. */
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 };
 
+// No entries: absent. Entries arrive: expanded by default. Toggle collapses or expands;
+// /queue expands; a picker temporarily hides the card without changing its expansion.
+// Row actions, failures and edit locks remain owned by useQueue and QueueMachines.
 export function QueueMenu({ queue, running, onEdit, open, onOpenChange }: QueueMenuProps) {
-  if (queue.depth === 0) {
-    return null;
-  }
+  if (queue.depth === 0) return null;
+  const note = panelNote(queue.mode, running);
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={<Button type="button" variant="outline" size="xs" data-slot="queue-button" />}>
-        <ListIcon data-icon="inline-start" />
-        {`Queue (${queue.depth})`}
-      </PopoverTrigger>
-      <PopoverContent align="end" side="top" className="w-96 max-w-[calc(100vw-2rem)]" aria-label="Queue">
-        <Suspense fallback={null}>
-          <QueuePanel
-            queue={queue}
-            mode={queue.mode}
-            running={running}
-            onEdit={(requestId) => {
-              onOpenChange(false);
-              onEdit(requestId);
-            }}
-          />
-        </Suspense>
-      </PopoverContent>
-    </Popover>
+    <Collapsible open={open} onOpenChange={onOpenChange}>
+      <Item variant="outline" className="flex-col flex-nowrap items-stretch gap-1 rounded-(--composer-radius) bg-muted/40" render={<section aria-label="Queued messages" data-slot="queue-card" />}>
+        <div className="flex min-w-0 items-center gap-2">
+          <h3 className="shrink-0 text-sm font-medium">Queued Messages</h3>
+          <Badge variant="secondary" aria-live="polite">{queue.depth}</Badge>
+          <p data-slot="queue-note" role={note === null ? undefined : "status"} className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={note ?? undefined}>
+            {note ?? (running ? "Sends after agent finishes working" : "Waiting to send")}
+          </p>
+          <CollapsibleTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label={`Queued messages (${queue.depth})`} />}>
+            <ChevronDownIcon className={open ? "rotate-180" : undefined} />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <Suspense fallback={null}>
+            <QueuePanel queue={queue} onEdit={onEdit} />
+          </Suspense>
+        </CollapsibleContent>
+      </Item>
+    </Collapsible>
   );
 }

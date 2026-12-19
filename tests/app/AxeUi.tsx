@@ -222,15 +222,15 @@ export function axeTests(): void {
     });
 
     test.each([
-      ["the open queue menu", false],
+      ["the inline queue card", false],
       ["the composer editing a queued message", true],
     ])("%s has no violation", async (_name, editing) => {
       const world = await seeded();
       await world.connection.client.turns.start({ sessionId: world.sessionId, message: "queued for later" });
       window.location.hash = `#/sessions/${world.sessionId}`;
       const view = render(<App connection={world.connection} />);
-      fireEvent.click(await view.findByRole("button", { name: "Queue (1)" }));
-      const menu = await waitFor(() => within(document.body).getByRole("dialog", { name: "Queue" }));
+      await view.findByRole("button", { name: "Queued messages (1)" });
+      const menu = await waitFor(() => within(document.body).getByRole("region", { name: "Queued messages" }));
       if (editing) {
         fireEvent.click(await within(menu).findByRole("button", { name: "Edit message" }));
         await view.findByRole("button", { name: "Save edit" });

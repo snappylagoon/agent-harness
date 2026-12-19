@@ -5,17 +5,16 @@ import type { ComposerModalKind } from "./ComposerModals";
 import { PLUS_CLOSED, PlusEventType, PlusKind, reducePlus } from "./PlusMenuState";
 import type { PlusEvent, PlusState } from "./PlusMenuState";
 
-// The popup the composer shows over the message box: none, the "+" menu (with its submenu), the queue menu, the context meter or the help
-// dialog. One value, so `/queue` while the "+" menu is open replaces it instead of showing two. The "+" menu keeps its own machine
+// The popup the composer shows over the message box: none, the "+" menu (with its submenu), the context meter or the help
+// dialog. One value, so opening another popup replaces the previous one. The "+" menu keeps its own machine
 // (`reducePlus`): this one wraps it and maps it in and out.
 
-export const PopupKind = { None: "none", Plus: "plus", Queue: "queue", Meter: "meter", Help: "help", Modal: "modal" } as const;
+export const PopupKind = { None: "none", Plus: "plus", Meter: "meter", Help: "help", Modal: "modal" } as const;
 export type PopupKind = (typeof PopupKind)[keyof typeof PopupKind];
 
 export type Popup =
   | { readonly kind: typeof PopupKind.None }
   | { readonly kind: typeof PopupKind.Plus; readonly sub: PlusSub | null }
-  | { readonly kind: typeof PopupKind.Queue }
   | { readonly kind: typeof PopupKind.Meter }
   | { readonly kind: typeof PopupKind.Help; readonly search: string }
   /** A modal of `ComposerModals` (folders, skills, MCP servers, tools, plugins); `adding` opens its add form when it has one. */

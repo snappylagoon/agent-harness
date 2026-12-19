@@ -9,7 +9,7 @@ import { body, chat, paste, press, type } from "./ComposerUi";
 import { readBox } from "@agent-harness/app/modules/ComposerApi";
 import { cleanup, fireEvent, waitFor, waitUntilGone, within } from "./Dom";
 
-// The queue menu and the edit of a queued message: the groups, the three buttons of an item, Steer, Delete and Edit, the composer's Editing mode
+// The inline queue card and the edit of a queued message: the groups, the three buttons of an item, Steer, Delete and Edit, the composer's Editing mode
 // (Save, Cancel, Enter, Esc, the stashed draft, the lease that is renewed and may be lost), and the lock a second window sees. The pure
 // machines are proved in QueueMachines.test.ts and ComposerState.test.ts. Registered by `Ui.test.tsx`.
 
@@ -24,13 +24,13 @@ async function queued(...texts: string[]) {
   for (const text of texts) {
     await ui.client.turns.start({ sessionId: ui.sessionId, message: text });
   }
-  const button = await waitFor(() => ui.form.getByRole("button", { name: `Queue (${texts.length})` }), { timeout: 4000 });
+  const button = await waitFor(() => ui.form.getByRole("button", { name: `Queued messages (${texts.length})` }), { timeout: 4000 });
   return { ...ui, button };
 }
 
 const openMenu = async (ui: { button: HTMLElement }) => {
-  fireEvent.click(ui.button);
-  return await waitFor(() => body().getByRole("dialog", { name: "Queue" }));
+  if (ui.button.getAttribute("aria-expanded") === "false") fireEvent.click(ui.button);
+  return await waitFor(() => body().getByRole("region", { name: "Queued messages" }));
 };
 const rowOf = (menu: HTMLElement, text: string): HTMLElement => within(menu).getByText(text).closest("[data-slot=queue-item]") as HTMLElement;
 const buttonsOf = (row: HTMLElement): string[] => within(row).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? "");
@@ -51,10 +51,50 @@ export function queueTests(): void {
     cleanup();
   });
 
-  describe("the queue menu", () => {
-    test("there is no Queue button while nothing waits", async () => {
+  describe("the queue context card", () => {
+    test("there is no queue card while nothing waits", async () => {
       const ui = await chat(true);
-      expect(ui.form.queryByRole("button", { name: /^Queue \(/ })).toBeNull();
+      expect(ui.form.queryByRole("button", { name: /^Queued messages \(/ })).toBeNull();
+    });
+
+    test("queued messages appear inline in the context area above the message box", async () => {
+      const ui = await queued("first");
+      const card = await openMenu(ui);
+      expect(card.closest("[data-slot=chat-composer-context-menu]") !== null).toBe(true);
+      expect(card.compareDocumentPosition(ui.box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(ui.button.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    test("collapsing keeps the count and queued messages; expanding restores the rows", async () => {
+      const ui = await queued("first");
+      fireEvent.click(ui.button);
+      await waitUntilGone(() => body().queryByText("first"));
+      expect(ui.button.getAttribute("aria-expanded")).toBe("false");
+      expect((await waitingTexts(ui)).map((item) => item.text)).toEqual(["first"]);
+      fireEvent.click(ui.button);
+      await waitFor(() => body().getByText("first"));
+    });
+
+    test("an emptied queue disappears and a later message starts expanded", async () => {
+      const ui = await queued("first");
+      fireEvent.click(ui.button);
+      const [first] = await waitingTexts(ui);
+      await ui.client.turns.queue.withdraw({ sessionId: ui.sessionId, requestId: first!.id });
+      await waitUntilGone(() => body().queryByRole("region", { name: "Queued messages" }));
+      await ui.client.turns.start({ sessionId: ui.sessionId, message: "next" });
+      await waitFor(() => expect(ui.form.getByRole("button", { name: "Queued messages (1)" }).getAttribute("aria-expanded")).toBe("true"));
+      await waitFor(() => ui.form.getByText("next"));
+    });
+
+    test.each([true, false])("a picker temporarily hides the queue and restores expanded=%s", async (expanded) => {
+      const ui = await queued("first");
+      if (!expanded) fireEvent.click(ui.button);
+      type(ui.box, "/");
+      await waitFor(() => body().getByRole("listbox", { name: "Commands" }));
+      expect(body().queryByRole("region", { name: "Queued messages" }) === null).toBe(true);
+      fireEvent.keyDown(ui.box, { key: "Escape" });
+      await waitFor(() => expect(ui.form.getByRole("button", { name: "Queued messages (1)" }).getAttribute("aria-expanded")).toBe(String(expanded)));
+      expect(body().getByRole("region", { name: "Approval for write_note" })).toBeTruthy();
     });
 
     test("it has two groups, Steering above Queued, each message in its own", async () => {
@@ -88,13 +128,13 @@ export function queueTests(): void {
       const menu = await openMenu(ui);
       fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Delete message" }));
       await waitUntilGone(() => within(menu).queryByText("first"));
-      await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" }));
+      await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" }));
     });
 
     test("Steer on a turn that takes no steer says so, and the message stays queued", async () => {
       const ui = await chat(true, [], { message: "approve it, no steer" });
       await ui.client.turns.start({ sessionId: ui.sessionId, message: "later" });
-      const menu = await openMenu({ button: await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" })) });
+      const menu = await openMenu({ button: await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" })) });
       fireEvent.click(within(rowOf(menu, "later")).getByRole("button", { name: "Steer message" }));
       await waitFor(() => within(menu).getByText(/takes no message while it works/));
       expect((await waitingTexts(ui))[0]).toMatchObject({ kind: "message" });
@@ -145,13 +185,13 @@ export function queueTests(): void {
       const shown = ui.form.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
       expect(shown).toEqual(expect.arrayContaining(["Cancel edit", "Save edit", "Stop"]));
       expect(shown).not.toContain("Queue message");
-      expect(ui.form.getByRole("status", { name: "" }).textContent).toBe("Editing a queued message");
+      expect(ui.form.getByText("Editing a queued message")).toBeTruthy();
     });
 
     test("the queue is locked while one is edited: the note shows and no item's button works", async () => {
       const ui = await queued("first", "second");
       await startEdit(ui, "second");
-      const menu = await openMenu({ button: ui.form.getByRole("button", { name: "Queue (2)" }) });
+      const menu = await openMenu({ button: ui.form.getByRole("button", { name: "Queued messages (2)" }) });
       expect(within(menu).getByText("Queue locked while you edit")).toBeTruthy();
       for (const text of ["first", "second"]) {
         expect(within(rowOf(menu, text)).getAllByRole("button").every((button) => button.hasAttribute("disabled"))).toBe(true);
@@ -217,7 +257,7 @@ export function queueTests(): void {
       const { connection, client } = demoConnection(() => new Date(now));
       const ui = await chat(true, [], { connection });
       await client.turns.start({ sessionId: ui.sessionId, message: "first" });
-      const button = await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" }));
+      const button = await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" }));
       type(ui.box, "my draft");
       const menu = await openMenu({ button });
       fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Edit message" }));
@@ -312,7 +352,7 @@ export function queueTests(): void {
       await startEdit(ui, "first");
       await ui.client.turns.cancel({ sessionId: ui.sessionId, turnId: ui.turn!.id });
       await waitUntilGone(() => ui.form.queryByRole("button", { name: "Stop" }));
-      const menu = await openMenu({ button: ui.form.getByRole("button", { name: "Queue (1)" }) });
+      const menu = await openMenu({ button: ui.form.getByRole("button", { name: "Queued messages (1)" }) });
       expect(within(menu).getByText("Queue paused while you edit")).toBeTruthy();
       expect((await ui.client.turns.list({ sessionId: ui.sessionId })).items).toHaveLength(1);
       fireEvent.click(ui.form.getByRole("button", { name: "Cancel edit" }));

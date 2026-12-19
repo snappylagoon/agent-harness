@@ -47,7 +47,7 @@ const names = (form: ReturnType<typeof within>): (string | null)[] =>
     .map((button: HTMLElement) => button.getAttribute("aria-label"))
     .filter((name: string | null) => name === "Send" || name === "Stop" || name === "Queue message");
 export const body = () => within(document.body);
-const queueButton = (ui: { form: ReturnType<typeof within> }, count: number) => ui.form.getByRole("button", { name: `Queue (${count})` });
+const queueButton = (ui: { form: ReturnType<typeof within> }, count: number) => ui.form.getByRole("button", { name: `Queued messages (${count})` });
 
 export const paste = (box: HTMLElement, text: string, files: readonly File[] = []) => {
   const event = new Event("paste", { bubbles: true, cancelable: true });
@@ -316,7 +316,7 @@ export function composerTests(): void {
       await waitFor(() => queueButton(ui, 3));
       fireEvent.click(ui.form.getByRole("button", { name: "Stop" }));
       await waitFor(() => ui.view.getByText("You said: first in line"), { timeout: 3000 });
-      await waitUntilGone(() => ui.form.queryAllByRole("button").find((button: HTMLElement) => (button.textContent ?? "").startsWith("Queue (")) ?? null, { timeout: 3000 });
+      await waitUntilGone(() => ui.form.queryAllByRole("button").find((button: HTMLElement) => (button.textContent ?? "").startsWith("Queued messages (")) ?? null, { timeout: 3000 });
       await waitFor(() => ui.view.getByText("You said: third"), { timeout: 3000 });
     });
   });

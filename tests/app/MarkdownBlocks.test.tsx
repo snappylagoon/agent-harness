@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { splitBlocks } from "@agent-harness/app/features/markdown/Blocks";
 import { Markdown, MarkdownBlock } from "@agent-harness/app/features/markdown/Markdown";
 import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
-import { cleanup, releaseDom, render } from "./Dom";
+import { native } from "@agent-harness/app/native/Native";
+import { cleanup, fireEvent, releaseDom, render } from "./Dom";
 
 // A streamed answer: its finished blocks are parsed once, the output is the one of the whole text, and a cut is made only where it cannot change the parse.
 
@@ -30,7 +31,7 @@ describe("splitBlocks", () => {
   test.each(Object.entries(SAMPLES))("%s: the blocks join to the text and render as the whole text does", (_name, text) => {
     const blocks = splitBlocks(text);
     expect(blocks.join("")).toBe(text);
-    expect(flat(renderToStaticMarkup(<Markdown>{text}</Markdown>))).toBe(flat(renderToStaticMarkup(<div className="min-w-0 break-words"><MarkdownBlock text={text} /></div>)));
+    expect(flat(renderToStaticMarkup(<Markdown>{text}</Markdown>))).toBe(flat(renderToStaticMarkup(<MarkdownBlock text={text} />)));
   });
 
   test.each([
@@ -46,16 +47,30 @@ describe("splitBlocks", () => {
   });
 });
 
-test("streaming a long answer parses each finished block once", () => {
+test("streaming reuses finished blocks and settles each block at most once", () => {
   const paragraph = (index: number): string => `Paragraph number ${index} with **some** words in it.`;
   const full = Array.from({ length: 40 }, (_, index) => paragraph(index)).join("\n\n");
   const renders: string[] = [];
   renderProbe.on = (name) => { if (name === "markdown-block") renders.push(name); };
-  const view = render(<Markdown>{""}</Markdown>);
+  const view = render(<Markdown streaming>{""}</Markdown>);
   let deltas = 0;
-  for (let end = 4; end <= full.length; end += 4) { view.rerender(<Markdown>{full.slice(0, end)}</Markdown>); deltas += 1; }
-  view.rerender(<Markdown>{full}</Markdown>);
-  // one render for the open block of each delta, plus one for each block that settled; never one per block per delta
+  for (let end = 4; end <= full.length; end += 4) { view.rerender(<Markdown streaming>{full.slice(0, end)}</Markdown>); deltas += 1; }
+  // One render for the open block of each delta, plus one per block that settled; never one per block per delta.
   expect(renders.length).toBeLessThanOrEqual(deltas + 40 + 2);
+  const beforeSettling = renders.length;
+  view.rerender(<Markdown>{full}</Markdown>);
+  // Completion switches incomplete-syntax repair off; one final pass per block preserves literal unfinished syntax.
+  expect(renders.length - beforeSettling).toBeLessThanOrEqual(40);
   expect(renders.length).toBeLessThan((deltas * 40) / 4);
+});
+
+test.each([false, true])("external links require native confirmation: accepted=%s", (accepted) => {
+  const confirm = spyOn(window, "confirm").mockReturnValue(accepted);
+  const open = spyOn(native, "openExternal").mockResolvedValue(undefined);
+  try {
+    const view = render(<Markdown>{"[Read documentation](https://example.com/docs)"}</Markdown>);
+    fireEvent.click(view.getByRole("link", { name: "Read documentation" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls).toEqual(accepted ? [["https://example.com/docs"]] : []);
+  } finally { confirm.mockRestore(); open.mockRestore(); }
 });

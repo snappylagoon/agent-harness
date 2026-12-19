@@ -1,4 +1,4 @@
-// Model text, tool output and extracted documents are untrusted. The renderer never builds HTML from them: react-markdown makes React
+// Model text, tool output and extracted documents are untrusted. The renderer never builds HTML from them: Streamdown makes React
 // elements (raw HTML in the text stays text), so a script tag or an event handler has no way in. What is left to decide is where a link
 // or an image may point.
 

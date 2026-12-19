@@ -25,7 +25,7 @@ Everything else is real and tested: the UI in a DOM (happy-dom) with an axe-core
 | UI | React 19 | the plan's recommendation; the SDK is plain promises and async iterators, so anything fits |
 | Build | Vite 8 | one config, a dev server on a fixed port for Tauri, a static `dist` for the bundle |
 | Server state | TanStack Query 5 | caching, invalidation by key prefix, polling; the stream is the exception (below) |
-| Markdown | `react-markdown` 10, no raw HTML plugin | builds React elements, never an HTML string: nothing to sanitise after the fact ([Untrusted text](#untrusted-text)) |
+| Markdown | Streamdown 2.8.3, existing custom elements and no raw HTML plugin | retains the app's styles, theme tokens and safety policy; repairs incomplete syntax during streaming ([Streaming Markdown](STREAMING_MARKDOWN.md)) |
 | Routing | hash transport and typed workspace routes (`src/router/Router.tsx`, `src/features/navigation/`) | portable desktop deep links; one navigation owner resolves scope before selecting components and tabs |
 | Styling | Tailwind v4 and shadcn/ui on Base UI ([The UI](#the-ui)); `src/index.css` imports Tailwind and the shared `src/theme/tokens.css` contract, plus application styles | components that are copied in and owned, with one set of tokens for light and dark; the move was [specs/APP_UI_REFACTOR_PLAN.md](specs/APP_UI_REFACTOR_PLAN.md) |
 | Tauri | `@tauri-apps/api`, plugins shell, dialog, notification, opener | the JavaScript side of the shell; imported only by `src/native/Tauri.ts` and `src/sidecar/TauriSpawner.ts`, loaded on demand |
@@ -866,7 +866,9 @@ What each screen is made of. Behaviour, SDK calls and demo flows are as describe
 
 ### Bundle
 
-`bun run app:build` (Vite 8). Before the cleanup the app was one 1,102 kB chunk (gzip 338) plus the chart (363 kB, gzip 106), the demo world (34 kB) and Tauri's glue (11 kB). Now every screen (`React.lazy` in its `route.tsx`), the command palette, the markdown renderer (`react-markdown`) and the chart are chunks of their own, and the libraries of the first load are split by `build.rolldownOptions.output.codeSplitting.groups` in `vite.config.ts`:
+`bun run app:build` (Vite 8). Before the cleanup the app was one 1,102 kB chunk (gzip 338) plus the chart (363 kB, gzip 106), the demo world (34 kB) and Tauri's glue (11 kB). Now every screen (`React.lazy` in its `route.tsx`), the command palette, the markdown renderer (now Streamdown) and the chart are chunks of their own, and the libraries of the first load are split by `build.rolldownOptions.output.codeSplitting.groups` in `vite.config.ts`:
+
+The following sizes record the historical bundle before the Streamdown migration; they are not current bundle budgets.
 
 | Chunk | kB | gzip | Loaded |
 |---|---|---|---|
@@ -874,7 +876,7 @@ What each screen is made of. Behaviour, SDK calls and demo flows are as describe
 | `react` (react, react-dom, scheduler) | 218 | 68 | at start |
 | `base-ui` (Base UI, Floating UI) | 236 | 77 | at start |
 | `zod` (the protocol schemas) | 92 | 26 | at start |
-| `Markdown` (react-markdown) | 120 | 36 | with the first chat, search hit or file |
+| `Markdown` (historical react-markdown build) | 120 | 36 | with the first chat, search hit or file |
 | `ChatScreen` | 63 | 20 | on `/sessions/:id` |
 | `UsageChart` (Recharts) | 363 | 107 | when a usage report has rows |
 | `Backend` (the demo world) | 34 | 11 | in demo mode only |
@@ -921,7 +923,7 @@ Left as data bags on purpose: `LiveTurn`, `TurnView`, the demo backend's records
 
 Model text, tool output and extracted documents are untrusted, and the data-tag escaping of the prompts is not a substitute for HTML sanitising ([the plan](specs/SDK_CLI_API_UI_PLAN.md), "Risks"). The rules, enforced in `src/features/markdown/`:
 
-- `react-markdown` builds React elements; raw HTML in the text (`<script>`, `<img onerror>`, `<iframe>`) is shown as escaped text and never reaches the page as markup.
+- Streamdown builds React elements with its default remark/rehype plugins disabled; raw HTML in the text (`<script>`, `<img onerror>`, `<iframe>`) is shown as escaped text and never reaches the page as markup. The app's custom components retain the existing styling and theme tokens ([Streaming Markdown](STREAMING_MARKDOWN.md)).
 - A link is rendered only for `http`, `https`, `mailto` or a `#` anchor (`safeLinkUrl`); `javascript:`, `data:`, `file:`, `blob:`, a scheme broken with control characters, and a relative path are refused and shown as plain text. A link opens outside the app only after the person confirms the address (`window.confirm`, then `native.openExternal`).
 - An image is never loaded (a remote image is a tracking beacon and a way to leak what the model saw); it shows its alt text, and the address on hover.
 - Tool input and output are plain text in a Code Block.

@@ -7,6 +7,9 @@
 @import "./theme/tokens.css";
 @import "./theme/easing.css";
 
+/* Streamdown's structural utilities; Markdown.tsx owns element styles and theme tokens. */
+@source "../node_modules/streamdown/dist/*.js";
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

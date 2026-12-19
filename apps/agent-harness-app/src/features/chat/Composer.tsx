@@ -173,14 +173,21 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const client = useClient();
   const theme = useTheme();
   const sidebar = useSidebar();
-  // One popup at a time: the "+" menu (its own machine, wrapped), the queue menu, the context meter or the help dialog.
+  // One popup at a time: the "+" menu (its own machine, wrapped), the context meter or the help dialog.
   const [popup, sendPopup] = useReducer(reducePopup, NO_POPUP);
   const plus = plusOf(popup);
   const dispatchPlus = (event: PlusEvent): void => sendPopup({ type: PopupEventType.Plus, event });
   const openPopup = (next: Exclude<Popup, { readonly kind: typeof PopupKind.None }>): void => sendPopup({ type: PopupEventType.Open, popup: next });
-  const popupOpen = (kind: PopupKind) => (open: boolean): void => (open ? openPopup(kind === PopupKind.Queue ? { kind: PopupKind.Queue } : { kind: PopupKind.Meter }) : sendPopup({ type: PopupEventType.Close, kind }));
+  const meterOpen = (open: boolean): void => {
+    if (open) openPopup({ kind: PopupKind.Meter });
+    else sendPopup({ type: PopupEventType.Close, kind: PopupKind.Meter });
+  };
+  const [queueExpanded, setQueueExpanded] = useState(true);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const queue = useQueue(sessionId, { editing: edit.kind === EditKind.Editing ? { requestId: edit.requestId, leaseId: edit.leaseId } : null });
+  useEffect(() => {
+    if (queue.depth === 0) setQueueExpanded(true);
+  }, [queue.depth]);
   const phase = phaseOf(running, (edit.kind === EditKind.Editing || blocked === undefined) && draft.trim() !== "", pending, edit, blocked === undefined && chips.length > 0);
   const controls = controlsOf(phase, running);
   const editing = edit.kind === EditKind.Editing ? edit : null;
@@ -298,7 +305,14 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     lastTurnId,
     go: navigate,
     focusComposer: () => box.current?.focus(),
-    ...(sessionId === null ? {} : { openQueue: () => (queue.depth > 0 ? openPopup({ kind: PopupKind.Queue }) : notifyInfo("Nothing is waiting in the queue.")), openContext: () => openPopup({ kind: PopupKind.Meter }) }),
+    ...(sessionId === null ? {} : { openQueue: () => {
+      if (queue.depth === 0) {
+        notifyInfo("Nothing is waiting in the queue.");
+        return;
+      }
+      setQueueExpanded(true);
+      sendPopup({ type: PopupEventType.Close, kind: popup.kind });
+    }, openContext: () => openPopup({ kind: PopupKind.Meter }) }),
     ...(onOpenSettings === undefined ? {} : { openSettings: onOpenSettings }),
     ...(onViewAttachments === undefined ? {} : { openAttachments: onViewAttachments }),
     ...(onEditLast === undefined ? {} : { editLastMessage: onEditLast }),
@@ -531,8 +545,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         void submit();
       }}
     >
-      {sessionId === null || onAnswer === undefined ? null : (
-        <ComposerContextMenu menu={menu} ask={ask} onAnswer={onAnswer} onFolderChosen={folderPaths.linkOne} picker={picker.popover} ctx={{ sessionId, sessionType, route: "chat" }} />
+      {sessionId === null ? null : (
+        <ComposerContextMenu menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
+          queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
+          ctx={{ sessionId, sessionType, route: "chat" }} />
       )}
       {readOnly ? (
         <p role="note" data-slot="composer-read-only" className="mb-2 text-xs text-muted-foreground">
@@ -547,13 +563,8 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       {pasteNotice === null ? null : <p role="status" className="mb-2 text-xs text-muted-foreground">{pasteNotice}</p>}
       <FolderPathNotices paths={folderPaths} />
       {blocked === undefined ? null : <ProblemAlert message={`${blocked} Remove it or change the model before sending. Other session limits are validated on Send.`} />}
-      {editing === null && queue.depth === 0 ? null : (
-        <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
-          <span role="status" data-slot="editing-banner" className="text-xs text-muted-foreground">
-            {editing === null ? "" : "Editing a queued message"}
-          </span>
-          <QueueMenu queue={queue} running={running} open={popup.kind === PopupKind.Queue} onOpenChange={popupOpen(PopupKind.Queue)} onEdit={(requestId) => void startEdit(requestId)} />
-        </div>
+      {editing === null ? null : (
+        <p role="status" data-slot="editing-banner" className="mb-2 text-xs text-muted-foreground">Editing a queued message</p>
       )}
       <InputGroup
         ref={setAnchor}
@@ -634,7 +645,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             <PermissionSelector sessionId={sessionId} />
           </div>
           <div className={FOOTER_END}>
-            {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}
+            {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}
             <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />
             <DictationButton dictation={dictation} />
             {controls.cancelEdit === "hidden" ? null : (
@@ -676,7 +687,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           {runner.feedback.text}
         </p>
       ) : null}
-      {sessionId === null || onAnswer === undefined ? picker.popover : null}
+      {sessionId === null ? picker.popover : null}
       {runner.confirm.kind === ConfirmKind.Asking ? (
         <Suspense fallback={null}>
           <RunConfirm sessionId={sessionId} line={runner.confirm.line} onAnswer={runner.confirm.answer} />

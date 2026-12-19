@@ -50,7 +50,7 @@ test("the queue panel shows the line typed for a queued prompt command, not its 
     depth: 1,
     mode: { kind: PanelKind.Idle },
   };
-  const ui = render(<QueuePanel queue={queue as never} mode={queue.mode as never} running={true} onEdit={() => undefined} />);
+  const ui = render(<QueuePanel queue={queue as never} onEdit={() => undefined} />);
   expect(Array.from(ui.container.querySelectorAll("[data-slot=queue-item] p")).map((one) => one.textContent)).toEqual([LINE]);
   ui.unmount();
 });

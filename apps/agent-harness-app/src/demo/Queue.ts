@@ -1,3 +1,4 @@
+import { EventType } from "@agent-harness/event-bus";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
@@ -57,6 +58,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
   const queues = new Map<string, Waiting[]>();
   const leases = new Map<string, Lease>();
   let seq = 0;
+  const changed = (sessionId: string): void => context.publish?.(EventType.TurnQueueChanged, sessionId, { session_id: sessionId });
 
   const clock = (): number => Date.parse(context.now());
   const leaseOf = (sessionId: string): Lease | null => {
@@ -142,6 +144,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         throw fail("queue_locked", "this message is being edited: save or cancel the edit first");
       }
       waiting.request.state = "withdrawn";
+      changed(params.sessionId);
       return { request: view(waiting), withdrawn: true };
     },
     "turns.queue.promote": (params) => {
@@ -167,6 +170,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       waiting.request.kind = "steer";
       waiting.request.disposition = "inject";
       waiting.promotedAt = context.now();
+      changed(params.sessionId);
       return { request: view(waiting) };
     },
     "turns.queue.edit.begin": (params) => {
@@ -188,6 +192,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       }
       const lease: Lease = { id: context.nextId("lease"), requestId: waiting.request.id, expiresAt };
       leases.set(params.sessionId, lease);
+      changed(params.sessionId);
       return { leaseId: lease.id, expiresAt: new Date(expiresAt).toISOString(), request: view(waiting) };
     },
     "turns.queue.edit.commit": (params) => {
@@ -208,6 +213,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       waiting.request.content = { role: "user", content: [{ kind: "text", text: waiting.text }] };
       waiting.editedAt = context.now();
       leases.delete(params.sessionId);
+      changed(params.sessionId);
       drain(params.sessionId);
       return { request: view(waiting), turn: null };
     },
@@ -218,6 +224,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         return { released: false, turn: null };
       }
       leases.delete(params.sessionId);
+      changed(params.sessionId);
       drain(params.sessionId);
       return { released: true, turn: null };
     },
@@ -252,6 +259,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       };
       waiting.push({ request, text, ...(command === undefined ? {} : { command }), timelineId, settings, editedAt: null, promotedAt: null });
       queues.set(session.id, waiting);
+      changed(session.id);
       return { request, depth: listOf(session.id).length };
     },
     drain,

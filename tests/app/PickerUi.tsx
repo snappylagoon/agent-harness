@@ -212,7 +212,7 @@ export function pickerTests(): void {
       const ui = await chat(true);
       type(ui.box, "/review security");
       key(ui.box, "Enter");
-      await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" }));
+      await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" }));
       expect(ui.box.value).toBe("");
     });
 
@@ -224,13 +224,15 @@ export function pickerTests(): void {
       await waitFor(() => expect(ui.view.getAllByText(/Summarize notes\.md/).length).toBeGreaterThan(0));
     });
 
-    test("a client command does what the app is asked: /queue opens the queue menu", async () => {
+    test("a client command does what the app is asked: /queue expands the queue card", async () => {
       const ui = await chat(true);
       await ui.client.turns.start({ sessionId: ui.sessionId, message: "waits" });
-      await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" }));
+      await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" }));
+      fireEvent.click(ui.form.getByRole("button", { name: "Queued messages (1)" }));
       type(ui.box, "/queue");
+      await waitFor(() => expect(commandNames(picker("Commands"))).toContain("/queue"));
       key(ui.box, "Enter");
-      await waitFor(() => body().getByRole("dialog", { name: "Queue" }));
+      await waitFor(() => expect(ui.form.getByRole("button", { name: "Queued messages (1)" }).getAttribute("aria-expanded")).toBe("true"));
     });
 
     test("/theme dark changes the theme", async () => {

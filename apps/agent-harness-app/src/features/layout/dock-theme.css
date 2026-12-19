@@ -138,6 +138,8 @@
 
 .dock-theme .dv-tabs-and-actions-container {
   border-bottom: 0;
+  /* Match the pane body's side inset without opening gaps between tab targets. */
+  padding-inline: 4px;
 }
 
 /* The feather of the tab strip: when the tabs scroll sideways, the edge that has more tabs behind it fades out (the left edge once scrolled, the right edge until the

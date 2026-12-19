@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { LoadNotice } from "@/components/LoadNotice";
@@ -45,7 +45,12 @@ import { useCreateSession } from "./useCreateSession";
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
 
+const TestChatMessages = lazy(() => import("../../features/markdown/TestChatMessages").then(module => ({ default: module.TestChatMessages })));
+const LandingView = { Recent: "recent", Preview: "preview" } as const;
+type LandingView = (typeof LandingView)[keyof typeof LandingView];
+
 export function NewSessionScreen() {
+  const [view, setView] = useState<LandingView>(LandingView.Recent);
   const client = useClient();
   const queries = useQueryClient();
   const createSession = useCreateSession();
@@ -121,6 +126,7 @@ export function NewSessionScreen() {
   return (
     <section aria-label="New session" className={`${CHAT_CONTAINER} ${pane.paneId === null ? "main-surface routed-surface " : ""}relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
       <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>
+        {view === LandingView.Preview ? <Suspense fallback={<p role="status">Loading test messages?</p>}><TestChatMessages onClose={() => setView(LandingView.Recent)} /></Suspense> : (
         <div className="m-auto flex w-full max-w-xl flex-col items-center gap-8 py-6">
           <div className="flex flex-col items-center gap-1 text-center">
             <h2 className="shimmer-text text-4xl font-semibold tracking-tight sm:text-5xl">Agent Harness</h2>
@@ -170,9 +176,10 @@ export function NewSessionScreen() {
             </Link>
           </div>
         </div>
+        )}
       </div>
       <ComposerDock dockRef={dock.ref}>
-        <ComposerSlot sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} />
+        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} />
       </ComposerDock>
     </section>
   );

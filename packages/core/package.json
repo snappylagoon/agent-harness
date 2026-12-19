@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Commands": "./src/Commands.ts",
     "./Async": "./src/Async.ts",
     "./BrowserProfileRevision": "./src/BrowserProfileRevision.ts",
     "./ComputerProfileRevision": "./src/ComputerProfileRevision.ts",

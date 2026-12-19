@@ -67,6 +67,10 @@ property utilities. They are not aliases to identically named `@theme` variables
 
 | Property | Default | Current consumption |
 | --- | --- | --- |
+| `--code-block-background` | Ayu light `#fcfcfc`, dark `#10141c` | Same surface for fenced-code header, editor and loading fallback |
+| `--rich-block-header-padding-x` | `12px` | Rich-block header horizontal padding |
+| `--rich-block-header-padding-y` | `8px` | Rich-block header vertical padding |
+| `--rich-block-header-sticky-padding` | `16px` | Additional top padding while sticky or leaving at the block end, to clear the feather |
 | `--diff-added` | `oklch(0.65 0.16 145)` | File-change addition counts and CodeMirror inserted-line backgrounds; exposed as `text-diff-added` |
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |
 | `--radius-selector` | `calc(var(--radius) * 0.8)` | Reserved for selector adapters |
@@ -118,3 +122,20 @@ the time it needs to settle. Use a spring with its duration: `transition: width 
 The shell rail and the content sidebar open with `--sidebar-open-duration` (280 ms) and `--sidebar-open-ease` (snappy out) and close with the
 shorter `--sidebar-close-duration` (170 ms) and `--sidebar-close-ease` (quick out), both in `tokens.css`. Dragging the rail's handle is not eased;
 no animation under `prefers-reduced-motion`. The left sidebar sits in its own flow slot beside the rail, so it follows the rail's width every frame.
+
+Rich-block header padding inherits from its container and can be overridden without
+changing the component. For example:
+
+```css
+.chat-transcript-column {
+  --rich-block-header-sticky-padding: 20px;
+}
+.compact-preview {
+  --rich-block-header-padding-x: 8px;
+  --rich-block-header-padding-y: 4px;
+  --rich-block-header-sticky-padding: 0px;
+}
+```
+
+Code surfaces retain the same header/body color when `--code-block-background`
+is overridden; table headers remain transparent.

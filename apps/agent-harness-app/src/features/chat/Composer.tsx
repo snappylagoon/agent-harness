@@ -20,7 +20,7 @@ import { navigate } from "../../router/Router";
 import { splitPicked } from "../files/Uploads";
 import { Tip } from "../sidebar/Tip";
 import { useTheme } from "../theme/ThemeProvider";
-import { performClientAction } from "./ClientActions";
+import { ClientActionId, performClientAction } from "./ClientActions";
 import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 import type { AskAnswer } from "./ComposerContextMenu";
@@ -392,6 +392,15 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
     picker.close();
     const decision = decideLine(text, { hasSession: sessionId !== null, hasFiles: !keepDraft && chips.length > 0 });
+    if (decision.kind === LineKind.Preview) {
+      if (decision.line.arguments !== "") {
+        notifyInfo("This preview command takes no arguments.");
+        return;
+      }
+      await perform(ClientActionId.TestChatMessages, {});
+      if (!keepDraft) setDraft("");
+      return;
+    }
     if (decision.kind === LineKind.Run) {
       const before = readBox(boxId).draft;
       dispatch({ type: PendingEventType.BeginCommand });

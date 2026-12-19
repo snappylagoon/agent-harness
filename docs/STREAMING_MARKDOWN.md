@@ -31,8 +31,11 @@ and links retain `safeLinkUrl`, the app's confirmation and the native opener.
 Fenced code uses a lazy, read-only CodeMirror 6 editor with line numbers, fold
 arrows and Collapse all / Expand all controls. The `codemirror-theme-ayu` package
 supplies Ayu Light and Ayu Dark; the editor follows the app's resolved theme class.
-Existing viewer language loaders are reused, with legacy shell and PowerShell
-modes for those fences. Unknown languages remain plain text. A loading or failed
+The CodeMirror language-data registry matches names, aliases, extensions and
+filenames, then dynamically imports only the detected grammar. It includes C#
+(`csharp`, `c#`, `cs`), shell, PowerShell and other registry languages; explicit
+`text` and unknown labels remain plain text. The registry caches grammar loads.
+There is no runtime package installation or source-language guessing for text fences. A loading or failed
 editor retains a readable code fallback; Retry editor retries a failed import.
 Streaming edits replace only the changed suffix, preserving folds in the unchanged
 prefix. Older grammar loads are ignored and editor/theme observers are destroyed
@@ -44,10 +47,16 @@ KaTeX retains its default untrusted-input policy.
 
 Code fences, tables, Mermaid diagrams and display math have a sticky type header
 and a copy button (`RichBlock.tsx`). Ordinary paragraphs, lists, quotes, headings
-and inline code/math have no header. Text headers use an opaque `--muted` surface;
+and inline code/math have no header. Text headers use an opaque surface; code headers and bodies share
+`--code-block-background` (Ayu light/dark) and a 1px `--border` outline. Other
+text headers use `--muted`;
 table headers stay transparent. The header's local geometry has three positions:
 flow, sticky and end. A `--border` divider appears only while sticky and disappears
-when the block's bottom reaches the header. Rounded clipping keeps the header
+when the block's bottom reaches the header.
+Header padding is configurable per container: `--rich-block-header-padding-x`
+(12px), `--rich-block-header-padding-y` (8px) and
+`--rich-block-header-sticky-padding` (16px extra above pinned header controls).
+The latter places controls below the transcript feather. Rounded clipping keeps the header
 inside the block's bottom corners without introducing a scroll ancestor. Scroll,
 resize and folding recompute the position through one pure function; listeners,
 observers and pending animation frames are cleaned up on unmount.
@@ -56,11 +65,13 @@ Copy uses the shared `useCopied` helper for feedback, clipboard errors and timer
 cleanup. It copies raw code/Mermaid/TeX source (including folded lines) and
 serializes tables as Markdown using Streamdown's table helper.
 
-In an open chat, `/test-chat-messages` displays removable local test messages.
+In a fresh or existing chat, `/test-chat-messages` displays removable local test messages.
 The samples cover ordinary Markdown, code languages, foldable/long code, aligned
 and long tables, Mermaid flowcharts/sequence diagrams and inline/display math.
-They use the real transcript renderer and are never sent to a model or stored as
-conversation messages. Repeating the command shows the same preview instead of
+They use the real Markdown renderer and are never sent to a model or stored as
+conversation messages. The composer routes this diagnostic locally before the
+normal command/message decision, so it needs no session, `commands.run` or
+`turns.start`. Arguments are refused locally, and staged files remain attached. Repeating the command shows the same preview instead of
 creating duplicates; Remove test messages clears it.
 
 `src/index.css` includes Streamdown's structural utilities with Tailwind's

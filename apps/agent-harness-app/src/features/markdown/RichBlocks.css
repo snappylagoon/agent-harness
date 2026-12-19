@@ -30,15 +30,29 @@
 
 /* clip-path preserves rounded clipping without creating an overflow scroll ancestor. */
 [data-slot="markdown-rich-block"] { clip-path: inset(0 round var(--radius-md)); }
-[data-slot="markdown-block-header"] { background: var(--muted); border-bottom: 1px solid transparent; }
+[data-slot="markdown-block-header"] {
+  background: var(--rich-block-background, var(--muted));
+  border-bottom: 1px solid transparent;
+  padding: var(--rich-block-header-padding-y) var(--rich-block-header-padding-x);
+}
+[data-header-position="sticky"] > [data-slot="markdown-block-header"],
+[data-header-position="end"] > [data-slot="markdown-block-header"] {
+  padding-top: calc(var(--rich-block-header-padding-y) + var(--rich-block-header-sticky-padding));
+}
+[data-code-block="true"] {
+  --rich-block-background: var(--code-block-background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--code-block-background);
+}
 [data-transparent-header="true"] > [data-slot="markdown-block-header"] { background: transparent; }
 [data-header-position="sticky"] > [data-slot="markdown-block-header"] { border-bottom-color: var(--border); }
 /* Opaque backing fills the rounded/transparent sliver above a stuck header. Tables remain transparent. */
 [data-transparent-header="false"][data-header-position="sticky"] > [data-slot="markdown-block-header"]::before {
   content: "";
   position: absolute;
-  inset: -8px 0 0;
-  background: var(--muted);
+  inset: calc(-1 * var(--rich-block-header-padding-y)) 0 0;
+  background: var(--rich-block-background, var(--muted));
   z-index: -1;
 }
 [data-header-position="end"] > [data-slot="markdown-block-header"] { border-radius: 0 0 var(--radius-md) var(--radius-md); }

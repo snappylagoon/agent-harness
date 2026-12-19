@@ -60,6 +60,11 @@
     --radius-selector: calc(var(--radius) * 0.8);
     --radius-box: calc(var(--radius) * 1.4);
     /* Chat composer: its outer surface and primary action buttons can be themed independently. */
+    --rich-block-header-padding-x: 12px;
+    --rich-block-header-padding-y: 8px;
+    --rich-block-header-sticky-padding: 16px;
+    /* Ayu surfaces: one background for editor, header and loading fallback. */
+    --code-block-background: #fcfcfc;
     --composer-radius: 16px;
     --composer-action-radius: 9999px;
     --size-field: calc(var(--spacing, 0.25rem) * 8);
@@ -111,6 +116,7 @@
 }
 
 .dark {
+    --code-block-background: #10141c;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);

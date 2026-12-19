@@ -159,3 +159,37 @@ test("uploading a screenshot PNG commits the action to terminal and releases nat
   expect(actionRecord.kind === "action" && actionRecord.state.phase).toBe("terminal");
   expect(targetRecord.kind === "target" && targetRecord.state.phase).toBe("ready");
 });
+
+test("computer_close ends the grant so status shows no active grant and a new attach succeeds", async () => {
+  const w = await world();
+  const relay = w.host.computerAutomationRelay;
+  await w.client.computer.actions.claim({ actionId: w.queued.id, ...REFERENCE });
+  await w.client.computer.actions.receipt({ actionId: w.queued.id, receipt: w.attached("Notepad") });
+  expect((await w.client.computer.status({ sessionId: w.session.id })).grant?.state).toBe("approved");
+
+  const close = await w.host.withEnv(env => prepareComputerAction(env, { caller: { ...ANN, kind: AiCallerKind.Service }, sessionId: w.session.id, requestId: "close1", targetId: w.queued.targetId!, action: { kind: ComputerActionKind.Close, expectedTargetEpoch: 1 } }, relay.authority()));
+  await w.client.computer.actions.claim({ actionId: close.id, ...REFERENCE });
+  await w.client.computer.actions.receipt({ actionId: close.id, receipt: { kind: "closed", identity: close.request.identity, actionId: close.id } });
+
+  const after = await w.client.computer.status({ sessionId: w.session.id });
+  expect(after.grant).toBeNull();
+  expect(after.target).toBeNull();
+  expect(relay.cleanupStatus().retainedNativeTargets).toBe(0);
+});
+
+test("an approved drive-mode attach upgrades an active observe grant on the same window", async () => {
+  const w = await world();
+  const relay = w.host.computerAutomationRelay;
+  await w.client.computer.actions.claim({ actionId: w.queued.id, ...REFERENCE });
+  await w.client.computer.actions.receipt({ actionId: w.queued.id, receipt: w.attached("Notepad") });
+  expect((await w.client.computer.status({ sessionId: w.session.id })).grant?.mode).toBe("observe");
+
+  const upgrade = await w.host.withEnv(env => prepareComputerAction(env, { caller: { ...ANN, kind: AiCallerKind.Service }, sessionId: w.session.id, requestId: "up1", action: { kind: ComputerActionKind.Attach, windowId: WINDOW.windowId, mode: ComputerGrantMode.Drive }, implicitConsent: true, window: WINDOW }, relay.authority()));
+  const claimed = await w.client.computer.actions.claim({ actionId: upgrade.id, ...REFERENCE });
+  expect(claimed?.authority.mode).toBe("drive");
+  await w.client.computer.actions.receipt({ actionId: upgrade.id, receipt: { kind: "attached", identity: upgrade.request.identity, actionId: upgrade.id, targetEpoch: 2, window: WINDOW, title: "Notepad" } });
+
+  const after = await w.client.computer.status({ sessionId: w.session.id });
+  expect(after.grant?.mode).toBe("drive");
+  expect(after.target?.phase).toBe("ready");
+});

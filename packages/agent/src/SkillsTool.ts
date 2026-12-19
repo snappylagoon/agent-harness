@@ -14,7 +14,8 @@ import { aiSkillInvoke } from "./skills/Invoke";
 import type { AiSkill } from "./skills/Skill";
 import { AiToolAccess } from "./tools/Contract";
 import { LocalRuntime } from "./tools/Local";
-import { CATALOG_TOOLS } from "@agent-harness/core";
+import { CATALOG_TOOLS, SKILL_TURN_TOOLS } from "@agent-harness/core";
+import { skillToolsFor } from "./Catalog";
 import { SkillsTaken, listSkillsText, resourceCounts, skillFileText } from "./SkillResources";
 
 export const SKILLS_TOOL = "skills";
@@ -146,6 +147,24 @@ export function skillsRuntime(skills: readonly AiSkill[], taken: SkillsTaken = n
       if (files.length > 0) {
         const listing = files.map((path) => `- ${skill.directory}/${path}`).join("\n");
         body = `${body}\n\nFiles of this skill, for the code tools:\n${listing}\n\nTo read one without a code tool, call \`${SKILLS_TOOL}\` with op \`file\`, this skill's name and the file's path.`;
+      }
+      const toolset = taken.toolset(context.conversationId);
+      const declared = [...(skill.allowedTools ?? []), ...(SKILL_TURN_TOOLS[skill.name] ?? [])];
+      if (toolset !== undefined && declared.length > 0) {
+        const result = skillToolsFor(toolset, [{ name: skill.name, allowedTools: skill.allowedTools }])[0];
+        const available = new Set<string>(result?.load ?? []);
+        for (const entry of declared) {
+          const name = entry.includes("(") ? entry.slice(0, entry.indexOf("(")).trim() : entry.trim();
+          if (toolset.specs.has(name)) available.add(name);
+        }
+        const availList = [...available].sort();
+        const unavailList = result?.unavailable ?? [];
+        if (availList.length > 0) {
+          body = `${body}\n\nTools of this skill (available): ${availList.join(", ")}`;
+        }
+        if (unavailList.length > 0) {
+          body = `${body}\n\nTools of this skill (unavailable): ${unavailList.map((u) => `${u.name} (${u.why})`).join(", ")}`;
+        }
       }
       return body;
     },

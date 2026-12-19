@@ -329,6 +329,7 @@ impl Controller {
                         self.drop_capture();
                         self.attached = Some(identity.clone());
                         self.target_epoch += 1;
+                        self.engine.set_takeover_detection(req.authority.mode == GrantMode::Drive);
                         let title = clamp_chars(&strip_format_chars(&info.title), MAX_NAME_CHARS);
                         let window = json!({ "window_id": identity.window_id, "process_id": identity.process_id, "process_creation_time": identity.process_creation_time });
                         receipt(&req, "attached", json!({ "target_epoch": self.target_epoch, "window": window, "title": title }))

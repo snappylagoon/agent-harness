@@ -77,25 +77,38 @@ export class Generate extends AiNode {
     }
   }
 
+  private readonly checkedSkills = new WeakMap<object, Set<string>>();
+
   /**
-   * First pass only: the skills the turn's user message loaded (text parts with a skill `source`) name tools in
-   * `allowed-tools`. Each is loaded when it waits in the lazy catalog; the rest is told by one `skill.tools_checked` event.
+   * Every pass: checks any skill loaded in the user's message (text parts with a skill `source`) OR loaded mid-turn via
+   * `skills` op `load` (`step.skillsTaken`) that has not been checked yet for this turn's toolset. Each deferred tool in
+   * `allowed-tools` / `SKILL_TURN_TOOLS` is loaded from the lazy catalog; the rest is reported by `skill.tools_checked`.
    * Returns the step message that stores the load, or `null`.
    */
   private async loadSkillTools(context: AiAgentContext, step: AiGraphStep): Promise<AiMessage | null> {
-    if (latest(context.turn.messages, AiGeneratedExtension) !== null) {
-      return null;
+    let checked = this.checkedSkills.get(step.toolset);
+    if (checked === undefined) {
+      checked = new Set<string>();
+      this.checkedSkills.set(step.toolset, checked);
     }
     const names = new Set<string>();
     for (const message of context.turn.messages) {
       for (const part of aiMessageSkills(message)) {
-        if (part.source !== undefined) {
+        if (part.source !== undefined && !checked.has(part.source.name)) {
           names.add(part.source.name);
         }
       }
     }
+    for (const name of step.skillsTaken?.names(step.emit.conversationId) ?? []) {
+      if (!checked.has(name)) {
+        names.add(name);
+      }
+    }
     if (names.size === 0) {
       return null;
+    }
+    for (const name of names) {
+      checked.add(name);
     }
     const known = new Set((step.catalog?.servers() ?? []).flatMap((server) => server.tools.map((tool) => tool.name)));
     const skills = [...names].map((name) => ({ name, allowedTools: context.skills.find((skill) => skill.name === name)?.allowedTools ?? null }));
@@ -125,8 +138,8 @@ export class Generate extends AiNode {
       stored.push(skillTools);
       context = aiAgentContextAppended(context, skillTools);
     }
-    // with a lazy catalog the tools the run offers change as the model loads them: read from the live set
-    const tools = step.toolset.catalog.size > 0 ? aiToolSetTools(step.toolset) : context.tools;
+    // with a lazy catalog or skill-loaded tools the run's offer changes as skills/tools load: read from the live set
+    const tools = step.toolset.catalog.size > 0 || skillTools !== null ? aiToolSetTools(step.toolset) : context.tools;
     const declared = declaredBy(context, step, tools);
     const recorded = stepMessage([declared]);
     let request = aiAgentContextToContext(context, { tools, instructions: this.instructions, resume: RESUME });

@@ -186,15 +186,21 @@ impl Fact {
 #[derive(Debug, Default)]
 pub(crate) struct WatchCore {
     pub(crate) detector: TakeoverDetector,
+    detect_takeover: bool,
     esc: DoubleEsc,
     elevated: ElevatedLatch,
 }
 
 impl WatchCore {
     pub(crate) fn attach(&mut self) {
+        self.attach_mode(true);
+    }
+    pub(crate) fn attach_mode(&mut self, detect_takeover: bool) {
+        self.detect_takeover = detect_takeover;
         self.detector.attach();
     }
     pub(crate) fn detach(&mut self) {
+        self.detect_takeover = false;
         self.detector.detach();
         self.esc = DoubleEsc::default();
         self.elevated.reset();
@@ -203,8 +209,14 @@ impl WatchCore {
         self.detector.resume();
     }
 
-    /// One input event. Nothing while detached. Our tagged input is ignored, also for the Escape count.
+    /// One input event (outside Agent Harness). Nothing while detached. Our tagged input is ignored, also for the Escape count.
     pub(crate) fn on_input(&mut self, extra_info: usize, injected: bool, kind: InputKind, now_ms: u64) -> Vec<Fact> {
+        self.on_input_for(extra_info, injected, kind, now_ms, false)
+    }
+
+    /// One input event. `in_own_app` suppresses takeover (interacting with Agent Harness itself is not taking over the target window)
+    /// while still allowing Double-Escape `StopAll`. `detect_takeover` is false in observe mode (no input is driven).
+    pub(crate) fn on_input_for(&mut self, extra_info: usize, injected: bool, kind: InputKind, now_ms: u64, in_own_app: bool) -> Vec<Fact> {
         let mut facts = Vec::new();
         if self.detector.state() == DetectorState::Detached {
             return facts;
@@ -213,7 +225,7 @@ impl WatchCore {
         if source == InputSource::Own {
             return facts;
         }
-        if self.detector.feed(source) {
+        if self.detect_takeover && !in_own_app && self.detector.feed(source) {
             facts.push(Fact::TakeoverDetected);
         }
         let edge = match kind {
@@ -283,10 +295,10 @@ pub(crate) use win::InputWatch;
 mod win {
     use super::*;
     use ::windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
-    use ::windows::Win32::System::Threading::GetCurrentThreadId;
+    use ::windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
     use ::windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, GetMessageW, KillTimer, PostThreadMessageW, SetTimer, SetWindowsHookExW, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG,
-        MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_QUIT, WM_TIMER,
+        CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KillTimer, PostThreadMessageW, SetTimer, SetWindowsHookExW,
+        UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_QUIT, WM_TIMER,
     };
     use std::sync::mpsc::{channel, Sender};
     use std::thread::JoinHandle;
@@ -317,12 +329,25 @@ mod win {
         }
     }
 
+    fn foreground_is_own_process() -> bool {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.0.is_null() {
+                return false;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            pid != 0 && pid == GetCurrentProcessId()
+        }
+    }
+
     unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code >= 0 {
             let info = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
             if let Some(kind) = kind_from_key_message(wparam.0 as u32, info.vkCode) {
                 let injected = info.flags.0 & LLKHF_INJECTED != 0;
-                if let Some(facts) = with_core(|c| c.on_input(info.dwExtraInfo, injected, kind, now_ms())) {
+                let in_own = foreground_is_own_process();
+                if let Some(facts) = with_core(|c| c.on_input_for(info.dwExtraInfo, injected, kind, now_ms(), in_own)) {
                     send(facts);
                 }
             }
@@ -335,7 +360,8 @@ mod win {
             let info = &*(lparam.0 as *const MSLLHOOKSTRUCT);
             if let Some(kind) = kind_from_mouse_message(wparam.0 as u32) {
                 let injected = info.flags & LLMHF_INJECTED != 0;
-                if let Some(facts) = with_core(|c| c.on_input(info.dwExtraInfo, injected, kind, now_ms())) {
+                let in_own = foreground_is_own_process();
+                if let Some(facts) = with_core(|c| c.on_input_for(info.dwExtraInfo, injected, kind, now_ms(), in_own)) {
                     send(facts);
                 }
             }
@@ -382,9 +408,9 @@ mod win {
     }
 
     impl InputWatch {
-        pub(crate) fn arm(&mut self) {
+        pub(crate) fn arm(&mut self, detect_takeover: bool) {
             if let Ok(mut core) = CORE.lock() {
-                core.get_or_insert_with(WatchCore::default).attach();
+                core.get_or_insert_with(WatchCore::default).attach_mode(detect_takeover);
             }
             if self.running.is_some() {
                 return;
@@ -571,5 +597,27 @@ mod tests {
         assert_eq!(Fact::TakeoverDetected.to_json(), json!({ "kind": "takeover_detected" }));
         assert_eq!(Fact::ElevatedWindowFocused.to_json(), json!({ "kind": "elevated_window_focused" }));
         assert_eq!(Fact::StopAll.to_json(), json!({ "kind": "stop_all" }));
+    }
+
+    #[test]
+    fn own_app_input_and_observe_mode_do_not_trip_takeover_but_double_esc_still_stops() {
+        let mut core = WatchCore::default();
+        core.attach_mode(true);
+        // Clicking inside Agent Harness itself does not trip takeover.
+        assert!(core.on_input_for(0, false, InputKind::MouseButton, 10, true).is_empty());
+        assert_eq!(core.detector.state(), DetectorState::Armed);
+        // Double Escape inside Agent Harness still emits StopAll.
+        let esc_down = InputKind::KeyDown { vk: VK_ESCAPE };
+        let esc_up = InputKind::KeyUp { vk: VK_ESCAPE };
+        assert!(core.on_input_for(0, false, esc_down, 100, true).is_empty());
+        assert!(core.on_input_for(0, false, esc_up, 150, true).is_empty());
+        assert_eq!(core.on_input_for(0, false, esc_down, 200, true), vec![Fact::StopAll]);
+
+        // Observe mode (detect_takeover = false) never trips takeover even outside Agent Harness, while Double Escape still stops.
+        core.attach_mode(false);
+        assert!(core.on_input_for(0, false, InputKind::MouseButton, 300, false).is_empty());
+        assert!(core.on_input_for(0, false, esc_down, 400, false).is_empty());
+        assert!(core.on_input_for(0, false, esc_up, 450, false).is_empty());
+        assert_eq!(core.on_input_for(0, false, esc_down, 500, false), vec![Fact::StopAll]);
     }
 }

@@ -392,7 +392,7 @@ mod engine_win {
             let (live, handle) = self.live_window(identity)?;
             self.refs.clear();
             self.attached = Some((identity.clone(), handle));
-            self.watch.arm();
+            self.watch.arm(false);
             Ok(live)
         }
 
@@ -452,6 +452,10 @@ mod engine_win {
 
         fn resume_takeover(&mut self) {
             self.watch.resume();
+        }
+
+        fn set_takeover_detection(&mut self, enabled: bool) {
+            self.watch.arm(enabled);
         }
     }
 

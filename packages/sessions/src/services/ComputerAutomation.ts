@@ -126,6 +126,17 @@ export async function prepareComputerAction(env: SessionEnv, input: { caller: Ai
     const own = grants.find(record => record.sessionId === input.sessionId && record.window.windowId === action.windowId);
     if (grants.some(record => record !== own)) refuse(ComputerRefusalCode.Busy, "another window is already granted on this desktop; revoke or wait for that grant to end");
     let matched: ComputerGrant | undefined = own;
+    if (matched !== undefined && action.mode === ComputerGrantMode.Drive && matched.mode === ComputerGrantMode.Observe && input.implicitConsent === true && hostWindow !== undefined && hostWindow.windowId === action.windowId) {
+      // The person approved a drive-mode attach for this window: end the observe grant and any open target of it so a drive grant can be minted.
+      await save(env, { ...matched, state: { phase: "revoked" } });
+      const priorTargets = await env.uow.computerAutomation.list("target", input.sessionId, 200);
+      for (const candidate of priorTargets) {
+        if (candidate.kind === "target" && candidate.identity.grantId === matched.id && candidate.state.phase !== ComputerTargetPhase.Closed) {
+          await save(env, { ...candidate, state: nextComputerTarget(candidate.state, { kind: "closed", reason: "upgraded" }) });
+        }
+      }
+      matched = undefined;
+    }
     if (matched === undefined && input.implicitConsent === true) {
       if (hostWindow === undefined || hostWindow.windowId !== action.windowId) return invalid("rule: the window to grant is not resolved");
       if ((await env.uow.computerAutomation.list("grant", input.sessionId, 21)).length >= 20) invalid("rule: this session already holds 20 computer grants; start a new session");
@@ -229,6 +240,9 @@ export async function acceptComputerReceipt(env: SessionEnv, value: ComputerActi
     return saved;
   }
   await save(env, { ...target, state: targetAfter(target.state, receipt) });
+  if (receipt.kind === ComputerReceiptKind.Closed && grant.state.phase !== "revoked") {
+    await save(env, { ...grant, state: { phase: "revoked" } });
+  }
   return saved;
 }
 /** The one capture transition the journal needs now: apply an event, record the native buffer release, and commit the screenshot action once the PNG is ready and released. The pixel flow itself is a later slice. */

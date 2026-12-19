@@ -114,6 +114,13 @@ export class HostComputerAutomationRelay {
     if (result.action.kind !== ComputerActionKind.Apps) {
       const targetId = result.identity.targetId;
       const prior = this.targets.get(targetId);
+      if (prior === undefined && this.targets.size >= COMPUTER_RELAY_LIMITS.retainedTargets) {
+        // Release any retained target whose journal record was already closed (e.g. observe->drive upgrade or revoke).
+        for (const heldId of [...this.targets.keys()]) {
+          const record = await this.transaction(env => env.uow.computerAutomation.get(heldId));
+          if (record?.kind !== "target" || record.state.phase === ComputerTargetPhase.Closed) this.releaseTarget(heldId);
+        }
+      }
       if (prior === undefined && this.targets.size >= COMPUTER_RELAY_LIMITS.retainedTargets) throw new Error("retained native target quota exhausted");
       if (this.targets.size === 0) this.targetsDrained = deferred<void>();
       this.targets.set(targetId, result.identity);

@@ -105,7 +105,10 @@ export function catalogLoaded(toolset: AiToolSet): string[] {
  * server loads on demand.
  */
 export function catalogText(toolset: AiToolSet, entries: readonly CatalogEntry[] = catalogEntries(toolset)): string | null {
-  const onDemand = entries.filter((entry) => toolset.catalog.get(entry.name)?.onDemand === true);
+  const onDemand = entries.filter((entry) => {
+    const item = toolset.catalog.get(entry.name);
+    return item?.onDemand === true && item.viaSkill !== true;
+  });
   if (onDemand.length === 0) {
     return null;
   }

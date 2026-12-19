@@ -68,6 +68,7 @@
     "preapp:desktop:local:build": "bun run app:prepare:desktop",
     "app:desktop:local:build": "bun --no-install --no-env-file apps/agent-harness-app/scripts/BuildManagedDesktop.ts && bun scripts/StopStaleDesktop.ts --registration",
     "app:desktop:local:run": "bun --no-install --no-env-file apps/agent-harness-app/scripts/RunManagedDesktop.ts",
+    "app:desktop:local": "bun run app:desktop:local:build && bun run app:desktop:local:run",
     "preapp:desktop:watch": "bun run app:prepare:desktop",
     "app:desktop:watch": "bun run app:sidecar && bun scripts/StopStaleDesktop.ts --registration && bun run --cwd apps/agent-harness-app tauri dev",
     "preapp:desktop:build": "bun run app:prepare:desktop",

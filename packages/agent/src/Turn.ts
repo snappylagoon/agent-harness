@@ -20,6 +20,7 @@ import {
   type AiCallError,
   isAiCallError,
   AiRole,
+  SKILL_TURN_TOOLS,
   aiMessageFromText,
   type AiMessage,
 } from "@agent-harness/core";
@@ -339,10 +340,29 @@ export async function start(options: {
   const asked = step.approver !== null || suspend;
   // an autonomous run asks nobody
   const questions = asked && !aiPermissionSettingsAutonomous(permissions);
-  // the lazy catalog: the tools of an `on_demand` server wait until loaded; what the session loaded before is offered again
+  // the lazy catalog: the tools of an `on_demand` server or an on-demand skill (`SKILL_TURN_TOOLS`) wait until loaded; what the session loaded before is offered again
   const servers = step.catalog?.servers() ?? [];
+  const takenBefore = skillsLoadedIn([...history, user, ...tail]);
+  const skillToolOwner = new Map<string, string>();
+  for (const skill of defaults.skills) {
+    if (skill.loading !== "on_demand") continue;
+    for (const toolName of SKILL_TURN_TOOLS[skill.name] ?? []) {
+      if (!skillToolOwner.has(toolName)) skillToolOwner.set(toolName, skill.name);
+    }
+  }
+  const mcpServerOf = step.catalog?.serverOf(servers) ?? null;
+  const serverOf = (toolName: string) => {
+    const mcp = mcpServerOf?.(toolName) ?? null;
+    if (mcp !== null) return mcp;
+    const owner = skillToolOwner.get(toolName);
+    return owner === undefined ? null : { id: `skill:${owner}`, onDemand: true, viaSkill: true };
+  };
+  const alreadyLoaded = new Set<string>(loadedIn([...history, user, ...tail]));
+  for (const skillName of takenBefore) {
+    for (const toolName of SKILL_TURN_TOOLS[skillName] ?? []) alreadyLoaded.add(toolName);
+  }
   const toolset = await resolveTools(step.tools, enabled, {
-    ...(step.catalog === null ? {} : { catalog: { serverOf: step.catalog.serverOf(servers), loaded: loadedIn([...history, user, ...tail]) } }),
+    ...(step.catalog === null && skillToolOwner.size === 0 ? {} : { catalog: { serverOf, loaded: alreadyLoaded } }),
     canApprove: asked,
     autoApprove,
     permissions,
@@ -353,7 +373,8 @@ export async function start(options: {
 
   step.catalog?.bind(step.emit.conversationId, toolset, servers);
   // `skills` op `list` reads the skills this transcript shows as taken, so it is right after a resume
-  step.skillsTaken?.bind(step.emit.conversationId, skillsLoadedIn([...history, user, ...tail]));
+  step.skillsTaken?.bind(step.emit.conversationId, takenBefore);
+  step.skillsTaken?.bindToolset(step.emit.conversationId, toolset);
 
   // 7 · the turn, the system message, and the context, all through their constructors
   let spend = AiTurnSpendSchema.parse({});

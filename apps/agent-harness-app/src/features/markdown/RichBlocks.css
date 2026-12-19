@@ -27,3 +27,18 @@
 [data-type="Mermaid"] svg .messageLine1,
 [data-type="Mermaid"] svg .actor-line { stroke: var(--muted-foreground) !important; }
 [data-type="Mermaid"] svg marker path { fill: var(--muted-foreground) !important; stroke: var(--muted-foreground) !important; }
+
+/* clip-path preserves rounded clipping without creating an overflow scroll ancestor. */
+[data-slot="markdown-rich-block"] { clip-path: inset(0 round var(--radius-md)); }
+[data-slot="markdown-block-header"] { background: var(--muted); border-bottom: 1px solid transparent; }
+[data-transparent-header="true"] > [data-slot="markdown-block-header"] { background: transparent; }
+[data-header-position="sticky"] > [data-slot="markdown-block-header"] { border-bottom-color: var(--border); }
+/* Opaque backing fills the rounded/transparent sliver above a stuck header. Tables remain transparent. */
+[data-transparent-header="false"][data-header-position="sticky"] > [data-slot="markdown-block-header"]::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0 0;
+  background: var(--muted);
+  z-index: -1;
+}
+[data-header-position="end"] > [data-slot="markdown-block-header"] { border-radius: 0 0 var(--radius-md) var(--radius-md); }

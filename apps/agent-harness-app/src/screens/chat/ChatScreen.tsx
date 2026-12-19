@@ -5,7 +5,7 @@ import { firstTurnView, hasUserMessage, isFirstTurnId, slotOf, storedFirst, with
 import { PendingChat } from "./PendingChat";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -104,6 +104,8 @@ export function ChatView(props: ChatViewProps) {
   return pending.kind === PendingSessionKind.Creating || pending.kind === PendingSessionKind.Failed ? <PendingChat state={pending} /> : <StoredChatView {...props} first={pending.kind === PendingSessionKind.Settling ? pending : null} />;
 }
 
+const TestChatMessages = lazy(() => import("../../features/markdown/TestChatMessages").then(module => ({ default: module.TestChatMessages })));
+
 function StoredChatView({ sessionId, visible = true, embedded = false, workspaceId = null, onShowChat, shortcut = true, first = null }: ChatViewProps & { first?: FirstSend | null }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -111,6 +113,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const [overlay, sendOverlay] = useReducer(reduceOverlay, Overlay.None);
   const openOverlay = (next: Exclude<Overlay, typeof Overlay.None>): void => sendOverlay({ type: OverlayEventType.Open, overlay: next });
   const closeOverlay = (which: Exclude<Overlay, typeof Overlay.None>): void => sendOverlay({ type: OverlayEventType.Close, overlay: which });
+  const [testMessagesSession, setTestMessagesSession] = useState<string | null>(null);
   /** `/edit` asks the last message to open for editing: a count, so asking twice opens it twice. */
   const [editAsked, setEditAsked] = useState(0);
   const sessionActions = useSessionActions();
@@ -535,12 +538,13 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   </MessageScrollerItem>
                   );
                 })}
+                {testMessagesSession === sessionId ? <Suspense fallback={<p role="status">Loading test messages?</p>}><TestChatMessages onClose={() => setTestMessagesSession(null)} /></Suspense> : null}
                 <Slot slot={UiSlot.ChatThreadAfter} ctx={slotContext} />
               </MessageScrollerContent>
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <StableComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
         </ComposerDock>
         )}
         </div>

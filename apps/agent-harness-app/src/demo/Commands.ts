@@ -16,6 +16,7 @@ import { ComputerProfileErrorCode, computerProfileSlug } from "../../../../packa
 import { parseComputerProfilePatterns } from "@agent-harness/protocol/ComputerAutomation";
 import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
+import { ClientActionId } from "../features/chat/ActionIds";
 import { matchMembers } from "../features/settings/ToolGroupEditor";
 import { hashOf } from "./Versions";
 import type { DemoVersions } from "./Versions";
@@ -73,6 +74,7 @@ const COMMANDS: readonly Command[] = [
   { name: "tools", description: "List the tools", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_tools" },
   { name: "plugins", description: "List the mounted plugins", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_plugins" },
   { name: "help", description: "List the commands", kind: "client", arguments: [text("name", "A command to explain")], plugin: "commands-client", origin: "builtin", access: "read", clientAction: "show_help" },
+  { name: "test-chat-messages", description: "Show Markdown and rich-block test messages in this chat", kind: "client", plugin: "commands-client", origin: "builtin", access: "read", clientAction: ClientActionId.TestChatMessages },
   { name: "theme", description: "Change the theme", kind: "client", arguments: [{ name: "mode", description: "light, dark or system", required: false, type: "enum", choices: ["light", "dark", "system"] }], plugin: "commands-client", origin: "builtin", access: "read", clientAction: "set_theme" },
   { name: "review", description: "Review the changes in the working folder", kind: "prompt", arguments: [text("focus", "What to look at (a file, or a concern such as security)")], argumentHint: "[focus]", plugin: "commands-examples", origin: "plugin", requires: "run", access: "write", template: "Review the changes in the working folder. List the files you looked at, then report bugs, risky changes and missing tests, most serious first. $focus" },
   { name: "summarize", description: "Summarize a file or a folder", kind: "prompt", arguments: [{ name: "path", description: "The file or folder to summarize", required: false, type: "file" }], argumentHint: "[path]", plugin: "commands-examples", origin: "plugin", requires: "run", access: "write", template: "Summarize $path (the working folder when no path is given) in at most ten lines." },

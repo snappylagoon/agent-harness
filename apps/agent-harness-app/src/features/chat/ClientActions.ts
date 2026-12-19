@@ -36,6 +36,7 @@ export type ActionEnv = {
   readonly openContext?: () => void;
   readonly openSettings?: () => void;
   readonly openAttachments?: () => void;
+  readonly testChatMessages?: () => void;
   readonly editLastMessage?: () => void;
   readonly attachFiles: () => void;
   readonly openPlus: (sub: PlusSub) => void;
@@ -146,6 +147,7 @@ export const HANDLERS: Readonly<Record<ClientActionId, Handler>> = {
     }
   },
   toggle_sidebar: (env) => env.toggleSidebar(),
+  test_chat_messages: (env) => env.testChatMessages === undefined ? unavailable("Test chat messages") : env.testChatMessages(),
   show_version: (env) => notifyInfo(`Agent Harness ${env.version}`),
   open_search: (env, args) => env.go(withQuery(SEARCH_PATH, { q: text(args, "query") === "" ? null : text(args, "query") })),
 };

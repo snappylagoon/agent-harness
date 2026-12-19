@@ -169,14 +169,14 @@ describe("the catalogue of the built-ins", () => {
     expect(kernel.root.commands.get("queue")?.clientAction).toBe(ClientAction.OpenQueue);
   });
 
-  test.each(["rename", "archive", "restore", "delete", "branch", "label", "regenerate", "retry", "new", "edit", "resume", "stop", "steer", "approve", "deny", "queue", "context", "cost", "usage", "model", "reasoning", "limits", "approvals", "settings", "remember", "forget", "memory", "labels", "attach", "files", "workspace", "pwd", "delegates", "skills", "tools", "plugins", "trace", "doctor", "explain", "help", "theme", "sidebar", "version", "search", "delegate", "compact", "export"])("/%s is there", (name) => {
+  test.each(["rename", "archive", "restore", "delete", "branch", "label", "regenerate", "retry", "new", "edit", "resume", "stop", "steer", "approve", "deny", "queue", "context", "cost", "usage", "model", "reasoning", "limits", "approvals", "settings", "remember", "forget", "memory", "labels", "attach", "files", "workspace", "pwd", "delegates", "skills", "tools", "plugins", "trace", "doctor", "explain", "help", "theme", "sidebar", "version", "test-chat-messages", "search", "delegate", "compact", "export"])("/%s is there", (name) => {
     expect(kernel.root.commands.has(name)).toBe(true);
   });
 
   test("a deployment that leaves a domain out has none of its commands", async () => {
     const without = await bootHarness({ plugins: [{ id: "only", module: "@agent-harness/plugin-commands/Client" }] as never });
     try {
-      expect(without.root.commands.ids().sort()).toEqual(["help", "search", "sidebar", "theme", "version"]);
+      expect(without.root.commands.ids().sort()).toEqual(["help", "search", "sidebar", "test-chat-messages", "theme", "version"]);
     } finally {
       await without.dispose();
     }

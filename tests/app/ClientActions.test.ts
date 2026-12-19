@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ClientAction } from "@agent-harness/plugin-commands";
 
 import { ClientActionId, HANDLERS, MANIFEST_ACTIONS } from "@agent-harness/app/features/chat/ClientActions";
-import type { ClientActionId as AppId } from "@agent-harness/app/features/chat/ClientActions";
+import type { ActionEnv, ClientActionId as AppId } from "@agent-harness/app/features/chat/ClientActions";
 
 // The parity of the engine's client actions and the app's: a new id in packages/plugin-commands/src/ClientActions.ts with no handler here fails.
 
@@ -23,4 +23,10 @@ describe("the actions a manifest may name", () => {
     expect(Object.values(ClientActionId)).toContain(id);
     expect(typeof HANDLERS[id]).toBe("function");
   });
+});
+
+test("test-chat-messages delegates to the current chat preview owner", async () => {
+  let shown = 0;
+  await HANDLERS[ClientActionId.TestChatMessages]({ testChatMessages: () => { shown++; } } as ActionEnv, {});
+  expect(shown).toBe(1);
 });

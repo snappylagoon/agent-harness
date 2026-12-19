@@ -1,4 +1,4 @@
-import { Fragment, memo, useRef, isValidElement } from "react";
+import { memo, useRef, isValidElement } from "react";
 import type { ReactElement } from "react";
 import type { Element, RootContent } from "hast";
 import { math } from "@streamdown/math";
@@ -7,7 +7,6 @@ import "./RichBlocks.css";
 import "katex/dist/katex.min.css";
 import { Block, Streamdown, defaultRemarkPlugins, defaultComponents, extractTableDataFromElement, tableDataToMarkdown } from "streamdown";
 import type { BlockProps, Components, StreamdownProps } from "streamdown";
-import { useHighlightedCode } from "@/components/ui/hooks/use-highlighted-code";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { native } from "../../native/Native";
@@ -15,6 +14,7 @@ import { probeRender } from "../../lib/RenderProbe";
 import { splitBlocks } from "./Blocks";
 import { safeLinkUrl } from "./Sanitize";
 import { RichBlock } from "./RichBlock";
+import { CodeFence } from "./CodeFence";
 
 // The only way untrusted text reaches the page as formatted content. Raw HTML in the text is shown as text, a link is opened outside
 // the app only after the person confirms the address, and an image is never fetched (a remote image is a tracking beacon and a way to
@@ -24,22 +24,7 @@ const LINK = "text-primary underline underline-offset-4 hover:opacity-80";
 const BLOCKED = "text-muted-foreground line-through decoration-dotted";
 const CODE = "rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.8125rem]";
 
-/** Reuse the app's lazy Shiki loader and incremental line cache; keep our own code surface and typography. */
-function HighlightedCode({ text, language, className }: { text: string; language: string; className: string }) {
-  const lines = useHighlightedCode(text, language);
-  return <code className={`${className} ${CODE}`} data-language={language}>
-    {lines.map((line, index) => <Fragment key={index}>{index === 0 ? null : "\n"}{line}</Fragment>)}
-    {text.endsWith("\n") ? "\n" : null}
-  </code>;
-}
-
-const MarkdownCode: NonNullable<Components["code"]> = ({ children, className }) => {
-  const language = /\blanguage-([^\s]+)/.exec(className ?? "")?.[1];
-  return language !== undefined && className !== undefined && typeof children === "string"
-    ? <HighlightedCode key={language} text={children} language={language} className={className} />
-    : <code className={className === undefined ? CODE : `${className} ${CODE}`}>{children}</code>;
-};
-
+const MarkdownCode: NonNullable<Components["code"]> = ({ children, className }) => <code className={className === undefined ? CODE : `${className} ${CODE}`}>{children}</code>;
 
 function nodeText(node: RootContent): string {
   return node.type === "text" ? node.value : "children" in node ? node.children.map(nodeText).join("") : "";
@@ -57,7 +42,8 @@ const MarkdownPre: NonNullable<Components["pre"]> = ({ children, node }) => {
   const source = code === undefined ? "" : nodeText(code);
   const className = code?.properties.className;
   const language = /language-([^\s]+)/.exec(Array.isArray(className) ? className.join(" ") : String(className ?? ""))?.[1] ?? "text";
-  return <RichBlock type={language === "mermaid" ? "Mermaid" : language} copyText={() => source}>
+  if (language !== "mermaid") return <CodeFence text={source} language={language} />;
+  return <RichBlock type="Mermaid" copyText={() => source}>
     {language === "mermaid" && isValidElement(children)
       ? <DefaultCode {...(children as ReactElement<{ children: string; className?: string }>).props} data-block="true" />
       : <pre className="overflow-auto rounded-b-md bg-muted p-2 font-mono text-[0.8125rem] [&_code]:bg-transparent [&_code]:p-0">{children}</pre>}

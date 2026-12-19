@@ -1,0 +1,26 @@
+import { Button } from "@/components/ui/button";
+import { Markdown } from "./Markdown";
+
+const longCode = Array.from({ length: 10 }, (_, index) => `function example${index}() {\n  const values = [1, 2, 3];\n  return values.map(value => {\n    return value * ${index + 1};\n  });\n}`).join("\n\n");
+const longRows = Array.from({ length: 35 }, (_, index) => `| Row ${index + 1} | ${index % 2 === 0 ? "Supported" : "Pending"} | A table row for scrolling and sticky-header checks |`).join("\n");
+
+export const TEST_CHAT_MESSAGES = [
+  "# Markdown test messages\n\nLocal preview: these samples are not sent to a model or saved in your conversation. Run `/test-chat-messages` again to show them.",
+  "## Ordinary Markdown\n\nA paragraph with **bold**, *italic*, ~~strikethrough~~, `inline code`, a [safe link](https://streamdown.ai), and a literal image placeholder: ![sample](https://example.com/image.png).\n\n### Lists\n\n- First item\n- Second item\n  - Nested item\n\n1. Ordered item\n2. Another item\n\n- [x] Completed task\n- [ ] Pending task\n\n> A blockquote with **formatting**.\n\n---",
+  "## Foldable TypeScript code\n\n```typescript\n" + longCode + "\n```",
+  "## Additional languages\n\n```python\ndef greet(name):\n    return f'Hello, {name}'\n```\n\n```powershell\n$message = 'Hello'\nWrite-Output $message\n```\n\n```rust\nfn main() {\n    println!(\"Hello\");\n}\n```\n\n```css\n.container {\n  display: grid;\n  gap: 1.5rem;\n}\n```\n\n```json\n{\n  \"enabled\": true,\n  \"count\": 42\n}\n```\n\n```bash\necho 'Hello from a shell'\n```\n\n```unknown-language\nLiteral <text> stays readable.\n```\n\n```\nPlain code without a language.\n```",
+  "## Aligned table\n\n| Feature | Count | Status |\n|:---|---:|:---:|\n| Code folding | 12 | Ready |\n| Tables | 35 | Ready |\n\n## Long table\n\n| Feature | Status | Notes |\n|---|---|---|\n" + longRows,
+  "## Mermaid flowchart\n\n```mermaid\ngraph TD\nA[Start] --> B{Ready?}\nB -->|Yes| C[Done]\nB -->|No| A\n```\n\n## Sequence diagram\n\n```mermaid\nsequenceDiagram\nUser->>App: Open a message\nApp->>Renderer: Render blocks\nRenderer-->>User: Formatted content\n```",
+  "## KaTeX math\n\nInline math: $$E = mc^2$$.\n\n$$\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n$$\n\n$$\n\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}\n$$",
+  "## Boundary cases\n\nA long line should scroll inside its code block.\n\n```text\nvery_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_very_long_identifier_\n```\n\n```text\n```\n\nLiteral HTML stays text: <b>not a rendered HTML tag</b>.\n\nA reference [link][sample] and a footnote[^sample].\n\n[sample]: https://streamdown.ai\n[^sample]: Footnote text for checking references.",
+  "## End of samples\n\nCheck copy feedback, fold/unfold, horizontal overflow, light/dark colors, and header borders while scrolling both ways.",
+].join("\n\n");
+
+export function TestChatMessages({ onClose }: { onClose: () => void }) {
+  return <section data-slot="test-chat-messages" aria-label="Test chat messages" className="min-w-0 rounded-xl border p-3">
+    <div className="mb-3 flex items-center justify-between gap-2"><span className="text-xs text-muted-foreground">Rendering test messages</span><Button variant="ghost" size="xs" onClick={onClose}>Remove test messages</Button></div>
+    <Markdown>{TEST_CHAT_MESSAGES}</Markdown>
+    <h2 className="mt-3 mb-2 text-base font-semibold">Incomplete streaming sample</h2>
+    <Markdown streaming>{"Streaming **unfinished emphasis\n\n```ts\nfunction streamed() {\n  return 42;"}</Markdown>
+  </section>;
+}

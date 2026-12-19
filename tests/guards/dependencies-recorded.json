@@ -86,7 +86,9 @@
     "@streamdown/math": "1.1.0",
     "@streamdown/mermaid": "1.0.6",
     "katex": "0.19.1",
-    "@types/hast": "3.0.5"
+    "@types/hast": "3.0.5",
+    "codemirror-theme-ayu": "1.0.7",
+    "@codemirror/legacy-modes": "6.5.5"
   },
   "apps/agent-harness-cli": {
     "@types/bun": "^1.4.5",

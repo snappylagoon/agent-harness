@@ -181,7 +181,7 @@ export async function listCommands(host: IHost, input: ListCommandsInput): Promi
 
 export type RunCommandInput = {
   readonly caller: AiCaller;
-  readonly sessionId: string;
+  readonly sessionId?: string | null;
   /** The name, with or without the slash. */
   readonly command: string;
   /** The text after the name, or the arguments by name. */
@@ -225,7 +225,7 @@ function refusalOf(resolution: Exclude<Resolution, { readonly kind: typeof Resol
 }
 
 /** Carry out a resolved command: a prompt is sent as a message, an action runs with the caller's identity, a client command is handed back. */
-async function perform(host: IHost, input: RunCommandInput, resolution: Extract<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): Promise<CommandRunOutput> {
+async function perform(host: IHost, input: RunCommandInput & { readonly sessionId: string }, resolution: Extract<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): Promise<CommandRunOutput> {
   const { command, plan } = resolution;
   host.kernel.root.provenance.record({ kind: "command", registry: "commands" satisfies RegistryKey, id: command.id, ref: input.sessionId });
   switch (plan.kind) {
@@ -252,15 +252,24 @@ async function perform(host: IHost, input: RunCommandInput, resolution: Extract<
   }
 }
 
+const sessionRequired = (name: string): SessionRefused => new SessionRefused(CommandErrorCode.Forbidden, `Open a chat before running /${name}.`, { command: name, requires_session: true });
+
 export async function runCommand(host: IHost, input: RunCommandInput): Promise<CommandRunOutput> {
   const resolution = await host.withEnv(async (env) => {
-    const session = await loadSession(env, input.sessionId, input.caller);
+    const session = input.sessionId == null ? null : await loadSession(env, input.sessionId, input.caller);
     const state = await stateFor(host, env, session, input.caller, input.holds ?? allowAll);
-    return resolveCommand({ name: slashless(input.command), arguments: input.arguments ?? "", confirmed: input.confirmed === true, sessionId: input.sessionId, ...state });
+    return resolveCommand({ name: slashless(input.command), arguments: input.arguments ?? "", confirmed: input.confirmed === true, ...(input.sessionId == null ? {} : { sessionId: input.sessionId }), ...state });
   });
+  if (input.sessionId == null && resolution.kind === ResolutionKind.NeedsConfirmation && resolution.command.entry.kind !== CommandKind.Client) throw sessionRequired(resolution.command.name);
   switch (resolution.kind) {
     case ResolutionKind.Resolved:
-      return await perform(host, input, resolution);
+      if (input.sessionId == null) {
+        if (resolution.plan.kind !== CommandKind.Client) {
+          throw sessionRequired(resolution.command.name);
+        }
+        return { kind: CommandKind.Client, command: resolution.command.name, clientAction: resolution.plan.clientAction, arguments: resolution.plan.values };
+      }
+      return await perform(host, { ...input, sessionId: input.sessionId }, resolution);
     case ResolutionKind.Unknown:
     case ResolutionKind.Disabled:
     case ResolutionKind.Forbidden:

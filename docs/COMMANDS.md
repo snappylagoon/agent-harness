@@ -14,12 +14,26 @@ is described here; the composer's `/` and `$` pickers are the app's ([APP.md](AP
 | `action` | host code that does something with no model call, with the caller's rights | runs it, answers `{ ok, message, effects }` | `/rename`, `/archive`, `/pwd` |
 | `client` | something the app does (opens a view, changes a view setting) | answers `{ client_action, arguments }` for the app to perform | `/queue`, `/theme`, `/settings` |
 
-`/test-chat-messages` is a local preview command in both fresh and existing chats. It displays removable
-local Markdown/rich-block samples in the transcript, including code folding,
-tables, Mermaid and KaTeX. It makes no model request and does not add persisted
-conversation messages. The composer intercepts it before session creation or
-normal command dispatch; it needs no `commands.run` request. Arguments are
-refused locally; attachments stay staged. See [Streaming Markdown](STREAMING_MARKDOWN.md).
+The composer classifies command syntax before sending a message. Typed commands,
+Enter, Send and picker selections share `commands.run`; a fresh tab and staged
+attachments cannot make a command fall through to `turns.start`. Unknown,
+disabled, invalid and failed commands keep the draft and show feedback. A command
+with attachments asks to remove them first, retaining both draft and files.
+Non-command text and paths such as `/etc/hosts` follow the normal message path.
+
+`commands.run` uses `POST /api/v1/harness/commands/run` with optional `session_id`.
+The existing `POST /api/v1/harness/sessions/{session_id}/commands` URL remains an
+alternate route. Without a session, the same server resolver validates app
+commands (including arguments, permissions and confirmation); actions and prompt
+commands answer "Open a chat before running?" with no session or turn creation.
+Session-specific app actions may still say that their UI is unavailable until a
+chat is open. In a session, prompt commands expand and start through the command
+runner; only then does the host create their model request.
+
+`/test-chat-messages` uses this ordinary command route, including in a fresh tab.
+It displays removable local Markdown/rich-block samples without saving
+conversation messages or making a model request. See
+[Streaming Markdown](STREAMING_MARKDOWN.md).
 
 ## The registry entry
 
@@ -117,7 +131,7 @@ nothing else, so it never gains a right; what the engine refuses (a widening of 
 | `Memory` | actions `/remember <text>`, `/forget <text>` (confirm); client `/memory`, `/labels` |
 | `Files` | action `/pwd`; client `/attach`, `/files`, `/workspace` |
 | `Debug` | client `/delegates`, `/agent`, `/skills`, `/tools`, `/plugins`, `/trace`, `/doctor`, `/explain <key>` |
-| `Client` | client `/help [name]`, `/theme [mode]`, `/sidebar`, `/version`, `/search [query]` |
+| `Client` | client `/help [name]`, `/theme [mode]`, `/sidebar`, `/version`, `/search [query]`, `/test-chat-messages` |
 
 The three that run the engine on demand (`/compact`, `/export`, `/rename` with no title) call `sessions.operations.run` (the summary and the title) and `sessions.export` with the caller's identity ([AGENT_SESSIONS.md](AGENT_SESSIONS.md), "Operations by hand"; [HOST.md](HOST.md), "Exporting a session"). A refusal that only says what to do first (`session_busy`, `unknown_operation`, `operation_not_runnable`, `nothing_to_run`, `operation_failed`, `no_workspace`, `invalid_export_name`) is answered as `{ ok: false, message }`, not as an error; any other error goes on. `/export` takes one free-text argument: a first word `md`, `markdown` or `json` picks the format, the rest of the line is the file name.
 
@@ -134,7 +148,7 @@ The three that run the engine on demand (`/compact`, `/export`, `/rename` with n
 | `attach_files`, `open_files`, `open_workspace` | `/attach`, `/files`, `/workspace` | the file picker, the attachments dialog, the working folder |
 | `open_delegates`, `open_skills`, `open_tools`, `open_plugins` | `/delegates`, `/skills`, `/tools`, `/plugins` | the sub-agent menu, the skills list of the "+" menu, and the Tools tab of Settings and the plugins modal (`tools.list`, `plugins.list`) |
 | `open_trace`, `open_doctor`, `explain_setting` | `/trace`, `/doctor`, `/explain <key>` | the last turn's trace, Settings > Doctor, the explanation of `key` |
-| `show_help`, `set_theme`, `toggle_sidebar`, `show_version`, `open_search` | `/help [name]`, `/theme [mode]`, `/sidebar`, `/version`, `/search [query]` | the list of commands, `light`, `dark` or `system`, the sidebar, the versions, the history search |
+| `show_help`, `set_theme`, `toggle_sidebar`, `show_version`, `open_search` | `/help [name]`, `/theme [mode]`, `/sidebar`, `/version`, `/search [query]`, `/test-chat-messages` | the list of commands, `light`, `dark` or `system`, the sidebar, the versions, the history search |
 
 ### The app's side
 

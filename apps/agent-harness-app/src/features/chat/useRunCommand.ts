@@ -25,14 +25,14 @@ export const ConfirmKind = { Closed: "closed", Asking: "asking" } as const;
 export type Confirm = { readonly kind: typeof ConfirmKind.Closed } | { readonly kind: typeof ConfirmKind.Asking; readonly line: CommandLine; readonly answer: (confirmed: boolean) => void };
 
 /**
- * How a run ended, for the composer: the message is done with (`Done`), stays in the box (`Keep`), goes as an ordinary message (`SendAsTyped`), or
+ * How a run ended, for the composer: the message is done with (`Done`), stays in the box (`Keep`), or
  * the run itself broke after the engine answered (`CommandFailed`: the error is already a notice; the draft stays like `Keep`).
  */
-export const RunEnd = { Done: "done", Keep: "keep", SendAsTyped: "sendAsTyped", CommandFailed: "commandFailed" } as const;
+export const RunEnd = { Done: "done", Keep: "keep", CommandFailed: "commandFailed" } as const;
 export type RunEnd = (typeof RunEnd)[keyof typeof RunEnd];
 
 export type RunCommandOptions = {
-  readonly sessionId: string;
+  readonly sessionId: string | null;
   /** A prompt command started a turn or queued behind the running one: the chat's own send path follows it. */
   readonly onStarted: (started: Started) => void;
   /** A `client` command: do what the app is asked. */
@@ -98,7 +98,7 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
       setFeedback(NO_FEEDBACK);
       let result: RunResult;
       try {
-        result = await client.commands.run({ sessionId, command: line.name, arguments: line.arguments, ...(confirmed ? { confirmed: true } : {}) });
+        result = await client.commands.run({ ...(sessionId === null ? {} : { sessionId }), command: line.name, arguments: line.arguments, ...(confirmed ? { confirmed: true } : {}) });
       } catch (error) {
         const failure = failureOf(error, line);
         switch (failure.kind) {
@@ -109,11 +109,6 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
               return RunEnd.Keep;
             }
             return (await ask(line)) ? runLine(line, true) : RunEnd.Keep;
-          case FailureKind.SendAsTyped:
-            if (failure.notice !== null) {
-              notifyInfo(failure.notice);
-            }
-            return RunEnd.SendAsTyped;
           case FailureKind.Usage:
             setFeedback({ kind: FeedbackKind.Usage, text: usageText(line, failure) });
             return RunEnd.Keep;

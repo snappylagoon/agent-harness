@@ -355,10 +355,10 @@ export const commands = methodsOf([
   defineMethod({
     method: "commands.run",
     transport: "rest",
-    rest: { verb: "POST", route: `${HARNESS_PREFIX}/sessions/{session_id}/commands`, status: 200 },
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands/run`, status: 200, alt: [{ verb: "POST", route: `${HARNESS_PREFIX}/sessions/{session_id}/commands` }] },
     summary: "Resolve and run a command: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back",
     params: z.strictObject({
-      session_id: Id,
+      session_id: Id.optional(),
       command: str.min(1).meta({ description: "The name, with or without the slash" }),
       arguments: z.union([str, OpenMap]).optional().meta({ description: "The text after the name, or the arguments by name" }),
       confirmed: z.boolean().default(false),

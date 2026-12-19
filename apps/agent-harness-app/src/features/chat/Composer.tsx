@@ -20,7 +20,7 @@ import { navigate } from "../../router/Router";
 import { splitPicked } from "../files/Uploads";
 import { Tip } from "../sidebar/Tip";
 import { useTheme } from "../theme/ThemeProvider";
-import { ClientActionId, performClientAction } from "./ClientActions";
+import { performClientAction } from "./ClientActions";
 import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 import type { AskAnswer } from "./ComposerContextMenu";
@@ -333,7 +333,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const envRef = useRef(env);
   envRef.current = env;
   const perform = useCallback((action: string, args: Readonly<Record<string, unknown>>) => performClientAction(action, args, envRef.current), []);
-  const runner = useRunCommand({ sessionId: sessionId ?? "", onStarted: (started) => onStarted?.(started), perform });
+  const runner = useRunCommand({ sessionId, onStarted: (started) => onStarted?.(started), perform });
   // One alert above the box: the lost edit, else a command problem, else a failed renew.
   const alert = visibleAlert(banner, runner.feedback.kind === FeedbackKind.Problem ? { title: runner.feedback.title, message: runner.feedback.message } : null);
 
@@ -391,17 +391,12 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       return;
     }
     picker.close();
-    const decision = decideLine(text, { hasSession: sessionId !== null, hasFiles: !keepDraft && chips.length > 0 });
-    if (decision.kind === LineKind.Preview) {
-      if (decision.line.arguments !== "") {
-        notifyInfo("This preview command takes no arguments.");
+    const decision = decideLine(text);
+    if (decision.kind === LineKind.Run) {
+      if (!keepDraft && chips.length > 0) {
+        notifyInfo("Remove attachments before running a command. Your draft and files have been kept.");
         return;
       }
-      await perform(ClientActionId.TestChatMessages, {});
-      if (!keepDraft) setDraft("");
-      return;
-    }
-    if (decision.kind === LineKind.Run) {
       const before = readBox(boxId).draft;
       dispatch({ type: PendingEventType.BeginCommand });
       let end: RunEnd = RunEnd.CommandFailed;
@@ -417,10 +412,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         }
         return;
       }
-      if (end === RunEnd.Keep || end === RunEnd.CommandFailed) {
-        return;
-      }
-      // SendAsTyped: it was not a command after all; the message goes on as typed.
+      return; // A command never falls through to the message path.
     }
     dispatch({ type: PendingEventType.Begin, running });
     try {
@@ -445,7 +437,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
   };
 
-  const picker = usePicker({ sessionId, box, anchor, draft, setDraft, ...(sessionId === null ? {} : { run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) }) });
+  const picker = usePicker({ sessionId, box, anchor, draft, setDraft, run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) });
   // What the reference pills validate against: the skills of the list, and the paths this box picked. `submit` reads `known` when it runs.
   const skillList = useSkillList(true);
   const pickedPaths = picker.picked;

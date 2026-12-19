@@ -8,7 +8,7 @@ export const TEST_CHAT_MESSAGES_COMMAND = "test-chat-messages";
 
 /** The `code` of a refusal a command run or a command expansion gives (`SessionRefused`, `SessionNotFound`, `SessionForbidden`). */
 export const CommandErrorCode = {
-  /** No command of that name: the error carries `suggestions`; the app then sends the text as an ordinary message. */
+  /** No command of that name: the error carries `suggestions`; the app keeps the draft and shows the suggestions. */
   NotFound: "command_not_found",
   /** The command is off for this session (`commands.enabled`, `commands.disabled`, a workspace folder that is off). */
   Disabled: "command_disabled",

@@ -140,6 +140,7 @@ function valuesOf(command: Command, raw: string | Record<string, unknown>): Reco
     return unknown === undefined ? Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, String(value)])) : `${unknown} is not an argument of this command`;
   }
   const words = raw.trim() === "" ? [] : raw.trim().split(/\s+/);
+  if (declared.length === 0 && command.kind !== "prompt" && words.length > 0) return `unexpected "${raw.trim()}"`;
   const values: Record<string, string> = {};
   declared.forEach((argument, index) => {
     const given = index === declared.length - 1 ? words.slice(index).join(" ") : words[index];
@@ -514,7 +515,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       return { items: all().map((command) => viewOf(command, files.own().includes(command))), nextCursor: null };
     },
     "commands.run": (params) => {
-      const session = context.sessionOf(params.sessionId);
+      const session = params.sessionId === undefined ? null : context.sessionOf(params.sessionId);
       const name = params.command.startsWith("/") ? params.command.slice(1) : params.command;
       const command = all().find((one) => one.name === name && (one.standing ?? "active") === "active");
       if (command === undefined) {
@@ -531,17 +532,20 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         const message = typeof values === "string" ? values : `${missing!.name} is required (usage: ${hintOf(command)})`;
         throw fail("command_invalid_arguments", `/${command.name}: ${message}`, { command: command.name, hint: hintOf(command), problems: [{ kind: typeof values === "string" ? "unexpected" : "missing", message }] });
       }
+      const invalidChoice = (command.arguments ?? []).find(argument => argument.type === "enum" && values[argument.name] !== undefined && !argument.choices?.includes(values[argument.name]!));
+      if (invalidChoice !== undefined) throw fail("command_invalid_arguments", `/${command.name}: ${invalidChoice.name} must be ${invalidChoice.choices?.join(", ")}`, { command: command.name, hint: hintOf(command), problems: [] });
+      if (session === null && command.kind !== "client") throw fail("command_forbidden", `Open a chat before running /${command.name}.`, { command: command.name, requires_session: true });
       if (command.confirm === true && params.confirmed !== true) {
         throw fail("command_needs_confirmation", `/${command.name} asks for confirmation: run it again with confirmed set`, { command: command.name });
       }
+      if (command.kind === "client") return { kind: "client", command: command.name, clientAction: command.clientAction ?? "", arguments: values };
+      if (session === null) throw fail("command_forbidden", `Open a chat before running /${command.name}.`, { command: command.name, requires_session: true });
       switch (command.kind) {
         case "prompt": {
           const expanded = expand(command, values, typeof raw === "string" ? raw.trim() : Object.values(values).join(" "));
           const sent = hooks.call("turns.start", { sessionId: session.id, message: expanded, commandLine: { name: command.name, line: `/${command.name}${typeof raw === "string" ? (raw.trim() === "" ? "" : ` ${raw.trim()}`) : ` ${Object.values(values).join(" ")}`}` } satisfies DemoCommandLine }) as Record<string, unknown>;
           return { kind: "prompt", command: command.name, text: expanded, ...sent };
         }
-        case "client":
-          return { kind: "client", command: command.name, clientAction: command.clientAction ?? "", arguments: values };
         case "action":
           return { kind: "action", command: command.name, ...action(session.id, command.name, values) };
         default:

@@ -54,7 +54,7 @@ export type UsePickerOptions = {
   readonly anchor: HTMLElement | null;
   readonly draft: string;
   readonly setDraft: (text: string) => void;
-  /** Run a command line now (the choice of a command that needs no arguments). `keepDraft`: the token was in the middle of the text, so the rest of the draft stays. Undefined: nothing runs here (the landing). */
+  /** Run a command line now (the choice of a command that needs no arguments). `keepDraft`: the token was in the middle of the text, so the rest of the draft stays. The landing uses the same command path; a missing callback only inserts text. */
   readonly run?: (text: string, keepDraft: boolean) => void;
 };
 

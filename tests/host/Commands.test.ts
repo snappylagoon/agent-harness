@@ -482,3 +482,21 @@ describe("a prompt command is stored as the typed line and its expansion", () =>
     expect(await partsOf(host, sessionId, edited.turn.id)).toEqual([line("/review src/b.ts"), expansion("Review the changes. src/b.ts")]);
   });
 });
+
+describe("commands before session creation", () => {
+  test("client commands use the same resolver without a session", async () => {
+    const { host } = await open();
+    expect(await host.runCommand({ caller: ann, command: "theme", arguments: "dark" })).toMatchObject({ kind: "client", clientAction: "set_theme", arguments: { mode: "dark" } });
+  });
+  test.each([
+    ["theme", "purple", "command_invalid_arguments"],
+    ["no-such-command", "", "command_not_found"],
+    ["rename", "Example", "command_forbidden"],
+    ["review", "src/a.ts", "command_forbidden"],
+  ])("/%s refuses safely without a session", async (command, args, code) => {
+    const { host } = await open();
+    const result = await failure(host.runCommand({ caller: ann, command, arguments: args }));
+    expect(result.code).toBe(code);
+    if (code === "command_forbidden") expect(result.message).toContain("Open a chat before running");
+  });
+});

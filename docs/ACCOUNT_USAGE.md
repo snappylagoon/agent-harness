@@ -5,6 +5,27 @@ Click it for the **Usage · all accounts** panel. The same panel is on **Models 
 usage**, alongside the existing session usage history. Refresh reads the accounts
 again; a failed refresh leaves the previous snapshot visible.
 
+The popup has a fixed 40px header using `--chrome-height`, a separately scrolling
+account list, and a fixed footer. Footer actions share one row; below 380px of
+panel width they stack. Each account has a grip handle: drag it with mouse or touch,
+or focus it and use Up/Down, Home or End. The preference is saved locally through
+the existing app-state store (`app`, `usage.account-order`) and reused when the
+panel opens again. New accounts append; removed accounts and duplicate saved IDs
+are discarded. Account data and the compact sidebar summary retain their source order.
+
+| State | Input | Result |
+|---|---|---|
+| Idle | Handle pointer down | Dragging, owned by that pointer |
+| Dragging | Owning pointer crosses a row | Preview the new order |
+| Dragging | Owning pointer released | Save the order and return to idle |
+| Dragging | Escape, pointer cancellation or lost capture | Restore the previous order |
+| Dragging | Stale pointer input | Ignore |
+| Dragging | Refresh removes the dragged account | Cancel and reconcile accounts |
+| Idle | Handle arrow/Home/End key | Move within the list and save |
+
+Closing the popup during a drag discards its preview. Refresh failures retain both
+the previous snapshot and the saved order; no provider request is made by reordering.
+
 | Account | Source | Display |
 |---|---|---|
 | Codex | The selected CLI account's `account/rateLimits/read` | Plan, each reported rolling window's percent used and reset time |

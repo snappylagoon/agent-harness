@@ -1,6 +1,7 @@
+import { useEffect, useId, useMemo, useReducer, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AccountUsageKind, type AccountUsageRow } from "@agent-harness/protocol";
-import { RefreshCwIcon } from "lucide-react";
+import { GripVerticalIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
@@ -9,6 +10,10 @@ import { keys } from "../../client/Query";
 import { navigate } from "../../router/Router";
 import { AiIcon } from "../models/AiIcon";
 import { iconOf } from "../models/AiIcons";
+import { Tip } from "../sidebar/Tip";
+import { readPluginState, writePluginState } from "../../lib/PluginState";
+import { ACCOUNT_ORDER_KEY, OrderEvent, OrderPhase, accountOrder, reconcileAccountOrder } from "./AccountOrder";
+import "./AccountUsage.css";
 
 export const usageMoney = (value: string, currency: string): string => `${currency === "USD" ? "$" : currency === "CNY" ? "¥" : `${currency} `}${Number(value).toFixed(2)}`;
 export function usageReset(value: string | null, now = Date.now()): string {
@@ -30,8 +35,41 @@ function useAccountUsage() {
 }
 
 function AccountRows({ accounts }: { accounts: readonly AccountUsageRow[] }) {
-  return <ul aria-label="Account usage" className="divide-y">
-    {accounts.map(account => <li key={account.id} className="flex gap-3 py-3" data-account={account.id}>
+  const ids = useMemo(() => accounts.map(account => account.id), [accounts]);
+  const [state, dispatch] = useReducer(accountOrder, undefined, () => ({ kind: OrderPhase.Idle, order: reconcileAccountOrder(readPluginState<unknown>("app", ACCOUNT_ORDER_KEY), ids) }));
+  const list = useRef<HTMLUListElement>(null);
+  const helpId = useId();
+  useEffect(() => { dispatch({ kind: OrderEvent.Reconcile, ids }); }, [ids]);
+  useEffect(() => { if (state.kind === OrderPhase.Idle) writePluginState("app", ACCOUNT_ORDER_KEY, state.order); }, [state]);
+  const byId = new Map<string, AccountUsageRow>(accounts.map(account => [account.id, account]));
+  const ordered = reconcileAccountOrder(state.order, ids).map(id => byId.get(id)!);
+  const dragging = state.kind === OrderPhase.Dragging;
+  return <>
+  <p id={helpId} className="sr-only">Drag a handle to reorder accounts. Use Up, Down, Home or End on a handle. Escape cancels a drag.</p>
+  <ul ref={list} aria-label="Account usage" className="divide-y"
+    onPointerMove={event => {
+      if (state.kind !== OrderPhase.Dragging || event.pointerId !== state.pointerId) return;
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-account]');
+      if (target !== null && target !== undefined && list.current?.contains(target)) dispatch({ kind: OrderEvent.Over, id: target.dataset.account!, pointerId: event.pointerId });
+      // Continue across rows beyond the scroll viewport while the pointer is near its edge.
+      const viewport = list.current?.parentElement;
+      if (viewport !== null && viewport !== undefined) {
+        const bounds = viewport.getBoundingClientRect();
+        if (event.clientY < bounds.top + 32) viewport.scrollTop -= 24;
+        else if (event.clientY > bounds.bottom - 32) viewport.scrollTop += 24;
+      }
+    }}
+    onPointerUp={event => dispatch({ kind: OrderEvent.Drop, pointerId: event.pointerId })}
+    onPointerCancel={event => dispatch({ kind: OrderEvent.Cancel, pointerId: event.pointerId })}
+    onLostPointerCapture={event => dispatch({ kind: OrderEvent.Cancel, pointerId: event.pointerId })}
+    onKeyDown={event => { if (event.key === "Escape" && dragging) { event.preventDefault(); event.stopPropagation(); dispatch({ kind: OrderEvent.Cancel, pointerId: null }); } }}>
+    {ordered.map((account, index) => <li key={account.id} className="flex gap-2 py-3" data-account={account.id} data-dragging={dragging && state.id === account.id ? "" : undefined} style={{ opacity: dragging && state.id === account.id ? 0.6 : 1 }}>
+      <Tip label={`Reorder ${account.name}`}><Button variant="ghost" size="icon-sm" data-slot="account-usage-handle" aria-label={`Reorder ${account.name}`} aria-describedby={helpId}
+        onPointerDown={event => { if (event.button !== 0 || state.kind !== OrderPhase.Idle) return; event.preventDefault(); event.currentTarget.focus(); list.current?.setPointerCapture(event.pointerId); dispatch({ kind: OrderEvent.Start, id: account.id, pointerId: event.pointerId }); }}
+        onKeyDown={event => {
+          const to = event.key === "ArrowUp" ? index - 1 : event.key === "ArrowDown" ? index + 1 : event.key === "Home" ? 0 : event.key === "End" ? ordered.length - 1 : null;
+          if (to !== null) { event.preventDefault(); dispatch({ kind: OrderEvent.Move, id: account.id, to }); }
+        }}><GripVerticalIcon className="text-muted-foreground" /></Button></Tip>
       <AiIcon {...iconOf({ providerId: account.id }, account.id)} className="mt-0.5 size-5 shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-2"><span className="font-medium">{account.name}</span>{account.state === AccountUsageKind.Limits && account.plan !== null ? <span className="truncate text-xs text-muted-foreground">{account.plan}</span> : null}</div>
@@ -48,16 +86,20 @@ function AccountRows({ accounts }: { accounts: readonly AccountUsageRow[] }) {
         <p className="mt-1 text-[10px] text-muted-foreground" title={account.checkedAt}>Checked {new Date(account.checkedAt).toLocaleTimeString()}</p>
       </div>
     </li>)}
-  </ul>;
+  </ul>
+  <span role="status" className="sr-only">{dragging ? `Moving ${byId.get(state.id)?.name ?? "account"}` : ""}</span>
+  </>;
 }
 
 export function AccountUsagePanel() {
   const { query, refresh } = useAccountUsage();
   return <section aria-label="Account usage and balances" data-slot="account-usage-panel">
-    <div className="flex items-center justify-between gap-3 border-b pb-2"><h3 className="text-sm font-medium">Usage <span className="font-normal text-muted-foreground">· all accounts</span></h3><Button variant="ghost" size="icon-sm" aria-label="Refresh account usage" disabled={query.isFetching || refresh.isPending} onClick={() => refresh.mutate()}><RefreshCwIcon className={query.isFetching || refresh.isPending ? "animate-spin" : ""} /></Button></div>
-    {query.isPending ? <p role="status" className="py-3 text-sm text-muted-foreground">Reading account usage…</p> : query.isError ? <p role="alert" className="py-3 text-sm text-muted-foreground">Could not read account usage. Try Refresh.</p> : <AccountRows accounts={query.data.accounts} />}
-    {refresh.isError ? <p role="alert" className="text-xs text-destructive">Refresh failed. Showing the previous snapshot.</p> : null}
-    <div className="flex flex-col items-start gap-1 border-t pt-2"><Button variant="ghost" className="w-full justify-start" onClick={() => navigate("/models")}>Usage details and history</Button><Button variant="ghost" className="w-full justify-start" onClick={() => navigate("/settings?tab=harnesses")}>Manage harness accounts…</Button></div>
+    <header data-slot="account-usage-header" className="flex shrink-0 items-center justify-between gap-3 border-b px-3"><h3 className="truncate text-sm font-medium">Usage <span className="font-normal text-muted-foreground">· all accounts</span></h3><Tip label="Refresh account usage"><Button variant="ghost" size="icon-sm" aria-label="Refresh account usage" disabled={query.isFetching || refresh.isPending} onClick={() => refresh.mutate()}><RefreshCwIcon className={query.isFetching || refresh.isPending ? "animate-spin" : ""} /></Button></Tip></header>
+    <div data-slot="account-usage-content" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3">
+      {query.isPending ? <p role="status" className="py-3 text-sm text-muted-foreground">Reading account usage…</p> : query.isError ? <p role="alert" className="py-3 text-sm text-muted-foreground">Could not read account usage. Try Refresh.</p> : <AccountRows accounts={query.data.accounts} />}
+      {refresh.isError ? <p role="alert" className="pb-2 text-xs text-destructive">Refresh failed. Showing the previous snapshot.</p> : null}
+    </div>
+    <footer data-slot="account-usage-footer" className="border-t"><Button variant="ghost" onClick={() => navigate("/models")}>Usage details and history</Button><Button variant="ghost" onClick={() => navigate("/settings?tab=harnesses")}>Manage harness accounts…</Button></footer>
   </section>;
 }
 
@@ -71,6 +113,6 @@ export function AccountUsageButton() {
         {visible.length === 0 ? <span className="truncate text-muted-foreground">{query.isPending ? "Loading usage…" : "View accounts"}</span> : visible.map(account => <span key={account.id} className="flex shrink-0 items-center gap-1.5"><AiIcon {...iconOf({ providerId: account.id }, account.id)} className="size-4" />{account.state === AccountUsageKind.Limits ? `${account.windows.at(-1)?.usedPercent ?? "—"}%` : account.state === AccountUsageKind.Balance && account.balances[0] !== undefined ? usageMoney(account.balances[0].remaining, account.balances[0].currency) : "View usage"}</span>)}
       </span>
     </PopoverTrigger>
-    <PopoverContent side="top" align="start" aria-label="Account usage" className="max-h-[min(42rem,calc(100vh-3rem))] w-[25rem] max-w-[calc(100vw-2rem)] overflow-y-auto p-4"><AccountUsagePanel /></PopoverContent>
+    <PopoverContent side="top" align="start" aria-label="Account usage" className="w-[28rem] max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0"><AccountUsagePanel /></PopoverContent>
   </Popover>;
 }

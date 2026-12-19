@@ -1,0 +1,17 @@
+[data-slot="account-usage-panel"] {
+  container: account-usage / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(42rem, calc(100dvh - 3rem), var(--available-height, 100dvh));
+  overflow: hidden;
+}
+[data-slot="account-usage-header"] { height: var(--chrome-height); min-height: var(--chrome-height); }
+[data-slot="account-usage-footer"] { display: flex; flex-shrink: 0; gap: 4px; padding: 4px; }
+[data-slot="account-usage-footer"] > button { flex: 1; min-width: 0; height: var(--chrome-control-height); white-space: nowrap; }
+[data-slot="account-usage-handle"] { width: var(--chrome-control-height); height: var(--chrome-control-height); cursor: grab; touch-action: none; }
+[data-slot="account-usage-handle"]:active { cursor: grabbing; }
+@container account-usage (max-width: 380px) {
+  [data-slot="account-usage-footer"] { flex-direction: column; }
+  [data-slot="account-usage-footer"] > button { flex: none; }
+}

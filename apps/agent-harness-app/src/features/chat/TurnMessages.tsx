@@ -318,7 +318,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
             }
           })}
           />
-          {view.streaming === "" ? null : <Markdown>{view.streaming}</Markdown>}
+          {view.streaming === "" ? null : <Markdown streaming>{view.streaming}</Markdown>}
           {view.retrying === null ? null : <p className="text-sm text-muted-foreground">Retrying: {view.retrying}</p>}
           {children}
           {view.error === null ? null : (

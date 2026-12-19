@@ -8,6 +8,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 
 | Page | What it covers |
 |---|---|
+| [STREAMING_MARKDOWN.md](STREAMING_MARKDOWN.md) | Streamdown integration, custom Markdown styling, theme tokens, streaming and completed-text behavior |
 | [ACCOUNT_USAGE.md](ACCOUNT_USAGE.md) | Codex subscription windows, DeepSeek and OpenRouter balances, credentials, refresh and supported sources |
 | [AUTOMATION.md](AUTOMATION.md) | Session-owned immutable automation source catalogue, access/revision behavior and the currently unavailable managed execution gate |
 | [BROWSER.md](BROWSER.md) | Windows native Browser navigation, workspace profiles, typed agent control with real DeepSeek debug acceptance, file/permission decisions and verified activation/isolation limits |

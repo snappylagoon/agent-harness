@@ -17,8 +17,8 @@ const MALICIOUS = [
   "[fine](https://example.com/page)",
 ].join("\n\n");
 
-describe("Markdown", () => {
-  const html = renderToStaticMarkup(<Markdown>{MALICIOUS}</Markdown>);
+describe.each([false, true])("Markdown streaming=%s", (streaming) => {
+  const html = renderToStaticMarkup(<Markdown streaming={streaming}>{MALICIOUS}</Markdown>);
 
   // Text is escaped (`&lt;`), so a real `<` in the output is a real element: these look at the elements and attributes the page would get.
   test.each([
@@ -46,6 +46,23 @@ describe("Markdown", () => {
   test("formatting still works", () => {
     expect(renderToStaticMarkup(<Markdown>{"**bold** and `code`\n\n- one\n- two"}</Markdown>)).toContain("<strong>bold</strong>");
   });
+});
+
+test.each([
+  ["**streaming", "**streaming**", "<strong>streaming</strong>"],
+  ["*streaming", "*streaming*", "<em>streaming</em>"],
+  ["```ts\nconst answer = 42;", "```ts\nconst answer = 42;\n```", "const answer = 42;"],
+])("incomplete Markdown %s settles without losing its content", (partial, completed, content) => {
+  const live = renderToStaticMarkup(<Markdown streaming>{partial}</Markdown>);
+  const settled = renderToStaticMarkup(<Markdown>{completed}</Markdown>);
+  expect(live).toContain(content);
+  expect(settled).toContain(content);
+});
+
+test("completed text keeps literal unfinished Markdown", () => {
+  const html = renderToStaticMarkup(<Markdown>{"**literal"}</Markdown>);
+  expect(html).toContain("**literal");
+  expect(html).not.toContain("<strong>");
 });
 
 describe("safeLinkUrl", () => {

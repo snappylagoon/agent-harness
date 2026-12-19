@@ -11,7 +11,11 @@ panel width they stack. Each account has a grip handle: drag it with mouse or to
 or focus it and use Up/Down, Home or End. The preference is saved locally through
 the existing app-state store (`app`, `usage.account-order`) and reused when the
 panel opens again. New accounts append; removed accounts and duplicate saved IDs
-are discarded. Account data and the compact sidebar summary retain their source order.
+are discarded. The compact trigger uses the same order, omitting unavailable
+accounts. Drag previews update both surfaces; cancellation restores both. Changes
+made in the standalone Models and usage panel also update the trigger immediately.
+One feature-owned reducer lives in the existing query cache, while only settled
+orders reach local storage. Reordering does not change provider usage data.
 
 | State | Input | Result |
 |---|---|---|

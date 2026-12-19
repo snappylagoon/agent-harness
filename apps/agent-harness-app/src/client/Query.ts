@@ -153,6 +153,7 @@ export const keys = {
   },
   usage: {
     accounts: ["usage", "accounts"] as const,
+    accountOrder: ["usage", "account-order"] as const,
     all: ["usage"] as const,
     session: (sessionId: string) => ["usage", "session", sessionId] as const,
     turns: (sessionId: string) => ["usage", "turns", sessionId] as const,

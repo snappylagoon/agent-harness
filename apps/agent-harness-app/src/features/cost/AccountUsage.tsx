@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useReducer, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AccountUsageKind, type AccountUsageRow } from "@agent-harness/protocol";
 import { GripVerticalIcon, RefreshCwIcon } from "lucide-react";
@@ -11,8 +11,8 @@ import { navigate } from "../../router/Router";
 import { AiIcon } from "../models/AiIcon";
 import { iconOf } from "../models/AiIcons";
 import { Tip } from "../sidebar/Tip";
-import { readPluginState, writePluginState } from "../../lib/PluginState";
-import { ACCOUNT_ORDER_KEY, OrderEvent, OrderPhase, accountOrder, reconcileAccountOrder } from "./AccountOrder";
+import { OrderEvent, OrderPhase, reconcileAccountOrder } from "./AccountOrder";
+import { useAccountOrder } from "./AccountOrderState";
 import "./AccountUsage.css";
 
 export const usageMoney = (value: string, currency: string): string => `${currency === "USD" ? "$" : currency === "CNY" ? "¥" : `${currency} `}${Number(value).toFixed(2)}`;
@@ -34,15 +34,17 @@ function useAccountUsage() {
   return { query, refresh };
 }
 
+function orderedAccounts(accounts: readonly AccountUsageRow[], order: readonly string[]): AccountUsageRow[] {
+  const byId = new Map<string, AccountUsageRow>(accounts.map(account => [account.id, account]));
+  return reconcileAccountOrder(order, accounts.map(account => account.id)).map(id => byId.get(id)!);
+}
+
 function AccountRows({ accounts }: { accounts: readonly AccountUsageRow[] }) {
-  const ids = useMemo(() => accounts.map(account => account.id), [accounts]);
-  const [state, dispatch] = useReducer(accountOrder, undefined, () => ({ kind: OrderPhase.Idle, order: reconcileAccountOrder(readPluginState<unknown>("app", ACCOUNT_ORDER_KEY), ids) }));
+  const { state, dispatch } = useAccountOrder(accounts);
   const list = useRef<HTMLUListElement>(null);
   const helpId = useId();
-  useEffect(() => { dispatch({ kind: OrderEvent.Reconcile, ids }); }, [ids]);
-  useEffect(() => { if (state.kind === OrderPhase.Idle) writePluginState("app", ACCOUNT_ORDER_KEY, state.order); }, [state]);
-  const byId = new Map<string, AccountUsageRow>(accounts.map(account => [account.id, account]));
-  const ordered = reconcileAccountOrder(state.order, ids).map(id => byId.get(id)!);
+  useEffect(() => () => dispatch({ kind: OrderEvent.Cancel, pointerId: null }), [dispatch]);
+  const ordered = orderedAccounts(accounts, state.order);
   const dragging = state.kind === OrderPhase.Dragging;
   return <>
   <p id={helpId} className="sr-only">Drag a handle to reorder accounts. Use Up, Down, Home or End on a handle. Escape cancels a drag.</p>
@@ -87,7 +89,7 @@ function AccountRows({ accounts }: { accounts: readonly AccountUsageRow[] }) {
       </div>
     </li>)}
   </ul>
-  <span role="status" className="sr-only">{dragging ? `Moving ${byId.get(state.id)?.name ?? "account"}` : ""}</span>
+  <span role="status" className="sr-only">{dragging ? `Moving ${accounts.find(account => account.id === state.id)?.name ?? "account"}` : ""}</span>
   </>;
 }
 
@@ -105,7 +107,8 @@ export function AccountUsagePanel() {
 
 export function AccountUsageButton() {
   const { query } = useAccountUsage();
-  const visible = query.data?.accounts.filter(account => account.state !== AccountUsageKind.Unavailable) ?? [];
+  const { state } = useAccountOrder(query.data?.accounts);
+  const visible = orderedAccounts(query.data?.accounts ?? [], state.order).filter(account => account.state !== AccountUsageKind.Unavailable);
   return <Popover>
     <PopoverTrigger render={<Button variant="ghost" className="h-(--chrome-control-height) w-full min-w-0 justify-start gap-2 px-2 text-xs" aria-label="Account usage and balances" />}>
       <span className="shrink-0 text-muted-foreground">Used</span>

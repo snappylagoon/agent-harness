@@ -47,13 +47,18 @@
   z-index: 20;
 }
 [data-slot="rich-block-content"] { min-width: 0; border-radius: inherit; }
-[data-code-block="true"] { --rich-block-background: var(--code-block-background); background: var(--code-block-background); }
+[data-code-block="true"] { --rich-block-background: var(--code-block-background); --rich-block-header-extra: 0px; background: var(--code-block-background); }
+[data-code-block="true"][data-header-position="sticky"] { --rich-block-header-extra: var(--rich-block-header-sticky-padding); }
 [data-slot="markdown-block-header"] {
   background: var(--rich-block-background, var(--muted));
   border-bottom: 1px solid transparent;
-  /* Reserve the sticky padding from the start: scrolling never changes block height. */
-  padding: calc(var(--rich-block-header-padding-y) + var(--rich-block-header-sticky-padding)) var(--rich-block-header-padding-x) var(--rich-block-header-padding-y);
-  transition: border-color 140ms ease;
+  padding: calc(var(--rich-block-header-padding-y) + var(--rich-block-header-extra, 0px)) var(--rich-block-header-padding-x) var(--rich-block-header-padding-y);
+  transition: padding-top 120ms var(--ease-quick-out), border-color 120ms var(--ease-quick-out);
+}
+/* Expanded sticky padding overlays code instead of changing document geometry. */
+[data-code-block="true"] > [data-slot="rich-block-content"] {
+  margin-top: calc(-1 * var(--rich-block-header-extra));
+  transition: margin-top 120ms var(--ease-quick-out);
 }
 [data-header-position="flow"] > [data-slot="markdown-block-header"] { border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0; }
 [data-header-position="sticky"][data-code-block="true"] > [data-slot="markdown-block-header"] { border-bottom-color: var(--border); }
@@ -87,4 +92,6 @@
 [data-slot="visual-content"] [data-streamdown="mermaid"] > div { max-height: none; overflow: visible; }
 [data-type="KaTeX"] > [data-slot="rich-block-content"] { overflow-x: auto; }
 @media (hover: none) { [data-floating-controls="true"] > [data-slot="markdown-block-header"] { opacity: 1; pointer-events: auto; } }
-@media (prefers-reduced-motion: reduce) { [data-slot="markdown-block-header"] { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="markdown-block-header"], [data-code-block="true"] > [data-slot="rich-block-content"] { transition: none; }
+}

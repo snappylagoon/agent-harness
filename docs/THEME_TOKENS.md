@@ -70,7 +70,7 @@ property utilities. They are not aliases to identically named `@theme` variables
 | `--code-block-background` | Ayu light `#fcfcfc`, dark `#10141c` | Same surface for fenced-code header, editor and loading fallback |
 | `--rich-block-header-padding-x` | `12px` | Rich-block header horizontal padding |
 | `--rich-block-header-padding-y` | `8px` | Rich-block header vertical padding |
-| `--rich-block-header-sticky-padding` | `16px` | Extra top clearance reserved throughout code headers; also offsets sticky floating controls below the feather |
+| `--rich-block-header-sticky-padding` | `16px` | Extra top clearance animated only while the code header is sticky; also offsets sticky floating controls below the feather |
 | `--diff-added` | `oklch(0.65 0.16 145)` | File-change addition counts and CodeMirror inserted-line backgrounds; exposed as `text-diff-added` |
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |
 | `--radius-selector` | `calc(var(--radius) * 0.8)` | Reserved for selector adapters |

@@ -1,0 +1,4 @@
+.fade-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: clip; }
+.fade-text-content { display: inline-block; min-width: max-content; }
+.fade-text[data-overflow="true"] { mask-image: linear-gradient(to right, #000 calc(100% - min(var(--text-fade-width), 45%)), transparent); }
+.fade-text[data-overflow="true"]:dir(rtl) { mask-image: linear-gradient(to left, #000 calc(100% - min(var(--text-fade-width), 45%)), transparent); }

@@ -1,3 +1,4 @@
+import { FadeText } from "@/components/ui/fade-text";
 import { assertNever } from "@agent-harness/client-sdk";
 import type { LucideIcon } from "lucide-react";
 
@@ -30,8 +31,8 @@ function PathRow({ row }: { row: PickerRow }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <FileKindIcon path={row.name} kind={row.kind === RowKind.Folder ? PathKind.Folder : PathKind.File} aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="truncate text-sm font-medium">{row.name}</span>
-      {row.description === "" ? null : <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{row.description}</span>}
+      <FadeText className="text-sm font-medium">{row.name}</FadeText>
+      {row.description === "" ? null : <FadeText className="min-w-0 flex-1 text-xs text-muted-foreground">{row.description}</FadeText>}
     </span>
   );
 }
@@ -42,10 +43,10 @@ function NameRow({ row, prefix, Icon }: { row: PickerRow; prefix: string; Icon: 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">
           <Icon aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
-          <Tip label={`${prefix}${row.name}`}><span data-slot="picker-item-label" className="min-w-0 flex-1 truncate font-mono text-sm font-medium">{`${prefix}${row.name}`}</span></Tip>
-          {row.hint === "" ? null : <span className="min-w-0 max-w-[35%] truncate font-mono text-xs text-muted-foreground">{row.hint}</span>}
+          <Tip label={`${prefix}${row.name}`}><FadeText data-slot="picker-item-label" className="min-w-0 flex-1 font-mono text-sm font-medium">{`${prefix}${row.name}`}</FadeText></Tip>
+          {row.hint === "" ? null : <FadeText className="min-w-0 max-w-[35%] font-mono text-xs text-muted-foreground">{row.hint}</FadeText>}
         </span>
-        {row.description === "" ? null : <span className="truncate text-xs text-muted-foreground">{row.description}</span>}
+        {row.description === "" ? null : <FadeText className="text-xs text-muted-foreground">{row.description}</FadeText>}
         {row.reason === null ? null : <span className="sr-only">{`Unavailable: ${row.reason}`}</span>}
       </div>
       <div className="flex shrink-0 items-center gap-1">

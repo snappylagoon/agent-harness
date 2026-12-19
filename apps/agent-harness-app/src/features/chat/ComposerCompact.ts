@@ -44,7 +44,7 @@ export const STATUS_START = "flex min-w-0 flex-1 items-center gap-1";
 /** The right group (the sub-agents chip) never shrinks. */
 export const STATUS_END = "ml-auto flex shrink-0 items-center";
 
-/** A chip of the row: control height, text cut with an ellipsis (a `min-w` on the chip, `min-w-0` on its label), an icon that never shrinks. The folders chip gives up width faster than the workspace chip, down to about 5.5rem; the workspace chip goes down to its icon (it carries the warnings). */
+/** A chip of the row: control height, text faded at the edge (a `min-w` on the chip, `min-w-0` on its label), an icon that never shrinks. The folders chip gives up width faster than the workspace chip, down to about 5.5rem; the workspace chip goes down to its icon (it carries the warnings). */
 const STATUS_CHIP = "h-(--chrome-control-height) text-muted-foreground [&>svg]:shrink-0";
-export const STATUS_FOLDERS_CHIP = `${STATUS_CHIP} min-w-22 max-w-56 shrink-[4] [&>span]:min-w-0 [&>span]:truncate`;
+export const STATUS_FOLDERS_CHIP = `${STATUS_CHIP} min-w-22 max-w-56 shrink-[4] [&>span]:min-w-0`;
 export const STATUS_WORKSPACE_CHIP = `${STATUS_CHIP} min-w-9 max-w-72 shrink`;

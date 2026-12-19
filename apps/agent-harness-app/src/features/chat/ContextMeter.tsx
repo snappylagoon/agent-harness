@@ -1,3 +1,4 @@
+import { FadeText } from "@/components/ui/fade-text";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDownWideNarrowIcon } from "lucide-react";
 import { useState } from "react";
@@ -104,7 +105,7 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
                     <ul className="mt-1 flex flex-col gap-0.5 pl-3" aria-label={`${row.label} in detail`}>
                       {row.parts.map((part) => (
                         <li key={part.name} data-part={part.name} className={COLUMNS}>
-                          <span className="min-w-0 truncate">{part.name}</span>
+                          <FadeText className="min-w-0">{part.name}</FadeText>
                           <span className="text-right tabular-nums text-muted-foreground">
                             {approxMark}
                             {formatTokens(part.tokens)}

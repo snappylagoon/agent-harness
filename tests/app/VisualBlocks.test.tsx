@@ -30,7 +30,7 @@ test("a long picker label owns truncation and the tooltip trigger, separately fr
   const ui = render(<RowView row={{ id: 'command:test', kind: RowKind.Command, name, namespace: null, description: 'description', hint: '[arguments]', badge: 'prompt', origin: 'plugin', confirm: false, path: '', requiredArguments: 0, selectable: true, reason: null }} />);
   const label = ui.container.querySelector('[data-slot=picker-item-label]')!;
   expect(label.textContent).toBe('/' + name);
-  expect(label.classList.contains('truncate')).toBe(true);
+  expect(label.classList.contains('fade-text')).toBe(true);
   expect(label.hasAttribute('data-base-ui-tooltip-trigger')).toBe(true);
   expect(label.textContent).not.toContain('plugin');
 });

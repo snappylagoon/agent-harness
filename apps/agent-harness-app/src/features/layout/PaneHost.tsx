@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { FadeText } from "@/components/ui/fade-text";
+import { TabPreview } from "./TabPreview";
 import { MainSidebarToggle } from "@/layout/MainSidebarToggle";
 import { RightSidebarToggleOverlay } from "../surfaces/RightSidebarToggle";
 import { cn } from "cn";
@@ -443,7 +445,7 @@ function FallbackWorkspace({ doc, renderPane, onFocusPane, onClosePane }: { doc:
   return <section aria-label="Chat workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div data-workspace-tab-band className="flex h-(--chrome-height) shrink-0 border-b pl-(--chrome-height)">
     <div role="tablist" aria-label="Workspace tabs" className="flex min-w-0 flex-1 items-center overflow-x-auto lg:[scrollbar-width:none]">
-      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onMouseDown={(event) => { if (event.button === 1) event.preventDefault(); }} onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); event.stopPropagation(); onClosePane(id); } }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent">{isProjectTasksPane(doc, id) ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}<span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button>)}
+      {tabs.map((id) => <TabPreview key={id} paneId={id} pane={doc.panes[id]} title={doc.panes[id]?.title ?? "Chat"}><button role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onMouseDown={(event) => { if (event.button === 1) event.preventDefault(); }} onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); event.stopPropagation(); onClosePane(id); } }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent">{isProjectTasksPane(doc, id) ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}<FadeText className="flex-1 text-left">{doc.panes[id]?.title ?? "Chat"}</FadeText>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button></TabPreview>)}
     </div>
     </div>
     {tabs.map((id) => <div key={id} hidden={doc.active !== id} className={doc.active === id ? "dock-panel-frame flex min-h-0 min-w-0 flex-1" : "hidden"}><div className="main-surface flex min-h-0 min-w-0 flex-1 overflow-hidden"><PanelGeometry.Provider value={{visible:doc.active===id,revision:0}}>{renderPane(id)}</PanelGeometry.Provider></div></div>)}

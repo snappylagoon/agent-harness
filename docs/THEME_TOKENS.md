@@ -139,3 +139,6 @@ changing the component. For example:
 
 Code surfaces retain the same header/body color when `--code-block-background`
 is overridden; table headers remain transparent.
+
+Workspace tab width uses `--workspace-tab-width` (12rem). Overflowing labels use
+`--text-fade-width` (20px); short labels remain fully opaque.

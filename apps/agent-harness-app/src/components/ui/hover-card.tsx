@@ -2,9 +2,15 @@
 
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card"
 import { cn } from "cn"
+import { useState } from "react"
+import { useBrowserOcclusion } from "../../features/browser/useBrowserOcclusion"
 
 function HoverCard({ ...props }: PreviewCardPrimitive.Root.Props) {
-  return <PreviewCardPrimitive.Root data-slot="hover-card" {...props} />
+  const [localOpen, setLocalOpen] = useState(props.defaultOpen ?? false)
+  const overlay = useBrowserOcclusion(props.open ?? localOpen)
+  return <PreviewCardPrimitive.Root data-slot="hover-card" {...props} open={overlay.managed ? overlay.open : props.open}
+    onOpenChange={(open, details) => { setLocalOpen(open); props.onOpenChange?.(open, details) }}
+    onOpenChangeComplete={open => { overlay.complete(open); props.onOpenChangeComplete?.(open) }} />
 }
 
 function HoverCardTrigger({ ...props }: PreviewCardPrimitive.Trigger.Props) {

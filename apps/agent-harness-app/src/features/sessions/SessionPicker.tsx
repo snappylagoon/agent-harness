@@ -1,3 +1,4 @@
+import { FadeText } from "@/components/ui/fade-text";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronsUpDownIcon } from "lucide-react";
 import { useState } from "react";
@@ -41,7 +42,7 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<button type="button" aria-label="Choose a session" className="flex h-(--chrome-control-height) min-w-16 max-w-[min(20rem,50cqw)] items-center whitespace-nowrap gap-1.5 rounded-lg px-2 text-base font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
-        <span className="min-w-0 truncate whitespace-nowrap">{title}</span>
+        <FadeText className="min-w-0">{title}</FadeText>
         <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-0">
@@ -52,7 +53,7 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
             {parent !== null && (
               <CommandGroup>
                 <CommandItem value={`Parent ${sessionSearchText(parent)}`} onSelect={() => go(() => openSession(parent.id))}>
-                  <span className="truncate">Parent: {parent.title ?? "Untitled session"}</span>
+                  <FadeText>Parent: {parent.title ?? "Untitled session"}</FadeText>
                 </CommandItem>
               </CommandGroup>
             )}
@@ -60,7 +61,7 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
               <CommandGroup heading="Sub-agents">
                 {children.map((child) => (
                   <CommandItem key={child.id} value={sessionSearchText(child)} data-checked={child.id === currentId} onSelect={() => go(() => navigate(pathFor(SESSION_ROUTE, { id: child.id })))}>
-                    <span className="truncate">{child.title ?? "Untitled session"}</span>
+                    <FadeText>{child.title ?? "Untitled session"}</FadeText>
                     <StateBadge view={stateOf(child)} />
                   </CommandItem>
                 ))}
@@ -69,7 +70,7 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
             <CommandGroup heading="Sessions">
               {(sessions.data ?? []).map((session) => (
                 <CommandItem key={session.id} value={sessionSearchText(session)} data-checked={session.id === currentId} onSelect={() => go(() => openSession(session.id))}>
-                  <span className="truncate">{session.title ?? "Untitled session"}</span>
+                  <FadeText>{session.title ?? "Untitled session"}</FadeText>
                 </CommandItem>
               ))}
             </CommandGroup>

@@ -190,20 +190,20 @@
 
 /* A divider between tabs: the left edge of every tab but the first. It is hidden at both sides of the selected tab and of the hovered tab (its own left edge,
    and the left edge of the tab after it), so a lit tab has no line against it. */
-.dock-theme .dv-tabs-container.dv-horizontal .dv-tab:not(:first-child)::before {
+.dock-theme .dv-tabs-container .dv-tab:not(:first-child)::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 25%;
-  bottom: 25%;
+  top: 30%;
+  bottom: 30%;
   width: 1px;
   background: var(--border);
   pointer-events: none;
   transition: opacity 120ms;
 }
-.dock-theme .dv-tabs-container.dv-horizontal .dv-tab.dv-active-tab::before,
-.dock-theme .dv-tabs-container.dv-horizontal .dv-tab:hover::before,
-.dock-theme .dv-tabs-container.dv-horizontal :is(.dv-active-tab, :hover) + .dv-tab::before {
+.dock-theme .dv-tabs-container .dv-tab.dv-active-tab::before,
+.dock-theme .dv-tabs-container .dv-tab:hover::before,
+.dock-theme .dv-tabs-container :is(.dv-active-tab, :hover) + .dv-tab::before {
   opacity: 0;
 }
 
@@ -252,18 +252,37 @@
   align-items: center;
 }
 
-/* Keep long titles from pushing the tab close target out of the strip.
-   A fixed cap, not min(20rem, 100%): a percentage cap counts as "none" when the
-   browser sizes the tab row, so the row kept the full title width and left a gap
-   before the "+" button. */
-.dock-theme .dv-tab {
-  max-width: 20rem;
+/* Equal tab slots keep long titles from moving controls. A length token also
+   gives the overflow owner a stable measure instead of an indefinite percentage. */
+.dock-theme .dv-tab,
+.app-pane-tab {
+  width: var(--workspace-tab-width);
+  min-width: var(--workspace-tab-width);
+  max-width: var(--workspace-tab-width);
+  flex: 0 0 var(--workspace-tab-width);
+  box-sizing: border-box;
 }
+.app-pane-tab { position: relative; box-sizing: border-box; }
+.app-pane-tab + .app-pane-tab::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 30%;
+  bottom: 30%;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+.app-pane-tab[aria-selected="true"]::before,
+.app-pane-tab:hover::before,
+.app-pane-tab:is([aria-selected="true"], :hover) + .app-pane-tab::before { opacity: 0; }
+.dock-theme .dv-tab .dv-default-tab { min-width: 0; width: 100%; }
 .dock-theme .dv-default-tab-content {
   white-space: nowrap; /* its own, so no parent rule can wrap a tab title */
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 1;
+  text-overflow: clip;
 }
 
 /* ---- the overflow list of a tab strip: the count button and the popover of hidden tabs (dockview `.dv-tabs-overflow-*`), drawn like the app's menus */
@@ -308,6 +327,9 @@
   flex-shrink: 0;
   align-self: stretch;
   max-width: none;
+  width: auto;
+  min-width: 0;
+  flex-basis: auto;
   height: var(--chrome-control-height);
   border-bottom: 0;
   cursor: pointer;

@@ -1,3 +1,4 @@
+import { FadeText } from "@/components/ui/fade-text";
 import { useQuery } from "@tanstack/react-query";
 import { GitBranchIcon } from "lucide-react";
 import { useRef } from "react";
@@ -38,7 +39,7 @@ function NewSessionBranchChip() {
     <Tip label={view.tip}>
       <InputGroupButton type="button" size="xs" className={GIT_BRANCH_CHIP_SIZE} aria-label={view.ariaLabel} aria-disabled="true" data-slot="git-branch-chip" data-state="read_only" data-session-id="">
         <GitBranchIcon aria-hidden="true" />
-        <span className="min-w-0 truncate">{view.label}</span>
+        <FadeText className="min-w-0">{view.label}</FadeText>
       </InputGroupButton>
     </Tip>
   );
@@ -54,7 +55,7 @@ function StartedSessionBranchChip({ sessionId, running }: { sessionId: string; r
       <Tip label={view.tip}>
         <PopoverTrigger render={<InputGroupButton type="button" size="xs" className={GIT_BRANCH_CHIP_SIZE} aria-label={view.ariaLabel} data-slot="git-branch-chip" data-session-id={sessionId} />}>
           <GitBranchIcon aria-hidden="true" />
-          <span className="min-w-0 truncate">{view.label}</span>
+          <FadeText className="min-w-0">{view.label}</FadeText>
         </PopoverTrigger>
       </Tip>
       <PopoverContent side="top" align="start" initialFocus={search} className="w-[min(20rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">

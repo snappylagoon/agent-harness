@@ -1,3 +1,4 @@
+import { FadeText } from "@/components/ui/fade-text";
 
 import { InputGroupButton } from "@/components/ui/input-group";
 import { PathKind, fileIconFor } from "../kinds/KindIcons";
@@ -35,7 +36,7 @@ export function FoldersChip({ sessionId, onOpen }: { sessionId: string | null; o
     <Tip label={tip}>
       <InputGroupButton type="button" size="xs" aria-label={`Folders the model can reach: ${folders.map((folder) => folder.path).join(", ")}`} data-slot="folders-chip" className={STATUS_FOLDERS_CHIP} onClick={onOpen}>
         <FolderIcon aria-hidden="true" />
-        <span>{text}</span>
+        <FadeText>{text}</FadeText>
       </InputGroupButton>
     </Tip>
   );

@@ -50,6 +50,8 @@
     /* Persistent application chrome; keep controls centered inside the row. */
     --chrome-height: 40px;
     --chrome-control-height: 32px;
+    --workspace-tab-width: 12rem;
+    --text-fade-width: 20px;
     /* Opening and closing of the shell rail and the content sidebar: closing is shorter than opening (curves in easing.css). */
     --sidebar-open-duration: 280ms;
     --sidebar-open-ease: var(--ease-snappy-out);

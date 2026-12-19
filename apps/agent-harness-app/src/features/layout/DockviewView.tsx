@@ -24,6 +24,8 @@ import { followSize } from "./SyncResize";
 import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
 import type { TabMenuPoint } from "./TabContextMenu";
 import { tabIconOf } from "./TabIcons";
+import { FadeText } from "@/components/ui/fade-text";
+import { TabPreview } from "./TabPreview";
 import { isTabColor, TAB_COLOR_PAINT, renameTab } from "./TabMenu";
 
 // The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
@@ -121,6 +123,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
     return () => subscription.dispose();
   }, [api]);
   return (
+    <TabPreview paneId={api.id} pane={ref} title={title ?? ""}>
     <div className="dv-default-tab gap-2"
       onMouseDown={(event) => { if (event.button === 1) { event.preventDefault(); event.stopPropagation(); } }}
       onAuxClick={(event) => {
@@ -132,7 +135,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
       {color === null ? null : <span data-tab-color className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />}
       {TabIcon === null ? null : <TabIcon data-tab-icon className="size-4 shrink-0" aria-hidden="true" />}
       {pinned && !tasks ? <PinIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-      <div className="dv-default-tab-content" title={ref?.kind === PaneKind.File ? ref.path : undefined}>{title}</div>
+      <FadeText className="dv-default-tab-content">{title}</FadeText>
       {pinned ? null : <div
         className="dv-default-tab-action"
         aria-hidden="true"
@@ -153,6 +156,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
       {update === undefined || doc === null ? null : <TabContextMenu doc={doc} paneId={api.id} point={menuAt} update={update} onRename={() => { setMenuAt(null); setRenaming(true); }} onClose={() => setMenuAt(null)} />}
       {renaming && update !== undefined ? <RenameTabDialog open title={title ?? ""} onSave={(next) => { update((current) => renameTab(current, api.id, next)); if (next.trim() !== "") api.setTitle(next.trim()); }} onClose={() => setRenaming(false)} /> : null}
     </div>
+    </TabPreview>
   );
 }
 

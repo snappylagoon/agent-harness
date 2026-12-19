@@ -11,11 +11,11 @@ import type { WorkspaceListItem } from "../workspaces/WorkspaceRows";
 // The host has no method to rebind a started session, so Pick is only offered before the first turn; a started session can only Unbind (or Recreate a missing folder).
 
 /**
- * The size classes of the chip: the workspace chip of the status row under the composer card (`STATUS_ROW`). The label is always shown and cut with an ellipsis when the row is
+ * The size classes of the chip: the workspace chip of the status row under the composer card (`STATUS_ROW`). The label is always shown and faded at its edge when the row is
  * short; the folders chip gives up width before it. It is hidden only for a started session in the project root (nothing to pick or warn about; the branch chip says where it works); otherwise it carries the read-only and missing warnings (its `data-state`, aria-label and tooltip).
  */
 export const TASK_FOLDER_CHIP_SIZE = STATUS_WORKSPACE_CHIP;
-export const TASK_FOLDER_LABEL_CLASS = "min-w-0 truncate";
+export const TASK_FOLDER_LABEL_CLASS = "min-w-0";
 
 export const PROJECT_ROOT_LABEL = "Project root";
 export const MISSING_LABEL = "Missing";

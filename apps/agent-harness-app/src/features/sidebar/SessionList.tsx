@@ -1,3 +1,4 @@
+import { FadeText } from "@/components/ui/fade-text";
 import { ArrowDownWideNarrowIcon, ShieldQuestionIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { useMemo } from "react";
@@ -106,7 +107,7 @@ function AttentionItem({ row, current, tier }: { row: SessionRow; current: boole
       <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground")}>
         <span className="flex items-center gap-1.5">
           <RowDot blocked />
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{sessionTitle(row)}</span>
+          <FadeText className="min-w-0 flex-1 text-sm font-semibold text-foreground">{sessionTitle(row)}</FadeText>
           <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
           <span className="sr-only">Needs approval</span>
         </span>
@@ -122,7 +123,7 @@ export function PlainItem({ row, current, tier }: { row: SessionRow; current: bo
   return (
     <Tip label={sessionTitle(row)} side="right">
       <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground")}>
-        <span className="truncate text-sm">{sessionTitle(row)}</span>
+        <FadeText className="text-sm">{sessionTitle(row)}</FadeText>
         <Secondary row={row} tier={tier} />
       </Link>
     </Tip>

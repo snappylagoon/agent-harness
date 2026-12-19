@@ -1,3 +1,4 @@
+import { FadeText } from "@/components/ui/fade-text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -89,7 +90,7 @@ export function ModelSelector({ sessionId, labels, draft, draftHarness }: { sess
       <Tip label={tip}>
         <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
           {modelAddress === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? modelAddress} icon={iconOf(entry, modelAddress)} />}
-          <span className={`max-w-[min(10rem,30cqw)] truncate ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</span>
+          <FadeText className={`max-w-[min(10rem,30cqw)] ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</FadeText>
           {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort, onHarness)}</span>}
           <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />
         </PopoverTrigger>

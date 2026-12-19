@@ -24,6 +24,7 @@ import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { Tip } from "../sidebar/Tip";
+import { FadeText } from "@/components/ui/fade-text";
 import type { WorkspaceListItem } from "../workspaces/WorkspaceRows";
 
 // The task folder chip of the composer footer (docs/APP.md, "The composer"). Only in a project. A new session picks "Project root" or a ready task folder;
@@ -88,7 +89,7 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
   const content = (
     <>
       <FolderIcon aria-hidden="true" className={taskFolderIconTone(view.kind)} />
-      <span className={TASK_FOLDER_LABEL_CLASS}>{view.label}</span>
+      <FadeText className={TASK_FOLDER_LABEL_CLASS}>{view.label}</FadeText>
     </>
   );
   const props = { type: "button", size: "xs", className: TASK_FOLDER_CHIP_SIZE, "aria-label": view.ariaLabel, "data-slot": "task-folder-chip", "data-state": view.kind } as const;

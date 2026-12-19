@@ -11,6 +11,7 @@ export const PROJECT_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> 
   [EventType.TaskFolderChanged]: [keys.projects.all],
   [EventType.TaskFolderRemoved]: [keys.projects.all, ...SESSION],
   [EventType.ProjectWorktreesChanged]: [keys.projects.all],
+  [EventType.ProjectBranchSwitched]: [keys.projects.all, ...SESSION],
   [EventType.ProjectUpdated]: [keys.projects.all, ...SESSION],
   [EventType.ProjectDeleted]: PROJECT,
   [EventType.SessionProjectChanged]: PROJECT,

@@ -16,7 +16,7 @@ A session in the project root is always on the branch of the root repo, and the 
 
 ## The chip
 
-The app chip (docs/APP.md, "Git branch chip") is drawn when `sessions.branches.list` returns a repo. It is not drawn while the call loads, when it returns no repo, or when the host answers `unsupported` (a host or engine older than the picker has no such method: rebuild and restart the host and the desktop app). A session not started yet has no id to ask with: its chip is read only and shows the branch the project root repos were last found on (or the task folder picked); the branch can be switched once the session exists.
+The app chip (docs/APP.md, "Git branch chip") is drawn when `sessions.branches.list` (for a started session) or `projects.branches.list` (for a new session in a project, with the picked task folder if any) returns a repo. It is not drawn while the call loads, when it returns no repo, or when the host answers `unsupported` (a host or engine older than the picker has no such method: rebuild and restart the host and the desktop app). Both started and unstarted project sessions open the same popover and switch branches.
 
 ## Methods
 
@@ -24,6 +24,8 @@ The app chip (docs/APP.md, "Git branch chip") is drawn when `sessions.branches.l
 |---|---|---|---|
 | `sessions.branches.list` | `sessions:read` | `session_id` | `{ repos: [{ path, current, dirty, branches: [{ name, current, checked_out_in }] }] }` |
 | `sessions.branches.switch` | `sessions:write` (the right to run the session) | `session_id`, `repo`, `branch` | the new entry of that repo: `{ path, current, dirty, branches }` |
+| `projects.branches.list` | `projects:read` | `project_id`, optional `workspace` | `{ repos: [{ path, current, dirty, branches: [{ name, current, checked_out_in }] }] }` |
+| `projects.branches.switch` | `projects:write` (`admin` on the project) | `project_id`, optional `workspace`, `repo`, `branch` | the new entry of that repo: `{ path, current, dirty, branches }` |
 
 - `path` is the folder as the session reaches it; `repo` of a switch must be one of those paths (compared as paths: case, slashes). Any other path is refused `invalid_input`.
 - `current` is the branch checked out (null on a detached head). `dirty` is true when a tracked file has uncommitted changes (untracked files do not count: they do not stop `git switch`).
@@ -44,7 +46,7 @@ One folder, plain `git switch <branch>`: never `--force`, `--discard-changes`, `
 | tracked files have uncommitted changes | `working_tree_dirty` | 409 |
 | `git switch` itself refuses | `working_tree_dirty` (it names local changes) or `switch_busy` | 409 |
 
-After a switch the host publishes `session.branch_switched` (`session_id`, `repo`, `from`, `to`) so a client refetches the list. A `post-checkout` hook of the repo runs, as it does for the person's own `git switch`. A turn of another session in the same folder is not detected.
+After a switch the host publishes `session.branch_switched` (`session_id`, `repo`, `from`, `to`) or `project.branch_switched` (`project_id`, `workspace`, `repo`, `from`, `to`) so a client refetches the list. A `post-checkout` hook of the repo runs, as it does for the person's own `git switch`. A turn of another session in the same folder is not detected.
 
 ## Separators
 

@@ -20,6 +20,10 @@ export type DemoContext = {
   gitReposOf?: (sessionId: string) => { name: string; path: string; branch: string | null; workspace: string | null }[];
   /** Puts a repo of a session on a branch (the demo's `git switch`); tells the views, as the host does. Set by the projects part. */
   setGitBranch?: (sessionId: string, path: string, branch: string) => void;
+  /** The git repos of a project (or one of its task folders), by folder path, with the branch each is on; throws `project_not_found` or `worktree_not_found`. Set by the projects part. */
+  projectGitReposOf?: (projectId: string, workspace?: string) => { name: string; path: string; branch: string | null; workspace: string | null }[];
+  /** Puts a repo of a project (or one of its task folders) on a branch. Set by the projects part. */
+  setProjectGitBranch?: (projectId: string, workspace: string | undefined, path: string, branch: string) => void;
   /** Throws `task_folder_missing` when a session is bound to a task folder that is gone (a turn never falls back to the project root). Set by the projects part. */
   assertTaskFolder?: (sessionId: string) => void;
   /** Publishes an event on the demo bus (the parts that change the world tell the views, as the host does). */

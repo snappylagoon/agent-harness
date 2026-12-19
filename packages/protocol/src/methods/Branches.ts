@@ -9,6 +9,9 @@ import { Id } from "../wire/Primitives";
 
 const str = z.string();
 const BRANCHES = `${HARNESS_PREFIX}/sessions/{session_id}/branches`;
+const PROJECT_BRANCHES = `${HARNESS_PREFIX}/projects/{project_id}/branches`;
+const projectId = Id.meta({ description: "The project's id or its slug" });
+const workspaceName = str.min(1).meta({ description: "A task folder name; omit for the project root repos" });
 
 /** One local branch of a repo. */
 export const BranchEntry = z.object({
@@ -48,6 +51,37 @@ export const branches = methodsOf([
     result: RepoBranches,
     errors: ["session_not_found", "session_forbidden", "branch_not_found", "branch_checked_out_elsewhere", "working_tree_dirty", "switch_busy", "invalid_input"],
     scope: Scope.SessionsWrite,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "projects.branches.list",
+    transport: "rest",
+    rest: { verb: "GET", route: PROJECT_BRANCHES, status: 200 },
+    summary: "The local git branches of each repo folder of a project (its root repos, or the worktrees of one task folder), with the checked out one, whether tracked files are dirty, and the worktree that holds a branch when it is not this folder",
+    params: z.strictObject({ project_id: projectId, workspace: workspaceName.optional() }),
+    result: z.object({ repos: z.array(RepoBranches) }),
+    errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found"],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.branches.switch",
+    transport: "rest",
+    rest: { verb: "POST", route: `${PROJECT_BRANCHES}/switch`, status: 200 },
+    summary: "Switch one repo folder of a project (its root repos, or the worktrees of one task folder) to a local branch with `git switch` (never forced): refused `working_tree_dirty` when tracked files changed, `branch_checked_out_elsewhere` when another worktree holds it, `branch_not_found`, `switch_busy` while another switch of the folder runs; `repo` must be one of the project's folders",
+    params: z.strictObject({
+      project_id: projectId,
+      workspace: workspaceName.optional(),
+      repo: str.min(1).meta({ description: "A folder from `projects.branches.list` (its `path`)" }),
+      branch: str.min(1).meta({ description: "A local branch name" }),
+    }),
+    result: RepoBranches,
+    errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found", "branch_not_found", "branch_checked_out_elsewhere", "working_tree_dirty", "switch_busy", "invalid_input"],
+    scope: Scope.ProjectsWrite,
     host: "NEW",
     hostStatus: "NEW",
     idempotent: false,

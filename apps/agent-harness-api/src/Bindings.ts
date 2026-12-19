@@ -457,6 +457,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.branch_changes.diff": (c, p) => c.host.branchChangesDiff({ caller: who(c), sessionId: p.sessionId, path: p.path, repo: p.repo }),
   "sessions.branches.list": (c, p) => c.host.branchesList({ caller: who(c), sessionId: p.sessionId }),
   "sessions.branches.switch": (c, p) => c.host.branchesSwitch({ caller: who(c), sessionId: p.sessionId, repo: p.repo, branch: p.branch }),
+  "projects.branches.list": (c, p) => c.host.projectBranchesList({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }) }),
+  "projects.branches.switch": (c, p) => c.host.projectBranchesSwitch({ caller: who(c), projectId: p.projectId, ...(p.workspace === undefined ? {} : { workspace: p.workspace }), repo: p.repo, branch: p.branch }),
   "sessions.turn_changes.undo": (c, p) => c.host.turnChangesUndo({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, after: p.after }),
   "mcp.servers.list": (c) => pageOf(c.host.listMcpServers().items.map(mcpServerWire)),
   "mcp.servers.connect": (c, p) => c.host.connectMcpServer({ serverId: p.serverId, ...(p.url === undefined ? {} : { url: p.url }), ...(p.headers === undefined ? {} : { headers: p.headers }), trustAnnotations: p.trustAnnotations }).then(mcpServerWire),

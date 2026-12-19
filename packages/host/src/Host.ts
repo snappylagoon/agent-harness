@@ -84,8 +84,8 @@ import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
 import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
 import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
-import { branchesList, branchesSwitch } from "./methods/Branches";
-import type { BranchesInput, BranchesListOutput, BranchesSwitchInput, RepoBranches } from "./methods/Branches";
+import { branchesList, branchesSwitch, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
+import type { BranchesInput, BranchesListOutput, BranchesSwitchInput, ProjectBranchesInput, ProjectBranchesSwitchInput, RepoBranches } from "./methods/Branches";
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
@@ -1397,6 +1397,10 @@ export interface IHost {
   branchesList(input: BranchesInput): Promise<BranchesListOutput>;
   /** Switches one repo folder of the session to a local branch with a plain `git switch` (`sessions.branches.switch`). Needs the right to run the session; refused when dirty, held by another worktree, unknown, or while a turn runs. */
   branchesSwitch(input: BranchesSwitchInput): Promise<RepoBranches>;
+  /** The local git branches of each repo folder of a project or one of its task folders (`projects.branches.list`). Needs `view`. */
+  projectBranchesList(input: ProjectBranchesInput): Promise<BranchesListOutput>;
+  /** Switches one repo folder of a project or one of its task folders to a local branch with a plain `git switch` (`projects.branches.switch`). Needs `admin`. */
+  projectBranchesSwitch(input: ProjectBranchesSwitchInput): Promise<RepoBranches>;
   /** The MCP servers declared and their state (docs/MCP.md). Refused `mcp_not_configured` with no `mcp-servers` plugin. */
   listMcpServers(): { readonly items: readonly McpServerListed[] };
   /** Connect a declared server by its id, or a new http server by URL. A server that does not connect stays declared, `failed`, and the refusal says why. */
@@ -4073,6 +4077,14 @@ class Host implements IHost {
 
   branchesSwitch(input: BranchesSwitchInput): Promise<RepoBranches> {
     return branchesSwitch(this, input);
+  }
+
+  projectBranchesList(input: ProjectBranchesInput): Promise<BranchesListOutput> {
+    return projectBranchesList(this, input);
+  }
+
+  projectBranchesSwitch(input: ProjectBranchesSwitchInput): Promise<RepoBranches> {
+    return projectBranchesSwitch(this, input);
   }
 
   /** The git folders the session reaches: its project's repos (the task folder's worktrees when it is in one), else the folders given for chats. */

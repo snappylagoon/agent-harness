@@ -233,6 +233,8 @@ export const keys = {
     workspaces: (id: string) => ["projects", "workspaces", id] as const,
     /** The git state of the task folders of one project (`projects.workspaces.status`). */
     workspaceStatus: (id: string) => ["projects", "workspaces", "status", id] as const,
+    /** The git branches of a project's root repos or one task folder (`projects.branches.list`). */
+    gitBranches: (id: string, workspace: string | null) => ["projects", "git_branches", id, workspace] as const,
     /** The folders that two or more other projects share (`projects.folders.shared`): the Add folder picker of project `id`. */
     sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,
   },

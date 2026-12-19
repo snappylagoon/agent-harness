@@ -13,12 +13,21 @@ export type GitBranchesApi = {
   switch(params: { sessionId: string; repo: string; branch: string }): Promise<GitRepoBranches>;
 };
 
-/** The branch methods of a client; a client that has none (a host older than the picker) answers `unsupported`. */
+export type ProjectGitBranchesApi = {
+  list(params: { projectId: string; workspace?: string }): Promise<GitBranchList>;
+  switch(params: { projectId: string; workspace?: string; repo: string; branch: string }): Promise<GitRepoBranches>;
+};
+
+const refuseUnsupported = (): Promise<never> => Promise.reject(new AgentError({ code: CLIENT_ERROR_CODES.unsupported, message: "This engine cannot list branches" }));
+
+/** The session branch methods of a client; a client that has none (a host older than the picker) answers `unsupported`. */
 export function gitBranchesApi(client: AgentClient): GitBranchesApi {
   const found = (client as unknown as { sessions: { branches?: GitBranchesApi } }).sessions.branches;
-  if (found === undefined) {
-    const refuse = (): Promise<never> => Promise.reject(new AgentError({ code: CLIENT_ERROR_CODES.unsupported, message: "This engine cannot list branches" }));
-    return { list: refuse, switch: refuse };
-  }
-  return found;
+  return found ?? { list: refuseUnsupported, switch: refuseUnsupported };
+}
+
+/** The project branch methods of a client; a client that has none (a host older than the project picker) answers `unsupported`. */
+export function projectGitBranchesApi(client: AgentClient): ProjectGitBranchesApi {
+  const found = (client as unknown as { projects: { branches?: ProjectGitBranchesApi } }).projects.branches;
+  return found ?? { list: refuseUnsupported, switch: refuseUnsupported };
 }

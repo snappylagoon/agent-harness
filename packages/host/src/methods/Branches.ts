@@ -16,12 +16,16 @@
  * | switching | git refuses                  | refused (`working_tree_dirty` or `switch_busy`)   |
  */
 
-import { AiErrorCode } from "@agent-harness/core";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { projectFolder } from "@agent-harness/agent";
+import { AiErrorCode, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { GitError, runGitAsync, samePath, scanWorktrees } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
-import { SessionAction, SessionConflict, SessionNotFound, SessionRefused, loadSession } from "@agent-harness/sessions/services";
+import { ProjectAction, SessionAction, SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, loadSession, projectAllowed, withProjectPeople, workspaceFolderName } from "@agent-harness/sessions/services";
 import { sessionTurnStateTerminal } from "@agent-harness/sessions";
 
 import type { IHost } from "../Host";
@@ -32,12 +36,16 @@ export type BranchesHost = Pick<IHost, "tenant" | "withEnv" | "bus" | "listTurns
   sessionGitFolders(sessionId: string): Promise<readonly string[]>;
 };
 
+export type ProjectBranchesHost = Pick<IHost, "tenant" | "withEnv" | "bus" | "getProject">;
+
 export type BranchEntry = { readonly name: string; readonly current: boolean; readonly checkedOutIn: string | null };
 export type RepoBranches = { readonly path: string; readonly current: string | null; readonly dirty: boolean; readonly branches: readonly BranchEntry[] };
 export type BranchesListOutput = { readonly repos: readonly RepoBranches[] };
 
 export type BranchesInput = { readonly caller: AiCaller; readonly sessionId: string; readonly run?: GitRunnerLike | undefined };
 export type BranchesSwitchInput = BranchesInput & { readonly repo: string; readonly branch: string };
+export type ProjectBranchesInput = { readonly caller: AiCaller; readonly projectId: string; readonly workspace?: string | undefined; readonly run?: GitRunnerLike | undefined };
+export type ProjectBranchesSwitchInput = ProjectBranchesInput & { readonly repo: string; readonly branch: string };
 
 const TIMEOUT_MS = 20_000;
 const HEADS = "refs/heads/";
@@ -102,6 +110,37 @@ const refusal = (error: unknown): SessionConflict => {
     : new SessionConflict(AiErrorCode.SwitchBusy, `git could not switch: ${text.split(/\r?\n/)[0] ?? ""}`.trim(), {});
 };
 
+async function performSwitch(folder: string, branch: string, run: GitRunnerLike): Promise<{ readonly changed: boolean; readonly before: RepoBranches; readonly after: RepoBranches }> {
+  const key = folder.replace(/\\/g, "/").toLowerCase();
+  switching.add(key);
+  try {
+    const before = await readRepoBranches(folder, run);
+    const target = before?.branches.find((one) => one.name === branch);
+    if (before === null || target === undefined) {
+      throw new SessionNotFound(AiErrorCode.BranchNotFound, `${branch} is not a local branch of ${folder}`);
+    }
+    if (target.current) {
+      return { changed: false, before, after: before };
+    }
+    if (target.checkedOutIn !== null) {
+      throw new SessionConflict(AiErrorCode.BranchCheckedOutElsewhere, `${branch} is checked out in another worktree: ${target.checkedOutIn}`, { path: target.checkedOutIn });
+    }
+    if (before.dirty) {
+      throw new SessionConflict(AiErrorCode.WorkingTreeDirty, "tracked files have uncommitted changes: commit or stash them first", {});
+    }
+    try {
+      // plain `switch`: never `--force`, `--discard-changes`, `-c` or `--detach`; the name was checked against the list
+      await run(["switch", target.name], folder, { timeoutMs: TIMEOUT_MS });
+    } catch (error) {
+      throw refusal(error);
+    }
+    const after = (await readRepoBranches(folder, run)) ?? before;
+    return { changed: true, before, after };
+  } finally {
+    switching.delete(key);
+  }
+}
+
 export async function branchesSwitch(host: BranchesHost, input: BranchesSwitchInput): Promise<RepoBranches> {
   await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run }));
   const run = input.run ?? runGitAsync;
@@ -114,32 +153,62 @@ export async function branchesSwitch(host: BranchesHost, input: BranchesSwitchIn
   if (switching.has(key) || turns.items.some((turn) => !sessionTurnStateTerminal(turn.state))) {
     throw new SessionConflict(AiErrorCode.SwitchBusy, "a turn of this session runs, or the folder is being switched: wait for it to finish", {});
   }
-  switching.add(key);
-  try {
-    const before = await readRepoBranches(folder, run);
-    const target = before?.branches.find((one) => one.name === input.branch);
-    if (before === null || target === undefined) {
-      throw new SessionNotFound(AiErrorCode.BranchNotFound, `${input.branch} is not a local branch of ${folder}`);
-    }
-    if (target.current) {
-      return before;
-    }
-    if (target.checkedOutIn !== null) {
-      throw new SessionConflict(AiErrorCode.BranchCheckedOutElsewhere, `${input.branch} is checked out in another worktree: ${target.checkedOutIn}`, { path: target.checkedOutIn });
-    }
-    if (before.dirty) {
-      throw new SessionConflict(AiErrorCode.WorkingTreeDirty, "tracked files have uncommitted changes: commit or stash them first", {});
-    }
-    try {
-      // plain `switch`: never `--force`, `--discard-changes`, `-c` or `--detach`; the name was checked against the list
-      await run(["switch", target.name], folder, { timeoutMs: TIMEOUT_MS });
-    } catch (error) {
-      throw refusal(error);
-    }
-    const after = (await readRepoBranches(folder, run)) ?? before;
+  const { changed, before, after } = await performSwitch(folder, input.branch, run);
+  if (changed) {
     await publishHostEvent(host, EventType.SessionBranchSwitched, input.sessionId, { session_id: input.sessionId, repo: folder, from: before.current, to: after.current });
-    return after;
-  } finally {
-    switching.delete(key);
   }
+  return after;
+}
+
+async function resolveProjectGitFolders(
+  host: ProjectBranchesHost,
+  input: { readonly caller: AiCaller; readonly projectId: string; readonly workspace?: string | undefined; readonly action: ProjectAction },
+): Promise<{ readonly projectId: string; readonly workspace: string | null; readonly folders: readonly string[] }> {
+  const { project, repos } = await host.getProject({ caller: input.caller, projectId: input.projectId });
+  if (input.action === ProjectAction.Admin) {
+    const allowed = await host.withEnv(async (env) => projectAllowed(withProjectPeople(env.access, await env.uow.projectPeople.list(project.id), host.tenant), input.caller, project, ProjectAction.Admin));
+    if (!allowed) {
+      throw new SessionForbidden(AiErrorCode.ProjectForbidden, "Caller may not modify this project");
+    }
+  }
+  if (input.workspace !== undefined) {
+    const name = workspaceFolderName(input.workspace);
+    const folder = projectFolder({ projectRoot: project.rootPath, workspace: name });
+    if (!existsSync(folder)) {
+      throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${name}' in this project`);
+    }
+    const folders = repos.flatMap((repo) => {
+      if (repo.kind !== ProjectRepoKind.Git) return [];
+      const tree = join(folder, repo.name);
+      return existsSync(tree) ? [tree] : [];
+    });
+    return { projectId: project.id, workspace: name, folders };
+  }
+  const gitRepos = repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? [repo.path] : []));
+  const rootIsRepo = existsSync(join(project.rootPath, ".git")) && !gitRepos.some((repo) => samePath(repo, project.rootPath));
+  return { projectId: project.id, workspace: null, folders: rootIsRepo ? [project.rootPath, ...gitRepos] : gitRepos };
+}
+
+export async function projectBranchesList(host: ProjectBranchesHost, input: ProjectBranchesInput): Promise<BranchesListOutput> {
+  const { folders } = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.projectId, workspace: input.workspace, action: ProjectAction.View });
+  const read = await Promise.all(folders.map(async (folder) => await readRepoBranches(folder, input.run ?? runGitAsync)));
+  return { repos: read.flatMap((repo) => (repo === null ? [] : [repo])) };
+}
+
+export async function projectBranchesSwitch(host: ProjectBranchesHost, input: ProjectBranchesSwitchInput): Promise<RepoBranches> {
+  const { projectId, workspace, folders } = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.projectId, workspace: input.workspace, action: ProjectAction.Admin });
+  const run = input.run ?? runGitAsync;
+  const folder = folders.find((one) => samePath(one, input.repo));
+  if (folder === undefined) {
+    throw new SessionRefused(AiErrorCode.InvalidInput, "repo is not a folder of this project", {});
+  }
+  const key = folder.replace(/\\/g, "/").toLowerCase();
+  if (switching.has(key)) {
+    throw new SessionConflict(AiErrorCode.SwitchBusy, "the folder is being switched: wait for it to finish", {});
+  }
+  const { changed, before, after } = await performSwitch(folder, input.branch, run);
+  if (changed) {
+    await publishHostEvent(host, EventType.ProjectBranchSwitched, projectId, { project_id: projectId, workspace, repo: folder, from: before.current, to: after.current });
+  }
+  return after;
 }

@@ -232,22 +232,39 @@ export function createProjects(context: DemoContext): DemoProjects {
     const folder = (workspaces.get(binding.projectId) ?? []).find((one) => one.name === binding.workspace);
     return { name: binding.workspace, repos: folder === undefined ? null : folder.repos.map(({ name, path, branch }) => ({ name, path, branch })) };
   };
-  // the git repos a session works in: those of its task folder, else the repos of its project (on the branch they were found on); the same rows back `workspaces.status`, so a switch shows there too
+  // the git repos of a project (its root repos, or one task folder's repos); the same rows back `workspaces.status` and session branches, so a switch shows everywhere
+  const projectGitRepoRows = (projectId: string, workspace: string | null) => {
+    const project = find(projectId);
+    if (workspace !== null) {
+      const folder = (workspaces.get(project.id) ?? []).find((one) => one.name === workspace);
+      if (folder === undefined) {
+        throw fail(AiErrorCode.WorktreeNotFound, `no task folder '${workspace}' in this project`);
+      }
+      return folder.repos.filter((repo) => repo.kind === "git").map((repo) => ({ name: repo.name, path: repo.path, workspace, get branch() { return repo.branch; }, set branch(value: string | null) { repo.branch = value; } }));
+    }
+    return project.repos.filter((repo) => repo.kind === "git" && repo.detected !== null).map((repo) => ({ name: repo.name, path: repo.path, workspace: null, get branch() { return repo.detected?.branch ?? null; }, set branch(value: string | null) { if (repo.detected !== null) repo.detected.branch = value; } }));
+  };
   const gitRepoRows = (sessionId: string) => {
     const binding = bindings.get(sessionId);
     const project = projects.find((one) => one.id === binding?.projectId);
     if (binding === undefined || project === undefined) {
       return [];
     }
-    if (binding.workspace !== null) {
-      const folder = (workspaces.get(project.id) ?? []).find((one) => one.name === binding.workspace);
-      return (folder?.repos ?? []).filter((repo) => repo.kind === "git").map((repo) => ({ name: repo.name, path: repo.path, workspace: binding.workspace, get branch() { return repo.branch; }, set branch(value: string | null) { repo.branch = value; } }));
+    if (binding.workspace !== null && !(workspaces.get(project.id) ?? []).some((one) => one.name === binding.workspace)) {
+      return [];
     }
-    return project.repos.filter((repo) => repo.kind === "git" && repo.detected !== null).map((repo) => ({ name: repo.name, path: repo.path, workspace: null, get branch() { return repo.detected?.branch ?? null; }, set branch(value: string | null) { if (repo.detected !== null) repo.detected.branch = value; } }));
+    return projectGitRepoRows(project.id, binding.workspace);
   };
   context.gitReposOf = (sessionId) => gitRepoRows(sessionId).map((row) => ({ name: row.name, path: row.path, branch: row.branch, workspace: row.workspace }));
   context.setGitBranch = (sessionId, path, branch) => {
     const row = gitRepoRows(sessionId).find((one) => one.path === path);
+    if (row !== undefined) {
+      row.branch = branch;
+    }
+  };
+  context.projectGitReposOf = (projectId, workspace) => projectGitRepoRows(projectId, workspace ?? null).map((row) => ({ name: row.name, path: row.path, branch: row.branch, workspace: row.workspace }));
+  context.setProjectGitBranch = (projectId, workspace, path, branch) => {
+    const row = projectGitRepoRows(projectId, workspace ?? null).find((one) => one.path === path);
     if (row !== undefined) {
       row.branch = branch;
     }

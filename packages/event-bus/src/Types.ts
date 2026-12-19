@@ -40,6 +40,8 @@ export const EventType = {
   TaskFolderChanged: "task_folder.changed",
   /** The git worktrees of a project's repos changed outside the app (made, removed, locked or moved by git, an editor or another tool); `data` is `{ project_id }`. */
   ProjectWorktreesChanged: "project.worktrees_changed",
+  /** A repo folder of a project (or one of its task folders) was switched to another git branch (`projects.branches.switch`): `data` is `{ project_id, workspace, repo, from, to }` (`workspace` is null for the project root; `from` and `to` are null on a detached head). A client refetches the branch list. */
+  ProjectBranchSwitched: "project.branch_switched",
   SessionCreated: "session.created",
   SessionUpdated: "session.updated",
   SessionDeleted: "session.deleted",

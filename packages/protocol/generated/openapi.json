@@ -41,6 +41,9 @@
       "name": "turns"
     },
     {
+      "name": "projects"
+    },
+    {
       "name": "approvals"
     },
     {
@@ -132,9 +135,6 @@
     },
     {
       "name": "harnesses"
-    },
-    {
-      "name": "projects"
     },
     {
       "name": "admin"
@@ -28656,6 +28656,449 @@
             },
             "x-error-codes": [
               "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/projects/{project_id}/branches": {
+      "get": {
+        "operationId": "projects_branches_list",
+        "summary": "The local git branches of each repo folder of a project (its root repos, or the worktrees of one task folder), with the checked out one, whether tracked files are dirty, and the worktree that holds a branch when it is not this folder",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.branches.list",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A task folder name; omit for the project root repos"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "repos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "description": "The folder, as the session reaches it"
+                              },
+                              "current": {
+                                "description": "The checked out branch; null on a detached head",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "dirty": {
+                                "type": "boolean",
+                                "description": "True when a tracked file has uncommitted changes (a switch is refused then)"
+                              },
+                              "branches": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "current": {
+                                      "type": "boolean",
+                                      "description": "True for the branch this folder has checked out"
+                                    },
+                                    "checked_out_in": {
+                                      "description": "The path of the OTHER worktree that holds the branch; null when none does (also for the current branch of this folder)",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "current",
+                                    "checked_out_in"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "current",
+                              "dirty",
+                              "branches"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "repos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/projects/{project_id}/branches/switch": {
+      "post": {
+        "operationId": "projects_branches_switch",
+        "summary": "Switch one repo folder of a project (its root repos, or the worktrees of one task folder) to a local branch with `git switch` (never forced): refused `working_tree_dirty` when tracked files changed, `branch_checked_out_elsewhere` when another worktree holds it, `branch_not_found`, `switch_busy` while another switch of the folder runs; `repo` must be one of the project's folders",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.branches.switch",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspace": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A task folder name; omit for the project root repos"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A folder from `projects.branches.list` (its `path`)"
+                  },
+                  "branch": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A local branch name"
+                  }
+                },
+                "required": [
+                  "repo",
+                  "branch"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "description": "The folder, as the session reaches it"
+                        },
+                        "current": {
+                          "description": "The checked out branch; null on a detached head",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "dirty": {
+                          "type": "boolean",
+                          "description": "True when a tracked file has uncommitted changes (a switch is refused then)"
+                        },
+                        "branches": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "current": {
+                                "type": "boolean",
+                                "description": "True for the branch this folder has checked out"
+                              },
+                              "checked_out_in": {
+                                "description": "The path of the OTHER worktree that holds the branch; null when none does (also for the current branch of this folder)",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "current",
+                              "checked_out_in"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "current",
+                        "dirty",
+                        "branches"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: branch_not_found, project_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "branch_not_found",
+              "project_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: branch_checked_out_elsewhere, switch_busy, working_tree_dirty",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "branch_checked_out_elsewhere",
+              "switch_busy",
+              "working_tree_dirty"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
             ]
           },
           "500": {

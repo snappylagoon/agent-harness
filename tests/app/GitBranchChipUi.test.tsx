@@ -94,7 +94,7 @@ describe("the git branch chip", () => {
   test.each([
     ["a new session in the project root", undefined, "main"],
     ["a new session with a task folder picked", "fix-1", "fix-1"],
-  ])("%s: a read-only chip shows the branch it will find", async (_name, folder, label) => {
+  ])("%s: opens the popover and switches the branch before the session starts", async (_name, folder, label) => {
     const demo: Demo = createDemoBackend({ validate: true });
     const project = await demo.client.projects.create({ name: "Shop", repos: [REPO] });
     if (folder !== undefined) await demo.client.projects.workspaces.create({ projectId: project.id, name: folder });
@@ -111,7 +111,12 @@ describe("the git branch chip", () => {
       if (found === null || found.textContent !== label) throw new Error("no branch chip yet");
       return found;
     }, WAIT);
-    expect(chip.getAttribute("data-state")).toBe("read_only");
+    expect(chip.getAttribute("data-state")).not.toBe("read_only");
+    await openPopover(chip);
+    fireEvent.click(rowOf("dev"));
+    await waitFor(() => expect(chipOf(document.body)!.textContent).toBe("dev"), WAIT);
+    const listed = await demo.client.projects.branches.list({ projectId: project.id, ...(folder === undefined ? {} : { workspace: folder }) });
+    expect(listed.repos[0]!.current).toBe("dev");
   });
 
   test("a host without the branch methods (older than the picker): no chip, no crash", async () => {

@@ -27,16 +27,11 @@ describe("the command line", () => {
   });
 
   test.each([
-    ["preview before a session exists", "/test-chat-messages", { hasSession: false, hasFiles: false }, LineKind.Preview],
-    ["preview in a chat", "/test-chat-messages", { hasSession: true, hasFiles: false }, LineKind.Preview],
-    ["preview keeps attachments local", "/test-chat-messages", { hasSession: false, hasFiles: true }, LineKind.Preview],
-    ["a command with a session", "/stop", { hasSession: true, hasFiles: false }, LineKind.Run],
-    ["plain text", "hello", { hasSession: true, hasFiles: false }, LineKind.Send],
-    ["a path", "/etc/hosts", { hasSession: true, hasFiles: false }, LineKind.Send],
-    ["files attached: the message goes as a message", "/stop", { hasSession: true, hasFiles: true }, LineKind.Send],
-    ["the landing has no session to run in", "/stop", { hasSession: false, hasFiles: false }, LineKind.Send],
-  ])("%s: %s", (_what, text, context, kind) => {
-    expect(decideLine(text, context).kind).toBe(kind);
+    ["/test-chat-messages", LineKind.Run], ["/theme dark", LineKind.Run],
+    ["/stop", LineKind.Run], ["/unknown-command", LineKind.Run],
+    ["hello", LineKind.Send], ["/etc/hosts", LineKind.Send],
+  ])("%s enters %s", (text, kind) => {
+    expect(decideLine(text).kind).toBe(kind);
   });
 });
 
@@ -73,10 +68,10 @@ describe("a refusal", () => {
   const failed = (code: string, details: Record<string, unknown> | null = null) => new AgentError({ code, message: `engine: ${code}`, details });
   test.each<[string, unknown, Failure]>([
     ["asks first", failed("command_needs_confirmation"), { kind: FailureKind.Confirm }],
-    ["unknown, with suggestions", failed("command_not_found", { suggestions: ["rename", "remember"] }), { kind: FailureKind.SendAsTyped, notice: "Unknown command /ren. Did you mean /rename, /remember?" }],
-    ["unknown, with none (the text goes as typed, silently)", failed("command_not_found", { suggestions: [] }), { kind: FailureKind.SendAsTyped, notice: null }],
-    ["unknown, with no details", failed("command_not_found"), { kind: FailureKind.SendAsTyped, notice: null }],
-    ["not expandable", failed("command_not_expandable"), { kind: FailureKind.SendAsTyped, notice: null }],
+    ["unknown, with suggestions", failed("command_not_found", { suggestions: ["rename", "remember"] }), { kind: FailureKind.Refused, message: "Unknown command /ren. Did you mean /rename, /remember?" }],
+    ["unknown, with no suggestions", failed("command_not_found", { suggestions: [] }), { kind: FailureKind.Refused, message: "Unknown command /ren." }],
+    ["unknown, with no details", failed("command_not_found"), { kind: FailureKind.Refused, message: "Unknown command /ren." }],
+    ["not expandable", failed("command_not_expandable"), { kind: FailureKind.Refused, message: "engine: command_not_expandable" }],
     ["wrong arguments", failed("command_invalid_arguments", { hint: "[title]" }), { kind: FailureKind.Usage, hint: "[title]", message: "engine: command_invalid_arguments" }],
     ["off", failed("command_disabled", { reason: "workspace_off" }), { kind: FailureKind.Refused, message: expect.stringContaining("/ren is off: Commands of the working folder are off") }],
     ["off for a reason the app does not know", failed("command_disabled", { reason: "new_reason" }), { kind: FailureKind.Refused, message: "/ren is off: engine: command_disabled" }],

@@ -1,4 +1,4 @@
-import { TEST_CHAT_MESSAGES_COMMAND } from "@agent-harness/core/Commands";
+import { commandInvocation } from "@agent-harness/core/Commands";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { isAgentError } from "@agent-harness/client-sdk";
 
@@ -14,13 +14,11 @@ export type RunResult = MethodResult<"commands.run">;
 // ── the line ─────────────────────────────────────────────────────────────────────
 
 /** `/name rest`: the name is lower case letters, digits, `-` and `_`, joined by `:` (the engine's rule). `/etc/hosts` is not a command line. */
-const LINE = /^\/([a-z0-9_-]+(?::[a-z0-9_-]+)*)(?:\s+([\s\S]*))?$/;
-
 export type CommandLine = { readonly name: string; readonly arguments: string };
 
 export function parseCommandLine(text: string): CommandLine | null {
-  const found = LINE.exec(text.trim());
-  return found === null ? null : { name: found[1]!, arguments: (found[2] ?? "").trim() };
+  const found = commandInvocation(text);
+  return found === null ? null : { name: found.name, arguments: found.rest };
 }
 
 /** The list's command that a name means: the one in force (not shadowed, not colliding), when the list has it. */
@@ -28,19 +26,13 @@ export function findCommand(items: readonly CommandItem[], name: string): Comman
   return items.find((item) => item.name === name && item.standing === "active") ?? items.find((item) => item.name === name) ?? null;
 }
 
-/**
- * What Enter does with a message: `Run` when it is a command line and nothing is attached (a message with files goes as a message, and the engine's
- * gate expands a prompt command in it), else `Send`. The local rendering preview works before session creation; other commands without a session go through the engine's message gate.
- */
-export const LineKind = { Send: "send", Run: "run", Preview: "preview" } as const;
-export type LineDecision = { readonly kind: typeof LineKind.Send } | { readonly kind: typeof LineKind.Run | typeof LineKind.Preview; readonly line: CommandLine };
+/** Command syntax always enters the command runner, regardless of session or attachments.
+ * Only non-command text, including paths such as /etc/hosts, enters the message path. */
+export const LineKind = { Send: "send", Run: "run" } as const;
+export type LineDecision = { readonly kind: typeof LineKind.Send } | { readonly kind: typeof LineKind.Run; readonly line: CommandLine };
 
-export function decideLine(text: string, context: { readonly hasSession: boolean; readonly hasFiles: boolean }): LineDecision {
+export function decideLine(text: string): LineDecision {
   const line = parseCommandLine(text);
-  if (line?.name === TEST_CHAT_MESSAGES_COMMAND) return { kind: LineKind.Preview, line };
-  if (!context.hasSession || context.hasFiles) {
-    return { kind: LineKind.Send };
-  }
   return line === null ? { kind: LineKind.Send } : { kind: LineKind.Run, line };
 }
 
@@ -74,8 +66,6 @@ export function outcomeOf(result: RunResult): Outcome {
 export const FailureKind = {
   /** Ask first (`confirm`), then run again with `confirmed`. */
   Confirm: "confirm",
-  /** Not a command after all: send the text as typed, after saying so when the engine had a suggestion. */
-  SendAsTyped: "sendAsTyped",
   /** The arguments are wrong: the usage under the box, and the draft stays. */
   Usage: "usage",
   /** Off, or not allowed: say why, and the draft stays. */
@@ -85,7 +75,6 @@ export const FailureKind = {
 } as const;
 export type Failure =
   | { readonly kind: typeof FailureKind.Confirm }
-  | { readonly kind: typeof FailureKind.SendAsTyped; readonly notice: string | null }
   | { readonly kind: typeof FailureKind.Usage; readonly hint: string; readonly message: string }
   | { readonly kind: typeof FailureKind.Refused; readonly message: string }
   | { readonly kind: typeof FailureKind.Failed; readonly error: unknown };
@@ -105,10 +94,10 @@ export function failureOf(error: unknown, line: CommandLine): Failure {
       return { kind: FailureKind.Confirm };
     case "command_not_found": {
       const suggestions = stringsOf(details["suggestions"]);
-      return { kind: FailureKind.SendAsTyped, notice: suggestions.length === 0 ? null : `Unknown command /${line.name}. Did you mean ${suggestions.map((name) => `/${name}`).join(", ")}?` };
+      return { kind: FailureKind.Refused, message: `Unknown command /${line.name}.${suggestions.length === 0 ? "" : ` Did you mean ${suggestions.map((name) => `/${name}`).join(", ")}?`}` };
     }
     case "command_not_expandable":
-      return { kind: FailureKind.SendAsTyped, notice: null };
+      return { kind: FailureKind.Refused, message: error.message };
     case "command_invalid_arguments":
       return { kind: FailureKind.Usage, hint: typeof details["hint"] === "string" ? details["hint"] : "", message: error.message };
     case "command_disabled": {
@@ -116,7 +105,7 @@ export function failureOf(error: unknown, line: CommandLine): Failure {
       return { kind: FailureKind.Refused, message: `/${line.name} is off: ${isReason(reason) ? reasonText(reason) : error.message}` };
     }
     case "command_forbidden":
-      return { kind: FailureKind.Refused, message: `You are not allowed to run /${line.name} here.` };
+      return { kind: FailureKind.Refused, message: details["requires_session"] === true ? error.message : `You are not allowed to run /${line.name} here.` };
     default:
       return { kind: FailureKind.Failed, error };
   }

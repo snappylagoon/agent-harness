@@ -41025,9 +41025,338 @@
         }
       }
     },
-    "/api/v1/harness/sessions/{session_id}/commands": {
+    "/api/v1/harness/commands/run": {
       "post": {
         "operationId": "commands_run",
+        "summary": "Resolve and run a command: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back",
+        "tags": [
+          "commands"
+        ],
+        "x-method": "commands.run",
+        "x-transport": "rest",
+        "x-scope": "turns:run",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "command": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The name, with or without the slash"
+                  },
+                  "arguments": {
+                    "description": "The text after the name, or the arguments by name",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    ]
+                  },
+                  "confirmed": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "prompt"
+                            },
+                            "command": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string",
+                              "description": "The expanded message"
+                            },
+                            "request": {
+                              "$ref": "#/components/schemas/Request"
+                            },
+                            "turn": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/components/schemas/Turn"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "queued": {
+                              "type": "boolean"
+                            },
+                            "waiting_on": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/components/schemas/WaitingOn"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "created": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "command",
+                            "text",
+                            "request",
+                            "turn",
+                            "queued",
+                            "waiting_on",
+                            "created"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "action"
+                            },
+                            "command": {
+                              "type": "string"
+                            },
+                            "ok": {
+                              "type": "boolean"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "effects": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "command",
+                            "ok",
+                            "message",
+                            "effects"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "client"
+                            },
+                            "command": {
+                              "type": "string"
+                            },
+                            "client_action": {
+                              "type": "string"
+                            },
+                            "arguments": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "command",
+                            "client_action",
+                            "arguments"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: command_forbidden, forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "command_forbidden",
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: command_not_found, session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "command_not_found",
+              "session_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: session_state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_state"
+            ]
+          },
+          "422": {
+            "description": "Error: command_disabled, command_invalid_arguments, command_needs_confirmation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "command_disabled",
+              "command_invalid_arguments",
+              "command_needs_confirmation"
+            ]
+          },
+          "429": {
+            "description": "Error: limit_reached, queue_full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "limit_reached",
+              "queue_full"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "503": {
+            "description": "Error: no_agent_source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "no_agent_source"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/commands": {
+      "post": {
+        "operationId": "commands_run_2",
         "summary": "Resolve and run a command: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back",
         "tags": [
           "commands"

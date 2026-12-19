@@ -69,9 +69,10 @@ In a fresh or existing chat, `/test-chat-messages` displays removable local test
 The samples cover ordinary Markdown, code languages, foldable/long code, aligned
 and long tables, Mermaid flowcharts/sequence diagrams and inline/display math.
 They use the real Markdown renderer and are never sent to a model or stored as
-conversation messages. The composer routes this diagnostic locally before the
-normal command/message decision, so it needs no session, `commands.run` or
-`turns.start`. Arguments are refused locally, and staged files remain attached. Repeating the command shows the same preview instead of
+conversation messages. The composer uses the same `commands.run` path as other slash commands. The server
+resolves the client action without a session; `turns.start` is never called.
+Invalid arguments keep the draft, and staged files must be removed before running
+a command. Repeating the command shows the same preview instead of
 creating duplicates; Remove test messages clears it.
 
 `src/index.css` includes Streamdown's structural utilities with Tailwind's

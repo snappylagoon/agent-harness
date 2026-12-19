@@ -1,6 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 import { clearPluginState, writePluginState } from "@agent-harness/app/lib/PluginState";
+import { AccountUsageKind, UsageAccountId } from "@agent-harness/protocol";
 import { ACCOUNT_ORDER_KEY } from "@agent-harness/app/features/cost/AccountOrder";
 import { AccountUsageButton, AccountUsagePanel } from "@agent-harness/app/features/cost/AccountUsage";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -18,6 +19,7 @@ test("the account footer opens separate Codex windows and provider balances", as
   const { view } = setup();
   const trigger = await waitFor(() => view.getByRole("button", { name: "Account usage and balances" }));
   await waitFor(() => expect(trigger.textContent).toContain("$76.44"));
+  expect(trigger.textContent).not.toContain("Used");
   fireEvent.click(trigger);
   const list = await waitFor(() => view.getByRole("list", { name: "Account usage" }));
   expect(within(list).getByRole("progressbar", { name: "Codex 7d usage" }).getAttribute("aria-valuenow")).toBe("3");
@@ -69,4 +71,45 @@ test.each([true, false])("refresh updates the shared footer or retains the previ
     await waitFor(() => view.getByRole("alert"));
     expect(trigger.textContent).toContain("$76.44");
   }
+});
+
+
+test.each([
+  { left: 0, dy: 40, dx: 0, ctrl: false, next: 40, prevented: true },
+  { left: 50, dy: -30, dx: 0, ctrl: false, next: 20, prevented: true },
+  { left: 200, dy: 40, dx: 0, ctrl: false, next: 200, prevented: false },
+  { left: 0, dy: -40, dx: 0, ctrl: false, next: 0, prevented: false },
+  { left: 0, dy: 0, dx: 40, ctrl: false, next: 0, prevented: false },
+  { left: 0, dy: 40, dx: 0, ctrl: true, next: 0, prevented: false },
+])("usage wheel scrolls sideways only when appropriate: %j", ({ left, dy, dx, ctrl, next, prevented }) => {
+  const { view } = setup();
+  const trigger = view.getByRole("button", { name: "Account usage and balances" });
+  const strip = trigger.querySelector<HTMLElement>('[data-slot="account-usage-strip"]')!;
+  Object.defineProperties(strip, { clientWidth: { value: 100 }, scrollWidth: { value: 300 } });
+  strip.scrollLeft = left;
+  const event = new window.WheelEvent("wheel", { deltaY: dy, deltaX: dx, ctrlKey: ctrl, bubbles: true, cancelable: true });
+  // The test DOM WheelEvent constructor omits modifier keys.
+  Object.defineProperty(event, "ctrlKey", { value: ctrl });
+  fireEvent(strip, event);
+  expect(strip.scrollLeft).toBe(next);
+  expect(event.defaultPrevented).toBe(prevented);
+  expect(view.queryByRole("list", { name: "Account usage" })).toBeNull();
+});
+
+
+test.each([
+  { labels: ["Gemini 7d", "Gemini 5h", "Claude/GPT 7d", "Claude/GPT 5h"], expected: "29%" },
+  { labels: ["Gemini 7d", "Claude/GPT 5h"], expected: "41%" },
+  { labels: ["Other 5h"], expected: "41%" },
+])("Antigravity indicator prefers Gemini 5h with reported-window fallbacks: %j", async ({ labels, expected }) => {
+  const { demo, view } = setup(true);
+  const trigger = view.getByRole("button", { name: "Account usage and balances" });
+  await waitFor(() => expect(trigger.textContent).toContain("$76.44"));
+  spyOn(demo.client.usage, "accounts").mockResolvedValue({ accounts: [{
+    id: UsageAccountId.Antigravity, name: "Antigravity", checkedAt: new Date().toISOString(),
+    state: AccountUsageKind.Limits, plan: null,
+    windows: labels.map((label, index) => ({ label, usedPercent: index === 0 ? 41 : index === 1 && label === "Gemini 5h" ? 29 : 0, resetsAt: null })),
+  }] });
+  fireEvent.click(view.getByRole("button", { name: "Refresh account usage" }));
+  await waitFor(() => expect(trigger.textContent).toBe(expected));
 });

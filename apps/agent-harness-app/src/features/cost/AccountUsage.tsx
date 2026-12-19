@@ -1,12 +1,14 @@
 import { useEffect, useId, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AccountUsageKind, type AccountUsageRow } from "@agent-harness/protocol";
+import { AccountUsageKind, UsageAccountId, type AccountUsageRow } from "@agent-harness/protocol";
 import { GripVerticalIcon, RefreshCwIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { useFadeScroll } from "../../lib/useFadeScroll";
+import { sidewaysDelta } from "../../lib/HorizontalScroll";
 import { navigate } from "../../router/Router";
 import { AiIcon } from "../models/AiIcon";
 import { iconOf } from "../models/AiIcons";
@@ -32,6 +34,14 @@ function useAccountUsage() {
     queries.setQueryData(keys.usage.accounts, data);
   } });
   return { query, refresh };
+}
+
+function indicatorWindow(account: Extract<AccountUsageRow, { state: typeof AccountUsageKind.Limits }>) {
+  return account.id === UsageAccountId.Antigravity
+    ? account.windows.find(window => window.label === "Gemini 5h")
+      ?? account.windows.find(window => window.label === "Gemini 7d")
+      ?? account.windows[0]
+    : account.windows.at(-1);
 }
 
 function orderedAccounts(accounts: readonly AccountUsageRow[], order: readonly string[]): AccountUsageRow[] {
@@ -107,13 +117,28 @@ export function AccountUsagePanel() {
 
 export function AccountUsageButton() {
   const { query } = useAccountUsage();
+  const strip = useRef<HTMLSpanElement>(null);
+  const scroll = useFadeScroll<HTMLSpanElement>({ axis: "x", gutter: "auto", ref: strip });
+  useEffect(() => {
+    const node = strip.current;
+    if (node === null) return;
+    const onWheel = (event: WheelEvent): void => {
+      if (event.ctrlKey) return;
+      const delta = sidewaysDelta(event, node);
+      if (delta !== null) {
+        event.preventDefault();
+        node.scrollLeft += delta;
+      }
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  }, []);
   const { state } = useAccountOrder(query.data?.accounts);
   const visible = orderedAccounts(query.data?.accounts ?? [], state.order).filter(account => account.state !== AccountUsageKind.Unavailable);
   return <Popover>
     <PopoverTrigger render={<Button variant="ghost" className="h-(--chrome-control-height) w-full min-w-0 justify-start gap-2 px-2 text-xs" aria-label="Account usage and balances" />}>
-      <span className="shrink-0 text-muted-foreground">Used</span>
-      <span className="flex min-w-0 items-center gap-3 overflow-hidden">
-        {visible.length === 0 ? <span className="truncate text-muted-foreground">{query.isPending ? "Loading usage…" : "View accounts"}</span> : visible.map(account => <span key={account.id} className="flex shrink-0 items-center gap-1.5"><AiIcon {...iconOf({ providerId: account.id }, account.id)} className="size-4" />{account.state === AccountUsageKind.Limits ? `${account.windows.at(-1)?.usedPercent ?? "—"}%` : account.state === AccountUsageKind.Balance && account.balances[0] !== undefined ? usageMoney(account.balances[0].remaining, account.balances[0].currency) : "View usage"}</span>)}
+      <span ref={scroll.ref} style={scroll.style} onScroll={scroll.onScroll} {...scroll.attributes} data-slot="account-usage-strip" className="flex min-w-0 flex-1 items-center gap-3">
+        {visible.length === 0 ? <span className="truncate text-muted-foreground">{query.isPending ? "Loading usage…" : "View accounts"}</span> : visible.map(account => <span key={account.id} className="flex shrink-0 items-center gap-1.5"><AiIcon {...iconOf({ providerId: account.id }, account.id)} className="size-4" />{account.state === AccountUsageKind.Limits ? `${indicatorWindow(account)?.usedPercent ?? "—"}%` : account.state === AccountUsageKind.Balance && account.balances[0] !== undefined ? usageMoney(account.balances[0].remaining, account.balances[0].currency) : "View usage"}</span>)}
       </span>
     </PopoverTrigger>
     <PopoverContent side="top" align="start" aria-label="Account usage" className="w-[28rem] max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0"><AccountUsagePanel /></PopoverContent>

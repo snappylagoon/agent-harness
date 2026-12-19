@@ -1,6 +1,10 @@
 # Account usage and balances
 
-The **Used** row above the sidebar navigation shows account limits and balances.
+The compact row above the sidebar navigation shows account icons, limits and balances,
+without a leading label. Overflow scrolls horizontally with a trackpad, touch or
+mouse wheel; vertical wheel input moves the row sideways while it can scroll in
+that direction. Horizontal trackpad input stays native, and Ctrl+wheel keeps zoom.
+Feathered edges indicate more accounts without adding a scrollbar.
 Click it for the **Usage · all accounts** panel. The same panel is on **Models and
 usage**, alongside the existing session usage history. Refresh reads the accounts
 again; a failed refresh leaves the previous snapshot visible.
@@ -12,7 +16,8 @@ or focus it and use Up/Down, Home or End. The preference is saved locally throug
 the existing app-state store (`app`, `usage.account-order`) and reused when the
 panel opens again. New accounts append; removed accounts and duplicate saved IDs
 are discarded. The compact trigger uses the same order, omitting unavailable
-accounts. Drag previews update both surfaces; cancellation restores both. Changes
+accounts. Antigravity shows the Gemini 5-hour limit by default; if it is absent,
+it falls back to Gemini 7-day, then the first reported window. Drag previews update both surfaces; cancellation restores both. Changes
 made in the standalone Models and usage panel also update the trigger immediately.
 One feature-owned reducer lives in the existing query cache, while only settled
 orders reach local storage. Reordering does not change provider usage data.

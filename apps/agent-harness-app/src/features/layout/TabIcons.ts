@@ -39,5 +39,6 @@ export function tabIconOf(kind: PaneKind, agentRef?: string): LucideIcon {
 
 /** The icon of an agent in a message bubble: its role icon when it is one of the roles, else the sub-agent robot of the sub-agent rows. */
 export function agentIconOf(agentRef: string | null | undefined): LucideIcon {
-  return agentRef !== null && agentRef !== undefined && isAgentRole(agentRef) ? ROLE_ICON[agentRef] : BotIcon;
+  const role = agentRef?.replace(/^agent_/, "");
+  return role !== undefined && isAgentRole(role) ? ROLE_ICON[role] : BotIcon;
 }

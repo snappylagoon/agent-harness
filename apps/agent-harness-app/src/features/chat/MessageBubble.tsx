@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { ClampedContent } from "@/components/ui/clamped-content";
+import { Markdown } from "../markdown/Markdown";
 
 // The ONE bubble of the chat: the person's message (right, no icon) and an agent's message (left: a header line with the agent's icon and label, the bubble under it)
 // are this component with another side, so they cannot drift. Long text wraps and stays inside the container. A long message is cut by `ClampedContent` ("Show full message"); expanded, it scrolls in a box of `EXPANDED_MAX_HEIGHT`.
@@ -51,7 +52,7 @@ export function MessageBubble({ side, icon, lead, variant = "muted", label, open
   const right = side === BubbleSide.Right;
   const bubble = (
     <Bubble align={right ? "end" : "start"} variant={variant} data-side={side}>
-      <BubbleContent className={`flex min-w-0 flex-col gap-2 whitespace-pre-wrap ${right ? "" : "rounded-2xl rounded-tl-sm"}`}>{children}</BubbleContent>
+      <BubbleContent className={`flex min-w-0 flex-col gap-2 ${right ? "whitespace-pre-wrap" : "whitespace-normal rounded-2xl rounded-tl-sm text-foreground"}`}>{children}</BubbleContent>
     </Bubble>
   );
   if (right) {
@@ -73,7 +74,7 @@ export function BlockBubble({ icon, lead, label, text, meta, variant, open, onTo
   const own = useId();
   return (
     <MessageBubble side={BubbleSide.Left} icon={icon} lead={lead} label={label} variant={variant} open={open} onToggle={onToggle}>
-      <ClampedContent messageKey={clampKey ?? own} toggleSide="start" expandedScroll bleed="0.75rem"><span>{text}</span></ClampedContent>
+      <ClampedContent messageKey={clampKey ?? own} toggleSide="start" expandedScroll bleed="0.75rem"><Markdown>{text}</Markdown></ClampedContent>
       {meta.length === 0 ? null : <span data-slot="agent-message-meta" className="text-xs text-muted-foreground">{meta.join(" · ")}</span>}
     </MessageBubble>
   );

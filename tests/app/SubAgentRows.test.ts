@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
-import { GroupKind, RowState, agentLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, reportLabel, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
+import { GroupKind, RowState, agentLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, reportLabel, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
@@ -86,11 +86,16 @@ describe("the words", () => {
     expect(timeOfDay(new Date(2026, 0, 1, 16, 39).toISOString())).toBe("4:39 PM");
   });
 
+  test("group timing and tokens are available as secondary details", () => {
+    expect(summaryDetails({ total: 3, working: 1, done: 2, failed: 0, elapsedMs: 555_000, tokens: 182_900 })).toBe("9m 15s \u00b7 182.9k tokens");
+    expect(summaryDetails({ total: 1, working: 1, done: 0, failed: 0, elapsedMs: null, tokens: 0 })).toBe("");
+  });
+
   const summary = { total: 3, working: 1, done: 2, failed: 0, elapsedMs: 555_000, tokens: 182_900 };
   test.each([
-    [GroupKind.KickedOff, summary, "Started 3 subagents · 1 working · 2 done · 9m 15s · 182.9k tokens"],
+    [GroupKind.KickedOff, summary, "Started 3 subagents · 1 working · 2 done"],
     [GroupKind.KickedOff, { total: 1, working: 0, done: 0, failed: 1, elapsedMs: null, tokens: 0 }, "Started 1 subagent · 1 failed"],
-    [GroupKind.Reported, summary, "3 subagents reported · 1 working · 2 done · 9m 15s · 182.9k tokens"],
+    [GroupKind.Reported, summary, "3 subagents reported · 1 working · 2 done"],
   ])("headerText %s", (kind, value, text) => expect(headerText(kind, value)).toBe(text));
 });
 
@@ -108,10 +113,10 @@ describe("layoutOf: one sub-agent or many", () => {
   ])("%s with %i sub-agents: %s", (kind, count, layout) => expect(layoutOf(kind, count)).toBe(layout));
 
   test.each([
-    ["agent_reviewer", "Message from Agent reviewer"],
+    ["agent_reviewer", "Message from Reviewer"],
     ["reviewer", "Message from Reviewer"],
     ["general-purpose", "Message from General purpose"],
-    ["agent_builder", "Message from Agent builder"],
+    ["agent_builder", "Message from Builder"],
     ["", "Message from Agent"],
   ])("the pill of a report, %p: %p", (agentRef, text) => expect(reportLabel(agentRef)).toBe(text));
 });

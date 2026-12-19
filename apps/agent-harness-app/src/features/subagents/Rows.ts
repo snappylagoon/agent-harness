@@ -139,7 +139,7 @@ export function layoutOf(kind: GroupKind, count: number): GroupLayout {
 
 const plural = (count: number): string => `${count} ${count === 1 ? "subagent" : "subagents"}`;
 
-/** "Started 3 subagents · 1 working · 2 done · 9m 15s · 182.9k tokens": a zero count, an unknown time and no tokens are left out. */
+/** Compact group label: agent count and nonzero state counts. */
 export function headerText(kind: GroupKind, summary: Summary): string {
   const parts = [kind === GroupKind.KickedOff ? `Started ${plural(summary.total)}` : `${plural(summary.total)} reported`];
   for (const [count, word] of [[summary.working, "working"], [summary.done, "done"], [summary.failed, "failed"]] as const) {
@@ -147,13 +147,12 @@ export function headerText(kind: GroupKind, summary: Summary): string {
       parts.push(`${count} ${word}`);
     }
   }
-  if (summary.elapsedMs !== null) {
-    parts.push(formatElapsed(summary.elapsedMs));
-  }
-  if (summary.tokens > 0) {
-    parts.push(`${tokenLabel(summary.tokens)} tokens`);
-  }
   return parts.join(" · ");
+}
+
+/** Timing and usage stay available on hover instead of crowding the group label. */
+export function summaryDetails(summary: Summary): string {
+  return [summary.elapsedMs === null ? null : formatElapsed(summary.elapsedMs), summary.tokens > 0 ? `${tokenLabel(summary.tokens)} tokens` : null].filter(part => part !== null).join(" · ");
 }
 
 /** The pill of a sub-agent's report: "Message from Reviewer" (the agent's name made readable, `agentLabel`), whatever its state. */
@@ -163,7 +162,7 @@ export function reportLabel(agentRef: string): string {
 
 /** "general-purpose" reads "General purpose". */
 export function agentLabel(agentRef: string): string {
-  const words = agentRef.replace(/[-_]+/g, " ").trim();
+  const words = agentRef.replace(/^agent_/, "").replace(/[-_]+/g, " ").trim();
   return words === "" ? "Agent" : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 

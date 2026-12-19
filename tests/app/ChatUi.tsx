@@ -88,7 +88,7 @@ export function chatTests(): void {
   describe("a delegate's result", () => {
     const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-row][data-merged]") as HTMLElement | null;
 
-    test("is a sub-agent row with its pill (Message from ...) and Open sub-agent chat, its output alone in a left agent bubble (never the person's), and has no Edit nor Regenerate", async () => {
+    test("is a sub-agent row with its tool-style trigger (Message from ...) and Open sub-agent chat, its output alone in a left agent bubble (never the person's), and has no Edit nor Regenerate", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
@@ -102,6 +102,7 @@ export function chatTests(): void {
       expect(row.closest("[data-slot=subagent-group]")).toBeNull();
       const pill = within(row).getByRole("button", { name: /^Message from / });
       expect(pill.textContent).toContain("Message from ");
+      expect(pill.querySelector("[data-slot=trace-line]")).not.toBeNull();
       expect(row.textContent).not.toContain("1 subagent reported");
       expect(row.textContent).not.toContain("has reported");
       expect(pill.getAttribute("aria-expanded")).toBe("true");

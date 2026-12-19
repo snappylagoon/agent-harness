@@ -19,6 +19,7 @@
  */
 
 export * from "./Support";
+export * from "./DelegateLifecycle";
 export * from "./BrowserCaptures";
 export { browserCaptureId } from "../browser/State";
 export * from "./Sessions";

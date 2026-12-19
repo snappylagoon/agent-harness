@@ -50,7 +50,7 @@ import {
   newSessionJob,
   sessionTurnStateTerminal,
 } from "../records";
-import { delegateResultNotes } from "./DelegateIssues";
+import { NO_DELEGATE_NOTES } from "./DelegateLifecycle";
 import { sendMessage, steerMessage } from "./SessionQueue";
 import { type SessionEnv, loadSession } from "./Support";
 
@@ -167,7 +167,8 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
   if (caller === null) {
     return NOT_DELIVERED;
   }
-  const text = jobResultText({ ...jobRecordOf(job), ...(await delegateResultNotes(uow, job)) });
+  const notes = env.delegateLifecycle ? await env.delegateLifecycle.resultNotes(uow, job) : NO_DELEGATE_NOTES;
+  const text = jobResultText({ ...jobRecordOf(job), ...notes });
   const key = `job:${job.id}`;
   const current = await uow.turns.current(session.id);
   if (current !== null && current.state === SessionTurnState.Pending && (await joinPendingTurn(env, current, text))) {
@@ -414,7 +415,7 @@ export class SessionJobHost implements IAiJobHost {
       await deliverJob(env, ended);
     });
     const notes = await withUnit(this.env, async (env) => {
-      const found = await delegateResultNotes(env.uow, ended);
+      const found = env.delegateLifecycle ? await env.delegateLifecycle.resultNotes(env.uow, ended) : NO_DELEGATE_NOTES;
       await env.uow.commit();
       return found;
     });

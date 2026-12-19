@@ -128,6 +128,9 @@ export function liveSessionEnv(
     workspaceProbe: fixed.workspaceProbe ?? null,
     worker: fixed.worker,
     scrubText: (text: string) => scrubPatterns(scrubbed(ctx, text)).text,
+    get delegateLifecycle() {
+      return (ctx.get("taskBoard")?.delegation as SessionEnv["delegateLifecycle"]) ?? null;
+    },
     get openUnit() {
       return fixed.openUnitNow();
     },

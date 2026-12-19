@@ -25,13 +25,13 @@ import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionAction, visibilityNothing } from "../Access";
-import { AgentRole, AiRole, IssueLinkRole, HARNESS_NAME, aiMessageText, delegateState } from "@agent-harness/core";
+import { AgentRole, AiRole, HARNESS_NAME, aiMessageText, delegateState } from "@agent-harness/core";
 import type { DelegateState, DelegateStateCause } from "@agent-harness/core";
 import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
 import { SessionNotFound } from "../Errors";
 import { emitSubagentStart } from "../Hooks";
 import { AiTurnOutcome } from "@agent-harness/agent";
-import { type Issue, type IssueLink, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
+import { type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import { requestCancel } from "./SessionCancel";
 import { EscalatingApprover, cancelApprovalsOf, chainOf, isEscalating } from "./SessionApprovals";
@@ -42,9 +42,7 @@ import type { executeTurn, startTurn } from "./SessionTurns";
 import { sessionConfigOf } from "./SessionSettings";
 import { sessionUsage } from "../repositories/Turns";
 import { withLayerPermissions } from "../Runtime";
-import { childLabels, delegateBrief, linkedTurnOf, reviewBrief, settleIssueFor, settleOf, startIssueFor, startReviewFor } from "./DelegateIssues";
-import { IssueService } from "./Issues";
-import { RunKind, runKindOf } from "./ReviewRun";
+import type { DelegatePreparedRun } from "./DelegateLifecycle";
 import { type SessionEnv, loadSession, requireInput } from "./Support";
 
 /** The session type of a sub-agent's session. */
@@ -192,28 +190,35 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       agents: catalogId === null || this.env.agents === null ? new DelegateAgentSource(input.delegate.agent, approver) : new CatalogDelegateSource(this.env.agents, approver),
     };
     if (this.binding) childEnv = { ...childEnv, agents: new ScopedDelegateSource(childEnv.agents!, this.binding, childEnv) };
-    // the issue the lead gave it, read in the lead's project (a failure is logged: the delegate runs without it)
-    let issues: IssueService | null = null;
-    let issue: Issue | null = null;
-    let links: readonly IssueLink[] = [];
-    if (input.issue !== undefined) {
-      try {
-        const bound = await this.env.uow.sessionProjects.get(this.parentSessionId);
-        if (bound !== null) {
-          issues = new IssueService({ uow: unit, access: this.env.access, tenant: parent.tenant, clock: this.env.clock });
-          const view = await issues.getByNumber(caller, bound.projectId, input.issue);
-          issue = view.issue;
-          links = view.links;
-        }
-      } catch (error) {
-        if (this.binding) { if (own) await unit.rollback(); throw new Error("Scoped child issue could not be resolved"); }
-        console.warn(`issue #${input.issue} could not be read for ${input.delegate.name}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-    if (this.binding && (issue === null || issue.id !== this.binding.issueId)) { if (own) await unit.rollback(); throw new Error("Scoped child requires its job-owned issue"); }
     const scrub = this.env.scrubText ?? undefined;
-    // an issue already `in_review` makes this delegation a review run (a scoped self-edit child is never one)
-    const review = issue !== null && runKindOf(issue.state, Boolean(this.binding), input.delegate.name) === RunKind.Review;
+    let prepared: DelegatePreparedRun | null = null;
+    if (this.env.delegateLifecycle !== undefined && this.env.delegateLifecycle !== null) {
+      try {
+        prepared = await this.env.delegateLifecycle.prepare({
+          uow: unit,
+          parentSessionId: this.parentSessionId,
+          parentTenant: parent.tenant,
+          parentLabels: parent.labels,
+          caller,
+          delegate: input.delegate.name,
+          task: input.task,
+          issueNumber: input.issue,
+          scopedIssueId: this.binding?.issueId,
+          scrub,
+          access: this.env.access,
+          clock: this.env.clock,
+        });
+      } catch (error) {
+        if (this.binding) {
+          if (own) await unit.rollback();
+          throw error;
+        }
+        console.warn(`delegate lifecycle prepare failed for ${input.delegate.name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    } else if (this.binding) {
+      if (own) await unit.rollback();
+      throw new Error("Scoped child requires its job-owned issue");
+    }
     let stop: (() => void) | null = null;
     let childId: string | null = null;
     let ran = false;
@@ -234,7 +239,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         teamRef: parent.teamRef,
         // the lead's labels too (a team label, a cost centre): a policy that shows a team its sessions by label, and a search
         // that applies it in the SQL, then shows the team the sub-agents' sessions as `mayView` already lets it read them
-        labels: childLabels(parent.labels, issue === null ? null : issue.number),
+        labels: prepared?.labels ?? parent.labels,
       });
       const child = made.session;
       childId = child.id;
@@ -261,12 +266,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const started = await this.turns.startTurn(childEnv, {
         caller,
         sessionId: child.id,
-        message:
-          issue === null
-            ? input.task
-            : review
-              ? reviewBrief(issue, linkedTurnOf(links, IssueLinkRole.Origin), linkedTurnOf(links, IssueLinkRole.Worker, true), input.task, scrub)
-              : delegateBrief(issue, input.task, scrub),
+        message: prepared?.message ?? input.task,
         settings: AiAgentConfigSchema.parse({
           // the limits the delegate names; the child's own type and agent settings say the rest, and none is a limit
           budget: input.budget,
@@ -276,21 +276,15 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         instructions: input.instructions ?? null,
         metadata: { delegate: input.delegate.name, delegated_by_call: input.callId, origin_session_id: this.parentSessionId },
       });
-      // the worker link needs the child turn, so the issue starts after `startTurn`; still in the unit, before the commit
-      if (issues !== null && issue !== null) {
-        try {
-          const startInput = {
-            issue,
-            delegate: input.delegate.name,
-            childSessionId: child.id,
-            childTurnId: started.turn.id,
-            jobId: this.binding?.jobId ?? null,
-            agentRef: catalogId ?? input.delegate.name,
-          };
-          await (review ? startReviewFor(issues, caller, startInput) : startIssueFor(issues, caller, startInput));
-        } catch (error) {
-          console.warn(`issue #${issue.number} could not be started for ${input.delegate.name}: ${error instanceof Error ? error.message : String(error)}`);
-        }
+      // delegation lifecycle start runs after `startTurn` (needs childTurnId), still inside `unit` before `unit.commit()`
+      if (prepared !== null) {
+        await prepared.onStart({
+          unit,
+          childSessionId: child.id,
+          childTurnId: started.turn.id,
+          jobId: this.binding?.jobId ?? null,
+          agentRef: catalogId ?? input.delegate.name,
+        });
       }
       if (escalating !== null) {
         // its asks are raised at the origin of the chain this child hangs from
@@ -331,12 +325,17 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       try {
         out = await run;
       } catch (error) {
-        await this.settleIssue(unit, issues, caller, issue, input.delegate.name, AiTurnOutcome.Failed, error instanceof Error ? error.message : String(error), scrub, review);
+        if (prepared !== null) {
+          await prepared.onSettle({ unit, status: AiTurnOutcome.Failed, said: error instanceof Error ? error.message : String(error) });
+        }
         throw error;
       }
-      await this.settleIssue(unit, issues, caller, issue, input.delegate.name, out.response.status, aiAgentResponseOutputText(out.response), scrub, review);
+      if (prepared !== null) {
+        await prepared.onSettle({ unit, status: out.response.status, said: aiAgentResponseOutputText(out.response) });
+      }
       return { response: out.response, childSessionId: child.id };
     } finally {
+      prepared?.onRelease?.();
       if (slot !== null) {
         slot.release();
         const slots = delegateSlotsOf(this.parentSessionId);
@@ -359,29 +358,6 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
           console.warn(`the child's unit could not be closed: ${error instanceof Error ? error.message : String(error)}`);
         });
       }
-    }
-  }
-
-  /** The end of the child's turn on its issue (DelegateIssues.ts). Never throws: the delegate's result does not depend on the board. */
-  private async settleIssue(
-    unit: ISessionUnitOfWork,
-    issues: IssueService | null,
-    caller: AiCaller,
-    issue: Issue | null,
-    delegate: string,
-    status: AiTurnOutcome,
-    said: string,
-    scrub: ((text: string) => string) | undefined,
-    review: boolean,
-  ): Promise<void> {
-    if (issues === null || issue === null) {
-      return;
-    }
-    try {
-      await settleIssueFor(issues, caller, issue.id, delegate, settleOf(delegate, status, said, scrub, review));
-      await unit.commit();
-    } catch (error) {
-      console.warn(`issue #${issue.number} could not be settled for ${delegate}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

@@ -38,6 +38,7 @@ import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { TraceSettings } from "../Trace";
 import type { TurnWakeups } from "../Wakeups";
 import type { ITaskFolderMaker } from "./TaskFolderMaker";
+import type { IDelegateLifecycle } from "./DelegateLifecycle";
 
 /**
  * What an operation runs with. The unit of work is the caller's, and so is its transaction. `agents` is what the
@@ -84,6 +85,8 @@ export type SessionEnv = {
   readonly hooks: HookDispatcher | null;
   /** Makes the task folder a delegate's `task_folder` asks for (the host's create path); null or left out: such a call is refused. */
   readonly taskFolders?: ITaskFolderMaker | null;
+  /** Plugin-owned delegation lifecycle boundary (e.g. Task Board): prepares briefs/labels, runs start/settle transitions in the owning transaction, and derives job result notes. */
+  readonly delegateLifecycle?: IDelegateLifecycle | null;
   /** Reads the git folders a session reaches and their branches at a turn's start (the host's, over `GitReader`), for the `folder_added` and `branch_changed` separators; null or left out: none are told. */
   readonly workspaceProbe?: IWorkspaceProbe | null;
   /** The model client for the session side's own calls (a memory search embeds its query's text); null: full text only. */

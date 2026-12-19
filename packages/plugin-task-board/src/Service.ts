@@ -6,11 +6,15 @@ import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { reviewRequiredFor } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, IssueEvent, IssueLink } from "@agent-harness/sessions";
 import { IssueService } from "@agent-harness/sessions/services";
-import type { CreateIssueInput, IssueServiceOptions, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
+import type { CreateIssueInput, IDelegateLifecycle, IssueServiceOptions, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
+import { createTaskBoardDelegation } from "./Delegation";
+import type { ITaskBoardDelegationTracker } from "./Delegation";
 
 export interface ITaskBoardServiceConfig {
   /** Tenant override; omitted uses the live `tenant` seam. */
   readonly tenant?: string;
+  /** Optional active-run lease tracker for deferred disposal. */
+  readonly tracker?: ITaskBoardDelegationTracker;
 }
 
 /**
@@ -19,10 +23,12 @@ export interface ITaskBoardServiceConfig {
  */
 export class TaskBoardService extends Service implements ITaskBoardService {
   private readonly tenantOverride: string | undefined;
+  readonly delegation: IDelegateLifecycle;
 
   constructor(ctx: Context, config: ITaskBoardServiceConfig = {}) {
     super(ctx, "taskBoard");
     this.tenantOverride = config.tenant;
+    this.delegation = createTaskBoardDelegation(config.tracker);
   }
 
   private tenant(): string {

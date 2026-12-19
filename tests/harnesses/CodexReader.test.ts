@@ -59,6 +59,53 @@ describe("codex reader: one notification, its events", () => {
   test("usage: input minus cached, never negative", () => {
     expect(usageOf({ inputTokens: 5, cachedInputTokens: 9, outputTokens: 1 })).toMatchObject({ inputTokens: 0, cacheReadTokens: 9 });
   });
+
+  test("parallel shell calls are queued so no message_stop interrupts an open call", () => {
+    const reader = new CodexReader();
+    const cmd = (id: string, text: string) => ({ id, type: "commandExecution", command: text, status: "inProgress" });
+    const done = (id: string, output: string) => ({ id, type: "commandExecution", command: "x", status: "completed", aggregatedOutput: output, exitCode: 0 });
+
+    expect(reader.read("item/started", { item: cmd("c1", "ls") })).toMatchObject([
+      { type: "block", part: { kind: "tool_use", toolUseId: "c1" } },
+      { type: "message_stop" },
+    ]);
+    // c2 and c3 start while c1 is still open: both are queued instead of emitting a premature message_stop.
+    expect(reader.read("item/started", { item: cmd("c2", "pwd") })).toEqual([]);
+    expect(reader.read("item/started", { item: cmd("c3", "git status") })).toEqual([]);
+    // Out-of-order completions for c3 and c2 are also queued until c1 completes.
+    expect(reader.read("item/completed", { item: done("c3", "clean") })).toEqual([]);
+    expect(reader.read("item/completed", { item: done("c2", "/work") })).toEqual([]);
+
+    // Once c1 finishes, c1's result is emitted and c2 + c3 drain cleanly in paired order.
+    const drained = reader.read("item/completed", { item: done("c1", "a.ts") });
+    expect(drained).toMatchObject([
+      { type: "tool_result", toolUseId: "c1", output: "a.ts", isError: false },
+      { type: "block", part: { kind: "tool_use", toolUseId: "c2" } },
+      { type: "message_stop" },
+      { type: "tool_result", toolUseId: "c2", output: "/work", isError: false },
+      { type: "block", part: { kind: "tool_use", toolUseId: "c3" } },
+      { type: "message_stop" },
+      { type: "tool_result", toolUseId: "c3", output: "clean", isError: false },
+    ]);
+  });
+
+  test("interleaved commentary deltas while a tool call is open drain after the tool result", () => {
+    const reader = new CodexReader();
+    expect(reader.read("item/started", { item: command })).toMatchObject([
+      { type: "block", part: { kind: "tool_use", toolUseId: "c1" } },
+      { type: "message_stop" },
+    ]);
+    expect(reader.read("item/agentMessage/delta", { delta: "done" })).toEqual([]);
+    expect(reader.read("item/completed", { item: { id: "m1", type: "agentMessage", text: "done" } })).toEqual([]);
+
+    const drained = reader.read("item/completed", { item: { ...command, status: "completed", aggregatedOutput: "ok", exitCode: 0 } });
+    expect(drained).toMatchObject([
+      { type: "tool_result", toolUseId: "c1", output: "ok", isError: false },
+      { type: "message_start" },
+      { type: "text_delta", text: "done" },
+      { type: "block", part: { kind: "text", text: "done" } },
+    ]);
+  });
 });
 
 describe("codex approvals: request and reply", () => {

@@ -83,6 +83,8 @@ export class CodexReader {
   private message: string | null = null;
   private started = false;
   private readonly shown = new Set<string>();
+  private readonly openCalls = new Set<string>();
+  private readonly deferred: { readonly method: string; readonly params: Row }[] = [];
   private lastText = "";
   private turns = 0;
   private usage: AiUsage = AiUsageSchema.parse({ inputTokens: 0, outputTokens: 0 });
@@ -107,6 +109,79 @@ export class CodexReader {
 
   /** The events one notification carries, or `null` for one this reader does not know. */
   read(method: string, params: Row): AiCliEvent[] | null {
+    if (this.openCalls.size > 0) {
+      if (method === CodexNotification.TurnCompleted) {
+        // The turn is ending: release any remaining queued notifications before closing the turn.
+        const out = this.drainAll();
+        const end = this.readNow(method, params) ?? [];
+        return [...out, ...end];
+      }
+      if (this.shouldDefer(method, params)) {
+        this.deferred.push({ method, params });
+        return [];
+      }
+    }
+    const events = this.readNow(method, params);
+    if (events === null) return null;
+    if (this.deferred.length === 0) return events;
+    return [...events, ...this.drainReady()];
+  }
+
+  /** Whether `method` would start a new message or tool call while another tool call is still open. */
+  private shouldDefer(method: string, params: Row): boolean {
+    switch (method) {
+      case CodexNotification.AgentMessageDelta:
+      case CodexNotification.ReasoningSummaryTextDelta:
+      case CodexNotification.ReasoningTextDelta:
+      case CodexNotification.ItemStarted:
+        return true;
+      case CodexNotification.ItemCompleted: {
+        const item = rowOf(params.item);
+        const id = text(item.id);
+        return !this.openCalls.has(id);
+      }
+      default:
+        return false;
+    }
+  }
+
+  /** Drain queued notifications as long as either no call is open or a queued completion closes an open call. */
+  private drainReady(): AiCliEvent[] {
+    const out: AiCliEvent[] = [];
+    while (this.deferred.length > 0) {
+      if (this.openCalls.size === 0) {
+        const next = this.deferred.shift()!;
+        out.push(...(this.readNow(next.method, next.params) ?? []));
+        continue;
+      }
+      const readyIdx = this.deferred.findIndex(
+        (entry) =>
+          entry.method === CodexNotification.ItemCompleted &&
+          this.openCalls.has(text(rowOf(entry.params.item).id)),
+      );
+      if (readyIdx === -1) break;
+      const [ready] = this.deferred.splice(readyIdx, 1);
+      out.push(...(this.readNow(ready!.method, ready!.params) ?? []));
+    }
+    return out;
+  }
+
+  /** Drain every remaining queued notification when the turn ends. */
+  private drainAll(): AiCliEvent[] {
+    this.openCalls.clear();
+    const out: AiCliEvent[] = [];
+    while (this.deferred.length > 0) {
+      const next = this.deferred.shift()!;
+      out.push(...(this.readNow(next.method, next.params) ?? []));
+      if (this.openCalls.size > 0) {
+        out.push(...this.drainReady());
+        this.openCalls.clear();
+      }
+    }
+    return out;
+  }
+
+  private readNow(method: string, params: Row): AiCliEvent[] | null {
     switch (method) {
       case CodexNotification.ThreadStarted: {
         const thread = text(rowOf(params.thread).id);
@@ -267,8 +342,12 @@ export class CodexReader {
       events.push({ type: "block", messageId: this.current(), part: AiToolUseSchema.parse({ toolUseId: id, name, input }) });
       events.push({ type: "message_stop" });
       this.message = null;
+      if (!done) {
+        this.openCalls.add(id);
+      }
     }
     if (done) {
+      this.openCalls.delete(id);
       const outcome = result();
       events.push({ type: "tool_result", toolUseId: id, output: outcome.output, isError: outcome.isError });
     }

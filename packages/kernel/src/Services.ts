@@ -260,6 +260,17 @@ export interface IPluginLifecycleService {
   /** Subscribe to drain transitions for `pluginId` (`true` on DrainStarted, `false` on DrainCancelled). */
   onDrain(pluginId: string, listener: (draining: boolean) => void): () => void;
 }
+/** Scoped instructions and optional tool grants a plugin attaches to named catalog agents while active. */
+export interface IAgentExtension {
+  readonly agents: readonly string[];
+  readonly instructions?: string;
+  readonly tools?: readonly string[];
+}
+/** Kernel-provided registry of plugin-contributed agent extensions (`ctx.agentExtensions`). */
+export interface IAgentExtensionsService {
+  register(id: string, extension: IAgentExtension, ctx: Context): () => void;
+  forAgent(agentId: string): readonly IAgentExtension[];
+}
 
 /** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
 export interface IHookEntry {
@@ -398,6 +409,8 @@ declare module "@deepseek-ai/cordis" {
     taskBoard: ITaskBoardService;
     /** Kernel-provided active-run and deferred-disposal lifecycle coordinator. */
     pluginLifecycle: IPluginLifecycleService;
+    /** Kernel-provided agent-scoped instruction and optional tool extensions. */
+    agentExtensions: IAgentExtensionsService;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

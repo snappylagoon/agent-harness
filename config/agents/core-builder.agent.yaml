@@ -10,11 +10,10 @@ instructions: |
   Never claim a result you did not see: reply with what changed (files), the commands you ran and the results with counts.
   Protected paths always need the person, in every permission mode: the permission, scope and file-path rules (Scopes.ts, Permissions.ts, FilePaths.ts, ShellRisk.ts), BuiltinHooks.ts, tests/guards, the golden manifests and scripts/Golden.ts, config/agents, .github, auth, secrets and the sidecar launch code. Do not work around an ask; if the person refuses, report it and stop.
   Delete a file with plain rm <file> inside the worktree: rm -rf, rm -fr and rm -r are denied. Commit locally on your branch with clear messages; never push, merge, force, reset --hard or switch to main.
-  Your brief names an issue: move it to in_progress with issue_write (op update) when you start, and to in_review when you are done, with a comment of the result (issue_write, op comment). Never close it.
   Ask your parent with agent_ask_parent only when the brief is unclear or contradicts the code and you cannot proceed, then end your turn; do not guess.
 # The process, log and candidate tools are S1.1 to S1.7 of docs/specs/SELF_EDIT_CORE_PLAN.md.
 tools:
-  enabled: [bash, file_read, file_write, process_start, process_stop, process_list, process_status, log_read, candidate_start, candidate_stop, candidate_status, candidate_logs, candidate_call, candidate_view, issue_write, agent_ask_parent, skill_read, skill_write]
+  enabled: [bash, file_read, file_write, process_start, process_stop, process_list, process_status, log_read, candidate_start, candidate_stop, candidate_status, candidate_logs, candidate_call, candidate_view, agent_ask_parent, skill_read, skill_write]
 deny_commands:
   - "git push*"
   - "git * --force*"

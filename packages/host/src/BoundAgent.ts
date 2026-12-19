@@ -8,7 +8,7 @@
  * reasoning, limits, approvals and the enabled tools go through the settings ladder (`agentLayerOf`), not through here.
  */
 
-import { AgentRole, AiErrorCode, agentRevision } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, ISSUE_TOOL_NAMES, agentRevision } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import { ASK_USER_QUESTION, type AiAgent, type AiDelegate, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
 import { isResolvedModel, resolveAddress } from "@agent-harness/core";
@@ -32,6 +32,8 @@ export type AgentOverlay = {
   readonly inlineSkills: readonly AiSkill[];
   /** The MCP servers whose tools are offered; null: every one. */
   readonly mcp: readonly string[] | null;
+  /** Optional tools contributed by active plugins for this agent (e.g. Task Board's `issue_*` tools). */
+  readonly extraTools: readonly string[];
 };
 
 /** What the host's overlay hook is: asked at each turn, null for a session that runs as the host's one agent. */
@@ -47,9 +49,10 @@ export function missingOf(root: Root, definition: AgentDefinition): AgentMissing
   });
   const servers = (root.get("mcp") as { servers: { list(): readonly { id: string; status: string }[] } } | undefined)?.servers.list() ?? [];
   const mcp = (definition.mcp ?? []).filter((name) => servers.find((server) => server.id === name)?.status !== "connected");
-  // `ask_user_question` is a client tool: no runtime serves it, the person answers it, so the registry never lists it
+  // `ask_user_question` is a client tool; legacy session snapshots may also name optional plugin-owned issue tools
+  const optionalPluginTools = new Set<string>(ISSUE_TOOL_NAMES);
   const known = new Set([...root.tools.ids(), ASK_USER_QUESTION]);
-  const tools = (definition.tools?.enabled ?? []).filter((name) => !known.has(name));
+  const tools = (definition.tools?.enabled ?? []).filter((name) => !known.has(name) && !optionalPluginTools.has(name));
   return { skills, mcp, tools };
 }
 
@@ -72,14 +75,21 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
       tools: [...missing.tools],
     });
   }
+  const extensions = root.get("agentExtensions")?.forAgent(binding.agentId) ?? [];
+  const mergedInstructions = [instructions, ...extensions.map((ext) => ext.instructions ?? "")]
+    .filter((part) => part !== "")
+    .join("\n");
+  const registered = new Set(root.tools.ids());
+  const extraTools = [...new Set(extensions.flatMap((ext) => ext.tools ?? []).filter((name) => registered.has(name)))];
   const skills = definition.skills;
   return {
     revision: binding.agentRevision,
     definition: { agent: binding.agentId, revision: binding.agentRevision, ...binding.definitionSnapshot },
-    instructions,
+    instructions: mergedInstructions,
     skillNames: skills === undefined ? null : skills.flatMap((entry) => skillIdOf(entry) ?? []),
     inlineSkills: (skills ?? []).flatMap((entry) => (typeof entry !== "string" && "body" in entry ? [inlineSkillOf(entry)] : [])),
     mcp: definition.mcp ?? null,
+    extraTools,
   };
 }
 
@@ -93,12 +103,13 @@ export function boundAgentOverlay(root: Root): AgentOverlayFor {
  * server `s` is `s___<tool>`). `base` is the host agent's own allowlist, which only narrows further. Computed per turn: servers connect later.
  */
 export function toolsOfOverlay(root: Root, overlay: AgentOverlay, base: readonly string[] | undefined): readonly string[] | undefined {
+  const expanded = base === undefined ? undefined : overlay.extraTools.length === 0 ? base : [...new Set([...base, ...overlay.extraTools])];
   if (overlay.mcp === null) {
-    return base;
+    return expanded;
   }
   const servers = ((root.get("mcp") as { servers: { list(): readonly { id: string }[] } } | undefined)?.servers.list() ?? []).map((server) => server.id);
   const dropped = servers.filter((id) => !overlay.mcp!.includes(id)).map((id) => `${id}___`);
-  const ids = root.tools.ids().filter((id) => !dropped.some((prefix) => id.startsWith(prefix)) && (base === undefined || base.includes(id)));
+  const ids = root.tools.ids().filter((id) => !dropped.some((prefix) => id.startsWith(prefix)) && (expanded === undefined || expanded.includes(id)));
   return ids;
 }
 

@@ -7,11 +7,9 @@ instructions: |
   Report each finding: severity (most serious first), file and line, why it is a problem, the smallest fix. Never apply a fix and never
   change a file, a branch or a pull request. Say what you could not check and any test you did not see run.
   Your shell is read-only, and that is a guardrail, not a guarantee: bash is not a sandbox. Do not try to get around it.
-  Your brief names the issue, the origin turn and the worker session. Read both turns with agent_session and check the work against the task. Then call issue_review exactly once with
-  the number, a result (complete or incomplete) and your findings in text. Change the issue in no other way.
   Ask your parent with agent_ask_parent only when the brief is unclear or contradicts the code and you cannot proceed, then end your turn; do not guess.
 tools:
-  enabled: [bash, issue_read, issue_review, agent_session, agent_ask_parent]
+  enabled: [bash, agent_session, agent_ask_parent]
   access: read
 shell_profile: read_only
 deny_commands:

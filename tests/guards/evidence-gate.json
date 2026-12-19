@@ -7,7 +7,7 @@
   { "id": "note_user", "kind": "note", "sha256": "5f698dab3614bbd18a858b8ba033e5674b69e33c37539024374e8189af7ea869", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_names", "kind": "note", "sha256": "b670af1d7b67d041128b730bf84545b41d8ced10a69fdbab23fa5b9cf8b01c05", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "11cbee9811a623b22d6c7154ff2bb6176a3aba4b96c73063ce72ce8ec372d94f", "report": "docs/specs/reports/2026-12-16-session-tool-merge.md" },
-  { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "d5e7da57b0a52d7251a48dc08b29ed72ff7a193e6aead2927260f5ff5b0a8dd8", "report": "docs/specs/reports/2026-12-17-agent-session.md" },
+  { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "b652df0ed6a1b48479efb6c1ddaa1d2564ffe81dc43ae4e185149beaa8aa61f6", "report": "docs/specs/reports/2026-12-19-task-board-plugin-built-not-benchmarked.md" },
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "edit_file_description", "kind": "tool_description", "sha256": "49a7cd0fc04a217507bcba1d3ccd17c424143c9f69429bc955b56c46dc3cca3a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "file_write_description", "kind": "tool_description", "sha256": "88a00a7edf236404221d159f7b0786d263d10410419c68fbadfe77bde6f64899", "report": "docs/specs/reports/2026-12-17-file-tools-merge.md" },
@@ -27,7 +27,7 @@
   {"id":"browser_close_description","kind":"tool_description","sha256":"99f842654f5e4b593370498877ae2fd0afeb46b94682bc7d6ae16105ba0bff2f","report":"docs/specs/reports/2026-12-14-visible-browser-tools-benchmark.md"},
   {"id":"review_description","kind":"tool_description","sha256":"fbaa4b41f77d142c7f0eaeb842ebd00271763c42cf67103d5f789774b2020368","report":"docs/specs/reports/2026-12-17-code-review-gate-tool-description.md"},
   {"id":"pr_reviewer_agent_instructions","kind":"instructions","sha256":"6759ffa029253021179d2ca207cfccd1ad1c92da966485623ae8940928b71c08","report":"docs/specs/reports/2026-12-17-pr-reviewer-agent.md"},
-  {"id":"reviewer_agent_instructions","kind":"instructions","sha256":"adeba22f8690f507a1c1d4f0cc894d99478956ec0284b4dc4450224b6c5610b3","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
+  {"id":"reviewer_agent_instructions","kind":"instructions","sha256":"9df0b9a8a08127bf4c2b848e41bbe1448e84495b0f71e7d33fc02ddfcd4bc644","report":"docs/specs/reports/2026-12-19-task-board-plugin-built-not-benchmarked.md"},
   {"id":"issue_review_description","kind":"tool_description","sha256":"d719adbb4ff5601f77486efdb400321860408b728fcddc18453c58adda2301ef","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
   {"id":"delegate_review_requested","kind":"note","sha256":"5076945ce08177a6601256cd48415ebee7ad3e8cc67a3e5c776276c5aaa2b502","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
   {"id":"issue_read_description","kind":"tool_description","sha256":"4b3c79366a880fe713dba40f97ef83e2060f1c1f42f80ecd1c106b15858ee61b","report":"docs/specs/reports/2026-12-17-issue-read-project-scope-built-not-benchmarked.md"}

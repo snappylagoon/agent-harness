@@ -9,6 +9,7 @@ import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 import { issueTools, reviewRequiredFor } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
+import { registerTaskBoardAgentExtensions } from "./AgentExtensions";
 import { ISSUE_GATE_DELEGATE_OPTIONS_ID, ISSUE_GATE_HOOK_ID, ISSUE_GATE_MATCHER, issueGateDecision } from "./Gate";
 import { TaskBoardService } from "./Service";
 import { registerTaskBoardSkills } from "./Skills";
@@ -107,6 +108,7 @@ export default definePlugin<TaskBoardOptions>({
           options: (scope) => (scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" }),
         }),
         registerTaskBoardSkills(ctx),
+        registerTaskBoardAgentExtensions(ctx),
       ];
     };
     const unmountNewSurfaces = (): void => {

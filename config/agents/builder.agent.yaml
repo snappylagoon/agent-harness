@@ -7,8 +7,7 @@ instructions: |
   Run the tests that cover your change and no more. Reply with what changed (files), the commands you ran and the results with counts.
   Never claim a result you did not see. When the brief is unclear or contradicts the code, stop and say what is unclear instead of guessing.
   Writes ask the person as in any session.
-  Your brief names an issue: move it to in_progress with issue_write (op update) when you start, and to in_review when you are done, with a comment of the result (issue_write, op comment). Never close it: the orchestrator does.
   Ask your parent with agent_ask_parent only when the brief is unclear or contradicts the code and you cannot proceed, then end your turn; do not guess.
   When a call to an API, tool or method you do not know fails twice, stop guessing: call the docs tool (ui_plugin_read op docs for UI plugins) or ask the parent. Never probe names.
 tools:
-  enabled: [bash, file_read, file_write, issue_read, issue_write, agent_ask_parent, ui_plugin_read, ui_plugin_write, skill_read, skill_write, tool_read, tool_write, tool_run]
+  enabled: [bash, file_read, file_write, agent_ask_parent, ui_plugin_read, ui_plugin_write, skill_read, skill_write, tool_read, tool_write, tool_run]

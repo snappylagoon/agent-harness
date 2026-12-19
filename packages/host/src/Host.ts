@@ -1516,7 +1516,21 @@ export function registryAgentSource(
       const graph = runsOwnGraph && agent.graph === undefined && kind !== null ? kind.graphFor?.(config) ?? null : null;
       // the model is told its working folder when a file tool is enabled for the turn; the folders a person gave are a turn note, not system text (Workspace.ts)
       // skills: the `paths` filter reads the live working folder, so a matching file that appears changes the list (a cold turn); a per-session frozen list would need a stored field, so it is not done
-      const enabled = (config.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled;
+      const extraTools = bound?.extraTools ?? [];
+      const effectiveConfig =
+        extraTools.length > 0 && Array.isArray((config.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled)
+          ? {
+              ...config,
+              agent: {
+                ...config.agent,
+                tools: {
+                  ...(config.agent as { readonly tools?: Record<string, unknown> }).tools,
+                  enabled: [...new Set([...((config.agent as { readonly tools: { readonly enabled: readonly string[] } }).tools.enabled), ...extraTools])],
+                },
+              },
+            }
+          : config;
+      const enabled = (effectiveConfig.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled;
       const folder = sessionWorkspace(root, session.id, agent.tools, enabled);
       // when a shell is enabled the model is told its real shell and the OS, and the notes speak of commands, not of file tools
       const shell = folder === null ? null : sessionShell(root, agent.tools, enabled);
@@ -1580,7 +1594,7 @@ export function registryAgentSource(
         ...(harnessCwd === null ? {} : { harnessCwd }),
         ...(notes.length === 0 ? {} : { note: notes }),
         // the type's and the session's limits and permissions are laid over the agent's own: a person's choice (Full access) widens, a request still only narrows
-        settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), config), config),
+        settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), effectiveConfig), effectiveConfig),
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
       })).catch(async error => { await catalogue?.aclose(); await plugged?.aclose?.(); throw error; });

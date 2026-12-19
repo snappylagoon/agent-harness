@@ -45,7 +45,7 @@ import { Reloader, SwapEventKind } from "./reload/Reloader";
 import type { PluginHandle, ReloadResult, SwapEvent } from "./reload/Reloader";
 import type { SweepReport } from "./reload/Sweep";
 import { REGISTRY_KEYS, REGISTRY_SERVICES } from "./Services";
-import type { IPluginLifecycleService, RegistryKey } from "./Services";
+import type { IAgentExtension, IAgentExtensionsService, IPluginLifecycleService, RegistryKey } from "./Services";
 import { setWatching } from "./Watch";
 
 /** A plugin row names a path its package does not export: the package and the export, so the fix is one line in its package.json. */
@@ -669,6 +669,39 @@ class Kernel implements IKernel {
     });
     await lifecycle;
     this.kernelFibers.push(lifecycle);
+    const agentExtensions = this.root.plugin({
+      name: "agentExtensions",
+      apply: (ctx: Context): void => {
+        const entries = new Map<string, IAgentExtension>();
+        const svc = new (class extends Service implements IAgentExtensionsService {
+          constructor(c: Context) {
+            super(c, "agentExtensions");
+          }
+          register = (id: string, extension: IAgentExtension, ownerCtx: Context): (() => void) => {
+            entries.set(id, extension);
+            const remove = (): void => {
+              if (entries.get(id) === extension) {
+                entries.delete(id);
+              }
+            };
+            ownerCtx.effect(() => remove);
+            return remove;
+          };
+          forAgent = (agentId: string): readonly IAgentExtension[] => {
+            const matched: IAgentExtension[] = [];
+            for (const ext of entries.values()) {
+              if (ext.agents.includes(agentId)) {
+                matched.push(ext);
+              }
+            }
+            return matched;
+          };
+        })(ctx);
+        void svc;
+      },
+    });
+    await agentExtensions;
+    this.kernelFibers.push(agentExtensions);
   }
 
   async mount(input: IPluginRowInput): Promise<void> {

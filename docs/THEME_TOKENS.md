@@ -72,7 +72,7 @@ property utilities. They are not aliases to identically named `@theme` variables
 | `--rich-block-header-padding-y` | `8px` | Rich-block header vertical padding |
 | `--rich-block-header-sticky-padding` | `16px` | Extra top clearance animated only while the code header is sticky; also offsets sticky floating controls below the feather |
 | `--rich-block-header-padding-duration` | `300ms` | Matched header padding and body compensation transitions; reduced motion disables both |
-| `--rich-block-header-padding-ease` | `var(--ease-in-cubic)` | Sticky padding starts slowly and accelerates toward the end |
+| `--rich-block-header-padding-ease` | `linear` | Sticky padding animates at a constant rate |
 | `--scrollbar-size` | `6px` | Thin native vertical/horizontal tracks, Base UI ScrollArea tracks and Xterm's custom track; native engines without pixel sizing use their thin track |
 | `--diff-added` | `oklch(0.65 0.16 145)` | File-change addition counts and CodeMirror inserted-line backgrounds; exposed as `text-diff-added` |
 | `--radius-field` | `var(--radius)` (10px at a 16px root) | Input radius |

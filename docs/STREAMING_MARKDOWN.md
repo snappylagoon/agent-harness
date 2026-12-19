@@ -57,8 +57,8 @@ Headers and bodies share `--code-block-background` (Ayu light/dark). The outline
 uses `--border` and rounded clipping, including at the top corners. The header's
 local geometry has three positions: flow, sticky and end. A divider fades in only
 while sticky and disappears when the block's bottom reaches the header.
-The extra top padding applies only while sticky and animates over 300ms using
-`--ease-in-cubic`, starting slowly and accelerating. The duration and easing use
+The extra top padding applies only while sticky and animates linearly over 300ms.
+The duration and easing use
 `--rich-block-header-padding-duration` and `--rich-block-header-padding-ease`.
 An equal negative content margin animates with it, so code
 lines and block height remain fixed. The end boundary uses the fully expanded

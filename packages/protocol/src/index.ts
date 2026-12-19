@@ -25,3 +25,4 @@ export * from "./StatusFreshness";
 export * from "./TaskFolderPhase";
 export * from "./TextSourceKind";
 export * from "./TaskFolderErrorReason";
+export * from "./AccountUsage";

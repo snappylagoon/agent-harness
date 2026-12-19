@@ -555,6 +555,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "models.list": async (c, p) => pageOf(await c.host.models({ providerId: p.providerId })),
   "models.get": (c, p) => c.host.model({ address: p.address }),
   "usage.report": (c, p) => c.host.usageReport({ ...p, caller: who(c), startedFrom: dateOf(p.startedFrom), startedTo: dateOf(p.startedTo) } as never),
+  "usage.accounts": (c, p) => c.host.accountUsage({ refresh: p.refresh }),
   "usage.active": async (c, p) => activeView(await c.host.countActiveTurns({ ...p, caller: who(c), startedFrom: dateOf(p.startedFrom), startedTo: dateOf(p.startedTo) } as never)),
 
   // configuration

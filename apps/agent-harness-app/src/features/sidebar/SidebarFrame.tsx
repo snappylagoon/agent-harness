@@ -12,6 +12,7 @@ import { useSidebarProject } from "./CurrentProject";
 import { NavBar } from "./NavBar";
 import { ProjectSelector } from "./ProjectSelector";
 import { SessionList, SortButton } from "./SessionList";
+import { AccountUsageButton } from "../cost/AccountUsage";
 
 // Chats and Projects share one scrolling session list; Projects adds its project selector.
 // Global navigation lives in ShellNavigation; the content footer keeps Options, Usage and Theme.
@@ -59,6 +60,7 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
       {projects ? <SidebarFooter data-project-selector-row className="border-t">
         <ProjectSelector />
       </SidebarFooter> : null}
+      <SidebarFooter className="border-t"><AccountUsageButton /></SidebarFooter>
       <SidebarFooter className="overflow-x-auto overflow-y-hidden border-t [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <NavBar routes={routes} />
       </SidebarFooter>

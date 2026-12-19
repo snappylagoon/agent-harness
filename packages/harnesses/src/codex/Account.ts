@@ -15,8 +15,8 @@ export function hasChatGptAccount(value: unknown): boolean {
 }
 
 /** One bounded discovery process, owned and reaped here. No thread or model turn is started. */
-export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()): Promise<readonly HarnessModelRow[]> {
-  if (runtime.command === null || runtime.command[0] === undefined) return [];
+async function withCodexAccount<T>(read: (connection: AcpConnection) => Promise<T>, runtime: CodexRuntime): Promise<T | null> {
+  if (runtime.command === null || runtime.command[0] === undefined) return null;
   const child = spawn(runtime.command[0], [...runtime.command.slice(1), "app-server", "-c", "model_provider=openai"], { env: { ...runtime.env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
   child.stderr.resume();
   const connection = new AcpConnection(acpDuplexFromNodeStreams(child.stdout, child.stdin), { omitJsonRpcHeader: true });
@@ -26,7 +26,17 @@ export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()
   try {
     await connection.request(CodexMethod.Initialize, { clientInfo: CODEX_CLIENT, capabilities: { experimentalApi: false } });
     connection.notify(CodexMethod.Initialized, {});
-    if (!hasChatGptAccount(await connection.request(CodexMethod.AccountRead, { refreshToken: false }))) return [];
+    if (!hasChatGptAccount(await connection.request(CodexMethod.AccountRead, { refreshToken: false }))) return null;
+    return await read(connection);
+  } finally {
+    clearTimeout(timeout);
+    connection.close();
+    await stopProcess(child, () => child.exitCode !== null || child.signalCode !== null);
+  }
+}
+
+export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()): Promise<readonly HarnessModelRow[]> {
+  return await withCodexAccount(async connection => {
     const models: HarnessModelRow[] = [];
     let cursor: string | null = null;
     const seen = new Set<string>();
@@ -52,9 +62,29 @@ export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()
       cursor = next;
     } while (cursor !== null);
     return models;
-  } finally {
-    clearTimeout(timeout);
-    connection.close();
-    await stopProcess(child, () => child.exitCode !== null || child.signalCode !== null);
+  }, runtime) ?? [];
+}
+
+export type CodexAccountUsage = { readonly plan: string | null; readonly windows: readonly { readonly label: string; readonly usedPercent: number; readonly resetsAt: string | null }[] };
+
+/** Preserve every reported rolling window; missing or malformed usage is never represented as zero. */
+export function parseCodexAccountUsage(value: unknown): CodexAccountUsage {
+  const response = row(value);
+  const snapshots = row(response.rateLimitsByLimitId);
+  const snapshot = row(snapshots.codex ?? response.rateLimits);
+  const windows: CodexAccountUsage["windows"][number][] = [];
+  for (const [key, fallback] of [["primary", "Primary"], ["secondary", "Secondary"]] as const) {
+    const window = row(snapshot[key]);
+    if (typeof window.usedPercent !== "number" || !Number.isFinite(window.usedPercent) || window.usedPercent < 0 || window.usedPercent > 100) continue;
+    const minutes = window.windowDurationMins;
+    const label = typeof minutes === "number" && minutes > 0 ? minutes >= 1440 ? `${minutes / 1440}d` : `${minutes / 60}h` : fallback;
+    const reset = typeof window.resetsAt === "number" && Number.isFinite(window.resetsAt) ? new Date(window.resetsAt * 1000) : null;
+    windows.push({ label, usedPercent: window.usedPercent, resetsAt: reset !== null && Number.isFinite(reset.getTime()) ? reset.toISOString() : null });
   }
+  return { plan: typeof snapshot.planType === "string" ? snapshot.planType : null, windows };
+}
+
+/** Read the selected CLI account's limits without starting a thread or inference request. */
+export async function readCodexAccountUsage(runtime: CodexRuntime = codexRuntime()): Promise<CodexAccountUsage | null> {
+  return withCodexAccount(async connection => parseCodexAccountUsage(await connection.request(CodexMethod.AccountRateLimitsRead, {})), runtime);
 }

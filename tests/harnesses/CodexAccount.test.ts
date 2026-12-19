@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { discoverCodexModels, hasChatGptAccount } from "@agent-harness/harnesses/codex/Account";
+import { discoverCodexModels, hasChatGptAccount, readCodexAccountUsage } from "@agent-harness/harnesses/codex/Account";
 import { captureCodexRuntime, codexBuildEnvironment, codexBuildRuntime } from "@agent-harness/harnesses/codex/Runtime";
 
 describe("Codex account discovery", () => {
+  test.each(["signed-out", "api-key", "account"])("limits use the CLI account route: %s", async mode => {
+    const usage = await readCodexAccountUsage({ command: [process.execPath, join(import.meta.dir, "CodexAppServerStub.ts"), mode], env: {} });
+    expect(usage?.windows.map(window => window.usedPercent) ?? null).toEqual(mode === "account" ? [12, 3] : null);
+  });
   test.each(["signed-out", "api-key"])("%s exposes no subscription models", async (mode) => {
     expect(await discoverCodexModels({ command: [process.execPath, join(import.meta.dir, "CodexAppServerStub.ts"), mode], env: {} })).toEqual([]);
   });

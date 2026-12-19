@@ -14,6 +14,7 @@ import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
 import { turnHarnessLabel } from "../../features/chat/MessageActions";
+import { AccountUsagePanel } from "../../features/cost/AccountUsage";
 import { GROUPS, GROUP_LABEL, capabilityBadges, chartRows, costText, estimate, priceRows, sumCosts } from "../../features/cost/Cost";
 import type { Group, Offering } from "../../features/cost/Cost";
 import { DetailDialog } from "../../features/inspect/DetailDialog";
@@ -249,6 +250,7 @@ export function ModelsScreen() {
         <h2 className="text-lg font-semibold">Models and usage</h2>
       </header>
       <ModelsTable />
+      <div className="mb-6 max-w-xl rounded-lg border p-4"><AccountUsagePanel /></div>
       <SessionCostTable />
       <UsageReport />
     </div>

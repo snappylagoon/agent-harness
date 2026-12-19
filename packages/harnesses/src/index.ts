@@ -12,7 +12,7 @@ import { ClaudeCodeBinding, PiBinding } from "./bindings";
 import { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarness";
 import { CodexBinding } from "./codex/Binding";
 
-export { discoverCodexModels } from "./codex/Account";
+export { discoverCodexModels, readCodexAccountUsage, parseCodexAccountUsage } from "./codex/Account";
 export { codexRuntime } from "./codex/Runtime";
 export { codexPermissionsFor } from "./codex/Binding";
 export { claudePermissionMode } from "./bindings/ClaudeCode";

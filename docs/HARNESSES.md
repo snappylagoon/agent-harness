@@ -346,6 +346,15 @@ the person's own `grok` install. Turn it on there, or add the row of `config/plu
 
 ## The antigravity harness
 
+**Full access and read-only agents are independent.** Full access controls approval
+prompts; it does not lift an agent's `tools.access: read` or
+`shell_profile: read_only` ceiling. The shipped Orchestrator is read-only and
+delegates implementation to Builder. ACP keeps such an agent in `default` mode,
+even when its session selected Full access. Its execute requests are classified
+from `CommandLine` (Antigravity), `command_line`, or the existing command fields;
+unreadable, unknown or writing commands remain blocked. A CLI may describe a
+policy rejection as "user denied permission" even when no person was asked.
+
 `antigravity` is an ACP agent like `grok`: the plugin `plugin-harnesses/Antigravity` builds an `AcpHarness` with `ANTIGRAVITY_DIALECT` (`packages/harnesses/src/acp/AntigravityDialect.ts`).
 It starts `agy acp` and speaks ACP to it (docs/ACP.md). The loop is Antigravity's; a `session/request_permission` is held for a person
 (`approvals: "hold"`, `needs` `cli` and `filesystem`). When nobody can approve and the agent could write, the turn fails with

@@ -248,7 +248,7 @@ export const HIGH_RISK_TOOLS = Object.freeze({
 } as const);
 
 /** The keys of a call's input that carry a command line, and those that carry a path. */
-const COMMAND_KEYS: ReadonlySet<string> = new Set(["command", "cmd", "script", "shell_command", "args", "argv", "text"]);
+const COMMAND_KEYS: ReadonlySet<string> = new Set(["command", "cmd", "script", "shell_command", "command_line", "CommandLine", "args", "argv", "text"]);
 const PATH_KEYS: ReadonlySet<string> = new Set(["path", "file_path", "filepath", "file", "files", "paths", "dir", "directory", "cwd", "destination", "dest", "source", "src", "target", "from", "to", "old_path", "new_path"]);
 
 function texts(value: unknown, into: string[] = []): string[] {

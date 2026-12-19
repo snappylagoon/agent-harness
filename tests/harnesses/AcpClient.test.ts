@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
-import { AiToolAccess } from "@agent-harness/agent";
+import { AiPermissionMode, AiToolAccess } from "@agent-harness/agent";
+import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
@@ -75,6 +76,36 @@ const permission = (expectOption: string) =>
 const toolDone = step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", content: [{ type: "content", content: { type: "text", text: "written" } }] } });
 
 describe("AcpHarness over a scripted Grok", () => {
+  test.each([
+    { input: { CommandLine: "git status --short" }, approved: true },
+    { input: { command_line: "git log -n 5 --oneline" }, approved: true },
+    { input: { CommandLine: "git reset --hard" }, approved: false },
+    { input: { CommandLine: "git status --short; unknown_program" }, approved: false },
+    { input: { toolSummary: "No command supplied" }, approved: false },
+  ])("read-only ACP command fields keep their access ceiling: %j", async ({ input, approved }) => {
+    let asked = 0;
+    const request = {
+      sessionId: "sess1",
+      toolCall: { toolCallId: "c1", title: "Run command", kind: "execute", rawInput: input },
+      options: [{ optionId: "ao", name: "Allow", kind: "allow_once" }, { optionId: "ro", name: "Reject", kind: "reject_once" }],
+    };
+    const { peer, harness } = harnessOver([
+      ...handshake(), PROMPT,
+      step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call", ...request.toolCall, status: "pending" } }),
+      step.request("session/request_permission", request, { result: { outcome: { outcome: "selected", optionId: approved ? "ao" : "ro" } } }),
+      step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call_update", toolCallId: "c1", status: approved ? "completed" : "failed" } }), END,
+    ]);
+    const services = {
+      ...stepOf(async () => { asked += 1; return true; }),
+      toolAccess: AiToolAccess.Read,
+      permissions: AiPermissionSettingsSchema.parse({ mode: AiPermissionMode.Bypass }),
+    };
+    const out = await collect(harness, services);
+    expect(asked).toBe(0);
+    expect(endOf(out).status).toBe("completed");
+    await peer.done();
+  });
+
   test("text turn: signals in order and a completed end", async () => {
     const { peer, harness } = harnessOver([...handshake(), PROMPT, chunk("Hel"), chunk("lo"), END]);
     const out = await collect(harness, stepOf(async () => true));

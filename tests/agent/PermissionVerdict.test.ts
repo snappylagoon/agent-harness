@@ -8,12 +8,18 @@ import {
   aiPermissionSettingsEffectiveMode,
   aiPermissionSettingsNarrowed,
   aiPermissionSettingsInherited,
+  highRiskReason,
   verdictFor,
 } from "@agent-harness/agent/tools/Permissions";
 
 const spec = (access: AiToolAccess, name = "note") =>
   AiToolSpecSchema.parse({ tool: { name, description: "d", inputSchema: { type: "object" } }, access });
 const person = AiCallerSchema.parse({ id: "ann" });
+
+test.each(["CommandLine", "command_line"])("vendor command field %s keeps destructive commands high risk", field => {
+  expect(highRiskReason(spec(AiToolAccess.Write, "execute"), { [field]: "git reset --hard" })).toContain("git reset");
+  expect(highRiskReason(spec(AiToolAccess.Write, "execute"), { [field]: "git status --short" })).toBeNull();
+});
 
 describe("a child's effective permission grant", () => {
   test.each([

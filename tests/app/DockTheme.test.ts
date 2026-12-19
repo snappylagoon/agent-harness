@@ -25,6 +25,7 @@ const colourVariable = (name: string): boolean => /color|background|border/.test
 describe("dock theme", () => {
   test("tab drops use the library's insertion line instead of a half-tab fill", () => {
     expect(DOCK_THEME.dndTabIndicator).toBe("line");
+    expect(DOCKVIEW_OPTIONS.dndStrategy).toBe("pointer");
   });
   test("the library is given our theme class, not its default one", () => {
     expect(DOCK_THEME.className).toBe("dock-theme");

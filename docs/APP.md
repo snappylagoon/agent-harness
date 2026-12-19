@@ -695,13 +695,18 @@ the existing native-browser occlusion lease keeps the preview above native panes
 During tab dragging, Dockview's `dndTabIndicator: "line"` theme option resolves
 the insertion boundary. The theme paints one rounded marker at that separator:
 dragging over the right half of one tab or the left half of its neighbor highlights
-the same separator. The last tab and empty header drop target share one end marker. `dock-theme.css`
-styles its native drag-image clone as an icon-and-title pill, hiding the close
-control. `DockviewView` owns Idle/Dragging transitions; `TabPreview` suppresses
-hover cards while dragging and closes them on that transition. Drop, drag end,
-Escape and window blur restore normal previews. Native drag startup fires a
-pointer cancellation; only the drag end releases suppression. Pane-body
-drop previews and layout persistence remain owned by Dockview.
+the same separator. Tab hit boxes meet without margin gaps, so crossing a
+separator never leaves the drop targets. The last tab and empty header drop target
+share one end marker; first/end markers stay inside the scrollable strip.
+Dockview's pointer drag backend owns a live, opaque DOM ghost that follows the
+cursor. `dock-theme.css` gives it the existing icon/title pill styling and shadow;
+`prepareTabGhost` removes duplicate IDs and makes the clone inert and aria-hidden.
+`DockviewView` owns Idle/Dragging transitions with the active pointer ID;
+`TabPreview` suppresses hover cards throughout the gesture. Matching pointer up
+or cancellation completes it; Escape, blur and unmount cancel through the same
+pointercancel path, removing the ghost and restoring previews. Other pointers
+cannot end the active gesture. Pane-body drop previews, external sidebar-session
+drops and layout persistence remain owned by Dockview.
 
 - **Palette labels.** A dock command's label is in its own element (the shortcut is a second one), so a test that looks for the exact label text finds the item (`Split right`, `Open browser pane`); the WebView2 specs click `getByText(label, { exact: true })`.
 - **An address of another project opens in its own scope.** The session address is applied to the layout only when the dock shows the scope of that session's project (else the scope moves first): a session of another project no longer replaces a pane of the project dock still on screen (`PaneHost`, `useRootScope().reading`).

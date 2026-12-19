@@ -27,7 +27,8 @@
   --dv-tabs-and-actions-container-font-size: 0.875rem;
   --dv-tabs-and-actions-container-height: var(--chrome-height);
   --dv-tab-font-size: 0.875rem;
-  --dv-tab-margin: 0 2px;
+  /* Adjacent tab boxes must meet: a margin creates a dead drop zone at the separator. */
+  --dv-tab-margin: 0;
   --dv-tab-border-radius: var(--radius-md);
   --dv-border-radius: var(--radius-md);
   --dv-active-sash-transition-delay: 0s;
@@ -65,13 +66,16 @@
   pointer-events: none;
   z-index: 1000;
 }
+.dock-theme .dv-tabs-container .dv-tab:first-child:has(> .dv-drop-target-dropzone .dv-drop-target-left)::before {
+  left: 0;
+}
 /* The end boundary also handles a tab dropped over the empty header space. */
 .dock-theme .dv-tabs-container .dv-tab:last-child:has(> .dv-drop-target-dropzone .dv-drop-target-right)::after,
 .dock-theme .dv-tabs-and-actions-container:has(.dv-void-container .dv-drop-target-center) .dv-tabs-container .dv-tab:last-child::after {
   content: "";
   display: block;
   position: absolute;
-  right: -2px;
+  right: 0;
   left: auto;
   top: 0;
   bottom: 0;
@@ -84,10 +88,17 @@
 }
 .dock-theme .dv-void-container.dv-draggable { cursor: default; }
 
-/* Dockview clones the tab and copies computed styles inline for its native
-   drag image. Override only that clone: a compact icon/title pill, no close
+/* Dockview clones the tab and copies computed styles inline for its live
+   pointer ghost. Override only that clone: a compact opaque icon/title pill, no close
    control, tab separator or transparent background. */
 .dv-tab-ghost-drag {
+  opacity: 1 !important;
+  /* Reset copied relative-tab insets/alignment; the backend positions this
+     fixed element with its pointer transform, independent of body flex layout. */
+  inset: 0 auto auto 0 !important;
+  align-self: start !important;
+  justify-self: start !important;
+  margin: 0 !important;
   box-sizing: border-box !important;
   width: var(--workspace-tab-width) !important;
   min-width: 0 !important;
@@ -97,6 +108,7 @@
   border-radius: var(--radius-md) !important;
   background: var(--popover) !important;
   color: var(--popover-foreground) !important;
+  box-shadow: var(--shadow-md) !important;
 }
 .dv-tab-ghost-drag .dv-default-tab {
   display: flex;

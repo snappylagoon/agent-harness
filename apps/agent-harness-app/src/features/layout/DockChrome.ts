@@ -13,3 +13,11 @@ export function applyDockDragRegions(group: HTMLElement, frame: WindowFrame): vo
     else element.setAttribute("data-tauri-drag-region", props["data-tauri-drag-region"]);
   }
 }
+
+/** A live ghost is a visual copy, never another focusable/accessibility tab. */
+export function prepareTabGhost(ghost: HTMLElement): void {
+  ghost.inert = true;
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.removeAttribute("id");
+  for (const element of ghost.querySelectorAll("[id]")) element.removeAttribute("id");
+}

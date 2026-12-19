@@ -1,6 +1,6 @@
 import "./DomRegister";
 import { expect, test } from "bun:test";
-import { applyDockDragRegions } from "@agent-harness/app/features/layout/DockChrome";
+import { applyDockDragRegions, prepareTabGhost } from "@agent-harness/app/features/layout/DockChrome";
 import { WindowFrameKind } from "@agent-harness/app/features/shell/WindowFrame";
 
 test("custom window chrome marks header containers without marking controls or pane contents", () => {
@@ -13,4 +13,16 @@ test("custom window chrome marks header containers without marking controls or p
   expect(group.querySelector("[data-pane-id]")?.hasAttribute("data-tauri-drag-region")).toBe(false);
   applyDockDragRegions(group, { kind: WindowFrameKind.Native });
   expect(group.querySelectorAll("[data-tauri-drag-region]")).toHaveLength(0);
+});
+
+test("the live ghost keeps its visible content without duplicate ids or focus targets", () => {
+  const ghost = document.createElement("div");
+  ghost.id = "source-tab";
+  ghost.innerHTML = '<div id="source-label"><span>Chat title</span></div>';
+  prepareTabGhost(ghost);
+  expect(ghost.textContent).toBe("Chat title");
+  expect(ghost.inert).toBe(true);
+  expect(ghost.getAttribute("aria-hidden")).toBe("true");
+  expect(ghost.id).toBe("");
+  expect(ghost.querySelector("[id]")).toBeNull();
 });

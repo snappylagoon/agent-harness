@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { CopyIcon, CheckIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Tip } from "../sidebar/Tip";
+import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { useCopied } from "../../lib/UseCopied";
 import { INITIAL_VISUAL_VIEW, ViewEvent, visualView } from "./VisualView";
 import { visualPng } from "./VisualExport";
@@ -25,14 +25,14 @@ function Canvas({ children, type }: { children: ReactNode; type: string }) {
     return () => node.removeEventListener("wheel", wheel);
   }, []);
   return <>
-    <div className="flex shrink-0 items-center gap-1 border-b p-2 pr-12">
+    <TooltipGroup><div className="flex shrink-0 items-center gap-1 border-b p-2 pr-12">
       <DialogTitle className="mr-auto truncate text-sm">{type} viewer</DialogTitle>
       <Tip label="Zoom out"><Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => dispatch({ kind: ViewEvent.Zoom, factor: 0.8, x: 0, y: 0 })}><MinusIcon /></Button></Tip>
       <span className="w-12 text-center text-xs tabular-nums">{Math.round(view.zoom * 100)}%</span>
       <Tip label="Zoom in"><Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => dispatch({ kind: ViewEvent.Zoom, factor: 1.25, x: 0, y: 0 })}><PlusIcon /></Button></Tip>
       <Tip label="Reset view"><Button variant="ghost" size="icon-sm" aria-label="Reset view" onClick={() => dispatch({ kind: ViewEvent.Reset })}><RotateCcwIcon /></Button></Tip>
       <Tip label={copied ? "Copied image" : "Copy as image"}><Button variant="ghost" size="icon-sm" aria-label={copied ? "Copied image" : "Copy as image"} onClick={() => { if (content.current !== null) void copyImage(() => visualPng(content.current!)); }}>{copied ? <CheckIcon /> : <CopyIcon />}</Button></Tip>
-    </div>
+    </div></TooltipGroup>
     <DialogDescription className="sr-only">Drag to pan. Scroll to zoom. Reset view returns to the original size.</DialogDescription>
     <div ref={viewport} data-slot="visual-viewport" tabIndex={0} className="flex min-h-0 flex-1 touch-none items-center justify-center overflow-hidden bg-background outline-none cursor-grab active:cursor-grabbing"
       onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); dispatch({ kind: ViewEvent.Start, id: event.pointerId, x: event.clientX, y: event.clientY }); }}

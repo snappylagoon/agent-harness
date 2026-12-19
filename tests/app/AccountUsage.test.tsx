@@ -1,6 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 import { clearPluginState, writePluginState } from "@agent-harness/app/lib/PluginState";
+import { AccountUsageKind, UsageAccountId } from "@agent-harness/protocol";
 import { ACCOUNT_ORDER_KEY } from "@agent-harness/app/features/cost/AccountOrder";
 import { AccountUsageButton, AccountUsagePanel } from "@agent-harness/app/features/cost/AccountUsage";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -93,4 +94,22 @@ test.each([
   expect(strip.scrollLeft).toBe(next);
   expect(event.defaultPrevented).toBe(prevented);
   expect(view.queryByRole("list", { name: "Account usage" })).toBeNull();
+});
+
+
+test.each([
+  { labels: ["Gemini 7d", "Gemini 5h", "Claude/GPT 7d", "Claude/GPT 5h"], expected: "29%" },
+  { labels: ["Gemini 7d", "Claude/GPT 5h"], expected: "41%" },
+  { labels: ["Other 5h"], expected: "41%" },
+])("Antigravity indicator prefers Gemini 5h with reported-window fallbacks: %j", async ({ labels, expected }) => {
+  const { demo, view } = setup(true);
+  const trigger = view.getByRole("button", { name: "Account usage and balances" });
+  await waitFor(() => expect(trigger.textContent).toContain("$76.44"));
+  spyOn(demo.client.usage, "accounts").mockResolvedValue({ accounts: [{
+    id: UsageAccountId.Antigravity, name: "Antigravity", checkedAt: new Date().toISOString(),
+    state: AccountUsageKind.Limits, plan: null,
+    windows: labels.map((label, index) => ({ label, usedPercent: index === 0 ? 41 : index === 1 && label === "Gemini 5h" ? 29 : 0, resetsAt: null })),
+  }] });
+  fireEvent.click(view.getByRole("button", { name: "Refresh account usage" }));
+  await waitFor(() => expect(trigger.textContent).toBe(expected));
 });

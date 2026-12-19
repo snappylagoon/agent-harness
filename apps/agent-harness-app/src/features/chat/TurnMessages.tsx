@@ -203,9 +203,11 @@ export type TurnMessagesProps = {
   readonly sessionType?: string | null;
   /** The session, for what a plugin's tool renderer may read. */
   readonly sessionId?: string;
+  /** Display name of a non-default harness ("Codex"); for the activity line a harness still preparing its turn shows. */
+  readonly harnessName?: string | null;
 };
 
-export function TurnMessages({ view, userContent, children, footer, userFooter, sessionType, sessionId }: TurnMessagesProps) {
+export function TurnMessages({ view, userContent, children, footer, userFooter, sessionType, sessionId, harnessName = null }: TurnMessagesProps) {
   const hint = stepsHint(view.state, view.error, sessionType);
   // The delegating calls of the turn are one group row, drawn where the first of them is (not one tool row each).
   const delegations = delegationsOf(view);
@@ -291,6 +293,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
           <WorkLayout
             view={view}
             work={workOf(view)}
+            harnessName={harnessName}
             tail={view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
             nodes={view.parts.map((part, index) => {
             switch (part.kind) {

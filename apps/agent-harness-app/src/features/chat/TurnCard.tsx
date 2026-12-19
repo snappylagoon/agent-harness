@@ -1,4 +1,3 @@
-import { Loader2Icon } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -57,17 +56,9 @@ export type TurnCardProps = {
   readonly harnessName?: string | null;
 };
 
-/** The live spinner text: while preparing a turn on an external harness, say which harness we are waiting for. */
-export function turnSpinnerStatus(
-  view: Pick<TurnView, "parts" | "streaming" | "reasoning">,
-  harnessName: string | null,
-): { readonly label: string; readonly aria: string } {
-  const preparing = view.parts.length === 0 && view.streaming === "" && view.reasoning === "";
-  if (preparing && harnessName !== null && harnessName !== "") {
-    return { label: `Waiting for ${harnessName}…`, aria: `Waiting for ${harnessName}` };
-  }
-  return { label: "Working…", aria: "Working" };
-}
+/** The live spinner text (pure, in feed/TurnWork.ts): while preparing a turn on an external harness, say which harness we are waiting for. */
+export { turnSpinnerStatus } from "../../feed/TurnWork";
+
 
 function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null }: TurnCardProps) {
   probeRender(`turn:${view.turnId}`);
@@ -120,9 +111,8 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   // The answer's row, from the left: the stop button, the state pill (and a plugin's badge), then the built-in actions (versions, copy, rating, regenerate,
   // branch, options, retry: features/chat/TurnActionEntries.tsx) and a plugin's after them, then the chip. The plain "answered" state says nothing the answer does not, so only the other states keep
   // their Badge (a running one has none). Tokens, cost and the trace are in the options.
-  // A running turn shows "Working for Ns" above its steps (WorkDrawer.tsx) and a spinner row under them, while it runs and not while it waits for a person.
-  const working = view.live && view.state === TurnStage.Running;
-  const spinner = turnSpinnerStatus(view, harnessName);
+  // A working turn shows a closed "Working for Ns" row and, under its content while it runs, the activity line "Working <spinner> Thinking | Running X"
+  // (both drawn by WorkLayout, WorkDrawer.tsx; not while the turn waits for a person). `harnessName` reaches that line through TurnMessages.
   const state =
     view.state === TurnStage.FinalAnswer || view.state === TurnStage.Running ? null : (
       <Badge variant={badge.variant} data-slot="turn-state" data-state={view.state}>
@@ -158,14 +148,7 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       <TurnSeparators separators={view.separators} modelName={modelName} />
       <SkillLoadedRows loads={view.skillLoads} />
       <SkillToolsRows checks={view.skillChecks} />
-      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter}>
-        {working ? (
-          <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2Icon aria-label={spinner.aria} role="status" data-slot="turn-spinner" className="size-4 motion-safe:animate-spin" />
-            <span aria-hidden="true">{spinner.label}</span>
-          </div>
-        ) : null}
-      </TurnMessages>
+      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} />
       <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
     </article>
   );

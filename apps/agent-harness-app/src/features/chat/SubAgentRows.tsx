@@ -3,6 +3,8 @@ import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, Columns2Icon, SparkleIcon 
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { cn } from "cn";
+
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -19,12 +21,12 @@ import { openSessionsBeside } from "../layout/useDockKeys";
 import { notifyInfo } from "../../lib/Toast";
 import { openSession } from "../sessions/BackButton";
 import { useFlag } from "../settings/Flags";
-import { agentIconOf, ROLE_ICON, AgentRole } from "../layout/TabIcons";
+import { agentIconOf } from "../layout/TabIcons";
 import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
-import { BodyPart, GroupKind, GroupLayout, INITIAL_BODY_OPEN, RowState, currentTool, detailLine, finalMessage, formatElapsed, headerText, layoutOf, rowStateOf, singleHeaderText, summarise, timeOfDay, toggledBody } from "../subagents/Rows";
-import type { BodyOpen, Delegation, Member } from "../subagents/Rows";
+import { GroupKind, GroupLayout, RowState, currentTool, detailLine, finalMessage, formatElapsed, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
+import type { Delegation, Member } from "../subagents/Rows";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { chipGroups, entryOf, shortName } from "./Models";
 
@@ -130,16 +132,13 @@ function titleOf(entry: Entry, item: DelegateItem | undefined): string {
   return item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
 }
 
-type BodyState = { readonly body: BodyOpen; readonly toggleBody: (part: BodyPart) => void };
-
-function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean } & BodyState): ReactNode {
+function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean }): ReactNode {
   const turns = useChildTurns(entry.sessionId, open, state === RowState.Working);
   const address = turns.at(-1)?.model ?? null;
   const model = useModelName(address);
   const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" fallback={<SparkleIcon aria-hidden data-ai-default className="size-3.5" />} />;
   const working = state === RowState.Working;
   const detail = detailLine({ agent: item?.agentRef ?? entry.agentRef, model, tokens: item?.totalTokens ?? 0 });
-  const prompt = entry.task !== "" ? entry.task : (turns[0]?.userText ?? "");
   // a sub-agent that ended badly may have said nothing: then the words of its state (Failed, Timed out, Canceled) are what there is
   const nothing = state === RowState.Failed && item !== undefined ? labelOf({ state: item.agentState, cause: item.agentStateCause }) : "No output";
   const output = entry.result !== null ? entry.result.text : finalMessage(turns) || (turns.at(-1)?.error ?? "");
@@ -154,8 +153,8 @@ function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly en
   }
   return (
     <div className="flex flex-col gap-2">
-      <BlockBubble icon={ROLE_ICON[AgentRole.Orchestrator]} label="Input" text={prompt} meta={[]} open={body.input} onToggle={() => toggleBody(BodyPart.Input)} clampKey={`${entry.key}:input`} />
-      <BlockBubble icon={agentIconOf(item?.agentRef ?? entry.agentRef)} label={state === RowState.Failed ? "Error" : "Output"} variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} open={body.output} onToggle={() => toggleBody(BodyPart.Output)} clampKey={`${entry.key}:output`} />
+      {/* The output alone, in its left bubble with no header line above it: the pill (or the row's title) already names the agent. Clamped as before ("Show full message", and the scroll box of `EXPANDED_MAX_HEIGHT` when expanded). */}
+      <BlockBubble variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} clampKey={`${entry.key}:output`} />
       <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {mark}{[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
       </span>
@@ -163,32 +162,51 @@ function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly en
   );
 }
 
-function ChildRow({ entry, item, open, setOpen, body, toggleBody, headline }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; /** The merged header of a lone reporter ("Agent builder has reported · ..."), instead of the task title. */ readonly headline: string | null } & BodyState): ReactNode {
+/** The pill of a lone reporter: the agent's icon, "Message from <Agent>" and a chevron (right when closed, down when open). It is the whole toggle. */
+function ReportPill({ agentRef, open, onToggle }: { readonly agentRef: string; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
+  const Icon = agentIconOf(agentRef);
+  return (
+    <button type="button" data-slot="subagent-pill" aria-expanded={open} onClick={onToggle} className="inline-flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-left text-sm text-foreground outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50">
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <TraceTitle className="flex-1">{reportLabel(agentRef)}</TraceTitle>
+      <ChevronRightIcon aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
+    </button>
+  );
+}
+
+function ChildRow({ entry, item, open, setOpen, merged }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; /** A lone reporter: its header is the pill `Message from <Agent>` instead of the task title. */ readonly merged: boolean }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
-  const title = headline ?? titleOf(entry, item);
+  const title = titleOf(entry, item);
   const toggle = (): void => setOpen(!open);
   return (
-    <Trace data-slot="subagent-row" data-state={state} data-merged={headline === null ? undefined : "true"} data-session={entry.sessionId ?? undefined}>
+    <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
-          <button type="button" aria-expanded={open} onClick={toggle} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-            <AgentAvatar agentRef={item?.agentRef ?? entry.agentRef} mark={mark} failed={state === RowState.Failed} />
-            <TraceTitle className={state === RowState.Working ? "shimmer" : undefined}>{title === "" ? "Untitled task" : title}</TraceTitle>
-          </button>
+          {merged ? (
+            // the pill carries the chevron, so a lone reporter has no separate expand button: the pill, Open sub-agent chat and the time of day
+            <ReportPill agentRef={item?.agentRef ?? entry.agentRef} open={open} onToggle={toggle} />
+          ) : (
+            <button type="button" aria-expanded={open} onClick={toggle} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+              <AgentAvatar agentRef={item?.agentRef ?? entry.agentRef} mark={mark} failed={state === RowState.Failed} />
+              <TraceTitle className={state === RowState.Working ? "shimmer" : undefined}>{title === "" ? "Untitled task" : title}</TraceTitle>
+            </button>
+          )}
           {entry.sessionId === null ? null : (
             <button type="button" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSession(entry.sessionId as string)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted hover:text-foreground">
               <ArrowUpRightIcon aria-hidden className="size-3.5" />
             </button>
           )}
           {dock && entry.sessionId !== null ? <OpenBeside name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
-          <button type="button" aria-label={open ? "Collapse sub-agent" : "Expand sub-agent"} aria-expanded={open} onClick={toggle} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted hover:text-foreground">
-            <ChevronRightIcon aria-hidden className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
-          </button>
+          {merged ? null : (
+            <button type="button" aria-label={open ? "Collapse sub-agent" : "Expand sub-agent"} aria-expanded={open} onClick={toggle} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted hover:text-foreground">
+              <ChevronRightIcon aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+            </button>
+          )}
           <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
-          <ChildBody entry={entry} item={item} state={state} open={open} body={body} toggleBody={toggleBody} />
+          <ChildBody entry={entry} item={item} state={state} open={open} />
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
@@ -204,21 +222,18 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
   const running = members.some((one) => one.state === RowState.Working);
   const summary = summarise(members, useNow(running));
   const dock = useFlag("dockEnabled");
-  // which rows are open, and which of their Input and Output, lives here, not in each row, so a lone row that becomes one of two keeps its state
+  // which rows are open lives here, not in each row, so a lone row that becomes one of two keeps its state
   const [opened, setOpened] = useState<Readonly<Record<string, boolean>>>({});
-  const [bodies, setBodies] = useState<Readonly<Record<string, BodyOpen>>>({});
   const layout = layoutOf(kind, entries.length);
-  const row = ({ entry, item }: (typeof states)[number], headline: string | null = null): ReactNode => (
+  const row = ({ entry, item }: (typeof states)[number], merged = false): ReactNode => (
     <ChildRow
       key={entry.key}
       entry={entry}
       item={item}
-      // the merged drawer of a lone reporter is open, as the reported group has always been
-      open={opened[entry.key] ?? headline !== null}
+      // the merged pill of a lone reporter is open, as the reported group has always been
+      open={opened[entry.key] ?? merged}
       setOpen={(open) => setOpened((now) => ({ ...now, [entry.key]: open }))}
-      body={bodies[entry.key] ?? INITIAL_BODY_OPEN}
-      toggleBody={(part) => setBodies((now) => ({ ...now, [entry.key]: toggledBody(now[entry.key] ?? INITIAL_BODY_OPEN, part) }))}
-      headline={headline}
+      merged={merged}
     />
   );
   const ids = entries.flatMap((entry) => (entry.sessionId === null ? [] : [entry.sessionId]));
@@ -229,9 +244,7 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
     return <>{states.map((one) => row(one))}</>;
   }
   if (layout === GroupLayout.Single) {
-    const only = states[0] as (typeof states)[number];
-    const task = titleOf(only.entry, only.item);
-    return row(only, singleHeaderText({ agentRef: only.item?.agentRef ?? only.entry.agentRef, state: stateOf(only.entry, only.item).state, summary, task: task === "" ? "Untitled task" : task }));
+    return row(states[0] as (typeof states)[number], true);
   }
   const header = (
     <TraceCollapsibleTrigger>

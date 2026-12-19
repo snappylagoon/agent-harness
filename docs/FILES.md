@@ -250,9 +250,9 @@ The composer's `@` mention searches the granted folders by name. The method is `
 | Input | `session_id` and/or `project_id` (at least one), `query`, optional `kind` (`file` or `folder`) and `limit` |
 | Result | `{ items: [{ name, path, dir, kind, root }], truncated }` |
 | Roots | those of `files.tree`: a session's workspace and shared folders; a project's folder, then its repos; with both ids and the session in a workspace of the project, the worktrees of that workspace (docs/PROJECTS.md, "Explorer roots"). A root inside an earlier one is walked once. No root is an empty list |
-| Skipped | the folders `file_read` op `list` skips; a link is neither listed nor followed; each folder is proved inside its real root |
+| Skipped | the folders `file_read` op `list` skips, and a Rust build output folder (a folder named `target` whose parent holds `Cargo.toml`, or that holds `.rustc_info.json` or `CACHEDIR.TAG`); a link is neither listed nor followed; each folder is proved inside its real root (`lstat`ed as a plain folder and checked against the real root) |
 | Ranking | without case: name starts with the query, then name contains it, then path contains it; shorter paths first. An empty query lists the shallowest entries |
 | Limit | `limit` defaults to 30 and is clamped to 100 |
-| Bounds | the walk visits at most 20000 entries and runs at most 1.5 s; `truncated` is true when a bound or the limit cut the answer |
+| Bounds | the walk goes one depth level per round (the top level of every root, then every folder the round before found) and visits at most 40000 entries in at most 1.5 s; `truncated` is true when a bound or the limit cut the answer |
 
 The demo host serves it over its invented file tree (`apps/agent-harness-app/src/demo/FileTree.ts`), with the same ranking, kind filter and limit.

@@ -65,8 +65,11 @@ export function MessageBubble({ side, icon, lead, variant = "muted", label, open
   );
 }
 
-/** A structured agent message: the words first, the ids small and muted under them. */
-export function BlockBubble({ icon, lead, label, text, meta, variant, open, onToggle, clampKey }: { readonly icon: LucideIcon; readonly lead?: ReactNode; readonly label: string; readonly text: string; readonly meta: readonly string[]; readonly variant?: "muted" | "destructive"; readonly open?: boolean; readonly onToggle?: () => void; /** Where the choice of "Show full message" is kept; without it the choice lasts only while this bubble is on screen. */ readonly clampKey?: string }): ReactNode {
+/**
+ * A structured agent message: the words first, the ids small and muted under them. Without `icon` and `label` it is the bubble alone, with no header line
+ * above it (a sub-agent report, whose pill already names the agent).
+ */
+export function BlockBubble({ icon, lead, label, text, meta, variant, open, onToggle, clampKey }: { readonly icon?: LucideIcon; readonly lead?: ReactNode; readonly label?: string; readonly text: string; readonly meta: readonly string[]; readonly variant?: "muted" | "destructive"; readonly open?: boolean; readonly onToggle?: () => void; /** Where the choice of "Show full message" is kept; without it the choice lasts only while this bubble is on screen. */ readonly clampKey?: string }): ReactNode {
   const own = useId();
   return (
     <MessageBubble side={BubbleSide.Left} icon={icon} lead={lead} label={label} variant={variant} open={open} onToggle={onToggle}>

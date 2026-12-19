@@ -88,7 +88,7 @@ export function chatTests(): void {
   describe("a delegate's result", () => {
     const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-row][data-merged]") as HTMLElement | null;
 
-    test("is a sub-agent row with its state and Open sub-agent chat, its text in left agent bubbles (never the person's), and has no Edit nor Regenerate", async () => {
+    test("is a sub-agent row with its pill (Message from ...) and Open sub-agent chat, its output alone in a left agent bubble (never the person's), and has no Edit nor Regenerate", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
@@ -98,19 +98,28 @@ export function chatTests(): void {
       const row = reported(ui.view.container)!;
       await waitFor(() => expect(row.getAttribute("data-state")).toBe("done"), { timeout: 8000 });
       expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
-      // one reporter: ONE merged drawer (no "1 subagent reported" level above it), open, its Output open and its Input closed until clicked
+      // one reporter: ONE merged row (no "1 subagent reported" level above it), its pill open by default and toggling the report
       expect(row.closest("[data-slot=subagent-group]")).toBeNull();
-      expect(row.textContent).toContain("has reported");
+      const pill = within(row).getByRole("button", { name: /^Message from / });
+      expect(pill.textContent).toContain("Message from ");
       expect(row.textContent).not.toContain("1 subagent reported");
-      await waitFor(() => expect(within(row).getByText("Output")).toBeTruthy(), { timeout: 5000 });
-      const input = within(row).getByRole("button", { name: "Input" });
-      expect(input.getAttribute("aria-expanded")).toBe("false");
-      expect(within(row).getByRole("button", { name: "Output" }).getAttribute("aria-expanded")).toBe("true");
-      fireEvent.click(input);
-      expect(input.getAttribute("aria-expanded")).toBe("true");
+      expect(row.textContent).not.toContain("has reported");
+      expect(pill.getAttribute("aria-expanded")).toBe("true");
+      // the output only: no Input bubble, no Output/Error label line, one left agent bubble
+      await waitFor(() => expect(row.querySelector("[data-slot=agent-message] [data-slot=bubble][data-side=left]")).not.toBeNull(), { timeout: 5000 });
+      expect(within(row).queryByRole("button", { name: "Input" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Output" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Error" })).toBeNull();
+      expect(row.querySelector("[data-slot=agent-message-header]")).toBeNull();
+      expect(row.querySelectorAll("[data-slot=agent-message]").length).toBe(1);
+      // the pill closes and opens the report
+      fireEvent.click(pill);
+      expect(pill.getAttribute("aria-expanded")).toBe("false");
+      expect(row.querySelector("[data-slot=agent-message]")).toBeNull();
+      fireEvent.click(pill);
+      expect(pill.getAttribute("aria-expanded")).toBe("true");
       const turn = row.closest("article")!;
       expect(turn.querySelectorAll("[data-slot=bubble][data-align=end]").length).toBe(0);
-      expect(turn.querySelectorAll("[data-slot=agent-message]").length).toBe(2);
       expect(within(turn).queryByRole("button", { name: "Edit" })).toBeNull();
       expect(within(turn).queryByRole("button", { name: "Regenerate" })).toBeNull();
     }, 20000);

@@ -26,10 +26,10 @@ import { useWhoami } from "./Whoami";
 import { useRowModel } from "../chat/SessionModel";
 import { useAttentionTiers } from "./AttentionTiers";
 import { setSortMode, toggleSort, useSortMode } from "./SortPref";
-import { NestedChildren } from "./NestedChildren";
+import { NestedChildren, SubAgentToggle, useNestedDisclosure } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
-import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
+import { REVEAL_CELL, REVEAL_ROW, REVEAL_ROW_WIDE, useRowReveal } from "./RowReveal";
 import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
@@ -37,7 +37,7 @@ import { Tip } from "./Tip";
 import { ModelText } from "../models/AiIcon";
 
 // The sidebar's middle: the sessions, most recent first, in one flat list. The ones that need a person (a pending approval) come first with their
-// own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (it slides in and pushes the row's content aside on hover and keyboard focus, always there on touch; `RowReveal.ts`) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
+// own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (it slides in and pushes the row's content aside on hover and keyboard focus, always there on touch; `RowReveal.ts`), preceded in the open chat's root row, when it has sub-agents, by the sub-agent disclosure toggle (`SubAgentToggle`, whose column then opens to two control widths) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
 // sessions (the engine's `closed`) are not in the list and have no row here: Settings > Sessions > Archived has them, where they are restored or
 // deleted. It shares the sessions list query, so what refreshes the chat refreshes it.
 
@@ -78,8 +78,13 @@ function RowDot({ blocked }: { blocked: boolean }) {
 // The row is the link only: the hover and current background belong to the container (`SESSION_ROW`), which also holds the More options button, so one surface lights up.
 const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
 
-/** The container of a row and its button: one hover surface, one current surface, one open-menu surface. */
-const SESSION_ROW = `${REVEAL_ROW} rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent`;
+/**
+ * The container of a row and its buttons: one hover surface, one current surface, one open-menu surface. Only the More options menu trigger
+ * (`aria-haspopup=menu`) opens the surface by its `aria-expanded`: the sub-agent toggle in the same cell has `aria-expanded` too and must not
+ * light the row up while the sub-agents are shown (the current page still does, via its link). The reveal grid class is added by `MenuRow`
+ * (`REVEAL_ROW`, or `REVEAL_ROW_WIDE` beside a toggle).
+ */
+const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
 /** The second line of every row: the model (truncating) and the time. */
 function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
@@ -130,16 +135,40 @@ export function PlainItem({ row, current, tier }: { row: SessionRow; current: bo
   );
 }
 
-/** A row and its More options button: the button's column opens on hover or keyboard focus and pushes the row's content aside (`RowReveal.ts`); the right mouse button opens the context menu. */
-function MenuRow({ label, actions, run, menu, children }: { label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; children: ReactNode }) {
+/**
+ * A row and its trailing buttons: the button column opens on hover or keyboard focus and pushes the row's content aside (`RowReveal.ts`); the
+ * right mouse button opens the context menu. `toggle` (the root row's sub-agent disclosure, when it has sub-agents) sits before More options in
+ * the same column, which is then two control widths wide (`REVEAL_ROW_WIDE`); a row without one keeps `REVEAL_ROW`.
+ */
+function MenuRow({ label, actions, run, menu, toggle, children }: { label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; toggle?: ReactNode; children: ReactNode }) {
   const reveal = useRowReveal();
+  const wide = toggle !== undefined && toggle !== null;
+  // The row keeps the layout it opened the menu with (row hover and pointer focus count while the menu is open, `ProjectRowState.ts`).
+  const menuOpenChange = (open: boolean): void => {
+    reveal.onMenuOpenChange(open);
+  };
   return (
-    <RowContextMenu className={SESSION_ROW} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
+    <RowContextMenu className={wide ? `${SESSION_ROW} ${REVEAL_ROW_WIDE}` : `${SESSION_ROW} ${REVEAL_ROW}`} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
       {children}
       <div className={REVEAL_CELL} data-reveal={reveal.revealed}>
-        {menu(reveal.onMenuOpenChange)}
+        {toggle}
+        {menu(menuOpenChange)}
       </div>
     </RowContextMenu>
+  );
+}
+
+/** The open chat's root row: the session row and, under it, its sub-agents. Owns the one delegate read and the disclosure state, so the row's toggle and the strip/list share it. */
+function RootRow({ row, label, actions, run, menu, currentId, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; children: ReactNode }) {
+  const disclosure = useNestedDisclosure(row.id);
+  const title = sessionTitle(row);
+  return (
+    <>
+      <MenuRow label={label} actions={actions} run={run} menu={menu} toggle={<SubAgentToggle disclosure={disclosure} title={title} />}>
+        {item}
+      </MenuRow>
+      <NestedChildren rootId={row.id} currentId={currentId} disclosure={disclosure} />
+    </>
   );
 }
 
@@ -159,19 +188,25 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const { rootId } = useRootScope(currentId);
   const isCurrent = (id: string): boolean => id === currentId;
   const run = useRowActionRunner();
-  const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => (
-    <li key={row.id}>
-      <MenuRow
-        label={`Actions for ${sessionTitle(row)}`}
-        actions={rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false })}
-        run={(action) => run(action, { id: row.id, rootId: null, dialogs: handlers(row) })}
-        menu={(onOpenChange) => menu(row, { onOpenChange })}
-      >
-        {item}
-      </MenuRow>
-      {row.id === rootId ? <NestedChildren rootId={row.id} currentId={currentId} title={sessionTitle(row)} /> : null}
-    </li>
-  );
+  const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => {
+    const rowLabel = `Actions for ${sessionTitle(row)}`;
+    const rowActionsList = rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false });
+    const rowRun = (action: RowAction): void => run(action, { id: row.id, rootId: null, dialogs: handlers(row) });
+    const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange });
+    return (
+      <li key={row.id}>
+        {row.id === rootId ? (
+          <RootRow row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId}>
+            {item}
+          </RootRow>
+        ) : (
+          <MenuRow label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu}>
+            {item}
+          </MenuRow>
+        )}
+      </li>
+    );
+  };
 
   const state = loadState(sessions);
   switch (state) {

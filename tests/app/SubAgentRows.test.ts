@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
-import { GroupKind, RowState, agentLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, INITIAL_BODY_OPEN, BodyPart, layoutOf, MIN_GROUP_SIZE, rowStateOf, singleHeaderText, summarise, timeOfDay, toggledBody, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
+import { GroupKind, RowState, agentLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, reportLabel, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
@@ -108,22 +108,12 @@ describe("layoutOf: one sub-agent or many", () => {
   ])("%s with %i sub-agents: %s", (kind, count, layout) => expect(layoutOf(kind, count)).toBe(layout));
 
   test.each([
-    { name: "reported", state: RowState.Done, tokens: 6000, task: "Stop all running dev agents", expected: "Agent builder has reported · 7m 35s · 6k tokens · Stop all running dev agents" },
-    { name: "still working", state: RowState.Working, tokens: 0, task: "Stop", expected: "Agent builder has been working · 7m 35s · Stop" },
-    { name: "failed", state: RowState.Failed, tokens: 0, task: "", expected: "Agent builder has failed · 7m 35s" },
-  ])("the merged header of a single reporter, $name", ({ state, tokens, task, expected }) =>
-    expect(singleHeaderText({ agentRef: "agent_builder", state, summary: { total: 1, working: 0, done: 1, failed: 0, elapsedMs: 455_000, tokens }, task })).toBe(expected));
-});
-
-describe("the Input and Output bubbles of an open report", () => {
-  test("the Input starts closed and the Output open", () => expect(INITIAL_BODY_OPEN).toEqual({ input: false, output: true }));
-
-  test.each([
-    { part: BodyPart.Input, expected: { input: true, output: true } },
-    { part: BodyPart.Output, expected: { input: false, output: false } },
-  ])("toggling the $part flips only it", ({ part, expected }) => expect(toggledBody(INITIAL_BODY_OPEN, part)).toEqual(expected));
-
-  test("toggling twice is the start again", () => expect(toggledBody(toggledBody(INITIAL_BODY_OPEN, BodyPart.Input), BodyPart.Input)).toEqual(INITIAL_BODY_OPEN));
+    ["agent_reviewer", "Message from Agent reviewer"],
+    ["reviewer", "Message from Reviewer"],
+    ["general-purpose", "Message from General purpose"],
+    ["agent_builder", "Message from Agent builder"],
+    ["", "Message from Agent"],
+  ])("the pill of a report, %p: %p", (agentRef, text) => expect(reportLabel(agentRef)).toBe(text));
 });
 
 describe("what a sub-agent shows", () => {

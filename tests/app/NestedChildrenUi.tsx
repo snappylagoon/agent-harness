@@ -5,9 +5,26 @@ import { DelegateState } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, keys, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { NestedChildren } from "@agent-harness/app/features/sidebar/NestedChildren";
+import { NestedChildren, SubAgentToggle, useNestedDisclosure } from "@agent-harness/app/features/sidebar/NestedChildren";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+
+/**
+ * The real composition's disclosure part: the root row owns `useNestedDisclosure` and renders `SubAgentToggle` (its hover-actions toggle, here in a
+ * sibling of the row link) beside `NestedChildren` (the strip and the list), both from the one disclosure.
+ */
+function Disclosure({ rootId, currentId, title }: { rootId: string; currentId: string | null; title: string }) {
+  const disclosure = useNestedDisclosure(rootId);
+  return (
+    <>
+      <div data-testid="row-actions">
+        <button type="button">More options for {title}</button>
+        <SubAgentToggle disclosure={disclosure} title={title} />
+      </div>
+      <NestedChildren rootId={rootId} currentId={currentId} title={title} disclosure={disclosure} />
+    </>
+  );
+}
 
 export function nestedChildrenTests(): void {
   afterEach(() => { cleanup(); });
@@ -20,17 +37,23 @@ export function nestedChildrenTests(): void {
       await waitFor(async () => expect((await demo.client.sessions.delegates({ sessionId: session.id })).items[0]?.agentState).toBe(DelegateState.Done));
       const queries = createQueryClient();
       const tree = (title: string) => <ClientProvider value={{ client: demo.client, mode: "demo", label: "Demo" }}>
-        <QueryClientProvider client={queries}><NestedChildren rootId={session.id} currentId={session.id} title={title} /></QueryClientProvider>
+        <QueryClientProvider client={queries}><Disclosure rootId={session.id} currentId={session.id} title={title} /></QueryClientProvider>
       </ClientProvider>;
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(tree("Lead"));
       const disclosure = await view.findByRole("button", { name: "Collapse 1 sub-agent of Lead" });
+      expect(disclosure.getAttribute("data-slot")).toBe("sub-agent-toggle");
+      expect(disclosure.parentElement!.getAttribute("data-testid")).toBe("row-actions");
+      expect(disclosure.closest("[data-slot=sub-agent-strip]")).toBeNull();
       expect(disclosure.getAttribute("aria-expanded")).toBe("true");
       const listId = disclosure.getAttribute("aria-controls")!;
       expect(document.getElementById(listId)?.getAttribute("aria-label")).toBe("Sub-agents");
+      const strip = view.container.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
+      expect(strip.querySelector("button")).toBeNull();
       fireEvent.click(disclosure);
       expect(window.location.hash).toBe(`#/sessions/${session.id}`);
       expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+      expect(strip.getAttribute("data-expanded")).toBe("false");
       expect(view.queryByRole("list", { name: "Sub-agents" })).toBeNull();
       expect(view.container.querySelector("[data-slot=nested-agent]")).toBeNull();
       const icon = view.getByRole("button", { name: "researcher: Done (unseen)" });
@@ -38,11 +61,14 @@ export function nestedChildrenTests(): void {
       expect(within(icon).getByRole("img", { name: "Done, unseen" })).toBeTruthy();
       fireEvent.click(icon);
       expect(window.location.hash).not.toBe(`#/sessions/${session.id}`);
+      expect(disclosure.getAttribute("aria-expanded")).toBe("false");
       window.location.hash = `#/sessions/${session.id}`;
       await queries.invalidateQueries({ queryKey: keys.agents.all });
       view.rerender(tree("Renamed lead"));
       expect(view.getByRole("button", { name: "Expand 1 sub-agent of Renamed lead" }).getAttribute("aria-expanded")).toBe("false");
+      expect(view.container.querySelector("[data-slot=nested-agent]")).toBeNull();
       fireEvent.click(disclosure);
+      expect(disclosure.getAttribute("aria-expanded")).toBe("true");
       const list = view.getByRole("list", { name: "Sub-agents" });
       expect(list.id).toBe(listId);
       expect(within(list).getByRole("button").textContent).toContain("researcher");
@@ -52,7 +78,7 @@ export function nestedChildrenTests(): void {
       await demo.client.close();
     });
 
-    test("the strip is one full-width row of the same height open and closed; a press on its blank space toggles it, an agent button does not", async () => {
+    test("the strip is one full-width info row of the same height open and closed, without the toggle; a press on its blank space toggles, an agent button does not", async () => {
       const demo = createDemoBackend({ validate: true });
       const { session } = await demo.client.sessions.create({ title: "Lead" });
       await demo.client.turns.start({ sessionId: session.id, message: "delegate it" });
@@ -60,22 +86,29 @@ export function nestedChildrenTests(): void {
       const queries = createQueryClient();
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Demo" }}>
-        <QueryClientProvider client={queries}><NestedChildren rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
+        <QueryClientProvider client={queries}><Disclosure rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
       </ClientProvider>);
       const chevron = await view.findByRole("button", { name: "Collapse 1 sub-agent of Lead" });
       const strip = view.container.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
       const heightOf = (): string => strip.className.split(" ").filter((name) => name.startsWith("h-") || name.startsWith("mx-")).join(" ");
       const open = heightOf();
-      expect(strip.contains(chevron)).toBe(true);
-      expect(chevron.className).toContain("ml-auto");
+      expect(chevron.getAttribute("data-slot")).toBe("sub-agent-toggle");
+      expect(strip.contains(chevron)).toBe(false);
+      expect(strip.querySelector("button")).toBeNull();
+      expect(within(strip).queryByRole("button")).toBeNull();
+      expect(strip.querySelector("[data-slot=strip-count]")).not.toBeNull();
       fireEvent.click(strip);
       expect(chevron.getAttribute("aria-expanded")).toBe("false");
+      expect(strip.getAttribute("data-expanded")).toBe("false");
+      expect(view.queryByRole("list", { name: "Sub-agents" })).toBeNull();
       expect(heightOf()).toBe(open);
+      expect(strip.querySelector("[data-slot=strip-count]")).toBeNull();
       fireEvent.click(view.getByRole("button", { name: "researcher: Done (unseen)" }));
       expect(chevron.getAttribute("aria-expanded")).toBe("false");
       window.location.hash = `#/sessions/${session.id}`;
       fireEvent.click(strip);
       expect(chevron.getAttribute("aria-expanded")).toBe("true");
+      expect(view.getByRole("list", { name: "Sub-agents" })).toBeTruthy();
       queries.clear();
       await demo.client.close();
     });
@@ -93,13 +126,49 @@ export function nestedChildrenTests(): void {
         return { items: [], nextCursor: null };
       } } };
       const view = render(<ClientProvider value={{ client, mode: "demo", label: "Demo" }}>
-        <QueryClientProvider client={queries}><NestedChildren rootId="lead" currentId="lead" title="Lead" /></QueryClientProvider>
+        <QueryClientProvider client={queries}><Disclosure rootId="lead" currentId="lead" title="Lead" /></QueryClientProvider>
       </ClientProvider>);
       if (state === "loading") await view.findByRole("status");
       else if (state === "error" || state === "refresh-error") await view.findByRole("alert");
       else await waitFor(() => expect(queries.getQueryState(keys.agents.of({ sessionId: "lead" }))?.status).toBe("success"));
-      expect(view.queryByRole("button")).toBeNull();
+      // The only button left is the harness's "More options" sibling; the disclosure toggle is not rendered, so there is no misleading count.
+      expect(view.container.querySelector("[data-slot=sub-agent-toggle]")).toBeNull();
+      expect(view.queryByRole("button", { name: /sub-agent of/ })).toBeNull();
       expect(view.queryByRole("list")).toBeNull();
+      queries.clear();
+      await demo.client.close();
+    });
+
+    test("the root row's disclosure state is one read and one state: the toggle and the strip stay in sync, and a refresh error keeps the known children with the toggle", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const { session } = await demo.client.sessions.create({ title: "Lead" });
+      await demo.client.turns.start({ sessionId: session.id, message: "delegate it" });
+      await waitFor(async () => expect((await demo.client.sessions.delegates({ sessionId: session.id })).items[0]?.agentState).toBe(DelegateState.Done));
+      let reads = 0;
+      const client = { ...demo.client, sessions: { ...demo.client.sessions, delegates: async (scope: { sessionId: string }) => { reads += 1; return await demo.client.sessions.delegates(scope); } } };
+      const queries = createQueryClient();
+      window.location.hash = `#/sessions/${session.id}`;
+      const view = render(<ClientProvider value={{ client, mode: "demo", label: "Demo" }}>
+        <QueryClientProvider client={queries}><Disclosure rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
+      </ClientProvider>);
+      const toggle = await view.findByRole("button", { name: "Collapse 1 sub-agent of Lead" });
+      expect(reads).toBe(1);
+      fireEvent.click(toggle);
+      const ids = queries.getQueryCache().findAll({ queryKey: keys.agents.all }).map((query) => query.queryKey);
+      expect(ids).toEqual([keys.agents.of({ sessionId: session.id })]);
+      await queries.refetchQueries({ queryKey: keys.agents.all });
+      expect(reads).toBe(2);
+      const failing = { ...client, sessions: { ...client.sessions, delegates: async () => { throw new Error("Unavailable"); } } };
+      view.rerender(<ClientProvider value={{ client: failing, mode: "demo", label: "Demo" }}>
+        <QueryClientProvider client={queries}><Disclosure rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
+      </ClientProvider>);
+      await queries.refetchQueries({ queryKey: keys.agents.all });
+      await view.findByRole("alert");
+      const after = view.getByRole("button", { name: "Expand 1 sub-agent of Lead" });
+      expect(after.getAttribute("data-slot")).toBe("sub-agent-toggle");
+      expect(after.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(after);
+      expect(view.getByRole("list", { name: "Sub-agents" })).toBeTruthy();
       queries.clear();
       await demo.client.close();
     });

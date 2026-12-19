@@ -137,20 +137,6 @@ export function layoutOf(kind: GroupKind, count: number): GroupLayout {
   return kind === GroupKind.Reported ? GroupLayout.Single : GroupLayout.Row;
 }
 
-/** The two bubbles of an open report: the task the lead gave and what came back. */
-export const BodyPart = { Input: "input", Output: "output" } as const;
-export type BodyPart = (typeof BodyPart)[keyof typeof BodyPart];
-
-/** Which of them is open; its owner keeps it, so a re-render does not close what was opened. */
-export type BodyOpen = Readonly<Record<BodyPart, boolean>>;
-
-/** The Input starts closed (the task is known), the Output open (it is what came back). */
-export const INITIAL_BODY_OPEN: BodyOpen = { input: false, output: true };
-
-export function toggledBody(state: BodyOpen, part: BodyPart): BodyOpen {
-  return { ...state, [part]: !state[part] };
-}
-
 const plural = (count: number): string => `${count} ${count === 1 ? "subagent" : "subagents"}`;
 
 /** "Started 3 subagents · 1 working · 2 done · 9m 15s · 182.9k tokens": a zero count, an unknown time and no tokens are left out. */
@@ -170,20 +156,9 @@ export function headerText(kind: GroupKind, summary: Summary): string {
   return parts.join(" · ");
 }
 
-/** The merged header of ONE sub-agent: "Agent builder has reported · 7m 35s · 6k tokens · <task>", the task last so that a long one is what truncates. */
-export function singleHeaderText(parts: { readonly agentRef: string; readonly state: RowState; readonly summary: Summary; readonly task: string }): string {
-  const verb = parts.state === RowState.Working ? "has been working" : parts.state === RowState.Failed ? "has failed" : "has reported";
-  const text = [`${agentLabel(parts.agentRef)} ${verb}`];
-  if (parts.summary.elapsedMs !== null) {
-    text.push(formatElapsed(parts.summary.elapsedMs));
-  }
-  if (parts.summary.tokens > 0) {
-    text.push(`${tokenLabel(parts.summary.tokens)} tokens`);
-  }
-  if (parts.task !== "") {
-    text.push(parts.task);
-  }
-  return text.join(" · ");
+/** The pill of a sub-agent's report: "Message from Reviewer" (the agent's name made readable, `agentLabel`), whatever its state. */
+export function reportLabel(agentRef: string): string {
+  return `Message from ${agentLabel(agentRef)}`;
 }
 
 /** "general-purpose" reads "General purpose". */

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
@@ -9,8 +9,11 @@ import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 
-import { cleanup, render } from "./Dom";
+import { cleanup, fireEvent, render } from "./Dom";
 
+import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
+
+beforeEach(resetDrawers);
 afterEach(cleanup);
 
 // A turn is drawn in the order it happened: the person's message, the model's reasoning, its text and tool calls, a message the person sent while it worked (a steer),
@@ -60,11 +63,30 @@ describe("the order of a turn", () => {
         </QueryClientProvider>
       </ClientProvider>,
     );
+    // The turn is still running: its steps are in closed "Working for" drawers (the steer row stays outside, where it came), so each drawer is opened to
+    // read them.
+    const triggers = [...ui.container.querySelectorAll<HTMLButtonElement>("[data-slot=work-drawer-trigger]")];
+    expect(triggers).toHaveLength(2); // the steps before the steer, and the steps after it
+    // One per-turn choice opens every chunk: one press opens them all.
+    fireEvent.click(triggers[0]!);
+    expect(triggers.every((trigger) => trigger.getAttribute("aria-expanded") === "true")).toBe(true);
+
     const content = ui.container.textContent ?? "";
     const words = ["brief", "Starting.", "bun test", "How is the progress?", "Tests are running."];
     const at = words.map((word) => content.indexOf(word));
     expect(at.every((index) => index >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
+
+    // The steer row is not inside a drawer's region: it sits between the two chunks, in part order.
+    const steer = [...ui.container.querySelectorAll("*")].filter((one) => one.childElementCount === 0 && one.textContent === "How is the progress?")[0]!;
+    expect(steer.closest("[data-slot=work-drawer-content]")).toBeNull();
+    const panels = [...ui.container.querySelectorAll("[data-slot=work-drawer-content]")];
+    expect(panels).toHaveLength(2);
+    expect(panels[0]!.contains(steer)).toBe(false);
+    expect(panels[1]!.contains(steer)).toBe(false);
+    expect(panels[0]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(panels[1]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
+
     // the thoughts are kept, each where the model had them, folded
     expect(ui.container.textContent?.match(/Thought/g)).toHaveLength(2);
   });

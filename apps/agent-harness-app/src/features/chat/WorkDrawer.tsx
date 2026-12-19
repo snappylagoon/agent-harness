@@ -1,28 +1,63 @@
+import { Loader2Icon } from "lucide-react";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
 import { CollapsibleContent } from "@/components/ui/collapsible";
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
-import { Placement, WorkPhase, elapsedOf, formatElapsed } from "../../feed/TurnWork";
+import { TurnStage } from "../../feed/TurnStage";
+import { Placement, WorkPhase, activityOf, activityText, elapsedOf, formatElapsed, turnSpinnerStatus } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
 import { FINAL_ANCHOR } from "./TranscriptJump";
 import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState";
 
-// How a turn's rows are laid out: the steps live under "Working for Ns" while the turn goes, and fold into ONE "Worked for X" row when it ends
-// (docs/APP.md, "Working and Worked for"). `feed/TurnWork.ts` decides what folds; this file only draws it.
+// How a turn's rows are laid out: the steps live under a closed "Working for Ns" row while the turn goes and fold into ONE "Worked for X" row when it
+// ends (docs/APP.md, "Working and Worked for"). `feed/TurnWork.ts` decides what folds; this file only draws it.
+//
+//   phase    the drawn section
+//   Working  "Working for Ns" (a chevron, `data-slot="work-drawer-trigger"`, closed until the person opens it; the steps, the open reasoning and the text
+//            said between them are in the "Work steps" region of `data-slot="work-drawer-content"`), what is placed Outside listed where it came, and
+//            the activity line "Working <spinner> Thinking | Running X | Reading Y" (`data-slot="turn-spinner-row"`, drawn while `state === Running`
+//            only): "Waiting for <harness>…" when an external harness prepares the turn, "+N more" past three running tools
+//   Worked   "Worked for X" (a chevron, closed until the person opens it), the steps in the same region, what is Outside listed where it came
+//   Plain    the parts as they are, no row
+//
+// The open state of both rows is the same per-turn choice (`WorkDrawerState.ts`): a turn with no choice is closed, so a working turn starts closed.
 
-
-/** The live row: "Working for 12s". The seconds change every second, so the row is not announced (the spinner row carries the status). */
-function WorkingHeader({ view }: { readonly view: TurnView }): ReactNode {
+/** The length the live row shows: "12s" from the turn's own start up to now, or from the moment the row first showed when the feed has no time. */
+function useWorkingLength(view: TurnView): string | null {
   const now = useSecondClock();
   // A turn whose feed carried no time is counted from the moment this row first showed.
   const [seen] = useState(() => Date.now());
-  const length = formatElapsed(Math.max(0, elapsedOf({ live: true, startedAt: view.startedAt ?? seen, endedAt: null }, now) ?? 0));
+  return formatElapsed(Math.max(0, elapsedOf({ live: true, startedAt: view.startedAt ?? seen, endedAt: null }, now) ?? 0));
+}
+
+/** The title of the live row: "Working for 12s". The seconds change every second, so the title is not announced (the activity line carries the status). */
+function WorkingTitle({ view }: { readonly view: TurnView }): ReactNode {
+  const length = useWorkingLength(view);
   return (
-    <p data-slot="work-header" aria-live="off" className="text-sm text-muted-foreground tabular-nums">
+    <TraceTitle data-slot="work-header" aria-live="off" className="text-sm text-muted-foreground tabular-nums">
       {length === null ? "Working" : `Working for ${length}`}
-    </p>
+    </TraceTitle>
+  );
+}
+
+/** The live row: "Working for 12s" with a chevron; the steps are in the region it opens. Closed until the person opens it. */
+function WorkingDrawer({ view, children }: { readonly view: TurnView; readonly children: ReactNode }): ReactNode {
+  const open = useDrawerOpen(view.turnId);
+  return (
+    <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(view.turnId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
+      <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
+        <TraceLine>
+          <WorkingTitle view={view} />
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
+        <div role="region" aria-label="Work steps" className="flex flex-col gap-2 pt-2">
+          {children}
+        </div>
+      </CollapsibleContent>
+    </TraceCollapsible>
   );
 }
 
@@ -45,26 +80,56 @@ function WorkDrawer({ view, children }: { readonly view: TurnView; readonly chil
     </TraceCollapsible>
   );
 }
+/**
+ * The activity line under the working section, while the turn runs: the spinner, then "Working", then what the turn is doing right now — the tools that
+ * run (`activityOf`: "Running rg -n foo", "Reading app.ts", ...), or "Thinking". When an external harness prepares the turn (no part, no text, no
+ * reasoning yet and a harness name) `turnSpinnerStatus` says "Waiting for <harness>…" instead. Not drawn while the turn waits for a person.
+ */
+function WorkingActivity({ view, harnessName }: { readonly view: TurnView; readonly harnessName: string | null }): ReactNode {
+  const status = turnSpinnerStatus(view, harnessName);
+  if (status.aria !== "Working") {
+    return (
+      <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2Icon aria-label={status.aria} role="status" data-slot="turn-spinner" className="size-4 motion-safe:animate-spin" />
+        <span aria-hidden="true">{status.label}</span>
+      </div>
+    );
+  }
+  const text = activityText(activityOf(view));
+  return (
+    <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Loader2Icon aria-label={`Working: ${text}`} role="status" data-slot="turn-spinner" className="size-4 motion-safe:animate-spin" />
+      <span className="min-w-0 truncate">
+        <span>Working</span> <span data-slot="work-activity">{text}</span>
+      </span>
+    </div>
+  );
+}
+
 
 /**
- * The parts of the turn in order. `nodes[i]` is the drawn part `i`; `tail` is the reasoning still open at the end (a step). While the turn works the nodes are
- * listed as they are under the "Working for" row; once it ended the steps are inside one drawer, put where the first step was, and what stays out keeps its order.
+ * The parts of the turn in order. `nodes[i]` is the drawn part `i`; `tail` is the reasoning still open at the end (a step). The folded parts (placed in a
+ * drawer, and the last text while the turn works) are cut into chunks wherever an Outside part comes between them: each chunk is one drawer, where the
+ * first step of the chunk was, closed until the person opens it (one per-turn choice opens them all); the tail goes at the end of the last chunk;
+ * everything placed Outside keeps its place between them and is never hidden in a drawer; the activity line is last. `harnessName` names the external
+ * harness of the turn ("Codex", "Antigravity") for the activity line of a turn it is still preparing; null for the built-in one.
  */
-export function WorkLayout({ view, work, nodes: parts, tail }: { readonly view: TurnView; readonly work: TurnWork; readonly nodes: readonly ReactNode[]; readonly tail: ReactNode }): ReactNode {
+export function WorkLayout({
+  view,
+  work,
+  nodes: parts,
+  tail,
+  harnessName = null,
+}: {
+  readonly view: TurnView;
+  readonly work: TurnWork;
+  readonly nodes: readonly ReactNode[];
+  readonly tail: ReactNode;
+  readonly harnessName?: string | null;
+}): ReactNode {
   if (work.phase === WorkPhase.Queued) return null;
   // The final message carries the anchor the message rail jumps to (`TranscriptJump.tsx`); it is placed outside the drawer, so the anchor never is inside it.
   const nodes = parts.map((node, at) => (at === work.final ? <div key="final" data-anchor={FINAL_ANCHOR} className="min-w-0">{node}</div> : node));
-  if (work.phase === WorkPhase.Working) {
-    return (
-      <>
-        <WorkingHeader view={view} />
-        {nodes.map((node, at) => (
-          <Fragment key={at}>{node}</Fragment>
-        ))}
-        {tail}
-      </>
-    );
-  }
   if (work.phase === WorkPhase.Plain) {
     return (
       <>
@@ -75,28 +140,53 @@ export function WorkLayout({ view, work, nodes: parts, tail }: { readonly view: 
       </>
     );
   }
-  const folded = work.placements.indexOf(Placement.Drawer);
-  const at = folded === -1 ? (work.final ?? nodes.length) : folded;
-  const steps = nodes.flatMap((node, index) => (work.placements[index] === Placement.Drawer ? [<Fragment key={index}>{node}</Fragment>] : []));
+  const working = work.phase === WorkPhase.Working;
+  // What a drawer holds: every step placed in it (a reasoning block, a tool row, the text said between two steps) and, while the turn still works, the last
+  // text too (it is the answer so far, not a step yet, but it is not what the person follows while the turn goes). A turn that ended keeps its final
+  // message outside, where the message rail's anchor is.
+  const foldedAt = (index: number): boolean => {
+    const placement = work.placements[index];
+    return placement === Placement.Drawer || (working && placement === Placement.Final);
+  };
+  // The folded parts, in part order, cut into chunks: an Outside part between two folded parts (a steer message, a sub-agent row, a call waiting for an
+  // approval or an answer, a report) closes one chunk and opens the next, so what came between two steps stays where it came and the steps before it and
+  // after it are separate drawers. A chunk is drawn where its first step was; nothing folded: no chunk at all.
+  const chunks: { readonly at: number; readonly nodes: ReactNode[] }[] = [];
+  nodes.forEach((node, index) => {
+    if (!foldedAt(index)) return;
+    const last = chunks[chunks.length - 1];
+    const step = <Fragment key={index}>{node}</Fragment>;
+    if (last !== undefined && last.at + last.nodes.length === index) last.nodes.push(step);
+    else chunks.push({ at: index, nodes: [step] });
+  });
+  // The tail (the reasoning still streaming) goes at the end of the last chunk; the drawer of the phase is the live row while the turn goes and the folded
+  // row once it ended. Every chunk reads the same per-turn open choice (`WorkDrawerState.ts`): one press opens or closes them all.
+  const drawerAt = new Map<number, ReactNode>(
+    chunks.map((chunk, index) => {
+      const children = index === chunks.length - 1 ? [...chunk.nodes, tail] : chunk.nodes;
+      const key = `work-chunk-${index}`;
+      const drawer = working ? (
+        <WorkingDrawer key={key} view={view}>
+          {children}
+        </WorkingDrawer>
+      ) : (
+        <WorkDrawer key={key} view={view}>
+          {children}
+        </WorkDrawer>
+      );
+      return [chunk.at, drawer] as const;
+    }),
+  );
   return (
     <>
-      {nodes.map((node, index) => (
-        <Fragment key={index}>
-          {index === at ? (
-            <WorkDrawer view={view}>
-              {steps}
-              {tail}
-            </WorkDrawer>
-          ) : null}
-          {work.placements[index] === Placement.Drawer ? null : node}
-        </Fragment>
-      ))}
-      {at >= nodes.length ? (
-        <WorkDrawer view={view}>
-          {steps}
-          {tail}
-        </WorkDrawer>
-      ) : null}
+      {nodes.map((node, index) =>
+        foldedAt(index) ? (
+          drawerAt.get(index) ?? null
+        ) : (
+          <Fragment key={`outside-${index}`}>{node}</Fragment>
+        ),
+      )}
+      {working && view.state === TurnStage.Running ? <WorkingActivity view={view} harnessName={harnessName} /> : null}
     </>
   );
 }

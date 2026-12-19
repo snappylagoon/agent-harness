@@ -5,9 +5,9 @@ import { reduceFeed, emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
-import { Placement, WorkPhase, elapsedOf, finalTextOf, formatElapsed, workOf } from "@agent-harness/app/feed/TurnWork";
+import { ACTIVITY_MAX, ACTIVITY_THINKING, Placement, WorkPhase, activityOf, activityText, elapsedOf, finalTextOf, formatElapsed, workOf } from "@agent-harness/app/feed/TurnWork";
 
-// What folds into the "Worked for" drawer and what stays out (feed/TurnWork.ts): one row per kind of turn, then the clock.
+// What folds into the "Worked for" drawer and what stays out (feed/TurnWork.ts): one row per kind of turn, then the activity line of a running turn, then the clock.
 
 const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "bash", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null, ...change });
 const handle = "Started job j1 for agent_builder. Its session is s2. It runs in the background.";
@@ -106,6 +106,72 @@ describe("the phase of a live turn", () => {
   ];
   test.each(rows)("%s", (_name, change, phase) => {
     expect(workOf(build({ parts: "c1 t", change })).phase).toBe(phase);
+  });
+});
+
+describe("the activity of a running turn", () => {
+  // Parts in order: the tools that run, named from the tool's name and input; then the table of names. Unless a row says otherwise it has one tool part
+  // `c1`, which runs the unknown tool `lookup`; a row that sets `tools` or `parts` replaces them.
+  const a = (change: Partial<TurnView>): TurnView => build({ parts: "c1", tools: { c1: { name: "lookup", input: {}, status: "running" } }, ...change });
+  const rows: readonly (readonly [string, Partial<TurnView>, readonly string[], number])[] = [
+    ["no tool at all: Thinking", { parts: "", tools: {} }, [ACTIVITY_THINKING], 0],
+    ["a pending tool is not running", { tools: { c1: { name: "bash", input: { command: "ls" }, status: "pending" } } }, [ACTIVITY_THINKING], 0],
+    ["a finished tool is not running", { tools: { c1: { name: "bash", input: { command: "ls" }, status: "succeeded" } } }, [ACTIVITY_THINKING], 0],
+    ["a call waiting for an approval is not running", { tools: { c1: { name: "bash", input: { command: "ls" }, status: "awaiting_approval" } } }, [ACTIVITY_THINKING], 0],
+    ["a tool not held by the view is ignored", { parts: "c1", tools: {} }, [ACTIVITY_THINKING], 0],
+    ["a running unknown tool", {}, ["Running lookup"], 0],
+    ["bash with a command", { tools: { c1: { name: "bash", input: { command: "rg -n foo src" }, status: "running" } } }, ["Running rg -n foo src"], 0],
+    ["bash with no command", { tools: { c1: { name: "bash", input: {}, status: "running" } } }, ["Running bash"], 0],
+    // bashTitle keeps the first 79 characters of the line and adds one character for the rest: "echo " (5) + 74 x is 79.
+    ["bash command cut by bashTitle", { tools: { c1: { name: "bash", input: { command: `echo ${"x".repeat(100)}` }, status: "running" } } }, [`Running echo ${"x".repeat(74)}\u2026`], 0],
+    ["file_read read", { tools: { c1: { name: "file_read", input: { op: "read", path: "src/app.ts" }, status: "running" } } }, ["Reading app.ts"], 0],
+    ["file_read list", { tools: { c1: { name: "file_read", input: { op: "list", path: "src/features/chat" }, status: "running" } } }, ["Listing chat"], 0],
+    ["file_read with a Windows path", { tools: { c1: { name: "file_read", input: { op: "read", path: "C:\\work\\app.ts" }, status: "running" } } }, ["Reading app.ts"], 0],
+    ["file_read with no path", { tools: { c1: { name: "file_read", input: { op: "read" }, status: "running" } } }, ["Reading a file"], 0],
+    ["file_write edit", { tools: { c1: { name: "file_write", input: { op: "edit", path: "src/app.ts" }, status: "running" } } }, ["Editing app.ts"], 0],
+    ["file_write write", { tools: { c1: { name: "file_write", input: { op: "write", path: "src/app.ts" }, status: "running" } } }, ["Writing app.ts"], 0],
+    ["file_write with no path", { tools: { c1: { name: "file_write", input: { op: "edit" }, status: "running" } } }, ["Editing a file"], 0],
+    ["move_file names the file moved", { tools: { c1: { name: "move_file", input: { from: "src/old.ts", to: "src/new.ts" }, status: "running" } } }, ["Moving old.ts"], 0],
+    ["grep", { tools: { c1: { name: "grep", input: { pattern: "TODO" }, status: "running" } } }, ["Searching TODO"], 0],
+    ["glob", { tools: { c1: { name: "glob", input: { pattern: "**/*.ts" }, status: "running" } } }, ["Finding **/*.ts"], 0],
+    ["http_get names the host", { tools: { c1: { name: "http_get", input: { url: "https://example.com/a/b" }, status: "running" } } }, ["Fetching example.com"], 0],
+    ["http_get without a url", { tools: { c1: { name: "http_get", input: {}, status: "running" } } }, ["Fetching a URL"], 0],
+    ["current_time", { tools: { c1: { name: "current_time", input: {}, status: "running" } } }, ["Checking the time"], 0],
+    ["a custom tool has no phrase of its own", { tools: { c1: { name: "mcp__notes__search", input: {}, status: "running" } } }, ["Running mcp__notes__search"], 0],
+  ];
+  test.each(rows)("%s", (_name, change, labels, more) => {
+    const activity = activityOf(a(change));
+    expect(activity.labels).toEqual(labels);
+    expect(activity.more).toBe(more);
+  });
+
+  test("several running tools come in part order and are all named", () => {
+    const view = build({
+      parts: "c1 c2 c3",
+      tools: {
+        c1: { name: "bash", input: { command: "rg -n foo" }, status: "running" },
+        c2: { name: "file_read", input: { op: "read", path: "src/app.ts" }, status: "running" },
+        c3: { name: "lookup", input: {}, status: "succeeded" },
+      },
+    });
+    expect(activityOf(view)).toEqual({ labels: ["Running rg -n foo", "Reading app.ts"], more: 0 });
+    expect(activityText(activityOf(view))).toBe("Running rg -n foo, Reading app.ts");
+  });
+
+  test("a tool part whose call is not the view's is skipped, and the same call twice is named once", () => {
+    const view = build({ parts: "c1 c1 c2", tools: { c1: { name: "bash", input: { command: "ls" }, status: "running" }, c2: { name: "lookup", input: {}, status: "running" } } });
+    expect(activityOf(view).labels).toEqual(["Running ls", "Running lookup"]);
+  });
+
+  test(`past ${ACTIVITY_MAX} running tools the rest are counted and named "+N more"`, () => {
+    const ids = ["c1", "c2", "c3", "c4", "c5"] as const;
+    const view = build({ parts: ids.join(" "), tools: Object.fromEntries(ids.map((id) => [id, { name: "lookup", input: {}, status: "running" }])) });
+    expect(activityOf(view)).toEqual({ labels: ["Running lookup", "Running lookup", "Running lookup"], more: 2 });
+    expect(activityText(activityOf(view))).toBe("Running lookup, Running lookup, Running lookup +2 more");
+  });
+
+  test("no running tool reads Thinking", () => {
+    expect(activityText(activityOf(build({ parts: "", tools: {} })))).toBe("Thinking");
   });
 });
 

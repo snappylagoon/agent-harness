@@ -549,11 +549,31 @@ export function sidebarTests(): void {
       expect(within(sidebar()).getAllByRole("list", { name: "Sub-agents" })).toHaveLength(1);
       expect(nested.closest("li")!.textContent).toContain("Lead");
       const parent = nested.closest("li")!.querySelector("a")!;
-      const disclosure = within(sidebar()).getByRole("button", { name: "Collapse 1 sub-agent of Lead" });
+      const disclosure = within(nested.closest("li")!).getByRole("button", { name: "Collapse 1 sub-agent of Lead" });
+      expect(disclosure.getAttribute("data-slot")).toBe("sub-agent-toggle");
+      expect(disclosure.closest("li") === nested.closest("li")).toBe(true);
+      const strip = nested.parentElement!.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
+      expect(within(strip).queryByRole("button")).toBeNull();
+      expect(disclosure.parentElement!.className.split(" ")).toContain("data-[reveal=true]:opacity-100");
+      const rowContainer = disclosure.parentElement!.parentElement!;
+      expect(rowContainer.getAttribute("data-reveal")).not.toBeNull();
+      expect(rowContainer.className.split(" ")).toContain("data-[reveal=true]:grid-cols-[minmax(0,1fr)_calc(var(--chrome-control-height)*2)]");
+      // The expanded toggle does not tint the row: only the More options menu trigger (aria-haspopup=menu) opens the row by aria-expanded.
+      expect(rowContainer.className.split(" ")).toContain("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent");
+      expect(rowContainer.className).not.toContain("has-[[aria-expanded=true]]");
+      expect(disclosure.getAttribute("aria-expanded")).toBe("true");
+      // More options follows the toggle in the same cell.
+      const more = within(disclosure.parentElement!).getByRole("button", { name: "More options for Lead" });
+      expect(disclosure.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(parent.closest("[data-reveal]") !== null).toBe(true);
+      expect(disclosure.closest("[data-slot=sub-agent-strip]") === null).toBe(true);
       fireEvent.click(disclosure);
+      expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+      expect(within(sidebar()).queryByRole("list", { name: "Sub-agents" })).toBeNull();
       expect(window.location.hash).toBe(`#${base}/sessions/${lead}`);
       expect(parent.getAttribute("aria-current")).toBe("page");
-      expect(nested.querySelector("button")).toBeNull();
+      expect(within(strip).queryByRole("button", { name: /research/ })).not.toBeNull();
+      expect(within(strip).queryByRole("button", { name: /sub-agent of/ })).toBeNull();
       fireEvent.click(disclosure);
       const row = nested.querySelector<HTMLElement>("[data-slot=nested-agent]")!;
       expect(row.getAttribute("data-session")).toBe(child);

@@ -3,16 +3,22 @@ import { useReducer } from "react";
 
 import { REST, RowEventKind, reduceRow, rowRevealed } from "./ProjectRowState";
 
-// The one reveal mechanism of a sidebar row with a trailing button: the project selector's Settings button and a session row's More options
-// button. The row is a two-column grid (`REVEAL_ROW`): the content and a column of `--chrome-control-height` that is 0px at rest; the button sits
-// in `REVEAL_CELL`. One `data-reveal` attribute (from `ProjectRowState.ts`) opens the column while the content shrinks and the button fades in, with
-// the same 150 ms ease-out; `prefers-reduced-motion` turns both off, and where there is no hover (touch) the button is always there.
+// The one reveal mechanism of a sidebar row with trailing buttons: the project selector's Settings button and a session row's sub-agent toggle
+// and More options button. The row is a two-column grid (`REVEAL_ROW`): the content and a column of `--chrome-control-height` that is 0px at rest;
+// the button sits in `REVEAL_CELL`. A row with two buttons (the open chat's root row, when it has sub-agents: the toggle then More options) uses
+// `REVEAL_ROW_WIDE`, whose column opens to two control widths. One `data-reveal` attribute (from `ProjectRowState.ts`) opens the column while the
+// content shrinks and the buttons fade in, with the same 150 ms ease-out; `prefers-reduced-motion` turns both off, and where there is no hover
+// (touch) the buttons are always there.
 
 /** The row: the content column shrinks while the button column opens. */
 export const REVEAL_ROW =
   "grid grid-cols-[minmax(0,1fr)_0px] items-center transition-[grid-template-columns] duration-150 ease-out data-[reveal=true]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)] motion-reduce:transition-none [@media(hover:none)]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)]";
 
-/** The button's column: clipped while closed, fading in as it opens. */
+/** The row with two buttons in its column (a sub-agent toggle and More options): the opened column is two control widths wide. */
+export const REVEAL_ROW_WIDE =
+  "grid grid-cols-[minmax(0,1fr)_0px] items-center transition-[grid-template-columns] duration-150 ease-out data-[reveal=true]:grid-cols-[minmax(0,1fr)_calc(var(--chrome-control-height)*2)] motion-reduce:transition-none [@media(hover:none)]:grid-cols-[minmax(0,1fr)_calc(var(--chrome-control-height)*2)]";
+
+/** The buttons' column: clipped while closed, fading in as it opens. */
 export const REVEAL_CELL =
   "flex min-w-0 justify-end overflow-hidden opacity-0 transition-opacity duration-150 ease-out data-[reveal=true]:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100";
 

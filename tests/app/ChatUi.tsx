@@ -103,6 +103,7 @@ export function chatTests(): void {
       const pill = within(row).getByRole("button", { name: /^Message from / });
       expect(pill.textContent).toContain("Message from ");
       expect(pill.querySelector("[data-slot=trace-line]")).not.toBeNull();
+      expect(pill.querySelector("[data-slot=trace-line]")?.getAttribute("data-status")).toBeNull();
       expect(row.textContent).not.toContain("1 subagent reported");
       expect(row.textContent).not.toContain("has reported");
       expect(pill.getAttribute("aria-expanded")).toBe("true");

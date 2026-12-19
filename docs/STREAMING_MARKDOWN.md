@@ -30,13 +30,23 @@ and links retain `safeLinkUrl`, the app's confirmation and the native opener.
 
 Fenced code reuses `components/ui/hooks/use-highlighted-code.ts` and the app's
 existing lazy Shiki highlighter. It uses the same GitHub light/dark syntax palette
-as the diff viewer while preserving the Markdown code surface: `--muted`, font,
+while preserving the Markdown code surface: `--muted`, font,
 padding and radius tokens. Finished lines are cached while code streams; a new
 language or replaced content resets that cache, and stale language loads are
 ignored. Unsupported or unspecified languages remain plain code. PowerShell
 (`pwsh`, `ps1`) and Rust (`rs`) join the existing language/alias map. Inline code
-keeps its existing appearance. No additional code, math or diagram plugin is
-installed.
+keeps its existing appearance. `@streamdown/math` renders display math with KaTeX
+and `@streamdown/mermaid` renders Mermaid diagrams (including flowcharts and
+sequence diagrams). Mermaid runs in strict security mode with HTML labels disabled.
+KaTeX retains its default untrusted-input policy.
+
+Code fences, tables, Mermaid diagrams and display math have a sticky type header
+and a copy button (`RichBlock.tsx`). Ordinary paragraphs, lists, quotes, headings
+and inline code/math have no header. Code/math/diagram headers use `--muted`;
+table headers are transparent. Headers sit outside horizontal scroll containers
+so they stick to the transcript viewport. Copy uses the shared `useCopied` helper
+for feedback, clipboard errors and timer cleanup. It copies raw code/Mermaid/TeX
+source and serializes tables as Markdown using Streamdown's table helper.
 
 `src/index.css` includes Streamdown's structural utilities with Tailwind's
 `@source`; element styling remains in the custom components. The app directly

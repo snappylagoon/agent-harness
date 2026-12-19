@@ -130,15 +130,17 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       </Badge>
     );
   const footer = (
-    <TooltipGroup>
-      {!terminal && isLast ? <MessageStop onStop={actions.onCancel} /> : null}
-      {state}
-      <Slot slot={UiSlot.TurnStateBadge} ctx={turnContext} />
-      <RevealActions>
-        <Slot slot={UiSlot.TurnAssistantActions} ctx={slotContext} />
-      </RevealActions>
+    <>
       {terminal ? <TurnChip sessionId={sessionId} turnId={view.turnId} /> : null}
-    </TooltipGroup>
+      <TooltipGroup>
+        {!terminal && isLast ? <MessageStop onStop={actions.onCancel} /> : null}
+        {state}
+        <Slot slot={UiSlot.TurnStateBadge} ctx={turnContext} />
+        <RevealActions>
+          <Slot slot={UiSlot.TurnAssistantActions} ctx={slotContext} />
+        </RevealActions>
+      </TooltipGroup>
+    </>
   );
 
   const userFooter =

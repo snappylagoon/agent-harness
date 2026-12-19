@@ -1,0 +1,29 @@
+/* The diagram library owns SVG geometry; surfaces and colors belong to our theme. */
+[data-type="Mermaid"] [data-streamdown="mermaid-block"] {
+  margin: 0;
+  border: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  background: var(--muted);
+}
+/* Our sticky header replaces the library's language header. */
+[data-type="Mermaid"] [data-streamdown="mermaid-block"] > div:first-child { display: none; }
+[data-type="Mermaid"] svg { color: var(--foreground); }
+[data-type="Mermaid"] svg .node rect,
+[data-type="Mermaid"] svg .node circle,
+[data-type="Mermaid"] svg .node ellipse,
+[data-type="Mermaid"] svg .node polygon,
+[data-type="Mermaid"] svg .actor,
+[data-type="Mermaid"] svg .cluster rect,
+[data-type="Mermaid"] svg .labelBox {
+  fill: var(--muted) !important;
+  stroke: var(--border) !important;
+}
+[data-type="Mermaid"] svg text,
+[data-type="Mermaid"] svg .nodeLabel,
+[data-type="Mermaid"] svg .edgeLabel { fill: var(--foreground) !important; color: var(--foreground) !important; }
+[data-type="Mermaid"] svg .flowchart-link,
+[data-type="Mermaid"] svg .messageLine0,
+[data-type="Mermaid"] svg .messageLine1,
+[data-type="Mermaid"] svg .actor-line { stroke: var(--muted-foreground) !important; }
+[data-type="Mermaid"] svg marker path { fill: var(--muted-foreground) !important; stroke: var(--muted-foreground) !important; }

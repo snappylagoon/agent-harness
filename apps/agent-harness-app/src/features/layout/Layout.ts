@@ -13,6 +13,8 @@ export type PaneRef = {
   readonly title?: string;
   readonly sessionId?: string;
   readonly terminalId?: string;
+  /** Historical file diff: snapshot turn, alongside sessionId and path. */
+  readonly turnId?: string;
   readonly cwd?: string;
   /** A file pane: the project the file belongs to and its absolute path (the content is read again on restore, never saved); its `sessionId` (optional) is the session whose bound task folder holds the file. */
   readonly projectId?: string;
@@ -146,7 +148,7 @@ function validTree(tree: unknown, depth = 0): boolean {
   );
 }
 
-const textFields = ["title", "sessionId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry"] as const;
+const textFields = ["title", "sessionId", "turnId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry"] as const;
 function validPane(pane: unknown): pane is PaneRef {
   return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean");
 }
@@ -507,6 +509,11 @@ export const fileTabTitle = (path: string): string => path.split(/[\\/]/).filter
 /** Open the file as a tab of the focused group and focus it; when its pane exists it is only focused (never a second tab). */
 export function openFilePane(doc: LayoutDoc, projectId: string, path: string, sessionId?: string): LayoutDoc {
   return openPane(doc, filePaneId(projectId, path), { kind: PaneKind.File, projectId, path, ...(sessionId === undefined ? {} : { sessionId }), title: fileTabTitle(path) });
+}
+
+/** One historical diff tab per session, turn and path. Repeated review focuses the existing tab. */
+export function openTurnDiffPane(doc: LayoutDoc, sessionId: string, turnId: string, path: string): LayoutDoc {
+  return openPane(doc, `diff:${sessionId}:${turnId}:${path}`, { kind: PaneKind.File, sessionId, turnId, path, title: `${fileTabTitle(path)} (diff)` });
 }
 
 // ---- plugin panes

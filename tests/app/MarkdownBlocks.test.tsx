@@ -120,3 +120,28 @@ test("streamed code retains all lines as new syntax arrives", async () => {
   view.rerender(<Markdown streaming>{"```ts\nconst first = 1;\nconst second = 2;"}</Markdown>);
   expect(view.container.querySelector("pre code")?.textContent).toBe("const first = 1;\nconst second = 2;\n");
 });
+
+
+describe("rich block headers", () => {
+  test("headers apply only to code, tables, display math and diagrams", () => {
+    const text = "# Heading\n\nProse with `inline`.\n\n- item\n\n> quote\n\n```ts\nconst answer = 42;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n$$\nx^2\n$$\n\n```mermaid\ngraph TD\nA --> B\n```";
+    const ui = render(<Markdown>{text}</Markdown>);
+    expect([...ui.container.querySelectorAll('[data-slot=markdown-rich-block]')].map((block) => block.getAttribute('data-type'))).toEqual(['ts', 'Table', 'KaTeX', 'Mermaid']);
+    expect(ui.container.querySelector('table')).not.toBeNull();
+    expect(ui.container.querySelector('.katex')).not.toBeNull();
+  });
+  test.each([
+    ['ts', '```ts\nconst answer = 42;\n```', 'const answer = 42;\n'],
+    ['Table', '| a | b |\n|---|---|\n| 1 | 2 |', '| a | b |\n| --- | --- |\n| 1 | 2 |'],
+    ['KaTeX', '$$\nx^2\n$$', 'x^2'],
+    ['Mermaid', '```mermaid\ngraph TD\nA --> B\n```', 'graph TD\nA --> B\n'],
+  ])('copies %s source with confirmation feedback', async (type, text, expected) => {
+    const copy = spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    try {
+      const ui = render(<Markdown>{text}</Markdown>);
+      fireEvent.click(within(ui.container).getByRole('button', { name: `Copy ${type}` }));
+      await waitFor(() => expect(copy).toHaveBeenCalledWith(expected));
+      await waitFor(() => expect(within(ui.container).getByRole('button', { name: `Copied ${type}` })).toBeDefined());
+    } finally { copy.mockRestore(); }
+  });
+});

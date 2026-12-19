@@ -17,6 +17,7 @@ import {
   newChangesPaneId,
   normalize,
   openChangesPane,
+  openTurnDiffPane,
   openFilePane,
   openPane,
   openPluginPane,
@@ -455,4 +456,15 @@ describe("file panes", () => {
     const saved = JSON.parse(JSON.stringify(openFilePane(base, "p1", "/w/a.ts"))) as unknown;
     expect(parseLayout(saved, scope).panes[filePaneId("p1", "/w/a.ts")]).toEqual(file("/w/a.ts"));
   });
+});
+
+test("historical diff tabs retain their identity on restore and repeated review focuses the same file", () => {
+  const scope = { kind: LayoutScopeKind.Project, id: "p-diff" };
+  const first = openTurnDiffPane(defaultLayout(scope), "s1", "t1", "src/a.ts");
+  const second = openTurnDiffPane(first, "s1", "t2", "src/a.ts");
+  const again = openTurnDiffPane(second, "s1", "t1", "src/a.ts");
+  expect(Object.keys(again.panes)).toHaveLength(2);
+  expect(again.active).toBe(first.active);
+  const restored = parseLayout(JSON.parse(JSON.stringify(again)), scope);
+  expect(restored.panes[first.active!]).toMatchObject({ kind: PaneKind.File, sessionId: "s1", turnId: "t1", path: "src/a.ts" });
 });

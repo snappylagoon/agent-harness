@@ -30,6 +30,7 @@ import { normalizeAddress, reasonText } from "../browser/Address";
 import { BrowserSurface } from "../browser/BrowserSurface";
 import { BrowserRuntimeProvider,useBrowserRuntime } from "../browser/BrowserRuntime";
 import { webAddress } from "../browser/WebAddress";
+import { TurnDiffPane } from "../changes/TurnDiffPane";
 import { ChangesPane } from "../changes/ChangesPane";
 import { useSessionWatch } from "../chat/useSessionWatch";
 import { sessionDropPath } from "../navigation/Routes";
@@ -291,7 +292,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   } else if (ref?.kind === PaneKind.Changes) {
     body = <ChangesPane sessionId={sessionId} />;
   } else if (ref?.kind === PaneKind.File) {
-    body = ref.projectId === undefined || ref.path === undefined ? null : <FilePane projectId={ref.projectId} path={ref.path} {...(ref.sessionId === undefined ? {} : { sessionId: ref.sessionId })} />;
+    body = ref.turnId !== undefined && ref.sessionId !== undefined && ref.path !== undefined ? <TurnDiffPane key={`${ref.sessionId}:${ref.turnId}:${ref.path}`} sessionId={ref.sessionId} turnId={ref.turnId} path={ref.path} /> : ref.projectId === undefined || ref.path === undefined ? null : <FilePane projectId={ref.projectId} path={ref.path} {...(ref.sessionId === undefined ? {} : { sessionId: ref.sessionId })} />;
   } else if (ref?.kind === PaneKind.Terminal) {
     body = terminals ? <TerminalPane paneId={paneId} scope={scope} terminal={ref} /> : <p className="p-4 text-sm text-muted-foreground">This host does not run terminals.</p>;
   }

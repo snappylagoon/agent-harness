@@ -3,6 +3,8 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { codeFolding, foldGutter, foldKeymap, foldAll, unfoldAll, forceParsing } from "@codemirror/language";
 import { ayuLight, ayuDark } from "codemirror-theme-ayu";
+import { FoldVerticalIcon, UnfoldVerticalIcon } from "lucide-react";
+import { Tip } from "../sidebar/Tip";
 import { Button } from "@/components/ui/button";
 import { RichBlock } from "./RichBlock";
 import type { CodeFenceProps } from "./CodeFence";
@@ -50,7 +52,7 @@ export function MarkdownCodeMirror({ text, language }: CodeFenceProps) {
     return () => { live = false; };
   }, [language, longLine]);
   const collapse = () => { const view = editor.current; if (view !== null) { forceParsing(view, view.state.doc.length, 100); foldAll(view); } };
-  return <RichBlock code type={language} copyText={() => text} actions={<><Button variant="ghost" size="xs" onClick={collapse}>Collapse all</Button><Button variant="ghost" size="xs" onClick={() => { if (editor.current !== null) unfoldAll(editor.current); }}>Expand all</Button></>}>
+  return <RichBlock code type={language} copyText={() => text} actions={<><Tip label="Collapse all"><Button variant="ghost" size="icon-xs" aria-label="Collapse all" onClick={collapse}><FoldVerticalIcon /></Button></Tip><Tip label="Expand all"><Button variant="ghost" size="icon-xs" aria-label="Expand all" onClick={() => { if (editor.current !== null) unfoldAll(editor.current); }}><UnfoldVerticalIcon /></Button></Tip></>}>
     <div ref={root} data-slot="markdown-code-editor" data-language={language} className="min-w-0 overflow-hidden rounded-b-md" />
   </RichBlock>;
 }

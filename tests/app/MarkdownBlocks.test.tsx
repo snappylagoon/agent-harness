@@ -1,3 +1,4 @@
+import "./DomRegister";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -25,7 +26,7 @@ const SAMPLES: Record<string, string> = {
   html: "Text.\n\n<b>raw html</b>\n\nText two.",
 };
 
-const flat = (html: string): string => html.replaceAll("\n", "");
+const flat = (html: string): string => html.replaceAll("\n", "").replace(/ id="base-ui-[^"]*"/g, "");
 
 describe("splitBlocks", () => {
   test.each(Object.entries(SAMPLES))("%s: the blocks join to the text and render as the whole text does", (_name, text) => {
@@ -134,6 +135,21 @@ test("code can fold and expand without changing copied source", async () => {
   fireEvent.click(within(view.container).getByRole("button", { name: "Expand all" }));
   expect(view.container.querySelector(".cm-foldPlaceholder")).toBeNull();
   expect(codeText(view.container)).toBe(text);
+});
+
+test("streamed C# gains line folds when closing braces arrive and preserves them on append", async () => {
+  const start = 'class Example\n{\n  string text = "}";\n  // }\n  void Main()\n  {\n    Run();\n';
+  const ui = render(<Markdown streaming>{'```csharp\n' + start}</Markdown>);
+  await waitFor(() => expect(ui.container.querySelector('.cm-line span')).not.toBeNull());
+  expect(ui.container.querySelector('.cm-foldGutter [title="Fold line"]')).toBeNull();
+  ui.rerender(<Markdown streaming>{'```csharp\n' + start + '  }\n}\n'}</Markdown>);
+  await waitFor(() => expect(ui.container.querySelector('.cm-foldGutter [title="Fold line"]')).not.toBeNull());
+  fireEvent.click(within(ui.container).getByRole('button', { name: 'Collapse all' }));
+  await waitFor(() => expect(ui.container.querySelector('.cm-foldPlaceholder')).not.toBeNull());
+  ui.rerender(<Markdown>{'```csharp\n' + start + '  }\n}\n// end\n```'}</Markdown>);
+  expect(ui.container.querySelector('.cm-foldPlaceholder')).not.toBeNull();
+  fireEvent.click(within(ui.container).getByRole('button', { name: 'Expand all' }));
+  expect(ui.container.querySelector('.cm-foldPlaceholder')).toBeNull();
 });
 
 describe("rich block headers", () => {

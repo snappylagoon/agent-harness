@@ -1,11 +1,11 @@
-import { memo, useRef, isValidElement } from "react";
+import { memo, useRef, isValidElement, lazy, Suspense, useContext } from "react";
 import type { ReactElement } from "react";
 import type { Element, RootContent } from "hast";
 import { math } from "@streamdown/math";
 import type { DiagramPlugin, MermaidConfig } from "@streamdown/mermaid";
 import "./RichBlocks.css";
 import "katex/dist/katex.min.css";
-import { Block, Streamdown, defaultRemarkPlugins, defaultComponents, extractTableDataFromElement, tableDataToMarkdown } from "streamdown";
+import { Block, Streamdown, defaultRemarkPlugins, defaultComponents, extractTableDataFromElement, tableDataToMarkdown, StreamdownContext } from "streamdown";
 import type { BlockProps, Components, StreamdownProps } from "streamdown";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -15,10 +15,11 @@ import { splitBlocks } from "./Blocks";
 import { safeLinkUrl } from "./Sanitize";
 import { RichBlock } from "./RichBlock";
 import { CodeFence } from "./CodeFence";
+import { MarkdownImage } from "./MarkdownImage";
+const VegaChart = lazy(() => import("./VegaChart"));
 
 // The only way untrusted text reaches the page as formatted content. Raw HTML in the text is shown as text, a link is opened outside
-// the app only after the person confirms the address, and an image is never fetched (a remote image is a tracking beacon and a way to
-// leak what the model saw): it shows its alt text and the address instead.
+// the app only after the person confirms the address. Images show alt-text buttons and load only when the person opens their viewer.
 
 const LINK = "text-primary underline underline-offset-4 hover:opacity-80";
 const BLOCKED = "text-muted-foreground line-through decoration-dotted";
@@ -38,10 +39,12 @@ function mathSource(node: Element): string {
 }
 const DefaultCode = defaultComponents.code!;
 const MarkdownPre: NonNullable<Components["pre"]> = ({ children, node }) => {
+  const { isAnimating } = useContext(StreamdownContext);
   const code = node?.children.find((child): child is Element => child.type === "element" && child.tagName === "code");
   const source = code === undefined ? "" : nodeText(code);
   const className = code?.properties.className;
   const language = /language-([^\s]+)/.exec(Array.isArray(className) ? className.join(" ") : String(className ?? ""))?.[1] ?? "text";
+  if (language === "vega-lite" || language === "vega") return <RichBlock type={language === "vega" ? "Vega" : "Vega-Lite"} copyText={() => source}><Suspense fallback={<p role="status" className="p-3 text-xs text-muted-foreground">Loading chart?</p>}><VegaChart source={source} language={language} streaming={isAnimating} /></Suspense></RichBlock>;
   if (language !== "mermaid") return <CodeFence text={source} language={language} />;
   return <RichBlock type="Mermaid" copyText={() => source}>
     {language === "mermaid" && isValidElement(children)
@@ -58,7 +61,7 @@ const MarkdownTable: NonNullable<Components["table"]> = ({ children }) => {
 };
 const MarkdownSpan: NonNullable<Components["span"]> = ({ children, className, node, ...props }) => {
   if (className?.split(" ").includes("katex-display") && node !== undefined) {
-    return <RichBlock type="KaTeX" copyText={() => mathSource(node)}><div className="overflow-x-auto rounded-b-md bg-muted p-2"><span className={className}>{children}</span></div></RichBlock>;
+    return <RichBlock type="KaTeX" copyText={() => mathSource(node)}><div className="overflow-x-auto bg-muted"><span className={className}>{children}</span></div></RichBlock>;
   }
   return <span {...props} className={className}>{children}</span>;
 };
@@ -113,13 +116,8 @@ const components: Components = {
       </a>
     );
   },
-  img({ alt, src }) {
-    return (
-      <span className="text-muted-foreground italic" title={src}>
-        [image: {alt === undefined || alt === "" ? "no description" : alt}]
-      </span>
-    );
-  },
+  img: ({ alt, src }) => <MarkdownImage {...(alt === undefined ? {} : { alt })} {...(src === undefined ? {} : { src })} />,
+
 };
 
 const urlTransform = (url: string): string => safeLinkUrl(url) ?? "";

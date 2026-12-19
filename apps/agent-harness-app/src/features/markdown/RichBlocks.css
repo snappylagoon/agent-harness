@@ -28,31 +28,63 @@
 [data-type="Mermaid"] svg .actor-line { stroke: var(--muted-foreground) !important; }
 [data-type="Mermaid"] svg marker path { fill: var(--muted-foreground) !important; stroke: var(--muted-foreground) !important; }
 
-/* clip-path preserves rounded clipping without creating an overflow scroll ancestor. */
-[data-slot="markdown-rich-block"] { clip-path: inset(0 round var(--radius-md)); }
+/* One clipped surface with an independent border drawn over sticky children. */
+[data-slot="markdown-rich-block"] {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  clip-path: inset(0 round var(--radius-md));
+  background: var(--background);
+}
+[data-slot="markdown-rich-block"]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 20;
+}
+[data-slot="rich-block-content"] { min-width: 0; border-radius: inherit; }
+[data-code-block="true"] { --rich-block-background: var(--code-block-background); background: var(--code-block-background); }
 [data-slot="markdown-block-header"] {
   background: var(--rich-block-background, var(--muted));
   border-bottom: 1px solid transparent;
-  padding: var(--rich-block-header-padding-y) var(--rich-block-header-padding-x);
+  /* Reserve the sticky padding from the start: scrolling never changes block height. */
+  padding: calc(var(--rich-block-header-padding-y) + var(--rich-block-header-sticky-padding)) var(--rich-block-header-padding-x) var(--rich-block-header-padding-y);
+  transition: border-color 140ms ease;
 }
-[data-header-position="sticky"] > [data-slot="markdown-block-header"],
-[data-header-position="end"] > [data-slot="markdown-block-header"] {
-  padding-top: calc(var(--rich-block-header-padding-y) + var(--rich-block-header-sticky-padding));
-}
-[data-code-block="true"] {
-  --rich-block-background: var(--code-block-background);
-  border: 1px solid var(--border);
+[data-header-position="flow"] > [data-slot="markdown-block-header"] { border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0; }
+[data-header-position="sticky"][data-code-block="true"] > [data-slot="markdown-block-header"] { border-bottom-color: var(--border); }
+[data-header-position="end"] > [data-slot="markdown-block-header"] { border-radius: 0 0 calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px); }
+
+/* Overlaid controls share the content's grid cell, so no blank header or square table top. */
+[data-floating-controls="true"] { display: grid; grid-template-columns: minmax(0, 1fr); }
+[data-floating-controls="true"] > [data-slot="rich-block-content"],
+[data-floating-controls="true"] > [data-slot="markdown-block-header"] { grid-area: 1 / 1; }
+[data-floating-controls="true"] > [data-slot="markdown-block-header"] {
+  align-self: start;
+  justify-self: end;
+  margin: 8px;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--code-block-background);
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
 }
-[data-transparent-header="true"] > [data-slot="markdown-block-header"] { background: transparent; }
-[data-header-position="sticky"] > [data-slot="markdown-block-header"] { border-bottom-color: var(--border); }
-/* Opaque backing fills the rounded/transparent sliver above a stuck header. Tables remain transparent. */
-[data-transparent-header="false"][data-header-position="sticky"] > [data-slot="markdown-block-header"]::before {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--rich-block-header-padding-y)) 0 0;
-  background: var(--rich-block-background, var(--muted));
-  z-index: -1;
-}
-[data-header-position="end"] > [data-slot="markdown-block-header"] { border-radius: 0 0 var(--radius-md) var(--radius-md); }
+[data-floating-controls="true"]:hover > [data-slot="markdown-block-header"],
+[data-floating-controls="true"]:focus-within > [data-slot="markdown-block-header"] { opacity: 1; pointer-events: auto; }
+[data-floating-controls="true"] [data-slot="markdown-block-actions"] { border-radius: var(--radius-md); background: color-mix(in oklab, var(--background) 90%, transparent); padding: 2px; }
+[data-type="Table"] { border: 0; background: transparent; }
+[data-type="Table"]::after { display: none; }
+[data-type="Table"] [data-slot="table-container"] { border-radius: var(--radius-md); }
+[data-type="Mermaid"] [data-streamdown="mermaid-block"] { padding: 0; border-radius: inherit; background: var(--background); }
+[data-type="Mermaid"] [data-streamdown="mermaid-block"] > div:last-child { border: 0; border-radius: inherit; }
+[data-slot="visual-content"] [data-streamdown="mermaid"],
+[data-slot="visual-content"] [data-streamdown="mermaid"] > div { max-height: none; overflow: visible; }
+[data-type="KaTeX"] > [data-slot="rich-block-content"] { overflow-x: auto; }
+@media (hover: none) { [data-floating-controls="true"] > [data-slot="markdown-block-header"] { opacity: 1; pointer-events: auto; } }
+@media (prefers-reduced-motion: reduce) { [data-slot="markdown-block-header"] { transition: none; } }

@@ -1,7 +1,8 @@
-import { useRef } from "react";
+import { useReducer, useRef } from "react";
 import { ChevronDownIcon, PlusIcon, SettingsIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { reduceSplitAction, SPLIT_ACTION_IDLE, SplitActionEvent, SplitActionPhase } from "@/components/ui/lib/split-action";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AttachmentsControl } from "../../features/attachments/AttachmentsControl";
 import { GLOBAL_WORKSPACE } from "../../features/navigation/Routes";
@@ -28,23 +29,25 @@ export type HeaderApi = {
 function NewSessionButton() {
   const openSession = useOpenSession();
   const restoreTriggerFocus = useRef(true);
+  const [split, dispatchSplit] = useReducer(reduceSplitAction, SPLIT_ACTION_IDLE);
   const workspace = useResolvedWorkspace();
   const navigation = useWorkspaceNavigation();
   const plan = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const path = plan.kind === NewSessionKind.Orchestrator ? plan.path : SESSIONS_ROUTE;
   return (
-    <div role="group" aria-label="New session" className="inline-flex shrink-0 items-center rounded-lg hover:bg-muted/50 has-focus-visible:bg-muted/50">
+    <div role="group" aria-label="New session" data-split-state={split.phase} className="inline-flex shrink-0 items-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 has-focus-visible:bg-primary/90 data-[split-state=open]:bg-primary/90">
       <Tip label="New session" side="bottom">
-        <Button variant="ghost" size="sm" className="h-(--chrome-control-height) rounded-r-none" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
+        <Button size="sm" className="h-(--chrome-control-height) rounded-r-none bg-transparent focus-visible:bg-primary/80" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
           <PlusIcon data-icon="inline-start" />
           <span className="hidden @xl/chat:inline">New session</span>
         </Button>
       </Tip>
-      <DropdownMenu onOpenChange={(open) => {
+      <DropdownMenu open={split.phase === SplitActionPhase.MenuOpen} onOpenChange={(open) => {
+        dispatchSplit({ type: open ? SplitActionEvent.Opened : SplitActionEvent.Closed });
         if (open) restoreTriggerFocus.current = true;
       }}>
         <Tip label="Choose agent for new session" side="bottom">
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="size-(--chrome-control-height) rounded-l-none" aria-label="Choose agent for new session" />}>
+          <DropdownMenuTrigger render={<Button size="icon-sm" className="size-(--chrome-control-height) rounded-l-none bg-transparent focus-visible:bg-primary/80 aria-expanded:bg-primary/80" aria-label="Choose agent for new session" />}>
             <ChevronDownIcon />
           </DropdownMenuTrigger>
         </Tip>

@@ -1,7 +1,9 @@
 import type { IDockviewHeaderActionsProps } from "dockview-react";
+import { useReducer } from "react";
 import { FileDiffIcon, GlobeIcon, LayoutGridIcon, MessageCirclePlusIcon, PlugIcon, PlusIcon, SquareTerminalIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { reduceSplitAction, SPLIT_ACTION_IDLE, SplitActionEvent, SplitActionPhase } from "@/components/ui/lib/split-action";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useClient } from "../../client/ClientProvider";
 import { notifyError } from "../../lib/Toast";
@@ -50,20 +52,21 @@ function PlusMenu({ scope, group, align }: { scope: LayoutScope; group: IDockvie
   const { doc } = useLayout(scope);
   const terminals = useTerminalsAvailable();
   const plugins = usePaneEntries().filter((entry) => entry.replaces === undefined);
+  const [split, dispatchSplit] = useReducer(reduceSplitAction, SPLIT_ACTION_IDLE);
 
   const onGroup = (): void => group.activePanel?.api.setActive();
   return (
-    <DropdownMenu onOpenChange={(open) => (open ? onGroup() : undefined)}>
+    <DropdownMenu onOpenChange={(open) => { if (open) onGroup(); else dispatchSplit({ type: SplitActionEvent.Closed }); }}>
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" className="size-(--chrome-control-height)" aria-label={PLUS_MENU_TEXT.trigger} data-dock-plus="true" />}>
         <PlusIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-60">
-        <div className="flex items-stretch rounded-md hover:bg-accent/50 has-focus-visible:bg-accent/50">
+        <div data-split-state={split.phase} className="flex items-stretch rounded-md hover:bg-accent/50 has-focus-visible:bg-accent/50 data-[split-state=open]:bg-accent/50">
           <DropdownMenuItem className="min-w-0 flex-1 rounded-r-none focus:not-hover:not-focus-visible:bg-transparent hover:bg-accent" onClick={() => void openChat(null)}>
             <MessageCirclePlusIcon />
             {PLUS_MENU_TEXT.newChat}
           </DropdownMenuItem>
-          <DropdownMenuSub>
+          <DropdownMenuSub open={split.phase === SplitActionPhase.MenuOpen} onOpenChange={(open) => dispatchSplit({ type: open ? SplitActionEvent.Opened : SplitActionEvent.Closed })}>
             <DropdownMenuSubTrigger aria-label="Choose agent for new chat" className="justify-center rounded-l-none px-2 focus:not-hover:not-focus-visible:not-data-popup-open:bg-transparent hover:bg-accent" />
             <DropdownMenuSubContent className="w-64" aria-label="Choose agent for new chat">
               <AgentSessionMenuItems onChoose={(agent) => void openChat(agent)} />

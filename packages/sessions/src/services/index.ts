@@ -51,6 +51,8 @@ export * from "./SessionApprovals";
 export * from "./SessionApprovalClaims";
 export * from "./SessionJobs";
 export * from "./Issues";
+export * from "./DelegateIssues";
+export * from "./ReviewRun";
 export * from "./Projects";
 export * from "./ProjectWorkspaces";
 export * from "./TaskFolderMaker";

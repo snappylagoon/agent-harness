@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { EventType } from "@agent-harness/event-bus";
 
-import { keys } from "../../apps/agent-harness-app/src/client/Query";
-import { INVALIDATES } from "../../apps/agent-harness-app/src/features/events/invalidation";
-import { LayoutScopeKind, PaneKind } from "../../apps/agent-harness-app/src/features/layout/Constants";
-import { defaultLayout, openPane } from "../../apps/agent-harness-app/src/features/layout/Layout";
-import { paneKindsAvailable } from "../../apps/agent-harness-app/src/features/layout/PaneHost";
-import { projectVisibleTasks, reconcileProjectTasks } from "../../apps/agent-harness-app/src/features/layout/ProjectTasks";
-import { projectTasksPaneId } from "../../apps/agent-harness-app/src/features/layout/ProjectTasksIdentity";
-import { RowAction, RowKind, rowActions } from "../../apps/agent-harness-app/src/features/sidebar/RowMenu";
+import { keys } from "@agent-harness/app/client/Query";
+import { INVALIDATES } from "@agent-harness/app/features/events/invalidation";
+import { LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
+import { defaultLayout, openPane } from "@agent-harness/app/features/layout/Layout";
+import { paneKindsAvailable } from "@agent-harness/app/features/layout/PaneHost";
+import { projectVisibleTasks, reconcileProjectTasks } from "@agent-harness/app/features/layout/ProjectTasks";
+import { projectTasksPaneId } from "@agent-harness/app/features/layout/ProjectTasksIdentity";
+import { RowAction, RowKind, rowActions } from "@agent-harness/app/features/sidebar/RowMenu";
 
 describe("Task Board plugin UI availability & placement preservation", () => {
   test("disabling Task Board hides the Tasks pane from dock projection while preserving saved placement for re-enable", () => {

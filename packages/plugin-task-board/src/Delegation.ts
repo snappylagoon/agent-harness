@@ -1,18 +1,19 @@
 import { IssueLinkRole } from "@agent-harness/core";
 import type { Issue, IssueLink } from "@agent-harness/sessions";
-import { IssueService } from "@agent-harness/sessions/services/Issues";
 import {
+  IssueService,
+  RunKind,
   childLabels,
   delegateBrief,
   delegateResultNotes,
   linkedTurnOf,
   reviewBrief,
+  runKindOf,
   settleIssueFor,
   settleOf,
   startIssueFor,
   startReviewFor,
-} from "@agent-harness/sessions/services/DelegateIssues";
-import { RunKind, runKindOf } from "@agent-harness/sessions/services/ReviewRun";
+} from "@agent-harness/sessions/services";
 import type { DelegatePrepareInput, DelegatePreparedRun, IDelegateLifecycle } from "@agent-harness/sessions/services";
 
 export interface ITaskBoardDelegationTracker {

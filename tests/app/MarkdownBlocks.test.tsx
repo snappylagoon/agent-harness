@@ -5,7 +5,7 @@ import { splitBlocks } from "@agent-harness/app/features/markdown/Blocks";
 import { Markdown, MarkdownBlock } from "@agent-harness/app/features/markdown/Markdown";
 import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
 import { native } from "@agent-harness/app/native/Native";
-import { cleanup, fireEvent, releaseDom, render } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 
 // A streamed answer: its finished blocks are parsed once, the output is the one of the whole text, and a cut is made only where it cannot change the parse.
 
@@ -73,4 +73,50 @@ test.each([false, true])("external links require native confirmation: accepted=%
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(open.mock.calls).toEqual(accepted ? [["https://example.com/docs"]] : []);
   } finally { confirm.mockRestore(); open.mockRestore(); }
+});
+
+const DISPLAY_TABLE = "| Display | Resolution | Role |\n|---|---:|:---:|\n| DISPLAY1 | 2048×1152 | Primary |\n| DISPLAY5 | 2560×1440 | Secondary |\n| DISPLAY2 | 2560×1440 | Secondary |";
+test.each([false, true])("message tables render as cells while streaming=%s", (streaming) => {
+  const view = render(<Markdown streaming={streaming}>{DISPLAY_TABLE}</Markdown>);
+  const table = within(view.getByRole("table"));
+  expect(table.getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Display", "Resolution", "Role"]);
+  expect(table.getAllByRole("row").slice(1).map(row => within(row).getAllByRole("cell").map(cell => cell.textContent))).toEqual([
+    ["DISPLAY1", "2048×1152", "Primary"], ["DISPLAY5", "2560×1440", "Secondary"], ["DISPLAY2", "2560×1440", "Secondary"],
+  ]);
+  expect(table.getAllByRole("columnheader")[1]?.style.textAlign).toBe("right");
+});
+
+test.each([
+  ["ts", 'const message = "hello";\n'],
+  ["py", 'message = "hello"\nprint(message)\n'],
+  ["pwsh", '$message = "hello"\nWrite-Output $message\n'],
+  ["rs", 'fn main() { println!("hello"); }\n'],
+])("fenced %s code highlights without changing text", async (language, text) => {
+  const view = render(<Markdown>{`\`\`\`${language}\n${text}\`\`\``}</Markdown>);
+  await waitFor(() => expect(view.container.querySelector("pre code span[style]")).not.toBeNull());
+  const code = view.container.querySelector("pre code")!;
+  expect(code.textContent).toBe(text);
+  expect(new Set(Array.from(code.querySelectorAll<HTMLElement>("span[style]")).map(span => span.style.getPropertyValue("--shiki-light"))).size).toBeGreaterThan(1);
+});
+
+test.each(["", "unknown-language"])("code with language %s stays readable as plain text", (language) => {
+  const text = "literal <tag> text\n";
+  const view = render(<Markdown>{`\`\`\`${language}\n${text}\`\`\``}</Markdown>);
+  expect(view.container.querySelector("pre code")?.textContent).toBe(text);
+  expect(view.container.querySelector("pre code span[style]")).toBeNull();
+});
+
+test("switching a code block's language discards previous highlighting", async () => {
+  const view = render(<Markdown>{"```ts\nconst before = 1;\n```"}</Markdown>);
+  view.rerender(<Markdown>{'```py\nmessage = "after"\n```'}</Markdown>);
+  await waitFor(() => expect(view.container.querySelector("pre code span[style]")).not.toBeNull());
+  expect(view.container.querySelector("pre code")?.textContent).toBe('message = "after"\n');
+  expect(view.container.querySelector("pre code")?.getAttribute("data-language")).toBe("py");
+});
+
+test("streamed code retains all lines as new syntax arrives", async () => {
+  const view = render(<Markdown streaming>{"```ts\nconst first = 1;\n"}</Markdown>);
+  await waitFor(() => expect(view.container.querySelector("pre code span[style]")).not.toBeNull());
+  view.rerender(<Markdown streaming>{"```ts\nconst first = 1;\nconst second = 2;"}</Markdown>);
+  expect(view.container.querySelector("pre code")?.textContent).toBe("const first = 1;\nconst second = 2;\n");
 });

@@ -1,6 +1,8 @@
-import { memo } from "react";
-import { Block, Streamdown } from "streamdown";
+import { Fragment, memo } from "react";
+import { Block, Streamdown, defaultRemarkPlugins } from "streamdown";
 import type { BlockProps, Components, StreamdownProps } from "streamdown";
+import { useHighlightedCode } from "@/components/ui/hooks/use-highlighted-code";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { native } from "../../native/Native";
 import { probeRender } from "../../lib/RenderProbe";
@@ -14,6 +16,22 @@ import { safeLinkUrl } from "./Sanitize";
 const LINK = "text-primary underline underline-offset-4 hover:opacity-80";
 const BLOCKED = "text-muted-foreground line-through decoration-dotted";
 const CODE = "rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.8125rem]";
+
+/** Reuse the app's lazy Shiki loader and incremental line cache; keep our own code surface and typography. */
+function HighlightedCode({ text, language, className }: { text: string; language: string; className: string }) {
+  const lines = useHighlightedCode(text, language);
+  return <code className={`${className} ${CODE}`} data-language={language}>
+    {lines.map((line, index) => <Fragment key={index}>{index === 0 ? null : "\n"}{line}</Fragment>)}
+    {text.endsWith("\n") ? "\n" : null}
+  </code>;
+}
+
+const MarkdownCode: NonNullable<Components["code"]> = ({ children, className }) => {
+  const language = /\blanguage-([^\s]+)/.exec(className ?? "")?.[1];
+  return language !== undefined && className !== undefined && typeof children === "string"
+    ? <HighlightedCode key={language} text={children} language={language} className={className} />
+    : <code className={className === undefined ? CODE : `${className} ${CODE}`}>{children}</code>;
+};
 
 // The look of formatted text: Tailwind classes on each element (there is no typography plugin and no global element CSS).
 const components: Components = {
@@ -33,7 +51,13 @@ const components: Components = {
   blockquote: ({ children }) => <blockquote className="mb-2! border-l-2 pl-3 text-muted-foreground">{children}</blockquote>,
   hr: () => <hr className="my-3!" />,
   pre: ({ children }) => <pre className="mb-2! overflow-auto rounded-md bg-muted p-2 font-mono text-[0.8125rem] [&_code]:bg-transparent [&_code]:p-0">{children}</pre>,
-  code: ({ children, className }) => <code className={className === undefined ? CODE : `${className} ${CODE}`}>{children}</code>,
+  code: MarkdownCode,
+  table: ({ children }) => <Table className="mb-2!">{children}</Table>,
+  thead: ({ children }) => <TableHeader>{children}</TableHeader>,
+  tbody: ({ children }) => <TableBody>{children}</TableBody>,
+  tr: ({ children }) => <TableRow>{children}</TableRow>,
+  th: ({ children, style }) => <TableHead style={style}>{children}</TableHead>,
+  td: ({ children, style }) => <TableCell style={style}>{children}</TableCell>,
   a({ href, children }) {
     const url = href === undefined ? null : safeLinkUrl(href);
     if (url === null) {
@@ -69,6 +93,7 @@ const components: Components = {
 
 const urlTransform = (url: string): string => safeLinkUrl(url) ?? "";
 const noPlugins: [] = [];
+const remarkPlugins = Object.values(defaultRemarkPlugins);
 const singleBlock = (text: string): string[] => [text];
 const linkSafety = { enabled: false } as const; // Our link component owns confirmation and native opening.
 
@@ -78,9 +103,9 @@ const StreamdownBlock = memo(function StreamdownBlock(props: BlockProps) {
   return <Block {...props} />;
 });
 
-/** One theme and safety policy for every formatted surface; optional library plugins do not alter our existing Markdown dialect. */
+/** One theme and safety policy for every formatted surface; GFM enables tables while raw HTML stays disabled. */
 const markdownOptions = {
-  components, urlTransform, remarkPlugins: noPlugins, rehypePlugins: noPlugins,
+  components, urlTransform, remarkPlugins, rehypePlugins: noPlugins,
   controls: false, linkSafety, BlockComponent: StreamdownBlock,
   className: "min-w-0 break-words space-y-0", parseIncompleteMarkdown: false,
 } satisfies Omit<StreamdownProps, "children">;

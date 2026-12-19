@@ -21,12 +21,22 @@ definitions. Streamdown memoizes the blocks: a delta updates the open block,
 rather than reparsing all finished blocks. Ending the stream permits one final
 pass per block to turn incomplete-syntax repair off.
 
-The integration deliberately keeps the existing CommonMark dialect and custom
-elements. Default remark/rehype plugins, library controls and the library's link
-confirmation are disabled. Raw HTML remains escaped text, images remain alt-text
-placeholders, and links retain `safeLinkUrl`, the app's confirmation and the native
-external opener. Code blocks keep the existing theme styling. Optional code,
-math and diagram plugins are not installed.
+Streamdown's default remark plugins enable GitHub-flavored Markdown, including
+tables. Tables use the app's shared Table components: headers, aligned cells,
+row borders and horizontal overflow follow the existing styling and tokens.
+Raw-HTML rehype plugins, library controls and the library's link confirmation
+remain disabled. Raw HTML stays escaped text, images stay alt-text placeholders,
+and links retain `safeLinkUrl`, the app's confirmation and the native opener.
+
+Fenced code reuses `components/ui/hooks/use-highlighted-code.ts` and the app's
+existing lazy Shiki highlighter. It uses the same GitHub light/dark syntax palette
+as the diff viewer while preserving the Markdown code surface: `--muted`, font,
+padding and radius tokens. Finished lines are cached while code streams; a new
+language or replaced content resets that cache, and stale language loads are
+ignored. Unsupported or unspecified languages remain plain code. PowerShell
+(`pwsh`, `ps1`) and Rust (`rs`) join the existing language/alias map. Inline code
+keeps its existing appearance. No additional code, math or diagram plugin is
+installed.
 
 `src/index.css` includes Streamdown's structural utilities with Tailwind's
 `@source`; element styling remains in the custom components. The app directly
@@ -38,6 +48,11 @@ modes, native link confirmation, cross-block parsing and incremental rendering.
 A built-app browser check on 2026-12-19 compared 15 rendered elements against the
 previous classes in light and dark mode and with overridden `--muted` and
 `--primary` tokens: typography, spacing, padding, radii and colors matched.
+A subsequent check at 1024 × 768 rendered the three-display table and highlighted
+TypeScript/PowerShell in actual messages. An 814px-wide table scrolled within its
+661px container without document overflow. Light/dark palettes switched, and
+overridden `--muted`, `--border` and `--radius` values changed the code/table
+surfaces while retaining 8px code padding and 13px code text.
 
 Upstream references: [components](https://streamdown.ai/docs/components),
 [configuration](https://streamdown.ai/docs/configuration),

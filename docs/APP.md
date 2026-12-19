@@ -692,6 +692,15 @@ unmounted panes have metadata only. Excerpts omit controls, screen-reader-only
 labels and unsent composer drafts. Base UI owns the hover delay/cancellation;
 the existing native-browser occlusion lease keeps the preview above native panes.
 
+During tab dragging, Dockview's `dndTabIndicator: "line"` theme option marks
+the actual insertion boundary with a narrow vertical line. `dock-theme.css`
+styles its native drag-image clone as an icon-and-title pill, hiding the close
+control. `DockviewView` owns Idle/Dragging transitions; `TabPreview` suppresses
+hover cards while dragging and closes them on that transition. Drop, drag end,
+Escape and window blur restore normal previews. Native drag startup fires a
+pointer cancellation; only the drag end releases suppression. Pane-body
+drop previews and layout persistence remain owned by Dockview.
+
 - **Palette labels.** A dock command's label is in its own element (the shortcut is a second one), so a test that looks for the exact label text finds the item (`Split right`, `Open browser pane`); the WebView2 specs click `getByText(label, { exact: true })`.
 - **An address of another project opens in its own scope.** The session address is applied to the layout only when the dock shows the scope of that session's project (else the scope moves first): a session of another project no longer replaces a pane of the project dock still on screen (`PaneHost`, `useRootScope().reading`).
 - **Kinds.** `paneKindsAvailable({terminals})` lists chats, Tasks and Browser, and terminals only when the host advertises them (`meta.info`, `features.terminals`, read by `useTerminalsAvailable`). Without it the palette has no terminal command and a restored terminal pane says "This host does not run terminals."

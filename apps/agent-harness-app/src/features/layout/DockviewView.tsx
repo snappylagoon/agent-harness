@@ -25,7 +25,7 @@ import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
 import type { TabMenuPoint } from "./TabContextMenu";
 import { tabIconOf } from "./TabIcons";
 import { FadeText } from "@/components/ui/fade-text";
-import { TabPreview } from "./TabPreview";
+import { TabDragContext, TabDragPhase, TabPreview } from "./TabPreview";
 import { isTabColor, TAB_COLOR_PAINT, renameTab } from "./TabMenu";
 
 // The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
@@ -163,15 +163,20 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
 const carriesSession = (event: unknown): event is DragEvent => typeof DragEvent !== "undefined" && event instanceof DragEvent && event.dataTransfer?.types.includes(SESSION_DRAG_MIME) === true;
 
 export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, afterTabsActions, onClosePane, onUpdate }: DockviewViewProps) {
+  // Idle --native dragstart--> Dragging --drop/end/blur/Escape--> Idle.
+  // Dockview still owns the payload, insertion boundary and persisted reorder.
+  const [tabDragPhase, setTabDragPhase] = useState<(typeof TabDragPhase)[keyof typeof TabDragPhase]>(TabDragPhase.Idle);
   const dragOcclusion = useRef<(() => void) | null>(null);
   const menuOcclusion = useRef<(() => void) | null>(null);
   const beginDrag = (): void => { dragOcclusion.current ??= occludeBrowsers(); };
   const beginMenu = (): void => { menuOcclusion.current ??= occludeBrowsers(); };
+  // Native drag startup sends pointercancel as it takes ownership of the pointer;
+  // it is not the end of the drag. Release on the drag's actual terminal events.
   useEffect(() => {
-    const release = (): void => { dragOcclusion.current?.(); dragOcclusion.current=null; menuOcclusion.current?.(); menuOcclusion.current=null; };
+    const release = (): void => { setTabDragPhase(TabDragPhase.Idle); dragOcclusion.current?.(); dragOcclusion.current=null; menuOcclusion.current?.(); menuOcclusion.current=null; };
     const key = (event: KeyboardEvent): void => { if (["Escape","Enter"].includes(event.key)) release(); };
-    window.addEventListener("dragend",release,true);window.addEventListener("drop",release,true);window.addEventListener("pointercancel",release,true);window.addEventListener("pointerdown",release,true);window.addEventListener("blur",release);window.addEventListener("keydown",key,true);
-    return () => { release();window.removeEventListener("dragend",release,true);window.removeEventListener("drop",release,true);window.removeEventListener("pointercancel",release,true);window.removeEventListener("pointerdown",release,true);window.removeEventListener("blur",release);window.removeEventListener("keydown",key,true); };
+    window.addEventListener("dragend",release,true);window.addEventListener("drop",release,true);window.addEventListener("pointerdown",release,true);window.addEventListener("blur",release);window.addEventListener("keydown",key,true);
+    return () => { release();window.removeEventListener("dragend",release,true);window.removeEventListener("drop",release,true);window.removeEventListener("pointerdown",release,true);window.removeEventListener("blur",release);window.removeEventListener("keydown",key,true); };
   }, []);
   const rightActions = useMemo(() => function RightActions(props: IDockviewHeaderActionsProps) {
     return <>{headerActions === undefined ? null : createElement(headerActions, props)}<RightHeaderSpace {...props} /></>;
@@ -256,10 +261,12 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   };
 
   return (
-    <div ref={rootRef} data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStartCapture={beginDrag} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
+    <div ref={rootRef} data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStart={(event) => { if (!event.defaultPrevented) { beginDrag(); setTabDragPhase(TabDragPhase.Dragging); } }} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
+      <TabDragContext.Provider value={tabDragPhase}>
       <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><UpdateLayout.Provider value={onUpdate}><CloseTab.Provider value={onClosePane ?? null}>
         <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} leftHeaderActionsComponent={afterTabsActions} rightHeaderActionsComponent={rightActions} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
       </CloseTab.Provider></UpdateLayout.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
+      </TabDragContext.Provider>
     </div>
   );
 }

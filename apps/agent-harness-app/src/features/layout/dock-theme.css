@@ -36,6 +36,44 @@
   color: var(--foreground);
 }
 
+/* Dockview's line indicator follows its actual left/right insertion boundary;
+   pane-body split previews keep their existing fill. */
+.dock-theme .dv-drop-target-container .dv-drop-target-anchor.dv-drop-target-anchor-line,
+.dock-theme .dv-drop-target > .dv-drop-target-dropzone > .dv-drop-target-selection.dv-drop-target-selection-line {
+  background-color: var(--dv-drag-over-border-color);
+}
+
+/* Dockview clones the tab and copies computed styles inline for its native
+   drag image. Override only that clone: a compact icon/title pill, no close
+   control, tab separator or transparent background. */
+.dv-tab-ghost-drag {
+  box-sizing: border-box !important;
+  width: var(--workspace-tab-width) !important;
+  min-width: 0 !important;
+  height: var(--chrome-control-height) !important;
+  padding: 0 8px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-md) !important;
+  background: var(--popover) !important;
+  color: var(--popover-foreground) !important;
+}
+.dv-tab-ghost-drag .dv-default-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+.dv-tab-ghost-drag .dv-default-tab-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.dv-tab-ghost-drag .dv-default-tab-action,
+.dv-tab-ghost-drag::before,
+.dv-tab-ghost-drag::after {
+  display: none !important;
+}
+
 /* The library still allocates the full group minus its real tab header. The
    pane renderer owns the inset body, including overlay-rendered chat panes. */
 

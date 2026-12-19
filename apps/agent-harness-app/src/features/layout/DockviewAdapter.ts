@@ -30,7 +30,7 @@ export const DOCKVIEW_OPTIONS = { defaultRenderer: "always", disableFloatingGrou
  * The theme given to the library: our class (dock-theme.css maps the library variables to the app tokens) instead of its default dark one. A module
  * constant, so the library never sees a new object.
  */
-export const DOCK_THEME = { name: "shadcn", className: "dock-theme", tabGroupIndicator: "none" } as const;
+export const DOCK_THEME = { name: "shadcn", className: "dock-theme", tabGroupIndicator: "none", dndTabIndicator: "line" } as const;
 
 /** How a pane is kept: chats, terminals, browsers and plugin panes keep their DOM while hidden (a draft, a scroll place, a running shell, an iframe); the Tasks board is read again when shown, so it unmounts while hidden. */
 export const rendererOf = (kind: string): "always" | "onlyWhenVisible" => (kind === PaneKind.Tasks ? "onlyWhenVisible" : "always");

@@ -23,6 +23,9 @@ const LITERAL_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|
 const colourVariable = (name: string): boolean => /color|background|border/.test(name) && !/size|radius|width|transition|delay|duration/.test(name);
 
 describe("dock theme", () => {
+  test("tab drops use the library's insertion line instead of a half-tab fill", () => {
+    expect(DOCK_THEME.dndTabIndicator).toBe("line");
+  });
   test("the library is given our theme class, not its default one", () => {
     expect(DOCK_THEME.className).toBe("dock-theme");
     expect(DOCK_THEME.name).not.toMatch(/abyss|dark|light/i);

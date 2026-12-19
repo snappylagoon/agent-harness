@@ -16,10 +16,12 @@ export type AiCatalogTool = {
   readonly server: string;
   /** The server's tools are left out of `specs` until loaded. */
   readonly onDemand: boolean;
+  /** True when deferred for an on-demand skill (`SKILL_TURN_TOOLS`) rather than an MCP server. */
+  readonly viaSkill?: boolean;
 };
 
 /** Which server a registry tool belongs to, and whether that server loads on demand; `null` for any other tool. */
-export type AiServerOf = (toolName: string) => { readonly id: string; readonly onDemand: boolean } | null;
+export type AiServerOf = (toolName: string) => { readonly id: string; readonly onDemand: boolean; readonly viaSkill?: boolean } | null;
 
 /**
  * The tools of one run: what a runtime serves of the enabled list, and what the run may offer.
@@ -117,7 +119,7 @@ export async function resolveTools(
   for (const spec of permitted) {
     const server = serverOf?.(spec.tool.name) ?? null;
     if (server !== null) {
-      catalog.set(spec.tool.name, { spec, server: server.id, onDemand: server.onDemand });
+      catalog.set(spec.tool.name, { spec, server: server.id, onDemand: server.onDemand, ...(server.viaSkill === true ? { viaSkill: true } : {}) });
     }
   }
   const served = new Set([...permitted, ...clientTools].map((spec) => spec.tool.name));

@@ -19,7 +19,7 @@ import { AiRole, aiMessageExtensions, AiMessageSchema } from "@agent-harness/cor
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { AiAgentEventKind } from "@agent-harness/agent";
 import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
-import { ScriptedGenerator, answer, chatToolNames, eventsOf } from "./EngineSupport";
+import { ScriptedGenerator, answer, chatToolNames, eventsOf, toolCall } from "./EngineSupport";
 import { AT } from "./support";
 
 // A skill that names tools in `allowed-tools` (docs/specs/2026-12-16-composer-pills-and-skill-loading-plan.md, 11.3): a deferred
@@ -116,5 +116,64 @@ describe("skillToolsFor: which names an allowed-tools entry means", async () => 
     { name: "an offered tool needs nothing", entry: "notes___add", load: [] },
   ])("$name", ({ entry, load }) => {
     expect(skillToolsFor(toolset, [{ name: "s", allowedTools: [entry] }])[0]).toEqual({ skill: "s", load, unavailable: [] });
+  });
+});
+
+describe("mid-turn skill loading and SKILL_TURN_TOOLS on-demand activation", () => {
+  test("calling skills op load mid-turn loads deferred allowed-tools on the next pass and reports tool availability", async () => {
+    const w = world(
+      ["docs___read"],
+      toolCall("skills", { id: "c1", input: { skill_name: "docs-skill" } }),
+      toolCall("docs___read", { id: "c2", input: {} }),
+      answer("done"),
+    );
+    const events: AiAgentEvent[] = [];
+    const response = await w.agent.request("help me").onEvent((event) => void events.push(event));
+    expect(response.status).toBe("completed");
+    // Pass 1: docs___read is deferred (not offered yet)
+    expect(chatToolNames(w.generator.requests[0] as ChatRequest)).not.toContain("docs___read");
+    // Pass 2: after skills op load, docs___read is now offered to the model
+    expect(chatToolNames(w.generator.requests[1] as ChatRequest)).toContain("docs___read");
+    expect(loadedRecords(turnOf(response)).map((record) => [record.tools, record.by])).toEqual([[["docs___read"], SKILL_LOADED_BY]]);
+    expect(eventsOf(events, AiAgentEventKind.SkillToolsChecked).map((e) => [e.skill, e.loaded])).toEqual([["docs-skill", ["docs___read"]]]);
+    // The skills tool result itself told the model which tools are available
+    const skillResultText = JSON.stringify(w.generator.requests[1]);
+    expect(skillResultText).toContain("Tools of this skill (available): docs___read");
+  });
+
+  test("computer-use skill defers SKILL_TURN_TOOLS until loaded mid-turn, then feeds them to the model without an MCP catalog", async () => {
+    const computerSkill = AiSkillSchema.parse({
+      name: "computer-use",
+      description: "Operate one granted desktop window",
+      template: "Use computer_apps then computer_screenshot.",
+      directory: "config/skills/computer-use",
+      loading: "on_demand",
+    });
+    const generator = new ScriptedGenerator(
+      toolCall("skills", { id: "c1", input: { skill_name: "computer-use" } }),
+      toolCall("computer_apps", { id: "c2", input: {} }),
+      answer("listed"),
+    );
+    const agent = new AiAgent("computer-test", {
+      model: "test:m",
+      client: generator,
+      clock: new ManualClock(AT),
+      ids: countingIds("id"),
+      tools: runtime("computer_apps", "computer_screenshot"),
+      skills: [computerSkill],
+    });
+    const response = await agent.request("list my monitors");
+    expect(response.status).toBe("completed");
+    // Pass 1: computer_* tools are deferred while computer-use is unloaded
+    expect(chatToolNames(generator.requests[0] as ChatRequest)).not.toContain("computer_apps");
+    expect(chatToolNames(generator.requests[0] as ChatRequest)).not.toContain("computer_screenshot");
+    // Pass 2: loading computer-use unlocks computer_apps and computer_screenshot for the model
+    expect(chatToolNames(generator.requests[1] as ChatRequest)).toContain("computer_apps");
+    expect(chatToolNames(generator.requests[1] as ChatRequest)).toContain("computer_screenshot");
+    // The skills tool result summarizes available vs unavailable tools
+    const pass2Payload = JSON.stringify(generator.requests[1]);
+    expect(pass2Payload).toContain("Tools of this skill (available): computer_apps, computer_screenshot");
+    expect(pass2Payload).toContain("Tools of this skill (unavailable):");
+    expect(pass2Payload).toContain("computer_attach (missing)");
   });
 });

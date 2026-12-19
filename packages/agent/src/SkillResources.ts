@@ -6,6 +6,7 @@
 
 import { SKILL_RESOURCE_KINDS, type SkillResourceKind } from "@agent-harness/core";
 import type { AiSkill } from "./skills/Skill";
+import type { AiToolSet } from "./tools/Toolset";
 
 /** The most conversations whose taken skills are held. */
 export const MAX_TAKEN_CONVERSATIONS = 64;
@@ -17,6 +18,7 @@ export const MAX_TAKEN_CONVERSATIONS = 64;
  */
 export class SkillsTaken {
   private readonly held = new Map<string, Set<string>>();
+  private readonly toolsets = new Map<string, AiToolSet>();
 
   /** Replace what a conversation has taken with what its transcript shows. */
   bind(conversationId: string | null, names: Iterable<string>): void {
@@ -24,8 +26,24 @@ export class SkillsTaken {
     this.held.delete(key);
     this.held.set(key, new Set(names));
     while (this.held.size > MAX_TAKEN_CONVERSATIONS) {
-      this.held.delete(this.held.keys().next().value as string);
+      const oldest = this.held.keys().next().value as string;
+      this.held.delete(oldest);
+      this.toolsets.delete(oldest);
     }
+  }
+
+  /** Bind the active turn's toolset for a conversation so `skills` op `load` can report tool availability. */
+  bindToolset(conversationId: string | null, toolset: AiToolSet): void {
+    const key = conversationId ?? "";
+    this.toolsets.delete(key);
+    this.toolsets.set(key, toolset);
+    while (this.toolsets.size > MAX_TAKEN_CONVERSATIONS) {
+      this.toolsets.delete(this.toolsets.keys().next().value as string);
+    }
+  }
+
+  toolset(conversationId: string | null): AiToolSet | undefined {
+    return this.toolsets.get(conversationId ?? "");
   }
 
   add(conversationId: string | null, name: string): void {
@@ -37,6 +55,10 @@ export class SkillsTaken {
 
   has(conversationId: string | null, name: string): boolean {
     return this.held.get(conversationId ?? "")?.has(name) ?? false;
+  }
+
+  names(conversationId: string | null): readonly string[] {
+    return [...(this.held.get(conversationId ?? "") ?? [])];
   }
 }
 

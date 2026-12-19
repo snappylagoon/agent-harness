@@ -198,6 +198,8 @@ pub(crate) trait ComputerEngine {
     }
     /// The person gave the window back: listen for takeover again. Nothing to do for an engine that does not report takeover.
     fn resume_takeover(&mut self) {}
+    /// Enable or disable human-input takeover detection for the attached window (on in drive mode, off in observe mode).
+    fn set_takeover_detection(&mut self, _enabled: bool) {}
 }
 
 /// Remove Unicode format characters (category Cf: bidi controls, zero-width, tag characters) from a name.

@@ -1,0 +1,23 @@
+import { useEffect, useState } from "react";
+import type { ComponentType } from "react";
+import { Button } from "@/components/ui/button";
+import { RichBlock } from "./RichBlock";
+
+export type CodeFenceProps = { text: string; language: string };
+const LoadState = { Loading: "loading", Ready: "ready", Failed: "failed" } as const;
+type LoadState = { kind: typeof LoadState.Loading } | { kind: typeof LoadState.Ready; component: ComponentType<CodeFenceProps> } | { kind: typeof LoadState.Failed };
+
+/** Loading -> ready/failed; retry returns to loading; unmount cancels delivery. Source is always readable. */
+export function CodeFence(props: CodeFenceProps) {
+  const [load, setLoad] = useState<LoadState>({ kind: LoadState.Loading });
+  useEffect(() => {
+    if (load.kind !== LoadState.Loading) return;
+    let live = true;
+    void import("./MarkdownCodeMirror").then(module => { if (live) setLoad({ kind: LoadState.Ready, component: module.MarkdownCodeMirror }); }, () => { if (live) setLoad({ kind: LoadState.Failed }); });
+    return () => { live = false; };
+  }, [load.kind]);
+  if (load.kind === LoadState.Ready) return <load.component {...props} />;
+  return <RichBlock type={props.language} copyText={() => props.text} actions={load.kind === LoadState.Failed ? <Button size="xs" variant="ghost" onClick={() => setLoad({ kind: LoadState.Loading })}>Retry editor</Button> : undefined}>
+    <pre className="overflow-auto rounded-b-md bg-muted p-2 font-mono text-[0.8125rem]"><code data-language={props.language}>{props.text}</code></pre>
+  </RichBlock>;
+}

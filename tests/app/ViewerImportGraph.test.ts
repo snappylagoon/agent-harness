@@ -24,7 +24,7 @@ const DYNAMIC_CODE_VIEWER = /import\(\s*"[^"]*\/CodeViewer"\s*\)/;
 
 // The viewer's editor module, and the editor core with the modules that build its extensions (features/editor), which only the composer's lazy chunk loads.
 test("only lazy viewer, diff and editor implementation modules statically import CodeMirror", () => {
-  expect(holders(STATIC_CODEMIRROR)).toEqual(["features/changes/CodeMirrorDiff.tsx", "features/editor/EditorCore.tsx", "features/editor/EditorTheme.ts", "features/editor/Extensions.ts", "features/editor/Pills.ts", "features/editor/Profiles.ts", "features/viewer/ViewerCodeMirror.ts"]);
+  expect(holders(STATIC_CODEMIRROR)).toEqual(["features/changes/CodeMirrorDiff.tsx", "features/editor/EditorCore.tsx", "features/editor/EditorTheme.ts", "features/editor/Extensions.ts", "features/editor/Pills.ts", "features/editor/Profiles.ts", "features/markdown/MarkdownCodeMirror.tsx", "features/viewer/ViewerCodeMirror.ts"]);
 });
 
 // The composer loads it lazily; the new-session warm-up (screens/sessions/Warmup.ts) preloads the same chunk by dynamic import.
@@ -45,4 +45,9 @@ test("CodeViewer is reached only by the lazy wrapper's dynamic import", () => {
 test("the diff editor is reached only through its lazy wrapper", () => {
   expect(holders(/^import\s+(?!type\b)[^;]*?from\s+"[^"]*\/CodeMirrorDiff"/m)).toEqual([]);
   expect(holders(/import\(\s*"[^"]*\/CodeMirrorDiff"\s*\)/)).toEqual(["features/changes/DiffView.tsx"]);
+});
+
+test("the Markdown editor is reached only through its lazy loader", () => {
+  expect(holders(/^import\s+(?!type\b)[^;]*?from\s+"[^"]*\/MarkdownCodeMirror"/m)).toEqual([]);
+  expect(holders(/import\(\s*"[^"]*\/MarkdownCodeMirror"\s*\)/)).toEqual(["features/markdown/CodeFence.tsx"]);
 });

@@ -28,25 +28,40 @@ Raw-HTML rehype plugins, library controls and the library's link confirmation
 remain disabled. Raw HTML stays escaped text, images stay alt-text placeholders,
 and links retain `safeLinkUrl`, the app's confirmation and the native opener.
 
-Fenced code reuses `components/ui/hooks/use-highlighted-code.ts` and the app's
-existing lazy Shiki highlighter. It uses the same GitHub light/dark syntax palette
-while preserving the Markdown code surface: `--muted`, font,
-padding and radius tokens. Finished lines are cached while code streams; a new
-language or replaced content resets that cache, and stale language loads are
-ignored. Unsupported or unspecified languages remain plain code. PowerShell
-(`pwsh`, `ps1`) and Rust (`rs`) join the existing language/alias map. Inline code
-keeps its existing appearance. `@streamdown/math` renders display math with KaTeX
-and `@streamdown/mermaid` renders Mermaid diagrams (including flowcharts and
-sequence diagrams). Mermaid runs in strict security mode with HTML labels disabled.
+Fenced code uses a lazy, read-only CodeMirror 6 editor with line numbers, fold
+arrows and Collapse all / Expand all controls. The `codemirror-theme-ayu` package
+supplies Ayu Light and Ayu Dark; the editor follows the app's resolved theme class.
+Existing viewer language loaders are reused, with legacy shell and PowerShell
+modes for those fences. Unknown languages remain plain text. A loading or failed
+editor retains a readable code fallback; Retry editor retries a failed import.
+Streaming edits replace only the changed suffix, preserving folds in the unchanged
+prefix. Older grammar loads are ignored and editor/theme observers are destroyed
+on unmount. Long minified lines retain the existing viewer parsing guard.
+
+`@streamdown/math` renders display math with KaTeX and `@streamdown/mermaid`
+renders diagrams. Mermaid runs in strict security mode with HTML labels disabled.
 KaTeX retains its default untrusted-input policy.
 
 Code fences, tables, Mermaid diagrams and display math have a sticky type header
 and a copy button (`RichBlock.tsx`). Ordinary paragraphs, lists, quotes, headings
-and inline code/math have no header. Code/math/diagram headers use `--muted`;
-table headers are transparent. Headers sit outside horizontal scroll containers
-so they stick to the transcript viewport. Copy uses the shared `useCopied` helper
-for feedback, clipboard errors and timer cleanup. It copies raw code/Mermaid/TeX
-source and serializes tables as Markdown using Streamdown's table helper.
+and inline code/math have no header. Text headers use an opaque `--muted` surface;
+table headers stay transparent. The header's local geometry has three positions:
+flow, sticky and end. A `--border` divider appears only while sticky and disappears
+when the block's bottom reaches the header. Rounded clipping keeps the header
+inside the block's bottom corners without introducing a scroll ancestor. Scroll,
+resize and folding recompute the position through one pure function; listeners,
+observers and pending animation frames are cleaned up on unmount.
+
+Copy uses the shared `useCopied` helper for feedback, clipboard errors and timer
+cleanup. It copies raw code/Mermaid/TeX source (including folded lines) and
+serializes tables as Markdown using Streamdown's table helper.
+
+In an open chat, `/test-chat-messages` displays removable local test messages.
+The samples cover ordinary Markdown, code languages, foldable/long code, aligned
+and long tables, Mermaid flowcharts/sequence diagrams and inline/display math.
+They use the real transcript renderer and are never sent to a model or stored as
+conversation messages. Repeating the command shows the same preview instead of
+creating duplicates; Remove test messages clears it.
 
 `src/index.css` includes Streamdown's structural utilities with Tailwind's
 `@source`; element styling remains in the custom components. The app directly

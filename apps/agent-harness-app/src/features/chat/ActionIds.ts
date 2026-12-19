@@ -26,6 +26,7 @@ export const ClientActionId = {
   SetTheme: "set_theme",
   ToggleSidebar: "toggle_sidebar",
   ShowVersion: "show_version",
+  TestChatMessages: "test_chat_messages",
   OpenSearch: "open_search",
 } as const;
 export type ClientActionId = (typeof ClientActionId)[keyof typeof ClientActionId];

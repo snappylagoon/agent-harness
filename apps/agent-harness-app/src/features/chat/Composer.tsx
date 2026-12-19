@@ -112,6 +112,7 @@ export type ComposerProps = {
   readonly onOpenSettings?: () => void;
   /** The last turn of the shown branch (`/trace`), and the edit of the last message (`/edit`). */
   readonly lastTurnId?: string | null;
+  readonly onTestChatMessages?: () => void;
   readonly onEditLast?: () => void;
   readonly draftModel?: DraftModel;
   /** The harness for the session the landing will create ("" is the default loop); held by the caller like `draftModel`. */
@@ -130,7 +131,7 @@ export type ComposerProps = {
 /** The note of a composer that cannot send because another pane has the same session. */
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
-export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
+export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
   // The draft is the host's (modules/ComposerApi), per session: a replacement composer shares it, so it is still here when the plugin goes away.
@@ -315,6 +316,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }, openContext: () => openPopup({ kind: PopupKind.Meter }) }),
     ...(onOpenSettings === undefined ? {} : { openSettings: onOpenSettings }),
     ...(onViewAttachments === undefined ? {} : { openAttachments: onViewAttachments }),
+    ...(onTestChatMessages === undefined ? {} : { testChatMessages: onTestChatMessages }),
     ...(onEditLast === undefined ? {} : { editLastMessage: onEditLast }),
     attachFiles: () => void pick(),
     openPlus: (sub: PlusSub) => dispatchPlus({ type: PlusEventType.Opened, sub }),

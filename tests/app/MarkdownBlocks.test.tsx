@@ -86,41 +86,51 @@ test.each([false, true])("message tables render as cells while streaming=%s", (s
   expect(table.getAllByRole("columnheader")[1]?.style.textAlign).toBe("right");
 });
 
+const codeText = (root: HTMLElement): string => [...root.querySelectorAll(".cm-content .cm-line")].map(line => line.textContent ?? "").join("\n");
 test.each([
   ["ts", 'const message = "hello";\n'],
   ["py", 'message = "hello"\nprint(message)\n'],
   ["pwsh", '$message = "hello"\nWrite-Output $message\n'],
   ["rs", 'fn main() { println!("hello"); }\n'],
-])("fenced %s code highlights without changing text", async (language, text) => {
+])("fenced %s code uses a read-only highlighted CodeMirror document", async (language, text) => {
   const view = render(<Markdown>{`\`\`\`${language}\n${text}\`\`\``}</Markdown>);
-  await waitFor(() => expect(view.container.querySelector("pre code span[style]")).not.toBeNull());
-  const code = view.container.querySelector("pre code")!;
-  expect(code.textContent).toBe(text);
-  expect(new Set(Array.from(code.querySelectorAll<HTMLElement>("span[style]")).map(span => span.style.getPropertyValue("--shiki-light"))).size).toBeGreaterThan(1);
+  await waitFor(() => expect(view.container.querySelector(".cm-line span")).not.toBeNull());
+  expect(codeText(view.container)).toBe(text);
+  expect(view.container.querySelector(".cm-content")?.getAttribute("contenteditable")).toBe("false");
 });
-
-test.each(["", "unknown-language"])("code with language %s stays readable as plain text", (language) => {
+test.each(["", "unknown-language"])("code with language %s stays readable as plain text", async (language) => {
   const text = "literal <tag> text\n";
   const view = render(<Markdown>{`\`\`\`${language}\n${text}\`\`\``}</Markdown>);
-  expect(view.container.querySelector("pre code")?.textContent).toBe(text);
-  expect(view.container.querySelector("pre code span[style]")).toBeNull();
+  await waitFor(() => expect(view.container.querySelector(".cm-content")).not.toBeNull());
+  expect(codeText(view.container)).toBe(text);
 });
-
-test("switching a code block's language discards previous highlighting", async () => {
+test("switching a code block's language updates its document", async () => {
   const view = render(<Markdown>{"```ts\nconst before = 1;\n```"}</Markdown>);
+  await waitFor(() => expect(view.container.querySelector(".cm-content")).not.toBeNull());
   view.rerender(<Markdown>{'```py\nmessage = "after"\n```'}</Markdown>);
-  await waitFor(() => expect(view.container.querySelector("pre code span[style]")).not.toBeNull());
-  expect(view.container.querySelector("pre code")?.textContent).toBe('message = "after"\n');
-  expect(view.container.querySelector("pre code")?.getAttribute("data-language")).toBe("py");
+  await waitFor(() => expect(codeText(view.container)).toBe('message = "after"\n'));
+  expect(view.container.querySelector("[data-slot=markdown-code-editor]")?.getAttribute("data-language")).toBe("py");
 });
-
 test("streamed code retains all lines as new syntax arrives", async () => {
   const view = render(<Markdown streaming>{"```ts\nconst first = 1;\n"}</Markdown>);
-  await waitFor(() => expect(view.container.querySelector("pre code span[style]")).not.toBeNull());
+  await waitFor(() => expect(view.container.querySelector(".cm-content")).not.toBeNull());
+  const editor = view.container.querySelector(".cm-editor");
   view.rerender(<Markdown streaming>{"```ts\nconst first = 1;\nconst second = 2;"}</Markdown>);
-  expect(view.container.querySelector("pre code")?.textContent).toBe("const first = 1;\nconst second = 2;\n");
+  expect(codeText(view.container)).toBe("const first = 1;\nconst second = 2;\n");
+  expect(view.container.querySelector(".cm-editor")).toBe(editor);
 });
-
+test("code can fold and expand without changing copied source", async () => {
+  const text = "function example() {\n  return 42;\n}\n";
+  const view = render(<Markdown>{"```ts\n" + text + "```"}</Markdown>);
+  await waitFor(() => expect(view.container.querySelector(".cm-foldGutter [title]")).not.toBeNull());
+  fireEvent.click(within(view.container).getByRole("button", { name: "Collapse all" }));
+  await waitFor(() => expect(view.container.querySelector(".cm-foldPlaceholder")).not.toBeNull());
+  const copy = spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  try { fireEvent.click(within(view.container).getByRole("button", { name: "Copy ts" })); await waitFor(() => expect(copy).toHaveBeenCalledWith(text)); } finally { copy.mockRestore(); }
+  fireEvent.click(within(view.container).getByRole("button", { name: "Expand all" }));
+  expect(view.container.querySelector(".cm-foldPlaceholder")).toBeNull();
+  expect(codeText(view.container)).toBe(text);
+});
 
 describe("rich block headers", () => {
   test("headers apply only to code, tables, display math and diagrams", () => {
@@ -139,6 +149,7 @@ describe("rich block headers", () => {
     const copy = spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     try {
       const ui = render(<Markdown>{text}</Markdown>);
+      if (type === "ts") await waitFor(() => expect(ui.container.querySelector(".cm-content")).not.toBeNull());
       fireEvent.click(within(ui.container).getByRole('button', { name: `Copy ${type}` }));
       await waitFor(() => expect(copy).toHaveBeenCalledWith(expected));
       await waitFor(() => expect(within(ui.container).getByRole('button', { name: `Copied ${type}` })).toBeDefined());

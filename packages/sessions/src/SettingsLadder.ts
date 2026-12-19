@@ -292,11 +292,15 @@ export function agentLayerOf(binding: SessionAgent | null | undefined): SessionC
   const denyCommands = definition.deny_commands === undefined || definition.deny_commands.length === 0 ? undefined : [...definition.deny_commands];
   const permissionsSet = { ...(denyCommands === undefined ? {} : { denyCommands }), ...(definition.shell_profile === undefined ? {} : { shellProfile: definition.shell_profile }) };
   const permissions = Object.keys(permissionsSet).length === 0 ? undefined : permissionsSet;
+  const toolsSet = {
+    ...(definition.tools?.enabled === undefined ? {} : { enabled: withSkillTurnTools(definition.tools.enabled, definition.skills) }),
+    ...(definition.tools?.access === undefined ? {} : { access: definition.tools.access }),
+  };
   const agent = {
     ...(Object.keys(text).length === 0 ? {} : { generation: { text } }),
     ...(definition.limits === undefined || Object.keys(definition.limits).length === 0 ? {} : { budget: { ...definition.limits } }),
     ...(definition.approvals?.autoApprove === undefined ? {} : { approvals: { autoApprove: definition.approvals.autoApprove } }),
-    ...(definition.tools?.enabled === undefined ? {} : { tools: { enabled: withSkillTurnTools(definition.tools.enabled, definition.skills) } }),
+    ...(Object.keys(toolsSet).length === 0 ? {} : { tools: toolsSet }),
     ...(permissions === undefined ? {} : { permissions }),
     ...(definition.browser_profile === undefined ? {} : { browser: { profile: definition.browser_profile } }),
     ...(definition.computer_profile === undefined ? {} : { computer: { profile: definition.computer_profile } }),

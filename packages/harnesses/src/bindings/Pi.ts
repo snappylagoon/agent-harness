@@ -7,7 +7,7 @@ import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
 import { conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
 import type { AiCliLaunch, AiCliRefusal } from "@agent-harness/agent/harness/cli/Route";
-import { BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core";
+import { AGHA_MCP_SERVER, BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import type { AiContent } from "@agent-harness/core/Messages";
@@ -21,7 +21,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
  * Pi (`@mariozechner/pi-coding-agent`) keeps its core small, and has **no MCP and no permission prompts**: it ran `bash`
  * unattended in every recording. So what the other bindings get from the CLI, we give it with an extension:
  *
- * - **our tools and our approvals** reach it through `assets/pi_atlas_mcp.ts`, a static extension that makes Pi an MCP
+ * - **our tools and our approvals** reach it through `assets/pi_agha_mcp.ts`, a static extension that makes Pi an MCP
  *   client of the endpoint the host already serves: it registers the tools the endpoint lists, calls them with Pi's own
  *   tool-call id, and blocks, before it runs, any tool the person did not approve (and any tool at all when the endpoint
  *   cannot be asked). It installs its gate before it does anything that can fail, and fails closed. The endpoint's URL and
@@ -51,8 +51,8 @@ export const NAME = "pi";
 export const RECORDED_AGAINST: readonly string[] = ["0.73.", "1.3."];
 export const OLLAMA_URL = "http://localhost:11434";
 
-/** The extension file, copied byte for byte from the Python package (`assets/pi_atlas_mcp.ts`). */
-export const ADAPTER = fileURLToPath(new URL("./assets/pi_atlas_mcp.ts", import.meta.url));
+/** The extension file (`assets/pi_agha_mcp.ts`). */
+export const ADAPTER = fileURLToPath(new URL("./assets/pi_agha_mcp.ts", import.meta.url));
 
 // Events that carry nothing a harness reports: their facts are in the messages and tool events around them.
 const QUIET: ReadonlySet<string> = new Set([
@@ -118,11 +118,11 @@ export class PiBinding implements IAiCliBinding {
   readonly skillsBuiltin = "read";
   readonly server: string;
 
-  constructor(server: string = "atlas") {
+  constructor(server: string = AGHA_MCP_SERVER) {
     this.server = server;
   }
 
-  /** Pi's tools are ours under our names: the adapter registers `lookup`, not `mcp__atlas__lookup`. */
+  /** Pi's tools are ours under our names: the adapter registers `lookup`, not `mcp__agha__lookup`. */
   cliTool(tool: string): string {
     return tool;
   }
@@ -165,10 +165,10 @@ export class PiBinding implements IAiCliBinding {
   hostEnv(plan: AiHostPlan): Record<string, string> {
     return {
       ...this.versionEnv,
-      ATLAS_URL: plan.url,
-      ATLAS_TOKEN: plan.token,
-      ATLAS_ALLOW: plan.allowed.join(","),
-      ATLAS_CALL_ID_KEY: this.callIdKey,
+      AGHA_URL: plan.url,
+      AGHA_TOKEN: plan.token,
+      AGHA_ALLOW: plan.allowed.join(","),
+      AGHA_CALL_ID_KEY: this.callIdKey,
     };
   }
 

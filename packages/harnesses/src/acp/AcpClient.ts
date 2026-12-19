@@ -26,6 +26,7 @@ import {
   type AcpDuplex,
   type AcpInitializeResult,
   type AcpLoadSessionParams,
+  type AcpMcpServer,
   type AcpNewSessionParams,
   type AcpNewSessionResult,
   type AcpPromptParams,
@@ -77,6 +78,7 @@ export interface AcpClientOptions {
   readonly dialect: AcpDialect;
   readonly cwd: string;
   readonly handlers: AcpClientHandlers;
+  readonly mcpServers?: readonly AcpMcpServer[];
   readonly cancelTimeoutMs?: number;
   readonly initializeTimeoutMs?: number;
 }
@@ -248,8 +250,9 @@ export class AcpClient {
       let sessionId: string;
       let resumed = false;
       let resumeNote: string | null = null;
+      const mcpServers = [...(this.options.mcpServers ?? [])];
       if (resumeId !== null && init.agentCapabilities?.loadSession === true) {
-        const load: AcpLoadSessionParams = { sessionId: resumeId, cwd, mcpServers: [] };
+        const load: AcpLoadSessionParams = { sessionId: resumeId, cwd, mcpServers };
         await this.connection.request(AcpAgentMethod.SessionLoad, load);
         sessionId = resumeId;
         resumed = true;
@@ -257,7 +260,7 @@ export class AcpClient {
         if (resumeId !== null) {
           resumeNote = `${dialect.displayName} does not advertise session/load: resume is unsupported, a new session was started`;
         }
-        const params: AcpNewSessionParams = { cwd, mcpServers: [] };
+        const params: AcpNewSessionParams = { cwd, mcpServers };
         sessionId = (await this.connection.request<AcpNewSessionResult>(AcpAgentMethod.SessionNew, params)).sessionId;
       }
       this.dispatch({ kind: AcpSessionEventKind.SessionReady, sessionId });

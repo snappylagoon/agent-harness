@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AiCallerSchema, AiMessageSchema } from "@agent-harness/core";
 import { AiSkillSchema } from "./skills/Skill";
 import { AiPermissionSettingsSchema } from "./tools/Permissions";
+import { AiToolAccessSchema } from "./tools/Contract";
 import { AiAutoApproveSchema, AiWaitSettingsSchema } from "./records/AgentConfig";
 import { AiLoopBudgetSchema } from "./records/Context";
 import { AiRecallSchema } from "./records/Recall";
@@ -35,6 +36,8 @@ export const AiAgentDefaultsSchema = z
     note: z.union([AiTurnNoteSchema, z.array(AiTurnNoteSchema).readonly()]).nullable().default(null),
     /** The tools this agent may call, by name; `null`: all its runtime serves. */
     enabled: z.array(z.string()).readonly().nullable().default(null),
+    /** Maximum tool access level allowed for this agent; `null`: no ceiling. */
+    toolAccess: AiToolAccessSchema.nullable().default(null),
     skills: z
       .array(AiSkillSchema)
       .readonly()
@@ -117,6 +120,7 @@ export const AiAgentRequestSchema = z
     instructions: z.string().nullable().default(null),
     model: z.string().nullable().default(null),
     tools: z.array(z.string()).readonly().nullable().default(null),
+    toolAccess: AiToolAccessSchema.nullable().default(null),
     budget: AiLoopBudgetSchema.nullable().default(null),
     routing: AiGraphRoutingSchema.nullable().default(null),
     routingModel: z.string().nullable().default(null),

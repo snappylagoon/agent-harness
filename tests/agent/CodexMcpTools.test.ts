@@ -20,14 +20,14 @@ import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
 
 const usage = { kind: "usage", usage: { inputTokens: 11, outputTokens: 3, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] } };
 const script = [
-  { events: [{ kind: "tool_use_start", index: 0, toolUseId: "c1", name: "mcp__atlas__session_search" }, { kind: "tool_use_input", index: 0, partialJson: '{"query":"rollout"}' }, { kind: "content_stop", index: 0 }, { kind: "message_stop", stopReason: "tool_use" }, usage] },
+  { events: [{ kind: "tool_use_start", index: 0, toolUseId: "c1", name: "mcp__agha__session_search" }, { kind: "tool_use_input", index: 0, partialJson: '{"query":"rollout"}' }, { kind: "content_stop", index: 0 }, { kind: "message_stop", stopReason: "tool_use" }, usage] },
   { events: [{ kind: "text", index: 0, text: "done" }, { kind: "content_stop", index: 0 }, { kind: "message_stop", stopReason: "end_turn" }, usage] },
 ] as never;
 
 test.skipIf(Bun.which("codex") === null)("the real codex is offered our MCP tool by the gateway, calls it, and the call reaches our endpoint", async () => {
   const calls: { tool: string; args: unknown }[] = [];
   const served = await startServing({
-    name: "atlas",
+    name: "agha",
     tools: [{ name: "session_search", description: "search", inputSchema: { type: "object", properties: { query: { type: "string" } } } }],
     call: async (tool, args) => {
       calls.push({ tool, args });
@@ -36,17 +36,17 @@ test.skipIf(Bun.which("codex") === null)("the real codex is offered our MCP tool
   });
   const offered: GatewayRequestLog[] = [];
   const gateway = await startModelGateway(new GatewayModel(script), "test:m", { log: (request) => offered.push(request) });
-  const home = mkdtempSync(join(tmpdir(), "atlas-codex-test-"));
+  const home = mkdtempSync(join(tmpdir(), "agha-codex-test-"));
   try {
     writeFileSync(join(home, "config.toml"), codexConfig(gateway.url));
-    const { url, headers } = served.endpoint.config.mcpServers["atlas"] as { url: string; headers: Record<string, string> };
+    const { url, headers } = served.endpoint.config.mcpServers["agha"] as { url: string; headers: Record<string, string> };
     const token = (headers["Authorization"] as string).replace("Bearer ", "");
     const binding = new CodexBinding();
-    const channel = binding.hostArgv({ config: "", allowed: ["mcp__atlas__session_search"], approvalTool: null, directory: home, url, token, tools: [] } as never);
+    const channel = binding.hostArgv({ config: "", allowed: ["mcp__agha__session_search"], approvalTool: null, directory: home, url, token, tools: [] } as never);
     // the app-server, as CodexAppServerHarness starts it: JSON-RPC on stdio, no jsonrpc member
     const { command, args } = launchable(Bun.which("codex") as string, ["app-server", "-c", "web_search=disabled", "-c", "model=test:m", ...channel]);
     const child = spawn(command, [...args], {
-      env: { ...globalThis.process.env, CODEX_HOME: home, ATLAS_GATEWAY_TOKEN: gateway.token, ATLAS_MCP_TOKEN: token },
+      env: { ...globalThis.process.env, CODEX_HOME: home, AGHA_GATEWAY_TOKEN: gateway.token, AGHA_MCP_TOKEN: token },
       stdio: ["pipe", "pipe", "ignore"],
       windowsHide: true,
     });
@@ -73,7 +73,7 @@ test.skipIf(Bun.which("codex") === null)("the real codex is offered our MCP tool
       await stopProcess(child, () => child.exitCode !== null);
     }
     const out = said;
-    expect(offered[0]?.toolNames).toContain("mcp__atlas__session_search");
+    expect(offered[0]?.toolNames).toContain("mcp__agha__session_search");
     expect(calls).toEqual([{ tool: "session_search", args: { query: "rollout" } }]);
     expect(out).toContain("done");
   } finally {

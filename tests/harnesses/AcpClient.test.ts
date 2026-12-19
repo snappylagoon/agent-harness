@@ -2,6 +2,8 @@
 import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
+import { AiToolAccess } from "@agent-harness/agent";
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
@@ -96,6 +98,53 @@ describe("AcpHarness over a scripted Grok", () => {
     expect(kinds(out)).not.toContain("tool_started");
     expect(kinds(out)).toContain("approval_decided");
     expect(endOf(out).status).toBe("canceled");
+    await peer.done();
+  });
+
+  test("read-only agent denies edit permission without asking the approver", async () => {
+    let asked = 0;
+    const { peer, harness } = harnessOver([...handshake(), PROMPT, toolCall("edit"), permission("ro"), END]);
+    const services = { ...stepOf(async () => { asked += 1; return true; }), toolAccess: AiToolAccess.Read };
+    const out = await collect(harness, services);
+    expect(asked).toBe(0);
+    expect(endOf(out).status).toBe("completed");
+    await peer.done();
+  });
+
+  test("serves agha MCP server in session/new when host tools are offered", async () => {
+    let seenServers: AcpClientOptions["mcpServers"] = [];
+    const { peer, duplex } = createScriptedAcpPeer({
+      role: "agent",
+      script: [
+        step.expect("initialize", { protocolVersion: 1, clientCapabilities: { terminal: false } }, { reply: INIT }),
+        step.expect("authenticate", { methodId: "cached_token" }, { reply: {} }),
+        step.expect("session/new", { cwd: "/work" }, { reply: { sessionId: "sess1" } }),
+        PROMPT,
+        chunk("ok"),
+        END,
+      ],
+    });
+    const harness = new AcpHarness({
+      dialect: GROK_DIALECT,
+      cwd: "/work",
+      clientFactory: (options: AcpClientOptions) => {
+        seenServers = options.mcpServers ?? [];
+        return AcpClient.over(duplex, options);
+      },
+    });
+    const services = {
+      ...stepOf(async () => true),
+      toolset: {
+        specs: new Map([
+          ["agent_explorer", { tool: { name: "agent_explorer", description: "explore", inputSchema: { type: "object", properties: {} } }, access: AiToolAccess.Read, location: "server", approval: "none", timeoutSeconds: 10 }],
+        ]),
+        enabled: { names: new Set(["agent_explorer"]), every: false },
+      },
+    } as unknown as IAiHarnessServices;
+    const out = await collect(harness, services);
+    expect(endOf(out).status).toBe("completed");
+    expect(seenServers).toHaveLength(1);
+    expect(seenServers[0]).toMatchObject({ type: "http", name: AGHA_MCP_SERVER });
     await peer.done();
   });
 

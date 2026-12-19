@@ -96,7 +96,7 @@ export class AiCliHost extends AiHost {
     super(naming, step, builtins, options);
     const native = naming.skillsBuiltin ?? null;
     const context = options.context ?? null;
-    if (context !== null && context.skills.length > 0 && native !== null && this.builtins.includes(native)) {
+    if (context !== null && (context.skills?.length ?? 0) > 0 && native !== null && this.builtins.includes(native)) {
       // The CLI loads the agent's skills itself, from its skills home, files beside them (`CliHarness`): our `skills` tool
       // would be a second way in, listing paths that are not where the CLI has them. A CLI with no such built-in (a
       // Standard agent's has none) keeps ours.
@@ -105,6 +105,11 @@ export class AiCliHost extends AiHost {
       this.asks.delete(SKILLS_TOOL);
     }
     this.cli = naming;
+  }
+
+  /** Whether this host has any `agha` tools to serve over MCP. */
+  get hasTools(): boolean {
+    return this.offeredTools.size > 0;
   }
 
   /** Start serving our tools, and write the endpoint's config where the CLI will read it. */

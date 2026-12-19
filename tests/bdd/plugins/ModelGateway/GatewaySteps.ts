@@ -446,7 +446,7 @@ steps.step("the Codex binding starts its endpoint on {string}", async (world: Ga
 
 steps.step("the CLI's environment names the endpoint and carries the token", (world: GatewayWorld) => {
   const env = world.endpointEnv!;
-  expect(env["ANTHROPIC_BASE_URL"] ?? env["ATLAS_GATEWAY_TOKEN"]).toBeTruthy();
+  expect(env["ANTHROPIC_BASE_URL"] ?? env["AGHA_GATEWAY_TOKEN"]).toBeTruthy();
 });
 
 async function post(world: GatewayWorld, url: string, token: string, path: string, body: string): Promise<void> {
@@ -463,15 +463,15 @@ steps.step("Codex posts to the endpoint {string}:", async (world: GatewayWorld, 
   const env = world.endpointEnv!;
   const config = readFileSync(join(env["CODEX_HOME"]!, "config.toml"), "utf-8");
   const base = /base_url = "([^"]+)"/.exec(config)![1]!;
-  await post(world, base.replace(/\/v1$/, ""), env["ATLAS_GATEWAY_TOKEN"]!, path, body);
+  await post(world, base.replace(/\/v1$/, ""), env["AGHA_GATEWAY_TOKEN"]!, path, body);
 });
 
 steps.step("the Codex home holds a config for one provider on the Responses wire", (world: GatewayWorld) => {
   const config = readFileSync(join(world.endpointEnv!["CODEX_HOME"]!, "config.toml"), "utf-8");
-  expect(config).toContain('model_provider = "atlas"');
+  expect(config).toContain('model_provider = "agha"');
   expect(config).toContain('wire_api = "responses"');
-  expect(config).toContain('env_key = "ATLAS_GATEWAY_TOKEN"');
-  expect(config).not.toContain(world.endpointEnv!["ATLAS_GATEWAY_TOKEN"]!);
+  expect(config).toContain('env_key = "AGHA_GATEWAY_TOKEN"');
+  expect(config).not.toContain(world.endpointEnv!["AGHA_GATEWAY_TOKEN"]!);
 });
 
 steps.step("stopping the endpoint removes the Codex home", async (world: GatewayWorld) => {

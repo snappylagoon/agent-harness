@@ -161,10 +161,10 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   );
 }
 
-/** A report uses the same borderless trigger and inline chevron as tool calls. */
+/** A report uses the same borderless full-row trigger and inline chevron as tool calls. */
 function ReportTrigger({ agentRef, mark, failed }: { readonly agentRef: string; readonly mark: Mark; readonly failed: boolean }): ReactNode {
   return (
-    <TraceCollapsibleTrigger data-slot="subagent-report-trigger" aria-label={reportLabel(agentRef)} className="w-fit">
+    <TraceCollapsibleTrigger data-slot="subagent-report-trigger" aria-label={reportLabel(agentRef)}>
       <TraceLine status={failed ? "error" : undefined}>
         <AgentAvatar agentRef={agentRef} mark={mark} failed={failed} />
         <TraceTitle>{reportLabel(agentRef)}</TraceTitle>

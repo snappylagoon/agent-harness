@@ -11,13 +11,16 @@ import {
 
 describe("codexPermissionsFor", () => {
   test.each([
-    ["manual without coding tools", AiPermissionMode.Manual, {}, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.ReadOnly }],
-    ["manual with coding tools", AiPermissionMode.Manual, { tools: ["shell"] }, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
-    ["auto decide", AiPermissionMode.Auto, {}, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
-    ["full access (bypass_permissions)", AiPermissionMode.Bypass, {}, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],
-    ["autonomous", AiPermissionMode.Autonomous, {}, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],
-  ])("%s", (_label, mode, options, expected) => {
-    expect(codexPermissionsFor(mode, options, ["shell", "apply_patch"])).toEqual(expected);
+    ["manual without coding tools", AiPermissionMode.Manual, {}, false, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.ReadOnly }],
+    ["manual with coding tools", AiPermissionMode.Manual, { tools: ["shell"] }, false, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
+    ["auto decide", AiPermissionMode.Auto, {}, false, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
+    ["full access (bypass_permissions)", AiPermissionMode.Bypass, {}, false, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],
+    ["autonomous", AiPermissionMode.Autonomous, {}, false, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],
+    ["read-only agent in full access stays read-only sandbox", AiPermissionMode.Bypass, { tools: ["shell"] }, true, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.ReadOnly }],
+    ["read-only agent in auto stays read-only sandbox", AiPermissionMode.Auto, { tools: ["shell"] }, true, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.ReadOnly }],
+    ["read-only agent in manual stays read-only sandbox", AiPermissionMode.Manual, { tools: ["shell"] }, true, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.ReadOnly }],
+  ])("%s", (_label, mode, options, readOnly, expected) => {
+    expect(codexPermissionsFor(mode, options, ["shell", "apply_patch"], readOnly)).toEqual(expected);
   });
 });
 

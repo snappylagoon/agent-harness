@@ -233,6 +233,8 @@ export type AiGraphStep = {
   autoApprove: AiToolAccess | null;
   /** Written once, by `start`: the turn's mode and rules. */
   permissions: AiPermissionSettings | null;
+  /** Written once, by `start`: maximum tool access ceiling (e.g. `read` for read-only agents). */
+  toolAccess: AiToolAccess | null;
   /** Written once, by the agent: what a person's no does (`tell_model`: the loop goes on). */
   onDeny: string;
   /** Side calls still running after the turn ended. */
@@ -301,6 +303,7 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     recovery: resolveRecoverySettings(),
     autoApprove: null,
     permissions: null,
+    toolAccess: null,
     onDeny: "end_turn",
     deferred: [],
     background: [],

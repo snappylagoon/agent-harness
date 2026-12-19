@@ -13,7 +13,7 @@ import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness
 import type { AiContent } from "@agent-harness/core/Messages";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { startModelGateway } from "../model-gateway";
-import { mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
+import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 /**
@@ -27,7 +27,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
  *
  * - Claude Code reports its version in the stream (`system/init`) and is told about our endpoint by a file
  *   (`--mcp-config`) and a permission prompt tool; every MCP call carries `_meta["claudecode/toolUseId"]`. Our tools are
- *   `mcp__atlas__<tool>`. The turn is one CLI process, so the budget is given to it: `--max-turns` from `maxSteps` (left
+ *   `mcp__agha__<tool>`. The turn is one CLI process, so the budget is given to it: `--max-turns` from `maxSteps` (left
  *   out when none: no limit) and `--max-budget-usd` from what is left of `maxCostUsd`. Its own stops come back as
  *   `max_turns` / `budget` (`error_max_turns`, `error_max_budget_usd`).
  * - On a model that is not Anthropic's, Claude Code speaks only Anthropic's Messages API. On Bedrock it sends Anthropic's
@@ -144,7 +144,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   /** What the CLI calls our MCP server: its tools are `mcp__<server>__<tool>`. */
   readonly server: string;
 
-  constructor(server: string = "atlas") {
+  constructor(server: string = AGHA_MCP_SERVER) {
     this.server = server;
   }
 

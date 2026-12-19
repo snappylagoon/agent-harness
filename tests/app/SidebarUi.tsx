@@ -198,6 +198,33 @@ export function sidebarTests(): void {
       }
     });
 
+    test("a working session shows a spinner and a done unchecked session shows a dot until opened", async () => {
+      const { connection, ids } = await seed();
+      await connection.client.turns.start({ sessionId: ids["Alpha"]!, message: "hello" });
+      await waitFor(async () => expect((await connection.client.sessions.attention({})).items.find((item) => item.sessionId === ids["Alpha"])?.tier).toBe("recently_done"));
+      const baseAttention = connection.client.sessions.attention.bind(connection.client.sessions);
+      connection.client.sessions.attention = async (params) => {
+        const result = await baseAttention(params);
+        return {
+          items: result.items.map((item) => (item.sessionId === ids["Beta"] ? { ...item, tier: "working" as const } : item)),
+        };
+      };
+      open("#/models", connection);
+      const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
+      const alphaRow = () => within(list).getByText("Alpha").closest("a")!;
+      const betaRow = () => within(list).getByText("Beta").closest("a")!;
+      await waitFor(() => expect(betaRow().querySelector("[data-slot=session-working]")).not.toBeNull());
+      expect(alphaRow().querySelector("[data-attention-dot=done_unseen]")).not.toBeNull();
+      // Opening Alpha marks it seen and clears the dot; switching to Beta keeps Alpha cleared while Beta still spins.
+      fireEvent.click(alphaRow());
+      await waitFor(() => expect(alphaRow().getAttribute("aria-current")).toBe("page"));
+      await waitFor(async () => expect((await baseAttention({})).items.find((item) => item.sessionId === ids["Alpha"])?.tier).toBe("idle"));
+      fireEvent.click(betaRow());
+      await waitFor(() => expect(betaRow().getAttribute("aria-current")).toBe("page"));
+      await waitUntilGone(() => alphaRow().querySelector("[data-attention-dot=done_unseen]"));
+      expect(betaRow().querySelector("[data-slot=session-working]")).not.toBeNull();
+    });
+
     test("with the dock on a waiting ask shows a dot on its row and the Needs you list, and the title counts it", async () => {
       setFlag("dockEnabled", true);
       try {
@@ -554,16 +581,24 @@ export function sidebarTests(): void {
       expect(disclosure.closest("li") === nested.closest("li")).toBe(true);
       const strip = nested.parentElement!.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
       expect(within(strip).queryByRole("button")).toBeNull();
-      expect(disclosure.parentElement!.className.split(" ")).toContain("data-[reveal=true]:opacity-100");
-      const rowContainer = disclosure.parentElement!.parentElement!;
-      expect(rowContainer.getAttribute("data-reveal")).not.toBeNull();
-      expect(rowContainer.className.split(" ")).toContain("data-[reveal=true]:grid-cols-[minmax(0,1fr)_calc(var(--chrome-control-height)*2)]");
-      // The expanded toggle does not tint the row: only the More options menu trigger (aria-haspopup=menu) opens the row by aria-expanded.
-      expect(rowContainer.className.split(" ")).toContain("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent");
-      expect(rowContainer.className).not.toContain("has-[[aria-expanded=true]]");
+      // The sub-agent toggle stays visible outside the hover-reveal cell; the reveal grid wraps the row and the section container wraps both the row and NestedChildren.
+      const revealRow = disclosure.parentElement!;
+      expect(revealRow.getAttribute("data-reveal")).not.toBeNull();
+      expect(revealRow.className.split(" ")).toContain("grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_0px]");
+      expect(revealRow.className.split(" ")).toContain("data-[reveal=true]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_var(--chrome-control-height)]");
+      const section = revealRow.parentElement!;
+      expect(section.getAttribute("data-slot")).toBe("session-section");
+      expect(section.contains(strip)).toBe(true);
+      expect(section.contains(nested)).toBe(true);
+      // The expanded toggle does not tint the section: only the More options menu trigger (aria-haspopup=menu) opens the section by aria-expanded.
+      expect(section.className.split(" ")).toContain("hover:bg-sidebar-accent/50");
+      expect(section.className.split(" ")).toContain("has-[[aria-current=page]]:bg-sidebar-accent");
+      expect(section.className.split(" ")).toContain("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent");
+      expect(section.className).not.toContain("has-[[aria-expanded=true]]");
       expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-      // More options follows the toggle in the same cell.
-      const more = within(disclosure.parentElement!).getByRole("button", { name: "More options for Lead" });
+      // More options follows the toggle in its own reveal cell.
+      const more = within(revealRow).getByRole("button", { name: "More options for Lead" });
+      expect(more.parentElement!.className.split(" ")).toContain("data-[reveal=true]:opacity-100");
       expect(disclosure.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(parent.closest("[data-reveal]") !== null).toBe(true);
       expect(disclosure.closest("[data-slot=sub-agent-strip]") === null).toBe(true);

@@ -1,5 +1,5 @@
 import { FadeText } from "@/components/ui/fade-text";
-import { ArrowDownWideNarrowIcon, ShieldQuestionIcon } from "lucide-react";
+import { ArrowDownWideNarrowIcon, Loader2Icon, ShieldQuestionIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -11,7 +11,7 @@ import { useDisplayFormat } from "../localization/DisplayFormat";
 import { Link, navigate, pathFor } from "../../router/Router";
 import { SESSIONS_ROUTE, SESSION_ROUTE } from "../../screens/sessions/paths";
 import { useWaiting } from "../approvals/Approvals";
-import { AttentionState } from "../attention/Attention";
+import { ATTENTION_TEXT, AttentionState } from "../attention/Attention";
 import { NeedsYou } from "../attention/NeedsYou";
 import { StateDot } from "../attention/StateDot";
 import { SESSION_DRAG_MIME } from "../layout/Constants";
@@ -21,7 +21,7 @@ import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
 import type { SessionRow } from "./Grouping";
 import type { AttentionItem } from "./Grouping";
-import { SortMode, groupSessions, ownerLabel, rowTierLabel, sessionTitle } from "./Grouping";
+import { RowIndicator, SortMode, groupSessions, ownerLabel, rowIndicatorOf, rowTierLabel, sessionTitle } from "./Grouping";
 import { useWhoami } from "./Whoami";
 import { useRowModel } from "../chat/SessionModel";
 import { useAttentionTiers } from "./AttentionTiers";
@@ -79,10 +79,10 @@ function RowDot({ blocked }: { blocked: boolean }) {
 const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
 
 /**
- * The container of a row and its buttons: one hover surface, one current surface, one open-menu surface. Only the More options menu trigger
- * (`aria-haspopup=menu`) opens the surface by its `aria-expanded`: the sub-agent toggle in the same cell has `aria-expanded` too and must not
- * light the row up while the sub-agents are shown (the current page still does, via its link). The reveal grid class is added by `MenuRow`
- * (`REVEAL_ROW`, or `REVEAL_ROW_WIDE` beside a toggle).
+ * The container of a session section (its row, trailing buttons, sub-agent strip and nested sub-agents): one hover surface, one active surface,
+ * one open-menu surface. Only the More options menu trigger (`aria-haspopup=menu`) opens the surface by its `aria-expanded`: the sub-agent toggle
+ * in the same row has `aria-expanded` too and must not light the section up while sub-agents are shown (the current page still does, via its link
+ * or an active child button).
  */
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
@@ -122,53 +122,66 @@ function AttentionItem({ row, current, tier }: { row: SessionRow; current: boole
   );
 }
 
-/** A session with nothing waiting: the title, then the model and the time. */
-export function PlainItem({ row, current, tier }: { row: SessionRow; current: boolean; tier?: AttentionItem }) {
+/** The status indicator on a plain session row: a spinner while working, or a dot when done and not yet checked. */
+function RowStatus({ status }: { status: RowIndicator }) {
+  switch (status) {
+    case RowIndicator.Working:
+      return (
+        <>
+          <Loader2Icon data-slot="session-working" aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
+          <span className="sr-only">{ATTENTION_TEXT.working}</span>
+        </>
+      );
+    case RowIndicator.DoneUnseen:
+      return <StateDot state={AttentionState.DoneUnseen} />;
+    case RowIndicator.None:
+      return null;
+    default:
+      return assertNever(status, "row indicator");
+  }
+}
+
+/** A session with nothing waiting: the title (with a working spinner or a done-unseen dot when applicable), then the model and the time. */
+export function PlainItem({ row, current, tier, showTier = false }: { row: SessionRow; current: boolean; tier?: AttentionItem; showTier?: boolean }) {
   const drag = useRowDrag(row.id);
+  const indicator = rowIndicatorOf(tier?.tier, current);
   return (
     <Tip label={sessionTitle(row)} side="right">
       <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground")}>
-        <FadeText className="text-sm">{sessionTitle(row)}</FadeText>
-        <Secondary row={row} tier={tier} />
+        <span className="flex items-center gap-1.5">
+          <FadeText className={cn("min-w-0 flex-1 text-sm", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{sessionTitle(row)}</FadeText>
+          <RowStatus status={indicator} />
+        </span>
+        <Secondary row={row} tier={showTier ? tier : undefined} />
       </Link>
     </Tip>
   );
 }
 
 /**
- * A row and its trailing buttons: the button column opens on hover or keyboard focus and pushes the row's content aside (`RowReveal.ts`); the
- * right mouse button opens the context menu. `toggle` (the root row's sub-agent disclosure, when it has sub-agents) sits before More options in
- * the same column, which is then two control widths wide (`REVEAL_ROW_WIDE`); a row without one keeps `REVEAL_ROW`.
+ * A session section: the session row, its always-visible sub-agent toggle (whenever the session has sub-agents), its hover-revealed More options
+ * button (`RowReveal.ts`), and its nested sub-agent strip/list — all inside one `SESSION_ROW` container so the whole section shares hover, active
+ * and open-menu surfaces.
  */
-function MenuRow({ label, actions, run, menu, toggle, children }: { label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; toggle?: ReactNode; children: ReactNode }) {
+function SessionSection({ row, label, actions, run, menu, currentId, isRoot, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; isRoot: boolean; children: ReactNode }) {
   const reveal = useRowReveal();
-  const wide = toggle !== undefined && toggle !== null;
+  const disclosure = useNestedDisclosure(row.id, isRoot);
+  const title = sessionTitle(row);
   // The row keeps the layout it opened the menu with (row hover and pointer focus count while the menu is open, `ProjectRowState.ts`).
   const menuOpenChange = (open: boolean): void => {
     reveal.onMenuOpenChange(open);
   };
   return (
-    <RowContextMenu className={wide ? `${SESSION_ROW} ${REVEAL_ROW_WIDE}` : `${SESSION_ROW} ${REVEAL_ROW}`} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
-      {children}
-      <div className={REVEAL_CELL} data-reveal={reveal.revealed}>
-        {toggle}
-        {menu(menuOpenChange)}
-      </div>
-    </RowContextMenu>
-  );
-}
-
-/** The open chat's root row: the session row and, under it, its sub-agents. Owns the one delegate read and the disclosure state, so the row's toggle and the strip/list share it. */
-function RootRow({ row, label, actions, run, menu, currentId, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; children: ReactNode }) {
-  const disclosure = useNestedDisclosure(row.id);
-  const title = sessionTitle(row);
-  return (
-    <>
-      <MenuRow label={label} actions={actions} run={run} menu={menu} toggle={<SubAgentToggle disclosure={disclosure} title={title} />}>
+    <div data-slot="session-section" className={SESSION_ROW}>
+      <RowContextMenu className={disclosure.hasChildren ? REVEAL_ROW_WIDE : REVEAL_ROW} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
         {item}
-      </MenuRow>
-      <NestedChildren rootId={row.id} currentId={currentId} disclosure={disclosure} />
-    </>
+        {disclosure.hasChildren ? <SubAgentToggle disclosure={disclosure} title={title} /> : null}
+        <div className={REVEAL_CELL} data-reveal={reveal.revealed}>
+          {menu(menuOpenChange)}
+        </div>
+      </RowContextMenu>
+      <NestedChildren rootId={row.id} currentId={currentId} disclosure={disclosure} showStatus={isRoot} />
+    </div>
   );
 }
 
@@ -179,9 +192,9 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const needsApproval = useMemo(() => new Set((waiting.data ?? []).map((item) => item.sessionId)), [waiting.data]);
   const sort = useSortMode();
   const smart = sort === SortMode.Smart;
-  const tiers = useAttentionTiers(projectId, smart).data;
+  const tiers = useAttentionTiers(projectId).data;
   const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers }), [sessions.data, needsApproval, query, sort, tiers]);
-  const tierOf = (id: string): AttentionItem | undefined => (smart ? tiers?.get(id) : undefined);
+  const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
   // Deleting the open session leaves its chat: it is gone.
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent): one read, for that row only.
@@ -195,15 +208,9 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange });
     return (
       <li key={row.id}>
-        {row.id === rootId ? (
-          <RootRow row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId}>
-            {item}
-          </RootRow>
-        ) : (
-          <MenuRow label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu}>
-            {item}
-          </MenuRow>
-        )}
+        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} isRoot={row.id === rootId}>
+          {item}
+        </SessionSection>
       </li>
     );
   };
@@ -236,8 +243,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-0.5">
-          {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} />))}
-          {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} />))}
+          {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} tier={smart ? tierOf(row.id) : undefined} />))}
+          {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} />))}
         </ul>
       )}
       {dialogs}

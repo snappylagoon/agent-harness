@@ -328,6 +328,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       instructions: options.instructions ?? null,
       note: options.note ?? null,
       enabled: configured.tools?.enabled ?? null,
+      toolAccess: configured.tools?.access ?? null,
       skills: [...(options.skills ?? [])],
       budget: resolveLoopBudget(configured.budget),
       settings: aiAgentConfigKnobs(configured),
@@ -867,6 +868,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         instructions: args.instructions,
         model: args.model !== null ? args.model : (over?.generation?.text?.model ?? null),
         tools: args.tools !== null ? [...args.tools] : (over?.tools?.enabled ?? null),
+        toolAccess: over?.tools?.access ?? null,
         // the field-by-field merge, not the raw override
         budget: over?.budget !== undefined ? resolveLoopBudget(configured.budget) : null,
         routing: over?.routing?.mode ?? null,

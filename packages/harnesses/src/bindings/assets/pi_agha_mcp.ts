@@ -1,19 +1,19 @@
 // Pi has no MCP client and asks nothing before it runs a tool. This extension gives it both, against the endpoint of the
 // agent that started it (agent-kit: agent/harness/cli/pi.py). It is static: what it serves and asks comes from the endpoint.
 //
-//   ATLAS_URL          the endpoint (MCP over HTTP: stateless, JSON replies)
-//   ATLAS_TOKEN        its bearer token
-//   ATLAS_ALLOW        comma-separated tools that run without asking
-//   ATLAS_CALL_ID_KEY  the `_meta` field that tags a tool call with Pi's own tool-call id
+//   AGHA_URL           the endpoint (MCP over HTTP: stateless, JSON replies)
+//   AGHA_TOKEN         its bearer token
+//   AGHA_ALLOW         comma-separated tools that run without asking
+//   AGHA_CALL_ID_KEY   the `_meta` field that tags a tool call with Pi's own tool-call id
 //
-// Every tool that is not in ATLAS_ALLOW is put to the endpoint's `ask_tool_approval` tool first, and is blocked on a
+// Every tool that is not in AGHA_ALLOW is put to the endpoint's `ask_tool_approval` tool first, and is blocked on a
 // "deny", on any failure, and when the endpoint has no such tool: the gate fails closed. The gate is installed before
 // anything else can go wrong, so a tool list that cannot be read still leaves Pi gated.
 
-const URL_ = process.env.ATLAS_URL as string;
-const TOKEN = process.env.ATLAS_TOKEN as string;
-const ALLOW = new Set((process.env.ATLAS_ALLOW ?? "").split(",").filter(Boolean));
-const CALL_ID = process.env.ATLAS_CALL_ID_KEY ?? "pi/toolCallId";
+const URL_ = process.env.AGHA_URL as string;
+const TOKEN = process.env.AGHA_TOKEN as string;
+const ALLOW = new Set((process.env.AGHA_ALLOW ?? "").split(",").filter(Boolean));
+const CALL_ID = process.env.AGHA_CALL_ID_KEY ?? "pi/toolCallId";
 const APPROVAL = "ask_tool_approval";
 
 // An approval holds the response open while a person decides, and Node's fetch gives up after 300 s of silence: no timeout

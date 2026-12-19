@@ -8,7 +8,7 @@ export const SESSION: readonly QueryKey[] = [keys.sessions.all, keys.tree.all];
 /** A session made, changed or deleted changes the chat counts and last activity the projects page shows (`projects.summaries`). */
 export const SESSION_COUNTED: readonly QueryKey[] = [...SESSION, keys.projects.summaries];
 export const PROJECT: readonly QueryKey[] = [keys.projects.all, ...SESSION, keys.issues.all];
-/** What a turn boundary changes in the chat: the thread, timelines, turns, queue, session row, context meter and the lists. Not the git, settings, project, agent or attention queries: their own events cover them. */
+/** What a turn boundary changes in the chat: the thread, timelines, turns, queue, session row, context meter and the lists. Not the git, settings, project or agent queries: their own events cover them. */
 export const BOUNDARY: readonly QueryKey[] = keys.sessions.boundary;
 export const TURN_ENDED: readonly QueryKey[] = [...BOUNDARY, keys.projects.summaries, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all];
 export const DELEGATE: readonly QueryKey[] = [...BOUNDARY, keys.tree.all, keys.agents.all];

@@ -52,7 +52,7 @@
     --chrome-control-height: 32px;
     --workspace-tab-width: 12rem;
     --text-fade-width: 20px;
-    --scrollbar-size: 10px;
+    --scrollbar-size: 6px;
     /* Opening and closing of the shell rail and the content sidebar: closing is shorter than opening (curves in easing.css). */
     --sidebar-open-duration: 280ms;
     --sidebar-open-ease: var(--ease-snappy-out);

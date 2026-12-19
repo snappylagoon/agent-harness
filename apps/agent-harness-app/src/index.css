@@ -22,7 +22,7 @@
   html {
     @apply font-sans;
     }
-  /* Match the history's 10px track in both axes; hidden-strip utilities still
+  /* Shared thin track in both axes; hidden-strip utilities still
      opt out. Pixel sizing uses WebKit; other engines retain their thin track. */
   * { scrollbar-width: auto; }
   *::-webkit-scrollbar { width: var(--scrollbar-size); height: var(--scrollbar-size); }

@@ -15,6 +15,8 @@ import { RightSidebarPhase, useRightSidebar } from "../surfaces/RightSidebarStat
 import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import "./dock-theme.css";
 import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
+import { applyDockDragRegions } from "./DockChrome";
+import { useWindowFrame } from "../shell/WindowFrameState";
 import type { LayoutDoc } from "./Layout";
 import { bindOverflowList } from "./OverflowList";
 import { bindTabReveal } from "./TabReveal";
@@ -163,6 +165,13 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
 const carriesSession = (event: unknown): event is DragEvent => typeof DragEvent !== "undefined" && event instanceof DragEvent && event.dataTransfer?.types.includes(SESSION_DRAG_MIME) === true;
 
 export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, afterTabsActions, onClosePane, onUpdate }: DockviewViewProps) {
+  const frame = useWindowFrame();
+  const frameRef = useRef(frame);
+  frameRef.current = frame;
+  const dockApi = useRef<DockviewApi | null>(null);
+  useEffect(() => {
+    for (const group of dockApi.current?.groups ?? []) applyDockDragRegions(group.element, frame);
+  }, [frame]);
   // Idle --native dragstart--> Dragging --drop/end/blur/Escape--> Idle.
   // Dockview still owns the payload, insertion boundary and persisted reorder.
   const [tabDragPhase, setTabDragPhase] = useState<(typeof TabDragPhase)[keyof typeof TabDragPhase]>(TabDragPhase.Idle);
@@ -197,6 +206,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
     live.current = true;
     return () => {
       live.current = false;
+      dockApi.current = null;
     };
   }, []);
   const components = useMemo(() => {
@@ -218,7 +228,13 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   }, [renderPane]);
 
   const onReady = (event: DockviewReadyEvent) => {
+    dockApi.current = event.api;
     event.api.fromJSON(toDockview(docRef.current) as never);
+    for (const group of event.api.groups) applyDockDragRegions(group.element, frameRef.current);
+    event.api.onDidAddGroup((group) => applyDockDragRegions(group.element, frameRef.current));
+    // The header void is a window grab area, not a way to move a whole dock group.
+    // Individual tabs retain their native reorder and split-dock behavior.
+    event.api.onWillDragGroup(({ nativeEvent }) => nativeEvent.preventDefault());
     // During a panel drag (lib/ResizeHold.ts) the layout events are not handled one by one: the gate remembers that one came, and handles the final layout once when the drag ends.
     const layoutGate = createHoldGate(() => {
       if(live.current)setNativeLayoutRevision(value=>value+1);

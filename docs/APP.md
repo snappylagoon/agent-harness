@@ -692,8 +692,10 @@ unmounted panes have metadata only. Excerpts omit controls, screen-reader-only
 labels and unsent composer drafts. Base UI owns the hover delay/cancellation;
 the existing native-browser occlusion lease keeps the preview above native panes.
 
-During tab dragging, Dockview's `dndTabIndicator: "line"` theme option marks
-the actual insertion boundary with a narrow vertical line. `dock-theme.css`
+During tab dragging, Dockview's `dndTabIndicator: "line"` theme option resolves
+the insertion boundary. The theme paints one rounded marker at that separator:
+dragging over the right half of one tab or the left half of its neighbor highlights
+the same separator. The last tab and empty header drop target share one end marker. `dock-theme.css`
 styles its native drag-image clone as an icon-and-title pill, hiding the close
 control. `DockviewView` owns Idle/Dragging transitions; `TabPreview` suppresses
 hover cards while dragging and closes them on that transition. Drop, drag end,
@@ -1002,13 +1004,13 @@ The main window of the Windows desktop app has no native title bar and no native
 
 **Reserved room.** `WindowControlsSpace` (3 x `--chrome-height` plus a 24 px drag strip) is the last item of the row that reaches the right edge: the top-right dock group (`RightHeaderSpace`, next to the right-sidebar toggle, which moves left of it), the header of an open right sidebar, the main area header, and the header of a management page (`RightEdgeSpace`). Tabs overflow as before; the buttons never shrink or wrap.
 
-**Drag.** Tauri starts a window drag on a press of an element with `data-tauri-drag-region`; children do not inherit the bare attribute, and a button, link, input, or role of tab or menuitem never drags. A double press toggles maximize. `dragRegionProps(frame, "self" | "deep")` gives the attribute only for the custom frame: `self` on the sidebar header and the rail header, `deep` on the main-area header and the management header (every non-control part drags), and the drag strip beside the buttons. The empty part of a dock tab strip is the library group-drag handle (it moves a whole group), so it is not a window drag area.
+**Drag.** Tauri starts a window drag on a press of an element with `data-tauri-drag-region`; children do not inherit the bare attribute, and a button, link, input, or role of tab or menuitem never drags. A double press toggles maximize. `dragRegionProps(frame, "self" | "deep")` gives the attribute only for the custom frame: `self` on the rail header, `deep` on the left and right sidebar headers, main-area header, management header and dock header containers (every non-control part drags), and the drag strip beside the buttons. `features/layout/DockChrome.ts` applies the dock attributes initially, when groups are added, and when the frame changes. Whole-group dragging from the empty tab strip is cancelled through Dockview's `onWillDragGroup`; the empty area moves the native window instead. Individual tabs still reorder and dock into splits, and browsers/native frames receive no window-drag attributes.
 
 **Permissions.** `capabilities/default.json` adds `core:window:allow-start-dragging`, `allow-set-badge-count`, `allow-minimize`, `allow-toggle-maximize` and `allow-close`. Badge updates are optional: a failed native update is handled, while the document title keeps the attention count. `core:default` already holds the reads (`is-decorated`, `is-maximized`), `internal-toggle-maximize` (the double press), and the event `listen` and `emit`. Close sends a close request, which the shell turns into a hide (the tray keeps the app); Quit is the tray item or the menu below.
 
 **The menu.** The native File menu held one item, Quit (no accelerator). It is now the Application menu button (`AppMenu`, the menu icon at the bottom of the left rail, always drawn) with "Quit Agent Harness", which emits the same `quit-requested` event the tray sends. Nothing else was lost: there were no shortcuts to keep.
 
-Tests: `tests/app/WindowFrame.test.ts` (state, buttons, drag-region tables), `tests/app/WindowControls.test.tsx` (stub window: the buttons call the API, the icon follows the state, nothing is drawn without Tauri or with a native frame, the menu).
+Tests: `tests/app/WindowFrame.test.ts` (state, buttons, drag-region tables), `tests/app/DockChrome.test.ts` (header-only drag attributes and native-frame cleanup), `tests/app/WindowControls.test.tsx` (stub window: the buttons call the API, the icon follows the state, nothing is drawn without Tauri or with a native frame, the menu).
 
 ## The shell
 

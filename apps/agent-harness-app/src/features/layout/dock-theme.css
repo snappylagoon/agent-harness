@@ -41,7 +41,48 @@
 .dock-theme .dv-drop-target-container .dv-drop-target-anchor.dv-drop-target-anchor-line,
 .dock-theme .dv-drop-target > .dv-drop-target-dropzone > .dv-drop-target-selection.dv-drop-target-selection-line {
   background-color: var(--dv-drag-over-border-color);
+  border-radius: 9999px;
 }
+
+/* A.right and B.left mean the same insertion index. Paint B's separator for
+   either hit target, instead of drawing two inset lines inside the tabs. */
+.dock-theme .dv-tabs-container .dv-tab > .dv-drop-target-dropzone > .dv-drop-target-selection,
+.dock-theme .dv-void-container > .dv-drop-target-dropzone > .dv-drop-target-selection {
+  background: transparent !important;
+  border: 0 !important;
+}
+.dock-theme .dv-tabs-container .dv-tab:has(> .dv-drop-target-dropzone .dv-drop-target-left)::before,
+.dock-theme .dv-tabs-container .dv-tab:has(> .dv-drop-target-dropzone .dv-drop-target-right) + .dv-tab::before {
+  content: "";
+  position: absolute;
+  left: -1.5px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 9999px;
+  background: var(--dv-drag-over-border-color);
+  opacity: 1;
+  pointer-events: none;
+  z-index: 1000;
+}
+/* The end boundary also handles a tab dropped over the empty header space. */
+.dock-theme .dv-tabs-container .dv-tab:last-child:has(> .dv-drop-target-dropzone .dv-drop-target-right)::after,
+.dock-theme .dv-tabs-and-actions-container:has(.dv-void-container .dv-drop-target-center) .dv-tabs-container .dv-tab:last-child::after {
+  content: "";
+  display: block;
+  position: absolute;
+  right: -2px;
+  left: auto;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 9999px;
+  background: var(--dv-drag-over-border-color);
+  outline: none;
+  pointer-events: none;
+  z-index: 1000;
+}
+.dock-theme .dv-void-container.dv-draggable { cursor: default; }
 
 /* Dockview clones the tab and copies computed styles inline for its native
    drag image. Override only that clone: a compact icon/title pill, no close

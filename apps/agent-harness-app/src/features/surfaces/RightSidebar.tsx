@@ -14,6 +14,8 @@ import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { RIGHT_WIDTH_VARIABLE, KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
 import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, getRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, useRightSidebar } from "./RightSidebarState";
 import { WindowControlsSpace } from "../shell/WindowControls";
+import { dragRegionProps } from "../shell/WindowFrame";
+import { useWindowFrame } from "../shell/WindowFrameState";
 import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
 import { ProbeCounter, probeCount } from "../../lib/ResizeProbe";
 import { useResizeDrag } from "../../lib/useResizeDrag";
@@ -29,6 +31,7 @@ const FILES_TAB = "builtin:files";
 const WORKSPACES_TAB = "builtin:workspaces";
 
 export function RightSidebar() {
+  const windowFrame = useWindowFrame();
   probeCount(ProbeCounter.RightSidebarRender);
   useHashPath();
   const sessionId = useResolvedSession();
@@ -121,7 +124,7 @@ export function RightSidebar() {
     <>
       <div data-slot="right-sidebar-clip" className="flex min-h-0 w-full overflow-hidden">
         <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width: `var(${RIGHT_WIDTH_VARIABLE})` }} className="flex shrink-0 flex-col border-l bg-background">
-          <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
+          <div data-slot="right-sidebar-header" {...dragRegionProps(windowFrame, "deep")} className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
             {tabCount > 1 || withFiles ? (
               <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1 [--tab-strip-background:transparent]">
                 {withFiles ? (

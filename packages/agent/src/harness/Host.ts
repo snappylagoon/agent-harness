@@ -47,7 +47,7 @@ import {
 import type { AiToolCompleted, AiToolFailed, AiToolSpec } from "../tools/Contract";
 import { invokeSafely } from "../tools/Execution";
 import type { AiPermissionSettings } from "../tools/Permissions";
-import { AiPermissionMode, aiPermissionSettingsEffectiveMode, verdictFor } from "../tools/Permissions";
+import { AiPermissionMode, aiPermissionSettingsEffectiveMode, commandLinesOf, verdictFor } from "../tools/Permissions";
 import type { AiToolApprovalRequest, AiToolApprovalVerdict } from "../tools/Serve";
 import { AiCauseCode, causeOfError, safeCause, turnCause } from "../records/Cause";
 import type { AiAgentContext } from "../records/Context";
@@ -500,15 +500,21 @@ export class AiHost {
       const remember = (): void => {
         this.approved.set(request.toolUseId, [plain, canonical(request.input)]);
       };
+      const shellLines =
+        plain in SHELL_BUILTINS || plain === "execute"
+          ? commandLinesOf(request.input)
+          : [];
+      const deniedRule =
+        this.commandRules.length > 0
+          ? shellLines.map((line) => denied(line, this.commandRules)).find((rule): rule is string => rule !== null) ?? null
+          : null;
+      if (deniedRule !== null) {
+        const why = refusal(deniedRule);
+        this.inbox.put(decidedItem(request, ask, false, `rule:${deniedRule}`, why, { automatic: true }));
+        return { allow: false, message: why };
+      }
       if (this.screened.has(plain) && !this.ruled.has(plain)) {
         // a shell: the command rules decide, nobody is asked
-        const command = String(request.input?.[SHELL_BUILTINS[plain] as string] ?? "");
-        const rule = denied(command, this.commandRules);
-        if (rule !== null) {
-          const why = refusal(rule);
-          this.inbox.put(decidedItem(request, ask, false, `rule:${rule}`, why, { automatic: true }));
-          return { allow: false, message: why };
-        }
         const why = `${plain} runs: no command rule names it`;
         this.inbox.put(decidedItem(request, ask, true, "policy:command_rules", why, { automatic: true }));
         remember();

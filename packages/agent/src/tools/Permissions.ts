@@ -247,9 +247,48 @@ export const HIGH_RISK_TOOLS = Object.freeze({
   secrets: [".env", ".ssh", ".aws", ".gnupg", ".kube", ".docker", ".netrc", ".npmrc", ".pgpass", ".git-credentials", "id_rsa", "id_ed25519", "credentials", "secrets.json", "secrets.yaml", ".pem", ".p12", ".pfx"],
 } as const);
 
-/** The keys of a call's input that carry a command line, and those that carry a path. */
-const COMMAND_KEYS: ReadonlySet<string> = new Set(["command", "cmd", "script", "shell_command", "command_line", "CommandLine", "args", "argv", "text"]);
-const PATH_KEYS: ReadonlySet<string> = new Set(["path", "file_path", "filepath", "file", "files", "paths", "dir", "directory", "cwd", "destination", "dest", "source", "src", "target", "from", "to", "old_path", "new_path"]);
+/** The keys of a call's input that carry a command line, and those that carry a path (matched case-insensitively). */
+const COMMAND_KEYS: ReadonlySet<string> = new Set([
+  "command",
+  "cmd",
+  "script",
+  "shell_command",
+  "command_line",
+  "commandline",
+  "args",
+  "argv",
+  "text",
+]);
+const PATH_KEYS: ReadonlySet<string> = new Set([
+  "path",
+  "file_path",
+  "filepath",
+  "file",
+  "files",
+  "paths",
+  "dir",
+  "directory",
+  "directory_path",
+  "directorypath",
+  "cwd",
+  "destination",
+  "dest",
+  "source",
+  "src",
+  "target",
+  "target_file",
+  "targetfile",
+  "target_dir",
+  "targetdir",
+  "absolute_path",
+  "absolutepath",
+  "search_path",
+  "searchpath",
+  "from",
+  "to",
+  "old_path",
+  "new_path",
+]);
 
 function texts(value: unknown, into: string[] = []): string[] {
   if (typeof value === "string") {
@@ -284,7 +323,7 @@ export function shellCommandsOf(spec: AiToolSpec, input: unknown): string[] {
 /** The command lines in a call's input (its `command`-like fields), whatever the tool is. */
 export function commandLinesOf(input: unknown): string[] {
   const record = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
-  return Object.entries(record).filter(([key]) => COMMAND_KEYS.has(key)).flatMap(([, value]) => texts(value));
+  return Object.entries(record).filter(([key]) => COMMAND_KEYS.has(key.toLowerCase())).flatMap(([, value]) => texts(value));
 }
 
 /** A path that leaves the working folder: absolute, a drive, a UNC path, `~` or with a `..` segment. */
@@ -299,7 +338,7 @@ export function highRiskReason(spec: AiToolSpec, input: unknown): string | null 
   const name = spec.tool.name;
   const record = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   if (HIGH_RISK_TOOLS.shell.some((pattern) => fnmatchCase(name, pattern))) {
-    const commands = Object.entries(record).filter(([key]) => COMMAND_KEYS.has(key)).flatMap(([, value]) => texts(value));
+    const commands = commandLinesOf(record);
     if (commands.length === 0) {
       return `${name} runs a command that cannot be read`;
     }
@@ -310,7 +349,7 @@ export function highRiskReason(spec: AiToolSpec, input: unknown): string | null 
       }
     }
   }
-  const paths = Object.entries(record).filter(([key]) => PATH_KEYS.has(key)).flatMap(([, value]) => texts(value));
+  const paths = Object.entries(record).filter(([key]) => PATH_KEYS.has(key.toLowerCase())).flatMap(([, value]) => texts(value));
   if (spec.access !== "read" && paths.some((path) => OUTSIDE.test(path))) {
     return `${name} writes outside the working folder`;
   }

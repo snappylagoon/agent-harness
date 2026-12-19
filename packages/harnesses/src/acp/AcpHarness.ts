@@ -104,6 +104,34 @@ function isItem(value: unknown): value is Item {
   return typeof value === "object" && value !== null && "type" in value;
 }
 
+export interface AntigravityPermissions {
+  /** ACP `session/set_mode` value (`default` or `auto`). */
+  readonly modeId: "default" | "auto";
+  /** Whether `--dangerously-skip-permissions` is passed to `agy acp`. */
+  readonly skipPermissions: boolean;
+}
+
+/**
+ * Translate our permission mode to Antigravity's ACP mode and `--dangerously-skip-permissions` flag.
+ * Read-only agents (`tools.access: read` or `shell_profile: read_only`) always stay in `default` mode
+ * without `--dangerously-skip-permissions` so `AcpHarness.permission` enforces their read-only ceiling.
+ */
+export function antigravityPermissionsFor(
+  mode: AiPermissionMode,
+  readOnly = false,
+): AntigravityPermissions {
+  if (readOnly) {
+    return { modeId: "default", skipPermissions: false };
+  }
+  if (mode === AiPermissionMode.Bypass || mode === AiPermissionMode.Autonomous) {
+    return { modeId: "auto", skipPermissions: true };
+  }
+  if (mode === AiPermissionMode.Auto) {
+    return { modeId: "auto", skipPermissions: false };
+  }
+  return { modeId: "default", skipPermissions: false };
+}
+
 export class AcpHarness extends AiSignalHarness {
   override capabilities = aiHarnessCapabilities({
     approvals: "hold",
@@ -190,10 +218,11 @@ export class AcpHarness extends AiSignalHarness {
       onTurnLost: (reason) => host.inbox.put({ type: "lost", reason } satisfies Item),
     };
     const isAntigravity = dialect.harness === HarnessId.Antigravity;
-    const skipPermissions = isAntigravity && !readOnly && (permissionMode === AiPermissionMode.Bypass || permissionMode === AiPermissionMode.Autonomous);
-    const activeDialect = skipPermissions && !dialect.argv.includes("--dangerously-skip-permissions")
-      ? { ...dialect, argv: [...dialect.argv, "--dangerously-skip-permissions"] }
-      : dialect;
+    const antigravityPermissions = isAntigravity ? antigravityPermissionsFor(permissionMode, readOnly) : null;
+    const activeDialect =
+      antigravityPermissions?.skipPermissions && !dialect.argv.includes("--dangerously-skip-permissions")
+        ? { ...dialect, argv: [...dialect.argv, "--dangerously-skip-permissions"] }
+        : dialect;
     const plan = host.hasTools ? await host.open() : null;
     const mcpServers: AcpMcpServer[] =
       plan !== null && plan.url !== ""
@@ -237,9 +266,8 @@ export class AcpHarness extends AiSignalHarness {
       }
       this.sessionId = opened.sessionId;
       this.resumeNote = opened.resumeNote;
-      if (isAntigravity) {
-        const agyMode = readOnly || permissionMode === AiPermissionMode.Manual ? "default" : "auto";
-        await client.setMode(agyMode);
+      if (antigravityPermissions !== null) {
+        await client.setMode(antigravityPermissions.modeId);
       }
       if (this.selectedModel !== null && this.selectedModel !== "") {
         await client.setConfigOption("model", this.selectedModel);

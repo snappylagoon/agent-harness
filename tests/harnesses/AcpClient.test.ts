@@ -9,7 +9,7 @@ import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { createScriptedAcpPeer, step, type PeerStep } from "../../packages/acp/src/testing";
-import { AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions } from "@agent-harness/harnesses";
+import { ANTIGRAVITY_DIALECT, AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions } from "@agent-harness/harnesses";
 
 const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: false }, authMethods: [{ id: "cached_token", name: "Cached token" }] };
 const handshake = (init: unknown = INIT): PeerStep[] => [
@@ -255,6 +255,43 @@ describe("AcpClient", () => {
     expect(opened.resumed).toBe(loadSession);
     expect(opened.resumeNote === null).toBe(loadSession);
     await client.close();
+  });
+
+  test.each([
+    ["manual", AiPermissionMode.Manual, false, "default", false],
+    ["auto decide", AiPermissionMode.Auto, false, "auto", false],
+    ["full access", AiPermissionMode.Bypass, false, "auto", true],
+    ["read-only in full access", AiPermissionMode.Bypass, true, "default", false],
+  ])("Antigravity translates %s into session/set_mode and skip flag", async (_label, mode, readOnly, expectedMode, expectedSkip) => {
+    let capturedArgv: readonly string[] = [];
+    const { peer, duplex } = createScriptedAcpPeer({
+      role: "agent",
+      script: [
+        step.expect("initialize", {}, { reply: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }),
+        step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "sess1" } }),
+        step.expect("session/set_mode", { sessionId: "sess1", modeId: expectedMode }, { reply: {} }),
+        PROMPT,
+        chunk("ok"),
+        END,
+      ],
+    });
+    const harness = new AcpHarness({
+      dialect: ANTIGRAVITY_DIALECT,
+      cwd: "/work",
+      clientFactory: (options) => {
+        capturedArgv = options.dialect.argv;
+        return AcpClient.over(duplex, options);
+      },
+    });
+    const services = {
+      ...stepOf(async () => true),
+      ...(readOnly ? { toolAccess: AiToolAccess.Read } : {}),
+      permissions: AiPermissionSettingsSchema.parse({ mode }),
+    };
+    const out = await collect(harness, services);
+    expect(endOf(out).status).toBe("completed");
+    expect(capturedArgv.includes("--dangerously-skip-permissions")).toBe(expectedSkip);
+    await peer.done();
   });
 
   test("fs and terminal requests are answered method not found", async () => {

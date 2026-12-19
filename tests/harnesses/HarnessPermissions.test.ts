@@ -5,6 +5,7 @@ import type { IAiHarnessServices } from "@agent-harness/agent";
 import {
   CodexApprovalPolicy,
   CodexSandbox,
+  antigravityPermissionsFor,
   claudePermissionMode,
   codexPermissionsFor,
 } from "@agent-harness/harnesses";
@@ -26,12 +27,28 @@ describe("codexPermissionsFor", () => {
 
 describe("claudePermissionMode", () => {
   test.each([
-    [AiPermissionMode.Manual, "default"],
-    [AiPermissionMode.Auto, "acceptEdits"],
-    [AiPermissionMode.Bypass, "bypassPermissions"],
-    [AiPermissionMode.Autonomous, "bypassPermissions"],
-  ])("%s -> %s", (mode, expected) => {
-    expect(claudePermissionMode(mode)).toBe(expected);
+    ["manual", AiPermissionMode.Manual, false, "default"],
+    ["auto decide", AiPermissionMode.Auto, false, "acceptEdits"],
+    ["full access", AiPermissionMode.Bypass, false, "bypassPermissions"],
+    ["autonomous", AiPermissionMode.Autonomous, false, "bypassPermissions"],
+    ["read-only in full access stays default", AiPermissionMode.Bypass, true, "default"],
+    ["read-only in auto stays default", AiPermissionMode.Auto, true, "default"],
+  ])("%s -> %s", (_label, mode, readOnly, expected) => {
+    expect(claudePermissionMode(mode, readOnly)).toBe(expected);
+  });
+});
+
+describe("antigravityPermissionsFor", () => {
+  test.each([
+    ["manual", AiPermissionMode.Manual, false, { modeId: "default", skipPermissions: false }],
+    ["auto decide", AiPermissionMode.Auto, false, { modeId: "auto", skipPermissions: false }],
+    ["full access", AiPermissionMode.Bypass, false, { modeId: "auto", skipPermissions: true }],
+    ["autonomous", AiPermissionMode.Autonomous, false, { modeId: "auto", skipPermissions: true }],
+    ["read-only in full access stays default without skip", AiPermissionMode.Bypass, true, { modeId: "default", skipPermissions: false }],
+    ["read-only in auto stays default", AiPermissionMode.Auto, true, { modeId: "default", skipPermissions: false }],
+    ["read-only in manual stays default", AiPermissionMode.Manual, true, { modeId: "default", skipPermissions: false }],
+  ])("%s", (_label, mode, readOnly, expected) => {
+    expect(antigravityPermissionsFor(mode, readOnly)).toEqual(expected);
   });
 });
 
@@ -79,5 +96,23 @@ describe("AiHost permission modes for external harness built-ins", () => {
     const verdict = await host.approve({ toolName: "execute", input: { CommandLine: "git worktree list" }, toolUseId: "c1" });
     expect(verdict.allow).toBe(true);
     expect(asked).toBe(1);
+  });
+
+  test("denyCommands blocks ACP execute with CommandLine even in Full access", async () => {
+    let asked = 0;
+    const step = makeStep(
+      { mode: AiPermissionMode.Bypass, allow: [], ask: [], deny: [], denyCommands: ["git push*"], autonomous: false } as never,
+      async () => {
+        asked += 1;
+        return true;
+      },
+    );
+    const host = new AiHost(naming, step, ["execute"]);
+    const denied = await host.approve({ toolName: "execute", input: { CommandLine: "git push origin main" }, toolUseId: "c1" });
+    expect(denied.allow).toBe(false);
+    expect(asked).toBe(0);
+    const allowed = await host.approve({ toolName: "execute", input: { CommandLine: "git status --short" }, toolUseId: "c2" });
+    expect(allowed.allow).toBe(true);
+    expect(asked).toBe(0);
   });
 });

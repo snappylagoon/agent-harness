@@ -2,7 +2,7 @@
  * The ACP client of the harnesses: the `AcpSession` machine, the dialects, the signal mapping, the client over a
  * process, and `AcpHarness`, which runs an ACP agent (Grok, Antigravity) as a harness.
  */
-export { AcpHarness, type AcpHarnessOptions } from "./AcpHarness";
+export { AcpHarness, antigravityPermissionsFor, type AcpHarnessOptions, type AntigravityPermissions } from "./AcpHarness";
 export { AcpClient, AcpStartError, DEFAULT_CANCEL_TIMEOUT_MS, usageOfAcpResult, type AcpClientHandlers, type AcpClientOptions, type AcpOpened, type AcpPromptOutcome } from "./AcpClient";
 export {
   AcpEffectKind,

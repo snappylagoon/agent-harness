@@ -16,9 +16,14 @@ const spec = (access: AiToolAccess, name = "note") =>
   AiToolSpecSchema.parse({ tool: { name, description: "d", inputSchema: { type: "object" } }, access });
 const person = AiCallerSchema.parse({ id: "ann" });
 
-test.each(["CommandLine", "command_line"])("vendor command field %s keeps destructive commands high risk", field => {
+test.each(["CommandLine", "commandLine", "command_line", "COMMAND"])("vendor command field %s keeps destructive commands high risk", field => {
   expect(highRiskReason(spec(AiToolAccess.Write, "execute"), { [field]: "git reset --hard" })).toContain("git reset");
   expect(highRiskReason(spec(AiToolAccess.Write, "execute"), { [field]: "git status --short" })).toBeNull();
+});
+
+test.each(["Path", "TargetFile", "DirectoryPath", "file_path"])("vendor path field %s flags writes outside the working folder", field => {
+  expect(highRiskReason(spec(AiToolAccess.Write, "edit"), { [field]: "/etc/hosts" })).toContain("writes outside the working folder");
+  expect(highRiskReason(spec(AiToolAccess.Write, "edit"), { [field]: "relative/file.ts" })).toBeNull();
 });
 
 describe("a child's effective permission grant", () => {

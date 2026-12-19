@@ -174,3 +174,12 @@ plugins:
   - id: computer-tools
     module: "@agent-harness/plugin-computer-tools/Tools"
     enabled: false
+
+  # Dictation service (`ctx.dictation`) and computer-use-dictation bridge (`inject: ["dictation", "computerUse"]`).
+  - id: dictation
+    module: "@agent-harness/plugin-dictation/Dictation"
+    enabled: false
+
+  - id: computer-use-dictation
+    module: "@agent-harness/plugin-computer-use-dictation/Bridge"
+    enabled: false

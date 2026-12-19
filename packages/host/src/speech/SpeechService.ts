@@ -39,9 +39,18 @@ export type PhraseTiming = {
   readonly flushed: boolean;
 };
 
+export type SpeechUtterance = {
+  readonly kind: "partial" | "phrase" | "final";
+  readonly text: string;
+  readonly sessionId: string;
+  readonly run: number;
+};
+
 export type SpeechServiceOptions = {
   /** Called once per decoded phrase (also when its text is empty), never when the decode throws. An error in it is ignored. Default: none. */
   readonly onPhraseTiming?: (timing: PhraseTiming) => void;
+  /** Called for each emitted partial, phrase or final utterance. An error in it is ignored. Default: none. */
+  readonly onUtterance?: (utterance: SpeechUtterance) => void;
   /** One phrase as a WAV (16 kHz mono PCM16) to the transcription model at the address; the text. `hints`: the spelling hints of the session (comma separated terms), or null. Rejects with a `SpeechError` to name a code. */
   readonly transcribe: (wav: Uint8Array, language: string | null, model: string, signal?: AbortSignal, hints?: string | null) => Promise<string>;
   /** Makes the voice activity detector of a session (default: by the session option `vad`: `EnergyVad`, or `AdaptiveEnergyVad` for `adaptive`). Wins over the option. */
@@ -111,6 +120,7 @@ class Session {
     readonly early: SpeechEarly = SpeechEarly.Auto,
     /** Whether the model address is local: an immutable fact; only a local session speculates. */
     readonly local = false,
+    private readonly onUtterance?: (utterance: SpeechUtterance) => void,
   ) {
     this.cutter = new VadCutter(vad, noiseEscape ? { noiseEscape: DEFAULT_NOISE_ESCAPE } : {});
   }
@@ -127,6 +137,9 @@ class Session {
     this.events.push({ seq: this.nextSeq++, event });
     if (this.events.length > this.backlog) {
       this.events.shift();
+    }
+    if (this.onUtterance !== undefined && (event.kind === SpeechEventKind.Partial || event.kind === SpeechEventKind.Phrase || event.kind === SpeechEventKind.Final)) {
+      try { this.onUtterance({ kind: event.kind, text: event.text, sessionId: this.id, run: event.run }); } catch { /* never break speech */ }
     }
     for (const wake of this.wake) {
       wake();
@@ -197,6 +210,12 @@ export class SpeechService {
     return this.state.phase;
   }
 
+  /** Stops the active dictation session (cancel=true), if one is open. */
+  async stopActive(): Promise<void> {
+    if (this.session === null || this.session.ended) return;
+    await this.stop({ sessionId: this.session.id, run: this.session.run, cancel: true }).catch(() => undefined);
+  }
+
   private step(event: SessionEvent): void {
     this.state = reduceSession(this.state, event);
   }
@@ -221,7 +240,7 @@ export class SpeechService {
     const vocabulary = input.vocabulary ?? [];
     const adaptive = input.vad === SpeechVad.Adaptive;
     const cleanup = { removeFillers: input.removeFillers === true, vocabulary };
-    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), this.options.vad?.() ?? (adaptive ? new AdaptiveEnergyVad() : new EnergyVad()), this.options.backlog ?? 100, this.now(), adaptive, input.early ?? SpeechEarly.Auto, input.local === true);
+    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), this.options.vad?.() ?? (adaptive ? new AdaptiveEnergyVad() : new EnergyVad()), this.options.backlog ?? 100, this.now(), adaptive, input.early ?? SpeechEarly.Auto, input.local === true, this.options.onUtterance);
     return { sessionId, run: input.run };
   }
 

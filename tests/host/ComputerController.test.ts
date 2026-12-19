@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { AiCallerKind, ComputerActionKind, ComputerGrantMode } from "@agent-harness/core";
-import { prepareComputerAction } from "@agent-harness/sessions/services";
+import { getComputerRecord, prepareComputerAction } from "@agent-harness/sessions/services";
 import { createClient } from "@agent-harness/client-sdk";
 import { METHOD_LIST } from "@agent-harness/protocol/methods/index";
 import { Scope } from "@agent-harness/protocol/Scopes";
@@ -88,4 +89,73 @@ test("the screenshot consent of the person is off by default, set by the method,
   await w.client.computer.consent.screenshots({ enabled: true });
   await w.client.computer.controller.bind({ controllerInstanceId: "other", controllerEpoch: 1 });
   expect(relay.screenshotsToModel).toBe(false);
+});
+
+/** Valid 1x1 RGBA PNG for screenshot upload verification. */
+const ONE_PX_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64");
+
+test("apps does not retain a target slot and populates the relay window directory until unbind", async () => {
+  const { host, url } = await startServer({}, { ownHost: false });
+  const client = createClient({ baseUrl: url, token: "agha_ann_secret" });
+  const { session } = await host.createSession({ caller: ANN });
+  await client.computer.controller.bind(REFERENCE);
+  const relay = host.computerAutomationRelay;
+  const serviceCaller = { ...ANN, kind: AiCallerKind.Service };
+
+  const apps1 = await host.withEnv(env => prepareComputerAction(env, { caller: serviceCaller, sessionId: session.id, requestId: "apps1", action: { kind: ComputerActionKind.Apps } }, relay.authority()));
+  const claimed1 = await client.computer.actions.claim({ actionId: apps1.id, ...REFERENCE });
+  expect(claimed1).not.toBeNull();
+  expect(relay.cleanupStatus().retainedNativeTargets).toBe(0);
+  await client.computer.actions.receipt({ actionId: apps1.id, receipt: { kind: "apps", identity: apps1.request.identity, actionId: apps1.id, apps: [{ windowId: WINDOW.windowId, processId: WINDOW.processId, processCreationTime: WINDOW.processCreationTime, title: "Notepad", processName: "notepad.exe" }] } });
+  expect(relay.resolveWindow(WINDOW.windowId)).toEqual(WINDOW);
+  expect(relay.describeWindow(WINDOW.windowId)).toEqual({ title: "Notepad", processName: "notepad.exe" });
+
+  // a second apps and an attach using the relay-resolved window both claim cleanly
+  const apps2 = await host.withEnv(env => prepareComputerAction(env, { caller: serviceCaller, sessionId: session.id, requestId: "apps2", action: { kind: ComputerActionKind.Apps } }, relay.authority()));
+  expect(await client.computer.actions.claim({ actionId: apps2.id, ...REFERENCE })).not.toBeNull();
+  const attach = await host.withEnv(env => prepareComputerAction(env, { caller: serviceCaller, sessionId: session.id, requestId: "att1", action: { kind: ComputerActionKind.Attach, windowId: WINDOW.windowId, mode: ComputerGrantMode.Observe }, implicitConsent: true, window: relay.resolveWindow(WINDOW.windowId) }, relay.authority()));
+  expect(await client.computer.actions.claim({ actionId: attach.id, ...REFERENCE })).not.toBeNull();
+
+  await client.computer.controller.unbind({ controllerInstanceId: REFERENCE.controllerInstanceId });
+  expect(relay.resolveWindow(WINDOW.windowId)).toBeUndefined();
+  expect(relay.describeWindow(WINDOW.windowId)).toBeUndefined();
+});
+
+test("a refused attach receipt and a revoked grant both release the retained target slot", async () => {
+  const w = await world();
+  const relay = w.host.computerAutomationRelay;
+  await w.client.computer.actions.claim({ actionId: w.queued.id, ...REFERENCE });
+  expect(relay.cleanupStatus().retainedNativeTargets).toBe(1);
+  await w.client.computer.actions.receipt({ actionId: w.queued.id, receipt: { kind: "refused", identity: w.queued.request.identity, actionId: w.queued.id, code: "elevated_window" } });
+  expect(relay.cleanupStatus().retainedNativeTargets).toBe(0);
+
+  // attach again on the same live grant, then revoke: reconcile releases the target slot
+  const again = await w.host.withEnv(env => prepareComputerAction(env, { caller: { ...ANN, kind: AiCallerKind.Service }, sessionId: w.session.id, requestId: "r2", action: { kind: ComputerActionKind.Attach, windowId: WINDOW.windowId, mode: ComputerGrantMode.Observe }, implicitConsent: true, window: WINDOW }, relay.authority()));
+  await w.client.computer.actions.claim({ actionId: again.id, ...REFERENCE });
+  await w.client.computer.actions.receipt({ actionId: again.id, receipt: { kind: "attached", identity: again.request.identity, actionId: again.id, targetEpoch: 1, window: WINDOW, title: "Notepad" } });
+  expect(relay.cleanupStatus().retainedNativeTargets).toBe(1);
+  const status = await w.client.computer.status({ sessionId: w.session.id });
+  await w.client.computer.grants.revoke({ grantId: status.grant!.id, expectedRevision: status.grant!.revision });
+  expect(relay.cleanupStatus().retainedNativeTargets).toBe(0);
+});
+
+test("uploading a screenshot PNG commits the action to terminal and releases native capture custody", async () => {
+  const w = await world();
+  const relay = w.host.computerAutomationRelay;
+  await w.client.computer.actions.claim({ actionId: w.queued.id, ...REFERENCE });
+  await w.client.computer.actions.receipt({ actionId: w.queued.id, receipt: w.attached("Notepad") });
+
+  const shot = await w.host.withEnv(env => prepareComputerAction(env, { caller: { ...ANN, kind: AiCallerKind.Service }, sessionId: w.session.id, requestId: "shot1", targetId: w.queued.targetId!, action: { kind: ComputerActionKind.Screenshot, expectedTargetEpoch: 1 } }, relay.authority()));
+  await w.client.computer.actions.claim({ actionId: shot.id, ...REFERENCE });
+  const sha256 = createHash("sha256").update(ONE_PX_PNG).digest("hex");
+  const artifactId = `cc_${shot.id}`;
+  await w.client.computer.actions.receipt({ actionId: shot.id, receipt: { kind: "screenshot", identity: shot.request.identity, actionId: shot.id, targetEpoch: 1, capture: { artifactId, sha256, bytes: ONE_PX_PNG.byteLength, width: 1, height: 1, mediaType: "image/png" } } });
+  expect(relay.cleanupStatus().retainedNativeCaptures).toBe(1);
+
+  await w.client.computer.captures.upload({ actionId: shot.id, ...REFERENCE, artifactId, dataBase64: ONE_PX_PNG.toString("base64") });
+  expect(relay.cleanupStatus().retainedNativeCaptures).toBe(0);
+  const actionRecord = await w.host.withEnv(env => getComputerRecord(env, { caller: ANN, id: shot.id }, relay.authority()));
+  const targetRecord = await w.host.withEnv(env => getComputerRecord(env, { caller: ANN, id: w.queued.targetId! }, relay.authority()));
+  expect(actionRecord.kind === "action" && actionRecord.state.phase).toBe("terminal");
+  expect(targetRecord.kind === "target" && targetRecord.state.phase).toBe("ready");
 });

@@ -60,6 +60,7 @@ const base = { identity: request().identity, actionId: "a" };
 const capture = { artifactId: "cap1", sha256: "a".repeat(64), bytes: 10, width: 4, height: 4, mediaType: "image/png" };
 test.each([
   ["apps", { kind: "apps", apps: [{ windowId: "w1", processId: 42, title: "Notes", processName: "notepad.exe" }] }],
+  ["apps with displays", { kind: "apps", apps: [{ windowId: "w1", processId: 42, processCreationTime: 100, displayId: 2, title: "Notes", processName: "notepad.exe" }], displays: [{ displayId: 1, index: 1, x: 0, y: 0, width: 1920, height: 1080, isPrimary: true }, { displayId: 2, index: 2, x: -1920, y: 0, width: 1920, height: 1080, isPrimary: false }] }],
   ["attached", { kind: "attached", targetEpoch: 1, window, title: "Notes" }],
   ["snapshot", { kind: "snapshot", targetEpoch: 1, snapshotId: "snap", nodes: [{ elementRef: "n1", role: "button", name: "OK" }, { elementRef: "n2", role: "textbox", name: "Name", value: "x" }], truncated: false }],
   ["acted", { kind: "acted", targetEpoch: 2 }],

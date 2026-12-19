@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Computer-use + dictation plugin dependency tree & multi-screen support](2026-12-19-computer-use-dictation-plugin-tree.md) | Built: multi-screen 1..N enumeration in Rust, protocol and `plugin-computer-tools`; `PluginCapability.Dictation` + `ctx.dictationPort`; `@agent-harness/plugin-dictation` (`ctx.dictation`) + `@agent-harness/plugin-computer-tools` (`ctx.computerUse`) → `@agent-harness/plugin-computer-use-dictation` (`inject: ["dictation", "computerUse"]`) |
 | [Codex reasoning: root cause and patch](reports/2026-12-18-codex-reasoning.md) | Built: discovery and wire metadata, native picker levels/defaults and per-turn effort forwarding; live CLI metadata and focused adapter, API and UI regressions verified |
 | [Codex account login](investigations/2026-12-18-codex-account-login.md) | Initial slice built: existing CLI login reuse, desktop packaging, native model discovery/routing and managed CLI/home delivery; [runtime proof](reports/2026-12-18-codex-account-runtime.md) passed with CLI 0.177.4; browser sign-in and live approval/cancel/resume gates pending |
 | [Chat performance: first three improvements](reports/2026-12-18-chat-performance-build.md) | Implemented in an isolated worktree: stable streaming history/rail, lifecycle-only hidden-chat presentation and scoped turn invalidation; focused checks pass, existing guard/typecheck and combined DOM-fixture failures remain; real-window performance unmeasured. |

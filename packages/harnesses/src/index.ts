@@ -17,7 +17,7 @@ export { codexRuntime } from "./codex/Runtime";
 export { codexPermissionsFor } from "./codex/Binding";
 export { claudePermissionMode } from "./bindings/ClaudeCode";
 export { CodexApprovalPolicy, CodexModelRouteKind, CodexSandbox, nativeCodexModelId, type CodexModelRoute } from "./codex/Protocol";
-export { discoverAntigravityModels, parseAntigravityModels } from "./acp/AntigravityAccount";
+export { discoverAntigravityModels, parseAntigravityAccountUsage, parseAntigravityModels, readAntigravityAccountUsage, type AntigravityAccountUsage } from "./acp/AntigravityAccount";
 export { ANTIGRAVITY_RUNTIME_BUILD_ENV, antigravityRuntime, captureAntigravityRuntime, antigravityBuildRuntime, antigravityBuildEnvironment, type AntigravityRuntime } from "./acp/AntigravityRuntime";
 
 /**

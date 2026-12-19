@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { BROWSER_SKILL, BROWSER_TOOL_NAMES, COMPUTER_SKILL, COMPUTER_TOOL_NAMES, SKILL_TURN_TOOLS } from "@agent-harness/core";
 
-test("the computer skill is named computer-requests", () => {
-  expect(COMPUTER_SKILL).toBe("computer-requests");
+test("the computer skill is named computer-use", () => {
+  expect(COMPUTER_SKILL).toBe("computer-use");
 });
 test("there are eight computer tool names", () => {
   expect(COMPUTER_TOOL_NAMES).toHaveLength(8);

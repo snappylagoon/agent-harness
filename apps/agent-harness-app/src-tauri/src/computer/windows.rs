@@ -62,7 +62,8 @@ mod engine_win {
     use super::super::uia_win;
     use super::*;
     use ::windows::core::{BOOL, PWSTR};
-    use ::windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
+    use ::windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, RECT};
+    use ::windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW};
     use ::windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
     use ::windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
     use ::windows::Win32::System::Threading::{
@@ -71,7 +72,6 @@ mod engine_win {
     };
     use ::windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, GetWindowThreadProcessId, IsWindow, IsWindowVisible};
     use super::super::input::*;
-    use ::windows::Win32::Foundation::RECT;
     use ::windows::Win32::UI::Accessibility::IUIAutomationElement;
     use ::windows::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
@@ -142,16 +142,50 @@ mod engine_win {
         pid
     }
 
+    const MONITORINFOF_PRIMARY: u32 = 1;
+
+    unsafe extern "system" fn collect_monitor(hmonitor: HMONITOR, _hdc: HDC, _rect: *mut RECT, lparam: LPARAM) -> BOOL {
+        let displays = &mut *(lparam.0 as *mut Vec<DisplayInfo>);
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if GetMonitorInfoW(hmonitor, &mut info.monitorInfo as *mut _ as *mut _).as_bool() {
+            let r = info.monitorInfo.rcMonitor;
+            let len = info.szDevice.iter().position(|&c| c == 0).unwrap_or(info.szDevice.len());
+            let device = String::from_utf16_lossy(&info.szDevice[..len]);
+            let fallback = (displays.len() + 1) as u32;
+            displays.push(DisplayInfo {
+                display_id: display_number_from_device(&device, fallback),
+                index: fallback,
+                x: r.left,
+                y: r.top,
+                width: (r.right - r.left).max(0) as u32,
+                height: (r.bottom - r.top).max(0) as u32,
+                is_primary: (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0,
+            });
+        }
+        BOOL(1)
+    }
+
+    fn enumerate_displays() -> Vec<DisplayInfo> {
+        let mut displays: Vec<DisplayInfo> = Vec::new();
+        unsafe {
+            let _ = EnumDisplayMonitors(None, None, Some(collect_monitor), LPARAM(&mut displays as *mut _ as isize));
+        }
+        sort_displays(displays)
+    }
+
     /// The facts of one window, or None when its process cannot be read.
-    fn probe(hwnd: HWND, own_elevated: bool) -> Option<WindowInfo> {
+    fn probe(hwnd: HWND, own_elevated: bool, displays: &[DisplayInfo]) -> Option<WindowInfo> {
         let pid = window_pid(hwnd);
         let facts = process_facts(pid)?;
+        let display_id = window_rect(hwnd).and_then(|r| display_for_rect(r.left, r.top, r.right, r.bottom, displays));
         Some(WindowInfo {
             identity: WindowIdentity { window_id: format_window_id(hwnd.0 as isize), process_id: pid, process_creation_time: facts.creation_time },
             title: window_title(hwnd),
             process_name: facts.name,
             visible: unsafe { IsWindowVisible(hwnd) }.as_bool(),
             elevated: blocks_as_elevated(facts.elevated, own_elevated),
+            display_id,
         })
     }
 
@@ -277,7 +311,7 @@ mod engine_win {
             if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
                 return Err(EngineError::StaleTarget);
             }
-            let live = probe(hwnd, self.own_elevated).ok_or(EngineError::StaleTarget)?;
+            let live = probe(hwnd, self.own_elevated, &[]).ok_or(EngineError::StaleTarget)?;
             if !identity_matches(identity, &live.identity) {
                 return Err(EngineError::StaleTarget);
             }
@@ -345,8 +379,13 @@ mod engine_win {
         }
 
         fn list_windows(&self) -> EngineResult<Vec<WindowInfo>> {
-            let all = top_level_windows().into_iter().filter_map(|h| probe(HWND(h as *mut _), self.own_elevated)).collect();
+            let displays = enumerate_displays();
+            let all = top_level_windows().into_iter().filter_map(|h| probe(HWND(h as *mut _), self.own_elevated, &displays)).collect();
             Ok(listable(all, self.own_process_id))
+        }
+
+        fn list_displays(&self) -> EngineResult<Vec<DisplayInfo>> {
+            Ok(enumerate_displays())
         }
 
         fn attach(&mut self, identity: &WindowIdentity) -> EngineResult<WindowInfo> {
@@ -451,7 +490,7 @@ mod tests {
         WindowIdentity { window_id: window.into(), process_id: pid, process_creation_time: created }
     }
     fn info(title: &str, pid: u32, visible: bool) -> WindowInfo {
-        WindowInfo { identity: id(title, pid, 1), title: title.into(), process_name: String::new(), visible, elevated: false }
+        WindowInfo { identity: id(title, pid, 1), title: title.into(), process_name: String::new(), visible, elevated: false, display_id: None }
     }
 
     #[test]

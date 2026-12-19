@@ -1,0 +1,12 @@
+{
+  "id": "dictation",
+  "title": "Dictation",
+  "description": "Provides the dictation service (utterance stream and spoken stop-word detection) for downstream plugins.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "voice",
+  "experimental": true,
+  "capabilities": [
+    "dictation"
+  ]
+}

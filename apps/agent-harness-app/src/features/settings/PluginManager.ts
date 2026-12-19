@@ -210,6 +210,7 @@ const CAPABILITY_WORDS: Record<string, string> = {
   secrets: "Read stored secrets.",
   browser_automation: "Control a web browser.",
   computer_automation: "Control your computer.",
+  dictation: "Listen to dictation phrases.",
   mcp_servers: "Start MCP servers.",
   replace_prompt: "Replace the system prompt.",
   replace_seam: "Replace a core part of the host.",

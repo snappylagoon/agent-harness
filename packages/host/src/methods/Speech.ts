@@ -31,6 +31,7 @@ export type SpeechOptions = {
   readonly dataDir?: string;
   /** Service timings (tests shorten them). */
   readonly vad?: SpeechServiceOptions["vad"];
+  readonly onUtterance?: SpeechServiceOptions["onUtterance"];
   readonly backlog?: number;
 };
 
@@ -110,7 +111,7 @@ export class SpeechState {
     this.control = options.engine;
     this.models = options.models ?? new ModelLibrary({ dataDir: resolve(options.dataDir ?? "data") });
     this.consent = new ConsentStore(options.dataDir === undefined ? undefined : resolve(options.dataDir));
-    this.service = new SpeechService({ transcribe: deps.transcribe, log: speechLog(options.dataDir), ...(options.vad === undefined ? {} : { vad: options.vad }), ...(options.backlog === undefined ? {} : { backlog: options.backlog }) });
+    this.service = new SpeechService({ transcribe: deps.transcribe, log: speechLog(options.dataDir), ...(options.vad === undefined ? {} : { vad: options.vad }), ...(options.backlog === undefined ? {} : { backlog: options.backlog }), ...(options.onUtterance === undefined ? {} : { onUtterance: options.onUtterance }) });
   }
 
   destination(address: string): SpeechDestination {

@@ -4,7 +4,7 @@ import type { SecretRedactor } from "./Fence";
 
 /** The receipt of a terminal computer action, as the sessions journal records it (the port hands it over structurally). */
 type Receipt =
-  | { kind: "apps"; apps: readonly { windowId: string; title: string; processName: string }[] }
+  | { kind: "apps"; apps: readonly { windowId: string; title: string; processName: string; displayId?: number }[]; displays?: readonly { displayId: number; index: number; x: number; y: number; width: number; height: number; isPrimary: boolean }[] }
   | { kind: "attached"; targetEpoch: number; title: string }
   | { kind: "snapshot"; targetEpoch: number; snapshotId: string; nodes: readonly { elementRef: string; role: string; name: string; value?: string }[]; truncated: boolean }
   | { kind: "acted"; targetEpoch: number }
@@ -28,7 +28,12 @@ function rawView(action: IComputerActionView) {
   if (action.state.phase !== "terminal" || action.state.receipt === undefined) return { ...base, state: action.state.phase };
   const receipt = action.state.receipt as unknown as Receipt;
   switch (receipt.kind) {
-    case "apps": return { ...base, outcome: receipt.kind, apps: receipt.apps.map(app => ({ window_id: app.windowId, title: app.title, process_name: app.processName })) };
+    case "apps": return {
+      ...base,
+      outcome: receipt.kind,
+      apps: receipt.apps.map(app => ({ window_id: app.windowId, title: app.title, process_name: app.processName, ...(app.displayId === undefined ? {} : { display_id: app.displayId }) })),
+      ...(receipt.displays === undefined ? {} : { displays: receipt.displays.map(d => ({ display_id: d.displayId, index: d.index, x: d.x, y: d.y, width: d.width, height: d.height, is_primary: d.isPrimary })) }),
+    };
     case "attached": return { ...base, outcome: receipt.kind, target_epoch: receipt.targetEpoch, title: receipt.title };
     case "snapshot": return { ...base, outcome: receipt.kind, target_epoch: receipt.targetEpoch, snapshot_id: receipt.snapshotId, nodes: receipt.nodes.map(node => ({ element_ref: node.elementRef, role: node.role, name: node.name, ...(node.value === undefined ? {} : { value: node.value }) })), truncated: receipt.truncated };
     case "acted": return { ...base, outcome: receipt.kind, target_epoch: receipt.targetEpoch };

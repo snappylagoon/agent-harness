@@ -26,6 +26,7 @@ pub(crate) mod uncertain {
 
 /// Snapshot limits (`COMPUTER_CONTROLLER_LIMITS` on the TypeScript side).
 pub(crate) const MAX_APPS_LISTED: usize = 50;
+pub(crate) const MAX_DISPLAYS: usize = 16;
 pub(crate) const MAX_SNAPSHOT_NODES: usize = 500;
 pub(crate) const MAX_SNAPSHOT_TEXT_CHARS: usize = 20_000;
 pub(crate) const MAX_NAME_CHARS: usize = 2000;
@@ -57,6 +58,18 @@ pub(crate) struct WindowIdentity {
     pub process_creation_time: u64,
 }
 
+/// One active display monitor in virtual-screen coordinates (origin at primary top-left; secondary monitors left/above can have negative x/y).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DisplayInfo {
+    pub display_id: u32,
+    pub index: u32,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub is_primary: bool,
+}
+
 /// One top-level window as the OS reports it, before filtering.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct WindowInfo {
@@ -66,6 +79,8 @@ pub(crate) struct WindowInfo {
     pub process_name: String,
     pub visible: bool,
     pub elevated: bool,
+    /// The display_id of the monitor this window resides on, when known.
+    pub display_id: Option<u32>,
 }
 
 /// One raw element of the accessibility tree, before sanitising.
@@ -151,6 +166,10 @@ pub(crate) trait ComputerEngine {
     fn capabilities(&self) -> EngineCapabilities;
     /// Visible windows of other processes, at most `MAX_APPS_LISTED`.
     fn list_windows(&self) -> EngineResult<Vec<WindowInfo>>;
+    /// Active displays sorted primary-first, then left-to-right, top-to-bottom (1..N).
+    fn list_displays(&self) -> EngineResult<Vec<DisplayInfo>> {
+        Ok(Vec::new())
+    }
     /// Bind one window. Fails with `StaleTarget` when the identity no longer matches.
     fn attach(&mut self, identity: &WindowIdentity) -> EngineResult<WindowInfo>;
     /// Bounded snapshot of the attached window.
@@ -198,6 +217,48 @@ pub(crate) fn clamp_chars(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
+/// Extract the trailing display number from a Win32 device name (`\\.\DISPLAY2` -> 2), else `fallback`.
+pub(crate) fn display_number_from_device(device: &str, fallback: u32) -> u32 {
+    let digits: String = device.chars().rev().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return fallback;
+    }
+    digits.chars().rev().collect::<String>().parse::<u32>().ok().filter(|n| *n >= 1).unwrap_or(fallback)
+}
+
+/// Sort displays primary-first, then left-to-right (`x`), then top-to-bottom (`y`), capped at `MAX_DISPLAYS`, assigning 1-based `index`.
+pub(crate) fn sort_displays(mut displays: Vec<DisplayInfo>) -> Vec<DisplayInfo> {
+    displays.sort_by_key(|d| (!d.is_primary, d.x, d.y, d.display_id));
+    displays.truncate(MAX_DISPLAYS);
+    for (i, d) in displays.iter_mut().enumerate() {
+        d.index = (i + 1) as u32;
+    }
+    displays
+}
+
+/// Which display holds a window rectangle: the display containing its center, else the one with the largest overlap area.
+pub(crate) fn display_for_rect(left: i32, top: i32, right: i32, bottom: i32, displays: &[DisplayInfo]) -> Option<u32> {
+    if displays.is_empty() {
+        return None;
+    }
+    let cx = left + (right - left) / 2;
+    let cy = top + (bottom - top) / 2;
+    if let Some(found) = displays.iter().find(|d| cx >= d.x && cx < d.x + d.width as i32 && cy >= d.y && cy < d.y + d.height as i32) {
+        return Some(found.display_id);
+    }
+    displays
+        .iter()
+        .filter_map(|d| {
+            let ox = (right.min(d.x + d.width as i32) - left.max(d.x)).max(0) as i64;
+            let oy = (bottom.min(d.y + d.height as i32) - top.max(d.y)).max(0) as i64;
+            let area = ox * oy;
+            (area > 0).then_some((area, d.display_id))
+        })
+        .max_by_key(|(area, _)| *area)
+        .map(|(_, id)| id)
+        .or_else(|| displays.first().map(|d| d.display_id))
+}
+
 /// Keep visible windows of other processes, in order, at most `MAX_APPS_LISTED`.
 pub(crate) fn filter_windows(windows: Vec<WindowInfo>, own_process_id: u32) -> Vec<WindowInfo> {
     windows
@@ -224,7 +285,7 @@ pub(crate) fn check_attach(granted: &WindowIdentity, live: &WindowInfo) -> Engin
 }
 
 /// Build a bounded snapshot. Password fields are skipped, names lose format characters and are clamped,
-/// and the walk stops at `max_nodes` nodes or `max_text_chars` characters of names (the node that would cross is dropped).
+/// and the walk stops at `max_nodes` nodes or `max_text_chars` UTF-16 code units of role + name + value (matching the wire schema; the node that would cross is dropped).
 pub(crate) fn build_snapshot(raw: Vec<RawNode>, max_nodes: usize, max_text_chars: usize) -> Snapshot {
     let mut nodes = Vec::new();
     let mut text = 0usize;
@@ -232,7 +293,9 @@ pub(crate) fn build_snapshot(raw: Vec<RawNode>, max_nodes: usize, max_text_chars
     for node in raw.into_iter().filter(|n| !n.is_password) {
         let name = clamp_chars(&strip_format_chars(&node.name), MAX_NAME_CHARS);
         let value = node.value.map(|v| clamp_chars(&strip_format_chars(&v), MAX_NAME_CHARS));
-        let size = name.chars().count() + value.as_ref().map_or(0, |v| v.chars().count());
+        let size = node.role.encode_utf16().count()
+            + name.encode_utf16().count()
+            + value.as_ref().map_or(0, |v| v.encode_utf16().count());
         if nodes.len() >= max_nodes || text + size > max_text_chars {
             truncated = true;
             break;
@@ -251,7 +314,7 @@ mod tests {
         WindowIdentity { window_id: window.into(), process_id: pid, process_creation_time: created }
     }
     fn win(window: &str, pid: u32, visible: bool) -> WindowInfo {
-        WindowInfo { identity: id(window, pid, 1), title: window.into(), process_name: String::new(), visible, elevated: false }
+        WindowInfo { identity: id(window, pid, 1), title: window.into(), process_name: String::new(), visible, elevated: false, display_id: None }
     }
     fn raw(n: usize, name: &str, pw: bool) -> RawNode {
         RawNode { element_ref: format!("e{n}"), role: "button".into(), name: name.into(), value: None, is_password: pw }
@@ -322,7 +385,7 @@ mod tests {
     #[test]
     fn attach_check_refuses_stale_then_elevated() {
         let granted = id("w", 4, 100);
-        let mut live = WindowInfo { identity: id("w", 4, 100), title: "t".into(), process_name: String::new(), visible: true, elevated: false };
+        let mut live = WindowInfo { identity: id("w", 4, 100), title: "t".into(), process_name: String::new(), visible: true, elevated: false, display_id: None };
         assert_eq!(check_attach(&granted, &live), Ok(()));
         live.elevated = true;
         assert_eq!(check_attach(&granted, &live), Err(EngineError::ElevatedWindow));
@@ -347,16 +410,25 @@ mod tests {
 
     #[test]
     fn snapshot_truncates_by_text_budget() {
-        let snap = build_snapshot(vec![raw(1, "aaaa", false), raw(2, "bbbb", false), raw(3, "cc", false)], 10, 6);
+        // Each node has role "button" (6) + name (4) = 10 UTF-16 units; budget 15 fits only the first.
+        let snap = build_snapshot(vec![raw(1, "aaaa", false), raw(2, "bbbb", false), raw(3, "cc", false)], 10, 15);
         assert_eq!(snap.nodes.len(), 1);
         assert!(snap.truncated);
     }
 
     #[test]
     fn snapshot_exact_fit_is_not_truncated() {
-        let snap = build_snapshot(vec![raw(1, "aaa", false), raw(2, "bbb", false)], 2, 6);
+        // Each node has role "button" (6) + name (3) = 9 UTF-16 units; two nodes fit 18 exactly.
+        let snap = build_snapshot(vec![raw(1, "aaa", false), raw(2, "bbb", false)], 2, 18);
         assert_eq!(snap.nodes.len(), 2);
         assert!(!snap.truncated);
+    }
+
+    #[test]
+    fn snapshot_counts_utf16_surrogates_and_role() {
+        // role "button" (6) + "😀" (2 UTF-16 units) = 8; budget 7 truncates, budget 8 fits.
+        assert!(build_snapshot(vec![raw(1, "😀", false)], 10, 7).truncated);
+        assert!(!build_snapshot(vec![raw(1, "😀", false)], 10, 8).truncated);
     }
 
     #[test]
@@ -373,7 +445,8 @@ mod tests {
         node.value = Some("a\u{200B}b".into());
         let snap = build_snapshot(vec![node.clone()], 10, 100);
         assert_eq!(snap.nodes[0].value.as_deref(), Some("ab"));
-        let snap = build_snapshot(vec![node], 10, 4);
+        // role "button" (6) + name "box" (3) + value "ab" (2) = 11; budget 10 truncates.
+        let snap = build_snapshot(vec![node], 10, 10);
         assert!(snap.truncated);
     }
 
@@ -381,5 +454,20 @@ mod tests {
     fn no_capabilities_are_all_off() {
         let c = EngineCapabilities::NONE;
         assert!(!(c.can_observe || c.can_drive || c.can_screenshot || c.reports_elevated || c.reports_takeover));
+    }
+
+    #[test]
+    fn displays_sort_primary_first_and_map_negative_virtual_coords() {
+        assert_eq!(display_number_from_device(r"\\.\DISPLAY2", 1), 2);
+        assert_eq!(display_number_from_device("unknown", 3), 3);
+        let sorted = sort_displays(vec![
+            DisplayInfo { display_id: 3, index: 0, x: 1920, y: 0, width: 1920, height: 1080, is_primary: false },
+            DisplayInfo { display_id: 2, index: 0, x: -1920, y: 0, width: 1920, height: 1080, is_primary: false },
+            DisplayInfo { display_id: 1, index: 0, x: 0, y: 0, width: 1920, height: 1080, is_primary: true },
+        ]);
+        assert_eq!(sorted.iter().map(|d| (d.index, d.display_id)).collect::<Vec<_>>(), vec![(1, 1), (2, 2), (3, 3)]);
+        assert_eq!(display_for_rect(-1800, 100, -100, 800, &sorted), Some(2));
+        assert_eq!(display_for_rect(100, 100, 900, 700, &sorted), Some(1));
+        assert_eq!(display_for_rect(2000, 100, 3000, 700, &sorted), Some(3));
     }
 }

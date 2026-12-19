@@ -29,7 +29,7 @@ const ownerClientGone = (owner: Running, running: readonly Running[]): boolean =
 /** The processes of the checkout `root` that a new run would collide with: its app and sidecar exes (debug and release), and its app's Vite server. */
 export function staleOf(running: readonly Running[], root: string, self: number = process.pid): Running[] {
   const target = norm(join(root, "apps", "agent-harness-app", "src-tauri", "target")) + "\\";
-  const exes = ["agent-harness-app.exe", "agent-harness-api.exe"];
+  const exes = ["agent-harness-app.exe", "agent-harness-api.exe", "normal-outer.exe"];
   const vite = norm(join(root, "apps", "agent-harness-app", "node_modules", "vite", "bin", "vite.js"));
   return running.filter((one) => {
     if (one.id === self) {
@@ -45,6 +45,9 @@ export function staleOf(running: readonly Running[], root: string, self: number 
     if (path === null && exes.includes(one.name.toLowerCase()) && commandPath !== undefined) {
       const exact = norm(commandPath);
       if (exact.startsWith(target) && exes.some((exe) => exact.endsWith(`\\${exe}`))) return true;
+    }
+    if (path !== null && path.startsWith(target) && path.includes("\\managed\\") && path.endsWith("\\runtime\\bun.exe")) {
+      return true;
     }
     if (path !== null && path.startsWith(target) && path.endsWith("\\owner.exe") && ownerClientGone(one, running)) {
       return true;

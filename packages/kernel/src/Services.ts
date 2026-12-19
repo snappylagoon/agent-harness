@@ -97,6 +97,40 @@ export interface IBrowserAutomationPort {
   redact(text: string): string;
 }
 
+/** One dictation utterance emitted by the host speech service (`partial`, `phrase`, or `final`). */
+export interface IDictationUtterance {
+  readonly kind: "partial" | "phrase" | "final";
+  readonly text: string;
+  readonly sessionId?: string;
+  readonly run?: number;
+}
+/** The narrow dictation port of the host (`ctx.dictationPort`, gated by `PluginCapability.Dictation`). */
+export interface IDictationPort {
+  /** Subscribe to dictation utterances; the returned callback unsubscribes. */
+  subscribe(listener: (utterance: IDictationUtterance) => void): () => void;
+  /** True when a dictation session is actively listening. */
+  isListening(): boolean;
+  /** Stop the active dictation session, if any. */
+  stop(): Promise<void>;
+}
+/** Plugin-provided dictation service (`ctx.dictation`), injected by downstream plugins such as `computer-use-dictation`. */
+export interface IDictationService {
+  subscribe(listener: (utterance: IDictationUtterance) => void): () => void;
+  onStop(listener: (utterance: IDictationUtterance) => void): () => void;
+  isStopUtterance(text: string): boolean;
+  isListening(): boolean;
+  stop(): Promise<void>;
+}
+/** Plugin-provided computer-use service (`ctx.computerUse`), injected by downstream plugins such as `computer-use-dictation`. */
+export interface IComputerUseService {
+  /** True when at least one computer-use turn generation is active. */
+  isActive(): boolean;
+  /** Session IDs that currently have an active computer-use generation. */
+  activeSessions(): readonly string[];
+  /** Cancel all in-flight computer actions across every active generation. */
+  cancelAll(): Promise<void>;
+}
+
 /** Why the computer port is not available for a turn. */
 export const ComputerUnavailableReason = { Os: "os", NoTurn: "no_turn", NoController: "no_controller", ElevatedHost: "elevated_host" } as const;
 export type ComputerUnavailableReasonName = (typeof ComputerUnavailableReason)[keyof typeof ComputerUnavailableReason];
@@ -161,6 +195,40 @@ export interface IComputerAutomationPort {
   checkSecrets(text: string): void;
   /** Replaces the secret values in a text with their placeholders. */
   redact(text: string): string;
+}
+
+/** One dictation utterance emitted by the host speech service (`partial`, `phrase`, or `final`). */
+export interface IDictationUtterance {
+  readonly kind: "partial" | "phrase" | "final";
+  readonly text: string;
+  readonly sessionId?: string;
+  readonly run?: number;
+}
+/** The narrow dictation port of the host (`ctx.dictationPort`, gated by `PluginCapability.Dictation`). */
+export interface IDictationPort {
+  /** Subscribe to dictation utterances; the returned callback unsubscribes. */
+  subscribe(listener: (utterance: IDictationUtterance) => void): () => void;
+  /** True when a dictation session is actively listening. */
+  isListening(): boolean;
+  /** Stop the active dictation session, if any. */
+  stop(): Promise<void>;
+}
+/** Plugin-provided dictation service (`ctx.dictation`), injected by downstream plugins such as `computer-use-dictation`. */
+export interface IDictationService {
+  subscribe(listener: (utterance: IDictationUtterance) => void): () => void;
+  onStop(listener: (utterance: IDictationUtterance) => void): () => void;
+  isStopUtterance(text: string): boolean;
+  isListening(): boolean;
+  stop(): Promise<void>;
+}
+/** Plugin-provided computer-use service (`ctx.computerUse`), injected by downstream plugins such as `computer-use-dictation`. */
+export interface IComputerUseService {
+  /** True when at least one computer-use turn generation is active. */
+  isActive(): boolean;
+  /** Session IDs that currently have an active computer-use generation. */
+  activeSessions(): readonly string[];
+  /** Cancel all in-flight computer actions across every active generation. */
+  cancelAll(): Promise<void>;
 }
 
 /** What a plugin hook is in the `hooks` registry. Structural: the kernel does not import the agent package; the host maps it to the dispatcher's input. */
@@ -290,6 +358,12 @@ declare module "@deepseek-ai/cordis" {
     browserAutomation: IBrowserAutomationPort;
     /** The computer port, `ctx.computerAutomation` (needs the computer capability; docs/PLUGIN_CAPABILITIES.md). Not a booted seam key: the host provides it. Absent: no computer port. */
     computerAutomation: IComputerAutomationPort;
+    /** The narrow dictation port, `ctx.dictationPort` (needs the dictation capability). Not a booted seam key: the host provides it. */
+    dictationPort: IDictationPort;
+    /** Dictation service provided by `@agent-harness/plugin-dictation` for downstream plugins to `inject`. */
+    dictation: IDictationService;
+    /** Computer-use service provided by `@agent-harness/plugin-computer-tools` for downstream plugins to `inject`. */
+    computerUse: IComputerUseService;
     /** The extractors that turn attached documents into text units (`FileExtractors` in `packages/sessions`). Absent: nothing is ingested. */
     extractors: IExtractorsService;
   }

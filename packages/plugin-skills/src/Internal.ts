@@ -13,7 +13,7 @@ import aghaEditCore from "../../../config/skills/agha-edit-core/SKILL.md" with {
 import aghaEditUi from "../../../config/skills/agha-edit-ui/SKILL.md" with { type: "text" };
 import aghaShellFiles from "../../../config/skills/agha-shell-files/SKILL.md" with { type: "text" };
 import aghaUiPlugin from "../../../config/skills/agha-ui-plugin/SKILL.md" with { type: "text" };
-import computerRequests from "../../../config/skills/computer-requests/SKILL.md" with { type: "text" };
+import computerUse from "../../../config/skills/computer-use/SKILL.md" with { type: "text" };
 import browserRequests from "../../../config/skills/browser-requests/SKILL.md" with { type: "text" };
 
 // The files a skill attaches (a JSON file imported as text is typed as JSON by tsc: cast where used) (`references/`, `templates/`), as text too: `skills` (op `file`) read them from `AiSkill.files`.
@@ -51,7 +51,7 @@ export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   "agha-shell-files": aghaShellFiles,
   "agha-ui-plugin": aghaUiPlugin,
   "browser-requests": browserRequests,
-  "computer-requests": computerRequests,
+  "computer-use": computerUse,
 };
 
 /** The folder name of each skill to the text of its attached files, by path with `/` from the skill folder (SKILL.md left out). */

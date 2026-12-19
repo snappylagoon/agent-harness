@@ -19,7 +19,7 @@ describe("account usage snapshots", () => {
   test.each([{}, { rateLimits: { primary: { usedPercent: -1 } } }, { rateLimits: { primary: { usedPercent: "0" } } }])("unknown Codex data is not zero usage: %j", value => expect(parseCodexAccountUsage(value).windows).toEqual([]));
   test("cache joins concurrent reads, expires, and explicit refresh retries failures without exposing keys", async () => {
     let time = 0, calls = 0;
-    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "private-key" }, now: () => time, codex: async () => null, fetch: (async (_url, init) => { calls++; expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer private-key"); throw new Error("private-key"); }) as typeof fetch });
+    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "private-key" }, now: () => time, codex: async () => null, antigravity: async () => null, fetch: (async (_url, init) => { calls++; expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer private-key"); throw new Error("private-key"); }) as typeof fetch });
     const first = state.read();
     expect(state.read()).toBe(first);
     const snapshot = await first;
@@ -30,9 +30,21 @@ describe("account usage snapshots", () => {
     time = 60_001; await state.read(); expect(calls).toBe(3);
   });
   test("one denied provider does not hide another provider's balance", async () => {
-    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "d", OPENROUTER_API_KEY: "o" }, codex: async () => null, fetch: (async url => new Response(JSON.stringify(String(url).includes("deepseek") ? { balance_infos: [{ currency: "USD", total_balance: "76.44" }] } : {}), { status: String(url).includes("deepseek") ? 200 : 401 })) as typeof fetch });
+    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "d", OPENROUTER_API_KEY: "o" }, codex: async () => null, antigravity: async () => null, fetch: (async url => new Response(JSON.stringify(String(url).includes("deepseek") ? { balance_infos: [{ currency: "USD", total_balance: "76.44" }] } : {}), { status: String(url).includes("deepseek") ? 200 : 401 })) as typeof fetch });
     const result = await state.read();
     expect(result.accounts.find(row => row.id === "deepseek")?.state).toBe("balance");
     expect(result.accounts.find(row => row.id === "openrouter")?.state).toBe("unavailable");
+  });
+  test("Antigravity reports quota windows as limits", async () => {
+    const state = new AccountUsageState({
+      env: {},
+      codex: async () => null,
+      antigravity: async () => ({ plan: null, windows: [{ label: "Gemini 7d", usedPercent: 18, resetsAt: "2026-12-23T22:54:24.000Z" }] }),
+    });
+    const result = await state.read();
+    expect(result.accounts.find(row => row.id === "antigravity")).toMatchObject({
+      state: "limits",
+      windows: [{ label: "Gemini 7d", usedPercent: 18, resetsAt: "2026-12-23T22:54:24.000Z" }],
+    });
   });
 });

@@ -17,8 +17,8 @@ afterEach(async () => {
 const SKILLS_FOLDER = join(import.meta.dir, "../../config/skills");
 
 describe("the internal skills", () => {
-  test("are every config/skills/agha-* folder, browser-requests and computer-requests, with the text of its SKILL.md", () => {
-    const folders = readdirSync(SKILLS_FOLDER, { withFileTypes: true }).filter((entry) => entry.isDirectory() && (entry.name.startsWith("agha-") || entry.name === "browser-requests" || entry.name === "computer-requests")).map((entry) => entry.name).sort();
+  test("are every config/skills/agha-* folder, browser-requests and computer-use, with the text of its SKILL.md", () => {
+    const folders = readdirSync(SKILLS_FOLDER, { withFileTypes: true }).filter((entry) => entry.isDirectory() && (entry.name.startsWith("agha-") || entry.name === "browser-requests" || entry.name === "computer-use")).map((entry) => entry.name).sort();
     expect(Object.keys(INTERNAL_SKILLS).sort()).toEqual(folders);
     for (const name of folders) {
       expect(INTERNAL_SKILLS[name]).toBe(readFileSync(join(SKILLS_FOLDER, name, "SKILL.md"), "utf8"));

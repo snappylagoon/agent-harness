@@ -28,7 +28,9 @@
         "@agent-harness/plugin-code-review": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
         "@agent-harness/plugin-computer-tools": "workspace:*",
+        "@agent-harness/plugin-computer-use-dictation": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
+        "@agent-harness/plugin-dictation": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-issue-gate": "workspace:*",
@@ -100,7 +102,9 @@
         "@agent-harness/plugin-clock": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
         "@agent-harness/plugin-computer-tools": "workspace:*",
+        "@agent-harness/plugin-computer-use-dictation": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
+        "@agent-harness/plugin-dictation": "workspace:*",
         "@agent-harness/plugin-extractors": "workspace:*",
         "@agent-harness/plugin-harnesses": "workspace:*",
         "@agent-harness/plugin-marketplace": "workspace:*",
@@ -539,6 +543,17 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/plugin-computer-use-dictation": {
+      "name": "@agent-harness/plugin-computer-use-dictation",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/plugin-data": {
       "name": "@agent-harness/plugin-data",
       "version": "0.1.0",
@@ -548,6 +563,17 @@
         "@agent-harness/plugin-providers": "workspace:*",
         "@agent-harness/plugin-storage": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/plugin-dictation": {
+      "name": "@agent-harness/plugin-dictation",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/kernel": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -971,7 +997,11 @@
 
     "@agent-harness/plugin-computer-tools": ["@agent-harness/plugin-computer-tools@workspace:packages/plugin-computer-tools"],
 
+    "@agent-harness/plugin-computer-use-dictation": ["@agent-harness/plugin-computer-use-dictation@workspace:packages/plugin-computer-use-dictation"],
+
     "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:packages/plugin-data"],
+
+    "@agent-harness/plugin-dictation": ["@agent-harness/plugin-dictation@workspace:packages/plugin-dictation"],
 
     "@agent-harness/plugin-extractors": ["@agent-harness/plugin-extractors@workspace:packages/plugin-extractors"],
 

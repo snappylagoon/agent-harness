@@ -64,6 +64,8 @@ import * as agentsDirectory from "@agent-harness/plugin-agents/Directory";
 import * as scriptTools from "@agent-harness/plugin-script-tools/Tools";
 import * as browserTools from "@agent-harness/plugin-browser-tools/Tools";
 import * as computerTools from "@agent-harness/plugin-computer-tools/Tools";
+import * as dictationPlugin from "@agent-harness/plugin-dictation/Dictation";
+import * as computerUseDictation from "@agent-harness/plugin-computer-use-dictation/Bridge";
 import * as uiDirectory from "@agent-harness/plugin-ui/Directory";
 import * as uiPlugins from "@agent-harness/plugin-ui/Plugins";
 import * as uiTools from "@agent-harness/plugin-ui/Tools";
@@ -140,6 +142,8 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-script-tools/Tools": scriptTools,
   "@agent-harness/plugin-browser-tools/Tools": browserTools,
   "@agent-harness/plugin-computer-tools/Tools": computerTools,
+  "@agent-harness/plugin-dictation/Dictation": dictationPlugin,
+  "@agent-harness/plugin-computer-use-dictation/Bridge": computerUseDictation,
   "@agent-harness/plugin-ui/Directory": uiDirectory,
   "@agent-harness/plugin-ui/Plugins": uiPlugins,
   "@agent-harness/plugin-ui/Tools": uiTools,

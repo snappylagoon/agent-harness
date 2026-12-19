@@ -23,8 +23,8 @@ import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerTargetReason, type ComputerControllerRequest } from "@agent-harness/core";
-import { SEAM_KEYS, SAFE_MODE_ENV, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
-import type { IDelegateOptions, IKernel, IPluginRowInput } from "@agent-harness/kernel";
+import { SEAM_KEYS, SAFE_MODE_ENV, Service, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
+import type { Context, IDelegateOptions, IDictationPort, IDictationUtterance, IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
 import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
@@ -1764,7 +1764,11 @@ class Host implements IHost {
     const reference = { controllerInstanceId: input.controllerInstanceId, controllerEpoch: input.controllerEpoch };
     const operation = this.computerOperation(reference);
     const data = new Uint8Array(Buffer.from(input.dataBase64, "base64"));
-    await this.computerRelay(async () => { await operation.assertCurrent(); await this.computerAutomationRelay.capture({ ...reference, actionId: input.actionId, artifactId: input.artifactId }, data, operation); });
+    await this.computerRelay(async () => {
+      await operation.assertCurrent();
+      await this.computerAutomationRelay.capture({ ...reference, actionId: input.actionId, artifactId: input.artifactId }, data, operation);
+      await this.computerAutomationRelay.release({ ...reference, actionId: input.actionId, kind: "released" }, operation);
+    });
     return {};
   }
   async setComputerScreenshotConsent(input: { caller: AiCaller; enabled: boolean }) { this.computerAutomationRelay.setScreenshotsToModel(input.enabled); return {}; }
@@ -1976,8 +1980,8 @@ class Host implements IHost {
         ...(this.options.computerBindWaitMs === undefined ? {} : { bindWaitMs: this.options.computerBindWaitMs }),
         log: (line) => console.warn(line),
         ...(this.options.computerWindows?.elevated === undefined ? {} : { elevated: this.options.computerWindows.elevated }),
-        ...(this.options.computerWindows?.describeWindow === undefined ? {} : { describeWindow: this.options.computerWindows.describeWindow }),
-        ...(this.options.computerWindows?.resolveWindow === undefined ? {} : { resolveWindow: this.options.computerWindows.resolveWindow }),
+        describeWindow: this.options.computerWindows?.describeWindow ?? ((windowId) => this.computerAutomationRelay.describeWindow(windowId)),
+        resolveWindow: this.options.computerWindows?.resolveWindow ?? ((windowId) => this.computerAutomationRelay.resolveWindow(windowId)),
         restriction: (turn, signal) => turn.services.run(
           { sessionId: turn.session.id, turnId: turn.services.turnId, signal },
           (env) => sessionComputerRestriction(env, turn.session, (name, error) => this.report({ kind: "note_skipped", name: `computer_profile:${name}`, error })),
@@ -1985,6 +1989,17 @@ class Host implements IHost {
         screenshots: () => this.computerAutomationRelay.screenshotsToModel,
         // rule 3 is off unless a decider model is configured
         ...(this.options.computerDecider?.model === undefined ? {} : { decider: (input, signal) => decideAction(input, { client: this.client, config: this.options.computerDecider! }, signal) }),
+      });
+    }
+    // `ctx.dictationPort`: the narrow dictation port for `@agent-harness/plugin-dictation` (gated by `PluginCapability.Dictation`).
+    if (this.kernel.root.get("dictationPort") === undefined) {
+      new HostDictationPortService(this.kernel.root, {
+        subscribe: (listener) => {
+          this.dictationListeners.add(listener);
+          return () => { this.dictationListeners.delete(listener); };
+        },
+        isListening: () => this.speechState?.service.phase === "listening",
+        stop: async () => { await this.speechState?.service.stopActive(); },
       });
     }
     // the storage seam must be there before anything reads it
@@ -3891,10 +3906,19 @@ class Host implements IHost {
   }
 
   private speechState: SpeechState | null = null;
+  private readonly dictationListeners = new Set<(utterance: IDictationUtterance) => void>();
 
   /** The state of dictation (made at first use). A phrase is one `transcribeWire` call of the host's own client. */
   private speech(): SpeechState {
-    this.speechState ??= new SpeechState(this.options.speech ?? {}, {
+    this.speechState ??= new SpeechState({
+      ...(this.options.speech ?? {}),
+      onUtterance: (utterance) => {
+        this.options.speech?.onUtterance?.(utterance);
+        for (const listener of [...this.dictationListeners]) {
+          try { listener(utterance); } catch { /* never break speech */ }
+        }
+      },
+    }, {
       transcriber: this.options.localTranscriber,
       transcribe: (wav, language, model, signal) => this.withEnv((env) => transcribeWith(async (request, abort) => (env.client === null ? Promise.reject(new SpeechError(AiErrorCode.SpeechNotAvailable, "this host has no model client")) : env.client.transcribeWire(request as never, abort)), wav, language, model, signal)),
     });
@@ -4163,5 +4187,21 @@ class Host implements IHost {
 
   marketplaceUpload(input: { readonly name: string; readonly data: Uint8Array }): IMarketplaceUploaded {
     return marketplaceUpload(this, input);
+  }
+}
+
+/** `ctx.dictationPort`: the narrow dictation port as a Cordis kernel service for `@agent-harness/plugin-dictation`. */
+class HostDictationPortService extends Service implements IDictationPort {
+  constructor(ctx: Context, private readonly port: IDictationPort) {
+    super(ctx, "dictationPort");
+  }
+  subscribe(listener: (utterance: IDictationUtterance) => void): () => void {
+    return this.port.subscribe(listener);
+  }
+  isListening(): boolean {
+    return this.port.isListening();
+  }
+  stop(): Promise<void> {
+    return this.port.stop();
   }
 }

@@ -115,4 +115,33 @@ describe("AiHost permission modes for external harness built-ins", () => {
     expect(allowed.allow).toBe(true);
     expect(asked).toBe(0);
   });
+
+  test("AiHost.call forwards context.conversationId into tool invocations for session-bound tools", async () => {
+    const seen: (string | null | undefined)[] = [];
+    const step = {
+      ...makeStep(
+        { mode: AiPermissionMode.Bypass, allow: [], ask: [], deny: [], denyCommands: [], autonomous: false } as never,
+        async () => true,
+      ),
+      toolset: { specs: new Map(), enabled: {}, withheld: [] },
+      tools: {
+        invoke: async (invocation: { readonly conversationId?: string | null }) => {
+          seen.push(invocation.conversationId);
+          return { kind: "completed", output: "ok" };
+        },
+      },
+    } as unknown as IAiHarnessServices;
+
+    const withContext = new AiHost(naming, step, [], {
+      context: { conversationId: "0418765239a2499c9cb430a1c5076d45", messages: [], turn: { messages: [] } } as never,
+    });
+    const out1 = await withContext.call("issue_write", { op: "create", title: "Test" }, "call-1");
+    expect(out1.kind).toBe("completed");
+
+    const withoutContext = new AiHost(naming, step, []);
+    const out2 = await withoutContext.call("issue_write", { op: "create", title: "Test" }, "call-2");
+    expect(out2.kind).toBe("completed");
+
+    expect(seen).toEqual(["0418765239a2499c9cb430a1c5076d45", undefined]);
+  });
 });

@@ -210,6 +210,8 @@ export class AiHost {
 
   private readonly waiting = new Map<string, AiHostItem[]>();
 
+  private readonly conversationId: string | null;
+
   constructor(
     private readonly naming: IAiToolNaming,
     private readonly step: IAiHarnessServices,
@@ -219,6 +221,7 @@ export class AiHost {
     const allowed = options.allowed ?? [];
     const who = step.caller !== null ? step.caller.id : null;
     const context = options.context ?? null;
+    this.conversationId = context?.conversationId ?? null;
     if (context !== null) {
       for (const tool of new Set([...step.toolset.specs.keys(), ...builtins])) {
         const found = standingApproval(context.messages, context.turn.messages, tool, who);
@@ -339,7 +342,7 @@ export class AiHost {
         return refused;
       }
     }
-    return await invoke(this.step, tool, args, toolUseId);
+    return await invoke(this.step, tool, args, toolUseId, this.conversationId);
   }
 
   /**
@@ -668,6 +671,7 @@ async function invoke(
   tool: string,
   args: Record<string, unknown>,
   toolUseId: string | null = null,
+  conversationId: string | null = null,
 ): Promise<AiToolCompleted | AiToolFailed> {
   // the turn being stopped gives the call up, as it does a call of the loop's own batch
   const abort = new AbortController();
@@ -679,6 +683,7 @@ async function invoke(
     enabled: step.toolset.enabled,
     caller: step.caller,
     signal: abort.signal,
+    ...(conversationId ? { conversationId } : {}),
     ...(step.jobs ? { jobs: step.jobs } : {}),
     ...(step.delegates ? { delegates: step.delegates } : {}),
     ...(step.permissions ? { permissions: step.permissions } : {}),

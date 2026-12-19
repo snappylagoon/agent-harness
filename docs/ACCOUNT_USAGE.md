@@ -1,6 +1,8 @@
 # Account usage and balances
 
-The **Used** row above the sidebar navigation shows account limits and balances.
+The compact row above the sidebar navigation shows account icons, limits and balances,
+without a leading label. Overflow scrolls horizontally with a trackpad, touch or
+Shift+mouse wheel; feathered edges indicate more accounts without adding a scrollbar.
 Click it for the **Usage · all accounts** panel. The same panel is on **Models and
 usage**, alongside the existing session usage history. Refresh reads the accounts
 again; a failed refresh leaves the previous snapshot visible.

@@ -18,6 +18,7 @@ test("the account footer opens separate Codex windows and provider balances", as
   const { view } = setup();
   const trigger = await waitFor(() => view.getByRole("button", { name: "Account usage and balances" }));
   await waitFor(() => expect(trigger.textContent).toContain("$76.44"));
+  expect(trigger.textContent).not.toContain("Used");
   fireEvent.click(trigger);
   const list = await waitFor(() => view.getByRole("list", { name: "Account usage" }));
   expect(within(list).getByRole("progressbar", { name: "Codex 7d usage" }).getAttribute("aria-valuenow")).toBe("3");

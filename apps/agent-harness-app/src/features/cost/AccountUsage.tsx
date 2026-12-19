@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Progress } from "@/components/ui/progress";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { useFadeScroll } from "../../lib/useFadeScroll";
 import { navigate } from "../../router/Router";
 import { AiIcon } from "../models/AiIcon";
 import { iconOf } from "../models/AiIcons";
@@ -107,12 +108,12 @@ export function AccountUsagePanel() {
 
 export function AccountUsageButton() {
   const { query } = useAccountUsage();
+  const scroll = useFadeScroll<HTMLSpanElement>({ axis: "x", gutter: "auto" });
   const { state } = useAccountOrder(query.data?.accounts);
   const visible = orderedAccounts(query.data?.accounts ?? [], state.order).filter(account => account.state !== AccountUsageKind.Unavailable);
   return <Popover>
     <PopoverTrigger render={<Button variant="ghost" className="h-(--chrome-control-height) w-full min-w-0 justify-start gap-2 px-2 text-xs" aria-label="Account usage and balances" />}>
-      <span className="shrink-0 text-muted-foreground">Used</span>
-      <span className="flex min-w-0 items-center gap-3 overflow-hidden">
+      <span ref={scroll.ref} style={scroll.style} onScroll={scroll.onScroll} {...scroll.attributes} data-slot="account-usage-strip" className="flex min-w-0 flex-1 items-center gap-3">
         {visible.length === 0 ? <span className="truncate text-muted-foreground">{query.isPending ? "Loading usage…" : "View accounts"}</span> : visible.map(account => <span key={account.id} className="flex shrink-0 items-center gap-1.5"><AiIcon {...iconOf({ providerId: account.id }, account.id)} className="size-4" />{account.state === AccountUsageKind.Limits ? `${account.windows.at(-1)?.usedPercent ?? "—"}%` : account.state === AccountUsageKind.Balance && account.balances[0] !== undefined ? usageMoney(account.balances[0].remaining, account.balances[0].currency) : "View usage"}</span>)}
       </span>
     </PopoverTrigger>

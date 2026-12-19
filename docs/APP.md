@@ -364,7 +364,7 @@ On desktop, the chat header holds the **session title and selector** (the `Sessi
 
 ### The context meter
 
-The sidebar's **Used** row opens account usage and balances: Codex subscription
+The sidebar's horizontally scrollable account indicators open usage and balances: Codex subscription
 windows, DeepSeek funds and OpenRouter credits/key spend. It is also available on
 Models and usage. This is separate from the per-session context meter below;
 [ACCOUNT_USAGE.md](ACCOUNT_USAGE.md) describes the sources, refresh and credentials.

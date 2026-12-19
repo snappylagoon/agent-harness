@@ -15,3 +15,9 @@
   [data-slot="account-usage-footer"] { flex-direction: column; }
   [data-slot="account-usage-footer"] > button { flex: none; }
 }
+[data-slot="account-usage-strip"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+[data-slot="account-usage-strip"]::-webkit-scrollbar { display: none; }

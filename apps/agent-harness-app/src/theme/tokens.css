@@ -66,7 +66,7 @@
     --rich-block-header-padding-x: 12px;
     --rich-block-header-padding-y: 8px;
     --rich-block-header-sticky-padding: 16px;
-    --rich-block-header-padding-duration: 200ms;
+    --rich-block-header-padding-duration: 150ms;
     --rich-block-header-padding-ease: linear;
     /* Ayu surfaces: one background for editor, header and loading fallback. */
     --code-block-background: #fcfcfc;

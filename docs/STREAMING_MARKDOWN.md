@@ -49,6 +49,9 @@ renders diagrams. Mermaid runs in strict security mode with HTML labels disabled
 KaTeX retains its default untrusted-input policy.
 
 Code fences have a sticky language header with icon controls and tooltips.
+Each block toolbar and visual viewer toolbar uses the shared `TooltipGroup`, as
+does the composer footer: after the first tooltip opens, adjacent controls show
+their tooltips immediately within the group's existing 400ms grace period.
 Headers and bodies share `--code-block-background` (Ayu light/dark). The outline
 uses `--border` and rounded clipping, including at the top corners. The header's
 local geometry has three positions: flow, sticky and end. A divider fades in only

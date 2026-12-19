@@ -18,7 +18,7 @@ import { notifyError, notifyInfo } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
 import { navigate } from "../../router/Router";
 import { splitPicked } from "../files/Uploads";
-import { Tip } from "../sidebar/Tip";
+import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { useTheme } from "../theme/ThemeProvider";
 import { performClientAction } from "./ClientActions";
 import type { ActionEnv, PlusSub } from "./ClientActions";
@@ -642,6 +642,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         ) : (
         messageTextarea(true)
         )}
+        <TooltipGroup>
         <InputGroupAddon align="block-end" className={FOOTER_ROW}>
           <div className={FOOTER_START}>
             <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
@@ -683,6 +684,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             )}
           </div>
         </InputGroupAddon>
+        </TooltipGroup>
       </InputGroup>
       <ComposerStatusRow sessionId={sessionId} running={running} onOpenFolders={() => openModal(ComposerModalKind.Folders)} />
       {runner.feedback.kind === FeedbackKind.Usage ? (

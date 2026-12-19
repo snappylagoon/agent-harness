@@ -55,7 +55,7 @@ export function sidebarAgentsTests(): void {
       await waitFor(() => view.getByRole("button", { name: "Project: Select a project" }));
       fireEvent.click(view.getByRole("button", { name: "Project: Select a project" }));
       await waitFor(() => body().getByRole("menuitem", { name: "Shop" }));
-      expect(body().queryByRole("menuitem", { name: "No project" })).toBeNull();
+      expect(body().getAllByRole("menuitem").map(item => item.textContent)).toEqual(["New project", "Shop", "Manage projects"]);
       fireEvent.click(body().getByRole("menuitem", { name: "Shop" }));
       await waitFor(() => expect(view.getByLabelText("chosen").textContent).toBe(project.id));
       await waitFor(() => view.getByRole("button", { name: "Project: Shop" }));

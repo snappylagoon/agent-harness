@@ -91,6 +91,10 @@ The existing fade-scroll measurement exposes `--scrollbar-gutter` on the chat
 column; the composer uses that measured logical end inset to match the message
 content's left and right edges, including overlay-scrollbar and RTL layouts.
 Intentionally hidden scrollbars, such as tab strips, stay hidden.
+Pixel-sized Chromium scrollbars retain `scrollbar-color: auto`: a non-auto
+standardized color bypasses their WebKit width rules and changes the gutter.
+Thumb colors use the shared pseudo-element styling instead, including during
+automatic transcript scrolling.
 
 Input's other styles, props and behavior remain the same. A caller's `className`
 can still supply an explicit height, radius or border width. Other components,

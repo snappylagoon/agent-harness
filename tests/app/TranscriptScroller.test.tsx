@@ -8,7 +8,7 @@ releaseDom();
 afterEach(cleanup);
 
 // Only scroll metrics are simulated: these verify button behavior, not browser geometry.
-async function mounted(top = 400, height = 1000) {
+async function mounted(top = 400, height = 1000, deferSmooth = false) {
   const layout = { top, height };
   const content = (extra = false) => <TranscriptScroller buttonStyle={{ bottom: 120 }}><MessageScrollerContent><p data-testid="messages">Messages {extra ? "and a streaming reply" : ""}</p></MessageScrollerContent></TranscriptScroller>;
   const view = render(content());
@@ -20,19 +20,49 @@ async function mounted(top = 400, height = 1000) {
   });
   viewport.getBoundingClientRect = () => ({ top: 0, bottom: 200, height: 200, left: 0, right: 400, width: 400, x: 0, y: 0, toJSON: () => ({}) });
   view.getByTestId("messages").getBoundingClientRect = () => ({ top: -layout.top, bottom: layout.height - layout.top, height: layout.height, left: 0, right: 400, width: 400, x: 0, y: -layout.top, toJSON: () => ({}) });
+  const calls: ScrollToOptions[] = [];
+  const finish = (top: number) => { layout.top = top; fireEvent.scroll(viewport); fireEvent(viewport, new Event("scrollend")); };
   viewport.scrollTo = (options?: ScrollToOptions | number) => {
+    if (typeof options === "object") {
+      calls.push(options);
+      if (deferSmooth && options.behavior === "smooth") return;
+    }
     layout.top = typeof options === "object" ? options.top ?? layout.top : options ?? layout.top;
     fireEvent.scroll(viewport);
+    fireEvent(viewport, new Event("scrollend"));
   };
   // The chat intentionally mounts at the end. Settle that initial pin before simulating the reader's scroll position.
   await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
   fireEvent.wheel(viewport, { deltaY: -10 });
   layout.top = top;
   fireEvent.scroll(viewport);
-  return { view, viewport, layout, content, start: view.container.querySelector<HTMLButtonElement>("[data-slot=message-scroller-button][data-direction=start]")!, end: view.getByRole("button", { name: "Scroll to end" }) };
+  calls.length = 0;
+  return { view, viewport, layout, content, calls, finish, start: view.container.querySelector<HTMLButtonElement>("[data-slot=message-scroller-button][data-direction=start]")!, end: view.getByRole("button", { name: "Scroll to end" }) };
 }
 
 describe("transcript jump buttons", () => {
+  test("a bottom jump remains smooth when loading content moves the end", async () => {
+    const ui = await mounted(400, 1000, true);
+    fireEvent.click(ui.end);
+    await waitFor(() => expect(ui.calls).toEqual([{ top: 800, behavior: "smooth" }]));
+    ui.layout.height = 1400;
+    ui.view.rerender(ui.content(true));
+    ui.finish(800);
+    await waitFor(() => expect(ui.calls).toEqual([{ top: 800, behavior: "smooth" }, { top: 1200, behavior: "smooth" }]));
+    ui.finish(1200);
+    await waitFor(() => expect(ui.end.getAttribute("data-active")).toBe("false"));
+  });
+
+  test("user input cancels a bottom jump and stale scrollend cannot restart it", async () => {
+    const ui = await mounted(400, 1000, true);
+    fireEvent.click(ui.end);
+    await waitFor(() => expect(ui.calls).toHaveLength(1));
+    fireEvent.wheel(ui.viewport, { deltaY: -10 });
+    await waitFor(() => expect(ui.calls.at(-1)?.behavior).toBe("instant"));
+    const count = ui.calls.length;
+    ui.finish(450);
+    expect(ui.calls).toHaveLength(count);
+  });
   test.each([
     { top: 0, height: 1000, start: false, end: true },
     { top: 400, height: 1000, start: true, end: true },

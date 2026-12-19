@@ -8,7 +8,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { navigate } from "../../router/Router";
-import { BOARD_ROUTE } from "../../screens/board/paths";
 import { LayoutScopeKind } from "../layout/Constants";
 import { workspacePath } from "../navigation/Routes";
 import { SETTINGS_PATH } from "../settings/SettingsNav";
@@ -20,7 +19,7 @@ import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import { Tip } from "./Tip";
 
 // The project selector at the bottom of the sidebar (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.1): the current project's name and repo count, a
-// menu of every project, then Tasks, Manage projects and Add folder, and "New project" as the first menu item, which opens the creation modal. There is
+// New project opens the creation modal, followed by every project, with Manage projects last. There is
 // no "No project" choice: chats with none are the Chats segment. The choice is `useCurrentProject()`.
 
 
@@ -79,10 +78,7 @@ export function ProjectSelector() {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={current === null} onClick={() => navigate(BOARD_ROUTE)}>{engine.t("app.projects.tasks")}</DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects`)}>{engine.t("app.projects.manage")}</DropdownMenuItem>
-        {/* The add-folder form lives in the Projects tab (`ProjectsTab`), so this opens that tab; it carries `add=folder` for a tab that reads it. */}
-        <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects&add=folder`)}>{engine.t("app.projects.addFolder")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     {current === null ? null : (

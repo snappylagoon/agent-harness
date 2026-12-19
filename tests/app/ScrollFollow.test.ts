@@ -8,6 +8,7 @@ import type { FollowEvent, FollowState } from "@agent-harness/app/features/chat/
 
 const F: FollowState = { kind: FollowKind.Following };
 const E: FollowState = { kind: FollowKind.Escaped };
+const J: FollowState = { kind: FollowKind.ScrollingToEnd };
 const wheel = (deltaY: number, scrollable = true): FollowEvent => ({ type: FollowEventType.Wheel, deltaY, scrollable });
 const key = (name: string, scrollable = true): FollowEvent => ({ type: FollowEventType.Key, key: name, scrollable });
 const scrolled = (previousTop: number, top: number, distance: number): FollowEvent => ({ type: FollowEventType.Scrolled, previousTop, top, distance });
@@ -16,6 +17,7 @@ const programmatic: FollowEvent = { type: FollowEventType.ProgrammaticScroll };
 const opened: FollowEvent = { type: FollowEventType.WorkOpened };
 const jumped: FollowEvent = { type: FollowEventType.JumpedAway };
 const pressed: FollowEvent = { type: FollowEventType.ScrollToEndPressed };
+const settled: FollowEvent = { type: FollowEventType.ScrollToEndSettled };
 
 const run = (start: FollowState, events: readonly FollowEvent[]): FollowState => events.reduce(reduceFollow, start);
 
@@ -46,9 +48,19 @@ describe("follow transitions", () => {
     ["a Worked for row opened while escaped stays escaped", E, opened, E],
     ["a jump from the message rail releases the pin", F, jumped, E],
     ["a jump while escaped stays escaped", E, jumped, E],
-    ["the scroll to end control still follows after a jump", E, pressed, F],
-    ["the scroll-to-end control returns", E, pressed, F],
-    ["the scroll-to-end control while following", F, pressed, F],
+    ["the scroll-to-end control starts a smooth jump", E, pressed, J],
+    ["the scroll-to-end control while following", F, pressed, J],
+    ["a repeated press stays in the jump phase", J, pressed, J],
+    ["arriving near the bottom waits for scrollend", J, scrolled(700, 799, 1), J],
+    ["layout changes during loading do not cancel the jump", J, scrolled(700, 680, 120), J],
+    ["content growth during the jump leaves pinning off", J, grew, J],
+    ["a settled jump restores following", J, settled, F],
+    ["stale completion cannot undo cancellation", E, settled, E],
+    ["completion while already following is harmless", F, settled, F],
+    ["wheel down cancels an active jump", J, wheel(40), E],
+    ["wheel up cancels an active jump", J, wheel(-40), E],
+    ["a navigation key cancels an active jump", J, key("PageDown"), E],
+    ["a pointer or another jump cancels the active jump", J, jumped, E],
   ];
   test.each(rows)("%s", (_name, from, event, to) => {
     expect(reduceFollow(from, event)).toEqual(to);
@@ -72,11 +84,12 @@ describe("sequences", () => {
     expect(run(back, [wheel(-100), scrolled(1000, 900, 100), scrolled(900, 905, 95)])).toEqual(E);
   });
 
-  test("the control after an escape follows, and growth keeps it", () => {
-    expect(run(E, [pressed, grew, scrolled(300, 400, 500)])).toEqual(F);
+  test("the control waits through growth and restores following only after settling", () => {
+    expect(run(E, [pressed, grew, scrolled(300, 400, 500)])).toEqual(J);
+    expect(run(J, [scrolled(400, 900, 0), settled, grew])).toEqual(F);
   });
 });
 
 test("only following pins", () => {
-  expect([followingOf(F), followingOf(E)]).toEqual([true, false]);
+  expect([followingOf(F), followingOf(E), followingOf(J)]).toEqual([true, false, false]);
 });

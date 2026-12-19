@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, UIEvent, WheelEvent } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, RefObject, UIEvent, WheelEvent } from "react";
 
 import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller, useMessageScrollerScrollable } from "@/components/ui/message-scroller";
 import { Button } from "@/components/ui/button";
 import { TranscriptJumpProvider } from "./TranscriptJump";
 import { boxTakesWheel } from "../../lib/Clamp";
-import { END_EDGE, FOLLOWING, FollowEventType, followingOf, reduceFollow } from "./ScrollFollow";
+import { END_EDGE, FOLLOWING, FollowEventType, FollowKind, followingOf, reduceFollow } from "./ScrollFollow";
 
 // The chat transcript's scroller: the Message Scroller library plus the follow machine (`ScrollFollow.ts`). The machine decides when the view is pinned to the end
 // (`autoScroll`); this file only turns DOM events into its events. The library's own escape (a wheel, a touch or a key, ignored for 180ms after each pin, and undone
@@ -57,15 +57,18 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     dispatch({ type: direction === JumpDirection.End ? FollowEventType.ScrollToEndPressed : FollowEventType.JumpedAway });
     setJump(previous => ({ direction, sequence: (previous?.sequence ?? 0) + 1 }));
   }, []);
+  const onEndSettled = useCallback(() => dispatch({ type: FollowEventType.ScrollToEndSettled }), []);
 
   return (
     <MessageScrollerProvider autoScroll={followingOf(state)} defaultScrollPosition="end">
       <TranscriptJumpProvider viewport={viewport} dispatch={dispatch}>
       <MessageScroller className={className}>
-        <MessageScrollerViewport ref={viewport} aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}>
+        <MessageScrollerViewport ref={viewport} aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}
+          onPointerDownCapture={() => { if (state.kind === FollowKind.ScrollingToEnd) dispatch({ type: FollowEventType.JumpedAway }); }}
+          onTouchMove={() => dispatch({ type: FollowEventType.JumpedAway })}>
           {children}
         </MessageScrollerViewport>
-        <ScrollControls jump={jump} onPress={onPress} endStyle={buttonStyle} />
+        <ScrollControls jump={jump} phase={state.kind} viewport={viewport} onEndSettled={onEndSettled} onPress={onPress} endStyle={buttonStyle} />
         {overlay}
       </MessageScroller>
       </TranscriptJumpProvider>
@@ -73,17 +76,32 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   );
 }
 
-/** Apply the follow transition before scrolling: top releases the pin, end restores it. Only the newest committed jump runs. */
-function ScrollControls({ jump, onPress, endStyle }: { readonly jump: ScrollJump | null; readonly onPress: (direction: JumpDirection) => void; readonly endStyle?: CSSProperties }) {
+/** Both directions use native smooth scrolling. Bottom restores following only
+ * after scrollend reaches the current end, continuing smoothly if lazy content grew. */
+function ScrollControls({ jump, phase, viewport, onEndSettled, onPress, endStyle }: { readonly jump: ScrollJump | null; readonly phase: FollowKind; readonly viewport: RefObject<HTMLDivElement | null>; readonly onEndSettled: () => void; readonly onPress: (direction: JumpDirection) => void; readonly endStyle?: CSSProperties }) {
   const { scrollToStart, scrollToEnd } = useMessageScroller();
   const scrollable = useMessageScrollerScrollable();
   const done = useRef(0);
   useEffect(() => {
     if (jump === null || jump.sequence === done.current) return;
+    if (jump.direction === JumpDirection.End && phase !== FollowKind.ScrollingToEnd) return;
     done.current = jump.sequence;
-    const scroll = jump.direction === JumpDirection.Start ? scrollToStart : scrollToEnd;
-    scroll({ behavior: "smooth" });
-  }, [jump, scrollToStart, scrollToEnd]);
+    if (jump.direction === JumpDirection.Start) { scrollToStart({ behavior: "smooth" }); return; }
+    const node = viewport.current;
+    if (node === null) return;
+    const settle = () => {
+      if (distanceOf(node) > END_EDGE) { scrollToEnd({ behavior: "smooth" }); return; }
+      node.removeEventListener("scrollend", settle);
+      onEndSettled();
+    };
+    node.addEventListener("scrollend", settle);
+    settle();
+    return () => {
+      node.removeEventListener("scrollend", settle);
+      // Input, a newer jump or unmount cancels the previous native animation.
+      if (distanceOf(node) > END_EDGE) node.scrollTo({ top: node.scrollTop, behavior: "instant" });
+    };
+  }, [jump, phase, viewport, onEndSettled, scrollToStart, scrollToEnd]);
   return (
     <>
       <MessageScrollerButton

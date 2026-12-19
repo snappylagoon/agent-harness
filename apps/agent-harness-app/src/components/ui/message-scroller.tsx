@@ -51,7 +51,7 @@ function MessageScrollerViewport({
       onScroll={fade.onScroll}
       style={fade.style}
       className={cn(
-        "size-full min-h-0 min-w-0 outline-none scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
+        "size-full min-h-0 min-w-0 outline-none scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-pending-scroll:invisible",
         className
       )}
       {...props}

@@ -92,7 +92,7 @@ function ClampedContent({ messageKey, maxLines = CLAMP_LINES, text, children, bo
           data-fade-bottom={fade.attributes["data-fade-bottom"]}
           onScroll={scrolling ? (fade.onScroll as never) : undefined}
           style={bodyStyle}
-          className={cn("min-w-0", scrolling ? "overflow-x-hidden overflow-y-auto [scrollbar-color:color-mix(in_oklab,var(--foreground)_35%,transparent)_transparent] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border" : "overflow-hidden", bodyClassName)}
+          className={cn("min-w-0", scrolling ? "overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border" : "overflow-hidden", bodyClassName)}
         >
           {capped === null ? children : capped.shown}
         </Body>

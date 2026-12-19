@@ -17,7 +17,7 @@ export function CodeFence(props: CodeFenceProps) {
     return () => { live = false; };
   }, [load.kind]);
   if (load.kind === LoadState.Ready) return <load.component {...props} />;
-  return <RichBlock type={props.language} copyText={() => props.text} actions={load.kind === LoadState.Failed ? <Button size="xs" variant="ghost" onClick={() => setLoad({ kind: LoadState.Loading })}>Retry editor</Button> : undefined}>
-    <pre className="overflow-auto rounded-b-md bg-muted p-2 font-mono text-[0.8125rem]"><code data-language={props.language}>{props.text}</code></pre>
+  return <RichBlock code type={props.language} copyText={() => props.text} actions={load.kind === LoadState.Failed ? <Button size="xs" variant="ghost" onClick={() => setLoad({ kind: LoadState.Loading })}>Retry editor</Button> : undefined}>
+    <pre className="overflow-auto rounded-b-md bg-(--code-block-background) p-2 font-mono text-[0.8125rem]"><code data-language={props.language}>{props.text}</code></pre>
   </RichBlock>;
 }

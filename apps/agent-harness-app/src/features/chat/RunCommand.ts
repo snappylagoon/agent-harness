@@ -1,3 +1,4 @@
+import { TEST_CHAT_MESSAGES_COMMAND } from "@agent-harness/core/Commands";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { isAgentError } from "@agent-harness/client-sdk";
 
@@ -29,16 +30,17 @@ export function findCommand(items: readonly CommandItem[], name: string): Comman
 
 /**
  * What Enter does with a message: `Run` when it is a command line and nothing is attached (a message with files goes as a message, and the engine's
- * gate expands a prompt command in it), else `Send`. Without a session (the landing) nothing runs: the engine's gate reads the text.
+ * gate expands a prompt command in it), else `Send`. The local rendering preview works before session creation; other commands without a session go through the engine's message gate.
  */
-export const LineKind = { Send: "send", Run: "run" } as const;
-export type LineDecision = { readonly kind: typeof LineKind.Send } | { readonly kind: typeof LineKind.Run; readonly line: CommandLine };
+export const LineKind = { Send: "send", Run: "run", Preview: "preview" } as const;
+export type LineDecision = { readonly kind: typeof LineKind.Send } | { readonly kind: typeof LineKind.Run | typeof LineKind.Preview; readonly line: CommandLine };
 
 export function decideLine(text: string, context: { readonly hasSession: boolean; readonly hasFiles: boolean }): LineDecision {
+  const line = parseCommandLine(text);
+  if (line?.name === TEST_CHAT_MESSAGES_COMMAND) return { kind: LineKind.Preview, line };
   if (!context.hasSession || context.hasFiles) {
     return { kind: LineKind.Send };
   }
-  const line = parseCommandLine(text);
   return line === null ? { kind: LineKind.Send } : { kind: LineKind.Run, line };
 }
 

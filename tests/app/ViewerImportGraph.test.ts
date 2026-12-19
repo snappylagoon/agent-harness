@@ -24,7 +24,7 @@ const DYNAMIC_CODE_VIEWER = /import\(\s*"[^"]*\/CodeViewer"\s*\)/;
 
 // The viewer's editor module, and the editor core with the modules that build its extensions (features/editor), which only the composer's lazy chunk loads.
 test("only lazy viewer, diff and editor implementation modules statically import CodeMirror", () => {
-  expect(holders(STATIC_CODEMIRROR)).toEqual(["features/changes/CodeMirrorDiff.tsx", "features/editor/EditorCore.tsx", "features/editor/EditorTheme.ts", "features/editor/Extensions.ts", "features/editor/Pills.ts", "features/editor/Profiles.ts", "features/markdown/MarkdownCodeMirror.tsx", "features/viewer/ViewerCodeMirror.ts"]);
+  expect(holders(STATIC_CODEMIRROR)).toEqual(["features/changes/CodeMirrorDiff.tsx", "features/editor/EditorCore.tsx", "features/editor/EditorTheme.ts", "features/editor/Extensions.ts", "features/editor/Pills.ts", "features/editor/Profiles.ts", "features/markdown/CodeLanguages.ts", "features/markdown/MarkdownCodeMirror.tsx", "features/viewer/ViewerCodeMirror.ts"]);
 });
 
 // The composer loads it lazily; the new-session warm-up (screens/sessions/Warmup.ts) preloads the same chunk by dynamic import.

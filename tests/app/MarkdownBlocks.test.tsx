@@ -91,6 +91,10 @@ test.each([
   ["ts", 'const message = "hello";\n'],
   ["py", 'message = "hello"\nprint(message)\n'],
   ["pwsh", '$message = "hello"\nWrite-Output $message\n'],
+  ["csharp", 'using System;\npublic class Example { public string Name = "Hello"; }\n'],
+  ["C#", 'class Example { int Value = 42; }\n'],
+  ["cs", 'class Example { int Value = 42; }\n'],
+  ["go", 'package main\nfunc main() { println("hello") }\n'],
   ["rs", 'fn main() { println!("hello"); }\n'],
 ])("fenced %s code uses a read-only highlighted CodeMirror document", async (language, text) => {
   const view = render(<Markdown>{`\`\`\`${language}\n${text}\`\`\``}</Markdown>);

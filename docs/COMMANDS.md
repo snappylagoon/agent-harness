@@ -14,10 +14,12 @@ is described here; the composer's `/` and `$` pickers are the app's ([APP.md](AP
 | `action` | host code that does something with no model call, with the caller's rights | runs it, answers `{ ok, message, effects }` | `/rename`, `/archive`, `/pwd` |
 | `client` | something the app does (opens a view, changes a view setting) | answers `{ client_action, arguments }` for the app to perform | `/queue`, `/theme`, `/settings` |
 
-`/test-chat-messages` is a client command for an open chat. It displays removable
+`/test-chat-messages` is a local preview command in both fresh and existing chats. It displays removable
 local Markdown/rich-block samples in the transcript, including code folding,
 tables, Mermaid and KaTeX. It makes no model request and does not add persisted
-conversation messages. See [Streaming Markdown](STREAMING_MARKDOWN.md).
+conversation messages. The composer intercepts it before session creation or
+normal command dispatch; it needs no `commands.run` request. Arguments are
+refused locally; attachments stay staged. See [Streaming Markdown](STREAMING_MARKDOWN.md).
 
 ## The registry entry
 

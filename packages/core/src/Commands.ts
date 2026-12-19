@@ -3,6 +3,9 @@
  * are spelled once here: the plugin package, the session settings and the host import them.
  */
 
+/** Local rendering diagnostic, available before a session exists. */
+export const TEST_CHAT_MESSAGES_COMMAND = "test-chat-messages";
+
 /** The `code` of a refusal a command run or a command expansion gives (`SessionRefused`, `SessionNotFound`, `SessionForbidden`). */
 export const CommandErrorCode = {
   /** No command of that name: the error carries `suggestions`; the app then sends the text as an ordinary message. */

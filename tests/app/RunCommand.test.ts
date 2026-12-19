@@ -27,6 +27,9 @@ describe("the command line", () => {
   });
 
   test.each([
+    ["preview before a session exists", "/test-chat-messages", { hasSession: false, hasFiles: false }, LineKind.Preview],
+    ["preview in a chat", "/test-chat-messages", { hasSession: true, hasFiles: false }, LineKind.Preview],
+    ["preview keeps attachments local", "/test-chat-messages", { hasSession: false, hasFiles: true }, LineKind.Preview],
     ["a command with a session", "/stop", { hasSession: true, hasFiles: false }, LineKind.Run],
     ["plain text", "hello", { hasSession: true, hasFiles: false }, LineKind.Send],
     ["a path", "/etc/hosts", { hasSession: true, hasFiles: false }, LineKind.Send],

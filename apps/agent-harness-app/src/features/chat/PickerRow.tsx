@@ -1,6 +1,7 @@
 import { assertNever } from "@agent-harness/client-sdk";
 import type { LucideIcon } from "lucide-react";
 
+import { Tip } from "../sidebar/Tip";
 import { Badge } from "@/components/ui/badge";
 import { FileKindIcon } from "../kinds/FileKindIcon";
 import { CommandIcon, PathKind, SkillIcon } from "../kinds/KindIcons";
@@ -41,8 +42,8 @@ function NameRow({ row, prefix, Icon }: { row: PickerRow; prefix: string; Icon: 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-baseline gap-2">
           <Icon aria-hidden className="size-4 shrink-0 self-center text-muted-foreground" />
-          <span className="shrink-0 font-mono text-sm font-medium">{`${prefix}${row.name}`}</span>
-          {row.hint === "" ? null : <span className="truncate font-mono text-xs text-muted-foreground">{row.hint}</span>}
+          <Tip label={`${prefix}${row.name}`}><span data-slot="picker-item-label" className="min-w-0 flex-1 truncate font-mono text-sm font-medium">{`${prefix}${row.name}`}</span></Tip>
+          {row.hint === "" ? null : <span className="min-w-0 max-w-[35%] truncate font-mono text-xs text-muted-foreground">{row.hint}</span>}
         </span>
         {row.description === "" ? null : <span className="truncate text-xs text-muted-foreground">{row.description}</span>}
         {row.reason === null ? null : <span className="sr-only">{`Unavailable: ${row.reason}`}</span>}

@@ -89,7 +89,11 @@
     "@types/hast": "3.0.5",
     "codemirror-theme-ayu": "1.0.7",
     "@codemirror/legacy-modes": "6.5.5",
-    "@codemirror/language-data": "6.5.2"
+    "@codemirror/language-data": "6.5.2",
+    "vega": "6.4.3",
+    "vega-lite": "6.5.0",
+    "vega-interpreter": "2.3.3",
+    "html-to-image": "1.11.13"
   },
   "apps/agent-harness-cli": {
     "@types/bun": "^1.4.5",

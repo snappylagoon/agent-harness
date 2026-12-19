@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { HeaderPosition, headerPosition } from "./HeaderPosition";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ImageIcon, MaximizeIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useCopied } from "../../lib/UseCopied";
+import { Tip } from "../sidebar/Tip";
+import { VisualModal } from "./VisualModal";
+import { visualPng } from "./VisualExport";
 
 /** Header stays outside the horizontal scroll container so it sticks to the transcript viewport. */
 export function RichBlock({ type, copyText, transparent = false, code = false, actions, children }: { type: string; copyText: () => string; transparent?: boolean; code?: boolean; actions?: ReactNode; children: ReactNode }) {
   const { copied, copy } = useCopied();
+  const { copied: imageCopied, copyImage } = useCopied();
+  const [expanded, setExpanded] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
+  const floating = !code;
+  const visual = floating && type !== "Table";
   const root = useRef<HTMLElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<HeaderPosition>(HeaderPosition.Flow);
@@ -22,7 +30,8 @@ export function RichBlock({ type, copyText, transparent = false, code = false, a
       frame = null;
       // Sticky's containing scrollport includes its padding. Cancel that inset so
       // the header covers the viewport edge rather than leaving code visible above it.
-      heading.style.top = `${-(viewport === null ? 0 : parseFloat(getComputedStyle(viewport).paddingTop) || 0)}px`;
+      const clearance = floating ? parseFloat(getComputedStyle(heading).getPropertyValue("--rich-block-header-sticky-padding")) || 0 : 0;
+      heading.style.top = `${clearance - (viewport === null ? 0 : parseFloat(getComputedStyle(viewport).paddingTop) || 0)}px`;
       const bounds = block.getBoundingClientRect();
       setPosition(headerPosition(bounds.top, bounds.bottom, heading.getBoundingClientRect().height, viewport?.getBoundingClientRect().top ?? 0));
     };
@@ -36,14 +45,19 @@ export function RichBlock({ type, copyText, transparent = false, code = false, a
     if (viewport !== null) observer?.observe(viewport);
     measure();
     return () => { scrollOwner.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); observer?.disconnect(); if (frame !== null) cancelAnimationFrame(frame); };
-  }, []);
-  return <section ref={root} data-code-block={code} data-header-position={position} data-transparent-header={transparent} data-slot="markdown-rich-block" data-type={type} className="relative mb-2! min-w-0">
-    <div ref={header} data-slot="markdown-block-header" className="sticky top-0 z-10 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-      <span className="truncate font-mono">{type}</span>
-      <div className="flex shrink-0 items-center gap-1">{actions}
-      <Button type="button" variant="ghost" size="icon-xs" aria-label={copied ? `Copied ${type}` : `Copy ${type}`} title={copied ? "Copied" : "Copy"} onClick={() => void copy(copyText())}>{copied ? <CheckIcon /> : <CopyIcon />}</Button>
+  }, [floating]);
+  return <section ref={root} data-floating-controls={floating} data-code-block={code} data-header-position={position} data-transparent-header={transparent} data-slot="markdown-rich-block" data-type={type} className="relative mb-2! min-w-0">
+    <div ref={header} data-slot="markdown-block-header" className="sticky top-0 z-10 flex items-center justify-between gap-2 text-xs text-muted-foreground" data-visual-controls>
+      {floating ? null : <span className="truncate font-mono">{type}</span>}
+      <div data-slot="markdown-block-actions" className="flex shrink-0 items-center gap-1">{actions}
+        <Tip label={copied ? "Copied" : "Copy source"}><Button type="button" variant="ghost" size="icon-xs" aria-label={copied ? `Copied ${type}` : `Copy ${type}`} onClick={() => void copy(copyText())}>{copied ? <CheckIcon /> : <CopyIcon />}</Button></Tip>
+        {visual ? <>
+          <Tip label={imageCopied ? "Copied image" : "Copy as image"}><Button type="button" variant="ghost" size="icon-xs" aria-label={imageCopied ? `Copied ${type} as image` : `Copy ${type} as image`} onClick={() => { if (content.current !== null) void copyImage(() => visualPng(content.current!)); }}>{imageCopied ? <CheckIcon /> : <ImageIcon />}</Button></Tip>
+          <Tip label="Expand"><Button type="button" variant="ghost" size="icon-xs" aria-label={`Expand ${type}`} onClick={() => setExpanded(true)}><MaximizeIcon /></Button></Tip>
+        </> : null}
       </div>
     </div>
-    {children}
+    <div ref={content} data-slot="rich-block-content">{children}</div>
+    {visual ? <VisualModal type={type} open={expanded} onOpenChange={setExpanded}>{children}</VisualModal> : null}
   </section>;
 }

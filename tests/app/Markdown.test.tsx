@@ -1,3 +1,4 @@
+import "./DomRegister";
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 

@@ -25,17 +25,20 @@ Streamdown's default remark plugins enable GitHub-flavored Markdown, including
 tables. Tables use the app's shared Table components: headers, aligned cells,
 row borders and horizontal overflow follow the existing styling and tokens.
 Raw-HTML rehype plugins, library controls and the library's link confirmation
-remain disabled. Raw HTML stays escaped text, images stay alt-text placeholders,
+remain disabled. Raw HTML stays escaped text, images stay alt-text buttons until explicitly opened,
 and links retain `safeLinkUrl`, the app's confirmation and the native opener.
 
 Fenced code uses a lazy, read-only CodeMirror 6 editor with line numbers, fold
-arrows and Collapse all / Expand all controls. The `codemirror-theme-ayu` package
+arrows and icon controls with Collapse all / Expand all tooltips. The `codemirror-theme-ayu` package
 supplies Ayu Light and Ayu Dark; the editor follows the app's resolved theme class.
 The CodeMirror language-data registry matches names, aliases, extensions and
 filenames, then dynamically imports only the detected grammar. It includes C#
 (`csharp`, `c#`, `cs`), shell, PowerShell and other registry languages; explicit
 `text` and unknown labels remain plain text. The registry caches grammar loads.
-There is no runtime package installation or source-language guessing for text fences. A loading or failed
+Legacy stream grammars such as C# have token-aware bracket folding in addition
+to highlighting; closing braces arriving during streaming make folds available.
+Braces in strings and comments do not create folds. Native grammars retain their
+own structural folding. There is no runtime package installation or source-language guessing for text fences. A loading or failed
 editor retains a readable code fallback; Retry editor retries a failed import.
 Streaming edits replace only the changed suffix, preserving folds in the unchanged
 prefix. Older grammar loads are ignored and editor/theme observers are destroyed
@@ -45,21 +48,55 @@ on unmount. Long minified lines retain the existing viewer parsing guard.
 renders diagrams. Mermaid runs in strict security mode with HTML labels disabled.
 KaTeX retains its default untrusted-input policy.
 
-Code fences, tables, Mermaid diagrams and display math have a sticky type header
-and a copy button (`RichBlock.tsx`). Ordinary paragraphs, lists, quotes, headings
-and inline code/math have no header. Text headers use an opaque surface; code headers and bodies share
-`--code-block-background` (Ayu light/dark) and a 1px `--border` outline. Other
-text headers use `--muted`;
-table headers stay transparent. The header's local geometry has three positions:
-flow, sticky and end. A `--border` divider appears only while sticky and disappears
-when the block's bottom reaches the header.
+Code fences have a sticky language header with icon controls and tooltips.
+Headers and bodies share `--code-block-background` (Ayu light/dark). The outline
+uses `--border` and rounded clipping, including at the top corners. The header's
+local geometry has three positions: flow, sticky and end. A divider fades in only
+while sticky and disappears when the block's bottom reaches the header.
+Padding stays constant across transitions, so entering sticky mode does not move
+code lines or change the block height.
+
 Header padding is configurable per container: `--rich-block-header-padding-x`
 (12px), `--rich-block-header-padding-y` (8px) and
-`--rich-block-header-sticky-padding` (16px extra above pinned header controls).
-The latter places controls below the transcript feather. Rounded clipping keeps the header
-inside the block's bottom corners without introducing a scroll ancestor. Scroll,
-resize and folding recompute the position through one pure function; listeners,
-observers and pending animation frames are cleaned up on unmount.
+`--rich-block-header-sticky-padding` (16px extra top clearance, reserved in every
+code-header position). The latter also keeps floating controls below the transcript
+feather. Scroll, resize and folding recompute the position through one pure
+function; listeners, observers and pending animation frames are cleaned up on unmount.
+
+Tables, Mermaid diagrams, display math and charts have floating sticky icon
+controls instead of a labeled header row. They appear on block hover or keyboard
+focus (always on touch devices), with no sticky divider. Tables have no outer
+border and both their top and bottom corners are rounded. Other rich blocks have
+a token-based border. Mermaid has no added horizontal or bottom padding.
+Ordinary paragraphs, lists, quotes, headings and inline code/math have no toolbar.
+
+`vega-lite` and `vega` fences render charts using lazily loaded Vega packages.
+Their axes, background and palette follow theme tokens. Specifications use inline
+data; URL loaders, external links and image marks are disabled. Expressions run
+through `vega-interpreter`, without dynamic code generation. Incomplete streamed
+JSON waits for more input; invalid completed specifications show the source and
+an icon to retry. New source, theme changes and unmount finalize the previous view;
+stale asynchronous completions cannot replace a newer chart.
+
+Mermaid, math and charts have Expand and Copy as image controls. The shared
+viewer also opens Markdown images on explicit click, preserving the rule against
+automatic remote-image fetching. A viewer supports drag to pan, wheel or icon
+buttons to zoom, reset, PNG copying and the standard dialog close/Escape actions.
+Closing and reopening resets the view. A single reducer owns navigation:
+
+| State | Event | Result |
+|---|---|---|
+| Idle | Pointer down | Dragging, owned by that pointer |
+| Dragging | Matching move | Update translation |
+| Dragging | Matching up/cancel/lost capture | Idle |
+| Dragging | Another pointer | Ignore |
+| Either | Zoom | Preserve the point under the cursor; clamp 10% to 800% |
+| Either | Reset | Idle, 100%, centered |
+
+Image load failures show an unavailable
+message; reopening retries. Diagram and chart SVG exports capture the complete
+visual rather than a clipped viewport; math and images use DOM rasterization.
+Clipboard failures use the existing error feedback.
 
 Copy uses the shared `useCopied` helper for feedback, clipboard errors and timer
 cleanup. It copies raw code/Mermaid/TeX source (including folded lines) and
@@ -67,7 +104,8 @@ serializes tables as Markdown using Streamdown's table helper.
 
 In a fresh or existing chat, `/test-chat-messages` displays removable local test messages.
 The samples cover ordinary Markdown, code languages, foldable/long code, aligned
-and long tables, Mermaid flowcharts/sequence diagrams and inline/display math.
+and long tables, Mermaid flowcharts/sequence diagrams, inline/display math,
+Vega-Lite charts and an image that opens only on click.
 They use the real Markdown renderer and are never sent to a model or stored as
 conversation messages. The composer uses the same `commands.run` path as other slash commands. The server
 resolves the client action without a session; `turns.start` is never called.

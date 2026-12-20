@@ -188,7 +188,7 @@ export function mcpSettingsTests(): void {
 
       fireEvent.click(within(ui.row("issues")!).getByRole("button", { name: "Remove issues" }));
       fireEvent.click(within(await waitFor(() => within(document.body).getByRole("alertdialog"))).getByRole("button", { name: "Remove" }));
-      await waitFor(() => expect(ui.row("issues")).toBeNull());
+      await waitUntilGone(() => ui.row("issues"));
     });
 
     test("what the engine refuses is shown as it says it, and a server that did not answer is listed as failed", async () => {

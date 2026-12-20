@@ -195,7 +195,7 @@ export function promptLibraryTests(): void {
       expect(ui.row("release-notes")).toBeTruthy();
       fireEvent.click(within(ui.row("release-notes")!).getByRole("button", { name: "Delete release-notes" }));
       fireEvent.click(within(await waitFor(() => within(document.body).getByRole("alertdialog"))).getByRole("button", { name: "Delete" }));
-      await waitFor(() => expect(ui.row("release-notes")).toBeNull());
+      await waitUntilGone(() => ui.row("release-notes"));
     });
 
     test("a host with no folder for the person's prompts says Prompts are not set up, and New and Import are off", async () => {

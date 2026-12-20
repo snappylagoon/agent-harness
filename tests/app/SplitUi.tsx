@@ -481,7 +481,7 @@ export function splitTests(): void {
       fireEvent.click(within(body).getByText("save"));
       expect(stateText(view)).toBe('{"saved":true}');
       fireEvent.click(within(body).getByText("close"));
-      await waitFor(() => expect(view.container.querySelector("[data-pane-fixture]")).toBeNull());
+      await waitUntilGone(() => view.container.querySelector("[data-pane-fixture]"));
       fireEvent.keyDown(window, { key: "k", ctrlKey: true });
       fireEvent.click(within(await view.findByRole("dialog", { name: "Command palette" })).getByText("Open plugin pane: Notes"));
       await waitFor(() => expect(view.container.querySelector("[data-pane-fixture]")).not.toBeNull(), { timeout: 3000 });

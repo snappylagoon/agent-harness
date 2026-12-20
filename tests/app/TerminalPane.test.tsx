@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -134,7 +134,7 @@ describe("terminal pane", () => {
     const creates = demo.calls.filter((call) => call.method === "terminals.create");
     expect(creates).toHaveLength(2);
     expect(creates[1]!.params.cwd).toBe("/demo");
-    await waitFor(() => expect(view.container.querySelector("[data-slot=terminal-ended]")).toBeNull(), { timeout: 3000 });
+    await waitUntilGone(() => view.container.querySelector("[data-slot=terminal-ended]"), { timeout: 3000 });
   });
 
   test("a restored pane whose terminal the host no longer knows shows the banner", async () => {

@@ -6,7 +6,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { closeInspect } from "@agent-harness/app/features/inspect/Inspect";
 
 import { chat } from "./ComposerUi";
-import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const demoConnection = (): Connection => {
@@ -93,7 +93,7 @@ export function inspectTests(): void {
       await waitFor(() => one.getByLabelText("The instructions"));
       expect(one.getByRole("heading", { name: "release-notes" })).toBeTruthy();
       expect((ui.box as HTMLTextAreaElement).value).toBe("");
-      await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
+      await waitUntilGone(() => within(document.body).queryByRole("menu"));
     });
 
     test("a skill that is gone says why, not a blank dialog", async () => {

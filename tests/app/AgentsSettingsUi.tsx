@@ -181,7 +181,7 @@ export function agentsSettingsTests(): void {
       expect(ui.row("release-notes-writer")).toBeTruthy();
       fireEvent.click(within(ui.row("release-notes-writer")!).getByRole("button", { name: "Delete release-notes-writer" }));
       fireEvent.click(within(await waitFor(() => within(document.body).getByRole("alertdialog"))).getByRole("button", { name: "Delete" }));
-      await waitFor(() => expect(ui.row("release-notes-writer")).toBeNull());
+      await waitUntilGone(() => ui.row("release-notes-writer"));
     });
 
     test.each([

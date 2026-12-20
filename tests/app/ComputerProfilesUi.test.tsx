@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -59,6 +59,6 @@ describe("the computer profiles list", () => {
     const ui = await open([{ name: "Office", description: "", mode: "deny_list", patterns: ["process:cmd.exe"] }]);
     fireEvent.click(await ui.view.findByRole("button", { name: "Delete Office" }));
     fireEvent.click(within(await body().findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(row(ui.view.container, "office")).toBeNull());
+    await waitUntilGone(() => row(ui.view.container, "office"));
   });
 });

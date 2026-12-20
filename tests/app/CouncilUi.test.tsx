@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { HarnessId } from "@agent-harness/core/Harnesses";
@@ -218,7 +218,7 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
     expect(replies.getAllByRole("button", { name: /beside the lead/ })).toHaveLength(1);
     fireEvent.click(message);
     expect(message.getAttribute("aria-expanded")).toBe("false");
-    await waitFor(() => expect(ui.queryByRole("region", { name: "Council member replies" })).toBeNull());
+    await waitUntilGone(() => ui.queryByRole("region", { name: "Council member replies" }));
     expect(ui.getByText("The chair recommends staging.")).toBe(synthesis);
     fireEvent.click(beside);
     expect(window.location.hash).toBe(`#${sessionsGridPath(["child-1"])}`);

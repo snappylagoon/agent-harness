@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone } from "./Dom";
 import { act } from "react";
 import { TabDragContext, TabDragPhase, TabPreview } from "@agent-harness/app/features/layout/TabPreview";
 
@@ -17,7 +17,7 @@ test("dragging closes an open preview without replacing the native drag source",
   fireEvent.mouseMove(tab);
   await waitFor(() => expect(document.querySelector('[data-slot="tab-preview"][data-open]')).not.toBeNull(), { timeout: 2000 });
   ui.rerender(view(TabDragPhase.Dragging));
-  await waitFor(() => expect(document.querySelector('[data-slot="tab-preview"][data-open]')).toBeNull());
+  await waitUntilGone(() => document.querySelector('[data-slot="tab-preview"][data-open]'));
   expect(ui.getByTestId("tab")).toBe(tab);
   ui.rerender(view(TabDragPhase.Idle));
   expect(document.querySelector('[data-slot="tab-preview"][data-open]')).toBeNull();

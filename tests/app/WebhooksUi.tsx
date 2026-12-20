@@ -4,7 +4,7 @@ import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
-import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const connect = (): Connection => {
@@ -46,7 +46,7 @@ export function webhooksTests(): void {
       await waitFor(() => expect(ui.row()).not.toBeNull());
       expect(within(ui.row()!).getByText(URL)).toBeTruthy();
       fireEvent.click(within(box).getByRole("button", { name: "Dismiss the secret" }));
-      await waitFor(() => expect(within(ui.region).queryByRole("status", { name: "Signing secret" })).toBeNull());
+      await waitUntilGone(() => within(ui.region).queryByRole("status", { name: "Signing secret" }));
     });
 
     test("Test makes a delivery; the switch turns it off; Delete removes it", async () => {

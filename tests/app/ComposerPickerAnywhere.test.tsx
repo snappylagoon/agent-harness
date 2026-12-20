@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, releaseDom, waitFor, waitUntilGone, within } from "./Dom";
 
 import { body, chat } from "./ComposerUi";
 import { setFlag } from "@agent-harness/app/features/settings/Flags";
@@ -129,7 +129,7 @@ for (const editor of EDITORS) {
     const ui = await typed(editor, "hello /world", 7);
     await waitFor(() => expect(options().length).toBeGreaterThan(0), { timeout: 3000 });
     ui.key("Escape");
-    await waitFor(() => expect(body().queryByRole("listbox", { name: "Commands" })).toBeNull());
+    await waitUntilGone(() => body().queryByRole("listbox", { name: "Commands" }));
     expect(ui.text()).toBe("hello /world");
   });
 }
@@ -139,7 +139,7 @@ for (const editor of EDITORS) {
     const ui = await typed(editor, "hello /world", 7);
     await waitFor(() => expect(options().length).toBeGreaterThan(0), { timeout: 3000 });
     ui.moveCaret(2);
-    await waitFor(() => expect(body().queryByRole("listbox", { name: "Commands" })).toBeNull());
+    await waitUntilGone(() => body().queryByRole("listbox", { name: "Commands" }));
     expect(ui.text()).toBe("hello /world");
   });
 }

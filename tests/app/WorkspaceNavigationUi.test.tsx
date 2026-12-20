@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, waitFor } from "./Dom";
+import { cleanup, fireEvent, render, waitFor, waitUntilGone } from "./Dom";
 import { act } from "react";
 import { App } from "@agent-harness/app/App";
 import { DEMO_UI } from "@agent-harness/app/demo/Ui";
@@ -51,7 +51,7 @@ describe("real route-owned sidebar activation", () => {
       fireEvent.mouseDown(target, { button: 1 });
       fireEvent(target, new MouseEvent("auxclick", { button: 1, bubbles: true, cancelable: true }));
     });
-    await waitFor(() => expect(view.queryByRole("tab", { name: b.title! })).toBeNull());
+    await waitUntilGone(() => view.queryByRole("tab", { name: b.title! }));
     await act(async () => { fireEvent.keyDown(window, { key: "T", ctrlKey: true, shiftKey: true }); });
     await view.findByRole("tab", { name: b.title! });
     expect(getLayout(scope).active).toBe("recent");

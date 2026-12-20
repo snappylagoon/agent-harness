@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -184,7 +184,7 @@ describe("the git branch chip", () => {
     fireEvent.click(rowOf("dev"));
     await waitFor(() => expect(chipOf(document.body)!.textContent).toBe("dev"), WAIT);
     expect(switchTo.mock.calls[0]![0]).toEqual({ sessionId, repo: REPO, branch: "dev" });
-    await waitFor(() => expect(document.body.querySelector("[data-slot=git-branch-list]")).toBeNull(), WAIT);
+    await waitUntilGone(() => document.body.querySelector("[data-slot=git-branch-list]"), WAIT);
   });
 
   test("a refused switch (dirty folder) stays open and says why", async () => {

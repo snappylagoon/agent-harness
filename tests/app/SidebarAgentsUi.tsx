@@ -8,7 +8,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ProjectSelector } from "@agent-harness/app/features/sidebar/ProjectSelector";
 import { useSidebarProject } from "@agent-harness/app/features/sidebar/CurrentProject";
 
-import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const GIT = String.raw`C:\Work\shop-git`;
@@ -104,7 +104,7 @@ export function sidebarAgentsTests(): void {
       await waitFor(() => view.getByRole("button", { name: "Project: Store", hidden: true }));
       expect((await demo.client.projects.get({ projectId: project.id })).name).toBe("Store");
       fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
-      await waitFor(() => expect(body().queryByRole("dialog", { name: /Project settings/ })).toBeNull());
+      await waitUntilGone(() => body().queryByRole("dialog", { name: /Project settings/ }));
     });
 
     test("the project settings modal gives a person a role and takes it away", async () => {
@@ -119,7 +119,7 @@ export function sidebarAgentsTests(): void {
       fireEvent.click(within(dialog).getByRole("button", { name: "Add person" }));
       await waitFor(() => within(dialog).getByText("Editor"));
       fireEvent.click(within(dialog).getByRole("button", { name: "Remove ana" }));
-      await waitFor(() => expect(within(dialog).queryByRole("button", { name: "Remove ana" })).toBeNull());
+      await waitUntilGone(() => within(dialog).queryByRole("button", { name: "Remove ana" }));
     });
 
     test("the project settings modal has no accessibility violation", async () => {
@@ -169,7 +169,7 @@ export function sidebarAgentsTests(): void {
       await waitFor(() => body().getByRole("menuitem", { name: "Manage projects" }));
       fireEvent.pointerLeave(row());
       fireEvent.keyDown(body().getByRole("menu"), { key: "Escape" });
-      await waitFor(() => expect(body().queryByRole("menuitem", { name: "Manage projects" })).toBeNull());
+      await waitUntilGone(() => body().queryByRole("menuitem", { name: "Manage projects" }));
       expect(row().dataset.reveal).toBe("false");
       (trigger as { matches: unknown }).matches = (selector: string) => selector === ":focus-visible";
       fireEvent.focus(trigger);

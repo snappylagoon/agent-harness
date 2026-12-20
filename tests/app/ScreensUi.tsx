@@ -522,10 +522,10 @@ export function screenTests(): void {
         expect(within(row).getByText("read")).toBeTruthy();
         expect(region.querySelector("[data-tool=bash]")!.textContent).toContain("write");
         fireEvent.change(within(toolbar).getByLabelText("Search tools"), { target: { value: "bash" } });
-        await waitFor(() => expect(region.querySelector("[data-tool=current_time]")).toBeNull());
+        await waitUntilGone(() => region.querySelector("[data-tool=current_time]"));
         fireEvent.change(within(toolbar).getByLabelText("Search tools"), { target: { value: "" } });
         fireEvent.click(within(region).getByRole("button", { name: "Read" }));
-        await waitFor(() => expect(region.querySelector("[data-tool=bash]")).toBeNull());
+        await waitUntilGone(() => region.querySelector("[data-tool=bash]"));
         expect(region.querySelector("[data-tool=current_time]")).not.toBeNull();
         fireEvent.click(within(toolbar).getByRole("button", { name: "Grid view" }));
         await waitFor(() => expect(within(region).getAllByRole("list", { name: "Tools grid" }).length).toBeGreaterThan(0));

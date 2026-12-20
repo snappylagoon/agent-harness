@@ -1,4 +1,6 @@
 # Only these three offerings are enabled. IDs verified against provider metadata on 2026-12-13.
+# Explicit token limits per offering: context_length (window), max_prompt_tokens (input ceiling) and max_completion_tokens (output ceiling),
+# verified 2026-12-20 against provider model metadata; max_prompt_tokens is the context window except where the provider advertises a lower prompt cap.
 # Credentials name environment secrets; values stay outside the catalogue. No model discovery.
 providers:
   - id: deepseek
@@ -7,15 +9,15 @@ providers:
     credential_ref: "secret:env:DEEPSEEK_API_KEY"
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
-      - { id: deepseek-flash, lab_model: deepseek/deepseek-flash, key: deepseekFlash }
-      - { id: deepseek-v4-pro, lab_model: deepseek/deepseek-v4-pro, key: deepseekPro }
+      - { id: deepseek-flash, lab_model: deepseek/deepseek-flash, key: deepseekFlash, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 393216 }
+      - { id: deepseek-v4-pro, lab_model: deepseek/deepseek-v4-pro, key: deepseekPro, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 393216 }
   - id: openrouter
     protocol: openrouter
     connection: { base_url: "https://openrouter.ai/api/v1", attempts: 1, read_timeout: 60 }
     credential_ref: "secret:env:OPENROUTER_API_KEY"
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
-      - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6 }
+      - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6, context_length: 1050000, max_prompt_tokens: 922000, max_completion_tokens: 128000 }
   # Ollama on this machine: its models are discovered from the server when asked (for example qwen3.5:9b), so none are listed. A local model
   # thinks at length: off unless asked. OLLAMA_BASE_URL and OLLAMA_CONTEXT_LENGTH, when set, replace the connection below.
   - id: ollama
@@ -24,4 +26,4 @@ providers:
     model_source: discovered
     model_defaults: { max_completion_tokens: 8192, overrides: { defaults: { reasoning: none } } }
     models:
-      - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local }
+      - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local, context_length: 262144, max_prompt_tokens: 262144, max_completion_tokens: 8192 }

@@ -3,6 +3,7 @@
 # Log in first: `aws sso login --profile root-dev`. Credentials are the AWS chain, never a secret in this file.
 # Bedrock offerings and prices come from the earlier agent-harness checkout (AWS Price List API, read 2026-12-12).
 # A model is called as `<provider id>:<offering id>`, for example `bedrock-eu:eu.anthropic.claude-haiku-5-5`.
+# Explicit token limits per offering (context_length, max_prompt_tokens, max_completion_tokens), verified 2026-12-20 against provider model metadata.
 providers:
   - id: deepseek
     protocol: openai
@@ -10,15 +11,15 @@ providers:
     credential_ref: "secret:env:DEEPSEEK_API_KEY"
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
-      - { id: deepseek-flash, lab_model: deepseek/deepseek-flash, key: deepseekFlash }
-      - { id: deepseek-v4-pro, lab_model: deepseek/deepseek-v4-pro, key: deepseekPro }
+      - { id: deepseek-flash, lab_model: deepseek/deepseek-flash, key: deepseekFlash, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 393216 }
+      - { id: deepseek-v4-pro, lab_model: deepseek/deepseek-v4-pro, key: deepseekPro, context_length: 1048576, max_prompt_tokens: 1048576, max_completion_tokens: 393216 }
   - id: openrouter
     protocol: openrouter
     connection: { base_url: "https://openrouter.ai/api/v1", attempts: 1, read_timeout: 60 }
     credential_ref: "secret:env:OPENROUTER_API_KEY"
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
-      - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6 }
+      - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6, context_length: 1050000, max_prompt_tokens: 922000, max_completion_tokens: 128000 }
 
   - id: bedrock-eu
     protocol: bedrock_converse
@@ -34,12 +35,18 @@ providers:
       - id: eu.anthropic.claude-haiku-5-5
         lab_model: anthropic/claude-haiku-5-5
         key: haiku55
+        context_length: 1000000
+        max_prompt_tokens: 1000000
+        max_completion_tokens: 128000
         pricing:
           { prompt: "0.00000011", completion: "0.00000055", input_cache_read: "0.000000011", input_cache_write: "0.0000001375", input_cache_write_1h: "0.00000022",
             overrides: [{ min_prompt_tokens: 100000, prompt: "0.00000055", completion: "0.00000275", input_cache_read: "0.000000055", input_cache_write: "0.0000006875", input_cache_write_1h: "0.0000011" }] }
       - id: global.anthropic.claude-haiku-5-5
         lab_model: anthropic/claude-haiku-5-5
         key: haiku55Global
+        context_length: 1000000
+        max_prompt_tokens: 1000000
+        max_completion_tokens: 128000
         pricing:
           { prompt: "0.0000001", completion: "0.0000005", input_cache_read: "0.00000001", input_cache_write: "0.000000125", input_cache_write_1h: "0.0000002",
             overrides: [{ min_prompt_tokens: 100000, prompt: "0.0000005", completion: "0.0000025", input_cache_read: "0.00000005", input_cache_write: "0.000000625", input_cache_write_1h: "0.000001" }] }
@@ -47,34 +54,49 @@ providers:
       - id: eu.anthropic.claude-sonnet-5-5
         lab_model: anthropic/claude-sonnet-5-5
         key: sonnet55
+        context_length: 1000000
+        max_prompt_tokens: 1000000
+        max_completion_tokens: 128000
         pricing: { prompt: "0.0000022", completion: "0.000011", input_cache_read: "0.00000011", input_cache_write: "0.00000275", input_cache_write_1h: "0.0000044" }
       - id: eu.anthropic.claude-opus-5-5
         lab_model: anthropic/claude-opus-5-5
         key: opus55
+        context_length: 1000000
+        max_prompt_tokens: 1000000
+        max_completion_tokens: 32768
         pricing: { prompt: "0.0000044", completion: "0.000022", input_cache_read: "0.00000022", input_cache_write: "0.0000055", input_cache_write_1h: "0.0000088" }
       - id: eu.anthropic.claude-sonnet-4-6
         lab_model: anthropic/claude-sonnet-4-6
         key: sonnet46
+        context_length: 200000
+        max_prompt_tokens: 200000
+        max_completion_tokens: 64000
         pricing: { prompt: "0.0000033", completion: "0.0000165", input_cache_read: "0.00000033", input_cache_write: "0.000004125", input_cache_write_1h: "0.0000066" }
       - id: "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
         lab_model: anthropic/claude-haiku-4-5
         key: haiku45
+        context_length: 200000
+        max_prompt_tokens: 200000
+        max_completion_tokens: 64000
         pricing: { prompt: "0.0000011", completion: "0.0000055", input_cache_read: "0.00000011", input_cache_write: "0.000001375", input_cache_write_1h: "0.0000022" }
       - id: "global.anthropic.claude-haiku-4-5-20251001-v1:0"
         lab_model: anthropic/claude-haiku-4-5
         key: haiku45Global
+        context_length: 200000
+        max_prompt_tokens: 200000
+        max_completion_tokens: 64000
         pricing: { prompt: "0.000001", completion: "0.000005", input_cache_read: "0.0000001", input_cache_write: "0.00000125", input_cache_write_1h: "0.000002" }
       # other labs: global. = the global rate. (Kimi K3's cache write is a 30-minute one, recorded as the write price.)
-      - { id: global.xai.grok-4.7, lab_model: xai/grok-4.7, key: grok47, pricing: { prompt: "0.000002", completion: "0.000006", input_cache_read: "0.0000005" } }
+      - { id: global.xai.grok-4.7, lab_model: xai/grok-4.7, key: grok47, context_length: 500000, max_prompt_tokens: 500000, max_completion_tokens: 64000, pricing: { prompt: "0.000002", completion: "0.000006", input_cache_read: "0.0000005" } }
       # GLM 5.3 is not in the AWS Price List API; the Global CRIS rate is from aws.amazon.com/bedrock/pricing (read 2026-12-14, Standard tier, 30-minute cache write)
-      - { id: global.zai.glm-5.3, lab_model: zai/glm-5.3, key: glm53, pricing: { prompt: "0.00000168", completion: "0.00000528", input_cache_read: "0.000000312", input_cache_write: "0.0000021" } }
-      - { id: global.moonshotai.kimi-k3, lab_model: moonshotai/kimi-k3, key: kimik3, pricing: { prompt: "0.000003", completion: "0.000015", input_cache_read: "0.0000003", input_cache_write: "0.00000375" } }
+      - { id: global.zai.glm-5.3, lab_model: zai/glm-5.3, key: glm53, context_length: 1000000, max_prompt_tokens: 1000000, max_completion_tokens: 128000, pricing: { prompt: "0.00000168", completion: "0.00000528", input_cache_read: "0.000000312", input_cache_write: "0.0000021" } }
+      - { id: global.moonshotai.kimi-k3, lab_model: moonshotai/kimi-k3, key: kimik3, context_length: 1000000, max_prompt_tokens: 1000000, max_completion_tokens: 64000, pricing: { prompt: "0.000003", completion: "0.000015", input_cache_read: "0.0000003", input_cache_write: "0.00000375" } }
       # embeddings (input tokens only), eu-west-1
-      - { id: "amazon.titan-embed-text-v2:0", lab_model: amazon/titan-embed-text-v2, key: titan2, pricing: { prompt: "0.000000026004" } }
-      - { id: amazon.titan-embed-image-v1, lab_model: amazon/titan-embed-image-v1, key: titanmm }
-      - { id: cohere.embed-multilingual-v3, lab_model: cohere/embed-multilingual-v3, key: cohere3, pricing: { prompt: "0.0000001" } }
-      - { id: cohere.embed-english-v3, lab_model: cohere/embed-english-v3, key: cohere3en, pricing: { prompt: "0.0000001" } }
-      - { id: "eu.cohere.embed-v4:0", lab_model: cohere/embed-v4, key: cohere4, pricing: { prompt: "0.00000012" } }
+      - { id: "amazon.titan-embed-text-v2:0", lab_model: amazon/titan-embed-text-v2, key: titan2, context_length: 8192, max_prompt_tokens: 8192, pricing: { prompt: "0.000000026004" } }
+      - { id: amazon.titan-embed-image-v1, lab_model: amazon/titan-embed-image-v1, key: titanmm, context_length: 100, max_prompt_tokens: 100 }
+      - { id: cohere.embed-multilingual-v3, lab_model: cohere/embed-multilingual-v3, key: cohere3, context_length: 512, max_prompt_tokens: 512, pricing: { prompt: "0.0000001" } }
+      - { id: cohere.embed-english-v3, lab_model: cohere/embed-english-v3, key: cohere3en, context_length: 512, max_prompt_tokens: 512, pricing: { prompt: "0.0000001" } }
+      - { id: "eu.cohere.embed-v4:0", lab_model: cohere/embed-v4, key: cohere4, context_length: 128000, max_prompt_tokens: 128000, pricing: { prompt: "0.00000012" } }
 
   - id: bedrock-us
     protocol: bedrock_converse
@@ -82,16 +104,16 @@ providers:
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
     models:
       # Qwen3 Coder Next is served in no EU region: it is called in us-east-1.
-      - { id: qwen.qwen3-coder-next, lab_model: qwen/qwen3-coder-next, key: qwen3coder, pricing: { prompt: "0.0000005", completion: "0.0000012" } }
+      - { id: qwen.qwen3-coder-next, lab_model: qwen/qwen3-coder-next, key: qwen3coder, context_length: 256000, max_prompt_tokens: 256000, max_completion_tokens: 16000, pricing: { prompt: "0.0000005", completion: "0.0000012" } }
 
   - id: bedrock-eu-north
     protocol: bedrock_converse
     connection: { region: eu-north-1, profile: root-dev }
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
     models:
-      - { id: zai.glm-5, lab_model: zai/glm-5, key: glm5, pricing: { prompt: "0.0000012", completion: "0.00000384" } }
+      - { id: zai.glm-5, lab_model: zai/glm-5, key: glm5, context_length: 200000, max_prompt_tokens: 200000, max_completion_tokens: 128000, pricing: { prompt: "0.0000012", completion: "0.00000384" } }
       # its card's ceiling of 8,000 output tokens is below the provider's default of 8,192
-      - { id: deepseek.v3.2, lab_model: deepseek/deepseek-v3.2, key: deepseek32, pricing: { prompt: "0.00000074", completion: "0.00000222" }, overrides: { defaults: { max_output_tokens: 8000 } } }
+      - { id: deepseek.v3.2, lab_model: deepseek/deepseek-v3.2, key: deepseek32, context_length: 164000, max_prompt_tokens: 164000, max_completion_tokens: 8000, pricing: { prompt: "0.00000074", completion: "0.00000222" }, overrides: { defaults: { max_output_tokens: 8000 } } }
 
   # Ollama on this machine: models are discovered from the server (for example qwen3.5:9b). A local model thinks at length: off unless asked.
   - id: ollama
@@ -100,4 +122,4 @@ providers:
     model_source: discovered
     model_defaults: { max_completion_tokens: 8192, overrides: { defaults: { reasoning: none } } }
     models:
-      - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local }
+      - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local, context_length: 262144, max_prompt_tokens: 262144, max_completion_tokens: 8192 }

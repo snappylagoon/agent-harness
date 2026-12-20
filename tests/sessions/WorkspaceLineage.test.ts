@@ -49,7 +49,7 @@ const row = (over: Partial<Parameters<typeof newLineage>[0]> = {}) =>
 describe("the wire values", () => {
   test.each([
     [LineageOrigin, { Orchestrator: "orchestrator", Cli: "cli", Manual: "manual" } as const],
-    [LineageKind, { TaskFolder: "task_folder", Session: "session" } as const],
+    [LineageKind, { Project: "project", TaskFolder: "task_folder", Session: "session" } as const],
   ])("%j", (actual, expected) => {
     expect({ ...actual }).toEqual(expected);
   });
@@ -94,10 +94,15 @@ describe("create writes the lineage", () => {
     expect((await service.lineage(ann, project.id)).map((one) => one.origin)).toEqual([LineageOrigin.Manual]);
   });
 
-  test("without a parent: no row", async () => {
+  test("project history retains a branch and worktree after removal and does not duplicate a retried create", async () => {
     const { service, project } = await world();
-    await service.create(ann, project.id, { name: "t1" });
-    expect(await service.lineage(ann, project.id)).toEqual([]);
+    const made = await service.create(ann, project.id, { name: "t1", branch: "fix/account" });
+    await service.create(ann, project.id, { name: "t1", branch: "fix/account" });
+    await service.remove(ann, project.id, "t1");
+    expect(await service.lineage(ann, project.id)).toMatchObject([{
+      parentKind: LineageKind.Project, parentId: project.id, childId: `${project.id}/t1`,
+      checkouts: [{ repo: "a", path: made.repos[0]!.path, branch: "fix/account", branchCreated: true }],
+    }]);
   });
 
   test("a failed create writes no row", async () => {

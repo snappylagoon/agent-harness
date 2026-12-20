@@ -3,7 +3,7 @@ import type { EntitySchema } from "@mikro-orm/core";
 
 import { LineageKind, LineageOrigin } from "@agent-harness/core";
 import { newLineage } from "@agent-harness/sessions";
-import { type RecordEntity, epoch, table, text } from "./Columns";
+import { type RecordEntity, epoch, json, table, text } from "./Columns";
 
 export const LineageEntity: EntitySchema<any> = table(
   "Lineage",
@@ -19,6 +19,7 @@ export const LineageEntity: EntitySchema<any> = table(
     origin: text("origin"),
     createdBy: text("created_by"),
     createdAt: epoch("created_at"),
+    checkouts: json("checkouts", { nullable: true }),
   },
   {
     indexes: [

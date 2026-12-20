@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useReducer, useState } from "react";
 import { isAgentError } from "@agent-harness/client-sdk";
+import { LineageKind } from "@agent-harness/protocol";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,7 +39,7 @@ const errorOf = (error: unknown): WorkspaceDialogError =>
     ? { code: error.code, message: workspaceErrorMessage(error), details: error.details }
     : { code: null, message: messageOf(error), details: null };
 
-export function CreateWorkspaceDialog({ projectId, taken, onClose }: { readonly projectId: string; readonly taken: readonly string[]; readonly onClose: () => void }) {
+export function CreateWorkspaceDialog({ projectId, sessionId, taken, onClose }: { readonly projectId: string; readonly sessionId?: string; readonly taken: readonly string[]; readonly onClose: () => void }) {
   const client = useClient();
   const detail = useQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), retry: false });
   const repoNames = (detail.data?.repos ?? []).map((repo) => repo.name);
@@ -65,6 +66,7 @@ export function CreateWorkspaceDialog({ projectId, taken, onClose }: { readonly 
       const { repos, sharedDirectories, ...rest } = params;
       const created = await client.projects.workspaces.create({
         ...rest,
+        ...(sessionId === undefined ? {} : { parent: { kind: LineageKind.Session, id: sessionId } }),
         ...(repos === undefined ? {} : { repos: [...repos] }),
         ...(sharedDirectories === undefined ? {} : { sharedDirectories: [...sharedDirectories] }),
       });

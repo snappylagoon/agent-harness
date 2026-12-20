@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
-import { clearPluginState } from "@agent-harness/app/lib/PluginState";
+import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { resetSession } from "@agent-harness/app/slots/Session";
 import { EventType } from "@agent-harness/event-bus";
 
@@ -32,6 +33,7 @@ const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>, re
   window.location.hash = `#/projects/${project.id}`;
   const view = render(<App connection={connection} />);
   fireEvent.click(await view.findByRole("tab", { name: "Workspaces" }, WAIT));
+  await view.findByRole("tabpanel", { name: "Workspaces" }, WAIT);
   return { view, demo, projectId: project.id };
 };
 
@@ -39,17 +41,28 @@ const panel = (): HTMLElement => document.querySelector<HTMLElement>('[role="tab
 
 export function workspacesTabTests(): void {
   beforeEach(() => {
-    window.location.hash = "";
+    window.history.replaceState(null, "", "#/chats");
+    resetPluginState();
+    resetLayouts();
   });
   afterEach(() => {
     cleanup();
     resetSession();
     window.localStorage.clear();
-    clearPluginState("app", "sidebar-right");
+    resetPluginState();
+    resetLayouts();
     resetRightSidebar();
   });
 
   describe("the Workspaces tab of the right sidebar", () => {
+    test("project Git branches include branches without a checkout and show the occupied path", async () => {
+      const { view } = await open(undefined, GIT_REPO);
+      fireEvent.click(await view.findByRole("tab", { name: "Git branches" }, WAIT));
+      const table = await view.findByRole("table", { name: "Project Git branches" }, WAIT);
+      expect(within(table).getByText("feature/search").closest("tr")?.textContent).toContain("Not checked out");
+      expect(within(table).getByRole("button", { name: "Open folder for main" })).toBeTruthy();
+    }, TEST_TIMEOUT);
+
     test("is selected after a click and shows the empty text with no workspace", async () => {
       const { view } = await open();
       expect(view.getByRole("tab", { name: "Workspaces" }).getAttribute("aria-selected")).toBe("true");
@@ -161,5 +174,21 @@ export function workspacesTabTests(): void {
       expect(roots).toContain(keys.projects.workspaces("p")[0]);
       expect(roots).toContain(keys.projects.workspaceStatus("p")[0]);
     });
+
+    test("labels a project thread and its child with their bound workspace and branch", async () => {
+      const { view } = await open(async (demo, projectId) => {
+        await demo.client.projects.workspaces.create({ projectId, name: "repair-box", branch: "fix/account" });
+        const sessionId = (await demo.client.sessions.create({ title: "Repair accounts", project: projectId, workspace: "repair-box" })).session.id;
+        await demo.client.turns.start({ sessionId, message: "delegate it" });
+      }, GIT_REPO);
+      const sidebar = await view.findByRole("list", { name: "Sessions" }, WAIT);
+      const thread = within(sidebar).getByText("Repair accounts").closest("a")!;
+      await waitFor(() => expect(thread.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
+      fireEvent.click(thread);
+      fireEvent.click(await view.findByRole("tab", { name: "Child sessions" }, WAIT));
+      const table = await view.findByRole("table", { name: "Child sessions" }, WAIT);
+      await waitFor(() => expect(table.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
+    }, TEST_TIMEOUT);
+
   });
 }

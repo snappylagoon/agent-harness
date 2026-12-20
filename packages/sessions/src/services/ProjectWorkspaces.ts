@@ -20,7 +20,6 @@ import {
   listWorktrees,
   normalizePath,
   GIT_COULD_NOT_RUN,
-  ownershipOf,
   preserveDetachedHead,
   probeGitAsync,
   protectedPathReason,
@@ -29,7 +28,6 @@ import {
   samePath,
   WORKTREE_PATH_LIMIT_WINDOWS,
   runGit,
-  WorktreeOwnership,
   WorktreeScanner,
   sanitizeBranchName,
   unlinkFolder,
@@ -124,6 +122,7 @@ export type WorkspaceRepoState = {
   readonly kind: ProjectRepoKind;
   readonly path: string;
   readonly present: boolean;
+  readonly worktree: boolean;
   readonly branch: string | null;
   readonly worktrees: Readonly<Record<string, string>>;
   readonly dirty: boolean;
@@ -227,8 +226,7 @@ export class ProjectWorkspaceService {
     const key = `${project.id}/${name}`;
     return await this.folderLock.run(key, async () => {
       try {
-        const made = await this.createLocked(project, name, input, key);
-        await writeFolderLineage(this.options.uow, this.options.tenant, caller, project.id, key, input.parent, input.origin);
+        const made = await this.createLocked(caller, project, name, input, key);
         await this.announce(TaskFolderPublishKind.Created, {
           project_id: project.id,
           name,
@@ -305,7 +303,7 @@ export class ProjectWorkspaceService {
       try {
         const repos = await this.options.uow.projects.listRepos(project.id);
         if (!taskFolderMissing(project.rootPath, folder, repos.map((repo) => repo.name))) {
-          return await this.createLocked(project, folder, { name: folder }, key);
+          return await this.createLocked(caller, project, folder, { name: folder }, key);
         }
         const root = this.folderOf(project, folder);
         const branches: Record<string, string> = {};
@@ -319,7 +317,7 @@ export class ProjectWorkspaceService {
         for (const repo of repos.filter((one) => one.kind === ProjectRepoKind.Git)) {
           await this.withRepo(repo, () => pruneWorktrees(this.git, this.gitRoot(repo)));
         }
-        const made = await this.createLocked(project, folder, { name: folder, branches }, key, true);
+        const made = await this.createLocked(caller, project, folder, { name: folder, branches }, key, true);
         await this.announce(TaskFolderPublishKind.Created, {
           project_id: project.id,
           name: folder,
@@ -348,7 +346,7 @@ export class ProjectWorkspaceService {
     else this.phases.set(key, next.phase);
   }
 
-  private async createLocked(project: Project, name: string, input: CreateWorkspaceInput, key: string, recreating = false): Promise<WorkspaceCreated> {
+  private async createLocked(caller: AiCaller, project: Project, name: string, input: CreateWorkspaceInput, key: string, recreating = false): Promise<WorkspaceCreated> {
     this.feed(key, { kind: recreating ? TaskFolderEventKind.Recreate : TaskFolderEventKind.CreateRequested }, recreating ? TaskFolderPhase.Missing : null);
     const all = await this.options.uow.projects.listRepos(project.id);
     const chosen = this.pick(project, all, input.repos);
@@ -375,8 +373,10 @@ export class ProjectWorkspaceService {
         throw namedFailure(error, repo.name);
       }
     }
+    const made = { name, path: root, repos: results };
+    await writeFolderLineage(this.options.uow, this.options.tenant, caller, project.id, made, folderMade, input.parent, input.origin);
     this.feed(key, { kind: TaskFolderEventKind.AllReady });
-    return { name, path: root, repos: results };
+    return made;
   }
 
   private checkPathLength(root: string, chosen: readonly ProjectRepo[]): void {
@@ -448,7 +448,7 @@ export class ProjectWorkspaceService {
     const external: ExternalWorktree[] = [];
     const warnings: string[] = [];
     const commonDirs: string[] = [];
-    const seen = new Set<string>();
+    const scans: { repo: ProjectRepo; scan: IWorktreeScan }[] = [];
     for (const repo of await this.options.uow.projects.listRepos(project.id)) {
       const found = await this.discover(repo).catch((error: unknown): null => {
         const message = (error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0]?.trim() ?? "";
@@ -460,12 +460,29 @@ export class ProjectWorkspaceService {
       const { scan } = found;
       if (scan.source === "files") warnings.push(`repo ${repo.name}: worktrees read from files (${GIT_COULD_NOT_RUN}: ${scan.gitProblem ?? "unknown"})`);
       if (!commonDirs.includes(scan.commonDir)) commonDirs.push(scan.commonDir);
+      scans.push({ repo, scan });
+    }
+
+    const names = existsSync(managedRoot) ? readdirSync(managedRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()) : [];
+    const identity = (scan: IWorktreeScan, path: string): string => `${scan.repoKey}|${realKey(path) ?? normalizePath(path)}`;
+    const managed = new Set<string>();
+    for (const { repo, scan } of scans) {
+      if (repo.kind !== ProjectRepoKind.Git) continue;
+      const candidates = names.map(({ name }) => join(managedRoot, name, repo.name));
+      for (const entry of scan.entries) {
+        if (!entry.prunable && isBelow(entry.path, managedRoot, 2) && candidates.some((path) => existsSync(path) && !isLink(path) && samePath(path, entry.path))) {
+          managed.add(identity(scan, entry.path));
+        }
+      }
+    }
+
+    const seen = new Set<string>();
+    for (const { repo, scan } of scans) {
       const own = [repo.path, this.gitRoot(repo)];
       for (const entry of scan.entries) {
-        if (ownershipOf(entry, managedRoot) === WorktreeOwnership.Managed) continue;
         if (entry.main && own.some((path) => samePath(path, entry.path))) continue;
-        const id = `${scan.repoKey}|${realKey(entry.path) ?? normalizePath(entry.path)}`;
-        if (seen.has(id)) continue;
+        const id = identity(scan, entry.path);
+        if (managed.has(id) || seen.has(id)) continue;
         seen.add(id);
         external.push({ repo: repo.name, path: entry.path, branch: entry.branch, head: entry.head ?? "", detached: entry.detached, locked: entry.locked, prunable: entry.prunable, main: entry.main, bare: entry.bare });
       }
@@ -783,11 +800,11 @@ export class ProjectWorkspaceService {
       const listed = scan === null || scan.entries.some((entry) => !entry.prunable && samePath(entry.path, dest));
       const isWorktree = repo.kind === ProjectRepoKind.Git && existsSync(dest) && !isLink(dest) && listed;
       if (!isWorktree) {
-        return { name: repo.name, kind: repo.kind, path: dest, present, branch: null, worktrees: {}, dirty: false, unmerged: false };
+        return { name: repo.name, kind: repo.kind, path: dest, present, worktree: false, branch: null, worktrees: {}, dirty: false, unmerged: false };
       }
       const status = worktreeStatus(dest, this.liveBranch(this.gitRoot(repo)) ?? repo.detected?.defaultBranch ?? repo.detected?.branch ?? null, this.git);
       const worktrees = scan === null ? {} : worktreesByBranch(scan.entries);
-      return { name: repo.name, kind: repo.kind, path: dest, present, branch: status.branch, worktrees, dirty: status.dirty, unmerged: status.unmerged };
+      return { name: repo.name, kind: repo.kind, path: dest, present, worktree: true, branch: status.branch, worktrees, dirty: status.dirty, unmerged: status.unmerged };
     });
     return {
       name,

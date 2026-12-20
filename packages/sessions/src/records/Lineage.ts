@@ -13,10 +13,11 @@ export type LineageRecord = {
   origin: LineageOrigin;
   createdBy: string;
   createdAt: Date | null;
+  checkouts: readonly { readonly repo: string; readonly path: string; readonly branch: string | null; readonly branchCreated: boolean }[] | null;
 };
 
 export function newLineage(
   init: Init<LineageRecord, "tenant" | "projectId" | "parentKind" | "parentId" | "childKind" | "childId" | "origin" | "createdBy">,
 ): LineageRecord {
-  return { createdAt: null, ...init, id: init.id ?? newId() };
+  return { createdAt: null, checkouts: null, ...init, id: init.id ?? newId() };
 }

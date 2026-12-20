@@ -539,6 +539,7 @@ export const WorkspaceRepo = z.object({
   name: str.meta({ description: "The repo's name in the project (the folder inside the task folder)" }),
   kind: ProjectRepoKind,
   path: str,
+  worktree: z.boolean().optional().meta({ description: "Whether the folder is an actual Git worktree" }),
   branch: nstr.meta({ description: "The branch the worktree has checked out; null for a folder repo" }),
   dirty: z.boolean().meta({ description: "The worktree has uncommitted files" }),
   unmerged: z.boolean().meta({ description: "The worktree has commits that no default branch or remote has" }),
@@ -601,6 +602,12 @@ export const WorkspaceLineage = z.object({
   origin: z.enum(LINEAGE_ORIGINS),
   created_by: str,
   created_at: ts,
+  checkouts: z.array(z.object({
+    repo: str,
+    path: str,
+    branch: nstr,
+    branch_created: z.boolean(),
+  })).nullable().optional().meta({ description: "Git worktrees created by this operation and whether each branch was newly created; null for an older record" }),
 });
 
 

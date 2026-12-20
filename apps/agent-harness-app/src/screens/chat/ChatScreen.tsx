@@ -57,6 +57,7 @@ import { cyclesOf } from "../../features/chat/Versions";
 import { isArchived } from "../../features/sessions/Edit";
 import { useSessionActions } from "../../features/sessions/Actions";
 import { SessionSettingsDialog } from "../../features/sessions/SessionSettingsDialog";
+import { SessionCheckout } from "../../features/workspaces/ProjectCheckouts";
 import { PresenceBar } from "../../features/notifications/PresenceBar";
 import { BackButton } from "../../features/sessions/BackButton";
 import { SessionPicker } from "../../features/sessions/SessionPicker";
@@ -449,12 +450,14 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       {embedded ? (
         <div data-chat-embedded-header className="flex h-(--chrome-height) shrink-0 items-center empty:hidden">
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} {...(onShowChat === undefined ? {} : { onShowChat })} />
+          <SessionCheckout sessionId={sessionId} />
         </div>
       ) : (
       <header className="chat-header relative z-20 flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto border-b">
         <TooltipGroup>
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} keys={shortcut} />
           <SessionPicker currentId={sessionId} title={session.data?.session.title ?? "Untitled session"} />
+          <SessionCheckout sessionId={sessionId} />
           <PresenceBar sessionId={sessionId} />
           <div className="chat-header-actions ml-auto flex shrink-0 items-center gap-2">
             <Slot

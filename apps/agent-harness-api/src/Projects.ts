@@ -13,5 +13,6 @@ export function lineageView(row: LineageRecord) {
     origin: row.origin,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
+    checkouts: row.checkouts,
   };
 }

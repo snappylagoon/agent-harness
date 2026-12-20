@@ -3,7 +3,7 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { EventType } from "@agent-harness/event-bus";
-import { StatusFreshness } from "@agent-harness/protocol";
+import { LineageKind, StatusFreshness } from "@agent-harness/protocol";
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
 import type { DemoContext } from "./Context";
@@ -94,6 +94,10 @@ export function createProjects(context: DemoContext): DemoProjects {
   const external = new Map<string, MethodResult<"projects.workspaces.list">["external"]>();
   const lineage = new Map<string, MethodResult<"projects.workspaces.lineage">["items"]>();
   const bindings = new Map<string, { projectId: string; workspace: string | null }>();
+  context.inheritSessionBinding = (sessionId, parentId) => {
+    const binding = bindings.get(parentId);
+    if (binding !== undefined) bindings.set(sessionId, { ...binding });
+  };
   const vanished = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const kindOf = (project: Stored): Kind => project.pinned ?? (project.repos.some((repo) => repo.kind === "git") ? "coding" : "folder");
   const detail = (project: Stored): Detail => {
@@ -431,10 +435,10 @@ export function createProjects(context: DemoContext): DemoProjects {
         return { name, path: root, repos: made };
       }
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
-      if (parent !== undefined) {
-        const row = { id: context.nextId("lineage"), projectId: project.id, parent, child: { kind: "task_folder" as const, id: `${project.id}/${name}` }, origin: origin ?? "manual", createdBy: "demo", createdAt: context.now() };
-        lineage.set(project.id, [...(lineage.get(project.id) ?? []), row]);
-      }
+      const source = parent ?? { kind: LineageKind.Project, id: project.id };
+      const checkouts = made.filter((repo) => repo.mode === "worktree").map((repo) => ({ repo: repo.name, path: repo.path, branch: repo.branch, branchCreated: repo.base !== null }));
+      const row = { id: context.nextId("lineage"), projectId: project.id, parent: source, child: { kind: LineageKind.TaskFolder, id: `${project.id}/${name}` }, origin: origin ?? "manual", createdBy: "demo", createdAt: context.now(), checkouts };
+      lineage.set(project.id, [...(lineage.get(project.id) ?? []), row]);
       folderFact(EventType.TaskFolderCreated, project.id, { name, repos: made });
       return { name, path: root, repos: made };
     },
@@ -452,10 +456,13 @@ export function createProjects(context: DemoContext): DemoProjects {
       const items = (workspaces.get(project.id) ?? []).map((one) => ({
         name: one.name,
         path: one.path,
-        repos: one.repos.map(({ name, kind, path, branch }) => ({ name, kind, path, branch, dirty: demoDirty(one.name) && kind === "git", unmerged: false })),
+        repos: one.repos.map(({ name, kind, path, branch, mode }) => ({ name, kind, path, branch, worktree: mode === "worktree", dirty: demoDirty(one.name) && kind === "git", unmerged: false })),
         dirty: demoDirty(one.name),
         unmerged: false,
-        sessions: demoBusy(one.name) ? ["demo-session"] : [],
+        sessions: [
+          ...(demoBusy(one.name) ? ["demo-session"] : []),
+          ...[...bindings].flatMap(([sessionId, binding]) => binding.projectId === project.id && binding.workspace === one.name && context.sessions.get(sessionId)?.state === "active" ? [sessionId] : []),
+        ],
         phase: demoPhase(one.name),
       }));
       return { items, nextCursor: null, external: [...(external.get(project.id) ?? [])], warnings: [] };

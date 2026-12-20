@@ -7,6 +7,7 @@ export const LineageOrigin = {
 export type LineageOrigin = (typeof LineageOrigin)[keyof typeof LineageOrigin];
 
 export const LineageKind = {
+  Project: "project",
   TaskFolder: "task_folder",
   Session: "session",
 } as const;

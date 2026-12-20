@@ -183,6 +183,7 @@ export const keys = {
     people: (id: string) => ["projects", "people", id] as const,
     repos: (id: string) => ["projects", "repos", id] as const,
     workspaces: (id: string) => ["projects", "workspaces", id] as const,
+    workspaceLineage: (id: string) => ["projects", "workspaces", id, "lineage"] as const,
     workspaceStatus: (id: string) => ["projects", "workspaces", "status", id] as const,
     gitBranches: (id: string, workspace: string | null) => ["projects", "git_branches", id, workspace] as const,
     sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,

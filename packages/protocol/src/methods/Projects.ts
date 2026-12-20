@@ -261,7 +261,7 @@ export const projects = methodsOf([
       branch: str.optional().meta({ description: "The branch of every worktree; default the name, made safe for git" }),
       base: str.optional().meta({ description: "What a new branch starts from, pinned to a commit; default the default branch of the repo, then HEAD" }),
       include_folders: z.boolean().optional().meta({ description: "Link the folder repos too; default true" }),
-      parent: LineageRef.optional().meta({ description: "What made this folder (a task folder or a session); with it, one lineage row is written" }),
+      parent: LineageRef.optional().meta({ description: "What made this workspace. The project is recorded as the source when no parent is supplied." }),
       origin: z.enum(LINEAGE_ORIGINS).optional().meta({ description: "How the folder came to be, for the lineage row; default manual" }),
       shared_directories: z.array(str).optional().meta({ description: "Existing gitignored folders of each repo, linked into each worktree this call made: a junction on Windows, a symlink elsewhere" }),
       setup: str.optional().meta({ description: "A setup command run once in each worktree this call made; the backend never runs it; each repo reports `setup` as approved (its hash is approved, so the app may run it), needs_approval (see projects.workspaces.setup_approve) or refused" }),

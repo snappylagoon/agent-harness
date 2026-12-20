@@ -57,7 +57,7 @@ function setup(sessions: readonly string[] = ["ses_1"]) {
   const state: WorkspaceState = {
     name: "task",
     path: "/p/workspaces/task",
-    repos: [{ name: "api", kind: "git", path: "/p/workspaces/task/api", present: true, branch: "task/x", worktrees: {}, dirty: false, unmerged: false }],
+    repos: [{ name: "api", kind: "git", path: "/p/workspaces/task/api", present: true, worktree: true, branch: "task/x", worktrees: {}, dirty: false, unmerged: false }],
     dirty: false,
     unmerged: false,
     sessions,

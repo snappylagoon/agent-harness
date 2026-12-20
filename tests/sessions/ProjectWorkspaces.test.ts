@@ -127,10 +127,10 @@ describe("create rolls back what it made", () => {
 });
 
 describe("listExternal", () => {
-  test("only a worktree made outside workspaces/ is listed", async () => {
+  test.each(["outside", "under workspaces"] as const)("shows an untracked worktree %s without duplicating managed worktrees", async (location) => {
     const { service, project, paths } = await world(["a"]);
     await service.create(ann, project.id, { name: "t1" });
-    const outside = join(scratch(), "outside");
+    const outside = location === "outside" ? join(scratch(), "outside") : join(project.rootPath, "workspaces", "t1", "other-checkout");
     runGit(["worktree", "add", "-q", "-b", "ext", outside], paths[0]);
     const { external, warnings } = await service.listExternal(ann, project.id);
     expect(external).toHaveLength(1);

@@ -5,6 +5,7 @@ export type DemoContext = {
   readonly operator: boolean;
   labelsMode?: (sessionId: string) => string;
   bindSession?: (sessionId: string, project: string | undefined, workspace: string | undefined) => void;
+  inheritSessionBinding?: (sessionId: string, parentId: string) => void;
   sessionsOfProject?: (projectId: string) => ReadonlySet<string>;
   isProjectBound?: (sessionId: string) => boolean;
   taskFolderOf?: (sessionId: string) => { name: string; repos: { name: string; path: string; branch: string | null }[] | null } | undefined;

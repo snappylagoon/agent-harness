@@ -36,6 +36,8 @@ import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip } from "./Tip";
 import { ModelText } from "../models/AiIcon";
+import { CheckoutSummary, projectRootCheckout, useProjectBranchList, useProjectWorkspaceList, workspaceCheckout, workspacesBySession } from "../workspaces/ProjectCheckouts";
+import type { Checkout } from "../workspaces/ProjectCheckouts";
 
 
 export function SortButton() {
@@ -92,7 +94,7 @@ function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
   );
 }
 
-function AttentionItem({ row, current, tier }: { row: SessionRow; current: boolean; tier?: AttentionItem }) {
+function AttentionItem({ row, current, tier, checkout }: { row: SessionRow; current: boolean; tier?: AttentionItem; checkout?: Checkout }) {
   const drag = useRowDrag(row.id);
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
   return (
@@ -106,6 +108,7 @@ function AttentionItem({ row, current, tier }: { row: SessionRow; current: boole
           <span className="sr-only">Needs approval</span>
         </span>
         <Secondary row={row} tier={tier} />
+        {checkout === undefined ? null : <CheckoutSummary checkout={checkout} />}
       </Link>
     </Tip>
   );
@@ -125,7 +128,7 @@ function RowStatus({ indicator }: { indicator: RowIndicator }) {
   );
 }
 
-export function PlainItem({ row, current, tier, showTier = false }: { row: SessionRow; current: boolean; tier?: AttentionItem; showTier?: boolean }) {
+export function PlainItem({ row, current, tier, showTier = false, checkout }: { row: SessionRow; current: boolean; tier?: AttentionItem; showTier?: boolean; checkout?: Checkout }) {
   const drag = useRowDrag(row.id);
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
   const indicator = rowIndicatorOf(tier?.tier, current, subAgentWorking);
@@ -137,6 +140,7 @@ export function PlainItem({ row, current, tier, showTier = false }: { row: Sessi
           <RowStatus indicator={indicator} />
         </span>
         <Secondary row={row} tier={showTier ? tier : undefined} />
+        {checkout === undefined ? null : <CheckoutSummary checkout={checkout} />}
       </Link>
     </Tip>
   );
@@ -166,6 +170,15 @@ function SessionSection({ row, label, actions, run, menu, currentId, isRoot, chi
 
 export function SessionList({ query, currentId, projectId }: { query: string; currentId: string | null; projectId: string | null }) {
   const sessions = useScopedSessions(projectId);
+  const workspaces = useProjectWorkspaceList(projectId).data;
+  const rootBranches = useProjectBranchList(projectId).data;
+  const boundWorkspaces = useMemo(() => workspacesBySession(workspaces?.items ?? []), [workspaces]);
+  const rootCheckout = useMemo(() => projectRootCheckout(rootBranches, workspaces?.external ?? []), [rootBranches, workspaces]);
+  const checkoutOf = (id: string): Checkout | undefined => {
+    if (workspaces === undefined) return undefined;
+    const workspace = boundWorkspaces.get(id);
+    return workspace === undefined ? rootCheckout : workspaceCheckout(workspace.name, workspace);
+  };
   const dock = useFlag("dockEnabled");
   const waiting = useWaiting();
   const needsApproval = useMemo(() => new Set((waiting.data ?? []).map((item) => item.sessionId)), [waiting.data]);
@@ -220,8 +233,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-0.5">
-          {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} tier={smart ? tierOf(row.id) : undefined} />))}
-          {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} />))}
+          {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} tier={smart ? tierOf(row.id) : undefined} checkout={checkoutOf(row.id)} />))}
+          {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
         </ul>
       )}
       {dialogs}

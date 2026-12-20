@@ -814,6 +814,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const stamp = now();
       const child: DemoSession = { id, title, agentRef, labels: {}, state: "active", timelines: [timelineId], activeTimelineId: timelineId, parentSessionId: parent.id, forkedFromSessionId: null, forkedFromTurnId: null, createdAt: stamp, updatedAt: stamp, activity: (counter += 1) };
       sessions.set(id, child);
+      context.inheritSessionBinding?.(id, parent.id);
       created(child);
       const job: DemoJob = { id: nextId("job"), sessionId: parent.id, turnId: leadTurn.id, callId: nextId("call"), childSessionId: id, state: "running", startedAt: stamp, finishedAt: null };
       jobs.set(job.id, job);

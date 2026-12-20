@@ -72873,7 +72873,7 @@
                     "type": "boolean"
                   },
                   "parent": {
-                    "description": "What made this folder (a task folder or a session); with it, one lineage row is written",
+                    "description": "What made this workspace. The project is recorded as the source when no parent is supplied.",
                     "$ref": "#/components/schemas/LineageRef"
                   },
                   "origin": {
@@ -90780,6 +90780,7 @@
           "kind": {
             "type": "string",
             "enum": [
+              "project",
               "task_folder",
               "session"
             ]
@@ -90862,6 +90863,10 @@
           "path": {
             "type": "string"
           },
+          "worktree": {
+            "description": "Whether the folder is an actual Git worktree",
+            "type": "boolean"
+          },
           "branch": {
             "description": "The branch the worktree has checked out; null for a folder repo",
             "type": [
@@ -90919,6 +90924,44 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "checkouts": {
+            "description": "Git worktrees created by this operation and whether each branch was newly created; null for an older record",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "branch": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "branch_created": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "repo",
+                    "path",
+                    "branch",
+                    "branch_created"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

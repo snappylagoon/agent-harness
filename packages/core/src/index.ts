@@ -120,7 +120,7 @@ export { aiReasoningEffortFromStandard, aiReasoningEffortToStandard } from "./ge
 export type { AiResolvedTextSettings, AiResolvedDecisionSettings, AiResolvedExtractionsSettings, AiResolvedRerankSettings } from "./generation/Settings";
 export { type AiTurn, AiTurnSchema, AiStopReason, AiUsageSchema } from "./generation";
 export { textInTextOut } from "./models/Capabilities";
-export { isResolvedModel, providerModelAddress, resolvedAddress } from "./models/Catalogue";
+export { isResolvedModel, parseProviderModel, providerModelAddress, resolvedAddress } from "./models/Catalogue";
 export { resolveAddress } from "./models/Lookup";
 export { repr } from "./Base";
 export type { JsonValue } from "./Base";
@@ -198,9 +198,9 @@ export { MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, modelFilePaths, parseModelFiles,
 export type { ModelFiles } from "./models/File";
 export { FLAT_LISTS, mergeUserLayer, normalise, userRowsOf } from "./models/Flat";
 export type { FlatCatalogue, FlatList, FlatRow } from "./models/Flat";
-export { mergePricing, resolve, strictCapabilities } from "./models/Catalogue";
+export { mergePricing, resolve, resolveModelMetadata, strictCapabilities } from "./models/Catalogue";
 export type { AiLab, AiLabModel, AiProvider, AiProviderModel } from "./models/Catalogue";
-export type { UserFields } from "./models/Resolve";
+export type { ResolvedModelMetadata, UserFields } from "./models/Resolve";
 export type { AiPricing } from "./models/Pricing";
 export { BEDROCK_CONVERSE, OLLAMA, TRANSCRIBE_CPP } from "./bindings/index";
 export { normalStatement } from "./MemoryText";
@@ -227,3 +227,5 @@ export { BrowserHandoffReason } from "@agent-harness/protocol/BrowserHandoff";
 export { LineageKind, LineageOrigin } from "@agent-harness/protocol";
 export { HarnessId, HARNESS_IDS, HarnessAvailability, HARNESS_AVAILABILITIES } from "./Harnesses";
 export { AGHA_MCP_SERVER } from "./McpNames";
+export { MetadataPhase, MetadataEventKind, INITIAL_METADATA, ModelMetadataCache, reduceMetadata } from "./models/Metadata";
+export type { MetadataState, ModelMetadata, ModelMetadataLimit, MetadataRefresh, ModelMetadataDiscovery } from "./models/Metadata";

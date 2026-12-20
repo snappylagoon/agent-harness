@@ -35,7 +35,7 @@ export const models = methodsOf([
     method: "models.list",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/models`, status: 200 },
-    summary: "Every enabled offering that resolves, with its capabilities and price (never the provider's connection or credential)",
+    summary: "Every enabled discovered or configured offering, with known capabilities and price (never the provider's connection or credential)",
     params: z.strictObject({ provider_id: str.optional() }),
     result: page(ModelOffering),
     errors: [],

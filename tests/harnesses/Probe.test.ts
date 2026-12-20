@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
-import { HarnessProbe, NewerVersionPolicy, classifyVersion, descriptorOf, type HarnessDescriptor, type ProbeSpawn } from "@agent-harness/harnesses";
+import { HarnessProbe, NewerVersionPolicy, classifyVersion, descriptorOf, type HarnessDescriptor, type ProbeSpawn, type SpawnResult } from "@agent-harness/harnesses";
 
 const dir = mkdtempSync(join(tmpdir(), "h1-probe-"));
 const isWin = process.platform === "win32";
@@ -114,7 +114,22 @@ describe("HarnessProbe ids and cache", () => {
     const second = await probe.probe(HarnessId.ClaudeCode);
     expect(second).toMatchObject({ kind: HarnessAvailability.Missing, probeId: 2 });
     release();
-    await first;
+    expect(await first).toBe(second);
     expect(probe.state(HarnessId.ClaudeCode)).toBe(second);
+  });
+
+  test("an older result is rejected while a newer probe is still pending", async () => {
+    const old = Promise.withResolvers<SpawnResult>();
+    const fresh = Promise.withResolvers<SpawnResult>();
+    let calls = 0;
+    const probe = new HarnessProbe({ resolve: () => "x", path: "", spawn: () => ++calls === 1 ? old.promise : fresh.promise });
+    const initial = probe.state(HarnessId.Grok);
+    const first = probe.probe(HarnessId.Grok);
+    const second = probe.probe(HarnessId.Grok);
+    old.resolve({ exitCode: 0, stdout: "grok 1.0.0", stderr: "", timedOut: false });
+    expect(await first).toBe(initial);
+    expect(probe.state(HarnessId.Grok)).toBe(initial);
+    fresh.resolve({ exitCode: 1, stdout: "", stderr: "", timedOut: false });
+    expect(await second).toMatchObject({ kind: HarnessAvailability.Missing, probeId: 2 });
   });
 });

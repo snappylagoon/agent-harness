@@ -2,7 +2,7 @@ import { MilestoneState } from "../MilestoneState";
 import { z } from "zod";
 
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
-import { Count, DateOnly, Id, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
+import { Count, DateOnly, Id, IsoInstant, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
 import { AttentionTier } from "../AttentionTier";
 import { DelegateState, DelegateStateCause } from "../DelegateState";
 import { LINEAGE_KINDS, LINEAGE_ORIGINS } from "../Lineage";
@@ -798,6 +798,18 @@ export const Pricing = z.object({
   discount: z.number().min(0).max(1).nullable().optional(),
 });
 
+const ModelMetadataLimit = z.object({
+  value: Count.positive().max(Number.MAX_SAFE_INTEGER),
+  source: z.object({
+    url: str.url(),
+    field: str.min(1),
+    provider_id: str,
+    model_id: str,
+    retrieved_at: IsoInstant,
+    scope: z.enum(["model", "top_route"]),
+  }),
+});
+
 export const ModelOffering = z.object({
   address: str,
   key: nstr,
@@ -818,6 +830,24 @@ export const ModelOffering = z.object({
     })
     .nullable(),
   capabilities: OpenMap,
+  max_prompt_tokens: Count.positive().nullable().optional(),
+  sources: StringMap.optional(),
+  resolution_error: nstr.optional(),
+  metadata_refresh: z.object({
+    phase: z.enum(["idle", "refreshing", "ready", "failed", "cancelled"]),
+    request_id: Count,
+    next_attempt_at: Count,
+    error: str.optional(),
+    data: z.array(z.object({
+      provider_id: str,
+      model_id: str,
+      limits: z.object({
+        context_tokens: ModelMetadataLimit.optional(),
+        max_prompt_tokens: ModelMetadataLimit.optional(),
+        max_output_tokens: ModelMetadataLimit.optional(),
+      }),
+    })),
+  }).optional(),
   pricing: Pricing.nullable().optional(),
   discount: z.number().min(0).max(1).nullable(),
   enabled: z.boolean(),

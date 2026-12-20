@@ -35777,7 +35777,7 @@
     "/api/v1/harness/models": {
       "get": {
         "operationId": "models_list",
-        "summary": "Every enabled offering that resolves, with its capabilities and price (never the provider's connection or credential)",
+        "summary": "Every enabled discovered or configured offering, with known capabilities and price (never the provider's connection or credential)",
         "tags": [
           "models"
         ],
@@ -70347,6 +70347,177 @@
                                         "supported_efforts"
                                       ],
                                       "additionalProperties": false
+                                    },
+                                    "limits": {
+                                      "type": "object",
+                                      "properties": {
+                                        "context_tokens": {
+                                          "type": "object",
+                                          "properties": {
+                                            "value": {
+                                              "type": "integer",
+                                              "exclusiveMinimum": 0
+                                            },
+                                            "source": {
+                                              "type": "object",
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "descriptor",
+                                                    "acp",
+                                                    "app_server"
+                                                  ]
+                                                },
+                                                "field": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "model_id": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "retrieved_at": {
+                                                  "type": "string",
+                                                  "format": "date-time"
+                                                },
+                                                "scope": {
+                                                  "type": "string",
+                                                  "const": "installed_model"
+                                                },
+                                                "harness_version": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "field",
+                                                "model_id",
+                                                "retrieved_at",
+                                                "scope"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "value",
+                                            "source"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "max_prompt_tokens": {
+                                          "type": "object",
+                                          "properties": {
+                                            "value": {
+                                              "type": "integer",
+                                              "exclusiveMinimum": 0
+                                            },
+                                            "source": {
+                                              "type": "object",
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "descriptor",
+                                                    "acp",
+                                                    "app_server"
+                                                  ]
+                                                },
+                                                "field": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "model_id": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "retrieved_at": {
+                                                  "type": "string",
+                                                  "format": "date-time"
+                                                },
+                                                "scope": {
+                                                  "type": "string",
+                                                  "const": "installed_model"
+                                                },
+                                                "harness_version": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "field",
+                                                "model_id",
+                                                "retrieved_at",
+                                                "scope"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "value",
+                                            "source"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "max_output_tokens": {
+                                          "type": "object",
+                                          "properties": {
+                                            "value": {
+                                              "type": "integer",
+                                              "exclusiveMinimum": 0
+                                            },
+                                            "source": {
+                                              "type": "object",
+                                              "properties": {
+                                                "kind": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "descriptor",
+                                                    "acp",
+                                                    "app_server"
+                                                  ]
+                                                },
+                                                "field": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "model_id": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                },
+                                                "retrieved_at": {
+                                                  "type": "string",
+                                                  "format": "date-time"
+                                                },
+                                                "scope": {
+                                                  "type": "string",
+                                                  "const": "installed_model"
+                                                },
+                                                "harness_version": {
+                                                  "type": "string",
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "kind",
+                                                "field",
+                                                "model_id",
+                                                "retrieved_at",
+                                                "scope"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "value",
+                                            "source"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
                                     }
                                   },
                                   "required": [
@@ -84274,6 +84445,250 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "max_prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "resolution_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadata_refresh": {
+            "type": "object",
+            "properties": {
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "idle",
+                  "refreshing",
+                  "ready",
+                  "failed",
+                  "cancelled"
+                ]
+              },
+              "request_id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "next_attempt_at": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "error": {
+                "type": "string"
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "provider_id": {
+                      "type": "string"
+                    },
+                    "model_id": {
+                      "type": "string"
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "context_tokens": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            },
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "provider_id": {
+                                  "type": "string"
+                                },
+                                "model_id": {
+                                  "type": "string"
+                                },
+                                "retrieved_at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "scope": {
+                                  "type": "string",
+                                  "enum": [
+                                    "model",
+                                    "top_route"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "field",
+                                "provider_id",
+                                "model_id",
+                                "retrieved_at",
+                                "scope"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "source"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "max_prompt_tokens": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            },
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "provider_id": {
+                                  "type": "string"
+                                },
+                                "model_id": {
+                                  "type": "string"
+                                },
+                                "retrieved_at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "scope": {
+                                  "type": "string",
+                                  "enum": [
+                                    "model",
+                                    "top_route"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "field",
+                                "provider_id",
+                                "model_id",
+                                "retrieved_at",
+                                "scope"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "source"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "max_output_tokens": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0
+                            },
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "field": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "provider_id": {
+                                  "type": "string"
+                                },
+                                "model_id": {
+                                  "type": "string"
+                                },
+                                "retrieved_at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "scope": {
+                                  "type": "string",
+                                  "enum": [
+                                    "model",
+                                    "top_route"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "url",
+                                "field",
+                                "provider_id",
+                                "model_id",
+                                "retrieved_at",
+                                "scope"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "source"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "provider_id",
+                    "model_id",
+                    "limits"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "phase",
+              "request_id",
+              "next_attempt_at",
+              "data"
+            ],
+            "additionalProperties": false
           },
           "pricing": {
             "anyOf": [

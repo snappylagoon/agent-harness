@@ -6,6 +6,11 @@ import { join, resolve } from "node:path";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { AnthropicConnectionSchema, GoogleConnectionSchema, OpenAiConnectionSchema, OpenRouterConnectionSchema } from "@agent-harness/plugin-providers/Connection";
+import { bindingEntry } from "@agent-harness/plugin-providers/Entry";
+import { registryCatalogue } from "@agent-harness/plugin-providers/Resolve";
+import { modelEntry } from "@agent-harness/plugin-models/Entry";
+import { AiProviderSchema, AiProviderModelSchema } from "@agent-harness/core/models/Catalogue";
+import { GoogleBinding } from "@agent-harness/core/bindings/google/Binding";
 
 
 describe("the connection of a provider row", () => {
@@ -58,6 +63,29 @@ afterEach(async () => {
 });
 
 describe("the provider plugins", () => {
+  test("the desktop registry catalogue refreshes exact configured identities and rebuilds on an explicit override", async () => {
+    const kernel = await bootHarness({ plugins: [] });
+    kernels.push(kernel);
+    const provider = AiProviderSchema.parse({ id: "metadata-fixture", protocol: "gemini_generate_content", credentialRef: "secret:env:TEST_METADATA_FIXTURE" });
+    let requests = 0;
+    kernel.root.providers.register(provider.id, bindingEntry(provider, () => GoogleBinding.fromProvider(provider, {
+      resolveSecret: async () => "fixture",
+      fetch: async () => {
+        requests++;
+        return Response.json({ models: ["exact-v1", "unrelated"].map(id => ({ name: `models/${id}`, supportedGenerationMethods: ["generateContent"], outputTokenLimit: 32000 })) });
+      },
+    })), kernel.root);
+    const model = AiProviderModelSchema.parse({ providerId: provider.id, id: "exact-v1" });
+    const remove = kernel.root.models.register(`${provider.id}:${model.id}`, modelEntry(model), kernel.root);
+    const catalogue = registryCatalogue(kernel.root);
+    expect((await catalogue.providerModels(provider.id)).map(row => [row.id, row.settings.output.maxTokens])).toEqual([["exact-v1", 32000]]);
+    expect(catalogue.metadataStatus?.(provider.id).data[0]?.limits.maxOutputTokens?.source.field).toBe("outputTokenLimit");
+    remove();
+    const override = AiProviderModelSchema.parse({ ...model, settings: { output: { maxTokens: 4000 } } });
+    kernel.root.models.register(`${provider.id}:${model.id}`, modelEntry(override), kernel.root);
+    expect((await catalogue.providerModel(model))?.settings.output.maxTokens).toBe(4000);
+    expect(requests).toBe(2);
+  });
   test.each([
     ["Openai", "openai", "local-llm", "{ base_url: \"http://localhost:8000/v1\" }"],
     ["Openrouter", "openrouter", "router", "{ title: \"App\" }"],

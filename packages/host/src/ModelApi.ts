@@ -685,7 +685,7 @@ export class ModelApi {
     this.readOnly(ctx);
     const wanted = query.output_modalities === undefined || query.output_modalities === "all" ? null : query.output_modalities.split(",").map((item) => item.trim());
     const offerings = (await this.options.offerings()).filter((offering) => {
-      const outputs = [...offering.capabilities.output.modalities].map(String);
+      const outputs = [...offering.capabilities.output.modalities ?? []].map(String);
       return modelAllowed(ctx.limits?.allowedModels, modelIdOf(offering)) && (wanted === null || wanted.some((kind) => outputs.includes(kind)));
     });
     const offset = query.offset ?? 0;

@@ -1,12 +1,34 @@
 import { describe, expect, test } from "bun:test";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
-import { HarnessModelCache, HarnessModelSource, harnessModels, type HarnessAvailabilityState, type HarnessModelRow } from "@agent-harness/harnesses";
+import { HarnessModelCache, HarnessModelSource, harnessModels, type HarnessAvailabilityState, type HarnessModelRow, type HarnessModelTokenLimit } from "@agent-harness/harnesses";
+import { toWire } from "@agent-harness/protocol/case/Case";
+import { HarnessModel } from "@agent-harness/protocol/methods/Harnesses";
 
 const A = HarnessAvailability;
 const ready = (probeId: number): HarnessAvailabilityState => ({ kind: A.Ready, version: "1.0.0", probeId });
 const acpRows: HarnessModelRow[] = [{ id: "grok-4", name: "Grok 4", default: true }];
 
 describe("harnessModels", () => {
+  const sourced: HarnessModelTokenLimit = { value: 131072, source: { kind: HarnessModelSource.AppServer, field: "fixture.context_window", modelId: "exact-model", retrievedAt: "2026-12-20T00:00:00.000Z", scope: "installed_model", harnessVersion: "1.0.0" } };
+
+  test.each([
+    ["known", sourced, sourced],
+    ["unknown", undefined, undefined],
+    ["invalid value", { ...sourced, value: -1 }, undefined],
+    ["wrong identity", { ...sourced, source: { ...sourced.source, modelId: "other-model" } }, undefined],
+    ["invalid source date", { ...sourced, source: { ...sourced.source, retrievedAt: "unknown" } }, undefined],
+  ] as const)("%s limit metadata stays independently sourced through the view and protocol", (_label, contextTokens, expected) => {
+    const model = harnessModels(HarnessId.Codex, ready(1), [{ id: "exact-model", name: "Exact model", limits: { contextTokens, maxOutputTokens: { ...sourced, value: 32768, source: { ...sourced.source, field: "fixture.max_output_tokens" } } } }]).models[0]!;
+    expect(model.limits?.contextTokens).toEqual(expected);
+    const wire = HarnessModel.parse(toWire(HarnessModel, model));
+    expect(wire.limits?.max_output_tokens?.value).toBe(32768);
+    expect(wire.limits?.max_prompt_tokens).toBeUndefined();
+  });
+
+  test("descriptor aliases have no inferred limits", () => {
+    expect(harnessModels(HarnessId.ClaudeCode, ready(1), null).models.every(model => model.limits === undefined)).toBe(true);
+  });
+
   test("account reasoning capabilities survive the model view", () => {
     const reasoning = { supportedEfforts: ["low", "high"], defaultEffort: "high" };
     expect(harnessModels(HarnessId.Codex, ready(1), [{ id: "native", name: "Native", reasoning }]).models[0]?.reasoning).toEqual(reasoning);
@@ -55,14 +77,38 @@ describe("HarnessModelCache", () => {
     expect(d.calls).toHaveLength(2);
   });
 
-  test("a stale probe id is not stored and does not replace the newer entry", async () => {
+  test("a request for a stale probe reads the newest entry without rediscovery", async () => {
     const d = counting(async () => acpRows);
     const cache = new HarnessModelCache(d.discover);
+    const newest = await cache.list(HarnessId.Grok, ready(2));
+    expect(await cache.list(HarnessId.Grok, ready(1))).toBe(newest);
     await cache.list(HarnessId.Grok, ready(2));
-    await cache.list(HarnessId.Grok, ready(1));
-    expect(d.calls).toHaveLength(2);
-    await cache.list(HarnessId.Grok, ready(2));
-    expect(d.calls).toHaveLength(2);
+    expect(d.calls).toHaveLength(1);
+  });
+
+  test.each([true, false])("stale discovery returns the newest models (older completes first: %p)", async (olderFirst) => {
+    const old = Promise.withResolvers<readonly HarnessModelRow[]>();
+    const fresh = Promise.withResolvers<readonly HarnessModelRow[]>();
+    let count = 0;
+    const cache = new HarnessModelCache(() => ++count === 1 ? old.promise : fresh.promise);
+    const first = cache.list(HarnessId.Grok, ready(1));
+    await Promise.resolve();
+    const second = cache.list(HarnessId.Grok, ready(2));
+    await Promise.resolve();
+    const oldRows = [{ id: "old", name: "Old" }];
+    const newRows = [{ id: "new", name: "New" }];
+    if (olderFirst) { old.resolve(oldRows); await Promise.resolve(); fresh.resolve(newRows); }
+    else { fresh.resolve(newRows); await second; old.resolve(oldRows); }
+    expect(await first).toBe(await second);
+    expect((await first).models[0]?.id).toBe("new");
+  });
+
+  test("concurrent requests for the same probe share discovery", async () => {
+    const d = counting(async () => acpRows);
+    const cache = new HarnessModelCache(d.discover);
+    const lists = await Promise.all([cache.list(HarnessId.Grok, ready(1)), cache.list(HarnessId.Grok, ready(1))]);
+    expect(d.calls).toHaveLength(1);
+    expect(lists[0]).toBe(lists[1]);
   });
 
   test.each([

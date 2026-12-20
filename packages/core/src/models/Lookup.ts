@@ -9,8 +9,11 @@ import { AiOutputModality, produces } from "./Capabilities";
 import { AiResolutionError, parseProviderModel, providerModelAddress } from "./Cards";
 import type { AiLab, AiLabModel, AiProvider, AiProviderModel, AiResolvedModel } from "./Cards";
 import { resolve } from "./Resolve";
+import type { MetadataState } from "./Metadata";
 
 export interface IAiCatalogue {
+  /** Ephemeral refresh evidence, including stale data retained after a failure. */
+  metadataStatus?(providerId: string): MetadataState;
   provider(providerId: string): Promise<AiProvider | null>;
 
   providerModel(wanted: AiProviderModel): Promise<AiProviderModel | null>;

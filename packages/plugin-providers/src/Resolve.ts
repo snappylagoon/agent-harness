@@ -1,9 +1,10 @@
 import type { Context, IModelEntry } from "@agent-harness/kernel";
 
 import { AiClient, type IAiBinding, type AiLab, type AiLabModel, type AiProvider, type AiProviderModel } from "@agent-harness/core";
-import { DESCRIBERS } from "@agent-harness/core/bindings/index";
+import { DESCRIBERS, GEMINI_GENERATE_CONTENT, OPENROUTER } from "@agent-harness/core/bindings/index";
 import { AiModelSource, InMemoryCatalogue } from "@agent-harness/core/models/Catalogue";
 import type { Describe, Discover, IAiCatalogue } from "@agent-harness/core/models/Catalogue";
+import type { MetadataRefresh, ModelMetadataDiscovery } from "@agent-harness/core/models/Catalogue";
 import type { IModelCatalogueEntry } from "@agent-harness/plugin-models/Entry";
 import { isBindingEntry } from "./Entry";
 import type { IBindingProviderEntry } from "./Entry";
@@ -50,7 +51,9 @@ class RegistryCatalogue implements IAiCatalogue {
 
   private inner: InMemoryCatalogue | undefined;
 
-  constructor(private readonly ctx: Context) {}
+  constructor(private readonly ctx: Context) {
+    ctx.effect(() => () => this.inner?.cancelMetadata());
+  }
 
   private current(): InMemoryCatalogue {
     const providers = this.ctx.providers.list().filter((row) => isBindingEntry(row.entry));
@@ -63,7 +66,14 @@ class RegistryCatalogue implements IAiCatalogue {
     const values: AiProvider[] = [...bindings.values()].map((entry) => entry.provider);
     const discoverers: Record<string, Discover> = {};
     const describers: Record<string, Describe> = {};
+    const metadataRefreshers: Record<string, MetadataRefresh> = {};
     for (const provider of values) {
+      if (provider.protocol === OPENROUTER || provider.protocol === GEMINI_GENERATE_CONTENT) {
+        metadataRefreshers[provider.id] = (p, signal) => {
+          const target = bindings.get(p.id)!.factory() as IAiBinding & Partial<ModelMetadataDiscovery>;
+          return typeof target.refreshMetadata === "function" ? target.refreshMetadata(p, signal) : Promise.resolve([]);
+        };
+      }
       if (provider.modelSource === AiModelSource.Discovered) {
         discoverers[provider.id] = async (p) => {
           const binding: Discovering = bindings.get(p.id)!.factory();
@@ -92,6 +102,7 @@ class RegistryCatalogue implements IAiCatalogue {
         labModels.set(entry.labModel.id, entry.labModel);
       }
     }
+    this.inner?.cancelMetadata();
     this.inner = new InMemoryCatalogue({
       providers: values,
       providerModels,
@@ -99,6 +110,7 @@ class RegistryCatalogue implements IAiCatalogue {
       labModels: labModels.values(),
       discoverers,
       describers,
+      metadataRefreshers,
     });
     this.snapshot = seen;
     return this.inner;
@@ -106,6 +118,10 @@ class RegistryCatalogue implements IAiCatalogue {
 
   provider(id: string) {
     return this.current().provider(id);
+  }
+
+  metadataStatus(providerId: string) {
+    return this.current().metadataStatus(providerId);
   }
 
   providerModel(wanted: AiProviderModel) {

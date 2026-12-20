@@ -17,6 +17,7 @@ import type {
   IAiModelDiscovery,
 } from "../models/Catalogue";
 import { ConverterProtocol } from "../converters/Registry";
+import type { MetadataRefresh, ModelMetadataDiscovery } from "../models/Metadata";
 import { AnthropicBinding } from "./anthropic/Binding";
 import { BedrockConverseBinding } from "./bedrock/Binding";
 import { describeModel } from "./bedrock/Describe";
@@ -115,7 +116,14 @@ export function buildClient(options: {
   };
   const discoverers: Record<string, Discover> = {};
   const describers: Record<string, Describe> = {};
+  const metadataRefreshers: Record<string, MetadataRefresh> = {};
   for (const provider of providers) {
+    if (provider.protocol === ConverterProtocol.OpenRouter || provider.protocol === ConverterProtocol.GeminiGenerateContent) {
+      metadataRefreshers[provider.id] = (p, signal) => {
+        const target = binding(p) as IAiBinding & Partial<ModelMetadataDiscovery>;
+        return typeof target.refreshMetadata === "function" ? target.refreshMetadata(p, signal) : Promise.resolve([]);
+      };
+    }
     if (provider.modelSource === AiModelSource.Discovered) {
       discoverers[provider.id] = discoverer(provider, binding);
     }
@@ -131,6 +139,7 @@ export function buildClient(options: {
     labModels: options.labModels ?? [],
     discoverers,
     describers,
+    metadataRefreshers,
     clock,
     ttlSeconds: options.discoveryTtlSeconds ?? 60,
   });

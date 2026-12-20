@@ -3,7 +3,7 @@ import { z } from "zod";
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
-import { Id } from "../wire/Primitives";
+import { Id, IsoInstant } from "../wire/Primitives";
 import { HARNESS_AVAILABILITIES, HARNESS_IDS, HARNESS_MODEL_SOURCES } from "../wire/Harnesses";
 
 
@@ -35,11 +35,28 @@ export const HarnessSignInResult = z.object({
   command: str.meta({ description: "The login command line the terminal runs, for display" }),
 });
 
+const HarnessTokenLimit = z.object({
+  value: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  source: z.object({
+    kind: z.enum(HARNESS_MODEL_SOURCES),
+    field: str.min(1),
+    model_id: str.min(1),
+    retrieved_at: IsoInstant,
+    scope: z.literal("installed_model"),
+    harness_version: str.min(1).optional(),
+  }),
+});
+
 export const HarnessModel = z.object({
   id: str.meta({ description: "The name the CLI takes, for example sonnet" }),
   name: str.meta({ description: "The display name" }),
   is_default: z.boolean().meta({ description: "True for the model the CLI picks when none is named" }),
   reasoning: z.object({ supported_efforts: z.array(str), default_effort: str.optional() }).optional(),
+  limits: z.object({
+    context_tokens: HarnessTokenLimit.optional(),
+    max_prompt_tokens: HarnessTokenLimit.optional(),
+    max_output_tokens: HarnessTokenLimit.optional(),
+  }).optional(),
 });
 
 export const HarnessModels = z.object({

@@ -1,4 +1,4 @@
-export { HARNESS_DESCRIPTORS, HarnessModelSource, NewerVersionPolicy, descriptorOf, type HarnessDescriptor, type HarnessModelDiscovery, type HarnessModelRow } from "./Descriptors";
+export { HARNESS_DESCRIPTORS, HarnessModelSource, NewerVersionPolicy, descriptorOf, type HarnessDescriptor, type HarnessModelDiscovery, type HarnessModelLimits, type HarnessModelRow, type HarnessModelTokenLimit } from "./Descriptors";
 export {
   AvailabilityEventKind,
   INITIAL_AVAILABILITY,

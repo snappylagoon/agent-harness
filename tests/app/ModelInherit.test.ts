@@ -8,9 +8,20 @@ import { LINK_FIELDS, inheritedView } from "@agent-harness/app/features/models/I
 const card: Dict = { context_length: 200_000, top_provider: { max_completion_tokens: 8192 }, pricing: { prompt: "0.000003" } };
 const provider: Dict = { model_defaults: { max_completion_tokens: 4096 } };
 const link: Dict = { id: "p:x", context_length: 100_000, pricing: { prompt: "0.0000008" } };
-const view = (id: string) => inheritedView(link, card, provider, { max_completion_tokens: "provider_default" }).find((one) => one.field.id === id)!;
+const view = (id: string) => inheritedView(link, card, provider, { "output.max_tokens": "provider_default" }).find((one) => one.field.id === id)!;
 
 describe("the inherited and the own value of a field", () => {
+  test.each([
+    ["context_length", "input.max_tokens"],
+    ["max_completion_tokens", "output.max_tokens"],
+    ["overrides.input.cache_points", "input.cache_points"],
+    ["pricing.prompt", "pricing.prompt"],
+  ])("%s reads canonical source %s from the host", (field, path) => {
+    const provider = { model_defaults: { context_length: 100000, max_completion_tokens: 8192, overrides: { input: { cache_points: true } } } };
+    const row = inheritedView({}, card, provider, { [path]: "user" }).find(one => one.field.id === field)!;
+    expect(row.source).toBe("user");
+  });
+
   test.each([
     ["an overridden field keeps the value it would inherit", "context_length", { own: "100000", overridden: true, inherited: "200000", source: "model" }],
     ["a provider default wins over the card", "max_completion_tokens", { own: "", overridden: false, inherited: "4096", source: "provider_default" }],

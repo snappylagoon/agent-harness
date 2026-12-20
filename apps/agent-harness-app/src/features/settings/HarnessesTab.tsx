@@ -15,6 +15,11 @@ import { notifyError, notifyInfo } from "../../lib/Toast";
 import { useCopied } from "../../lib/UseCopied";
 import { showTerminal } from "../terminal/OpenTerminal";
 import { AiIcon } from "../models/AiIcon";
+import { LimitsView } from "../models/LimitsView";
+import { harnessLimits } from "../models/Limits";
+import { useHarnessModels } from "../models/UseHarnessModels";
+import { newestHarnessResponse } from "../models/HarnessResponses";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { SettingsCategory, SettingsGroup } from "./Group";
 import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPhase, actionText, harnessRows, installButton, signInButton, signInReducer, versionText } from "./HarnessesModel";
 import type { HarnessRow } from "./HarnessesModel";
@@ -149,9 +154,13 @@ export function HarnessesTab() {
   const client = useClient();
   const queries = useQueryClient();
   const list = useHarnessStatus();
+  const models = useHarnessModels(true);
   const refresh = useMutation({
     mutationFn: () => client.harnesses.status({ refresh: true }),
-    onSuccess: (answer) => queries.setQueryData(keys.harnesses.status, answer),
+    onSuccess: (answer) => {
+      queries.setQueryData(keys.harnesses.status, (previous: typeof answer | undefined) => newestHarnessResponse(previous, answer));
+      void queries.invalidateQueries({ queryKey: keys.harnesses.models });
+    },
     onError: notifyError,
   });
   const rows = list.data === undefined ? [] : harnessRows(list.data.harnesses);
@@ -178,9 +187,25 @@ export function HarnessesTab() {
         />
         {rows.length === 0 ? null : (
           <SettingsGroup label="Harness list">
-            {rows.map((row) => (
-              <Row key={row.harnessId} row={row} />
-            ))}
+            {rows.map((row) => {
+              const offered = models.data?.harnesses.find((one) => one.harnessId === row.harnessId)?.models ?? [];
+              return <div key={row.harnessId}>
+                <Row row={row} />
+                <details className="px-3 pb-2" data-harness-models={row.harnessId}>
+                  <summary className="cursor-pointer text-xs text-muted-foreground">Models ({offered.length})</summary>
+                  {models.isPending ? <p className="py-2 text-xs text-muted-foreground">Loading models...</p> : null}
+                  {models.isError ? <p role="alert" className="py-2 text-xs text-destructive">Could not load models.</p> : null}
+                  {models.isSuccess && offered.length === 0 ? <p className="py-2 text-xs text-muted-foreground">No models advertised.</p> : null}
+                  {offered.length === 0 ? null : <CollectionGrid className="mt-2" aria-label={`${row.name} models`}>
+                    {offered.map((model) => <CollectionCard key={model.id}>
+                      <h4 className="text-sm font-medium">{model.name}</h4>
+                      <p className="break-all font-mono text-xs text-muted-foreground">{model.id}{model.isDefault ? " (default)" : ""}</p>
+                      <LimitsView limits={harnessLimits(model.id, model.limits)} />
+                    </CollectionCard>)}
+                  </CollectionGrid>}
+                </details>
+              </div>;
+            })}
           </SettingsGroup>
         )}
       </SettingsCategory>

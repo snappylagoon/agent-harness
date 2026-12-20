@@ -45,6 +45,13 @@ function world(options: { fail?: boolean } = {}) {
 const rowsOf = () => [...document.querySelectorAll("[data-harness]")].map((el) => [el.getAttribute("data-harness"), el.getAttribute("data-state")]);
 
 describe("HarnessesTab", () => {
+  test("advertised harness model cards keep unresolved alias limits unknown", async () => {
+    world();
+    await waitFor(() => expect(document.querySelector('[aria-label="Claude Code models"]')?.textContent).toContain("Sonnet"));
+    const limits = document.querySelector('[aria-label="Claude Code models"] [aria-label="Token limits"]');
+    expect(limits?.textContent).toBe("ContextUnknownMax promptUnknownMax outputUnknown");
+  });
+
   test("lists the four harnesses with their states", async () => {
     world();
     await waitFor(() => expect(rowsOf()).toEqual([["claude_code", "ready"], ["codex", "signed_out"], ["grok", "missing"], ["antigravity", "outdated"]]));

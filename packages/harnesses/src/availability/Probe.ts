@@ -114,6 +114,8 @@ export class HarnessProbe {
     const probeId = (this.#lastId.get(id) ?? 0) + 1;
     this.#lastId.set(id, probeId);
     const finding = await this.#run(descriptorOf(id), { ...this.#options, ...options });
+    // A newer request owns the next state even while it is still running.
+    if (probeId !== this.#lastId.get(id)) return this.state(id);
     const next = reduceAvailability(this.state(id), { kind, probeId, finding });
     this.#states.set(id, next);
     return next;

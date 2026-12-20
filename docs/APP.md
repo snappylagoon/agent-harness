@@ -4,6 +4,10 @@
 
 Built: the shell, three modes of connecting, the routing, layout, query and client setup, and screens 1 to 9 of the plan: sessions, chat, approvals, attachments, search and the memory browser, branches and sub-agents on the chat, models and usage, settings, and the trace viewer. Every screen runs in all three modes, and in demo mode with no backend ([The demo world](#the-demo-world)). All of it is on shadcn/ui ([The UI](#the-ui)). New screens go on the same structure ([Adding a screen](#adding-a-screen)).
 
+Model cards and picker rows display separate context, maximum prompt and maximum output token limits, including
+Unknown and non-text N/A values. Settings > Harnesses has expandable cards for advertised installed models.
+Provider refresh status and source evidence are inspectable in picker tooltips; see [Models](MODELS.md#automatic-metadata-refresh).
+
 ## What was not run
 
 **The Windows x64 local managed build now has disposable startup, SDK continuity, ordinary consent/native browser capture, normal quit and reopen evidence.** See the [normal local release report](specs/reports/2026-12-14-normal-browser-release.md) for the production/test-Engine distinction, exact source and remaining deployment boundary. The following original smoke-run history predates that managed path. With Rust 1.100 (MSVC toolchain) and the Visual Studio C++ Build Tools, `cargo check` passes (again on 3 Dec 2026 after `dragDropEnabled: false` was added; it needs the sidecar file from `bun run sidecar` to exist) and `bun run tauri build --debug --no-bundle` produces `agent-harness-app.exe`. Started once by hand: the window process and WebView2 run, the shell spawned the compiled sidecar on a random `127.0.0.1` port, and `GET /healthz` answered 200 (checked with `curl --noproxy`). What that does not cover:

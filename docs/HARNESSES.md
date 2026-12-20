@@ -4,6 +4,18 @@
 
 A harness is whatever runs the loop of one turn. This page covers the six we have (`agent-harness`, our own loop, then `claude_code`, `pi`, `codex`, `grok` and `antigravity`), the port they sit behind, how a request reaches one, and how to add another. The four **subscription harnesses** (`claude_code`, `codex`, `grok`, `antigravity`) run on the person's own vendor login: [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md) has sign in, the policy rules and troubleshooting. `grok` and `antigravity` run over ACP ([ACP.md](ACP.md), which also covers `agha acp`, agha as an ACP agent for an editor); `codex` runs over `codex app-server`. See also the [plan](specs/2026-12-17-subscription-harnesses-plan.md). Everything here was read in the code named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so.
 
+## Model metadata and availability
+
+The optional `harnesses.models` limit metadata carries context, maximum prompt and maximum output independently.
+Each value names the installed model, source field, discovery source, retrieval time and installed-model scope
+(plus harness version when available). Invalid values or a different identity are discarded. Descriptor aliases
+and discovery adapters without documented token limits remain unknown; names never supply a limit.
+Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them.
+
+The existing availability event invalidates both status and models after probing or sign-in. Model discovery is
+single-flight per probe. Older probes cannot replace newer pending probes, stale discovery returns the latest
+cache entry, and the UI clears model lists older than its newest availability status while rediscovery completes.
+
 ## TLDR
 
 Account limits and API balances are shown by the sidebar's **Used** row and on

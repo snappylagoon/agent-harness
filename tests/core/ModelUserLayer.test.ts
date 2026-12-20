@@ -45,6 +45,11 @@ async function resolved(files: ModelFiles, address: string): Promise<AiResolvedM
 const window = (model: AiResolvedModel): number | undefined => textLimits(model.capabilities).maxContextLength;
 
 describe("the user layer merged over the shipped files", () => {
+  test("nested patches record only changed leaf paths, including a removed value", () => {
+    const files = merged(`links:\n  - id: "${LINK}"\n    pricing: { prompt: "0.000001", completion: null }\n    overrides: { input: { cache_points: false } }\n`);
+    expect([...(files.patched.links.get(LINK) ?? [])]).toEqual(["pricing.prompt", "pricing.completion", "overrides.input.cache_points"]);
+  });
+
   test("no user file, an empty one and no layer at all are the shipped catalogue", () => {
     const shipped = parseModelFiles(LABS, PROVIDERS);
     for (const text of ["", "# nothing yet\n", "labs: []\nmodels: []\nproviders: []\nlinks: []\n"]) {

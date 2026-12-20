@@ -17,7 +17,7 @@ import { CollectionToolbar, useCollectionView } from "../settings/CollectionTool
 import { ScrollPages } from "../settings/ScrollPages";
 import { AiLabelled, AiMark } from "./AiIcon";
 import { AiIconScope } from "./AiIcons";
-import { KIND, connectionText, fieldsOf, groupByLab, labOf, linkModelId, linksOfProvider, modalitiesOf, modelOfLink, nameOf, originBadge, providerOfLink, servedBy, windowOf, wireIdOf } from "./Catalogue";
+import { KIND, connectionText, fieldsOf, groupByLab, labOf, linkModelId, linksOfProvider, modalitiesOf, modelOfLink, nameOf, originBadge, providerOfLink, servedBy, wireIdOf } from "./Catalogue";
 import type { CatalogueRow, ModelCatalogue } from "./Catalogue";
 import { useApplyOps, useModelCatalogue, useTestConnection } from "./Hooks";
 import { CLOSED, DialogEvent, isEditable, reduceRowDialog } from "./RowDialog";
@@ -26,6 +26,8 @@ import type { RowDialogEvent, RowTarget } from "./RowDialog";
 type RowKind = RowTarget["kind"];
 import { RowDialogs } from "./RowDialogs";
 import { MODELS_VIEWS, MODELS_VIEW_LABEL, ModelsView, modelsViewFromAddress, withModelsView } from "./View";
+import { catalogueLimits } from "./Limits";
+import { LimitsView } from "./LimitsView";
 
 
 export function ModelsViewToggle({ address }: { address: string }) {
@@ -200,7 +202,7 @@ const Lead = ({ id, name, children }: { id: string; name: string; children: Reac
 function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
   const facts = (row: CatalogueRow): string => {
     const serving = servedBy(catalogue, row.id);
-    return joined([windowOf(row) === "" ? null : `${windowOf(row)} window`, modalitiesOf(row), `served by ${serving} ${serving === 1 ? "provider" : "providers"}`]);
+    return joined([modalitiesOf(row), `served by ${serving} ${serving === 1 ? "provider" : "providers"}`]);
   };
   return {
     label: "Models",
@@ -216,7 +218,7 @@ function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
           </Lead>
         </Cell>
         <Cell><AiLabelled name={lab} lab={labOf(row.id)} scope={AiIconScope.Lab} wrap>{lab}</AiLabelled></Cell>
-        <Cell><Muted>{facts(row)}</Muted><Refused row={row} /></Cell>
+        <Cell><LimitsView limits={catalogueLimits(catalogue, row)} /><Muted>{facts(row)}</Muted><Refused row={row} /></Cell>
         <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
       </>
     ),
@@ -228,6 +230,7 @@ function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
         </Lead>
         <div className="flex flex-wrap gap-1"><Badge variant="outline">{lab}</Badge><Badges row={row} /></div>
         <Muted>{facts(row)}</Muted>
+        <LimitsView limits={catalogueLimits(catalogue, row)} />
         <Refused row={row} />
       </>
     ),
@@ -303,7 +306,7 @@ function linksShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> 
           </Lead>
         </Cell>
         <Cell><AiLabelled name={providerOfLink(row.id)} provider={providerOfLink(row.id)} scope={AiIconScope.Provider} wrap /></Cell>
-        <Cell><Muted>{joined([serves(row), key(row)])}</Muted></Cell>
+        <Cell><Muted>{joined([serves(row), key(row)])}</Muted><LimitsView limits={catalogueLimits(catalogue, row)} /></Cell>
         <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
       </>
     ),
@@ -315,6 +318,7 @@ function linksShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> 
         <div className="flex flex-wrap gap-1"><Badges row={row} /></div>
         <AiLabelled name={providerOfLink(row.id)} provider={providerOfLink(row.id)} scope={AiIconScope.Provider} className="text-sm text-muted-foreground" />
         <Muted>{joined([`provider ${providerOfLink(row.id)}`, serves(row), key(row)])}</Muted>
+        <LimitsView limits={catalogueLimits(catalogue, row)} />
         <Refused row={row} />
       </>
     ),

@@ -5,6 +5,7 @@ import { envSecretResolver } from "@agent-harness/core/bindings/Credentials";
 import { GoogleBinding } from "@agent-harness/core/bindings/google/Binding";
 import { OpenAiBinding } from "@agent-harness/core/bindings/openai/Binding";
 import { OpenRouterBinding } from "@agent-harness/core/bindings/openrouter/Binding";
+import { listedModel } from "@agent-harness/core/bindings/http/Deps";
 import { PROTOCOLS, bindingFor } from "@agent-harness/core/bindings/index";
 import { ManualClock } from "@agent-harness/core/Clock";
 import { ConverterProtocol } from "@agent-harness/core/converters/Registry";
@@ -69,18 +70,37 @@ describe("discovery of the models a provider lists", () => {
   const discovered = (protocol: string) => providerOf(protocol, { credentialRef: "secret:env:K" });
   const deps = (fetch: ReturnType<typeof fakeFetch>["fetch"]) => ({ fetch, clock: new ManualClock(), resolveSecret: async () => "sk-test" });
 
+  test.each([
+    ["OpenRouter", ConverterProtocol.OpenRouter, { data: [{ id: "vendor/exact-v1", context_length: 131072, top_provider: { max_completion_tokens: 32768 } }] }, [131072, undefined, 32768], ["model", undefined, "top_route"]],
+    ["Google", ConverterProtocol.GeminiGenerateContent, { models: [{ name: "models/vendor-exact-v1", inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ["generateContent"] }] }, [undefined, 1048576, 65536], [undefined, "model", "model"]],
+  ] as const)("%s refresh retains exact identity, documented source fields, retrieval time and scope", async (_label, protocol, json, expected, scopes) => {
+    const { fetch, sent } = fakeFetch({ json });
+    const provider = discovered(protocol);
+    const binding = protocol === ConverterProtocol.OpenRouter ? OpenRouterBinding.fromProvider(provider, deps(fetch)) : GoogleBinding.fromProvider(provider, deps(fetch));
+    const [model] = await binding.refreshMetadata(provider, new AbortController().signal);
+    const quantities = [model?.limits.contextTokens, model?.limits.maxPromptTokens, model?.limits.maxOutputTokens];
+    expect(quantities.map(limit => limit?.value)).toEqual([...expected]);
+    expect(quantities.map(limit => limit?.source.scope)).toEqual([...scopes]);
+    expect(model?.providerId).toBe(provider.id);
+    expect(model?.limits.maxOutputTokens?.source).toMatchObject({ providerId: provider.id, modelId: model?.modelId, retrievedAt: new ManualClock().now().toISOString(), field: protocol === ConverterProtocol.OpenRouter ? "top_provider.max_completion_tokens" : "outputTokenLimit" });
+    expect(model?.limits.maxOutputTokens?.source.url).toBe(sent[0]!.url.split("?")[0]);
+  });
+
   test("OpenAI: the ids", async () => {
     const { fetch, sent } = fakeFetch({ json: { data: [{ id: "gpt-a" }, { id: "gpt-b" }, { nope: 1 }] } });
     const models = await OpenAiBinding.fromProvider(discovered(ConverterProtocol.OpenAi), deps(fetch)).discover(discovered(ConverterProtocol.OpenAi));
     expect(models.map((model) => model.id)).toEqual(["gpt-a", "gpt-b"]);
+    expect(models.map((model) => [model.settings.input.maxTokens, model.settings.output.maxTokens, model.maxPromptTokens])).toEqual([
+      [undefined, undefined, undefined], [undefined, undefined, undefined],
+    ]);
     expect(sent[0]?.url).toBe("https://api.openai.com/v1/models");
   });
 
-  test("OpenRouter: the ids with their names and windows", async () => {
-    const { fetch } = fakeFetch({ json: { data: [{ id: "v/m", name: "V: M", context_length: 128000 }] } });
+  test("OpenRouter: the model window and top provider output ceiling survive independently", async () => {
+    const { fetch } = fakeFetch({ json: { data: [{ id: "v/m", name: "V: M", context_length: 131072, top_provider: { max_completion_tokens: 32768 } }] } });
     const provider = discovered(ConverterProtocol.OpenRouter);
     const [model] = await OpenRouterBinding.fromProvider(provider, deps(fetch)).discover(provider);
-    expect([model?.id, model?.providerName, model?.settings.input?.maxTokens]).toEqual(["v/m", "V: M", 128000]);
+    expect([model?.id, model?.providerName, model?.settings.input.maxTokens, model?.settings.output.maxTokens, model?.maxPromptTokens]).toEqual(["v/m", "V: M", 131072, 32768, undefined]);
   });
 
   test("Anthropic: every page", async () => {
@@ -99,7 +119,7 @@ describe("discovery of the models a provider lists", () => {
     const { fetch } = fakeFetch({
       json: {
         models: [
-          { name: "models/gemini-a", displayName: "A", inputTokenLimit: 1048576, supportedGenerationMethods: ["generateContent"] },
+          { name: "models/gemini-a", displayName: "A", inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ["generateContent"] },
           { name: "models/embed-a", supportedGenerationMethods: ["embedContent"] },
         ],
       },
@@ -107,6 +127,12 @@ describe("discovery of the models a provider lists", () => {
     const provider = discovered(ConverterProtocol.GeminiGenerateContent);
     const models = await GoogleBinding.fromProvider(provider, deps(fetch)).discover(provider);
     expect(models.map((model) => model.id)).toEqual(["gemini-a"]);
+    expect([models[0]?.maxPromptTokens, models[0]?.settings.output.maxTokens, models[0]?.settings.input.maxTokens]).toEqual([1048576, 65536, undefined]);
+  });
+
+  test.each([undefined, 0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("invalid or absent advertised limits (%p) stay unknown", (limit) => {
+    const model = listedModel(discovered(ConverterProtocol.OpenRouter), "v/m", undefined, limit, limit, limit);
+    expect([model.settings.input.maxTokens, model.settings.output.maxTokens, model.maxPromptTokens]).toEqual([undefined, undefined, undefined]);
   });
 
   test("a failing list is an error, not an empty catalogue", async () => {

@@ -282,7 +282,7 @@ function pricingOf(offering: ModelOffering): Record<string, string> {
 
 function modalitiesOf(offering: ModelOffering): { input: string[]; output: string[] } {
   const caps = offering.capabilities;
-  return { input: [...caps.input.modalities].map(String), output: [...caps.output.modalities].map(String) };
+  return { input: [...caps.input.modalities ?? []].map(String), output: [...caps.output.modalities ?? []].map(String) };
 }
 
 export function modelOf(offering: ModelOffering, created = 0): Record<string, unknown> {
@@ -295,16 +295,16 @@ export function modelOf(offering: ModelOffering, created = 0): Record<string, un
     name: offering.name ?? offering.labModel?.name ?? id,
     created,
     ...(offering.labModel?.description == null ? {} : { description: offering.labModel.description }),
-    context_length: caps.input.maxTokens,
+    context_length: caps.input.maxTokens ?? null,
     architecture: { input_modalities: input, output_modalities: output, modality: `${input.join("+")}->${output.join("+")}` },
     default_parameters: null,
     endpoints: [offering.address],
     links: { details: `/api/v1/models/${id}/endpoints` },
     per_request_limits: null,
     pricing: pricingOf(offering),
-    supported_parameters: [...caps.input.parameters].map(String),
+    supported_parameters: [...caps.input.parameters ?? []].map(String),
     supported_voices: null,
-    top_provider: { context_length: caps.input.maxTokens, is_moderated: offering.labModel?.isModerated ?? false, max_completion_tokens: caps.output.maxTokens ?? null },
+    top_provider: { context_length: caps.input.maxTokens ?? null, is_moderated: offering.labModel?.isModerated ?? false, max_completion_tokens: caps.output.maxTokens ?? null },
   };
 }
 
@@ -323,13 +323,13 @@ export function endpointsOf(id: string, offerings: readonly ModelOffering[], cre
       model_name: offering.name ?? id,
       provider_name: offering.providerId,
       tag: offering.providerId,
-      context_length: offering.capabilities.input.maxTokens,
+      context_length: offering.capabilities.input.maxTokens ?? null,
       max_completion_tokens: offering.capabilities.output.maxTokens ?? null,
-      max_prompt_tokens: null,
+      max_prompt_tokens: offering.maxPromptTokens ?? null,
       pricing: pricingOf(offering),
       quantization: null,
       service_tier: null,
-      supported_parameters: [...offering.capabilities.input.parameters].map(String),
+      supported_parameters: [...offering.capabilities.input.parameters ?? []].map(String),
       supports_implicit_caching: false,
       supports_diarization: false,
       supports_tool_choice: { auto: true, function: true, none: true, required: true },

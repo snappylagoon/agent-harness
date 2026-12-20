@@ -82,6 +82,25 @@ scripts and the live suite.
 
 ### The fields
 
+Token limits are independent quantities. `context_length` is the combined context window; an offering's
+`max_prompt_tokens` is its independently declared prompt ceiling; `max_completion_tokens` is the output ceiling.
+`overrides.defaults.max_output_tokens` is a request default, not a model limit. An absent prompt ceiling stays unknown:
+neither the context window nor the output ceiling supplies it. The host's `models.list` and `models.get` carry it as
+`max_prompt_tokens` on the wire (`maxPromptTokens` in TypeScript), and the OpenRouter-shaped model endpoint list preserves it.
+
+Provider discovery validates each advertised token limit as a positive safe integer. OpenRouter's `/models`
+`context_length` supplies the window and `top_provider.max_completion_tokens` supplies the advertised top route's output
+ceiling; that ceiling is not evidence about every route. Google's `inputTokenLimit` supplies the prompt ceiling and
+`outputTokenLimit` the output ceiling; neither supplies a combined context window. OpenAI-compatible ID lists supply
+availability only. `models.list` enumerates the catalogue's discovered and configured enabled offerings, including
+incomplete metadata. `models.get` exposes a `resolution_error` when execution settings remain incomplete; calls still
+require strict resolution. Neither listing nor metadata refresh rewrites YAML. Ollama's discovered model window is
+distinct from the allocated `num_ctx` used by its converter; neither proves a prompt or output ceiling.
+
+Cards and picker rows show Context, Max prompt and Max output independently, with exact token counts. Missing limits
+read Unknown. An absent output ceiling reads N/A only when declared output modalities exclude text. A harness alias
+does not inherit numbers from its name or a provider card.
+
 - **Card**: `id, name, description, context_length, architecture { input_modalities, output_modalities, tokenizer, instruct_type },
   top_provider { max_completion_tokens, is_moderated }, supported_parameters, default_parameters { temperature, top_p }, reasoning
   { mandatory, default_enabled, supported_efforts, default_effort, supports_max_tokens }, expiration_date, knowledge_cutoff, pricing,
@@ -104,6 +123,44 @@ scripts and the live suite.
   discovered), model_defaults { context_length, max_completion_tokens, supported_parameters, overrides }, enabled, models`.
 - An unknown **field** is an error naming the file and the row, so a typo never drops a setting. An unknown **value** of an open enumeration
   (a modality, a parameter, an effort, a tokenizer, a quantization) is kept out of the capabilities and warned about, never fatal.
+
+## Automatic metadata refresh
+
+On a catalogue read, enabled configured exact identities served through Google or OpenRouter are checked against
+their provider's documented model metadata endpoint. This is separate from availability discovery: other returned
+identities are discarded and nothing is imported or enabled. OpenAI-compatible ID lists are not limit evidence.
+Unsupported providers have no automatic limit refresh, and no official-page scraper is installed.
+
+The process-local cache is a separate layer beneath all explicit card, provider-default, offering and user values.
+It fills missing model-scoped context/prompt/output limits only; request defaults, prices, modalities, enablement,
+credentials and personal YAML remain untouched. Rebuilding the catalogue after configuration changes drops the cache.
+There are no persisted refresh changes, so no transactional bus notification is published. Later catalogue reads
+observe refreshed data through the existing queries; there is no new polling loop.
+
+Each provider has one request in flight, a maximum ten-second deadline and a one-hour refresh interval (the cache
+option is bounded to five minutes through one day). Failures retain the last verified values and retry on a read
+after the interval. Cancellation also retains that snapshot; late completions cannot publish it again.
+
+| State | Event | Result |
+|---|---|---|
+| idle, ready, failed, cancelled | newer start | refreshing, retaining verified data |
+| refreshing | matching success | ready, merge verified exact-identity limits |
+| refreshing | matching failure or deadline | failed, retain verified data |
+| refreshing | matching cancellation | cancelled, retain verified data |
+| any | stale completion | unchanged |
+
+`models.list` and `models.get` include optional `metadata_refresh` with phase, retry time and exact-identity evidence:
+source URL, original source field, provider/model IDs, retrieval time and scope. The picker exposes refresh status and
+the advertised evidence in its tooltip, separately from effective configured limits. Failed/cancelled or expired
+verified data is labelled cached. Layer provenance still uses canonical paths such as `input.max_tokens`,
+`output.max_tokens` and `max_prompt_tokens`; user patches are tracked at leaves so changing a request default does
+not relabel sibling capabilities as user values.
+
+OpenRouter's `top_provider.max_completion_tokens` is retained as `top_route` evidence. The response does not identify
+a concrete serving route: refresh never promotes it to a general execution ceiling. Google's `inputTokenLimit`
+and `outputTokenLimit` are model-scoped prompt/output evidence; the combined window remains unknown.
+Installed-harness limit metadata, when supplied, carries its own exact model/source/time scope through discovery,
+cache and protocol. Current descriptor aliases and adapters without documented token metadata remain unknown.
 
 ## From a resolved link to a converter
 

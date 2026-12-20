@@ -2,13 +2,61 @@ import { describe, expect, test } from "bun:test";
 
 import { SEED } from "@agent-harness/core/models/CatalogueContract";
 import { AiModelDefaultsSchema, AiModelSettingsSchema, AiProviderModelSchema, AiProviderSchema } from "@agent-harness/core/models/Cards";
-import { resolve } from "@agent-harness/core/models/Resolve";
+import { parseModelFiles } from "@agent-harness/core/models/File";
+import { resolve, resolveModelMetadata } from "@agent-harness/core/models/Resolve";
 
 const card = SEED.labModels![0]!;
 const provider = AiProviderSchema.parse({
   id: "cloud-a",
   protocol: "p",
   modelDefaults: AiModelSettingsSchema.parse({ defaults: AiModelDefaultsSchema.parse({ maxOutputTokens: 2000 }) }),
+});
+
+describe("raw YAML patch paths become canonical field sources", () => {
+  const labs = { labs: [{ id: "lab", name: "Lab", models: [{
+    id: "m", name: "M", context_length: 200000,
+    architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+    top_provider: { max_completion_tokens: 8000 }, supported_parameters: ["max_tokens"],
+    extensions: { caching: { cache_points: true, cache_min_tokens: 1024 } },
+    pricing: { prompt: "0.000003", completion: "0.000015" },
+  }] }] };
+  const providers = { providers: [{ id: "p", protocol: "openai", model_defaults: { overrides: { defaults: { max_output_tokens: 2000 } } }, models: [{ id: "m", lab_model: "lab/m" }] }] };
+  const cases: { list: "models" | "providers" | "links"; id: string; patch: Record<string, unknown>; path: string; source?: string }[] = [
+    { list: "models", id: "lab/m", patch: { context_length: 64000 }, path: "input.max_tokens" },
+    { list: "models", id: "lab/m", patch: { top_provider: { max_completion_tokens: 4000 } }, path: "output.max_tokens" },
+    { list: "providers", id: "p", patch: { model_defaults: { context_length: 48000 } }, path: "input.max_tokens" },
+    { list: "providers", id: "p", patch: { model_defaults: { overrides: { defaults: { max_output_tokens: 1000 } } } }, path: "defaults.max_output_tokens" },
+    { list: "links", id: "p:m", patch: { context_length: 32000 }, path: "input.max_tokens" },
+    { list: "links", id: "p:m", patch: { max_prompt_tokens: 16000 }, path: "max_prompt_tokens" },
+    { list: "links", id: "p:m", patch: { supported_parameters: ["max_tokens"] }, path: "input.parameters" },
+    { list: "links", id: "p:m", patch: { overrides: { input: { cache_points: false } } }, path: "input.cache_points" },
+    { list: "models", id: "lab/m", patch: { extensions: { caching: { cache_points: false } } }, path: "input.cache_points" },
+    { list: "links", id: "p:m", patch: { pricing: { prompt: "0.000001" } }, path: "pricing.prompt" },
+    { list: "models", id: "lab/m", patch: { architecture: { input_modalities: ["text"] } }, path: "input.max_tokens", source: "model" },
+    { list: "models", id: "lab/m", patch: { architecture: { input_modalities: [{ type: "text", supported_inputs: { max_context_length: { value: 200000, unit: "token" } } }] } }, path: "input.max_tokens" },
+    { list: "links", id: "p:m", patch: { max_completion_tokens: null }, path: "output.max_tokens", source: "model" },
+  ];
+  test.each(cases)("$list $path from $patch", ({ list, id, patch, path, source }) => {
+    const files = parseModelFiles(
+      { source: "labs.yaml", text: JSON.stringify(labs) },
+      { source: "providers.yaml", text: JSON.stringify(providers) },
+      { source: "user.yaml", text: JSON.stringify({ [list]: [{ id, ...patch }] }) },
+    );
+    const result = resolve(files.providers[0]!, files.providerModels[0]!, files.labModels[0]!, undefined, {
+      model: files.patched.models.get("lab/m"), provider: files.patched.providers.get("p"), link: files.patched.links.get("p:m"),
+    });
+    expect(result.sources?.[path]).toBe(source ?? "user");
+    if (path === "pricing.prompt") expect(result.sources?.["pricing.completion"]).toBe("model");
+    if (path === "input.cache_points") expect(result.sources?.["input.cache_min_tokens"]).toBe("model");
+  });
+});
+
+test("metadata can remain incomplete while execution still requires real limits", () => {
+  const provider = AiProviderSchema.parse({ id: "p", protocol: "openai" });
+  const model = AiProviderModelSchema.parse({ providerId: "p", id: "alias", maxPromptTokens: 1234 });
+  const metadata = resolveModelMetadata(provider, model);
+  expect([metadata.capabilities.input.maxTokens, metadata.capabilities.output.maxTokens, metadata.maxPromptTokens]).toEqual([undefined, undefined, 1234]);
+  expect(() => resolve(provider, model)).toThrow("does not resolve to valid settings");
 });
 const link = AiProviderModelSchema.parse({
   providerId: "cloud-a",

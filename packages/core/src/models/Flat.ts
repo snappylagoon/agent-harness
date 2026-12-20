@@ -1,3 +1,18 @@
+/**
+ * The catalogue as four flat lists, and the user layer merged over them.
+ *
+ * The shipped files keep their nested shape (labs holding cards, providers holding offerings). `normalise` turns their raw
+ * objects into flat rows: `labs`, `models` (a card, its id `<lab>/<card id>`), `providers`, `links` (an offering, its id the
+ * address `<provider id>:<wire id>`, its card in `model`). `mergeUserLayer` lays `models.user.yaml` over them by identity,
+ * field by field, and `denormalise` gives the nested raw objects back, so the merged catalogue goes through the SAME parser
+ * as the shipped files and every check of it applies to user rows too.
+ *
+ * The rule, per row of the user file: a key that is present replaces the shipped value (an object merges key by key, an array
+ * or a scalar is replaced), a key that is absent keeps it, a key set to `null` removes it, `hidden: true` hides a shipped row
+ * (with the links of a provider, the cards of a lab). An id that does not ship adds a row when the row looks like one
+ * (a card has a `name`, a provider a `protocol`, a link its provider and a `model` or `overrides`); otherwise it is a patch or a
+ * `hidden` of a row that no longer ships: it is kept and reported as an orphan, never fatal.
+ */
 
 export type FlatRow = Record<string, unknown>;
 
@@ -12,6 +27,7 @@ export type FlatList = keyof FlatCatalogue;
 
 export const FLAT_LISTS: readonly FlatList[] = ["labs", "models", "providers", "links"];
 
+/** Raw YAML leaf paths the user set, by row id, per list. */
 export type PatchedFields = Readonly<Record<FlatList, ReadonlyMap<string, ReadonlySet<string>>>>;
 export type HiddenIds = Readonly<Record<FlatList, readonly string[]>>;
 
@@ -19,6 +35,7 @@ export type MergedLayer = {
   readonly catalogue: FlatCatalogue;
   readonly patched: PatchedFields;
   readonly hidden: HiddenIds;
+  /** One message per patch or `hidden` for an id that no longer ships. */
   readonly orphans: readonly string[];
 };
 
@@ -33,6 +50,7 @@ function rowsOf(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+/** The flat lists of the raw objects of the two shipped files. The files are already checked, so a shape that is off is skipped. */
 export function normalise(labsRaw: unknown, providersRaw: unknown): FlatCatalogue {
   const labs: FlatRow[] = [];
   const models: FlatRow[] = [];
@@ -67,6 +85,7 @@ export function normalise(labsRaw: unknown, providersRaw: unknown): FlatCatalogu
   return { labs, models, providers, links };
 }
 
+/** The nested raw objects of the two files, from flat lists: the inverse of `normalise`. */
 export function denormalise(flat: FlatCatalogue): { readonly labs: unknown; readonly providers: unknown } {
   const labs = flat.labs.map((lab) => {
     const id = String(lab["id"]);
@@ -88,6 +107,7 @@ export function denormalise(flat: FlatCatalogue): { readonly labs: unknown; read
   return { labs: { labs }, providers: { providers } };
 }
 
+/** The user file's rows by list, checked for shape; an error names `source`. */
 export function userRowsOf(raw: unknown, source: string): Record<FlatList, readonly FlatRow[]> {
   const rows: Record<FlatList, FlatRow[]> = { labs: [], models: [], providers: [], links: [] };
   if (raw === null || raw === undefined) {
@@ -139,14 +159,28 @@ function mergeValue(base: unknown, patch: unknown): unknown {
   return merged;
 }
 
+/** Keep sibling fields distinct: changing one price or default does not mark its whole object as user supplied. */
+function patchedPaths(patch: FlatRow, prefix = ""): string[] {
+  return Object.entries(patch).flatMap(([key, value]) => {
+    if (prefix === "" && (key === "id" || key === "hidden")) return [];
+    const path = prefix === "" ? key : `${prefix}.${key}`;
+    if (path === "architecture.input_modalities" && Array.isArray(value)) {
+      const windows = value.flatMap((entry, index) => isPlain(entry) && isPlain(entry["supported_inputs"]) && entry["supported_inputs"]["max_context_length"] !== undefined
+        ? [`${path}.${index}.supported_inputs.max_context_length`] : []);
+      return [path, ...windows];
+    }
+    return isPlain(value) && Object.keys(value).length > 0 ? patchedPaths(value, path) : [path];
+  });
+}
+
+/** The row with `patch` laid over it, and the names of the fields the patch set. */
 function patchRow(base: FlatRow, patch: FlatRow): { readonly row: FlatRow; readonly keys: ReadonlySet<string> } {
   const row: FlatRow = { ...base };
-  const keys = new Set<string>();
+  const keys = new Set(patchedPaths(patch));
   for (const [key, value] of Object.entries(patch)) {
     if (key === "id" || key === "hidden") {
       continue;
     }
-    keys.add(key);
     if (value === null) {
       delete row[key];
     } else {
@@ -161,6 +195,7 @@ function withoutNulls(row: FlatRow): FlatRow {
   return Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== null));
 }
 
+/** Would a row of this id that does not ship be a whole row (an add), rather than a patch of one that is gone? */
 function isWholeRow(name: FlatList, row: FlatRow, providerIds: ReadonlySet<string>): boolean {
   switch (name) {
     case "labs":
@@ -175,6 +210,7 @@ function isWholeRow(name: FlatList, row: FlatRow, providerIds: ReadonlySet<strin
   }
 }
 
+/** Lay the user file's rows over the shipped flat lists. `source` names the user file in the orphan messages. */
 export function mergeUserLayer(
   shipped: FlatCatalogue,
   user: Record<FlatList, readonly FlatRow[]>,
@@ -214,7 +250,7 @@ export function mergeUserLayer(
       } else if (isWholeRow(name, row, providerIds)) {
         merged[name].push(withoutNulls(row));
       } else {
-        patched[name].set(id, new Set(Object.keys(row).filter((key) => key !== "id" && key !== "hidden")));
+        patched[name].set(id, new Set(patchedPaths(row)));
         orphans.push(`${source}: ${name} '${id}' patches a row that no longer ships; kept`);
       }
     }

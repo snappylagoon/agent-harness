@@ -21,6 +21,7 @@ import type { ChipSpec } from "./ChipRow";
 import { AiIconScope, iconOf } from "./AiIcons";
 import type { AiIconQuery } from "./AiIcons";
 import { useOfferings } from "./Offerings";
+import { LimitsView } from "./LimitsView";
 
 
 export const FIELD_STORAGE_KEY = "models.field";
@@ -291,9 +292,11 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, de
                           className="flex w-full items-center gap-2 rounded-md py-1.5 pr-24 pl-2 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-muted/60"
                         >
                           <AiMark name={entry.name} {...iconOf(entry, entry.address)} scope={AiIconScope.Lab} />
-                          <span className="truncate">{entry.name}</span>
-                          {entry.address === defaultAddress ? <DefaultMark variant="text" /> : null}
-                          {field ? <span className="truncate text-xs text-muted-foreground">{entry.address}</span> : null}
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-2"><span className="truncate">{entry.name}</span>{entry.address === defaultAddress ? <DefaultMark variant="text" /> : null}</span>
+                            {field ? <span className="block truncate text-xs text-muted-foreground">{entry.address}</span> : null}
+                            <LimitsView limits={entry.limits} compact />
+                          </span>
                           {chosen ? <CheckIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}
                         </button>
                         <div className="absolute inset-y-0 right-1.5 flex items-center gap-1">

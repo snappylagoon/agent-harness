@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { SEARCH_BRANCHES_TEXT } from "@agent-harness/app/features/chat/GitBranchChipState";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { resetSession } from "@agent-harness/app/slots/Session";
+import { setNative } from "@agent-harness/app/native/Native";
 import { EventType } from "@agent-harness/event-bus";
 
 import { QueryClientProvider, createQueryClient, keys } from "@agent-harness/app/client/Query";
@@ -183,11 +185,45 @@ export function workspacesTabTests(): void {
       }, GIT_REPO);
       const sidebar = await view.findByRole("list", { name: "Sessions" }, WAIT);
       const thread = within(sidebar).getByText("Repair accounts").closest("a")!;
-      await waitFor(() => expect(thread.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
+      await waitFor(() => expect(thread.closest('[data-slot="session-section"]')?.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
       fireEvent.click(thread);
       fireEvent.click(await view.findByRole("tab", { name: "Child sessions" }, WAIT));
       const table = await view.findByRole("table", { name: "Child sessions" }, WAIT);
       await waitFor(() => expect(table.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
+    }, TEST_TIMEOUT);
+
+    test("opens the branch picker and exact worktree from the session row without opening the chat", async () => {
+      const opened: string[] = [];
+      const restore = setNative({
+        notify: async () => undefined,
+        openExternal: async () => undefined,
+        pickFiles: async () => [],
+        openPath: async (path) => { opened.push(path); return true; },
+      });
+      try {
+        let worktree = "";
+        let sessionId = "";
+        const { view } = await open(async (demo, projectId) => {
+          await demo.client.projects.repos.add({ projectId, path: String.raw`C:\Work\second-repo` });
+          const workspace = await demo.client.projects.workspaces.create({ projectId, name: "repair-box", branch: "fix/account" });
+          worktree = workspace.repos.find((repo) => repo.name === "second-repo")!.path;
+          sessionId = (await demo.client.sessions.create({ title: "Repair accounts", project: projectId, workspace: workspace.name })).session.id;
+        }, GIT_REPO);
+        const sidebar = await view.findByRole("list", { name: "Sessions" }, WAIT);
+        const branch = await within(sidebar).findByRole("button", { name: "Open Git branches: fix/account" }, WAIT);
+        const route = window.location.hash;
+        expect(branch.closest("a")).toBeNull();
+        fireEvent.click(await within(sidebar).findByRole("button", { name: `Open worktree folder: ${worktree}` }, WAIT));
+        expect(opened).toEqual([worktree]);
+        fireEvent.click(branch);
+        const search = await view.findByPlaceholderText(SEARCH_BRANCHES_TEXT, {}, WAIT);
+        const dialog = search.closest('[role="dialog"]')!;
+        await waitFor(() => expect(dialog.querySelector('[data-branch="fix/account"][data-current="true"]')).not.toBeNull(), WAIT);
+        expect(window.location.hash).toBe(route);
+        expect(window.location.hash).not.toContain(sessionId);
+      } finally {
+        restore();
+      }
     }, TEST_TIMEOUT);
 
   });

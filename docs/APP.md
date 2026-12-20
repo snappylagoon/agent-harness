@@ -556,7 +556,7 @@ Click anywhere on a tool row’s header to open or close the details. The send-m
 | other | wrench | every other tool: MCP tools (`mcp__*`), script tools, unknown names |
 | mixed | hammer | no row draws it (the "Worked for" row has no icon); `toolGroupIconKind` gives it to a group of rows of more than one kind |
 
-Project session rows and chat headers show the bound workspace and current Git branches, with worktree paths available on hover. In a project chat, the right sidebar's **Child sessions** tab lists descendants with their status and checkout. **Git branches** lists the project's local branches with their checkout locations and folder actions. **Workspaces** shows managed worktrees, other worktrees discovered by Git, and workspace creation history.
+Project session rows and chat headers show the bound workspace and current Git branches, with worktree paths available on hover. In a session row, click the branch to open that session's branch picker or the worktree to open its folder. In a project chat, the right sidebar's **Child sessions** tab lists descendants with their status and checkout. **Git branches** lists the project's local branches with their checkout locations and folder actions. **Workspaces** shows managed worktrees, other worktrees discovered by Git, and workspace creation history.
 
 The tool's kind comes from the exact name table in `features/chat/ToolIcons.ts`, then from the tool's topic (`toolTopicOf`, `packages/core/src/ToolGroups.ts`). The thought row keeps its lightbulb. `src/demo/WorkFixture.tsx` (`?only=icons`) shows one row of each kind.
 

@@ -20,6 +20,8 @@ export type GitBranchTarget =
 export type GitBranches = {
   readonly list: GitBranchList | undefined;
   readonly state: GitBranchState;
+  readonly pending: boolean;
+  readonly readError: Error | null;
   dispatch(event: GitBranchEvent): void;
   pick(repo: string, branch: string): void;
 };
@@ -34,20 +36,20 @@ const targetKeyOf = (target: GitBranchTarget | null): string => {
   return target.kind === GitBranchTargetKind.Session ? `s:${target.sessionId}` : `p:${target.projectId}:${target.workspace ?? ""}`;
 };
 
-export function useGitBranches(target: GitBranchTarget | null, running: boolean): GitBranches {
+export function useGitBranches(target: GitBranchTarget | null, running: boolean, readOnOpen = false): GitBranches {
   const client = useClient();
   const queries = useQueryClient();
   const queryKey = queryKeyOf(target);
+  const [state, setState] = useState<GitBranchState>(INITIAL_GIT_BRANCH_STATE);
   const query = useQuery({
     queryKey,
     queryFn: () =>
       target!.kind === GitBranchTargetKind.Session
         ? gitBranchesApi(client).list({ sessionId: target!.sessionId })
         : projectGitBranchesApi(client).list({ projectId: target!.projectId, ...(target!.workspace === null ? {} : { workspace: target!.workspace }) }),
-    enabled: target !== null,
+    enabled: target !== null && (!readOnOpen || state.phase !== GitBranchPhase.Closed),
     retry: false,
   });
-  const [state, setState] = useState<GitBranchState>(INITIAL_GIT_BRANCH_STATE);
   const current = useRef({ state, running, list: query.data });
   current.current.running = running;
   current.current.list = query.data;
@@ -93,5 +95,5 @@ export function useGitBranches(target: GitBranchTarget | null, running: boolean)
       },
     );
   };
-  return { list: query.data, state, dispatch, pick };
+  return { list: query.data, state, pending: query.isPending, readError: query.error, dispatch, pick };
 }

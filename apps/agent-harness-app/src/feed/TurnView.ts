@@ -1,4 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
@@ -108,10 +109,21 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   let userMessageId: string | null = null;
   let answerMessageId: string | null = null;
   const messages = [...item.messages].sort((a, b) => a.sequence - b.sequence);
+  const summaries = new Set<string>();
+  for (const { message } of messages) {
+    if (message.role !== "step") continue;
+    for (const raw of asArray(message.content)) {
+      const part = asDict(raw);
+      if (part["kind"] !== "extension" || part["type"] !== SUMMARIZED_EXTENSION) continue;
+      const id = asString(pick(part, "summaryMessageId", "summary_message_id"));
+      if (id !== "") summaries.add(id);
+    }
+  }
   for (const stored of messages) {
     const message = stored.message as unknown as Dict;
     const role = message["role"];
     if (role === "user") {
+      if (summaries.has(stored.id)) continue;
       const { results, rest } = parseDelegateResults(textOf(message));
       delegateResults.push(...results);
       const said = { messageId: stored.id, text: rest, attachments: attachmentsOf(message), skills: skillsOf(message) };

@@ -35,12 +35,12 @@ function WorkingTitle({ view, activity, active }: { readonly view: TurnView; rea
   );
 }
 
-function WorkingDrawer({ view, active, harnessName, children }: { readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly children: ReactNode }): ReactNode {
-  const open = useDrawerOpen(view.turnId);
+function WorkingDrawer({ drawerId, view, active, harnessName, children }: { readonly drawerId: string; readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly children: ReactNode }): ReactNode {
+  const open = useDrawerOpen(drawerId);
   const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
   const text = active && hasOutput ? activityText(activityOf(view)) : null;
   return (
-    <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(view.turnId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
+    <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(drawerId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
         <TraceLine status={active ? "running" : undefined}>
           <WorkingTitle view={view} activity={text} active={active} />
@@ -56,11 +56,11 @@ function WorkingDrawer({ view, active, harnessName, children }: { readonly view:
   );
 }
 
-function WorkDrawer({ view, children }: { readonly view: TurnView; readonly children: ReactNode }): ReactNode {
-  const open = useDrawerOpen(view.turnId);
+function WorkDrawer({ drawerId, view, children }: { readonly drawerId: string; readonly view: TurnView; readonly children: ReactNode }): ReactNode {
+  const open = useDrawerOpen(drawerId);
   const length = formatElapsed(elapsedOf(view, 0));
   return (
-    <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(view.turnId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
+    <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(drawerId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
         <TraceLine>
           <TraceTitle>{length === null ? "Worked" : `Worked for ${length}`}</TraceTitle>
@@ -129,13 +129,13 @@ export function WorkLayout({
     chunks.map((chunk, index) => {
       const isLast = index === chunks.length - 1;
       const children = isLast ? [...chunk.nodes, tail] : chunk.nodes;
-      const key = `work-chunk-${index}`;
+      const drawerId = `${view.turnId}:${chunk.at}`;
       const drawer = working ? (
-        <WorkingDrawer key={key} view={view} active={running && isLast} harnessName={harnessName}>
+        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} active={running && isLast} harnessName={harnessName}>
           {children}
         </WorkingDrawer>
       ) : (
-        <WorkDrawer key={key} view={view}>
+        <WorkDrawer key={drawerId} drawerId={drawerId} view={view}>
           {children}
         </WorkDrawer>
       );

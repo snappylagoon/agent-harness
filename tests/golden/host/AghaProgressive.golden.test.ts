@@ -1,3 +1,4 @@
 // G67 (offline): progressive skill loading, MCP bridge permissions and background delegation.
 import "../../agent/LazyCatalog.test";
+import "../../host/WorktreeSkill.test";
 import "../../sessions/CatalogDelegatesBackground.test";

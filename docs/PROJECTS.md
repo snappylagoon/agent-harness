@@ -120,6 +120,8 @@ See `docs/AGENT_SESSIONS.md` ("A session in a project") and `docs/PLUGINS.md` (t
 
 ## Workspaces and worktrees
 
+In the default desktop and server setups, Agha can load `agha-worktrees` to make `worktree_read` and `worktree_write` available in a project chat. Changes run through the write permission policy for that session.
+
 A workspace is `<project>/workspaces/<name>/`. It holds one git worktree per git repo of the project, at `<name>/<repo-name>/`, and a link to each folder repo. Nothing is stored in a table: the folders on disk and `git worktree list --porcelain` of each repo are the state, and `session_projects.workspace` names the folder a session works in. `ProjectWorkspaceService` (`packages/sessions/src/services/ProjectWorkspaces.ts`) is built from the unit of work, the access policy, the tenant, `ProjectService` (for the load and access check), a git runner and, optionally, a hook dispatcher and a hook runner. The git primitives are in `packages/plugin-projects/src/Worktrees.ts` and use `runGit`.
 
 | Method | Does |

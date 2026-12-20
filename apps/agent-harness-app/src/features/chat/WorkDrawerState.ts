@@ -9,14 +9,14 @@ const watch = (notify: () => void): (() => void) => {
   return () => void watchers.delete(notify);
 };
 
-export const drawerOpen = (turnId: string): boolean => choices.get(turnId) ?? false;
+export const drawerOpen = (drawerId: string): boolean => choices.get(drawerId) ?? false;
 
-export function setDrawerOpen(turnId: string, open: boolean): void {
-  choices.set(turnId, open);
+export function setDrawerOpen(drawerId: string, open: boolean): void {
+  choices.set(drawerId, open);
   for (const notify of [...watchers]) notify();
 }
 
-export const useDrawerOpen = (turnId: string): boolean => useSyncExternalStore(watch, () => drawerOpen(turnId), () => false);
+export const useDrawerOpen = (drawerId: string): boolean => useSyncExternalStore(watch, () => drawerOpen(drawerId), () => false);
 
 export function resetDrawers(): void {
   choices.clear();

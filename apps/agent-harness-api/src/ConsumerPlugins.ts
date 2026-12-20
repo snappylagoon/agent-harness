@@ -23,6 +23,7 @@ export function consumerRows(dataDir: string | undefined): readonly Record<strin
     { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { root: data, tools: [BuiltinTool.CurrentTime, ...DEFAULT_BUILTIN_TOOLS] } },
     { id: "task-board", module: "@agent-harness/plugin-task-board/TaskBoard" },
     { id: "delegate-talk", module: "@agent-harness/plugin-tools/DelegateTalk" },
+    { id: "tools-worktrees", module: "@agent-harness/plugin-tools/Worktrees" },
     { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true } },
     { id: "browser-tools", module: "@agent-harness/plugin-browser-tools/Tools" },
   ];

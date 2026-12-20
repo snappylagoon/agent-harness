@@ -163,7 +163,7 @@ describe("a turn that works", () => {
     expect(container.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(false);
   });
 
-  test("two drawers in part order when a steer came between two steps, collapsed until opened", () => {
+  test("a steer separates two work drawers that open independently", () => {
     const turn = working({
       parts: [
         { kind: "reasoning", text: "weighing it" },
@@ -192,7 +192,8 @@ describe("a turn that works", () => {
     expect(triggers[0]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(triggers[1]!.compareDocumentPosition(steer) & Node.DOCUMENT_POSITION_PRECEDING).not.toBe(0);
     fireEvent.click(triggers[0]!);
-    expect(drawers(container).every((trigger) => trigger.getAttribute("aria-expanded") === "true")).toBe(true);
+    expect(drawers(container).map((trigger) => trigger.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    fireEvent.click(triggers[1]!);
     const regions = [...container.querySelectorAll("[role=region][aria-label='Work steps']")];
     expect(regions).toHaveLength(2);
     expect(regions[0]!.contains(spinner(container))).toBe(false);

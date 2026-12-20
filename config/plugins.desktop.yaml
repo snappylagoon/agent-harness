@@ -92,6 +92,8 @@ plugins:
   # the three delegate talk tools (agent_message, agent_session, agent_ask_parent) a lead and its delegates talk with
   - id: delegate-talk
     module: "@agent-harness/plugin-tools/DelegateTalk"
+  - id: tools-worktrees
+    module: "@agent-harness/plugin-tools/Worktrees"
 
   # --- commands (docs/COMMANDS.md): what a person starts with /name in the chat ---
   # One row per domain of built-in commands: leave a row out to leave that domain out. The model never calls a command.

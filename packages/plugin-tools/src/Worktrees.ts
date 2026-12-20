@@ -42,7 +42,7 @@ export default definePlugin<WorktreeToolOptions>({
   inject: ["tools"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
-    const given = WorktreeToolOptionsSchema.parse(options);
+    const given = WorktreeToolOptionsSchema.parse(options ?? {});
     const open = async (): Promise<LookupUnit> => {
       const uow = await storageOf(ctx).unitOfWork();
       return { uow, release: async () => await uow.commit() };

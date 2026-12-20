@@ -5,6 +5,7 @@ import { AiCallerSchema, AiTurnSchema, AiUsageSchema, AiMessageSchema } from "@a
 import { AiCallErrorSchema } from "@agent-harness/core/Errors";
 import { AiDeltaSchema, AiReasoningEffortSchema } from "@agent-harness/core/generation/index";
 import { OperationAttemptSchema, OperationEventKind, OperationRunSchema } from "@agent-harness/core/operations/Run";
+import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolCallSchema } from "../tools/Call";
 import { AiToolAccessSchema } from "../tools/Contract";
 import { AiPermissionSettingsSchema } from "../tools/Permissions";
@@ -153,17 +154,7 @@ export const AiModelPurpose = {
 export type AiModelPurpose = (typeof AiModelPurpose)[keyof typeof AiModelPurpose];
 export const AiModelPurposeSchema = z.enum(AiModelPurpose);
 
-export const AiMessageSource = {
-  Request: "request",
-  Model: "model",
-  Tools: "tools",
-  Step: "step",
-  Repair: "repair",
-  Closing: "closing",
-  Summary: "summary",
-  Steer: "steer",
-} as const;
-export type AiMessageSource = (typeof AiMessageSource)[keyof typeof AiMessageSource];
+export { AiMessageSource };
 export const AiMessageSourceSchema = z.enum(AiMessageSource);
 
 export const AiAgentCommandName = {

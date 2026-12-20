@@ -154,6 +154,8 @@ plugins:
   # from the call; text that crosses passes the secret scrubber. An agent lists the tools in tools.enabled to use them.
   - id: delegate-talk
     module: ./packages/plugin-tools/src/DelegateTalk.ts
+  - id: tools-worktrees
+    module: ./packages/plugin-tools/src/Worktrees.ts
 
   # The two file tools, registered once: attachment_list and attachment_read, over the files attached to the session a tool call runs in
   # (docs/FILES.md). They read the storage seam and the `files` seam at each call, and the caller of the call; with no file store

@@ -175,10 +175,10 @@ function sessionShape(modes: readonly string[]) {
   };
 }
 
-export function spec(name: string, description: string, shape: z.ZodType, seconds: number): AiToolSpec {
+export function spec(name: string, description: string, shape: z.ZodType, seconds: number, access: AiToolAccess = AiToolAccess.Read): AiToolSpec {
   return AiToolSpecSchema.parse({
     tool: { name, description, inputSchema: modelSchemaOf(shape) },
-    access: AiToolAccess.Read,
+    access,
     timeoutSeconds: seconds,
   });
 }

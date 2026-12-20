@@ -124,7 +124,7 @@ async function projectOf(unit: LookupUnit, conversationId: string | null): Promi
       return { sessionId: own.id, projectId: parentBound.projectId };
     }
   }
-  throw new SessionRefused(AiErrorCode.NoProject, "this chat is not attached to a project: attach a project before using worktree tools");
+  throw new SessionRefused(AiErrorCode.ProjectNotFound, "this chat is not attached to a project: attach a project before using worktree tools");
 }
 
 export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {

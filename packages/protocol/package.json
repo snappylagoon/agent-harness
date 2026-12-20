@@ -23,6 +23,7 @@
     "./MilestoneState": "./src/MilestoneState.ts",
     "./TaskFolderPhase": "./src/TaskFolderPhase.ts",
     "./TextSourceKind": "./src/TextSourceKind.ts",
+    "./TranscriptMessages": "./src/TranscriptMessages.ts",
     "./TaskFolderErrorReason": "./src/TaskFolderErrorReason.ts",
     "./*": {
       "repo": "./src/*.ts"

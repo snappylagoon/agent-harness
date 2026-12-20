@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { FEED_KINDS } from "@agent-harness/protocol";
+import { AiMessageSource, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { AiTurnOutcome } from "../../packages/agent/src/records/Outcome";
 
@@ -155,6 +156,26 @@ describe("hidden notes", () => {
     const user = { role: "user", content: [note("folders"), note("git"), { kind: "text", text: "save it" }] };
     expect(fold([line(1, FeedKind.messageAppended, { message: user })], emptyLiveTurn("", "t1")).userText).toBe("save it");
   });
+});
+
+test("compaction is hidden in live and stored chat while identical user text remains visible", () => {
+  const prompt = "Summary of the earlier conversation";
+  const user = { role: "user", content: [{ kind: "text", text: prompt }] };
+  const summary = { role: "step", content: [{ kind: "extension", type: SUMMARIZED_EXTENSION, summaryMessageId: "summary" }] };
+  const messages = [user, text("Before compaction"), user, summary, text("After compaction")];
+  const live = viewOfLive(fold(messages.map((message, index) => line(index + 1, FeedKind.messageAppended, {
+    message,
+    ...(index === 2 ? { producedBy: AiMessageSource.Summary } : {}),
+  }))), "t1");
+  const stored = viewOfTranscript({
+    turn: { id: "t1", state: "running" },
+    messages: messages.map((message, sequence) => ({ id: sequence === 2 ? "summary" : `m${sequence}`, sequence, message })),
+    toolCalls: [], separators: [],
+  } as unknown as TranscriptTurn);
+  for (const view of [live, stored]) {
+    expect(view.userMessages.map(({ text }) => text)).toEqual([prompt]);
+    expect(view.parts).toEqual([{ kind: "text", text: "Before compaction" }, { kind: "text", text: "After compaction" }]);
+  }
 });
 
 describe("delegate results in a turn's user messages", () => {

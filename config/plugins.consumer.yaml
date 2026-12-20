@@ -35,6 +35,8 @@ plugins:
   # the three delegate talk tools (agent_message, agent_session, agent_ask_parent) a lead and its delegates talk with
   - id: delegate-talk
     module: "@agent-harness/plugin-tools/DelegateTalk"
+  - id: tools-worktrees
+    module: "@agent-harness/plugin-tools/Worktrees"
   # the agents catalogue (docs/AGENTS.md): the shipped examples, and the files of AGENT_HARNESS_AGENTS_DIR when it is set
   - id: agents-directory
     module: "@agent-harness/plugin-agents/Directory"

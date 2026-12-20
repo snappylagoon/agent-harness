@@ -532,6 +532,7 @@ What folds into the drawer and what stays out, by part of the turn, in order:
 | another delegation that returns a job handle | outside, with its child session controls |
 | a call waiting for an approval or an answer | outside: a person must see it, a closed drawer never hides it |
 | a message said while the turn worked (a steer), a sub-agent report | outside, where it came |
+| an automatic context compaction summary | model context only, omitted from the live and saved chat |
 | the last text of the turn, with no step after it | outside: the final message (while the turn still works, the last text so far is folded with the steps) |
 | the error of a failed turn, the state badge, usage and the message actions | outside |
 
@@ -539,7 +540,7 @@ The drawer of each chunk is put where its first folded step was, and the chunks 
 
 **Time.** A finished turn is measured by its own times, so it reads the same after a reload: `endedAt - startedAt` (`started_at` and `ended_at` of the stored turn; for a turn that has just ended in the live view, the `at` of its first feed line and of `turn.ended`). A live turn counts from `startedAt` to now (a feed with no `at` counts from when the row first showed); a stored turn with no times says "Worked" with no length. The format is `7s`, `1m 16s`, `59m 59s`, `1h`, `1h 2m` (a zero part is left out; `formatElapsed`). The wall time includes the time a turn waited for a person.
 
-**The drawer state** is one choice per turn id kept in memory while the app is open (`WorkDrawerState.ts`, not saved): none is closed, a press toggles it, and a card that draws again keeps it. So a turn that was working and never opened stays closed when it ends (and one the person opened keeps its open choice). The row of a working turn is a real button too (the same per-turn choice opens every chunk of the turn), and its content, like a worked turn's, is a region named "Work steps". The row of a worked turn is a real button (`aria-expanded`, `aria-controls`, Enter and Space, a focus ring); its content is a region named "Work steps". The `skill.loaded` rows of the live feed stay above the messages, not in the drawer.
+**The drawer state** is kept in memory per chunk of steps while the app is open (`WorkDrawerState.ts`). Each drawer starts closed, toggles independently, and keeps its open state when the turn ends. Both working and worked rows are buttons with a region named "Work steps". Live `skill.loaded` rows stay above the messages.
 
 **Scrolling.** When the turn ends the steps fold and the end of the chat stays in view (the follow machine keeps the pin). Opening a closed drawer by hand while the chat is pinned releases the pin (`FollowEventType.WorkOpened`, `ScrollFollow.ts`), so the content that grows is above the end and the pressed row stays where the pointer is; scrolling back to the end follows again. The feather rule is unchanged. The real layout was checked in Edge with the demo-only page `apps/agent-harness-app/work-fixture.html` (`bun x vite` in the app, then `/work-fixture.html?theme=dark`, `?only=working|waiting|worked|agent|failed|failedEarly|none`, `?pad=6`; not part of the build).
 

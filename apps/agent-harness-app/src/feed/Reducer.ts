@@ -2,6 +2,7 @@ import { TURN_TRIGGERS, parseDelegateResults } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
+import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
@@ -247,6 +248,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     }
     case FeedKind.messageAppended: {
       const message = asDict(event["message"]);
+      if (pick(event, "producedBy", "produced_by") === AiMessageSource.Summary) return state;
       const text = textOf(message);
       if (message["role"] === "user") {
         const { results, rest } = parseDelegateResults(text);

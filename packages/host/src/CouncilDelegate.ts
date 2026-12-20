@@ -1,14 +1,13 @@
-import { AiAgent, AiToolErrorKind, AiToolUnion, AiTurnOutcome, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, aiToolError, builtinTools } from "@agent-harness/agent";
+import { AiAgent, AiToolAccess, AiToolErrorKind, AiToolUnion, AiTurnOutcome, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, aiToolError, builtinTools } from "@agent-harness/agent";
 import { usageTotal } from "@agent-harness/agent/records/Usage";
-import { AiErrorCode, ASK_PARENT, HARNESS_IDS, HARNESS_NAME } from "@agent-harness/core";
+import { AiErrorCode, ASK_PARENT, HARNESS_IDS, HARNESS_NAME, ISSUE_READ } from "@agent-harness/core";
+import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import { isCouncilConversation, CouncilRunMode, MemberKind, memberTools, usesDelegate, type CouncilInvocation, type CouncilOrigin, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { delegateTalkToolSpecs } from "@agent-harness/sessions";
 import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
-
-const COUNCIL_MAX_SECONDS = 120;
 
 export async function invokeCouncilDelegate(
   host: IHost,
@@ -36,7 +35,7 @@ export async function invokeCouncilDelegate(
   const catalogId = member.kind === MemberKind.Agent ? member.agentId : null;
   const name = catalogId ?? (prepare === undefined ? "council-member" : "council-chair");
   const ask = native ? undefined : input.ask;
-  const runtime = ask === undefined ? files : new AiToolUnion([files, new HostedTool(delegateTalkToolSpecs(COUNCIL_MAX_SECONDS)[ASK_PARENT]!, async ({ text }, _caller, { signal }) => {
+  const runtime = ask === undefined ? files : new AiToolUnion([files, new HostedTool(delegateTalkToolSpecs()[ASK_PARENT]!, async ({ text }, _caller, { signal }) => {
     if (typeof text !== "string" || text.trim() === "" || text.length > 8_000) {
       return aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "Enter a question for the person who started the council.", false);
     }
@@ -45,7 +44,7 @@ export async function invokeCouncilDelegate(
       return (await env.uow.turns.tailOfTimeline(input.origin.timelineId, 1))[0]?.id ?? null;
     }, "council.question.anchor");
     return scrubPatterns(await ask(scrubPatterns(text).text, afterTurnId, signal)).text;
-  })]);
+  }, null)]);
   try {
     return await host.withEnv(async (env) => {
       const validateInUnit = async (unitEnv: SessionEnv): Promise<void> => {
@@ -63,6 +62,9 @@ export async function invokeCouncilDelegate(
       if (((native || catalogId !== null) && env.agents === null) || (catalogId !== null && env.agentCatalog == null)) throw new Error("Council agents require the host session runtime");
       const parent = await loadSession(env, origin.sessionId, origin.caller, { action: SessionAction.Run });
       const config = await sessionConfigOf(env, parent);
+      const board = !native && catalogId !== null && await env.uow.sessionProjects.get(parent.id) !== null
+        ? new RegistryToolRuntime(host.kernel.root, [ISSUE_READ], AiToolAccess.Read)
+        : null;
       const callId = input.callId ?? input.runId;
       const delegateEnv: SessionEnv = {
         ...env,
@@ -81,8 +83,9 @@ export async function invokeCouncilDelegate(
         },
       };
       const runner = new SessionDelegateRunner(delegateEnv, { startTurn, executeTurn }, parent.id, origin.turnId, null, config.agent?.permissions ?? {}, undefined, native ? undefined : {
-        runtime,
-        tools: ask === undefined ? tools : [...tools, ASK_PARENT],
+        runtime: board === null ? runtime : new AiToolUnion([runtime, board]),
+        tools: [...tools, ...(board === null ? [] : [ISSUE_READ]), ...(ask === undefined ? [] : [ASK_PARENT])],
+        skills: catalogId !== null,
         permissions: {},
         validate: () => validateInUnit(env),
         validateInUnit,
@@ -105,7 +108,7 @@ export async function invokeCouncilDelegate(
         instructions: input.instructions,
         ...(modelOverride === undefined ? {} : { model: modelOverride }),
         ...(member.reasoning === undefined ? {} : { reasoning: member.reasoning }),
-        budget: { maxSeconds: COUNCIL_MAX_SECONDS },
+        budget: {},
       });
       input.signal.throwIfAborted();
       if (result.response.status !== AiTurnOutcome.Completed) throw new Error(`Council agent ended with ${result.response.status}`);

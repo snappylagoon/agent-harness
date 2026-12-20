@@ -1,10 +1,10 @@
 import { cn } from "cn";
-import { Loader2Icon } from "lucide-react";
+import { BotIcon, Loader2Icon } from "lucide-react";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
 import { CollapsibleContent } from "@/components/ui/collapsible";
-import { TraceCollapsible, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { TurnStage } from "../../feed/TurnStage";
 import { Placement, WorkPhase, activityOf, activityText, elapsedOf, formatElapsed, turnSpinnerStatus } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
@@ -19,12 +19,11 @@ function useWorkingLength(view: TurnView): string | null {
   return formatElapsed(Math.max(0, elapsedOf({ live: true, startedAt: view.startedAt ?? seen, endedAt: null }, now) ?? 0));
 }
 
-function WorkingTitle({ view, activity, active }: { readonly view: TurnView; readonly activity: string | null; readonly active: boolean }): ReactNode {
+function WorkingTitle({ view, activity, active, label }: { readonly view: TurnView; readonly activity: string | null; readonly active: boolean; readonly label?: string }): ReactNode {
   const length = useWorkingLength(view);
-  const label = length === null ? "Working" : `Working for ${length}`;
   return (
     <TraceTitle data-slot="work-header" aria-live="off" className={cn("tabular-nums", active && "shimmer")}>
-      {label}
+      {label ?? (length === null ? "Working" : `Working for ${length}`)}
       {activity === null ? null : (
         <>
           {" · "}
@@ -35,7 +34,7 @@ function WorkingTitle({ view, activity, active }: { readonly view: TurnView; rea
   );
 }
 
-function WorkingDrawer({ drawerId, view, active, harnessName, children }: { readonly drawerId: string; readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly children: ReactNode }): ReactNode {
+function WorkingDrawer({ drawerId, view, active, harnessName, label, children }: { readonly drawerId: string; readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
   const text = active && hasOutput ? activityText(activityOf(view)) : null;
@@ -43,7 +42,8 @@ function WorkingDrawer({ drawerId, view, active, harnessName, children }: { read
     <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(drawerId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
         <TraceLine status={active ? "running" : undefined}>
-          <WorkingTitle view={view} activity={text} active={active} />
+          {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
+          <WorkingTitle view={view} activity={text} active={active} label={label} />
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
@@ -56,14 +56,15 @@ function WorkingDrawer({ drawerId, view, active, harnessName, children }: { read
   );
 }
 
-function WorkDrawer({ drawerId, view, children }: { readonly drawerId: string; readonly view: TurnView; readonly children: ReactNode }): ReactNode {
+function WorkDrawer({ drawerId, view, label, children }: { readonly drawerId: string; readonly view: TurnView; readonly label?: string; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const length = formatElapsed(elapsedOf(view, 0));
   return (
     <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(drawerId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
         <TraceLine>
-          <TraceTitle>{length === null ? "Worked" : `Worked for ${length}`}</TraceTitle>
+          {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
+          <TraceTitle>{label ?? (length === null ? "Worked" : `Worked for ${length}`)}</TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
@@ -91,18 +92,21 @@ export function WorkLayout({
   nodes: parts,
   tail,
   harnessName = null,
+  label,
 }: {
   readonly view: TurnView;
   readonly work: TurnWork;
   readonly nodes: readonly ReactNode[];
   readonly tail: ReactNode;
   readonly harnessName?: string | null;
+  readonly label?: string;
 }): ReactNode {
   if (work.phase === WorkPhase.Queued) return null;
   const nodes = parts.map((node, at) => (at === work.final ? <div key="final" data-anchor={FINAL_ANCHOR} className="min-w-0">{node}</div> : node));
   if (work.phase === WorkPhase.Plain) {
     return (
       <>
+        {label === undefined ? null : <TraceLine><TraceIcon><BotIcon /></TraceIcon><TraceTitle>{label}</TraceTitle></TraceLine>}
         {nodes.map((node, at) => (
           <Fragment key={at}>{node}</Fragment>
         ))}
@@ -124,18 +128,19 @@ export function WorkLayout({
     else chunks.push({ at: index, nodes: [step] });
   });
   const running = working && view.state === TurnStage.Running;
-  if (running && chunks.length === 0) chunks.push({ at: nodes.length, nodes: [] });
+  if ((running || label !== undefined) && chunks.length === 0) chunks.push({ at: nodes.length, nodes: [] });
   const drawerAt = new Map<number, ReactNode>(
     chunks.map((chunk, index) => {
       const isLast = index === chunks.length - 1;
       const children = isLast ? [...chunk.nodes, tail] : chunk.nodes;
       const drawerId = `${view.turnId}:${chunk.at}`;
+      const drawerLabel = index === 0 ? label : undefined;
       const drawer = working ? (
-        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} active={running && isLast} harnessName={harnessName}>
+        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} active={running && isLast} harnessName={harnessName} label={drawerLabel}>
           {children}
         </WorkingDrawer>
       ) : (
-        <WorkDrawer key={drawerId} drawerId={drawerId} view={view}>
+        <WorkDrawer key={drawerId} drawerId={drawerId} view={view} label={drawerLabel}>
           {children}
         </WorkDrawer>
       );

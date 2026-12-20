@@ -28,6 +28,7 @@ export class HostedTool implements IAiToolRuntime {
   constructor(
     private readonly spec: AiToolSpec,
     private readonly answer: HostedAnswer,
+    private readonly timeoutSeconds: number | null = spec.timeoutSeconds ?? 15,
   ) {}
 
   async tools(enabled: AiToolList): Promise<AiToolSpec[]> {
@@ -39,9 +40,14 @@ export class HostedTool implements IAiToolRuntime {
     if (call.tool !== name || !aiToolListLists(call.enabled, name)) {
       return aiToolFailedWith(AiToolErrorKind.Denied, "not_enabled", `${call.tool} is not a tool of this session`, false);
     }
-    const seconds = this.spec.timeoutSeconds ?? 15;
+    const seconds = this.timeoutSeconds;
+    const answer = (signal: AbortSignal) => this.answer(call.input, call.caller, {
+      conversationId: call.conversationId ?? null, callId: call.callId, signal,
+    });
     try {
-      const found = await withTimeout(seconds, timeout => this.answer(call.input, call.caller, { conversationId: call.conversationId ?? null, callId: call.callId, signal: call.signal === undefined ? timeout : AbortSignal.any([timeout, call.signal]) }));
+      const found = seconds === null
+        ? await answer(call.signal ?? new AbortController().signal)
+        : await withTimeout(seconds, timeout => answer(call.signal === undefined ? timeout : AbortSignal.any([timeout, call.signal])));
       if (found instanceof AiToolFiles) return aiToolCompleted(shown(found.text, MAX_OUTPUT_CHARS), null, found.files);
       if (typeof found !== "string") {
         const error = AiToolErrorSchema.parse(found);

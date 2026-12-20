@@ -233,13 +233,18 @@ describe("running the summary operation by hand", () => {
   });
 });
 
-test("a failed title on the opening turn keeps its first sentence without retrying on the next turn", async () => {
+test.each(["invalid response", "unsaved result"])("automatic titles retry after an %s and stop after saving a generated title", async (failureMode) => {
   const model = new RoutedModel();
-  model.title = "not valid JSON";
+  model.title = failureMode === "invalid response" ? "not valid JSON" : TITLE;
+  let canSave = false;
   const { host } = await open({
     agents: new StaticAgentSource((_session, config, commit) => new AiAgent("agent", {
       model: "test:m", client: model, commit, graph: chatGraph(config),
     })),
+    screen: (text) => {
+      if (!canSave && text === "Lisbon Trip") throw new Error("Could not save title");
+      return text;
+    },
   }, { model });
   const sessionId = await newSession(host);
   const scope = { caller: ann, sessionId };
@@ -247,12 +252,20 @@ test("a failed title on the opening turn keeps its first sentence without retryi
   const first = await host.generate({ ...scope, message: "Plan the Lisbon trip." });
   const attempted = model.operationRequests("title").length;
   expect(attempted).toBeGreaterThan(0);
-  model.title = TITLE;
-  await host.generate({ ...scope, message: "Book the hotel." });
-  expect(model.operationRequests("title")).toHaveLength(attempted);
-  const { items } = await host.listOperationRuns({ ...scope, operation: TITLE_OP });
-  expect(new Set(items.map((run) => run.turnId))).toEqual(new Set([first.turn.id]));
   expect((await host.getSession(scope)).session.title).toBe("Plan the Lisbon trip");
+  canSave = true;
+  model.title = TITLE;
+  const second = await host.generate({ ...scope, message: "Book the hotel." });
+  const afterSuccess = model.operationRequests("title").length;
+  expect(afterSuccess).toBeGreaterThan(attempted);
+  const named = (await host.getSession(scope)).session;
+  expect(named.title).toBe("Lisbon Trip");
+  model.title = '{"title":"Hotel Booking"}';
+  await host.generate({ ...scope, message: "Check flights." });
+  expect(model.operationRequests("title")).toHaveLength(afterSuccess);
+  const { items } = await host.listOperationRuns({ ...scope, operation: TITLE_OP });
+  expect(new Set(items.map((run) => run.turnId))).toEqual(new Set([first.turn.id, second.turn.id]));
+  expect((await host.getSession(scope)).session).toMatchObject({ title: "Lisbon Trip", titleRunId: named.titleRunId });
 });
 
 describe("running the title operation by hand", () => {

@@ -43,7 +43,7 @@ import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, useCouncilTranscript } from "../../features/council/CouncilTranscript";
-import { COUNCIL_SESSION_TYPE, CouncilRunMode, RunPhase, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE, CouncilRunMode, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessModels } from "../../features/models/UseHarnessModels";
@@ -516,7 +516,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   const index = hidden + offset;
                   const councilActivity = councilRows.get(view.turnId);
                   const inlineCouncil = councilActivity?.filter(({ run }) => run.mode === CouncilRunMode.Conversation);
-                  const councilAnswer = inlineCouncil?.find(({ run, kind }) => kind === "started" && run.state.phase === RunPhase.Completed)?.run;
+                  const councilRun = inlineCouncil?.find(({ kind }) => kind === "started")?.run;
                   return (
                   <Fragment key={slotKey(view.turnId)}>
                   <MessageScrollerItem messageId={slotKey(view.turnId)}>
@@ -532,7 +532,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       modelName={modelName}
                       sessionType={session.data?.session.sessionType ?? null}
                       harnessName={activeHarnessName}
-                      councilAnswer={councilAnswer}
+                      councilRun={councilRun ?? (view.live && view.parts.length === 0 && session.data !== undefined
+                        && isCouncilConversation(session.data.session) ? null : undefined)}
                       beforeAnswer={inlineCouncil?.length ? <CouncilTranscriptRows rows={inlineCouncil} sessionId={sessionId} inline /> : undefined}
                       actions={{
                         onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),

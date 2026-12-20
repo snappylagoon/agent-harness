@@ -501,9 +501,10 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     return copy;
   }
 
-  withToolRuntime(runtime: IAiToolRuntime): AiAgent {
+  withToolRuntime(runtime: IAiToolRuntime, { skills = false }: { readonly skills?: boolean } = {}): AiAgent {
     const copy = Object.create(this) as AiAgent;
-    Object.defineProperty(copy, "tools", { value: runtime });
+    const loadedLater = skills ? onDemand(this.agentDefaults.skills) : [];
+    Object.defineProperty(copy, "tools", { value: loadedLater.length === 0 ? runtime : withOwnTools(runtime, skillsRuntime(loadedLater, this.skillsTaken)) });
     Object.defineProperty(copy, "catalog", { value: null });
     Object.defineProperty(copy, "progressive", { value: false });
     return copy;

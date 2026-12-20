@@ -236,11 +236,14 @@ export class CouncilRunner {
   private transition(active: ActiveRun, event: RunEvent): Promise<RunState> {
     return this.update(active, (run) => {
       const state = stepRun(run.state, event, run.preset.minimumReplies);
-      return state === run.state ? null : { state };
+      if (state === run.state) return null;
+      return state.phase === RunPhase.Synthesizing && run.state.phase !== RunPhase.Synthesizing
+        ? { state, synthesisStartedAt: Date.now() }
+        : { state };
     }).then((run) => run.state);
   }
 
-  private update(active: ActiveRun, change: (run: StoredRun) => Partial<Pick<StoredRun, "state" | "questions" | "memberSessions">> | null): Promise<StoredRun> {
+  private update(active: ActiveRun, change: (run: StoredRun) => Partial<Pick<StoredRun, "state" | "questions" | "memberSessions" | "synthesisStartedAt">> | null): Promise<StoredRun> {
     const next = active.transitions.then(async () => {
       const patch = change(active.run);
       if (patch !== null) {
@@ -311,23 +314,18 @@ export class CouncilRunner {
 
   private async coordinate(port: CouncilPort, active: ActiveRun, prepare: (parent: CouncilOrigin) => Promise<string>): Promise<Reply | null> {
     const { run, controller } = active;
-    const deadline = new AbortController();
-    const signal = AbortSignal.any([controller.signal, deadline.signal]);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const signal = controller.signal;
     try {
-      return await port.coordinate({
+      return await withAbort(signal, () => port.coordinate({
         runId: run.id, origin: run.brief.origin, member: run.chair ?? { kind: MemberKind.Model, model: run.preset.chair, reasoning: run.preset.chairReasoning },
         instructions: run.preset.instructions, prompt: run.focus, signal, mode: CouncilRunMode.Background,
       }, async (parent) => {
         const reports = await prepare(parent);
         signal.throwIfAborted();
-        timer = setTimeout(() => deadline.abort(), run.preset.timeoutSeconds * 1000);
         return reports;
-      });
+      }));
     } catch {
       return null;
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -336,8 +334,7 @@ export class CouncilRunner {
     const { preset, brief, focus } = run;
     const started = await this.transition(active, { kind: RunEventKind.Started, count: preset.members.length });
     if (started.phase !== RunPhase.Deliberating) return;
-    const timeout = AbortSignal.timeout(preset.timeoutSeconds * 1000);
-    const signal = AbortSignal.any([controller.signal, timeout]);
+    const signal = controller.signal;
     const prompt = JSON.stringify({ question: focus, ...(brief.context === "" ? {} : { context: brief.context }) });
     await Promise.all(preset.members.map(async (member, index) => {
       let result: Extract<RunEvent, { kind: typeof RunEventKind.MemberSettled }>["result"];
@@ -356,9 +353,7 @@ export class CouncilRunner {
         }));
         result = { status: MemberStatus.Completed, reply: { ...reply, text: limited(reply.text, 5000) } };
       } catch {
-        result = controller.signal.aborted ? { status: MemberStatus.Canceled }
-          : timeout.aborted ? { status: MemberStatus.TimedOut }
-          : { status: MemberStatus.Failed, reason: "The member could not reply." };
+        result = signal.aborted ? { status: MemberStatus.Canceled } : { status: MemberStatus.Failed, reason: "The member could not reply." };
       }
       await this.transition(active, { kind: RunEventKind.MemberSettled, index, result });
     }));
@@ -378,7 +373,7 @@ export class CouncilRunner {
     const { run, controller } = active;
     if (run.state.phase !== RunPhase.Synthesizing) return;
     const { attempt, members } = run.state;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(run.preset.timeoutSeconds * 1000)]);
+    const signal = controller.signal;
     const prompt = this.chairBrief(run, members);
     let answer;
     try {

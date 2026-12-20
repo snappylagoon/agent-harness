@@ -17,6 +17,8 @@ export function chatGraph(config: SessionConfig): AiGraph {
     summarizeOverRatio: summarize ? summary.over_ratio : null,
     keepRecentTurns: summary.keep_recent_turns ?? KEEP_RECENT_TURNS,
     title: title.enabled,
+    // Managed turns gate title generation on the saved title, not a graph message.
+    titleOnce: false,
     titleGuidance: title.options.guidance ?? null,
     facts: facts.enabled,
     kinds: facts.options.kinds ?? null,

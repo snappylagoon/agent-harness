@@ -76,7 +76,8 @@ export const presetSchema = z.strictObject({
   chairReasoning: AiReasoningEffortSchema.optional(),
   instructions: z.string().trim().max(2000),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS),
-  timeoutSeconds: z.number().int().min(1).max(600),
+  // Accept saved presets from before Council used session limits.
+  timeoutSeconds: z.number().int().min(1).max(600).optional(),
 }).refine((preset) => preset.minimumReplies <= preset.count && preset.count <= preset.members.length, {
   path: ["count"], message: "Choose a count between the minimum replies and roster size.",
 });
@@ -99,7 +100,7 @@ export function usesNativeHarness(member: Member): boolean {
 }
 
 export function builtInPreset(id: string, model: string): Preset | undefined {
-  const common = { count: 3, chair: model, minimumReplies: 2, timeoutSeconds: 120 };
+  const common = { count: 3, chair: model, minimumReplies: 2 };
   switch (id) {
     case DEFAULT_PRESET:
       return {

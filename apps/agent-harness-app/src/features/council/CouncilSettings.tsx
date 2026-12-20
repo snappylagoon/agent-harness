@@ -82,7 +82,6 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
       <div className="grid gap-3 sm:grid-cols-3">
         <label>Default count<Input aria-label="Council default count" type="number" min={1} max={draft.members.length} value={draft.count} onChange={(event) => setDraft({ ...draft, count: Number(event.target.value) })} /></label>
         <label>Minimum replies<Input aria-label="Council minimum replies" type="number" min={1} max={draft.count} value={draft.minimumReplies} onChange={(event) => setDraft({ ...draft, minimumReplies: Number(event.target.value) })} /></label>
-        <label>Deadline (seconds)<Input aria-label="Council deadline" type="number" min={1} max={600} value={draft.timeoutSeconds} onChange={(event) => setDraft({ ...draft, timeoutSeconds: Number(event.target.value) })} /></label>
       </div>
       <div className="space-y-1">
         <p>Chair model</p>

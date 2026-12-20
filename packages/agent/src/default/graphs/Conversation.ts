@@ -16,6 +16,7 @@ export type ConversationGraphOptions = {
   keepRecentTurns?: number;
   keepRecentBatches?: number | null;
   title?: boolean;
+  titleOnce?: boolean;
   titleGuidance?: string | null;
   facts?: boolean;
   turnSummary?: boolean;
@@ -66,7 +67,7 @@ export function conversationGraph(options: ConversationGraphOptions = {}): AiGra
 
   if (title) {
     graph = graph
-      .prepend(new Alongside([new Title({ once: true, guidance: options.titleGuidance ?? null })]))
+      .prepend(new Alongside([new Title({ once: options.titleOnce ?? true, guidance: options.titleGuidance ?? null })]))
       .prepend(new FirstTitle());
   }
 

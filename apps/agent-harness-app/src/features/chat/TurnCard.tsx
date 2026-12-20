@@ -48,13 +48,13 @@ export type TurnCardProps = {
   readonly editAsked?: number;
   readonly harnessName?: string | null;
   readonly beforeAnswer?: ReactNode;
-  readonly councilAnswer?: CouncilRun | undefined;
+  readonly councilRun?: CouncilRun | null | undefined;
 };
 
 export { turnSpinnerStatus } from "../../feed/TurnWork";
 
 
-function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer, councilAnswer }: TurnCardProps) {
+function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer, councilRun }: TurnCardProps) {
   probeRender(`turn:${view.turnId}`);
   usePublishBusy(sessionId, isLast, busy);
   const [editing, setEditing] = useState<string | null>(null);
@@ -134,7 +134,7 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       <TurnSeparators separators={view.separators} modelName={modelName} />
       <SkillLoadedRows loads={view.skillLoads} />
       <SkillToolsRows checks={view.skillChecks} />
-      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} beforeAnswer={beforeAnswer} councilAnswer={councilAnswer} />
+      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} beforeAnswer={beforeAnswer} councilRun={councilRun} />
       <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
     </article>
   );

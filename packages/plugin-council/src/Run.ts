@@ -70,6 +70,7 @@ export interface CouncilRun {
   readonly brief: { readonly context: string; readonly origin?: { readonly timelineId: string; readonly turnId: string | null } };
   readonly contextSource?: "explicit";
   readonly startedAt?: number;
+  readonly synthesisStartedAt?: number;
   readonly memberSessions?: Readonly<Record<number, string>>;
   readonly questions?: readonly CouncilQuestion[];
   readonly state: RunState;
@@ -78,7 +79,6 @@ export interface CouncilRun {
 export const RunEventKind = {
   Started: "started",
   MemberSettled: "member_settled",
-  Deadline: "deadline",
   ChairCompleted: "chair_completed",
   ChairFailed: "chair_failed",
   ChairRetried: "chair_retried",
@@ -90,7 +90,7 @@ export const RunEventKind = {
 export type RunEvent =
   | { readonly kind: typeof RunEventKind.Started; readonly count: number }
   | { readonly kind: typeof RunEventKind.MemberSettled; readonly index: number; readonly result: Settled }
-  | { readonly kind: typeof RunEventKind.Deadline | typeof RunEventKind.ChairRetried | typeof RunEventKind.Canceled | typeof RunEventKind.WorkerLost }
+  | { readonly kind: typeof RunEventKind.ChairRetried | typeof RunEventKind.Canceled | typeof RunEventKind.WorkerLost }
   | { readonly kind: typeof RunEventKind.ChairCompleted; readonly attempt: number; readonly answer: Reply; readonly mode?: CouncilRunMode }
   | { readonly kind: typeof RunEventKind.ChairFailed; readonly attempt: number }
   | { readonly kind: typeof RunEventKind.DeliveryFinished; readonly delivery: typeof DeliveryState.Delivered | typeof DeliveryState.Failed };
@@ -121,10 +121,6 @@ export function stepRun(state: RunState, event: RunEvent, minimumReplies: number
         ? ready(members, minimumReplies)
         : { ...state, members };
     }
-    case RunEventKind.Deadline:
-      return state.phase === RunPhase.Deliberating
-        ? ready(closeMembers(state.members, { status: MemberStatus.TimedOut }), minimumReplies)
-        : state;
     case RunEventKind.ChairCompleted:
       return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt
         ? { phase: RunPhase.Completed, members: state.members, answer: event.answer, delivery: event.mode === CouncilRunMode.Conversation ? DeliveryState.Inline : DeliveryState.Pending }

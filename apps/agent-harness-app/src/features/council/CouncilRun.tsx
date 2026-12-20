@@ -108,7 +108,6 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
       <dt>Question</dt><dd className="break-words">{run.focus || "Current discussion"}</dd>
       <dt>Chair</dt><dd>{run.chair === undefined ? run.preset.chair : memberLabel(run.chair)}</dd>
       <dt>Minimum replies</dt><dd>{run.preset.minimumReplies}</dd>
-      <dt>Deadline</dt><dd>{run.preset.timeoutSeconds} seconds</dd>
     </dl>
     {run.brief.context === "" ? null : <details><summary className="cursor-pointer">Saved context</summary><pre className="whitespace-pre-wrap break-words text-xs">{run.brief.context}</pre></details>}
     {run.state.phase === RunPhase.Failed ? <p role="alert">Council failed: {run.state.failure.kind === "quorum" ? "too few successful replies" : run.state.failure.kind === "chair" ? "the chair could not prepare an answer" : "the worker was lost"}. Saved replies are below.</p> : null}

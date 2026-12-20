@@ -8,6 +8,8 @@ Use **Presets** in the Council header to save the complete member roster and cha
 
 A Council chat is a regular session with the selected chair as its lead agent. Your message appears in the transcript before Council starts. Each message starts one child session per member with the question, recent Council messages, and the selected skills and workspace references. After the members settle, the chair synthesizes their reports in the same chat turn. Expand **Message from Council** for the answer and individual replies. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
 
+Members using the built-in harness and a saved agent such as Agha can use `skills` to discover and load that agent's available skills. In a project chat with Task Board enabled, they can use `issue_read` to inspect the board alongside their workspace file tools. These members return findings in their reports. Task Board mutations and review submissions stay in the regular Task Board workflow.
+
 When automatic naming is enabled, Council chats use the first message to set an initial title before members respond. This title is saved even if the run fails. Council children inherit the regular sub-agent step budget, which is unlimited by default.
 
 Members using the internal harness run with Council's workspace read tools where configured. They can ask the person in chat for clarification. Installed harnesses run their selected agents with their own tool and approval settings.
@@ -37,6 +39,6 @@ Choose a chair model and an ordered roster in **Settings → Council**. Edits to
 
 Council members run as inspectable child sessions, including custom cards that only select a model. Council's workspace tools are file read, glob, and grep. The chair sees member roles and replies. Run details show identities, child sessions, and reported costs.
 
-The chair starts after the members settle or the deadline expires. If too few members reply, Council shows the failure and saves any replies. If the chair fails, retry it with the saved replies. If the answer is ready but hasn't reached the chat, use **Send answer** in the run details. Stopping a chat turn leaves a one-off Council running. Stopping a Council chat turn also stops its members.
+The chair starts after the members settle. Council uses the normal limits of the chat and child sessions, which have unlimited steps and time by default. In a Council chat, **Starting Chair Synthesis** opens the chair’s work in the same turn as your message. If too few members reply, Council shows the failure and saves any replies. A one-off Council can retry the chair with the saved replies, or use **Send answer** if delivery failed. Stopping a chat turn leaves a one-off Council running. Stopping a Council chat turn also stops its members.
 
 The desktop configuration enables `council`. The host checks `invoke_models` and `spawn_delegates` for the bundled plugin. The plugin stores presets in user scope and rosters and runs in session scope through plugin data. One-off chat delivery uses the normal turn queue and the run ID for deduplication.

@@ -59,10 +59,12 @@ export class RegistryToolRuntime implements IAiToolRuntime {
   constructor(
     private readonly ctx: Context,
     private readonly only: readonly string[] | null = null,
+    private readonly access: AiToolAccess | null = null,
   ) {}
 
   private ids(): string[] {
-    return this.ctx.tools.ids().filter((id) => this.only === null || this.only.includes(id));
+    return this.ctx.tools.ids().filter((id) =>
+      (this.only === null || this.only.includes(id)) && (this.access === null || accessOf(this.ctx.tools.require(id)) === this.access));
   }
 
   async tools(enabled: AiToolList): Promise<AiToolSpec[]> {

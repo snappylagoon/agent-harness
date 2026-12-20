@@ -2,12 +2,13 @@
 import { z } from "zod";
 
 import { givenStatements } from "@agent-harness/agent/records/Recall";
-import { PROJECT_ORCHESTRATOR_TITLE, REPO_PREFIX, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
+import { REPO_PREFIX, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
 import { AiFactsSchema, AiTitleSchema, AiTurnSummarySchema } from "@agent-harness/core/operations/Results";
 import type { AiFact } from "@agent-harness/core/operations/Results";
-import { OperationDecidedBy, OperationRunStatus, OperationTrigger } from "@agent-harness/core/operations/Run";
+import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/operations/Run";
 import type { OperationRun } from "@agent-harness/core/operations/Run";
 import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
+import { hasFinalTitle, hasPlaceholderTitle } from "./AutomaticTitle";
 import { effectiveAgentRef } from "./EffectiveAgent";
 import type { JournalPolicy } from "./JournalPolicy";
 import { boundaryOfScope, tombstoned } from "./MemoryTombstones";
@@ -58,7 +59,7 @@ export async function projectRun(scope: ProjectionScope, run: OperationRun): Pro
   switch (run.operation) {
     case OPERATIONS["title.generate"].id: {
       const made = AiTitleSchema.safeParse(run.result);
-      return made.success && (policy.title || run.trigger === OperationTrigger.Manual) ? await title(scope, run, made.data.text) : {};
+      return made.success && (policy.title || run.trigger === OperationTrigger.Manual) ? await title(scope, run, made.data.text, made.data.address) : {};
     }
     case OPERATIONS["summaries.session"].id: {
       const made = SummaryResultSchema.safeParse(run.result);
@@ -77,34 +78,22 @@ export async function projectRun(scope: ProjectionScope, run: OperationRun): Pro
   }
 }
 
-async function title(scope: ProjectionScope, run: OperationRun, text: string): Promise<ProjectedRefs> {
+async function title(scope: ProjectionScope, run: OperationRun, text: string, address: string): Promise<ProjectedRefs> {
   const screened = redactedText(text, scope.screen);
   if (screened === null) {
     console.warn(`the title of session ${scope.sessionId} is not kept: the host's screen failed on it`);
     return {};
   }
-  const session = await scope.uow.sessions.get(scope.sessionId);
+  const session = await scope.uow.sessions.get(scope.sessionId, { lock: true });
   if (session === null) {
     return {};
   }
-  if (run.trigger !== OperationTrigger.Manual && session.title !== null && !placeholderTitle(session) && !(await madeByFirstSentence(scope, session.titleRunId))) {
-    return {};
+  if (run.trigger !== OperationTrigger.Manual) {
+    if (address === FIRST_SENTENCE && session.title !== null && !hasPlaceholderTitle(session)) return {};
+    if (await hasFinalTitle(scope.uow, session)) return {};
   }
   await scope.uow.sessions.setTitle(scope.sessionId, screened, run.id);
   return { titleSet: true };
-}
-
-function placeholderTitle(session: { readonly title: string | null; readonly titleRunId: string | null }): boolean {
-  return session.titleRunId === null && session.title === PROJECT_ORCHESTRATOR_TITLE;
-}
-
-async function madeByFirstSentence(scope: ProjectionScope, runId: string | null): Promise<boolean> {
-  const prior = runId === null ? null : await scope.uow.operationRuns.get(runId);
-  if (prior === null || prior.decidedBy !== OperationDecidedBy.Executor) {
-    return false;
-  }
-  const result = prior.result as { address?: unknown } | null;
-  return result !== null && typeof result === "object" && result.address === FIRST_SENTENCE;
 }
 
 async function summary(

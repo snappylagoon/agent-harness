@@ -5,10 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
-import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, OPERATIONS, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE, OPERATIONS, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
+import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
+import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
+import { TASK_BOARD_SKILL_ID } from "@agent-harness/plugin-task-board";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
+import { OperationRunStatus } from "@agent-harness/core/operations/Run";
 
 import { goldenLabel } from "../support/Titles";
 
@@ -33,23 +37,59 @@ function registerCouncilAgents(host: Awaited<ReturnType<typeof openCouncilHost>>
   }
 }
 
-const openCouncilHost = (withBundledAgent = false) => createHost({
+const openCouncilHost = (withBundledAgent = false, board?: { projects: string; replies: readonly unknown[] }) => createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
-      { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/runs", "council/board-presets"] } },
-      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [{ text: "The test answer.", usage: { input: 108, output: 27 } }] } },
+      { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/runs", "council/board-presets", "council/presets"] } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: board?.replies ?? [{ text: "The test answer.", usage: { input: 108, output: 27 } }] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "council", module: "@agent-harness/plugin-council/Council" },
+      ...(board === undefined ? [] : [{ id: "task-board", module: "@agent-harness/plugin-task-board/TaskBoard" }]),
       ...(withBundledAgent ? [
         { id: "skills-internal", module: "@agent-harness/plugin-skills/Internal" },
         { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true } },
       ] : []),
     ],
     agent: { model: "fake:scripted" },
+    ...(board === undefined ? {} : { projects: board.projects }),
     embedding: "none",
     loops: { embedding: false, files: false, recovery: false, turns: false },
 });
+
+test("a Council Agha delegate discovers and loads the Task Board skill and reads its own project", async () => {
+  const projects = mkdtempSync(join(tmpdir(), "council-board-"));
+  const host = await openCouncilHost(true, { projects, replies: [
+    { tools: [{ name: SKILLS_TOOL, input: { op: "list", query: "task board" } }] },
+    { tools: [{ name: SKILLS_TOOL, input: { op: "load", skill_name: TASK_BOARD_SKILL_ID } }] },
+    { tools: [{ name: ISSUE_READ, input: { op: "list" } }] },
+    "Reviewed project tasks.",
+  ] });
+  try {
+    const { project } = await host.createProject({ caller, name: "Council board" });
+    const { project: other } = await host.createProject({ caller, name: "Separate board" });
+    const { session } = await host.createSession({ caller, project: project.id });
+    await host.createIssue({ caller, projectId: project.id, title: "Verify project release" });
+    await host.createIssue({ caller, projectId: other.id, title: "Separate board task" });
+    const reply = await invokeCouncilDelegate(host, {
+      runId: newId(), origin: { caller, sessionId: session.id, timelineId: session.activeTimelineId!, turnId: null },
+      member: { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, tools: [] }, instructions: "", prompt: "Review project tasks.",
+      signal: AbortSignal.timeout(10_000),
+    });
+    const child = await host.getTranscript({ caller, sessionId: reply.childSessionId! });
+    const output = child.items.flatMap(({ messages }) => messages.flatMap(({ message }) =>
+      message.content.flatMap((part) => part.kind === "tool_result" ? [part.output] : [])));
+    expect(output[0]).toContain(TASK_BOARD_SKILL_ID);
+    expect(output[1]).toContain(`Tools of this skill (available): ${ISSUE_READ}`);
+    expect(output[1]).toContain(`${ISSUE_WRITE} (missing)`);
+    expect(output[1]).toContain(`${ISSUE_REVIEW} (missing)`);
+    expect(output[2]).toContain("Verify project release");
+    expect(output[2]).not.toContain("Separate board task");
+  } finally {
+    await host.dispose();
+    rmSync(projects, { recursive: true, force: true });
+  }
+}, 20_000);
 
 test("Council board presets can be saved before a session and are private to the caller", async () => {
   const host = await openCouncilHost();
@@ -307,7 +347,8 @@ test.each(["conversation", "background"])("a %s Council runs the configured mode
       expect(item.turn.harness).toBe(HarnessId.Codex);
       expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
       const { turn } = await host.generate({ ...scope, message: "Consider the follow-up." });
-      expect((await host.listOperationRuns({ ...scope, turnId: turn.id, operation: OPERATIONS["title.generate"].id })).items).toEqual([]);
+      expect((await host.listOperationRuns({ ...scope, turnId: turn.id, operation: OPERATIONS["title.generate"].id })).items)
+        .toMatchObject([{ status: OperationRunStatus.Failed }]);
       expect((await host.getSession(scope)).session.title).toBe("Review this decision");
     }
   } finally {
@@ -424,24 +465,35 @@ test("a Council board uses its selected input and executes the configured chair"
   }
 }, 20_000);
 
-test("a Council question waits for its targeted reply while the chat stays available", async () => {
+test("a Council question and synthesis outlast a preset's legacy timeout while chat stays available", async () => {
   const host = await openCouncilHost();
   try {
     const port = host.councilPort;
     Object.defineProperty(host, "councilPort", { value: {
       ...port,
+      coordinate: (input: Parameters<typeof port.coordinate>[0], prepare: Parameters<typeof port.coordinate>[1]) => port.coordinate(input, async (parent) => {
+        const reports = await prepare(parent);
+        await Bun.sleep(1_100);
+        input.signal.throwIfAborted();
+        return reports;
+      }),
       invoke: async (input: Parameters<typeof port.invoke>[0]) => input.member.kind === MemberKind.Agent
         ? { text: await input.ask!("Which environment?", null, input.signal) }
         : { text: input.prompt.includes("Use staging") ? "Check staging" : "Before the reply" },
     } });
     const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
     const scope = { caller, sessionId: session.id };
-    const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: { preset: "code-plan", members: 1, focus: "Check the deployment" } });
+    const preset = await host.pluginDataCreate({
+      caller, plugin: COUNCIL_ID, collection: CouncilCollection.Presets, scopeKind: "user",
+      data: { ...builtInPreset("code-plan", "fake:scripted")!, timeoutSeconds: 1 },
+    });
+    const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: { preset: preset.id, members: 1, focus: "Check the deployment" } });
     if (result.kind !== "action" || !result.ok || result.effects[0] === undefined) throw new Error("Council did not start");
     const runId = result.effects[0];
     const readRun = async () => (await host.pluginDataGet({ caller, plugin: "council", collection: "runs", scopeKind: "session", scopeId: session.id, id: runId })).data as unknown as CouncilRun;
     const pending = await until(async () => (await readRun()).questions?.find((one) => one.status === CouncilQuestionStatus.Pending));
     expect(await host.startTurn({ ...scope, message: "Meanwhile, discuss another topic." })).toMatchObject({ turn: expect.anything() });
+    await Bun.sleep(1_100);
     const args = { run: runId, question: pending.id, text: "Use staging" };
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: true });
     await until(async () => {
@@ -465,10 +517,10 @@ const chairFailed = { phase: RunPhase.Failed, members: [completed], failure: { k
 const retried = { phase: RunPhase.Synthesizing, members: [completed], attempt: 2 } as const;
 
 test.each<readonly [string, RunState, RunEvent, number, RunState]>([
-  ["deadline with quorum", deliberating, { kind: RunEventKind.Deadline }, 1,
-    { phase: RunPhase.Synthesizing, members: [completed, { status: MemberStatus.TimedOut }], attempt: 1 }],
-  ["deadline below quorum", deliberating, { kind: RunEventKind.Deadline }, 2,
-    { phase: RunPhase.Failed, members: [completed, { status: MemberStatus.TimedOut }], failure: { kind: "quorum" } }],
+  ["the last member settles with quorum", deliberating, { kind: RunEventKind.MemberSettled, index: 1, result: { status: MemberStatus.Failed, reason: "No reply" } }, 1,
+    { phase: RunPhase.Synthesizing, members: [completed, { status: MemberStatus.Failed, reason: "No reply" }], attempt: 1 }],
+  ["the last member settles below quorum", deliberating, { kind: RunEventKind.MemberSettled, index: 1, result: { status: MemberStatus.Failed, reason: "No reply" } }, 2,
+    { phase: RunPhase.Failed, members: [completed, { status: MemberStatus.Failed, reason: "No reply" }], failure: { kind: "quorum" } }],
   ["cancel holds replies", deliberating, { kind: RunEventKind.Canceled }, 1,
     { phase: RunPhase.Canceled, members: [completed, { status: MemberStatus.Canceled }] }],
   ["retry keeps member replies", chairFailed, { kind: RunEventKind.ChairRetried }, 1, retried],

@@ -49,7 +49,7 @@ export function registrySkills(ctx: Context, workspace: string | null = null, na
       const folder = entry as Partial<ISkillFolderEntry>;
       const skill =
         folder.skill ??
-        AiSkillSchema.parse({ name: id, description: entry.description ?? "", template: entry.render(), directory: "" });
+        AiSkillSchema.parse({ name: id, description: entry.description ?? "", template: entry.render(), directory: "", allowedTools: entry.allowedTools });
       return AiSkillSchema.parse({ ...skill, name: id, loading: "on_demand" });
     })
     .filter((skill) => skill.paths.length === 0 || holdsFile(workspace, skill.paths));

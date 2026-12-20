@@ -251,11 +251,15 @@ export type TurnMessagesProps = {
   readonly sessionType?: string | null;
   readonly sessionId?: string;
   readonly harnessName?: string | null;
-  readonly councilAnswer?: CouncilRun | undefined;
+  readonly councilRun?: CouncilRun | null | undefined;
 };
 
-export function TurnMessages({ view, userContent, children, beforeAnswer, footer, userFooter, sessionType, sessionId, harnessName = null, councilAnswer }: TurnMessagesProps) {
-  const answer = councilAnswer?.state.phase === RunPhase.Completed ? councilAnswer.state.answer : null;
+export function TurnMessages({ view, userContent, children, beforeAnswer, footer, userFooter, sessionType, sessionId, harnessName = null, councilRun }: TurnMessagesProps) {
+  const phase = councilRun?.state.phase;
+  const answer = councilRun?.state.phase === RunPhase.Completed ? councilRun.state.answer : null;
+  const chairStarted = councilRun?.synthesisStartedAt !== undefined || phase === RunPhase.Synthesizing || phase === RunPhase.Completed
+    || (councilRun?.state.phase === RunPhase.Failed && councilRun.state.failure.kind === "chair");
+  const waitingForMembers = councilRun === null || phase === RunPhase.Queued || phase === RunPhase.Deliberating;
   const lastText = answer === null ? -1 : view.parts.findLastIndex((part) => part.kind === "text");
   const hint = stepsHint(view.state, view.error, sessionType);
   const delegationGroups = delegationGroupsOf(view);
@@ -359,16 +363,17 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
           <MessageAttachments attachments={view.attachments} align="start" />
-          <WorkLayout
+          {waitingForMembers ? null : <WorkLayout
             view={view}
             work={workOf(view)}
             harnessName={harnessName}
+            label={chairStarted ? "Starting Chair Synthesis" : undefined}
             tail={view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
             nodes={view.parts.map((part, index) => {
             switch (part.kind) {
               case "text": {
-                if (index === lastText && answer !== null && councilAnswer !== undefined) {
-                  return <CouncilResult key={councilAnswer.id} block={{ kind: AgentBlockKind.Council, session: null, job: councilAnswer.id, ending: null, text: answer.text }} sessionId={sessionId} clampKey={`${view.turnId}:council`} />;
+                if (index === lastText && answer !== null && councilRun != null) {
+                  return <CouncilResult key={councilRun.id} block={{ kind: AgentBlockKind.Council, session: null, job: councilRun.id, ending: null, text: answer.text }} sessionId={sessionId} clampKey={`${view.turnId}:council`} />;
                 }
                 if (sessionType === COUNCIL_SESSION_TYPE) {
                   const { block, rest } = parseAgentBlock(part.text);
@@ -418,7 +423,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 return assertNever(part, "turn part");
             }
           })}
-          />
+          />}
           {view.streaming === "" ? null : <Markdown streaming>{view.streaming}</Markdown>}
           {view.retrying === null ? null : <p className="text-sm text-muted-foreground">Retrying: {view.retrying}</p>}
           {children}

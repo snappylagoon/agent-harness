@@ -12,11 +12,12 @@ import {
 } from "@agent-harness/agent";
 import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/operations/Chat";
 import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
-import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
+import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS } from "@agent-harness/core";
 import { OperationDecidedBy, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
 import { operationHistoryOf } from "../OperationRuns";
+import { hasFinalTitle, hasPlaceholderTitle } from "../AutomaticTitle";
 import type { SessionJournal } from "../SessionJournal";
 import type { JournalPolicy } from "../JournalPolicy";
 import type { Session } from "../records/Session";
@@ -75,7 +76,7 @@ export async function recordTitleFromInput(
   const text = firstSentence(aiMessageText(message));
   if (text === "") return;
   const current = await env.uow.sessions.get(session.id);
-  if (current === null || (current.title !== null && (current.title !== PROJECT_ORCHESTRATOR_TITLE || current.titleRunId !== null))) return;
+  if (current === null || (current.title !== null && !hasPlaceholderTitle(current))) return;
   const now = env.clock.now();
   const operation = OPERATIONS["title.generate"];
   await journal.recordRun({
@@ -163,16 +164,5 @@ export async function runAfterTurn(
 
 export async function needsAutomaticTitle(env: SessionEnv, session: Session): Promise<boolean> {
   const current = (await env.uow.sessions.get(session.id)) ?? session;
-  if (current.title === null) {
-    return true;
-  }
-  if (current.titleRunId === null) {
-    return current.title === PROJECT_ORCHESTRATOR_TITLE;
-  }
-  const prior = await env.uow.operationRuns.get(current.titleRunId);
-  if (prior === null || prior.decidedBy !== OperationDecidedBy.Executor) {
-    return false;
-  }
-  const result = prior.result as { address?: unknown } | null;
-  return result?.address === FIRST_SENTENCE;
+  return !(await hasFinalTitle(env.uow, current));
 }

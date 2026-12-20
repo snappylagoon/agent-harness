@@ -6,7 +6,7 @@ import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
-import { type AiCaller, AiRole, aiMessageFromText, OPERATIONS, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
+import { type AiCaller, AiRole, aiMessageFromText, OPERATIONS, TurnTrigger, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
 import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
@@ -181,7 +181,7 @@ export async function* executeClaimed(
       }
     }
     const policy = journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id, env.projectTitleForSession?.(session));
-    const title = firstOfSession && policy.title && await needsAutomaticTitle(env, session);
+    const title = policy.title && turn.trigger !== TurnTrigger.JobResult && await needsAutomaticTitle(env, session);
     if (!title) {
       config = { ...config, operations: { ...config.operations, title: { ...config.operations?.title, enabled: false } } };
     }

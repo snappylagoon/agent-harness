@@ -154,14 +154,23 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
     const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Council fixture" }}>
       <QueryClientProvider client={createQueryClient()}>
         <TurnMessages
-          view={inline ? { ...turn, state: TurnStage.FinalAnswer, live: false, parts: [{ kind: "text", text }] } : turn}
+          view={inline ? { ...turn, state: TurnStage.FinalAnswer, live: false, parts: [
+            ...(mode === "conversation" ? [{ kind: "text" as const, text: "Checking Council evidence." }] : []),
+            { kind: "text", text },
+          ] } : turn}
           sessionId={session.id}
           sessionType={mode === "legacy" ? COUNCIL_SESSION_TYPE : "chat"}
-          councilAnswer={mode === "conversation" ? run : undefined}
+          councilRun={mode === "conversation" ? run : undefined}
         />
       </QueryClientProvider>
     </ClientProvider>);
     const message = ui.getByRole("button", { name: "Message from Council" });
+    if (mode === "conversation") {
+      const chair = ui.getByRole("button", { name: "Starting Chair Synthesis" });
+      expect(chair.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(chair);
+      expect(ui.getByText("Checking Council evidence.")).toBeTruthy();
+    }
     expect(message.querySelector("[data-slot=trace-title]")).not.toBeNull();
     expect(message.getAttribute("aria-expanded")).toBe("false");
     const beside = await ui.findByRole("button", { name: "Open Council members beside the lead" });

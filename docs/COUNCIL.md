@@ -8,7 +8,7 @@ Every message in a Council session starts a Council turn with the saved roster, 
 
 The internal harness uses Council's workspace read tools and supports questions to the person in the chat. Installed harnesses run the selected agent through the host's normal delegate runtime and use their own tool and approval settings.
 
-The chat shows the model, reported token count, finish time, and duration beneath the chair's answer and each member reply when those details are available.
+The chat shows the model, reported token count, finish time, and duration beneath the chair's answer and each member reply when those details are available. The Council total adds the reported tokens from members and the chair and shows elapsed time from the start of the run through the chair's answer.
 
 ## One-off Council runs
 

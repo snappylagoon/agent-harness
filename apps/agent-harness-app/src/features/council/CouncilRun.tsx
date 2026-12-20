@@ -14,6 +14,7 @@ import { SESSIONS_ROUTE } from "../../screens/sessions/paths";
 import { BlockBubble } from "../chat/MessageBubble";
 import { ReplyMetadata } from "../chat/ReplyMetadata";
 import { Markdown } from "../markdown/Markdown";
+import { formatElapsed, tokenLabel } from "../subagents/Rows";
 import { activeCouncil, memberLabel } from "./Council";
 import { useCouncilAvailable, useCouncilRun } from "./useCouncil";
 
@@ -37,6 +38,22 @@ export function CouncilReplyMetadata({ label, reply, fallbackModel }: {
     endedAt={reply.endedAt}
     elapsedMs={reply.elapsedMs}
   />;
+}
+
+export function CouncilTotals({ run }: { readonly run: CouncilRun }) {
+  if (run.state.phase !== RunPhase.Completed) return null;
+  const { answer, members } = run.state;
+  const counts = [answer.totalTokens, ...members.map((member) =>
+    member.status === MemberStatus.Completed ? member.reply.totalTokens : undefined)];
+  const reported = counts.filter((count) => count !== undefined);
+  const total = reported.reduce((sum, count) => sum + count, 0);
+  const took = answer.endedAt === undefined || run.startedAt === undefined ? NaN
+    : Date.parse(answer.endedAt) - run.startedAt;
+  const tokens = reported.length === 0 ? null
+    : `${tokenLabel(total)} ${reported.length === counts.length ? "tokens" : "reported tokens"}`;
+  const elapsed = Number.isFinite(took) && took >= 0 ? formatElapsed(took) : null;
+  if (tokens === null && elapsed === null) return null;
+  return <p className="text-xs text-muted-foreground">{["Council total", tokens, elapsed].filter(Boolean).join(" · ")}</p>;
 }
 
 function RunSummary({ run }: { readonly run: CouncilRun }) {
@@ -106,6 +123,7 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
       <h3 className="font-medium">Council answer</h3>
       <Markdown>{answer.text}</Markdown>
       <CouncilReplyMetadata label="Chair" reply={answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} />
+      <CouncilTotals run={run} />
       {answer.costUsd === undefined ? null : <p className="text-xs">Chair usage: ${answer.costUsd.toFixed(4)}</p>}
       {chairSessionId === undefined ? null : <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(chairSessionId)}`)}>Open chair session</button>}
     </section>}

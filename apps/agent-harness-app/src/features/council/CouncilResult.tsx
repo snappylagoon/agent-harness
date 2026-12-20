@@ -12,7 +12,7 @@ import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
 import { Markdown } from "../markdown/Markdown";
 import { useFlag } from "../settings/Flags";
 import { memberLabel } from "./Council";
-import { CouncilReplyMetadata, CouncilRunDetails } from "./CouncilRun";
+import { CouncilReplyMetadata, CouncilRunDetails, CouncilTotals } from "./CouncilRun";
 import { agentLabel } from "../subagents/Rows";
 import { useCouncilAvailable, useCouncilRuns } from "./useCouncil";
 
@@ -83,6 +83,7 @@ export function CouncilResult({ block, sessionId, clampKey }: { readonly block: 
         <TraceCollapsibleContent className="space-y-2">
           <BlockBubble text={block.text} meta={[]} clampKey={clampKey} />
           {run?.state.phase === RunPhase.Completed ? <CouncilReplyMetadata label="Chair" reply={run.state.answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} /> : null}
+          {run === undefined ? null : <CouncilTotals run={run} />}
           {run === undefined ? null : <CouncilReplies run={run} dock={dock} />}
           {canInspect && run === undefined && query.isError ? <p role="alert" className="text-xs">Member replies could not be loaded. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></p> : null}
           {canInspect ? <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button> : null}

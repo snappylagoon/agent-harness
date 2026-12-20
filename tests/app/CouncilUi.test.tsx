@@ -114,11 +114,12 @@ test.each(["background", "conversation"])("a %s Council result shows replies and
   const run: CouncilRun = {
     id: "council-run", focus: "Check the deployment", preset: builtInPreset("ask", "test:model")!,
     brief: { context: "" },
+    startedAt: Date.parse("2026-12-20T13:47:00Z"),
     state: {
       phase: RunPhase.Completed, delivery: DeliveryState.Delivered, answer: { text: "The chair recommends staging.", model: "test:chair-model", totalTokens: 700, elapsedMs: 6_000, endedAt: "2026-12-20T13:51:00Z" },
       members: [
         { status: MemberStatus.Completed, reply: { text: "Run the rollout on staging.", childSessionId: "child-1", model: "test:review-model", totalTokens: 118_100, elapsedMs: 229_000, endedAt: "2026-12-20T13:51:00Z" } },
-        { status: MemberStatus.Completed, reply: { text: "Keep rollback ready." } },
+        { status: MemberStatus.Completed, reply: { text: "Keep rollback ready.", totalTokens: 1200 } },
         { status: MemberStatus.TimedOut },
       ],
     },
@@ -144,6 +145,7 @@ test.each(["background", "conversation"])("a %s Council result shows replies and
     fireEvent.click(message);
     await ui.findByText("The chair recommends staging.");
     expect(ui.getByText(/^Chair · chair-model · 700 tokens · Ended .+ · 6s$/)).toBeTruthy();
+    expect(ui.getByText("Council total · 120k reported tokens · 4m 0s")).toBeTruthy();
     const drawer = ui.getByRole("button", { name: "Member replies" });
     expect(drawer.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(drawer);

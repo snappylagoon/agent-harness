@@ -20,6 +20,7 @@
     "./BrowserHandoff": "./src/BrowserHandoff.ts",
     "./BrowserDriverCodes": "./src/BrowserDriverCodes.ts",
     "./BrowserDriverScript": "./src/BrowserDriverScript.ts",
+    "./MilestoneState": "./src/MilestoneState.ts",
     "./TaskFolderPhase": "./src/TaskFolderPhase.ts",
     "./TextSourceKind": "./src/TextSourceKind.ts",
     "./TaskFolderErrorReason": "./src/TaskFolderErrorReason.ts",

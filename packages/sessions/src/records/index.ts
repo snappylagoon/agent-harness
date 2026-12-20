@@ -34,6 +34,7 @@ export * from "./Issue";
 export * from "./IssueEvent";
 export * from "./IssueLabel";
 export * from "./IssueLink";
+export * from "./Milestone";
 export * from "./Project";
 export * from "./ProjectPerson";
 export * from "./SessionProject";

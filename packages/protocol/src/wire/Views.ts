@@ -1,3 +1,4 @@
+import { MilestoneState } from "../MilestoneState";
 import { z } from "zod";
 
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
@@ -459,12 +460,24 @@ export const IssueLink = z.object({
   created_at: ts,
 });
 
+export const Milestone = z.object({
+  id: Id,
+  project_id: Id,
+  title: str,
+  state: z.enum(MilestoneState),
+  created_at: ts,
+  updated_at: ts,
+});
+
+export const MilestoneView = Milestone.extend({ total: int, completed: int });
+
 export const Issue = z.object({
   id: Id,
   tenant: str,
   project_id: Id,
   session_id: nstr,
   parent_id: nstr,
+  milestone_id: Id.nullable().optional(),
   number: int.meta({ description: "Per project" }),
   title: str,
   body: str,

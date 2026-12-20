@@ -3,6 +3,8 @@ export const IssueState = { Open: "open", InProgress: "in_progress", InReview: "
 export type IssueState = (typeof IssueState)[keyof typeof IssueState];
 export const ISSUE_STATES = Object.values(IssueState) as [IssueState, ...IssueState[]];
 
+export { MilestoneState } from "@agent-harness/protocol/MilestoneState";
+
 export const IssueCloseReason = { Completed: "completed", NotPlanned: "not_planned", Duplicate: "duplicate" } as const;
 export type IssueCloseReason = (typeof IssueCloseReason)[keyof typeof IssueCloseReason];
 export const ISSUE_CLOSE_REASONS = Object.values(IssueCloseReason) as [IssueCloseReason, ...IssueCloseReason[]];

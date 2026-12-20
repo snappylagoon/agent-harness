@@ -1,9 +1,9 @@
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import type { IssueEvent, ISessionUnitOfWork } from "@agent-harness/sessions";
+import type { IssueEvent, ISessionUnitOfWork, Milestone } from "@agent-harness/sessions";
 import { IssueService, SessionRefused } from "@agent-harness/sessions/services";
-import type { CreateIssueInput, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
+import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 
@@ -20,6 +20,9 @@ interface TaskBoardRunner {
   list(uow: ISessionUnitOfWork, caller: AiCaller, input: ListIssuesInput): Promise<readonly IssueView[]>;
   update(uow: ISessionUnitOfWork, caller: AiCaller, issueId: string, changes: UpdateIssueInput): Promise<IssueView>;
   comment(uow: ISessionUnitOfWork, caller: AiCaller, issueId: string, text: string): Promise<IssueEvent>;
+  createMilestone(uow: ISessionUnitOfWork, caller: AiCaller, input: CreateMilestoneInput): Promise<Milestone>;
+  listMilestones(uow: ISessionUnitOfWork, caller: AiCaller, projectId: string): Promise<readonly MilestoneView[]>;
+  updateMilestone(uow: ISessionUnitOfWork, caller: AiCaller, input: UpdateMilestoneInput): Promise<Milestone>;
   events(uow: ISessionUnitOfWork, caller: AiCaller, issueId: string): Promise<readonly IssueEvent[]>;
 }
 
@@ -39,6 +42,9 @@ function resolveRunner(host: IssuesHost): TaskBoardRunner {
     list: (uow, caller, input) => fallback(uow).list(caller, input),
     update: (uow, caller, issueId, changes) => fallback(uow).update(caller, issueId, changes),
     comment: (uow, caller, issueId, text) => fallback(uow).comment(caller, issueId, text),
+    createMilestone: (uow, caller, input) => fallback(uow).createMilestone(caller, input),
+    listMilestones: (uow, caller, projectId) => fallback(uow).listMilestones(caller, projectId),
+    updateMilestone: (uow, caller, input) => fallback(uow).updateMilestone(caller, input),
     events: (uow, caller, issueId) => fallback(uow).events(caller, issueId),
   };
 }
@@ -73,4 +79,16 @@ export async function hostCommentIssue(host: IssuesHost, input: CallerInput & { 
 
 export async function hostListIssueEvents(host: IssuesHost, input: CallerInput & { readonly issueId: string }): Promise<IssueEvent[]> {
   return [...(await run(host, (runner, uow) => runner.events(uow, input.caller, input.issueId)))];
+}
+
+export async function hostCreateMilestone(host: IssuesHost, { caller, ...input }: CallerInput & CreateMilestoneInput): Promise<Milestone> {
+  return await run(host, (runner, uow) => runner.createMilestone(uow, caller, input));
+}
+
+export async function hostListMilestones(host: IssuesHost, { caller, projectId }: CallerInput & { projectId: string }): Promise<readonly MilestoneView[]> {
+  return await run(host, (runner, uow) => runner.listMilestones(uow, caller, projectId));
+}
+
+export async function hostUpdateMilestone(host: IssuesHost, { caller, ...input }: CallerInput & UpdateMilestoneInput): Promise<Milestone> {
+  return await run(host, (runner, uow) => runner.updateMilestone(uow, caller, input));
 }

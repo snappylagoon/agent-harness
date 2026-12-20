@@ -27,6 +27,7 @@ import { notifications } from "./Notifications";
 export { SessionHookScriptSchema } from "./Notifications";
 import { operations } from "./Operations";
 import { issues } from "./Issues";
+import { milestones } from "./Milestones";
 import { pluginData } from "./PluginData";
 import { projects } from "./Projects";
 import { prompts } from "./Prompts";
@@ -49,13 +50,13 @@ import { webhooks } from "./Webhooks";
 import { workspace } from "./Workspace";
 import { sessionFolders } from "./SessionFolders";
 
-export { branches, admin, agents, approvals, client, commands, config, events, files, jobs, issues, pluginData, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, browserProfiles, computerProfiles, harnesses, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace, sessionFolders };
+export { branches, admin, agents, approvals, client, commands, config, events, files, jobs, issues, milestones, pluginData, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, browserProfiles, computerProfiles, harnesses, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace, sessionFolders };
 export { PLUGIN_DATA_API_BATCH_MAX, PLUGIN_DATA_SUBSCRIBE_INCLUDES, PLUGIN_DATA_SUBSCRIBE_OPS } from "./PluginData";
 export { TOKENS_COUNT_MAX_CHARS, TOKENS_COUNT_MAX_TEXTS } from "./Tokens";
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 export { automation };
 
-export const DOMAINS = { client, browser, computer, selfEdit, automation, meta, sessions, turns, turnChanges, branches, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, computerProfiles, traces, jobs, issues, pluginData, terminals, speech, harnesses, projects, admin, subscriptions, events, notifications, webhooks, workspace, sessionFolders } as const;
+export const DOMAINS = { client, browser, computer, selfEdit, automation, meta, sessions, turns, turnChanges, branches, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, computerProfiles, traces, jobs, issues, milestones, pluginData, terminals, speech, harnesses, projects, admin, subscriptions, events, notifications, webhooks, workspace, sessionFolders } as const;
 
 export const METHODS = {
   ...client,
@@ -89,6 +90,7 @@ export const METHODS = {
   ...traces,
   ...jobs,
   ...issues,
+  ...milestones,
   ...pluginData,
   ...terminals,
   ...speech,

@@ -8,6 +8,7 @@ import { AiErrorCode, ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE, IssueCloseReason, I
 import { IssueService } from "@agent-harness/sessions/services/Issues";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { createHost } from "@agent-harness/host";
+import { UiContributionsResult } from "@agent-harness/protocol/wire";
 import type { IHost } from "@agent-harness/host";
 
 
@@ -120,6 +121,16 @@ describe("the links of an issue", () => {
     expect(linked).toHaveLength(1);
     expect(linked[0]!.data).toMatchObject({ change: IssueEventKind.Linked, issue_id: issue.id });
     expect(JSON.stringify(linked[0]!.data)).not.toContain("ses_w");
+  });
+
+  test("the bundled Tasks pane has a valid UI contribution", async () => {
+    const { host } = await open();
+    const view = UiContributionsResult.parse(host.listUi(() => true));
+    expect(view.items.find(({ id }) => id === "task-board/tasks")?.module).toMatchObject({
+      plugin: "task-board",
+      file: "dist/index.js",
+      scope: ["issues:read", "issues:write", "sessions:read"],
+    });
   });
 
   test("disabling task-board removes its surfaces while preserving tasks and restoring them on re-enable", async () => {

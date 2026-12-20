@@ -1,12 +1,14 @@
+import { MilestoneState } from "@agent-harness/protocol/MilestoneState";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
-import type { MethodResult } from "@agent-harness/client-sdk";
+import type { MethodParams, MethodResult } from "@agent-harness/client-sdk";
 
 import type { DemoContext } from "./Context";
 import type { DemoProjects } from "./Projects";
 
 
 type Issue = MethodResult<"issues.get">;
+type Milestone = MethodResult<"milestones.create">;
 type Event = MethodResult<"issues.comment">;
 type State = Issue["state"];
 
@@ -26,6 +28,7 @@ export type DemoIssues = { readonly script: Script; readonly link: (issueId: str
 
 export function createIssues(context: DemoContext, projects: DemoProjects): DemoIssues {
   const issues: Issue[] = [];
+  const milestones: Milestone[] = [];
   const events = new Map<string, Event[]>();
   const sessionProject = (sessionId: string): string | undefined => {
     const bound = (projects.script["sessions.project.get"] as (params: unknown) => { project: { id: string } | null })({ sessionId });
@@ -67,9 +70,41 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Demo
     return labels;
   };
 
+  const requireMilestone = (projectId: string, id: string): Milestone => {
+    const found = milestones.find((milestone) => milestone.id === id && milestone.projectId === projectId);
+    if (found === undefined) throw fail("issue_invalid", "The milestone is not in this project");
+    return found;
+  };
   const script: Script = {
+    "milestones.create": (params) => {
+      const p = params as MethodParams<"milestones.create">;
+      const projectId = projectIdOf(p.projectId, undefined);
+      const at = context.now();
+      const milestone: Milestone = { id: context.nextId("milestone"), projectId, title: p.title, state: MilestoneState.Open, createdAt: at, updatedAt: at };
+      milestones.push(milestone);
+      return milestone;
+    },
+    "milestones.list": (params) => {
+      const { projectId } = params as MethodParams<"milestones.list">;
+      const id = projectIdOf(projectId, undefined);
+      return { items: milestones.filter((milestone) => milestone.projectId === id).map((milestone) => {
+        const assigned = issues.filter((issue) => issue.milestoneId === milestone.id);
+        return { ...milestone, total: assigned.length, completed: assigned.filter((issue) => issue.closeReason === "completed").length };
+      }) };
+    },
+    "milestones.update": (params) => {
+      const p = params as MethodParams<"milestones.update">;
+      const milestone = requireMilestone(projectIdOf(p.projectId, undefined), p.milestoneId);
+      if (p.expectedUpdatedAt !== milestone.updatedAt) throw fail("issue_conflict", "The milestone changed");
+      if ((p.title ?? milestone.title) !== milestone.title || (p.state ?? milestone.state) !== milestone.state) {
+        milestone.title = p.title ?? milestone.title;
+        milestone.state = p.state ?? milestone.state;
+        milestone.updatedAt = context.now();
+      }
+      return milestone;
+    },
     "issues.create": (params) => {
-      const p = params as { title: string; body?: string; projectId?: string; sessionId?: string; parentId?: string; assignee?: Actor; labels?: string[]; position?: number; externalRef?: string };
+      const p = params as MethodParams<"issues.create">;
       const projectId = projectIdOf(p.projectId, p.sessionId);
       if (p.title.length > 200 || (p.body ?? "").length > 20_000) {
         throw fail("issue_invalid", "The title is at most 200 characters, the body at most 20000");
@@ -77,6 +112,7 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Demo
       if (p.parentId !== undefined && find(p.parentId).projectId !== projectId) {
         throw fail("issue_invalid", "The parent is an issue of another project");
       }
+      if (p.milestoneId !== undefined) requireMilestone(projectId, p.milestoneId);
       const at = context.now();
       const issue: Issue = {
         id: context.nextId("issue"),
@@ -84,6 +120,7 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Demo
         projectId,
         sessionId: p.sessionId ?? null,
         parentId: p.parentId ?? null,
+        milestoneId: p.milestoneId ?? null,
         number: issues.filter((one) => one.projectId === projectId).length + 1,
         title: p.title,
         body: p.body ?? "",
@@ -107,19 +144,21 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Demo
     },
     "issues.get": (params) => view(find((params as { issueId: string }).issueId)),
     "issues.list": (params) => {
-      const p = params as { projectId?: string; sessionId?: string; state?: State; assignee?: string; label?: string };
+      const p = params as MethodParams<"issues.list">;
       const projectId = projectIdOf(p.projectId, p.sessionId);
       const items = issues
         .filter((issue) => issue.projectId === projectId)
         .filter((issue) => p.sessionId === undefined || issue.sessionId === p.sessionId)
         .filter((issue) => p.state === undefined || issue.state === p.state)
+        .filter((issue) => p.number === undefined || issue.number === p.number)
+        .filter((issue) => p.milestoneId === undefined || issue.milestoneId === p.milestoneId)
         .filter((issue) => p.assignee === undefined || `${issue.assigneeKind}:${issue.assigneeRef}` === p.assignee)
         .filter((issue) => p.label === undefined || issue.labels.includes(p.label.toLowerCase()))
         .sort((a, b) => a.position - b.position || a.number - b.number);
       return { items: items.map(view), nextCursor: null };
     },
     "issues.update": (params) => {
-      const p = params as { issueId: string; state?: State; closeReason?: Issue["closeReason"]; assignee?: Actor | null; labels?: string[]; title?: string; body?: string; position?: number; expectedUpdatedAt?: string };
+      const p = params as MethodParams<"issues.update">;
       const issue = find(p.issueId);
       if (p.expectedUpdatedAt !== undefined && p.expectedUpdatedAt !== issue.updatedAt) {
         throw fail("issue_conflict", `The issue changed since ${p.expectedUpdatedAt}: read it again`);
@@ -134,6 +173,7 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Demo
       if (next !== "closed" && p.closeReason !== undefined) {
         throw fail("issue_invalid", "A close reason is for a closed issue");
       }
+      if (p.milestoneId != null) requireMilestone(issue.projectId, p.milestoneId);
       const labels = p.labels === undefined ? undefined : checkLabels(clean(p.labels));
       if (p.state !== undefined && p.state !== issue.state) {
         const reopened = issue.state === "closed";
@@ -157,6 +197,10 @@ export function createIssues(context: DemoContext, projects: DemoProjects): Demo
         issue.labels = labels;
       }
       const changed = ["title", "body", "position"].filter((field) => p[field as "title" | "body" | "position"] !== undefined);
+      if (p.milestoneId !== undefined && p.milestoneId !== issue.milestoneId) {
+        issue.milestoneId = p.milestoneId;
+        changed.push("milestone_id");
+      }
       if (changed.length > 0) {
         log(issue, "updated", { fields: changed });
         issue.title = p.title ?? issue.title;

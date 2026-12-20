@@ -1,7 +1,7 @@
 
 import type { EntitySchema } from "@mikro-orm/core";
 
-import { newIssue, newIssueEvent, newIssueLabel, newIssueLink } from "@agent-harness/sessions";
+import { newIssue, newIssueEvent, newIssueLabel, newIssueLink, newMilestone } from "@agent-harness/sessions";
 import { type RecordEntity, epoch, integer, json, nullableText, table, text, uniqueIndex } from "./Columns";
 
 export const IssueEntity: EntitySchema<any> = table(
@@ -13,6 +13,7 @@ export const IssueEntity: EntitySchema<any> = table(
     projectId: text("project_id"),
     sessionId: nullableText("session_id"),
     parentId: nullableText("parent_id"),
+    milestoneId: nullableText("milestone_id"),
     number: integer("number"),
     title: text("title"),
     body: text("body"),
@@ -82,10 +83,26 @@ export const IssueLinkEntity: EntitySchema<any> = table(
   },
 );
 
-export const ISSUES_ENTITIES: readonly EntitySchema<any>[] = [IssueEntity, IssueLabelEntity, IssueEventEntity, IssueLinkEntity];
+export const MilestoneEntity: EntitySchema<any> = table(
+  "Milestone",
+  "issue_milestones",
+  {
+    id: text("id", { primary: true }),
+    tenant: text("tenant"),
+    projectId: text("project_id"),
+    title: text("title"),
+    state: text("state"),
+    createdAt: epoch("created_at", { nullable: false }),
+    updatedAt: epoch("updated_at", { nullable: false }),
+  },
+  { indexes: [{ name: "ix_issue_milestones_project", properties: ["tenant", "projectId"] }] },
+);
+
+export const ISSUES_ENTITIES: readonly EntitySchema<any>[] = [IssueEntity, IssueLabelEntity, IssueEventEntity, IssueLinkEntity, MilestoneEntity];
 
 export const ISSUES_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   Issue: { entity: IssueEntity, fields: Object.keys(newIssue({ tenant: "t", projectId: "p", title: "n", createdByKind: "person", createdByRef: "a" })) },
+  Milestone: { entity: MilestoneEntity, fields: Object.keys(newMilestone({ tenant: "t", projectId: "p", title: "n" })) },
   IssueLabel: { entity: IssueLabelEntity, fields: Object.keys(newIssueLabel({ issueId: "i", label: "l" })) },
   IssueLink: { entity: IssueLinkEntity, fields: Object.keys(newIssueLink({ issueId: "i", role: "origin", sessionId: "s", turnId: "t" })) },
   IssueEvent: { entity: IssueEventEntity, fields: Object.keys(newIssueEvent({ issueId: "i", kind: "created", actorKind: "person", actorRef: "a" })) },

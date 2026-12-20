@@ -1,3 +1,4 @@
+import type { Milestone } from "@agent-harness/sessions";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { runGitAsync, samePath } from "@agent-harness/plugin-projects";
@@ -119,7 +120,7 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { runningChildren } from "@agent-harness/sessions/RunningChildren";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
-import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
+import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue, hostCreateMilestone, hostListMilestones, hostUpdateMilestone } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
 import type { PluginDataBatchOpInput, PluginDataSchemaView } from "./methods/PluginData";
 import type { PluginCollectionSummary } from "@agent-harness/plugin-data";
@@ -134,7 +135,7 @@ import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { CallerInput as IssueCaller } from "./methods/Issues";
-import type { CreateIssueInput, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
+import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
 import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
 import { rowsWithCommands, rowsWithFolders, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
 import {
@@ -768,6 +769,9 @@ export interface IHost {
   updateIssue(input: IssueCaller & UpdateIssueInput & { readonly issueId: string }): Promise<IssueView>;
   commentIssue(input: IssueCaller & { readonly issueId: string; readonly text: string }): Promise<IssueEvent>;
   listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]>;
+  createMilestone(input: IssueCaller & CreateMilestoneInput): Promise<Milestone>;
+  listMilestones(input: IssueCaller & { readonly projectId: string }): Promise<readonly MilestoneView[]>;
+  updateMilestone(input: IssueCaller & UpdateMilestoneInput): Promise<Milestone>;
   pluginDataCollections(input: { readonly caller: AiCaller; readonly plugin?: string | undefined }): readonly PluginCollectionSummary[];
   pluginDataSchema(input: { readonly caller: AiCaller; readonly plugin: string; readonly collection: string }): PluginDataSchemaView;
   pluginDataList(input: Parameters<typeof pluginData.hostPluginDataList>[1]): ReturnType<typeof pluginData.hostPluginDataList>;
@@ -2460,6 +2464,18 @@ class Host implements IHost {
 
   listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]> {
     return hostListIssueEvents(this, input);
+  }
+
+  createMilestone(input: IssueCaller & CreateMilestoneInput): Promise<Milestone> {
+    return hostCreateMilestone(this, input);
+  }
+
+  listMilestones(input: IssueCaller & { readonly projectId: string }): Promise<readonly MilestoneView[]> {
+    return hostListMilestones(this, input);
+  }
+
+  updateMilestone(input: IssueCaller & UpdateMilestoneInput): Promise<Milestone> {
+    return hostUpdateMilestone(this, input);
   }
 
   pluginDataCollections(input: { readonly caller: AiCaller; readonly plugin?: string | undefined }): readonly PluginCollectionSummary[] {

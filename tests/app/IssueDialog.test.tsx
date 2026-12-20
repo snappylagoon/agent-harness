@@ -5,9 +5,11 @@ import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import type { BoardIssue } from "@agent-harness/app/features/board/Board";
+import { BoardView } from "@agent-harness/app/features/board/BoardView";
 import { BOARD_THIN_SCROLLBAR } from "@agent-harness/app/features/board/BoardScroll";
 import { IssueDialog, ISSUE_BODY_GRID } from "@agent-harness/app/features/board/IssueDialog";
 import { IssueMode, headerChipsOf, nextMode, participantsOf } from "@agent-harness/app/features/board/IssueDialogModel";
+import { IssueDescription } from "@agent-harness/app/features/board/IssueDescription";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 
@@ -149,4 +151,71 @@ describe("task dialog model", () => {
     const events = [{ actorKind: "person", actorRef: "ana" }, { actorKind: "agent", actorRef: "builder" }, { actorKind: "agent", actorRef: "rev" }];
     expect(participantsOf(one, events).map((p) => p.ref)).toEqual(["ana", "builder", "rev"]);
   });
+});
+
+test("task Markdown links references in prose while keeping code and other links literal", () => {
+  const opened: number[] = [];
+  const text = [
+    "## Review",
+    "",
+    "**See #42** alongside `#2` and [external #3](https://example.com).",
+    "",
+    "- [x] Tested",
+    "",
+    "<iframe src='https://example.com'></iframe>",
+    "",
+    "[blocked](javascript:alert(1))",
+  ].join("\n");
+  const body = render(<IssueDescription text={text} onOpenIssue={(number) => opened.push(number)} />);
+  expect(body.getByRole("heading", { name: "Review" })).toBeTruthy();
+  expect(body.container.querySelector("strong")?.textContent).toBe("See #42");
+  expect(body.getByRole("checkbox")).toHaveProperty("checked", true);
+  expect(body.getByRole("link", { name: "external #3" }).getAttribute("href")).toBe("https://example.com");
+  expect(body.queryByRole("button", { name: "#2" })).toBeNull();
+  expect(body.container.querySelector("iframe")).toBeNull();
+  expect(body.queryByRole("link", { name: "blocked" })).toBeNull();
+  fireEvent.click(body.getByRole("button", { name: "#42" }));
+  expect(opened).toEqual([42]);
+});
+
+test("a task reference opens the matching project issue from another chat board", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const project = await client.projects.create({ name: "Reference project" });
+  const { session } = await client.sessions.create({ title: "Chat", project: project.id });
+  await client.issues.create({ projectId: project.id, title: "Target" });
+  await client.issues.create({ sessionId: session.id, title: "Source", body: "See #1." });
+  const board = render(
+    <ClientProvider value={{ client, mode: "demo", label: "fixture" }}>
+      <QueryClientProvider client={createQueryClient()}>
+        <BoardView title="Tasks" scope={{ kind: "session", sessionId: session.id }} />
+      </QueryClientProvider>
+    </ClientProvider>,
+  );
+  fireEvent.click(await board.findByRole("button", { name: /Source/ }));
+  const dialog = within(await board.findByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "#1" }));
+  expect(await dialog.findByRole("heading", { name: "Target #1" })).toBeTruthy();
+});
+
+test("a project board can create a milestone and assign a task to it", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const project = await client.projects.create({ name: "Release project" });
+  const board = render(
+    <ClientProvider value={{ client, mode: "demo", label: "fixture" }}>
+      <QueryClientProvider client={createQueryClient()}>
+        <BoardView title="Tasks" scope={{ kind: "project", projectId: project.id }} />
+      </QueryClientProvider>
+    </ClientProvider>,
+  );
+  fireEvent.click(await board.findByRole("button", { name: "Milestones", exact: true }));
+  const manage = within(await board.findByRole("dialog"));
+  fireEvent.change(manage.getByLabelText("New milestone title"), { target: { value: "Release" } });
+  fireEvent.click(manage.getByRole("button", { name: "Create milestone" }));
+  fireEvent.click(await manage.findByRole("button", { name: "View tasks" }));
+  fireEvent.click(within(board.getByRole("toolbar", { name: "Tools for the tasks" })).getByRole("button", { name: "New task" }));
+  const create = within(await board.findByRole("dialog", { name: "New task" }));
+  fireEvent.change(create.getByLabelText("Title"), { target: { value: "Ship" } });
+  fireEvent.click(create.getByRole("button", { name: "Create task" }));
+  expect(await board.findByRole("button", { name: /Ship/ })).toBeTruthy();
+  expect((await client.milestones.list({ projectId: project.id })).items).toMatchObject([{ title: "Release", total: 1 }]);
 });

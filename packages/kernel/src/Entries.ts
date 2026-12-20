@@ -267,5 +267,5 @@ export interface IUiEntry extends IEntry {
   readonly manifest: Readonly<Record<string, unknown>>;
   readonly origin?: "user";
   readonly status?: "preview" | "active";
-  readonly module?: { readonly plugin: string; readonly file: string; readonly css?: string; readonly hash: string };
+  readonly module?: { readonly plugin: string; readonly file: string; readonly css?: string; readonly hash: string; readonly scope?: readonly string[] };
 }

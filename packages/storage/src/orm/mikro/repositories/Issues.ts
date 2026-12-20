@@ -1,8 +1,8 @@
 
 import { IssueEventKind } from "@agent-harness/core";
 import { EventType, type EventTypeName } from "@agent-harness/event-bus";
-import type { Issue, IssueEvent, IssueFilter, IssueLabel, IssueLink, IIssueRepository } from "@agent-harness/sessions";
-import { IssueEntity, IssueEventEntity, IssueLabelEntity, IssueLinkEntity } from "../Entities";
+import type { Issue, IssueEvent, IssueFilter, IssueLabel, IssueLink, Milestone, IIssueRepository } from "@agent-harness/sessions";
+import { IssueEntity, IssueEventEntity, IssueLabelEntity, IssueLinkEntity, MilestoneEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 
@@ -39,6 +39,8 @@ export class MikroIssueRepository implements IIssueRepository {
     const where: Record<string, unknown> = { tenant };
     if (filter.projectId !== undefined) where.projectId = filter.projectId;
     if (filter.sessionId !== undefined) where.sessionId = filter.sessionId;
+    if (filter.number !== undefined) where.number = filter.number;
+    if (filter.milestoneId !== undefined) where.milestoneId = filter.milestoneId;
     if (filter.state !== undefined) where.state = filter.state;
     if (filter.assignee !== undefined) {
       where.assigneeKind = filter.assignee.kind;
@@ -115,6 +117,33 @@ export class MikroIssueRepository implements IIssueRepository {
     return await this.unit.rows<IssueEvent>(IssueEventEntity, { issueId }, { orderBy: { seq: "asc" } });
   }
 
+  async getMilestone(tenant: string, projectId: string, id: string): Promise<Milestone | null> {
+    return await this.unit.one<Milestone>(MilestoneEntity, { tenant, projectId, id });
+  }
+
+  async listMilestones(tenant: string, projectId: string): Promise<readonly Milestone[]> {
+    return await this.unit.rows<Milestone>(MilestoneEntity, { tenant, projectId }, { orderBy: { createdAt: "asc", id: "asc" } });
+  }
+
+  async createMilestone(milestone: Milestone, actorId: string): Promise<void> {
+    await this.unit.insert(MilestoneEntity, milestone);
+    await this.publishMilestone(milestone, actorId);
+  }
+
+  async updateMilestone(milestone: Milestone, expectedUpdatedAt: Date, actorId: string): Promise<boolean> {
+    const { id, tenant, projectId, title, state, updatedAt } = milestone;
+    if ((await this.unit.race(MilestoneEntity, { id, tenant, projectId, updatedAt: expectedUpdatedAt }, { title, state, updatedAt })) === 0) return false;
+    await this.publishMilestone(milestone, actorId);
+    return true;
+  }
+
+  private async publishMilestone(milestone: Milestone, actorId: string): Promise<void> {
+    await emitEvent(this.unit, EventType.IssueMilestoneChanged, milestone.id, {
+      project_id: milestone.projectId,
+      milestone_id: milestone.id,
+    }, { tenant: milestone.tenant, actor: { id: actorId, kind: "person" } });
+  }
+
   async removeByProject(tenant: string, projectId: string): Promise<void> {
     const ids = (await this.unit.rows<Issue>(IssueEntity, { tenant, projectId })).map((row) => row.id);
     if (ids.length > 0) {
@@ -123,5 +152,6 @@ export class MikroIssueRepository implements IIssueRepository {
       await this.unit.delete(IssueEventEntity, { issueId: { $in: ids } });
     }
     await this.unit.delete(IssueEntity, { tenant, projectId });
+    await this.unit.delete(MilestoneEntity, { tenant, projectId });
   }
 }

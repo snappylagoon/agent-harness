@@ -8,7 +8,7 @@ export type UiListed = {
   readonly id: string;
   readonly owner: string;
   readonly entry: Readonly<Record<string, unknown>>;
-  readonly module?: { readonly plugin: string; readonly file: string; readonly css?: string; readonly hash: string };
+  readonly module?: { readonly plugin: string; readonly file: string; readonly css?: string; readonly hash: string; readonly scope?: readonly string[] };
 };
 
 export type UiList = {

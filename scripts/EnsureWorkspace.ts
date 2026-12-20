@@ -1,11 +1,12 @@
-// `bun run workspace:check` / the pre-hook of the app scripts: every workspace package is linked in `node_modules`.
+// `bun run workspace:check` / app preflight: workspace links and required runtime dependency slots.
 //
 //   bun scripts/EnsureWorkspace.ts            link what is missing (runs `bun install`), then check
 //   bun scripts/EnsureWorkspace.ts --check    only check: exit 1 and say what to do
 //
 // Why: a package added to `packages/` or `apps/` (by a merge, a pull, a branch switch) is not importable by `@agent-harness/<name>` until
 // `bun install` links it. Until then every build and every test that reaches it fails with "Could not resolve: @agent-harness/<name>", which
-// names an import and not the cause. The scripts that build or start the app run this first, and `tests/guards/WorkspaceLinks.test.ts` says it in a test.
+// names an import and not the cause. An existing workspace may also gain a runtime dependency without gaining a new workspace link.
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -99,19 +100,49 @@ export function missingLinks(root: string = ROOT): string[] {
     .sort();
 }
 
+/** A required runtime dependency must have an installed slot visible from its consumer. */
+export function missingRuntimeDependencies(root: string = ROOT): string[] {
+  const project = resolve(root);
+  const missing = new Set<string>();
+  for (const dir of [project, ...workspacePackages(project).map((one) => one.dir)]) {
+    const file = join(dir, "package.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8")) as {
+      dependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+    };
+    const lookup = createRequire(file).resolve.paths("__runtime_dependency__") ?? [];
+    const local = lookup.filter((slot) => {
+      const path = relative(project, slot);
+      return !isAbsolute(path) && path !== ".." && !path.startsWith("../") && !path.startsWith("..\\");
+    });
+    for (const [name, range] of Object.entries(manifest.dependencies ?? {})) {
+      if (range.startsWith("workspace:") || Object.hasOwn(manifest.optionalDependencies ?? {}, name)) continue;
+      if (!local.some((slot) => existsSync(join(slot, name, "package.json")))) {
+        missing.add(`${name} (from ${relative(project, dir) || "."})`);
+      }
+    }
+  }
+  return [...missing].sort();
+}
+
 const say = (message: string): void => console.log(`workspace: ${message}`);
 
-/** Link what is missing by running `bun install`; returns what is still missing (empty: all linked). With `install: false` it only looks. */
+/** Install missing dependencies, then check resolution again. With `install: false` this only checks. */
 export function ensureWorkspace(root: string = ROOT, options: { readonly install?: boolean } = {}): string[] {
-  const before = missingLinks(root);
+  const missing = () => [...missingLinks(root), ...missingRuntimeDependencies(root)];
+  const before = missing();
   if (before.length === 0 || options.install === false) {
     return before;
   }
-  say(`${before.length} package(s) added since the last install are not linked (${before.join(", ")}): running bun install`);
-  const run = Bun.spawnSync(["bun", "install"], { cwd: root, stdout: "inherit", stderr: "inherit" });
-  const after = missingLinks(root);
-  if (run.exitCode !== 0 || after.length > 0) {
-    say(`still not linked after bun install (exit ${run.exitCode}): ${after.join(", ") || "none"}`);
+  say(`missing ${before.join(", ")}. Running bun install`);
+  const run = spawnSync(process.execPath, ["install"], { cwd: root, stdio: "inherit", timeout: 120_000 });
+  if (run.error !== undefined) {
+    if ((run.error as NodeJS.ErrnoException).code === "ETIMEDOUT") console.error("STALE: bun install");
+    throw run.error;
+  }
+  const after = missing();
+  if (run.status !== 0) {
+    throw new Error(`bun install failed (exit ${run.status})`);
   }
   return after;
 }

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { missingLinks, workspacePackages } from "../../scripts/EnsureWorkspace";
+import { ensureWorkspace, missingLinks, workspacePackages } from "../../scripts/EnsureWorkspace";
 
 // A package added to the repository is importable by name only once `bun install` has linked it. A checkout that missed that step fails with
 // "Could not resolve: @agent-harness/<name>" in a build or a test that has nothing to do with the cause: this says it first (docs/GETTING_STARTED.md).
@@ -58,6 +58,22 @@ describe("the workspace links", () => {
     const root = fake(["@x/a", "@x/b"], [], []);
     writeFileSync(join(root, "packages", "a", "package.json"), JSON.stringify({ name: "@x/a", dependencies: { "@x/b": "workspace:*" } }));
     expect(missingLinks(root)).toEqual(["@x/b"]);
+  });
+
+  test("a linked workspace still needs its own runtime dependencies", () => {
+    const root = fake(["@x/store"], ["@x/store"]);
+    const store = join(root, "packages", "store");
+    writeFileSync(join(store, "package.json"), JSON.stringify({
+      name: "@x/store", exports: "./index.js", dependencies: { "query-engine": "1.0.0" },
+      optionalDependencies: { "platform-addon": "1.0.0" },
+    }));
+    expect(missingLinks(root)).toEqual([]);
+    expect(ensureWorkspace(root, { install: false })).toEqual([`query-engine (from ${join("packages", "store")})`]);
+
+    const local = join(store, "node_modules", "query-engine");
+    mkdirSync(local, { recursive: true });
+    writeFileSync(join(local, "package.json"), JSON.stringify({ name: "query-engine", version: "1.0.0" }));
+    expect(ensureWorkspace(root, { install: false })).toEqual([]);
   });
 
   test.each(["correct", "missing", "wrong_workspace", "other_worktree", "wrong_identity"] as const)("nested consumer workspace resolution: %s", kind => {

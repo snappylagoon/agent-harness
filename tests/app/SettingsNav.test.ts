@@ -13,14 +13,13 @@ const ids = (operator: boolean): string[] => offered(operator).flatMap((group) =
 
 describe("the options", () => {
   test("an operator is offered every option, group by group", () => {
-    expect(offered(true).map((group) => group.title)).toEqual(["General", "AI", "Plugins", "Data", "Browser", "This app"]);
+    expect(offered(true).map((group) => group.title)).toEqual(["General", "AI", "Plugins", "Data", "This app"]);
     expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
       ["host", "types", "projects"],
       ["models", "prompts", "tools", "skills", "mcp", "agents"],
       ["core-plugins", "community-plugins"],
       ["folders", "files", "webhooks"],
-      ["browser-profiles"],
-      ["harnesses", "voice", "computer", "experimental"],
+      ["harnesses", "voice", "browser-profiles", "computer", "experimental"],
     ]);
   });
 

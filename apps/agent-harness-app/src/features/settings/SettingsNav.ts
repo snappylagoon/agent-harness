@@ -39,9 +39,9 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "folders", label: "Folders", about: "Folders for chats.", group: "Data", operator: true },
   { id: "files", label: "Files and embedding", about: "How files are read and how the engine searches by meaning.", group: "Data", operator: true },
   { id: "webhooks", label: "Webhooks", about: "Send the events of this engine to a URL, signed, with a history of what was delivered.", group: "Data", operator: true },
-  { id: "browser-profiles", label: "Browser profiles", about: "Named allow and deny lists of the sites the browser tools may open, attached where the browser is used.", group: "Browser", operator: true },
   { id: "harnesses", label: "Harnesses", about: "The coding CLIs agha can run, each with its state.", group: "This app", operator: false },
   { id: "voice", label: "Voice", about: "Dictation in the message box: whether it can run here, the transcription model and where the audio goes, the language, the microphone and the shortcut.", group: "This app", operator: false },
+  { id: "browser-profiles", label: "Browser", about: "Browser profiles and the allow and deny lists of sites the browser tools may open.", group: "This app", operator: true },
   { id: "computer", label: "Computer", about: "Whether the agent can use a window of this computer: what is missing when it cannot, the active consent and its mode, and what the model may see.", group: "This app", operator: false },
   { id: "experimental", label: "Experimental", about: "Options that belong to this app only, and the experimental parts the host loaded.", group: "This app", operator: false },
 ];

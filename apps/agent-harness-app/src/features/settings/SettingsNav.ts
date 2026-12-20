@@ -1,3 +1,4 @@
+import { LEGACY_HOOKS_TAB } from "../operations/View";
 
 export type SettingsOption = {
   readonly id: string;
@@ -15,7 +16,7 @@ export const BACK_PATH = "/sessions";
 
 export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "host", label: "Host", about: "The engine this app talks to, what it is made of, and where a setting comes from.", group: "General", operator: false },
-  { id: "types", label: "Sessions", about: "How the sessions of each type run: the model, approvals, limits and tools (General), and the engine's own work for them, with its prompts, executors and runs (Operations).", group: "General", operator: true },
+  { id: "types", label: "Sessions", about: "Session types, operations, archived sessions, and hook notifications, sounds and scripts.", group: "General", operator: false },
   { id: "projects", label: "Projects", about: "Projects: a folder of its own and one or many repos, with the branch and remotes git finds in each.", group: "General", operator: true },
   { id: "models", label: "Models", about: "The models, the providers that serve them and the provider models between the two: add one, change one, test a connection. Your changes are kept in your own file; the shipped rows stay as they are.", group: "AI", operator: true },
   { id: "prompts", label: "Prompts", about: "Your own reusable prompts: write one, import one, or export one. They run as /name in the composer.", group: "AI", operator: true },
@@ -33,7 +34,6 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "voice", label: "Voice", about: "Dictation in the message box: whether it can run here, the transcription model and where the audio goes, the language, the microphone and the shortcut.", group: "This app", operator: false },
   { id: "browser-profiles", label: "Browser", about: "Browser profiles and the allow and deny lists of sites the browser tools may open.", group: "This app", operator: true },
   { id: "computer", label: "Computer", about: "Whether the agent can use a window of this computer: what is missing when it cannot, the active consent and its mode, and what the model may see.", group: "This app", operator: false },
-  { id: "session-hooks", label: "Session hooks", about: "Notifications, sounds and scripts for session and sub-agent events.", group: "This app", operator: false },
   { id: "experimental", label: "Experimental", about: "Options that belong to this app only, and the experimental parts the host loaded.", group: "This app", operator: false },
 ];
 
@@ -67,7 +67,7 @@ export function selectedOption(tab: string | null, operator: boolean, plugged: r
   if (tab.includes("/")) {
     return plugged.includes(tab) ? tab : "host";
   }
-  const wanted = tab === "plugins" || tab === "extensions" ? "core-plugins" : tab;
+  const wanted = tab === LEGACY_HOOKS_TAB ? "types" : tab === "plugins" || tab === "extensions" ? "core-plugins" : tab;
   const known = offered(operator, tabs).some((group) => group.options.some((option) => option.id === wanted));
   return known ? wanted : "host";
 }

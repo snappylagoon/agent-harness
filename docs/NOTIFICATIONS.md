@@ -50,7 +50,7 @@ A boolean per kind and channel (`inbox`, `os`, `webhook`, `sound_chime`, `sound_
 
 ## Session hooks
 
-Open **Settings → This app → Session hooks** to configure desktop notices and choose **Off**, **Chime**, or **Bell** for each event. Use **Preview sound** to hear the selection. Toasts and sounds have independent controls, and the host selects a single eligible window. A session already in focus suppresses both alerts.
+Open **Settings → Sessions → Hooks** to configure desktop notices and choose **Off**, **Chime**, or **Bell** for each event. Use **Preview sound** to hear the selection. Toasts and sounds have independent controls, and the host selects a single eligible window. A session already in focus suppresses both alerts.
 
 An operator can save one executable and argument list per event when script execution is configured. The managed desktop keeps script definitions in `session-hook-scripts.json` in its app data folder. A standalone host can set `AGENT_HARNESS_SESSION_HOOK_SCRIPTS` to a config file path. Scripts run on the host with an absolute executable path, a separate argument list and a 15-second deadline. They receive JSON containing the event, timestamp, IDs and status on standard input. The Settings page shows the current host process's latest run status. Configure an interpreter as the executable if the script requires one.
 

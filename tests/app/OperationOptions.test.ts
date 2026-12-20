@@ -46,6 +46,7 @@ test("setting a nested option writes the group, and clearing it leaves nothing b
 test.each([
   ["/settings?tab=types", SessionsView.Operations, "/settings?tab=types&view=operations"],
   ["/settings?tab=types&view=operations", SessionsView.General, "/settings?tab=types"],
+  ["/settings?tab=session-hooks", SessionsView.Operations, "/settings?tab=types&view=operations"],
   ["/settings?tab=types&key=a&view=operations", SessionsView.Operations, "/settings?tab=types&key=a&view=operations"],
   ["/settings", SessionsView.Operations, "/settings?view=operations"],
 ])("the address %s with the %s view is %s", (address, view, expected) => {

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { LanguageSettings } from "../localization/LanguageSettings";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
@@ -29,6 +29,7 @@ import { SessionsViewToggle } from "./OperationsView";
 import { TypeHistory, TypeSettingsEditor } from "./TypeSettingsEditor";
 import { SessionsView, viewFromAddress } from "../operations/View";
 import { ArchivedSessionsTab } from "./ArchivedSessionsTab";
+import { SessionHooksTab } from "./SessionHooksTab";
 import { messageOf } from "../../lib/Errors";
 import { show } from "../../lib/Json";
 import { useHashPath } from "../../router/Router";
@@ -242,24 +243,29 @@ export function Experimental({ warnings }: { warnings: readonly string[] | null 
   );
 }
 
-export function SessionTypes() {
-  const client = useClient();
+export function SessionTypes({ operator }: { operator: boolean }) {
   const address = useHashPath();
-  const view = viewFromAddress(address);
-  const types = useSessionTypeList();
   const [code, setCode] = useState<string | null>(null);
+  const view = operator ? viewFromAddress(address) : SessionsView.Hooks;
+  const toggle = <SessionsViewToggle address={address} view={view} operator={operator} />;
+  if (view === SessionsView.Hooks || view === SessionsView.Archived) {
+    return (
+      <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
+        {toggle}
+        {view === SessionsView.Hooks ? <SessionHooksTab operator={operator} /> : <ArchivedSessionsTab />}
+      </div>
+    );
+  }
+  return <SessionTypeSettings view={view} toggle={toggle} code={code} setCode={setCode} />;
+}
+
+function SessionTypeSettings({ view, toggle, code, setCode }: { view: SessionsView; toggle: ReactNode; code: string | null; setCode: (code: string | null) => void }) {
+  const client = useClient();
+  const types = useSessionTypeList();
   const [historyOpen, setHistoryOpen] = useState(false);
   const selected = code ?? types.data?.[0]?.code ?? null;
   const stored = useQuery({ queryKey: keys.config.typeSettings(selected ?? ""), queryFn: async () => (await client.sessionTypes.settings.get({ code: selected! })).settings, enabled: selected !== null });
   const hasStored = selected !== null && stored.data !== undefined && stored.data !== null;
-  if (view === SessionsView.Archived) {
-    return (
-      <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
-        <SessionsViewToggle address={address} />
-        <ArchivedSessionsTab />
-      </div>
-    );
-  }
   return (
     <div className="flex flex-col gap-8" aria-label="Sessions" role="region">
       {types.isError ? <Problem error={types.error} /> : null}
@@ -284,7 +290,7 @@ export function SessionTypes() {
         </SettingsGroup>
         {historyOpen && hasStored && selected !== null ? <TypeHistory code={selected} /> : null}
       </SettingsCategory>
-      <SessionsViewToggle address={address} />
+      {toggle}
       {selected === null || !stored.isSuccess ? null : <TypeSettingsEditor key={`${selected}:${stored.data?.version ?? 0}`} code={selected} stored={stored.data} view={view} />}
     </div>
   );

@@ -14,16 +14,16 @@ describe("the options", () => {
     expect(offered(true).map((group) => group.title)).toEqual(["General", "AI", "Plugins", "Data", "This app"]);
     expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
       ["host", "types", "projects"],
-      ["models", "prompts", "tools", "skills", "mcp", "agents"],
+      ["models", "prompts", "tools", "skills", "mcp", "agents", "council"],
       ["core-plugins", "community-plugins"],
       ["folders", "files", "webhooks"],
-      ["harnesses", "voice", "browser-profiles", "computer", "session-hooks", "experimental"],
+      ["harnesses", "voice", "browser-profiles", "computer", "experimental"],
     ]);
   });
 
   test("another caller is offered the non-operator settings and empty groups are dropped", () => {
-    expect(ids(false)).toEqual(["host", "harnesses", "voice", "computer", "session-hooks", "experimental"]);
-    expect(offered(false).map((group) => group.title)).toEqual(["General", "This app"]);
+    expect(ids(false)).toEqual(["host", "types", "council", "harnesses", "voice", "computer", "experimental"]);
+    expect(offered(false).map((group) => group.title)).toEqual(["General", "AI", "This app"]);
   });
 
   test("every option has a label, a line of what it is for and a group", () => {
@@ -57,6 +57,7 @@ describe("the option an address means", () => {
     ["the community page has its own address", "community-plugins", true, [], "community-plugins", null],
     ["the old Plugins tab opens Core Plugins", "plugins", true, [], "core-plugins", null],
     ["the old Plugins tab for a caller who is not offered plugins", "plugins", false, [], "host", null],
+    ["the old Session hooks tab opens Sessions", "session-hooks", false, [], "types", null],
     ["a tab the registry does not hold (only Host and Folders are in the table)", "models", true, [], "host", ["host", "folders"]],
     ["a plugin's tab that is there", "acme/panel", true, ["acme/panel"], "acme/panel", null],
     ["a plugin's tab that is gone", "acme/panel", true, [], "host", null],
@@ -97,6 +98,7 @@ describe("the settings search", () => {
     ["blanks only keep every option", "   ", ids(true)],
     ["a label or a description, ignoring case", "MCP", ["mcp", "agents"]],
     ["a word of the description", "webhooks", ["webhooks"]],
+    ["searching for hook sounds finds Sessions", "hook sounds", ["types"]],
     ["every word must be found", "models providers", ["models"]],
     ["a group title keeps its options", "plugins", ["core-plugins", "community-plugins"]],
     ["nothing matches", "zzzz", []],

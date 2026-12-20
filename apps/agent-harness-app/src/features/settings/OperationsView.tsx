@@ -5,7 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
 import { useOperationsCatalogue } from "../operations/Hooks";
-import { SESSIONS_VIEWS, SessionsView, viewFromAddress } from "../operations/View";
+import { SESSIONS_VIEWS, SessionsView } from "../operations/View";
 import { setDefaultModel } from "../operations/Settings";
 import type { Dict } from "../operations/Settings";
 import { ModelPicker } from "../models/ModelPicker";
@@ -16,11 +16,11 @@ import { getIn, setIn } from "./TypeSettings";
 import type { Dict as Draft } from "./TypeSettings";
 
 
-const VIEW_LABEL: Readonly<Record<SessionsView, string>> = { [SessionsView.General]: "General", [SessionsView.Operations]: "Operations", [SessionsView.Archived]: "Archived" };
+const VIEW_LABEL: Readonly<Record<SessionsView, string>> = { [SessionsView.General]: "General", [SessionsView.Operations]: "Operations", [SessionsView.Hooks]: "Hooks", [SessionsView.Archived]: "Archived" };
 const OPERATIONS_PATH = "operations";
 
-export function SessionsViewToggle({ address }: { address: string }) {
-  const view = viewFromAddress(address);
+export function SessionsViewToggle({ address, view, operator }: { address: string; view: SessionsView; operator: boolean }) {
+  const views = operator ? SESSIONS_VIEWS : [SessionsView.Hooks];
   return (
     <ToggleGroup
       className="h-(--chrome-height) max-w-full shrink-0 items-center overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0"
@@ -34,7 +34,7 @@ export function SessionsViewToggle({ address }: { address: string }) {
         }
       }}
     >
-      {SESSIONS_VIEWS.map((one) => (
+      {views.map((one) => (
         <ToggleGroupItem key={one} value={one} aria-label={VIEW_LABEL[one]}>
           {VIEW_LABEL[one]}
         </ToggleGroupItem>

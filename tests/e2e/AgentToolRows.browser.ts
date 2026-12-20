@@ -41,6 +41,18 @@ async function checkNeutral(rows: Locator, count: number): Promise<void> {
   }
 }
 
+async function checkHeaderToggle(trigger: Locator, details: Locator): Promise<void> {
+  const rowWidth = await trigger.locator("..").evaluate((node) => node.getBoundingClientRect().width);
+  const labelWidth = await trigger.locator("[data-slot=trace-line]").evaluate((node) => node.getBoundingClientRect().width);
+  const position = { x: rowWidth - 8, y: 8 };
+  assert.ok(position.x > labelWidth);
+  await trigger.click({ position });
+  assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+  await details.waitFor();
+  await trigger.click({ position });
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+}
+
 try {
   await mkdir(output, { recursive: true });
   const page = await browser.newPage({ viewport: { width: 900, height: 900 }, reducedMotion: "reduce" });
@@ -71,16 +83,17 @@ try {
         await page.getByText(/Its session is s2/).waitFor();
         await page.getByRole("button", { name: "Start Reviewer" }).click();
         await page.getByText("The reviewer was unavailable.").waitFor();
-        const send = page.getByRole("button", { name: "Send message to Builder" });
-        const row = send.locator("..");
-        const rowWidth = await row.evaluate((node) => node.getBoundingClientRect().width);
-        const labelWidth = await send.locator("[data-slot=trace-line]").evaluate((node) => node.getBoundingClientRect().width);
-        const clickPosition = { x: rowWidth - 8, y: 8 };
-        assert.ok(clickPosition.x > labelWidth);
-        await send.click({ position: clickPosition });
-        await page.getByText("Sent to s2.").waitFor();
-        await send.click({ position: clickPosition });
-        assert.equal(await send.getAttribute("aria-expanded"), "false");
+        for (const [label, output] of [
+          ["Send message to Builder", "Sent to s2."],
+          ["Wait for agent session", "Session state: done."],
+          ["Ask parent agent", "Sent. The answer arrives as a message from your parent."],
+        ] as const) {
+          await checkHeaderToggle(page.getByRole("button", { name: label }), page.getByText(output, { exact: true }));
+        }
+        await drawers.first().click();
+        const bash = page.locator("[data-tool=bash]").first();
+        await checkHeaderToggle(bash.locator("[data-slot=trace-collapsible-trigger]"), bash.getByText("$ git status", { exact: true }));
+        await drawers.first().click();
       }
       await proof(live ? "pending-and-running" : "linked-and-failed", theme);
       if (!live) {

@@ -91,7 +91,6 @@ test.each([
   expect(chevron.getAttribute("data-slot")).toBe("trace-icon");
   expect(chevron.querySelector("svg")).not.toBeNull();
   expect(trigger.lastElementChild).toBe(line);
-  expect(trigger.className).toContain("w-fit");
   expect(line.querySelector(`[data-tool-icon="${iconKind}"]`)).not.toBeNull();
 });
 
@@ -100,7 +99,6 @@ test("regular tool rows keep the end-of-row chevron", () => {
   const trigger = view.container.querySelector('[data-slot="trace-collapsible-trigger"]')!;
   const line = trigger.querySelector('[data-slot="trace-line"]')!;
   const chevron = trigger.lastElementChild!;
-  expect(trigger.className).not.toContain("w-fit");
   expect(chevron.getAttribute("data-slot")).toBe("trace-icon");
   expect(chevron.querySelector("svg")).not.toBeNull();
   expect(line.querySelector('[data-slot="trace-icon"]')?.getAttribute("data-tool-icon")).toBe("read");

@@ -152,7 +152,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recip
   return (
     <Trace data-tool={tool.name} data-status={tool.status} data-outcome={outcome.status}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
-        <TraceCollapsibleTrigger chevron={agentCall ? "after-title" : undefined} className={tool.name === SEND_MESSAGE ? "w-full" : undefined} aria-label={starting ? base : undefined} aria-description={action === null ? undefined : outcome.status.replaceAll("_", " ")}>
+        <TraceCollapsibleTrigger chevron={agentCall ? "after-title" : undefined} aria-label={starting ? base : undefined} aria-description={action === null ? undefined : outcome.status.replaceAll("_", " ")}>
           <TraceLine status={agentCall && failed ? undefined : line.status} title={starting ? base : undefined}>
             <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
             <TraceTitle>{title}</TraceTitle>

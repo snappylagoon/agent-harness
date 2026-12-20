@@ -88,4 +88,43 @@ describe("a delegate's task_folder", () => {
     expect(results[0]).toContain(AiErrorCode.InvalidInput);
     expect(await childrenOfLead(w)).toHaveLength(0);
   });
+
+  test("task_folder creation runs after the lead turn commits its read transaction (no held lease)", async () => {
+    const lead = new ScriptedGenerator(toolCall("builder", { id: "t1", input: { task: "build", task_folder: "feat-lease" } }), answer("asked"));
+    const w = await subAgentWorld([], () => [builder(true)], { lead });
+    await w.uow.sessionProjects.bind(newSessionProject({ sessionId: w.session.id, projectId: PROJECT, workspace: "lead-folder" }));
+    await w.uow.commit();
+    // Simulate SQLite single-connection lease tracking: any read on `sessionProjects` holds the lease until `commit()`/`rollback()`.
+    let leaseHeld = false;
+    const origGet = w.uow.sessionProjects.get.bind(w.uow.sessionProjects);
+    const origCommit = w.uow.commit.bind(w.uow);
+    w.uow.sessionProjects.get = async (...args) => {
+      leaseHeld = true;
+      return await origGet(...args);
+    };
+    w.uow.commit = async () => {
+      await origCommit();
+      leaseHeld = false;
+    };
+    let heldDuringCreate: boolean | null = null;
+    const env = {
+      ...w.env,
+      taskFolders: {
+        create: async (_caller: unknown, _projectId: string, name: string) => {
+          heldDuringCreate = leaseHeld;
+          if (heldDuringCreate) {
+            throw new Error('unit "host.withEnv" asked for the connection lease while "turn.execute" holds it in the same flow');
+          }
+          return { name };
+        },
+      },
+    };
+    const out = await generate(env, { caller: ann, sessionId: w.session.id, message: "go" });
+    await w.uow.commit();
+    expect(heldDuringCreate).toBe(false);
+    const child = (await childrenOfLead(w))[0]!;
+    expect(await w.uow.sessionProjects.get(child.id)).toMatchObject({ projectId: PROJECT, workspace: "feat-lease" });
+    await until(async () => (await listJobs(env, { caller: ann, sessionId: w.session.id }))[0]?.state === "succeeded", 30_000);
+    expect(out.turn.state).toBe("final_answer");
+  });
 });

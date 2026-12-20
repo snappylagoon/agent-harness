@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 // Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
-import { cleanup, fireEvent, render, releaseDom } from "./Dom";
+import { cleanup, fireEvent, render, releaseDom, within } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -352,10 +352,120 @@ describe("a turn that ended", () => {
       ],
       tools: { c1: tool("c1"), c2: tool("c2", { name: "agent_builder", input: { task: "Hide prompt command expansion" }, output: handle }) },
     });
-    const { container, getByText, queryByText } = draw(turn);
+    const { container, getByRole, queryByText } = draw(turn);
     expect(drawer(container)!.getAttribute("aria-expanded")).toBe("false");
-    expect(getByText(/Hide prompt command expansion/)).toBeDefined();
+    expect(getByRole("button", { name: "Starting Builder" }).getAttribute("title")).toBe("Hide prompt command expansion");
+    expect(getByRole("button", { name: "Open sub-agent chat" })).toBeDefined();
     expect(queryByText(/Ran lookup/)).toBeNull();
+  });
+
+  test("an open launch keeps its details as adjacent handles arrive out of order", () => {
+    const builder = tool("c2", { name: "agent_builder", input: { task: "Build the change" }, status: "running", output: null });
+    const explorer = tool("c3", { name: "agent_explorer", input: { task: "Find the fixture" }, status: "running", output: null });
+    const explorerHandle = "Started job j2 for agent_explorer. Its session is s3. It runs in the background.";
+    const turn = working({
+      parts: [{ kind: "tool", callId: "c1" }, { kind: "tool", callId: "c2" }, { kind: "tool", callId: "c3" }],
+      tools: { c1: tool("c1"), c2: builder, c3: explorer },
+    });
+    const shown = draw(turn);
+    fireEvent.click(shown.getByRole("button", { name: "Start Explorer" }));
+    expect(shown.getByText(/Find the fixture/)).toBeDefined();
+
+    const secondLinked = { ...turn, tools: { ...turn.tools, c3: { ...explorer, status: "succeeded", output: explorerHandle } } } satisfies TurnView;
+    shown.rerender(page(secondLinked));
+    expect(shown.getByRole("button", { name: "Starting Explorer", expanded: true })).toBeDefined();
+    expect(shown.getByText(explorerHandle)).toBeDefined();
+
+    shown.rerender(page({ ...secondLinked, tools: { ...secondLinked.tools, c2: { ...builder, status: "succeeded", output: handle } } }));
+    const group = shown.getByRole("button", { name: /^Started 2 subagents/, expanded: true });
+    const rows = [...shown.container.querySelectorAll<HTMLElement>("[data-slot=subagent-row]")];
+    expect(rows.map((row) => row.dataset.session)).toEqual(["s2", "s3"]);
+    expect(within(rows[0]!).getByRole("button", { name: "Starting Builder", expanded: false })).toBeDefined();
+    const explorerRow = within(rows[1]!);
+    expect(explorerRow.getByText(/Find the fixture/)).toBeDefined();
+    expect(explorerRow.getByText(explorerHandle)).toBeDefined();
+    expect(drawer(shown.container)!.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(group);
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(group);
+    expect(shown.getByRole("button", { name: "Starting Explorer", expanded: true })).toBeDefined();
+  });
+
+  test.each([["open", true], ["collapsed", false]] as const)("an explicitly %s launch group survives a preceding handle", (_choice, open) => {
+    const builder = tool("c2", { name: "agent_builder", status: "running", output: null });
+    const explorerHandle = "Started job j2 for agent_explorer. Its session is s3. It runs in the background.";
+    const reviewerHandle = "Started job j3 for agent_reviewer. Its session is s4. It runs in the background.";
+    const turn = working({
+      parts: ["c2", "c3", "c4"].map((callId) => ({ kind: "tool", callId })),
+      tools: {
+        c2: builder,
+        c3: tool("c3", { name: "agent_explorer", input: { task: "Find the fixture" }, output: explorerHandle }),
+        c4: tool("c4", { name: "agent_reviewer", output: reviewerHandle }),
+      },
+    });
+    const shown = draw(turn);
+    const group = (count: number) => shown.getByRole("button", { name: new RegExp(`^Started ${count} subagents`) });
+    fireEvent.click(group(2));
+    if (!open) {
+      fireEvent.click(shown.getByRole("button", { name: "Starting Explorer" }));
+      fireEvent.click(group(2));
+    }
+
+    shown.rerender(page({ ...turn, tools: { ...turn.tools, c2: { ...builder, status: "succeeded", output: handle } } }));
+
+    expect(group(3).getAttribute("aria-expanded")).toBe(String(open));
+    if (!open) {
+      expect(shown.queryByRole("button", { name: "Open sub-agent chat" })).toBeNull();
+      fireEvent.click(group(3));
+    }
+    const rows = [...shown.container.querySelectorAll<HTMLElement>("[data-slot=subagent-row]")];
+    expect(rows.map((row) => row.dataset.session)).toEqual(["s2", "s3", "s4"]);
+    const explorer = within(rows[1]!);
+    if (!open) expect(explorer.getByText(explorerHandle)).toBeDefined();
+    const location = window.location.href;
+    try {
+      fireEvent.click(explorer.getByRole("button", { name: "Open sub-agent chat" }));
+      expect(window.location.hash).toBe("#/sessions/s3");
+    } finally {
+      window.history.replaceState(null, "", location);
+    }
+  });
+
+  test("a linked launch opens its own chat without changing its disclosure", () => {
+    const turn = view({
+      parts: [{ kind: "tool", callId: "c2" }],
+      tools: { c2: tool("c2", { name: "agent_builder", input: { task: "Build the change" }, output: handle }) },
+    });
+    const shown = draw(turn);
+    const trigger = shown.getByRole("button", { name: "Starting Builder" });
+    fireEvent.click(trigger);
+    const location = window.location.href;
+    try {
+      fireEvent.click(shown.getByRole("button", { name: "Open sub-agent chat" }));
+      expect(window.location.hash).toBe("#/sessions/s2");
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      window.history.replaceState(null, "", location);
+    }
+  });
+
+  test("an agent utility keeps its disclosure and error outside the closed drawer", () => {
+    const turn = view({
+      parts: [{ kind: "tool", callId: "c1" }, { kind: "tool", callId: "c2" }],
+      tools: {
+        c1: tool("c1"),
+        c2: tool("c2", { name: "agent_message", input: { to: "s2", text: "Please review" }, status: "failed", isError: true, output: "The agent is unavailable." }),
+      },
+    });
+    const { getByRole, getByText } = draw(turn);
+    const trigger = getByRole("button", { name: "Send agent message" });
+    expect(trigger.closest("[data-slot=work-drawer]")).toBeNull();
+    expect(trigger.querySelector("[data-tool-icon=alert]")).not.toBeNull();
+    expect(trigger.getAttribute("aria-description")).toBe("failed");
+    expect(trigger.querySelector("[data-slot=trace-line]")?.getAttribute("data-status")).toBeNull();
+    fireEvent.click(trigger);
+    expect(getByText(/Please review/)).toBeDefined();
+    expect(getByText("The agent is unavailable.")).toBeDefined();
   });
 
   test("a call waiting for an approval stays visible", () => {

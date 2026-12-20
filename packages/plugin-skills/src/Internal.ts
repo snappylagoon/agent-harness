@@ -13,6 +13,7 @@ import aghaEditCore from "../../../config/skills/agha-edit-core/SKILL.md" with {
 import aghaEditUi from "../../../config/skills/agha-edit-ui/SKILL.md" with { type: "text" };
 import aghaShellFiles from "../../../config/skills/agha-shell-files/SKILL.md" with { type: "text" };
 import aghaUiPlugin from "../../../config/skills/agha-ui-plugin/SKILL.md" with { type: "text" };
+import aghaWorktrees from "../../../config/skills/agha-worktrees/SKILL.md" with { type: "text" };
 import computerUse from "../../../config/skills/computer-use/SKILL.md" with { type: "text" };
 import browserRequests from "../../../config/skills/browser-requests/SKILL.md" with { type: "text" };
 
@@ -50,6 +51,7 @@ export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   "agha-edit-ui": aghaEditUi,
   "agha-shell-files": aghaShellFiles,
   "agha-ui-plugin": aghaUiPlugin,
+  "agha-worktrees": aghaWorktrees,
   "browser-requests": browserRequests,
   "computer-use": computerUse,
 };

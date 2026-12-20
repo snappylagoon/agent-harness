@@ -153,7 +153,7 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   return (
     <div className="flex flex-col gap-2">
       {/* The output alone, in its left bubble with no header line above it: the trigger (or the row's title) already names the agent. Clamped as before ("Show full message", and the scroll box of `EXPANDED_MAX_HEIGHT` when expanded). */}
-      <BlockBubble variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} clampKey={`${entry.key}:output`} />
+      <BlockBubble text={output === "" ? nothing : output} meta={[]} clampKey={`${entry.key}:output`} />
       <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         {mark}{[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
       </span>
@@ -161,21 +161,8 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   );
 }
 
-/** The phases of a sub-agent row, each with its own accent on the row line: Starting (amber, the working line shimmers), Started (neutral), Message (sky) and Question (violet). It is what tells a starting call, a question and a message apart at a glance, not only the words. */
 export const Phases = { Starting: "starting", Started: "started", Message: "message", Question: "question" } as const;
 export type Phase = (typeof Phases)[keyof typeof Phases];
-
-const PHASE_ACCENT: Readonly<Record<Phase, string>> = {
-  starting: "text-amber-700 dark:text-amber-400 [&_[data-slot=trace-title]]:font-medium",
-  started: "",
-  message: "text-sky-700 dark:text-sky-400 [&_[data-slot=trace-title]]:font-medium",
-  question: "text-violet-700 dark:text-violet-400 [&_[data-slot=trace-title]]:font-medium",
-};
-
-/** A TraceLine with its row's phase accent (`data-phase` for styling and tests). */
-function PhasedLine({ phase, ...props }: React.ComponentProps<typeof TraceLine> & { readonly phase: Phase }): ReactNode {
-  return <TraceLine data-phase={phase} className={PHASE_ACCENT[phase]} {...props} />;
-}
 
 /** The Open sub-agent chat control of a row with a session: a real button next to the trigger (Tab reaches it, a click on it does not toggle the row). */
 function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
@@ -187,20 +174,20 @@ function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
 }
 
 /** A sub-agent row's trigger (a started or working child, or a report): the avatar, its label ("Starting <Agent>" or "Started <Agent>" for a child, "Message from <Agent>" for a report) and the chevron right after the label. The whole trigger is the button that opens and closes the row; the Open sub-agent chat button sits beside it, on the same line (the edge icon). */
-function RowTrigger({ agentRef, mark, failed, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly mark: Mark; readonly failed: boolean; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
+function RowTrigger({ agentRef, mark, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly mark: Mark; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
   return (
     <TraceCollapsibleTrigger data-slot={phase === Phases.Message ? "subagent-report-trigger" : "subagent-trigger"} aria-label={label} aria-expanded={open} title={title} onClick={onToggle} chevron="after-title" className="min-w-0 flex-1">
-      <PhasedLine phase={phase} status={working ? "running" : undefined}>
-        <AgentAvatar agentRef={agentRef} mark={mark} failed={failed} />
+      <TraceLine data-phase={phase} status={working ? "running" : undefined}>
+        <AgentAvatar agentRef={agentRef} mark={mark} />
         <TraceTitle>{label}</TraceTitle>
         <TraceChevron />
-      </PhasedLine>
+      </TraceLine>
     </TraceCollapsibleTrigger>
   );
 }
 
-/** The sub-agent row's header: its trigger (phase accent, label, the chevron right after the label), the Open sub-agent chat button as the row's edge icon when the row has a session, then the time of day. With the dock on the Open beside button follows. */
-function ChildRow({ entry, item, open, setOpen, merged }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; /** A lone reporter: its header is the trigger `Message from <Agent>` instead of the task title. */ readonly merged: boolean }): ReactNode {
+/** The sub-agent row's header: its trigger (avatar, label and inline chevron), the Open sub-agent chat button as the row's edge icon when the row has a session, then the time of day. With the dock on the Open beside button follows. */
+function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; /** A lone reporter: its header is the trigger `Message from <Agent>` instead of the task title. */ readonly merged: boolean; readonly details?: ReactNode }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
   const title = titleOf(entry, item);
@@ -214,13 +201,14 @@ function ChildRow({ entry, item, open, setOpen, merged }: { readonly entry: Entr
     <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={merged ? "message" : working ? "starting" : "started"}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
-          <RowTrigger agentRef={agentRef} mark={mark} failed={state === RowState.Failed} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
+          <RowTrigger agentRef={agentRef} mark={mark} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
           {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
           {dock && entry.sessionId !== null ? <OpenBeside name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
           <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
           <ChildBody entry={entry} item={item} state={state} open={open} />
+          {details}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
@@ -228,8 +216,22 @@ function ChildRow({ entry, item, open, setOpen, merged }: { readonly entry: Entr
 }
 
 
+type LaunchDisclosure = {
+  readonly opened: Readonly<Record<string, boolean>>;
+  readonly setOpen: (callId: string, open: boolean) => void;
+  readonly details: (callId: string) => ReactNode;
+  readonly groupOpen: boolean | undefined;
+  readonly setGroupOpen: (open: boolean) => void;
+};
+
 /** The group header and its rows: the sub-agents of one turn, started (`KickedOff`) or reported back (`Reported`). */
-export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: GroupKind; readonly entries: readonly Entry[]; readonly sessionId: string }): ReactNode {
+export function SubAgentGroup({ kind, entries, sessionId, launch }: {
+  readonly entries: readonly Entry[];
+  readonly sessionId: string;
+} & (
+  | { readonly kind: typeof GroupKind.KickedOff; readonly launch: LaunchDisclosure }
+  | { readonly kind: typeof GroupKind.Reported; readonly launch?: undefined }
+)): ReactNode {
   const delegates = useDelegatesOfRoot(sessionId === "" ? null : sessionId).query.data ?? [];
   const items = new Map<string, DelegateItem>(delegates.map((one) => [one.id, one]));
   const states = entries.map((entry) => ({ entry, item: entry.sessionId === null ? undefined : items.get(entry.sessionId) }));
@@ -237,8 +239,8 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
   const running = members.some((one) => one.state === RowState.Working);
   const summary = summarise(members, useNow(running));
   const dock = useFlag("dockEnabled");
-  // which rows are open lives here, not in each row, so a lone row that becomes one of two keeps its state
-  const [opened, setOpened] = useState<Readonly<Record<string, boolean>>>({});
+  const [openedReports, setOpenedReports] = useState<Readonly<Record<string, boolean>>>({});
+  const [reportGroupOpen, setReportGroupOpen] = useState(true);
   const layout = layoutOf(kind, entries.length);
   const row = ({ entry, item }: (typeof states)[number], merged = false): ReactNode => (
     <ChildRow
@@ -246,9 +248,13 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
       entry={entry}
       item={item}
       // the merged trigger of a lone reporter is open, as the reported group has always been
-      open={opened[entry.key] ?? merged}
-      setOpen={(open) => setOpened((now) => ({ ...now, [entry.key]: open }))}
+      open={launch === undefined ? openedReports[entry.key] ?? merged : launch.opened[entry.key] ?? false}
+      setOpen={(open) => {
+        if (launch === undefined) setOpenedReports((now) => ({ ...now, [entry.key]: open }));
+        else launch.setOpen(entry.key, open);
+      }}
       merged={merged}
+      details={launch?.details(entry.key)}
     />
   );
   const ids = entries.flatMap((entry) => (entry.sessionId === null ? [] : [entry.sessionId]));
@@ -270,9 +276,11 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
       </TraceLine>
     </TraceCollapsibleTrigger>
   );
+  // Until the user chooses, reveal the group if it contains an expanded call.
+  const groupOpen = launch === undefined ? reportGroupOpen : launch.groupOpen ?? entries.some(({ key }) => launch.opened[key]);
   return (
     <Trace data-slot="subagent-group" data-kind={kind}>
-      <TraceCollapsible defaultOpen={kind === GroupKind.Reported}>
+      <TraceCollapsible open={groupOpen} onOpenChange={launch?.setGroupOpen ?? setReportGroupOpen}>
         {dock && ids.length > 0 ? (
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">{header}</div>

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
-import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
+import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, agentToolLabel, currentTool, delegationGroupsOf, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
@@ -22,6 +22,40 @@ describe("delegationsOf", () => {
   test("a call still waiting for its output is not one yet", () => {
     expect(delegationsOf({ parts: [part("a")], tools: { a: tool("a", "general-purpose", null) } })).toEqual([]);
   });
+});
+
+describe("agent tool action labels", () => {
+  const cases: readonly (readonly [string, ToolView["input"], string | null])[] = [
+    ["agent_builder", {}, "Start Builder"],
+    ["agent_explorer", { task: "Find the handler" }, "Start Explorer"],
+    ["agent_reviewer", { op: "unknown" }, "Start Reviewer"],
+    ["agent_message", { to: "s1", text: "Thanks" }, "Send agent message"],
+    ["agent_ask_parent", {}, "Ask parent agent"],
+    ["agent_session", {}, "List running agents"],
+    ["agent_session", { target: "s1" }, "Read agent messages"],
+    ["agent_session", { target: "s1", detail: "messages", wait: 0 }, "Read agent messages"],
+    ["agent_session", { target: "s1", detail: "status" }, "Check agent status"],
+    ["agent_session", { target: "s1", detail: "full" }, "Read agent transcript"],
+    ["agent_session", { target: "s1", detail: "status", wait: 15 }, "Wait for agent session"],
+    ["agent_session", { target: "s1", detail: "unknown" }, "Inspect agent session"],
+    ["agent_session", { target: "" }, "Inspect agent session"],
+    ["agent_session", { target: "s1", wait: "15" }, "Inspect agent session"],
+    ["agent_start", {}, null],
+  ];
+  test.each(cases)("%s with %p reads %s", (name, input, label) => {
+    expect(agentToolLabel({ name, input })).toBe(label);
+  });
+});
+
+test("linked launches group only across adjacent calls", () => {
+  const tools = {
+    a: tool("a", "agent_builder", handle("j1", "s1")),
+    b: tool("b", "agent_explorer", handle("j2", "s2")),
+    message: tool("message", "agent_message", handle("j3", "s3")),
+    c: tool("c", "agent_reviewer", handle("j4", "s4")),
+  };
+  const groups = delegationGroupsOf({ parts: [part("a"), part("b"), part("message"), part("c")], tools });
+  expect([...groups].map(([index, group]) => [index, group.map((entry) => entry.callId)])).toEqual([[0, ["a", "b"]], [1, []], [3, ["c"]]]);
 });
 
 describe("rowStateOf", () => {

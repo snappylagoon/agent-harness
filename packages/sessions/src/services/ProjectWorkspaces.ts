@@ -233,6 +233,28 @@ function namedFailure(error: unknown, repo: string): unknown {
 /** What `list` reads from the database: the project, its repos and the live sessions by task folder name. */
 export type WorkspaceListPlan = { readonly project: Project; readonly repos: readonly ProjectRepo[]; readonly bound: ReadonlyMap<string, readonly string[]> };
 
+export interface SyncWorkspaceRepoResult {
+  readonly name: string;
+  readonly path: string;
+  readonly branch: string;
+  readonly base: string;
+  readonly before: string;
+  readonly after: string;
+  readonly updated: boolean;
+}
+
+export interface WorkspaceSynced {
+  readonly name: string;
+  readonly path: string;
+  readonly repos: readonly SyncWorkspaceRepoResult[];
+}
+
+export interface SyncWorkspaceInput {
+  readonly name: string;
+  /** Optional target ref to fast-forward onto; defaults to the repo's live branch or default branch. */
+  readonly base?: string | undefined;
+}
+
 export class ProjectWorkspaceService {
   private readonly clock: Clock;
   private readonly git: GitRunner;
@@ -277,6 +299,64 @@ export class ProjectWorkspaceService {
       } finally {
         this.phases.delete(key);
       }
+    });
+  }
+
+  /**
+   * Fast-forward each clean git worktree in `name` onto `input.base` (or the repo's live checked-out branch / default branch).
+   * Refuses if any worktree is dirty or cannot fast-forward cleanly.
+   */
+  async sync(caller: AiCaller, projectId: string, input: SyncWorkspaceInput): Promise<WorkspaceSynced> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
+    const folder = workspaceFolderName(input.name);
+    const key = `${project.id}/${folder}`;
+    return await this.folderLock.run(key, async () => {
+      const repos = await this.options.uow.projects.listRepos(project.id);
+      const root = this.folderOf(project, folder);
+      if (!existsSync(root)) {
+        throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `Task folder '${folder}' does not exist.`);
+      }
+      const results: SyncWorkspaceRepoResult[] = [];
+      for (const repo of repos.filter((one) => one.kind === ProjectRepoKind.Git)) {
+        const dest = join(root, repo.name);
+        if (!existsSync(dest)) continue;
+        const repoRoot = this.gitRoot(repo);
+        const status = worktreeStatus(dest, this.liveBranch(this.gitRoot(repo)) ?? repo.detected?.defaultBranch ?? repo.detected?.branch ?? null, this.git);
+        if (status.dirty) {
+          throw new SessionRefused(AiErrorCode.WorktreeDirty, `Worktree '${repo.name}' in task folder '${folder}' has uncommitted changes: commit or stash before syncing.`);
+        }
+        const targetRef = input.base ?? this.liveBranch(repoRoot) ?? repo.detected?.defaultBranch ?? "HEAD";
+        const targetCommit = await this.withRepo(repo, () => {
+          try {
+            return this.git(["rev-parse", "--verify", "--quiet", `${targetRef}^{commit}`], repoRoot).trim();
+          } catch {
+            return "";
+          }
+        });
+        if (targetCommit === "") {
+          throw new SessionRefused(AiErrorCode.BaseMissing, `The base '${targetRef}' does not resolve to a commit in repo '${repo.name}'.`);
+        }
+        const before = this.git(["rev-parse", "HEAD"], dest).trim();
+        const branch = status.branch ?? folder;
+        if (before !== targetCommit) {
+          await this.withRepo(repo, () => {
+            try {
+              this.git(["merge", "--ff-only", targetCommit], dest);
+            } catch (error) {
+              throw new SessionRefused(
+                AiErrorCode.InvalidInput,
+                `Worktree '${repo.name}' (${branch}) cannot fast-forward to '${targetRef}': ${error instanceof Error ? error.message : String(error)}`,
+              );
+            }
+          });
+        }
+        const after = this.git(["rev-parse", "HEAD"], dest).trim();
+        results.push({ name: repo.name, path: dest, branch, base: targetRef, before, after, updated: before !== after });
+      }
+      if (results.length === 0) {
+        throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `Task folder '${folder}' has no git worktrees to sync.`);
+      }
+      return { name: folder, path: root, repos: results };
     });
   }
 
@@ -590,7 +670,7 @@ export class ProjectWorkspaceService {
           const tip = branch === null ? null : branchTip(root, branch, this.git);
           removeWorktree(root, dest, true, this.git, { platform: this.platform, sleep: this.options.sleep });
           if (preserved !== null || branch === null) return { name: preserved, kept: true, reason: TaskFolderErrorReason.DetachedHead };
-          return { name: branch, ...deleteBranchIfMerged(root, branch, tip, this.git, { defaultBranch: repo.detected?.defaultBranch ?? null }) };
+          return { name: branch, ...deleteBranchIfMerged(root, branch, tip, this.git, { defaultBranch: this.liveBranch(root) ?? repo.detected?.defaultBranch ?? null }) };
         });
         outcomes.push({ repo: repo.name, branch: outcome });
         this.emit("remove", project, repo, branch, dest);
@@ -726,11 +806,23 @@ export class ProjectWorkspaceService {
     return warnings;
   }
 
+  /** The branch currently checked out in `root`, or null when detached/unreadable. */
+  private liveBranch(root: string): string | null {
+    try {
+      const name = this.git(["rev-parse", "--abbrev-ref", "HEAD"], root).trim();
+      return name === "" || name === "HEAD" ? null : name;
+    } catch {
+      return null;
+    }
+  }
+
   private async createWorktree(project: Project, repo: ProjectRepo, dest: string, branch: string, input: CreateWorkspaceInput): Promise<WorkspaceRepoResult> {
     const existed = existsSync(dest);
     let added: ReturnType<typeof addWorktree>;
     try {
-      added = await this.withRepo(repo, () => addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git, { defaultBranch: repo.detected?.defaultBranch ?? null }));
+      const root = this.gitRoot(repo);
+      const preferredBase = this.liveBranch(root) ?? repo.detected?.defaultBranch ?? null;
+      added = await this.withRepo(repo, () => addWorktree(root, dest, branch, input.base, this.git, { defaultBranch: preferredBase }));
     } catch (error) {
       // git may stop half way: a folder this call made is removed (best effort, the original error wins)
       if (!existed && existsSync(dest)) await this.undoWorktree(project, repo, branch, dest, false);
@@ -788,7 +880,7 @@ export class ProjectWorkspaceService {
         const tip = branch === null ? null : branchTip(root, branch, this.git);
         removeWorktree(root, dest, true, this.git, { platform: this.platform, sleep: this.options.sleep });
         // a branch this call made sits at its base, so it is merged and goes; one that moved stays
-        deleteBranchIfMerged(root, branch, tip, this.git, { defaultBranch: repo.detected?.defaultBranch ?? null });
+        deleteBranchIfMerged(root, branch, tip, this.git, { defaultBranch: this.liveBranch(root) ?? repo.detected?.defaultBranch ?? null });
       });
       if (emitted) this.emit("remove", project, repo, branch, dest);
     } catch {
@@ -813,7 +905,7 @@ export class ProjectWorkspaceService {
       if (!isWorktree) {
         return { name: repo.name, kind: repo.kind, path: dest, present, branch: null, worktrees: {}, dirty: false, unmerged: false };
       }
-      const status = worktreeStatus(dest, repo.detected?.defaultBranch ?? repo.detected?.branch ?? null, this.git);
+      const status = worktreeStatus(dest, this.liveBranch(this.gitRoot(repo)) ?? repo.detected?.defaultBranch ?? repo.detected?.branch ?? null, this.git);
       const worktrees = scan === null ? {} : worktreesByBranch(scan.entries);
       return { name: repo.name, kind: repo.kind, path: dest, present, branch: status.branch, worktrees, dirty: status.dirty, unmerged: status.unmerged };
     });

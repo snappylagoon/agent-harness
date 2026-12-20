@@ -14,6 +14,7 @@
     "./Local": "./src/Local.ts",
     "./Memory": "./src/Memory.ts",
     "./Runtime": "./src/Runtime.ts",
+    "./Worktrees": "./src/Worktrees.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

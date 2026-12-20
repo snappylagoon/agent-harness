@@ -1,4 +1,5 @@
 import { parseJobHandle } from "@agent-harness/client-sdk";
+import { AGENT_SESSION, AGENT_SESSION_MAX_WAIT_SECONDS, ASK_PARENT, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -6,6 +7,38 @@ import { Mark } from "./States";
 
 // The pure part of the chat's sub-agent rows (docs/APP.md, "Sub-agent rows"): which tool calls of a turn are delegations, how a delegate's state reads
 // as working, done or failed, and what the group's header says (counts, elapsed time, tokens). Nothing here reads the clock: `now` is passed in.
+
+const LAUNCH_TOOLS: ReadonlySet<string> = new Set(["agent_builder", "agent_explorer", "agent_reviewer"]);
+const TALK_TOOLS: ReadonlySet<string> = new Set(DELEGATE_TALK_TOOL_NAMES);
+
+/** The shipped agent tools have a transcript row as soon as the call is visible. */
+export function isAgentTool(name: string): boolean {
+  return LAUNCH_TOOLS.has(name) || TALK_TOOLS.has(name);
+}
+
+/** The call action, from the schema fields available in live and stored calls. */
+export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">): string | null {
+  if (LAUNCH_TOOLS.has(name)) return `Start ${agentLabel(name)}`;
+  switch (name) {
+    case SEND_MESSAGE:
+      return "Send agent message";
+    case ASK_PARENT:
+      return "Ask parent agent";
+    case AGENT_SESSION: {
+      const { target, detail, wait } = input;
+      if (target !== undefined && (typeof target !== "string" || target.trim() === "")) return "Inspect agent session";
+      if (detail !== undefined && detail !== AgentSessionDetail.Status && detail !== AgentSessionDetail.Messages && detail !== AgentSessionDetail.Full) return "Inspect agent session";
+      if (wait !== undefined && (typeof wait !== "number" || !Number.isFinite(wait) || wait < 0 || wait > AGENT_SESSION_MAX_WAIT_SECONDS)) return "Inspect agent session";
+      if (target === undefined) return "List running agents";
+      if (typeof wait === "number" && wait > 0) return "Wait for agent session";
+      if (detail === AgentSessionDetail.Status) return "Check agent status";
+      if (detail === AgentSessionDetail.Full) return "Read agent transcript";
+      return "Read agent messages";
+    }
+    default:
+      return null;
+  }
+}
 
 /** One delegation of a turn, read from the delegating tool call itself (its input is the task, its output the job handle). */
 export type Delegation = {
@@ -23,12 +56,34 @@ export function delegationsOf(view: Pick<TurnView, "parts" | "tools">): Delegati
   const found: Delegation[] = [];
   for (const part of view.parts) {
     const tool: ToolView | undefined = part.kind === "tool" ? view.tools[part.callId] : undefined;
-    const handle = tool === undefined ? null : parseJobHandle(tool.output);
+    const handle = tool === undefined || TALK_TOOLS.has(tool.name) || tool.status === "failed" || tool.status === "denied" || tool.isError
+      ? null
+      : parseJobHandle(tool.output);
     if (tool !== undefined && handle !== null) {
       found.push({ callId: tool.callId, sessionId: handle.session_id, jobId: handle.job_id, agentRef: handle.tool, task: typeof tool.input["task"] === "string" ? tool.input["task"] : "" });
     }
   }
   return found;
+}
+
+/** Group adjacent linked launches. An empty entry continues the group at the previous part. */
+export function delegationGroupsOf(view: Pick<TurnView, "parts" | "tools">): ReadonlyMap<number, readonly Delegation[]> {
+  const links = new Map(delegationsOf(view).map((entry) => [entry.callId, entry]));
+  const groups = new Map<number, Delegation[]>();
+  let group: Delegation[] | undefined;
+  view.parts.forEach((part, index) => {
+    const link = part.kind === "tool" ? links.get(part.callId) : undefined;
+    if (link === undefined) {
+      group = undefined;
+    } else if (group === undefined) {
+      group = [link];
+      groups.set(index, group);
+    } else {
+      group.push(link);
+      groups.set(index, []);
+    }
+  });
+  return groups;
 }
 
 /** How a sub-agent's row reads: still going, finished, or ended badly (failed, out of steps, timed out, canceled). */

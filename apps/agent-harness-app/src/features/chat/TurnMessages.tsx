@@ -30,7 +30,7 @@ import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import { agentLabel, agentResultLabel, delegationsOf, GroupKind, RowState, requestInputOf, rowStateOf } from "../subagents/Rows";
+import { agentLabel, agentResultLabel, agentToolLabel, delegationGroupsOf, GroupKind, requestInputOf } from "../subagents/Rows";
 import { markOf, taskOf } from "../subagents/States";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { taskLine } from "../sidebar/Agents";
@@ -104,13 +104,48 @@ function MessageAttachments({ attachments, align }: { readonly attachments: read
   );
 }
 
-export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolView; sessionId?: string; turnId?: string }) {
+function ToolTraceDetails({ tool, sessionId, turnId, shell, failed, agentCall }: {
+  tool: ToolView; sessionId: string; turnId: string; shell: BashView | null; failed: boolean; agentCall: boolean;
+}): ReactNode {
+  // The first matching plugin can replace the request and result blocks.
+  const context = { sessionId, turnId, toolName: tool.name, input: tool.input, output: tool.output, tool: tool.name };
+  const renderers = useSlot(UiSlot.TurnPartTool, context, tool.name);
+  const isQuestion = tool.name === QUESTION_TOOL;
+  return (
+    <>
+      {isQuestion ? <TurnPartToolQuestion tool={tool} /> : <TurnPartToolApproval tool={tool} />}
+      {renderers[0] !== undefined ? (
+        <SlotEntry entry={renderers[0]} ctx={context} position={{ index: 0, count: 1 }} />
+      ) : isQuestion ? null : shell !== null ? (
+        <BashBlocks view={shell} failed={failed} callKey={`${turnId}:${tool.callId}`} />
+      ) : (
+        <>
+          <CodeBlock size="sm">
+            <ToolText messageKey={`${turnId}:${tool.callId}:input`} text={show(tool.input)} />
+          </CodeBlock>
+          {tool.output === null ? null : (
+            <CodeBlock size="sm" variant={failed && !agentCall ? "destructive" : "default"}>
+              {failed ? <CodeBlockHeader><CodeBlockTitle>Error</CodeBlockTitle></CodeBlockHeader> : null}
+              <ToolText messageKey={`${turnId}:${tool.callId}:output`} text={tool.output} />
+            </CodeBlock>
+          )}
+        </>
+      )}
+      {tool.reason === null ? null : <p className="text-xs text-muted-foreground">Reason: {tool.reason}</p>}
+    </>
+  );
+}
+
+export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure }: {
+  tool: ToolView; sessionId?: string; turnId?: string; disclosure?: { open: boolean; setOpen: (open: boolean) => void };
+}) {
   const shell = bashView(tool);
   const outcome = toolPresentationOutcome(tool, shell);
   const failed = outcome.status === "failed" || outcome.status === "denied";
   // Every tool row starts closed, a failure included. An explicit choice survives streaming updates and later results.
-  const [disclosure, setDisclosure] = useState<{ readonly callId: string; readonly open: boolean } | null>(null);
-  const open = disclosure?.callId === tool.callId ? disclosure.open : false;
+  const [local, setLocal] = useState<{ readonly callId: string; readonly open: boolean } | null>(null);
+  const open = disclosure?.open ?? (local?.callId === tool.callId && local.open);
+  const setOpen = disclosure?.setOpen ?? ((open: boolean) => setLocal({ callId: tool.callId, open }));
   const line = toolLine(tool, outcome);
   const iconKind = toolIconKindOf(tool.name, shell, outcome);
   const input = requestInputOf(tool.name, tool.input);
@@ -118,46 +153,23 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
   // a shell call is titled by its command, as a terminal shows it
   const base = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
   // A call that is still starting (queued, waiting or running) names the input it asked for instead of the generic tool name; the words before it ("Running file_read") stay its title and accessible name, and the icon names the tool.
-  const starting = input !== "" && STARTING_TITLE.test(base);
-  const title = starting ? input : base;
-  // A plugin may show how this tool's result looks (the first entry by order). It replaces the Input and Output blocks only; the trace line stays.
-  const context = { sessionId, turnId, toolName: tool.name, input: tool.input, output: tool.output, tool: tool.name };
-  const renderers = useSlot(UiSlot.TurnPartTool, context, tool.name);
-  // An ask (an approval, or the model's questions) is answered in the composer; here only its small version shows, waiting or answered.
-  const isQuestion = tool.name === QUESTION_TOOL;
+  const action = agentToolLabel(tool);
+  const starting = action === null && input !== "" && STARTING_TITLE.test(base);
+  const title = action ?? (starting ? input : base);
+  const agentCall = action !== null;
   const opened = openedTerminal(tool.name, tool.output);
   return (
     <Trace data-tool={tool.name} data-status={tool.status} data-outcome={outcome.status}>
-      <TraceCollapsible open={open} onOpenChange={(open) => setDisclosure({ callId: tool.callId, open })}>
-        <TraceCollapsibleTrigger chevron={iconKind === "agent" ? "after-title" : undefined} aria-label={starting ? base : undefined}>
-          <TraceLine status={line.status} title={starting ? base : undefined}>
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger chevron={agentCall ? "after-title" : undefined} aria-label={starting ? base : undefined} aria-description={action === null ? undefined : outcome.status.replaceAll("_", " ")}>
+          <TraceLine status={agentCall && failed ? undefined : line.status} title={starting ? base : undefined}>
             <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
             <TraceTitle>{title}</TraceTitle>
-            {iconKind === "agent" ? <TraceChevron /> : null}
+            {agentCall ? <TraceChevron /> : null}
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="flex flex-col gap-2">
-          {isQuestion ? <TurnPartToolQuestion tool={tool} /> : <TurnPartToolApproval tool={tool} />}
-          {renderers[0] === undefined ? (
-            isQuestion ? null : shell !== null ? <BashBlocks view={shell} failed={failed} callKey={`${turnId}:${tool.callId}`} /> : <>
-          <CodeBlock size="sm">
-            <ToolText messageKey={`${turnId}:${tool.callId}:input`} text={show(tool.input)} />
-          </CodeBlock>
-          {tool.output === null ? null : (
-            <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
-              {failed ? (
-                <CodeBlockHeader>
-                  <CodeBlockTitle>Error</CodeBlockTitle>
-                </CodeBlockHeader>
-              ) : null}
-              <ToolText messageKey={`${turnId}:${tool.callId}:output`} text={tool.output} />
-            </CodeBlock>
-          )}
-            </>
-          ) : (
-            <SlotEntry entry={renderers[0]} ctx={context} position={{ index: 0, count: 1 }} />
-          )}
-          {tool.reason === null ? null : <p className="text-xs text-muted-foreground">Reason: {tool.reason}</p>}
+          <ToolTraceDetails tool={tool} sessionId={sessionId} turnId={turnId} shell={shell} failed={failed} agentCall={agentCall} />
         </TraceCollapsibleContent>
       </TraceCollapsible>
       {opened === null ? null : <TerminalCard terminal={opened} />}
@@ -191,7 +203,7 @@ function NamedBlockBubble({ block, sessionId, session, clampKey }: { readonly bl
   const task = item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
   // A question reads "Question from <Agent>", a result keeps its heading and the task it was given.
   const label = block.kind === AgentBlockKind.Question ? questionLabel(item.agentRef) : [agentResultLabel(item.agentRef), task].filter((part) => part !== "").join(" · ");
-  return <BlockBubble icon={agentIconOf(item.agentRef)} lead={<AgentAvatar agentRef={item.agentRef} mark={mark} failed={rowStateOf(mark) === RowState.Failed} />} label={label} text={block.text} meta={blockMeta(block)} clampKey={clampKey} />;
+  return <BlockBubble icon={agentIconOf(item.agentRef)} lead={<AgentAvatar agentRef={item.agentRef} mark={mark} />} label={label} text={block.text} meta={blockMeta(block)} clampKey={clampKey} />;
 }
 
 /** A question from a sub-agent: the agent's avatar and icon and "Question from <Agent>", the chevron right after the label, then the question in its bubble (folded, closed at first). Its own component so the open state lives with the row. */
@@ -204,9 +216,8 @@ function QuestionRow({ block, sessionId, clampKey }: { readonly block: AgentBloc
   return (
     <BlockBubble
       dataAttributes={{ "data-kind": block.kind, "data-phase": Phases.Question }}
-      headerClassName="text-violet-700 dark:text-violet-400 [&_[data-slot=agent-message-header]]:font-medium"
       icon={agentIconOf(agentRef)}
-      lead={item === undefined ? undefined : <AgentAvatar agentRef={item.agentRef} mark={markOf({ state: item.agentState, cause: item.agentStateCause })} failed={rowStateOf(markOf({ state: item.agentState, cause: item.agentStateCause })) === RowState.Failed} />}
+      lead={mark === null ? undefined : <AgentAvatar agentRef={agentRef ?? ""} mark={mark} />}
       label={questionLabel(agentRef ?? "")}
       text={block.text}
       meta={blockMeta(block)}
@@ -241,9 +252,21 @@ export type TurnMessagesProps = {
 
 export function TurnMessages({ view, userContent, children, footer, userFooter, sessionType, sessionId, harnessName = null }: TurnMessagesProps) {
   const hint = stepsHint(view.state, view.error, sessionType);
-  // The delegating calls of the turn are one group row, drawn where the first of them is (not one tool row each).
-  const delegations = delegationsOf(view);
-  const delegated = new Set(delegations.map((one) => one.callId));
+  const delegationGroups = delegationGroupsOf(view);
+  // Launch rows can change component or move into a group when their handles arrive.
+  const [openedCalls, setOpenedCalls] = useState<Readonly<Record<string, boolean>>>({});
+  const setCallOpen = (callId: string, open: boolean) => setOpenedCalls((current) => ({ ...current, [callId]: open }));
+  // The rendered group can move to an earlier call when its handle arrives.
+  const [launchGroupChoices, setLaunchGroupChoices] = useState<readonly { open: boolean; members: ReadonlySet<string> }[]>([]);
+  const setLaunchGroupOpen = (members: ReadonlySet<string>, open: boolean) =>
+    setLaunchGroupChoices((choices) => [
+      { open, members },
+      ...choices.filter((choice) => ![...choice.members].every((callId) => members.has(callId))),
+    ]);
+  const launchDetails = (callId: string): ReactNode => {
+    const tool = view.tools[callId];
+    return tool === undefined ? null : <ToolTraceDetails tool={tool} sessionId={sessionId ?? ""} turnId={view.turnId} shell={null} failed={false} agentCall />;
+  };
   // What a plugin's note around a message may read (docs/specs/UI_SLOTS.md, "Context"). The slots add around the built-in content, never over it.
   const turn = { sessionId: sessionId ?? "", turnId: view.turnId, turnState: view.state, sessionType: sessionType ?? null, route: "chat" };
   // A delegate's question that starts a turn on its own (no result it reports back) is the question row "Question from <Agent>", not the plain block bubble.
@@ -351,12 +374,26 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
                 );
               case "report":
                 return <SubAgentGroup key={`p${index}`} kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />;
-              case "tool":
-                return delegated.has(part.callId) ? (
-                  part.callId === delegations[0]?.callId ? <SubAgentGroup key="subagents" kind={GroupKind.KickedOff} entries={entriesOfDelegations(delegations)} sessionId={sessionId ?? ""} /> : null
-                ) : view.tools[part.callId] === undefined ? null : (
-                  <ToolTrace key={part.callId} tool={view.tools[part.callId]!} sessionId={sessionId ?? ""} turnId={view.turnId} />
+              case "tool": {
+                const group = delegationGroups.get(index);
+                if (group !== undefined) {
+                  if (group.length === 0) return null;
+                  const members = new Set(group.map(({ callId }) => callId));
+                  const groupOpen = launchGroupChoices.find((choice) => group.some(({ callId }) => choice.members.has(callId)))?.open;
+                  return (
+                    <SubAgentGroup
+                      key={part.callId} kind={GroupKind.KickedOff} entries={entriesOfDelegations(group)} sessionId={sessionId ?? ""}
+                      launch={{ opened: openedCalls, setOpen: setCallOpen, details: launchDetails, groupOpen, setGroupOpen: (open) => setLaunchGroupOpen(members, open) }}
+                    />
+                  );
+                }
+                const tool = view.tools[part.callId];
+                return tool === undefined ? null : (
+                  <ToolTrace key={part.callId} tool={tool} sessionId={sessionId ?? ""} turnId={view.turnId} disclosure={
+                    agentToolLabel(tool) === null ? undefined : { open: openedCalls[part.callId] ?? false, setOpen: (open) => setCallOpen(part.callId, open) }
+                  } />
                 );
+              }
               default:
                 return assertNever(part, "turn part");
             }

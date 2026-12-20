@@ -8,7 +8,7 @@ Context: you change the core in your own worktree and prove it in a second runni
 
 ## Limits
 
-- Work only in `agent-harness-worktrees/<slug>` on branch `self/<slug>`. Run every command there.
+- Work only in `agent-harness-worktrees/<slug>` on branch `self/<slug>` (for `core-builder` sessions with `candidate_*` tools and no project `task_folder`). A project `builder` delegate bound to a task folder works inside its task folder (`workspaces/<slug>/<repo>`) instead — see `agha-worktrees`.
 - Never edit, build or run in the main checkout or the running install. Never touch the live data folder, port or executable. The hook `builtin:protected_paths` refuses the main checkout.
 - Never push, merge, force, `reset --hard` or switch to `main`. Commit locally.
 - No new dependency. Live model runs only on Haiku.

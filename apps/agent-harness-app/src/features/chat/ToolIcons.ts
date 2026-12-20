@@ -1,7 +1,7 @@
 import { BuiltinTool } from "../../../../../packages/agent/src/tools/BuiltinNames";
-import { AGENT_SESSION, ASK_PARENT, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 import { isMcpNamespace } from "../../../../../packages/core/src/McpNames";
 import { ToolTopic, toolTopicOf } from "../../../../../packages/core/src/ToolGroups";
+import { isAgentTool } from "../subagents/Rows";
 import { CANCELLED_DETAIL } from "./Adapter";
 import type { ToolPresentationOutcome } from "./Adapter";
 
@@ -39,9 +39,6 @@ const KIND_OF_TOOL: Readonly<Record<string, ToolIconKind>> = {
   [BuiltinTool.Grep]: ToolIconKind.Search,
   [BuiltinTool.Glob]: ToolIconKind.Search,
   [BuiltinTool.HttpGet]: ToolIconKind.Web,
-  [SEND_MESSAGE]: ToolIconKind.Agent,
-  [AGENT_SESSION]: ToolIconKind.Agent,
-  [ASK_PARENT]: ToolIconKind.Agent,
 };
 
 /** The kind of a tool by what it is for (`toolTopicOf`); a topic not listed is `Other`. */
@@ -59,6 +56,7 @@ const KIND_OF_TOPIC: Readonly<Partial<Record<ToolTopic, ToolIconKind>>> = {
 
 /** The kind a tool has by its name alone: an MCP tool and an unknown name are `Other`. */
 export function toolKindOf(name: string): ToolIconKind {
+  if (isAgentTool(name)) return ToolIconKind.Agent;
   const named = KIND_OF_TOOL[name];
   if (named !== undefined) return named;
   if (isMcpNamespace(name)) return ToolIconKind.Other;

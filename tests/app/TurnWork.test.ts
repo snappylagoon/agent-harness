@@ -78,6 +78,15 @@ describe("what folds into the drawer", () => {
     expect(work.phase).toBe(phase);
   });
 
+  test.each(["agent_builder", "agent_explorer", "agent_reviewer", "agent_message", "agent_session", "agent_ask_parent"])(
+    "%s stays outside across tool states without a job handle", (name) => {
+      for (const status of ["pending", "running", "awaiting_approval", "succeeded", "failed", "denied"] as const) {
+        const view = build({ parts: "c1 c2 c3 t", tools: { c2: { name, status, output: null } } });
+        expect(workOf(view).placements).toEqual([D, O, D, F]);
+      }
+    },
+  );
+
   test("a call the view does not hold draws nothing, so it stays out", () => {
     const view = build({ parts: "c1 t" });
     delete (view.tools as Record<string, ToolView>)["c1"];

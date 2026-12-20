@@ -112,9 +112,7 @@ export function chatTests(): void {
       expect(pill.textContent).toContain("Message from ");
       expect(pill.querySelector("[data-slot=trace-line]")).not.toBeNull();
       expect(pill.querySelector("[data-slot=trace-line]")?.getAttribute("data-status")).toBeNull();
-      // a report is accented as a Message (sky), distinct from a question and from Starting
       expect(pill.querySelector("[data-slot=trace-line]")?.getAttribute("data-phase")).toBe("message");
-      expect(pill.querySelector("[data-slot=trace-line]")?.className).toContain("text-sky-700");
       const reportLine = pill.querySelector("[data-slot=trace-line]")!;
       expect(reportLine.querySelector("[data-slot=trace-title]")?.nextElementSibling?.querySelector("svg")).not.toBeNull();
       expect(pill.lastElementChild).toBe(reportLine);
@@ -180,9 +178,8 @@ export function chatTests(): void {
       expect(title.nextElementSibling?.getAttribute("data-slot")).toBe("trace-icon");
       expect(title.nextElementSibling?.querySelector("svg")).not.toBeNull();
       const line = trigger.querySelector("[data-slot=trace-line]")!;
-      // a starting row is accented amber (distinct from Started's neutral and Message's sky)
       expect(line.getAttribute("data-phase")).toBe("starting");
-      expect(line.className).toContain("text-amber-700");
+      expect(line.getAttribute("data-status")).toBe("running");
       // the chevron is the last thing inside the trigger's line; the Open sub-agent chat control is its own real button beside the trigger (Tab reaches it)
       expect(line.lastElementChild?.getAttribute("data-slot")).toBe("trace-icon");
       expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
@@ -211,10 +208,8 @@ export function chatTests(): void {
       expect(row.querySelector("[data-slot=trace-title]")!.textContent).toBe("Started Researcher");
       expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
       expect(within(row).getByRole("button", { name: /Started Researcher/ })).toBeTruthy();
-      // Started is neutral (no accent class), unlike Starting; the Open sub-agent chat button is there
       const startedLine = row.querySelector("[data-slot=trace-line]")!;
       expect(startedLine.getAttribute("data-phase")).toBe("started");
-      expect(startedLine.className).not.toContain("text-amber-700");
       expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
     }, 30000);
   });
@@ -247,9 +242,7 @@ export function chatTests(): void {
       expect(label.nextElementSibling?.getAttribute("data-slot")).toBe("agent-message-chevron");
       expect(header!.getAttribute("aria-expanded")).toBe("true");
       expect(agent.querySelector("[data-slot=bubble][data-side=left]")!.textContent).toContain("Which file?");
-      // the question has its own accent (violet), different from Starting (amber) and Message (sky)
       expect(agent.getAttribute("data-phase")).toBe("question");
-      expect(header!.className).toContain("text-violet-700");
       fireEvent.click(header!);
       expect(header!.getAttribute("aria-expanded")).toBe("false");
       expect(agent.querySelector("[data-slot=bubble]")).toBeNull();

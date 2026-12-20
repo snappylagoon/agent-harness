@@ -133,6 +133,42 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
       ],
       tools: { a: command("a", "git status"), d: tool("d", { name: "agent_builder", input: { task: "Hide prompt command expansion like skills" }, output: HANDLE }) },
     }),
+  agentTools: () => {
+    const live = params.has("live");
+    const rows = [
+      command("before", "git status"),
+      tool("builder", { name: "agent_builder", input: { task: "Prepare the transcript update" }, output: HANDLE }),
+      tool("explorer", { name: "agent_explorer", input: { task: "Find the transcript grouping rules" }, status: live ? "running" : "succeeded", output: live ? null : "Found the transcript grouping rules." }),
+      tool("reviewer", { name: "agent_reviewer", input: { task: "Review the transcript change" }, status: live ? "pending" : "failed", isError: !live, output: live ? null : "The reviewer was unavailable." }),
+      tool("message", { name: "agent_message", input: { to: "s2", text: "Please check the error row." }, output: "Sent to s2." }),
+      tool("session", { name: "agent_session", input: { target: "s2", detail: "status", wait: 15 }, output: "Session state: done." }),
+      tool("parent", { name: "agent_ask_parent", input: { text: "Is there another case to check?" }, output: "Sent. The answer arrives as a message from your parent." }),
+      command("after", "git diff --stat"),
+    ];
+    return base("agentTools", {
+      live,
+      state: live ? TurnStage.Running : TurnStage.FinalAnswer,
+      startedAt: NOW - 76_000,
+      endedAt: live ? null : NOW,
+      parts: [...rows.map((row) => ({ kind: "tool" as const, callId: row.callId })), { kind: "text", text: "I checked the transcript rows." }],
+      tools: Object.fromEntries(rows.map((row) => [row.callId, row])),
+    });
+  },
+  agentQuestion: () => {
+    const text = '<delegate_question session="s2" job="j1">\nWhich transcript should I review?\n</delegate_question>';
+    return base("agentQuestion", {
+      userText: text,
+      userMessages: [{ messageId: null, text, attachments: [] }],
+      parts: [{ kind: "text", text: "Review the finished transcript." }],
+    });
+  },
+  agentReport: () =>
+    base("agentReport", {
+      userText: "",
+      userMessages: [],
+      trigger: "job_result",
+      delegateResults: [{ job_id: "j1", call_id: "builder", status: "done", session_id: "s2", issue: null, summary: "Review finished.", text: "Review finished. The session link opens the child chat." }],
+    }),
   // one row of each kind of tool icon, then a failed and a cancelled row (the turn is live, so the rows are listed, not folded)
   icons: () => {
     const named = (callId: string, name: string, change: Partial<ToolView> = {}): ToolView => tool(callId, { name, input: {}, output: "ok", ...change });
@@ -204,13 +240,27 @@ function RailFixture({ count }: { count: number }) {
 
 function Fixture() {
   const [ended, setEnded] = useState(false);
+  const [firstLaunchLinked, setFirstLaunchLinked] = useState(false);
   const only = params.get("only");
+  const launchGroup = only === "agentTools" && params.has("launchGroup");
   const pad = Number(params.get("pad") ?? "0");
   const ids = only === null ? Object.keys(SCENARIOS) : [only];
   const turns = [
     ...Array.from({ length: pad }, (_, at) => ({ ...finished(`old${at}`), turnId: `old${at}` })),
     ...ids.map((id) => {
       const view = SCENARIOS[id]!();
+      if (launchGroup) {
+        const { builder, explorer, reviewer } = view.tools;
+        return {
+          ...view,
+          tools: {
+            ...view.tools,
+            builder: firstLaunchLinked ? builder! : { ...builder!, status: "running" as const, output: null },
+            explorer: { ...explorer!, status: "succeeded" as const, output: "Started job j2 for agent_explorer. Its session is s3. It runs in the background." },
+            reviewer: { ...reviewer!, status: "succeeded" as const, output: "Started job j3 for agent_reviewer. Its session is s4. It runs in the background." },
+          },
+        };
+      }
       return id === "working" && ended ? { ...view, state: TurnStage.FinalAnswer, live: false, endedAt: Date.now(), answerMessageId: "m1", parts: [...view.parts, { kind: "text" as const, text: "Done: the worktree is made." }] } : view;
     }),
   ];
@@ -219,7 +269,11 @@ function Fixture() {
     <ClientProvider value={{ mode: "demo", client: demo.client, label: "fixture" }}>
       <QueryClientProvider client={queries}>
         <div className="mx-auto flex h-full max-w-2xl flex-col bg-background text-foreground">
-          <button type="button" data-testid="end" className="border p-1 text-xs" onClick={() => setEnded(true)}>End the turn</button>
+          {launchGroup ? (
+            <button type="button" className="border p-1 text-xs" onClick={() => setFirstLaunchLinked(true)}>Deliver Builder handle</button>
+          ) : (
+            <button type="button" data-testid="end" className="border p-1 text-xs" onClick={() => setEnded(true)}>End the turn</button>
+          )}
           <div className="min-h-0 flex-1">
             <TranscriptScroller>
               <MessageScrollerContent className="flex flex-col gap-6 px-4 py-6">

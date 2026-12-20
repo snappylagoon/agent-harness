@@ -165,7 +165,10 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     const caller: AiCaller = input.caller ?? AiCallerSchema.parse({ id: parent.ownerId });
     // a task folder the lead asked for is made first: when it cannot be, nothing of the child exists
     if (input.taskFolder !== undefined) {
-      await makeDelegateTaskFolder(this.env.taskFolders, caller, await this.env.uow.sessionProjects.get(this.parentSessionId), input.taskFolder, this.parentSessionId);
+      const bound = await this.env.uow.sessionProjects.get(this.parentSessionId);
+      // Release the lead turn's read lease before the host makes the task folder (its own unit + git worktree I/O).
+      await this.env.uow.commit();
+      await makeDelegateTaskFolder(this.env.taskFolders, caller, bound, input.taskFolder, this.parentSessionId);
     }
     // the nearest explicit approver wins: the lead's is lent (the escalating one a lead's own run was given is not explicit)
     const lent = isEscalating(this.explicit) ? null : this.explicit;

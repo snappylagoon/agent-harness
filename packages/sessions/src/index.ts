@@ -48,6 +48,16 @@ export type { ComputerProfileName, ComputerProfileStatus } from "./ComputerProfi
 export { withLayerPermissions, withTypeLimits } from "./Runtime";
 export { type FileToolsInit, fileTools } from "./FileTools";
 export { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION, type IssueToolsInit, issueTools } from "./IssueTools";
+export {
+  WORKTREE_LEAD,
+  WORKTREE_READ,
+  WORKTREE_WRITE,
+  WorktreeReadOp,
+  WorktreeWriteOp,
+  type WorktreeToolsInit,
+  worktreeToolSpecs,
+  worktreeTools,
+} from "./WorktreeTools";
 export { type DelegateTalkToolsInit, delegateTalkToolSpecs, delegateTalkTools, setHostEnv } from "./DelegateTalkTools";
 export { runningChildren } from "./RunningChildren";
 export { AgentSessionState, agentSessionStateOf } from "./AgentSessionState";

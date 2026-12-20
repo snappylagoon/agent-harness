@@ -1,5 +1,5 @@
 import { BASH_TOOL, bashTitle } from "../features/chat/Adapter";
-import { delegationsOf } from "../features/subagents/Rows";
+import { agentToolLabel, delegationsOf, isAgentTool } from "../features/subagents/Rows";
 import type { ToolView } from "./Reducer";
 import { TurnStage } from "./TurnStage";
 import type { TurnView } from "./TurnView";
@@ -9,8 +9,8 @@ import type { TurnView } from "./TurnView";
 //   part (in order)                                   placement   why
 //   reasoning block                                   drawer      a step
 //   assistant text that is not the last message       drawer      said between steps
-//   tool call (not a delegation, not waiting)         drawer      a step
-//   tool call that starts a sub-agent                 outside     its row is a result the person follows
+//   ordinary tool call that is not waiting           drawer      a step
+//   agent tool call or linked delegation              outside     its row is a result the person follows
 //   tool call waiting for an approval or an answer    outside     a person must see it: never hidden in a closed drawer
 //   a message said while the turn worked, a report    outside     what came in is drawn where it came
 //   the last assistant text, nothing of work after it final       the answer
@@ -55,7 +55,7 @@ export function workOf(view: TurnView): TurnWork {
   const placements: Placement[] = view.parts.map((part) => {
     switch (part.kind) {
       case "tool":
-        return delegated.has(part.callId) || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
+        return delegated.has(part.callId) || isAgentTool(view.tools[part.callId]?.name ?? "") || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
       case "user":
       case "report":
         return Placement.Outside;
@@ -165,7 +165,7 @@ function activityLabel(tool: ToolView): string {
     case "current_time":
       return "Checking the time";
     default:
-      return `Running ${tool.name}`;
+      return agentToolLabel(tool) ?? `Running ${tool.name}`;
   }
 }
 

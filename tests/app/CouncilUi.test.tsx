@@ -178,7 +178,6 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
         />
       </QueryClientProvider>
     </ClientProvider>);
-    const message = ui.getByRole("button", { name: "Message from Council" });
     if (mode === "conversation") {
       const chair = ui.getByRole("button", { name: "Starting Chair Synthesis · Worked for 6s" });
       expect(chair.getAttribute("aria-expanded")).toBe("false");
@@ -188,18 +187,20 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
       expect(work.getByText("Checking Council evidence.")).toBeTruthy();
       expect(work.getByRole("button", { name: "Read messages from Analyst" })).toBeTruthy();
     }
-    expect(message.querySelector("[data-slot=trace-title]")).not.toBeNull();
-    expect(message.getAttribute("aria-expanded")).toBe("false");
+    const synthesis = ui.getByText("The chair recommends staging.");
     const beside = await ui.findByRole("button", { name: "Open Council members beside the lead" });
-    fireEvent.click(message);
-    const synthesis = await ui.findByText("The chair recommends staging.");
+    const message = ui.getByRole("button", { name: "Message from Council" });
+    expect(message.getAttribute("aria-expanded")).toBe("false");
+    expect(ui.queryByRole("region", { name: "Council member replies" })).toBeNull();
     expect(ui.getByText(/^Chair · chair-model · 700 tokens · Ended .+ · 6s$/)).toBeTruthy();
     expect(ui.getByText("Council total · 120k reported tokens · 4m 0s")).toBeTruthy();
-    const drawer = ui.getByRole("button", { name: "Member replies" });
-    expect(drawer.compareDocumentPosition(synthesis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(drawer.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(drawer);
-    const replies = within(await ui.findByRole("region", { name: "Council member replies" }));
+    expect(ui.getByRole("button", { name: "View run" })).toBeTruthy();
+    fireEvent.click(message);
+    const replyRegion = await ui.findByRole("region", { name: "Council member replies" });
+    expect(message.compareDocumentPosition(replyRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(replyRegion.compareDocumentPosition(synthesis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ui.queryByRole("button", { name: "Member replies" })).toBeNull();
+    const replies = within(replyRegion);
     expect(replies.getByText("Run the rollout on staging.")).toBeTruthy();
     expect(replies.getByText(/^Analyst · review-model · 118.1k tokens · Ended .+ · 3m 49s$/)).toBeTruthy();
     expect(replies.getByText("Keep rollback ready.")).toBeTruthy();
@@ -207,6 +208,8 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
     expect(replies.getAllByRole("button", { name: /beside the lead/ })).toHaveLength(1);
     fireEvent.click(message);
     expect(message.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(ui.queryByRole("region", { name: "Council member replies" })).toBeNull());
+    expect(ui.getByText("The chair recommends staging.")).toBe(synthesis);
     fireEvent.click(beside);
     expect(window.location.hash).toBe(`#${sessionsGridPath(["child-1"])}`);
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); await client.close(); }

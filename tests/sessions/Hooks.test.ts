@@ -94,6 +94,7 @@ describe("session_end", () => {
   ])("a session %s fires it outside any turn", async (reason, act, from, to) => {
     const w = await world([HookEvent.SessionEnd]);
     await act(w);
+    await w.uow.commit();
     await w.dispatcher.idle(null, 2000);
     expect(w.seen).toHaveLength(1);
     expect(w.seen[0]).toMatchObject({
@@ -113,6 +114,7 @@ describe("session_end", () => {
     const w = await world([HookEvent.SessionEnd]);
     await updateSession(w.env, { caller: ann, sessionId: w.session.id, state: SessionState.Closed });
     await updateSession(w.env, { caller: ann, sessionId: w.session.id, state: SessionState.Closed });
+    await w.uow.commit();
     await w.dispatcher.idle(null, 2000);
     expect(w.seen).toHaveLength(1);
   });

@@ -682,6 +682,16 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   },
   "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings(who(c)) }),
   "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(who(c), p.preferences) }),
+  "notifications.hook_scripts.get": (c) => {
+    if (!c.host.isOperator(who(c))) throw new ApiError(WireErrorCode.ForbiddenScope, "Session hook scripts require a host operator");
+    return c.host.sessionHookActions.view();
+  },
+  "notifications.hook_scripts.set": (c, p) => {
+    if (!c.host.isOperator(who(c))) throw new ApiError(WireErrorCode.ForbiddenScope, "Session hook scripts require a host operator");
+    const saved = c.host.sessionHookActions.set(p.kind, p.script);
+    if (saved === null) throw new ApiError(WireErrorCode.InvalidParams, "This host must enable hook scripts and the executable must be an absolute path on the host");
+    return saved;
+  },
   "client.log": (c, p) => ({ logged: c.host.logClientEvents({ caller: who(c), events: p.events }) }),
   "presence.set": async (c, p) => {
     try {

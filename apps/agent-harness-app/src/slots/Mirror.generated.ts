@@ -478,6 +478,8 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "host.events": "admin:operator",
   "events.subscribe": "events:read",
   "events.read": "events:read",
+  "notifications.hook_scripts.get": "admin:operator",
+  "notifications.hook_scripts.set": "admin:operator",
   "notifications.list": "notifications:read",
   "notifications.mark_seen": "notifications:write",
   "notifications.dismiss": "notifications:write",

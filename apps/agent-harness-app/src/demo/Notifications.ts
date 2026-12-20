@@ -79,6 +79,7 @@ export function createNotifications(deps: { readonly nextId: (prefix: string) =>
         return { dismissed: gone.length };
       },
       "notifications.settings.get": () => ({ preferences }),
+      "notifications.hook_scripts.get": () => ({ available: false, scripts: [] }),
       "notifications.settings.set": (params) => {
         const next = params.preferences as Record<string, Record<string, boolean>>;
         preferences = Object.fromEntries([...new Set([...Object.keys(preferences), ...Object.keys(next)])].map((kind) => [kind, { ...preferences[kind], ...next[kind] }]));

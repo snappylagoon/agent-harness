@@ -4,19 +4,8 @@ import { AiTurnOutcome } from "../records/Outcome";
 import type { HookFields } from "./Descriptor";
 import { HookEvent } from "./Names";
 import type { TurnHooks } from "./TurnHooks";
-
-/** What a notification is about. Wire values. */
-export const NotificationKind = {
-  ApprovalNeeded: "approval_needed",
-  QuestionWaiting: "question_waiting",
-  TurnFinished: "turn_finished",
-  TurnFailed: "turn_failed",
-  SelfEditApproval: "self_edit_approval",
-  EventsLost: "events_lost",
-  IssueAssigned: "issue_assigned",
-  IssueCommented: "issue_commented",
-} as const;
-export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
+import { NotificationKind } from "@agent-harness/protocol/NotificationKinds";
+export { NotificationKind } from "@agent-harness/protocol/NotificationKinds";
 
 /** The title of each kind: short, fixed, no content. */
 export const NOTIFICATION_TITLES: Readonly<Record<NotificationKind, string>> = {
@@ -24,6 +13,11 @@ export const NOTIFICATION_TITLES: Readonly<Record<NotificationKind, string>> = {
   [NotificationKind.QuestionWaiting]: "A question is waiting",
   [NotificationKind.TurnFinished]: "Turn finished",
   [NotificationKind.TurnFailed]: "Turn failed",
+  [NotificationKind.SessionStarted]: "Session started",
+  [NotificationKind.SessionClosed]: "Session closed",
+  [NotificationKind.SubagentStarted]: "Sub-agent started",
+  [NotificationKind.SubagentQuestion]: "Question from a sub-agent",
+  [NotificationKind.SubagentFinished]: "Sub-agent finished",
   [NotificationKind.SelfEditApproval]: "Self-edit approval needed",
   [NotificationKind.EventsLost]: "Events were lost",
   [NotificationKind.IssueAssigned]: "Issue assigned to you",

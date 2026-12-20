@@ -2,6 +2,7 @@
 import { desktopArguments, desktopRows } from "./DesktopProfile";
 import { bundledOptions } from "./Modules";
 import { serve } from "./Serve";
+import { join } from "node:path";
 
 declare const __DEV_AWS__: string | undefined;
 // Opt-in dev build only: the engine starts with a cleared environment, so the AWS SSO profile and the home folder that holds
@@ -18,6 +19,7 @@ try {
     ...bundledOptions(),
     defaultPlugins: () => desktopRows(input.data, import.meta.dir) as never,
     defaultAgentModel: "deepseek:deepseek-flash",
+    sessionHookScripts: join(input.data, "session-hook-scripts.json"),
   });
   if (running) {
     for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void running.server.stop());

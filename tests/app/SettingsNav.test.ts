@@ -19,12 +19,12 @@ describe("the options", () => {
       ["models", "prompts", "tools", "skills", "mcp", "agents"],
       ["core-plugins", "community-plugins"],
       ["folders", "files", "webhooks"],
-      ["harnesses", "voice", "browser-profiles", "computer", "experimental"],
+      ["harnesses", "voice", "browser-profiles", "computer", "session-hooks", "experimental"],
     ]);
   });
 
-  test("another caller is offered only Host, Harnesses, Voice, Computer and Experimental, and a group with nothing left is dropped", () => {
-    expect(ids(false)).toEqual(["host", "harnesses", "voice", "computer", "experimental"]);
+  test("another caller is offered the non-operator settings and empty groups are dropped", () => {
+    expect(ids(false)).toEqual(["host", "harnesses", "voice", "computer", "session-hooks", "experimental"]);
     expect(offered(false).map((group) => group.title)).toEqual(["General", "This app"]);
   });
 

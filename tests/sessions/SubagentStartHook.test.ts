@@ -29,6 +29,17 @@ async function world(events: readonly string[]) {
 }
 
 describe("subagent_start", () => {
+  test("a foreground delegate reports its terminal outcome in the parent session", async () => {
+    const w = await world([HookEvent.SubagentEnd]);
+    await generate(w.env, { caller: ann, sessionId: w.session.id, message: "Who owns atlas?" });
+    await w.dispatcher.idle(null, 2_000);
+    const [child] = await childrenOfLead(w);
+    expect(w.seen).toMatchObject([{
+      event: HookEvent.SubagentEnd, session_id: w.session.id, parent_session_id: w.session.id,
+      child_session_id: child?.id, job_id: null, status: "completed",
+    }]);
+  });
+
   test("a delegate run fires it once with the child's scope, before the child's own first event", async () => {
     const w = await world([HookEvent.SubagentStart, HookEvent.SessionStart]);
     const out = await generate(w.env, { caller: ann, sessionId: w.session.id, message: "Who owns atlas?" });

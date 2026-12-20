@@ -212,6 +212,7 @@ export async function* executeClaimed(
       embeddingModel: sessionEmbeddingOf(env)?.model ?? null,
       screen: env.screen,
       offering: offeringPricesOf(env.client),
+      hooks: env.hooks,
     });
     const sourceJournal = journal;
     // the tools of this turn read through its unit: one of their own would wait for the lease this one holds

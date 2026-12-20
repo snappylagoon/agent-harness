@@ -3,8 +3,10 @@
 import { NotificationKind } from "@agent-harness/agent";
 import type { INotificationRepository } from "@agent-harness/storage";
 import { ChannelId } from "./Channel";
+import { HookSound, SESSION_HOOK_NOTICES, SESSION_LIFECYCLE_NOTICES } from "@agent-harness/protocol/NotificationKinds";
 
-export type NotificationPreferences = Record<NotificationKind, Record<ChannelId, boolean>>;
+type PreferenceChannel = ChannelId | Exclude<HookSound, typeof HookSound.Off>;
+export type NotificationPreferences = Record<NotificationKind, Record<PreferenceChannel, boolean>>;
 
 /** Where the host keeps the settings, per person; `get` returns whatever was stored (or null), it is normalised here. */
 export type PreferencesStore = {
@@ -13,10 +15,24 @@ export type PreferencesStore = {
 };
 
 const KINDS = Object.values(NotificationKind);
-const CHANNELS = Object.values(ChannelId);
+const CHANNELS = [...Object.values(ChannelId), HookSound.Chime, HookSound.Bell];
+const lifecycle = new Set<NotificationKind>(SESSION_LIFECYCLE_NOTICES);
+const hooks = new Set<NotificationKind>(SESSION_HOOK_NOTICES);
 
 export function defaultPreferences(): NotificationPreferences {
-  return Object.fromEntries(KINDS.map((kind) => [kind, Object.fromEntries(CHANNELS.map((channel) => [channel, true]))])) as NotificationPreferences;
+  return Object.fromEntries(KINDS.map((kind) => [kind, {
+    [ChannelId.Inbox]: !lifecycle.has(kind),
+    [ChannelId.Os]: !lifecycle.has(kind),
+    [ChannelId.Webhook]: !lifecycle.has(kind),
+    [HookSound.Chime]: kind === NotificationKind.QuestionWaiting || kind === NotificationKind.TurnFinished,
+    [HookSound.Bell]: false,
+  }])) as NotificationPreferences;
+}
+
+export function soundFor(preferences: NotificationPreferences, kind: NotificationKind): HookSound {
+  if (!hooks.has(kind)) return HookSound.Off;
+  if (preferences[kind][HookSound.Bell]) return HookSound.Bell;
+  return preferences[kind][HookSound.Chime] ? HookSound.Chime : HookSound.Off;
 }
 
 /** A stored value laid over the defaults: unknown keys and non-boolean values are ignored. */
@@ -30,8 +46,12 @@ export function normalizePreferences(raw: unknown): NotificationPreferences {
     if (typeof row !== "object" || row === null) {
       continue;
     }
+    const stored = row as Record<string, unknown>;
+    if (stored[ChannelId.Os] === false && !Object.hasOwn(stored, HookSound.Chime)) {
+      result[kind][HookSound.Chime] = false;
+    }
     for (const channel of CHANNELS) {
-      const value = (row as Record<string, unknown>)[channel];
+      const value = stored[channel];
       if (typeof value === "boolean") {
         result[kind][channel] = value;
       }

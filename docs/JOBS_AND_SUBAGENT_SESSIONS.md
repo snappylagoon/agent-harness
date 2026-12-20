@@ -131,8 +131,8 @@ the latest state during a turn. Resumed ACP sessions receive the new reminder
 with the next prompt.
 
 `subagent_start` observes a committed child start. `subagent_question` observes a
-committed `agent_ask_parent` delivery. `subagent_end` observes terminal background
-child jobs after result delivery is recorded. Question and end hooks run in the
+committed `agent_ask_parent` delivery. `subagent_end` observes a terminal foreground
+delegate outcome or a background child job after result delivery is recorded. Question and end hooks run in the
 parent session's scope. An unexpected delivery failure is retried by job recovery
 after the delivery lease expires.
 

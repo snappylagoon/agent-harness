@@ -59,7 +59,7 @@ test.each([
   expect(invalidatesOf(type)).toEqual(expected);
   expect(TYPES).toContain("plugin.**");
 });
-const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all]);
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts]);
 
 test.each([
   [EventType.TurnStarted, true], [EventType.TurnEnded, true], [EventType.TurnFailed, true], [EventType.TurnCancelled, true],

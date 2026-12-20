@@ -24,6 +24,7 @@ import { meta } from "./Meta";
 import { modelCatalogue } from "./ModelCatalogue";
 import { models } from "./Models";
 import { notifications } from "./Notifications";
+export { SessionHookScriptSchema } from "./Notifications";
 import { operations } from "./Operations";
 import { issues } from "./Issues";
 import { pluginData } from "./PluginData";

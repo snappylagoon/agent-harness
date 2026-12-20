@@ -1,6 +1,6 @@
 # Hooks
 
-A hook is code that **reacts** to something the harness does (observe) or **decides** at a guardrail point (gate). This page describes what is built: the catalogue of 35 events, the decision a gate returns, the dispatcher that runs hooks, the in-process API on an agent and on the host, and the bridge that already fires the events the loop and the sessions emit. The plan, the mapping of every name to the harness and what is not built yet are in [specs/HOOKS_PLAN.md](specs/HOOKS_PLAN.md).
+A hook is code that **reacts** to something the harness does (observe) or **decides** at a guardrail point (gate). This page describes what is built: the catalogue of 37 events, the decision a gate returns, the dispatcher that runs hooks, the in-process API on an agent and on the host, and the bridge that already fires the events the loop and the sessions emit. The plan, the mapping of every name to the harness and what is not built yet are in [specs/HOOKS_PLAN.md](specs/HOOKS_PLAN.md).
 
 Code: `packages/agent/src/hooks/` (the dispatcher, the catalogue, one file per event in `events/`), `packages/sessions/src/Hooks.ts` (the session part of the bridge).
 
@@ -8,19 +8,21 @@ Code: `packages/agent/src/hooks/` (the dispatcher, the catalogue, one file per e
 
 ## The catalogue
 
-35 events in eight groups. The wire name is snake_case (`pre_tool_use`); the PascalCase name of other harnesses' hook models (`PreToolUse`) is accepted on input and maps to it one to one (`hookEventName`, `HOOK_EVENT_ALIASES`). Each event has:
+37 events in eight groups. The wire name is snake_case (`pre_tool_use`); the PascalCase name of other harnesses' hook models (`PreToolUse`) is accepted on input and maps to it one to one (`hookEventName`, `HOOK_EVENT_ALIASES`). Each event has:
 
 - a **capability**: `observe` (reacts; cannot change the outcome), or one of three gates: `gate_block` (may block, or at `stop` keep the turn going), `gate_modify` (may also change the input or the output), `gate_answer` (answers what the loop would ask a person). Six events are guardrail gates: `user_prompt_submit`, `pre_tool_use`, `post_tool_use` (modify), `permission_request` (answer), `stop`, `subagent_stop` (block). Everything else observes.
 - a **status**: `emitted` (an emitter already carries it, so the bridge fires it), `pending` (a new emitter or deciding point is to be built, one event agent each; its payload is the base plus what the plan says it carries and is refined with the emitter), `reserved` (the concept does not exist in this harness: the name is accepted in configuration and never fires).
 - a **matcher field**: the payload field a hook's `matcher` is compared with (`tool_name` for tool events, `session_type` for session events, `to_model` for model events).
 - a **source**: the loop event kinds it is read from, or the place its emitter goes.
 
-Of the 35: 32 emitted, 0 pending, 3 reserved (`teammate_idle`, `cwd_changed`, `directory_added`). `HOOK_EVENTS` is the registry; `hookEventCounts()` reports the counts.
+Of the 37: 34 emitted, 0 pending, 3 reserved (`teammate_idle`, `cwd_changed`, `directory_added`). `HOOK_EVENTS` is the registry; `hookEventCounts()` reports the counts.
 
 | Event (alias) | Group | Capability | Status | Matcher field | Source | Payload fields (besides the base) |
 |---|---|---|---|---|---|---|
 | `session_start` (`SessionStart`) | session | observe | emitted | `session_type` | sessions: session.created on a session's first turn; resume and branch are pending | `source`, `agent_id`, `session_type`, `owner_id`, `trigger`, `session_source`, `labels`, `parent_session_id`, `parent_turn_id` |
-| `session_end` (`SessionEnd`) | session | observe | emitted | `session_type` | sessions: updateSession to closed, deleteSession | `reason`, `session_type`, `from_state`, `to_state` |
+| `session_question` (`SessionQuestion`) | session | observe | emitted | `session_type` | session journal after committing a question for a person | `ask_id`, `session_type`, `question_count` |
+| `session_approval` (`SessionApproval`) | session | observe | emitted | `session_type` | session journal after committing a tool or permission approval request | `ask_id`, `session_type`, `tool_name` |
+| `session_end` (`SessionEnd`) | session | observe | emitted | `session_type` | sessions: after closing or deleting a session commits | `reason`, `session_type`, `owner_id`, `from_state`, `to_state` |
 | `setup` (`Setup`) | session | observe | emitted | none | host: the end of createHost (created) and the first start() (started) | `phase`, `storage`, `seams`, `embedding`, `loops` |
 | `user_prompt_submit` (`UserPromptSubmit`) | prompt_and_turn | gate_modify | emitted | `session_type` | sessions: sendMessage and steerMessage, before the message is stored as a request (a pre-store gate) | `prompt`, `author_id`, `session_type`, `attachments` |
 | `user_prompt_expansion` (`UserPromptExpansion`) | prompt_and_turn | observe | emitted | `name` | `tool.result` of a `skills` call that gave a skill's body (`kind: skill`); sessions: a `/name` command that became the text of a message, in `sendMessage` or `commands.run` (`kind: command`, `source: commands`, docs/COMMANDS.md), and each registered skill a `$name` mention appended to a message (`kind: skill`, `source: skills`, `argument_keys: []`) | `name`, `kind`, `source`, `size`, `argument_keys` |
@@ -34,7 +36,7 @@ Of the 35: 32 emitted, 0 pending, 3 reserved (`teammate_idle`, `cwd_changed`, `d
 | `post_tool_batch` (`PostToolBatch`) | tool_calls | observe | emitted | none | default/nodes/RunTools.ts: one event per batch, once every call has settled and before the next model call | `step`, `call_count`, `tool_names`, `failed`, `blocked`, `calls` |
 | `subagent_start` (`SubagentStart`) | subagents_and_tasks | observe | emitted | `agent_name` | sessions: the delegate runner, once the child session and its turn exist, before the child runs | `agent_name`, `child_session_id`, `child_turn_id`, `parent_session_id`, `parent_turn_id`, `parent_call_id`, `task_chars`, `max_steps`, `max_seconds` |
 | `subagent_question` (`SubagentQuestion`) | subagents_and_tasks | observe | emitted | `agent_name` | after the question is committed in the parent session | `agent_name`, `child_session_id`, `parent_session_id`, `job_id`, `question_chars` |
-| `subagent_end` (`SubagentEnd`) | subagents_and_tasks | observe | emitted | `agent_name` | after the terminal child job's delivery is recorded | `agent_name`, `child_session_id`, `parent_session_id`, `job_id`, `status` |
+| `subagent_end` (`SubagentEnd`) | subagents_and_tasks | observe | emitted | `agent_name` | the foreground child returns a terminal outcome, or a terminal child job's delivery is recorded | `agent_name`, `child_session_id`, `parent_session_id`, `job_id` (null in the foreground), `status` |
 | `subagent_stop` (`SubagentStop`) | subagents_and_tasks | gate_block | emitted | `agent_name` | default/nodes/ExitGuard.ts: the exit_guard node of a delegate's turn (a child session), in place of stop | `agent_name`, `child_session_id`, `parent_session_id`, `parent_turn_id`, `step`, `stop_reason`, `continues`, `answer_text` |
 | `task_created` (`TaskCreated`) | subagents_and_tasks | observe | emitted | `tool_name` | `job.started` | `job_id`, `tool_name`, `call_id`, `state` |
 | `task_completed` (`TaskCompleted`) | subagents_and_tasks | observe | emitted | `tool_name` | `job.settled` | `job_id`, `tool_name`, `call_id`, `state` |
@@ -169,4 +171,4 @@ Every event has its own file in `packages/agent/src/hooks/events/<PascalName>.ts
 
 ## Not built yet
 
-Command and HTTP handlers, the `hooks` registry in the plugins files, session-type narrow-only disable, `explain` and `doctor` for hooks, the protocol methods and the UI, the harness adapters, and the harness adapters: the phases H2 to H5 of the plan. All 30 non-reserved events are emitted, and the gates (`user_prompt_submit`, `pre_tool_use`, `permission_request`, `post_tool_use`, `stop`, `subagent_stop`) decide.
+Session hook notifications and commands are available in [Settings](NOTIFICATIONS.md#session-hooks). The general HTTP handler, config-file hook registry, session-type filtering, hook explain and doctor, and vendor-native hook adapters remain in the plan.

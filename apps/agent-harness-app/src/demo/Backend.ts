@@ -1004,7 +1004,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       protocol: { min: 1, max: 1 },
       serverVersion: "demo",
       buildId: "demo",
-      features: { embedding: "none", files: "none", extractors: "none", searchModes: [], trace: false, feed: false, terminals: options.terminals !== false, ...(options.eventTypes === null ? {} : { eventTypes: options.eventTypes ?? Object.values(EventType) }) },
+      features: { embedding: "none", files: "none", extractors: "none", searchModes: [], trace: false, feed: false, terminals: options.terminals !== false, ...(options.eventTypes === null ? {} : { eventTypes: options.eventTypes ?? Object.values(EventType).filter((type) => type !== EventType.SessionQuestionAsked && type !== EventType.SessionApprovalAsked) }) },
       describe: { storage: "memory", concurrentUnits: false, embedding: "none", tenant: "demo", files: "none", extractors: "none", loops: [] },
       doctor: { warnings: [], missing: [] },
     },

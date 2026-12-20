@@ -1,5 +1,5 @@
 /**
- * The registry of the 33 hook events, built from the files of this folder: one file per event, each exporting its descriptor
+ * The registry of hook events, built from the files of this folder: one file per event, each exporting its descriptor
  * (named like the file) and its payload schema. To add an event, add its file and its row here; the guard test fails when a
  * file is missing from this list, a name is spelled twice, or a wire name is not snake_case.
  */
@@ -26,6 +26,8 @@ import { PreCompact } from "./PreCompact";
 import { PreModelSwitch } from "./PreModelSwitch";
 import { PreToolUse } from "./PreToolUse";
 import { SessionEnd } from "./SessionEnd";
+import { SessionApproval } from "./SessionApproval";
+import { SessionQuestion } from "./SessionQuestion";
 import { SessionStart } from "./SessionStart";
 import { Setup } from "./Setup";
 import { Stop } from "./Stop";
@@ -62,8 +64,10 @@ const DESCRIPTORS: readonly HookEventDescriptor[] = [
   PreCompact,
   PreModelSwitch,
   PreToolUse,
-  SessionEnd,
   SessionStart,
+  SessionQuestion,
+  SessionApproval,
+  SessionEnd,
   Setup,
   Stop,
   StopFailure,
@@ -105,6 +109,8 @@ export { PreCompact, PreCompactPayloadSchema } from "./PreCompact";
 export { PreModelSwitch, PreModelSwitchPayloadSchema } from "./PreModelSwitch";
 export { PreToolUse, PreToolUsePayloadSchema } from "./PreToolUse";
 export { SessionEnd, SessionEndPayloadSchema } from "./SessionEnd";
+export { SessionApproval, SessionApprovalPayloadSchema } from "./SessionApproval";
+export { SessionQuestion, SessionQuestionPayloadSchema } from "./SessionQuestion";
 export { SessionStart, SessionStartPayloadSchema } from "./SessionStart";
 export { Setup, SetupPayloadSchema } from "./Setup";
 export { Stop, StopPayloadSchema } from "./Stop";

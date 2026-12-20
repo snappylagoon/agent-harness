@@ -43,6 +43,7 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "voice", label: "Voice", about: "Dictation in the message box: whether it can run here, the transcription model and where the audio goes, the language, the microphone and the shortcut.", group: "This app", operator: false },
   { id: "browser-profiles", label: "Browser", about: "Browser profiles and the allow and deny lists of sites the browser tools may open.", group: "This app", operator: true },
   { id: "computer", label: "Computer", about: "Whether the agent can use a window of this computer: what is missing when it cannot, the active consent and its mode, and what the model may see.", group: "This app", operator: false },
+  { id: "session-hooks", label: "Session hooks", about: "Notifications, sounds and scripts for session and sub-agent events.", group: "This app", operator: false },
   { id: "experimental", label: "Experimental", about: "Options that belong to this app only, and the experimental parts the host loaded.", group: "This app", operator: false },
 ];
 

@@ -360,7 +360,7 @@ export type TurnEventKind = (typeof TurnEventKind)[keyof typeof TurnEventKind];
 
 export type TurnEvent =
   | { readonly kind: typeof TurnEventKind.Claim }
-  | { readonly kind: typeof TurnEventKind.HoldApproval }
+  | { readonly kind: typeof TurnEventKind.HoldApproval; readonly askAnnouncedSeparately?: boolean }
   | { readonly kind: typeof TurnEventKind.ReleaseApproval }
   | { readonly kind: typeof TurnEventKind.Suspend; readonly to: SessionTurnState }
   | { readonly kind: typeof TurnEventKind.Resolve }

@@ -5,6 +5,7 @@
 
 import { AiTurnOutcome, NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { type BusEvent, EventType, matchTopic } from "@agent-harness/event-bus";
+import { SESSION_LIFECYCLE_NOTICES } from "@agent-harness/protocol/NotificationKinds";
 
 export type NotificationMatch = {
   kind: NotificationKind;
@@ -67,8 +68,13 @@ const issueSubject = (event: BusEvent): string => text(event.data["issue_id"]) ?
 const sessionSubject = (event: BusEvent, sessionId: string | null): string => sessionId ?? event.id;
 
 export const NOTIFICATION_RULES: readonly NotificationRule[] = [
-  { pattern: EventType.TurnWaiting, when: (data) => data["reason"] === WAITING_REASON.Approval, kind: NotificationKind.ApprovalNeeded, recipients: Recipients.EligibleApprovers, subjectOf: waitingSubject },
-  { pattern: EventType.TurnWaiting, when: (data) => data["reason"] === WAITING_REASON.Question, kind: NotificationKind.QuestionWaiting, subjectOf: waitingSubject },
+  { pattern: EventType.SessionApprovalAsked, when: always, kind: NotificationKind.ApprovalNeeded, recipients: Recipients.EligibleApprovers, subjectOf: waitingSubject },
+  { pattern: EventType.TurnWaiting, when: (data) => data["reason"] === WAITING_REASON.Approval && data["suspended"] !== true, kind: NotificationKind.ApprovalNeeded, recipients: Recipients.EligibleApprovers, subjectOf: waitingSubject },
+  { pattern: EventType.SessionQuestionAsked, when: always, kind: NotificationKind.QuestionWaiting, subjectOf: waitingSubject },
+  { pattern: EventType.TurnWaiting, when: (data) => data["reason"] === WAITING_REASON.Question && data["suspended"] !== true, kind: NotificationKind.QuestionWaiting, subjectOf: waitingSubject },
+  ...SESSION_LIFECYCLE_NOTICES.map((kind): NotificationRule => ({
+    pattern: EventType.SessionHookObserved, when: (data) => data["kind"] === kind, kind, subjectOf: (event) => event.id,
+  })),
   { pattern: EventType.TurnEnded, when: (data) => data["state"] === AiTurnOutcome.Completed, kind: NotificationKind.TurnFinished, subjectOf: sessionSubject },
   { pattern: EventType.TurnFailed, when: always, kind: NotificationKind.TurnFailed, subjectOf: sessionSubject },
   { pattern: EventType.TurnCancelled, when: always, kind: NotificationKind.TurnFailed, subjectOf: sessionSubject },
@@ -101,7 +107,7 @@ const RESOLVERS: Record<Recipients, RecipientResolver> = {
   [Recipients.Owner]: async (event, ctx) => {
     const sessionId = text(event.data["session_id"]) ?? event.subject;
     const owner = sessionId === null || ctx.ownerOf === undefined ? null : await ctx.ownerOf(sessionId);
-    return [owner ?? LOCAL_PERSON_ID];
+    return [owner ?? (event.type === EventType.SessionHookObserved ? text(event.data["owner_id"]) : null) ?? LOCAL_PERSON_ID];
   },
   [Recipients.EligibleApprovers]: async (event, ctx) => {
     const sessionId = text(event.data["session_id"]) ?? event.subject;

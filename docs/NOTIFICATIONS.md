@@ -10,8 +10,9 @@ The service is one durable bus consumer named `notifications` (source of what it
 
 | Event | Condition | Kind | Title |
 |---|---|---|---|
-| `turn.waiting` | `reason` is `approval` | `approval_needed` | Approval needed |
-| `turn.waiting` | `reason` is `question` | `question_waiting` | A question is waiting |
+| `session.approval_asked` | request committed | `approval_needed` | Approval needed |
+| `session.question_asked` | request committed | `question_waiting` | A question is waiting |
+| `session.hook_observed` | session or child lifecycle hook | corresponding lifecycle kind | fixed label for the hook |
 | `turn.ended` | `state` is `completed` | `turn_finished` | Turn finished |
 | `turn.failed` | always | `turn_failed` | Turn failed |
 | `turn.cancelled` | always | `turn_failed` | Turn failed |
@@ -45,7 +46,15 @@ The de-duplication key (`subject`) is the ask id for a waiting kind and the sess
 
 ## Preferences
 
-A boolean per kind and per channel (`inbox`, `os`, `webhook`), all on by default, **per person**: `notifications.settings.get` and `set` read and write the caller's own rows (`notification_preferences`), so a person's choice never changes another's delivery. `set` changes only what it names; unknown keys and non-boolean values are ignored. A person with no rows reads the legacy host-wide setting as their default: the JSON file named by `AGENT_HARNESS_NOTIFICATION_PREFERENCES` (host option `notificationPreferences`), in memory when none is set; their first `set` writes all their rows and the file is no longer read for them. When every channel of a kind is off for a person, no row is made for them.
+A boolean per kind and channel (`inbox`, `os`, `webhook`, `sound_chime`, `sound_bell`), **per person**. `notifications.settings.get` and `set` read and write the caller's own rows (`notification_preferences`). `set` merges named channels with current settings. A person with no rows may inherit the defaults from `AGENT_HARNESS_NOTIFICATION_PREFERENCES` (host option `notificationPreferences`). Session and sub-agent lifecycle alerts are off by default. Existing notification defaults are preserved, with Chime enabled for questions and successful turns.
+
+## Session hooks
+
+Open **Settings → This app → Session hooks** to configure desktop notices and choose **Off**, **Chime**, or **Bell** for each event. Use **Preview sound** to hear the selection. Toasts and sounds have independent controls, and the host selects a single eligible window. A session already in focus suppresses both alerts.
+
+An operator can save one executable and argument list per event when script execution is configured. The managed desktop keeps script definitions in `session-hook-scripts.json` in its app data folder. A standalone host can set `AGENT_HARNESS_SESSION_HOOK_SCRIPTS` to a config file path. Scripts run on the host with an absolute executable path, a separate argument list and a 15-second deadline. They receive JSON containing the event, timestamp, IDs and status on standard input. The Settings page shows the current host process's latest run status. Configure an interpreter as the executable if the script requires one.
+
+The session journal emits the question and approval hooks only once per committed request event. A later suspension updates waiting state independently of the notification. A sub-agent's question to its parent has its own lifecycle hook.
 
 ## Inbox state per person
 
@@ -73,10 +82,12 @@ A client reports `presence.set { client_id, visible, focused_session_id }` when 
 | `notifications.dismiss` | `notifications:write` | `ids` | the rows changed |
 | `notifications.settings.get` | `notifications:read` | none | the preferences |
 | `notifications.settings.set` | `notifications:write` | `preferences` | the preferences |
+| `notifications.hook_scripts.get` | `admin:operator` | none | script availability, configuration and latest run status |
+| `notifications.hook_scripts.set` | `admin:operator` | `kind`, `script` (or null to remove) | updated script configuration and status |
 | `presence.set` | `notifications:write` | `client_id`, `visible`, `focused_session_id`, `typing` (optional) | `{}` |
 | `presence.watch` (stream) | `sessions:read` | `session_id` | `snapshot`, then `changed`: `viewers` of `{ person_id, client_id, focused, typing }` |
 
-Bus events (ids only): `notification.created` (`notification_id`, `kind`, `session_id`, `recipient_id`, `os_client_id`; one event per recipient; subject the notification id) and `notification.seen` (`notification_id`, `kind`, `session_id`, `recipient_id`; one per row marked seen or dismissed, so every window of that person clears its badge). `events.read` and `events.subscribe` deliver either only to the person named by `recipient_id`, checked before the session view and for an operator too; an event with no `recipient_id` (written before this) keeps the session-view rule. The CLI is `agha notifications list|seen|dismiss|settings`. `IHost` has `listNotifications`, `markNotificationsSeen`, `dismissNotifications`, `getNotificationSettings(caller)`, `setNotificationSettings(caller, change)`, `setPresence` and `removePresence`.
+Bus events: `notification.created` carries `notification_id`, `kind`, `session_id`, `recipient_id`, and `os_client_id`. It can include `sound` and `sound_client_id`, and supplies the fixed `title` for a toast without an inbox row. `notification.seen` carries `notification_id`, `kind`, `session_id`, and `recipient_id` so every window of that person clears its badge. Both events are visible only to the named recipient. Legacy events without a recipient still use session visibility. The CLI is `agha notifications list|seen|dismiss|settings`. `IHost` has `listNotifications`, `markNotificationsSeen`, `dismissNotifications`, `getNotificationSettings(caller)`, `setNotificationSettings(caller, change)`, `setPresence` and `removePresence`.
 
 ## Compatibility
 

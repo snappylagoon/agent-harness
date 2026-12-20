@@ -149,6 +149,7 @@ export type ServeExtras = {
   readonly extractors?: HostExtractorsRow;
   /** The agent model when the program's own rows are used and none is named. */
   readonly defaultAgentModel?: string;
+  readonly sessionHookScripts?: string;
   readonly defaultPlugins?: (dataDir: string | undefined) => HostOptions["plugins"];
 };
 
@@ -197,6 +198,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const projects = one("projects", PROJECTS_ENV);
   // the folders a person gave the file tools: one small file beside the data (made when the first one is added)
   const workspaceFolders = resolve(one("workspace-folders", "AGENT_HARNESS_WORKSPACE_FOLDERS") ?? join(dataDir ?? "data", "workspace-folders.json"));
+  const hookScripts = extras.sessionHookScripts ?? env["AGENT_HARNESS_SESSION_HOOK_SCRIPTS"];
   const commands = one("commands", COMMANDS_DIR_ENV);
   const prompts = one("prompts", PROMPTS_DIR_ENV);
   const promptFile = one("system-prompt", "AGENT_HARNESS_SYSTEM_PROMPT");
@@ -208,6 +210,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   // the local speech engine (bundled; its folder comes from the environment) and the local model on `<data>/speech`, downloaded only with consent; the engine goes to the host as `localTranscriber`, the model manager and the consent list in its `speech` option
   const speech = createLocalSpeech({ dataDir: resolve(dataDir ?? "data"), ...(env[ENGINE_DIR_ENV] === undefined || env[ENGINE_DIR_ENV] === "" ? {} : { engineDir: env[ENGINE_DIR_ENV] }) });
   const options: HostOptions = {
+    ...(hookScripts ? { sessionHookScripts: resolve(hookScripts) } : {}),
     localTranscriber: speech.transcriber,
     speech: { models: speech.models, engine: speech.transcriber, dataDir: resolve(dataDir ?? "data") },
     plugins,

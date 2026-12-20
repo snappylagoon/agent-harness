@@ -76,12 +76,15 @@ export function emitSessionEnd(
     context: { sessionId: session.id, tenant: session.tenant, turnId: null },
     now: () => env.clock.now(),
   });
-  hooks.emit(HookEvent.SessionEnd, {
+  const fire = () => hooks.emit(HookEvent.SessionEnd, {
     reason: ended.reason,
     session_type: session.sessionType,
+    owner_id: session.ownerId,
     from_state: ended.fromState,
     to_state: ended.toState,
   });
+  if (env.uow.afterCommit === undefined) fire();
+  else env.uow.afterCommit(fire);
 }
 
 /** What happened to a file: the wire values of `file_changed.change`. */

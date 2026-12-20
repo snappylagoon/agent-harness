@@ -1,3 +1,4 @@
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import type { ReactNode } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -13,6 +14,7 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
 import { CollectionToolbar, FilterGroup } from "./CollectionToolbar";
+import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
 import { CommunityGate, FlowKind, GATE_REASON } from "./CommunityBrowse";
 import { BrowseView, FlowDialog, GatePanel, UrlDialog, useCommunityFlow, useCommunityGate, useCommunityRefresh } from "./CommunityBrowseView";
 import type { RemovedCard } from "./CommunityBrowseView";
@@ -105,6 +107,7 @@ function CommunityRow({ plugin, settingsTab, onShow, onHistory, onRemove }: { pl
         label={
           <span className="flex flex-wrap items-center gap-2" data-community-plugin={plugin.id} data-ui-plugin={ui ? plugin.id : undefined} data-status={plugin.status} data-trust={plugin.trust}>
             {plugin.title}
+            <TargetLabels targetId={plugin.id} name={plugin.title} />
             <Badge variant="outline">{TRUST_WORDS[plugin.trust]}</Badge>
             {plugin.experimental ? <Badge variant="outline">Experimental</Badge> : null}
             {plugin.version === null ? null : <span className="text-xs text-muted-foreground">v{plugin.version}</span>}
@@ -185,6 +188,7 @@ function CommunityRow({ plugin, settingsTab, onShow, onHistory, onRemove }: { pl
 }
 
 export function CommunityPluginsPane({ plugins, settingsTabs, onShow, children }: { children?: ReactNode; plugins: readonly CommunityPlugin[]; settingsTabs: ReadonlyMap<string, string>; onShow: (id: string) => void }) {
+  const labels = useLabels(LabelTargetKind.Plugin);
   const client = useClient();
   const queries = useQueryClient();
   const [search, setSearch] = useState("");
@@ -217,16 +221,16 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow, children }
     onSuccess: () => setRemoved(null),
     onSettled: () => Promise.all([invalidate(), refresh()]),
   });
-  const views = communityViews(plugins, search);
+  const views = communityViews(plugins.filter((plugin) => labels.matches(plugin.id, search, plugin.title, plugin.id, plugin.description, plugin.author ?? "", plugin.trust, ...plugin.entries.map((entry) => entry.id))), "");
   const shown = view === CommunityView.Installed ? views.installed : views.yours;
   const browsing = view === CommunityView.Browse;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" aria-label="Community plugins">
+    <LabelsProvider value={labels}><div className="flex min-h-0 flex-1 flex-col" aria-label="Community plugins">
       <CollectionToolbar
         noun="community plugins"
         search={search}
         onSearch={setSearch}
-        filters={<FilterGroup label="Community view" options={VIEWS} value={view} onChange={setView} />}
+        filters={<><FilterGroup label="Community view" options={VIEWS} value={view} onChange={setView} /><LabelFilter /></>}
         {...(browsing ? { newLabel: "Add from GitHub URL", onNew: () => setAdding(true), newDisabled: !allowed, newHint: GATE_REASON } : {})}
       />
       <ScrollArea fade className="min-h-48 flex-1" viewportClassName="pr-3" viewportProps={{ "data-slot": "plugin-settings-scroll" }}>
@@ -296,6 +300,6 @@ export function CommunityPluginsPane({ plugins, settingsTabs, onShow, children }
       ) : null}
       <FlowDialog flow={flow} />
       {history === null ? null : <HistoryDialog kind="ui_plugin" documentKey={history} title={`History of ${history}`} invalidate={[keys.ui.all]} onRestored={() => void invalidate()} onClose={() => setHistory(null)} />}
-    </div>
+    </div></LabelsProvider>
   );
 }

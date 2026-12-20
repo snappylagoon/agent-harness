@@ -98,6 +98,7 @@ export async function invokeCouncilDelegate(
       const callId = input.callId ?? input.runId;
       const delegateEnv: SessionEnv = {
         ...env,
+        agents: env.agents === null ? null : { agentFor: (session, config, options) => env.agents!.agentFor(session, config, { ...options, personalityResolved: true }) },
         delegateLifecycle: null,
         turnWorkflow: async ({ session, turn, request }) => {
           if (session.parentSessionId !== parent.id || session.parentCallId !== callId) return null;

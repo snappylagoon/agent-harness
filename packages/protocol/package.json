@@ -5,6 +5,7 @@
   "type": "module",
   "private": true,
   "exports": {
+    "./Labels": "./src/Labels.ts",
     "./NotificationKinds": "./src/NotificationKinds.ts",
     ".": "./src/index.ts",
     "./methods": "./src/methods/index.ts",

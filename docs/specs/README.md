@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Personality prompt contract benchmark](reports/2026-12-20-personality-prompts.md) | Built: seeded prompts, user assignments, per-turn resolution and Council snapshots; offline contract and evidence checks pass; live model quality unmeasured. |
 | [Council plugin implementation plan](COUNCIL_PLAN.md) | Implemented on `feat/council-plugin`. G66 verifies background chat delivery, composer overrides, and read-only agent members. |
 | [Computer-use + dictation plugin dependency tree & multi-screen support](2026-12-19-computer-use-dictation-plugin-tree.md) | Built: multi-screen 1..N enumeration in Rust, protocol and `plugin-computer-tools`; `PluginCapability.Dictation` + `ctx.dictationPort`; `@agent-harness/plugin-dictation` (`ctx.dictation`) + `@agent-harness/plugin-computer-tools` (`ctx.computerUse`) → `@agent-harness/plugin-computer-use-dictation` (`inject: ["dictation", "computerUse"]`) |
 | [Codex reasoning: root cause and patch](reports/2026-12-18-codex-reasoning.md) | Built: discovery and wire metadata, native picker levels/defaults and per-turn effort forwarding; live CLI metadata and focused adapter, API and UI regressions verified |
@@ -194,6 +195,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [Agha research and code review](reports/2026-12-20-agha-research-review-skills.md) | Skill indexes and references, agent catalogue, and harness checks |
 - [Agha as the only bundled agent](reports/2026-12-20-agha-only-agent.md)
 - [Assistant agent rename](reports/2026-12-20-assistant-agent-rename.md)
+- [Personality prompt separation](reports/2026-12-20-personality-prompts.md)
 | [Agha progressive agent](reports/2026-12-20-agha-progressive-agent.md) | Offline catalog and harness verification |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
 | [Child session delivery and context](reports/2026-12-20-child-session-delivery.md) | Offline job delivery, lifecycle hooks and roster checks |

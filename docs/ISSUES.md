@@ -2,12 +2,18 @@
 
 An issue is a unit of work on a project: a title, a text, a state, an assignee, labels and a log. The entity is `issue` in code and on the wire; the app will call it a task. (The hook name `task_created` and the word task are not used for it in code.) This page is the whole issues base. The plan is `docs/specs/PROJECT_WORKSPACE_PLAN.md` (3.5 and W5).
 
+
+Project task labels are reusable across that project's issues. The label picker creates, assigns, renames, and removes labels. Rename updates every attached task, and removing a label from one task leaves it available for other tasks. Boards can search by label name and filter by label. The issue API still accepts and returns label names. Old issue labels are migrated to reusable labels when the database opens.
+
+The `labels.list`, `labels.create`, `labels.update`, `labels.delete` and `labels.assignments.list/set` methods use `sessions:read/write` token scopes plus project view/admin permissions when `project_id` is present. Without a project they use the caller's personal scope. Names are trimmed, lower case and at most 50 characters; color is a six-digit hex value or null. An assignment replaces up to 20 IDs in one transaction. Duplicate names and concurrent database uniqueness collisions return `label_conflict` (409). Changes publish `labels.changed` after commit, using the existing event bus and UI invalidation path.
+
 ## Tables
 
-Five tables in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (see [Storage](STORAGE.md)):
+Issue tables in `packages/storage/src/orm/mikro/EntitiesIssues.ts` and reusable label tables in `packages/storage/src/orm/mikro/EntitiesLabels.ts` (see [Storage](STORAGE.md)):
 
 - `issues`: `id`, `tenant`, `project_id`, `session_id` (nullable), `parent_id` (nullable), `milestone_id` (nullable), `number`, `title`, `body`, `state`, `close_reason`, `assignee_kind`, `assignee_ref`, `created_by_kind`, `created_by_ref`, `external_ref`, `position`, `created_at`, `updated_at`, `closed_at`. Unique `(tenant, project_id, number)`: the number is per project, counted from 1.
-- `issue_labels`: `issue_id`, `label` (primary key of both), index on `label`.
+- `labels`: reusable `id`, `name` and nullable hex `color`, unique by tenant, project and owner. Personal scope has an empty `project_id`; project scope has an empty `owner_id`.
+- `label_assignments`: the scoped `target_kind`, `target_id` and `label_id` edges. Issues use project scope; prompts, skills, tools, agents and plugins use caller personal scope. Legacy `issue_labels` strings migrate transactionally during schema setup; the old table stays empty.
 - `issue_links`: `id`, `issue_id`, `role`, `session_id`, `turn_id`, `job_id` (nullable), `agent_ref` (nullable), `created_at`. Unique `(issue_id, role, session_id, turn_id)`. See Links below.
 - `issue_events`: `id`, `issue_id`, `seq`, `kind`, `actor_kind`, `actor_ref`, `data` (JSON), `created_at`. Unique `(issue_id, seq)`. The log is append-only.
 

@@ -12,10 +12,12 @@ import { HARNESS_INVALIDATES } from "./harnesses";
 import { ISSUE_INVALIDATES } from "./issues";
 import { PROJECT_INVALIDATES } from "./projects";
 import { SESSION_INVALIDATES } from "./sessions";
+import { labelKeys } from "../../labels/Model";
 
 export { EVERYTHING } from "./Keys";
 
 export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
+  [EventType.LabelsChanged]: [labelKeys.all, keys.issues.all],
   ...SESSION_INVALIDATES,
   ...PROJECT_INVALIDATES,
   ...ISSUE_INVALIDATES,

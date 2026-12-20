@@ -29,6 +29,7 @@ import { createModelCatalogue } from "./ModelCatalogue";
 import { createTokens } from "./Tokens";
 import { createOperations } from "./Operations";
 import { createIssues } from "./Issues";
+import { createLabels } from "./Labels";
 import { createHarnesses } from "./Harnesses";
 import { AccountUsageKind, UsageAccountId } from "@agent-harness/protocol";
 import type { DemoIssues } from "./Issues";
@@ -864,6 +865,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const market = createMarketplace(context, SKILLS).script;
   const raw: Script = {
+    ...createLabels(context, issuesDemo, projects),
     ...createAutomation(context, publish),
     ...files.script,
     ...commands.script,

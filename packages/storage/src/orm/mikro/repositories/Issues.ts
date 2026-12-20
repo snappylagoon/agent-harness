@@ -1,9 +1,12 @@
 
-import { IssueEventKind } from "@agent-harness/core";
+import { LabelTargetKind, newId, IssueEventKind } from "@agent-harness/core";
 import { EventType, type EventTypeName } from "@agent-harness/event-bus";
 import type { Issue, IssueEvent, IssueFilter, IssueLabel, IssueLink, Milestone, IIssueRepository } from "@agent-harness/sessions";
 import { IssueEntity, IssueEventEntity, IssueLabelEntity, IssueLinkEntity, MilestoneEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
+import { LabelEntity, LabelAssignmentEntity } from "../EntitiesLabels";
+import type { Label, LabelAssignment } from "@agent-harness/sessions";
+import { MikroLabelRepository } from "./Labels";
 import { emitEvent } from "./Emit";
 
 export const ISSUE_EVENT_TYPES = {
@@ -48,7 +51,7 @@ export class MikroIssueRepository implements IIssueRepository {
     }
     let rows = await this.unit.rows<Issue>(IssueEntity, where);
     if (filter.label !== undefined) {
-      const labelled = new Set((await this.unit.rows<IssueLabel>(IssueLabelEntity, { label: filter.label })).map((row) => row.issueId));
+      const labelled = new Set((await this.listLabelsOf(rows.map(row => row.id))).filter(row => row.label === filter.label).map(row => row.issueId));
       rows = rows.filter((row) => labelled.has(row.id));
     }
     rows.sort((a, b) => a.position - b.position || a.number - b.number || a.id.localeCompare(b.id));
@@ -61,20 +64,33 @@ export class MikroIssueRepository implements IIssueRepository {
     return (await this.unit.race(IssueEntity, { id, tenant, updatedAt: expectedUpdatedAt }, data)) > 0;
   }
 
-  async setLabels(issueId: string, labels: readonly string[]): Promise<void> {
-    await this.unit.delete(IssueLabelEntity, { issueId });
-    for (const label of new Set(labels)) {
-      await this.unit.insert(IssueLabelEntity, { issueId, label });
+  async setLabels(issueId: string, names: readonly string[]): Promise<void> {
+    const issue = await this.unit.one<Issue>(IssueEntity, { id: issueId });
+    if (issue === null) return;
+    const scope = { tenant: issue.tenant, projectId: issue.projectId, ownerId: "" };
+    const repository = new MikroLabelRepository(this.unit);
+    const labelIds: string[] = [];
+    for (const name of new Set(names)) {
+      let label = await this.unit.one<Label>(LabelEntity, { ...scope, name });
+      if (label === null) {
+        label = { ...scope, id: newId(), name, color: null };
+        await repository.create(label);
+      }
+      labelIds.push(label.id);
     }
+    await repository.setAssignments(scope, LabelTargetKind.Issue, issueId, labelIds);
   }
 
   async listLabels(issueId: string): Promise<readonly string[]> {
-    const rows = await this.unit.rows<IssueLabel>(IssueLabelEntity, { issueId });
-    return rows.map((row) => row.label).sort();
+    return (await this.listLabelsOf([issueId])).map(row => row.label).sort();
   }
 
   async listLabelsOf(issueIds: readonly string[]): Promise<readonly IssueLabel[]> {
-    return issueIds.length === 0 ? [] : await this.unit.rows<IssueLabel>(IssueLabelEntity, { issueId: { $in: [...issueIds] } });
+    if (issueIds.length === 0) return [];
+    const assignments = await this.unit.rows<LabelAssignment>(LabelAssignmentEntity, { targetKind: LabelTargetKind.Issue, targetId: { $in: [...issueIds] } });
+    if (assignments.length === 0) return [];
+    const labels = new Map((await this.unit.rows<Label>(LabelEntity, { id: { $in: assignments.map(row => row.labelId) } })).map(label => [label.id, label.name]));
+    return assignments.flatMap(row => labels.has(row.labelId) ? [{ issueId: row.targetId, label: labels.get(row.labelId)! }] : []);
   }
 
   async addLink(link: IssueLink): Promise<boolean> {
@@ -151,6 +167,8 @@ export class MikroIssueRepository implements IIssueRepository {
       await this.unit.delete(IssueLinkEntity, { issueId: { $in: ids } });
       await this.unit.delete(IssueEventEntity, { issueId: { $in: ids } });
     }
+    await this.unit.delete(LabelAssignmentEntity, { tenant, projectId });
+    await this.unit.delete(LabelEntity, { tenant, projectId });
     await this.unit.delete(IssueEntity, { tenant, projectId });
     await this.unit.delete(MilestoneEntity, { tenant, projectId });
   }

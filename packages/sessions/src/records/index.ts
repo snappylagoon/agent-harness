@@ -43,3 +43,5 @@ export * from "./Version";
 export * from "./SessionView";
 export { selfEditJobRecord, type SelfEditJobRecord } from "./SelfEditJob";
 export * from "./AutomationScript";
+
+export * from "./Label";

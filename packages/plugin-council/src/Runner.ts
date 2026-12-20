@@ -30,6 +30,7 @@ type StartInput = {
   readonly count?: number;
   readonly focus: string;
   readonly context?: string;
+  readonly skillInstructions?: string;
   readonly requestId?: string;
   readonly roster?: CouncilRoster;
   readonly references?: readonly CouncilReference[];
@@ -90,7 +91,7 @@ export class CouncilRunner {
     return saved == null ? null : sessionRosterSchema.parse(saved.data);
   }
 
-  async runTurn(port: CouncilPort, input: Pick<StartInput, "sessionId" | "caller" | "focus" | "context" | "references"> & { readonly turnId: string }, signal: AbortSignal, chair: { readonly roster: CouncilSessionRoster; readonly execute: ChairTurn }) {
+  async runTurn(port: CouncilPort, input: Pick<StartInput, "sessionId" | "caller" | "focus" | "context" | "references" | "skillInstructions"> & { readonly turnId: string }, signal: AbortSignal, chair: { readonly roster: CouncilSessionRoster; readonly execute: ChairTurn }) {
     signal.throwIfAborted();
     const { roster } = chair;
     const ending = deferred<RunState>();
@@ -121,7 +122,8 @@ export class CouncilRunner {
     const release = this.retain();
     try {
       const conversation = mode.kind === CouncilRunMode.Conversation;
-      const brief = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context, focus, ...(conversation ? { turnId: mode.turnId } : {}), ...(input.references === undefined ? {} : { references: input.references }) });
+      const prepared = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context, focus, ...(conversation ? { turnId: mode.turnId } : {}), ...(input.references === undefined ? {} : { references: input.references }) });
+      const brief = { ...prepared, skillInstructions: [prepared.skillInstructions, input.skillInstructions].filter(Boolean).join("\n\n") };
       if ((brief.sessionType === COUNCIL_SESSION_TYPE) !== conversation) throw new Error("Send a message in a Council session to run its roster.");
       const scope = sessionScope(input.sessionId);
       const existing = async (): Promise<boolean> => {
@@ -141,15 +143,24 @@ export class CouncilRunner {
       if (input.roster === undefined && saved === null && brief.model === null) throw new Error("Choose a chat model or save a Council preset first.");
       const preset = saved === null ? builtInPreset(presetId, brief.model ?? "") : presetSchema.parse(saved.data);
       if (preset === undefined) throw new Error(`Unknown Council preset: ${presetId}`);
-      const members = (input.roster?.members ?? preset.members).map((member) => memberWithModel(member, brief.model));
+      const snapshot = (member: Member) => port.snapshotMember?.(memberWithModel(member, brief.model), input.caller.id) ?? Promise.resolve(memberWithModel(member, brief.model));
+      const members = await Promise.all((input.roster?.members ?? preset.members).map((member, index) => snapshot(
+        input.roster === undefined && presetId === DEFAULT_PRESET && member.personality === undefined && index < 3
+          ? { ...member, personality: ["analyst", "skeptic", "pragmatist"][index] } : member,
+      )));
       const count = input.roster?.members.length ?? input.count ?? preset.count;
       if (!Number.isInteger(count) || count < 1 || count > members.length) {
         throw new Error(`Choose between 1 and ${members.length} members.`);
       }
       const run: StoredRun = {
         id: requestId ?? newId(),
-        preset: { ...preset, count, members: members.slice(0, count), minimumReplies: Math.min(count, preset.minimumReplies) },
-        ...(input.roster === undefined ? {} : { chair: memberWithModel(input.roster.chair, brief.model) }),
+        preset: {
+          ...preset, count, members: members.slice(0, count),
+          instructions: input.roster?.synthesisInstructions ?? preset.instructions,
+          sharedInstructions: input.roster?.sharedInstructions ?? preset.sharedInstructions,
+          minimumReplies: Math.min(count, input.roster?.minimumReplies ?? preset.minimumReplies),
+        },
+        chair: await snapshot(input.roster?.chair ?? { kind: MemberKind.Model, model: preset.chair, reasoning: preset.chairReasoning, personality: preset.chairPersonality === undefined && presetId === DEFAULT_PRESET ? "chair" : preset.chairPersonality }),
         brief,
         mode: mode.kind,
         focus,
@@ -335,7 +346,7 @@ export class CouncilRunner {
     try {
       return await withAbort(signal, () => port.coordinate({
         runId: run.id, origin: run.brief.origin, member: run.chair ?? { kind: MemberKind.Model, model: run.preset.chair, reasoning: run.preset.chairReasoning },
-        instructions: run.preset.instructions, prompt: run.focus, signal, mode: CouncilRunMode.Background,
+        instructions: [run.preset.sharedInstructions, run.preset.instructions, run.brief.skillInstructions].filter(Boolean).join("\n\n"), prompt: run.focus, signal, mode: CouncilRunMode.Background,
       }, async (parent) => {
         const reports = await prepare(parent);
         signal.throwIfAborted();
@@ -366,7 +377,7 @@ export class CouncilRunner {
           },
           ...(run.mode === undefined ? {} : { mode: run.mode }),
           ask: (form, model, afterTurnId, toolSignal) => this.ask(active, index, form, model, afterTurnId, AbortSignal.any([signal, toolSignal])),
-          instructions: member.role === undefined ? preset.instructions : `${member.role}. ${preset.instructions}`,
+          instructions: [preset.sharedInstructions, brief.skillInstructions].filter(Boolean).join("\n\n"),
         }));
         result = { status: MemberStatus.Completed, reply: { ...reply, text: limited(reply.text, 5000) } };
       } catch {
@@ -394,7 +405,7 @@ export class CouncilRunner {
     const prompt = this.chairBrief(run, members);
     let answer;
     try {
-      answer = await withAbort(signal, () => chairTurn(prompt, run.preset.instructions, signal));
+      answer = await withAbort(signal, () => chairTurn(prompt, [run.chair?.personalitySnapshot?.text, run.chair?.systemPrompt, run.preset.sharedInstructions, run.preset.instructions, run.brief.skillInstructions].filter(Boolean).join("\n\n"), signal));
     } catch {
       answer = null;
     }

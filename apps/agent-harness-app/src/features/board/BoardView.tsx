@@ -158,6 +158,7 @@ type BoardSelection = { readonly kind: "card"; readonly id: string }
 const everything = (issues: BoardIssue[]): BoardIssue[] => issues;
 
 export function BoardView({ scope, title, showTitle = false, readOnly = false, select = everything }: { scope: BoardScope; title: string; showTitle?: boolean; readOnly?: boolean; select?: (issues: BoardIssue[]) => BoardIssue[] }) {
+  const [labelFilter, setLabelFilter] = useState(ALL);
   const issues = useIssues(scope);
   const move = useMoveIssue();
   const [search, setSearch] = useState("");
@@ -175,10 +176,12 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
   const columnsRef = useRef<HTMLDivElement>(null);
   const all = useMemo(() => select(issues.data ?? []), [issues.data, select]);
   const assignees = useMemo(() => assigneesOf(all), [all]);
+  const labelNames = [...new Set(all.flatMap((issue) => issue.labels))].sort((a, b) => a.localeCompare(b));
+  const selectedLabel = labelNames.includes(labelFilter) ? labelFilter : ALL;
   const sorted = useMemo(() => {
-    const scoped = milestoneFilter === ALL ? all : all.filter((issue) => issue.milestoneId === milestoneFilter);
+    const scoped = all.filter((issue) => (milestoneFilter === ALL || issue.milestoneId === milestoneFilter) && (selectedLabel === ALL || issue.labels.includes(selectedLabel)));
     return groupIssues(filterIssues(scoped, { state: state === ALL ? null : state, assignee: assignee === ALL ? null : assignee, query: search }), showSetAside);
-  }, [all, milestoneFilter, search, state, assignee, showSetAside]);
+  }, [all, milestoneFilter, selectedLabel, search, state, assignee, showSetAside]);
   const groups = useMemo(() => (pending === null ? sorted : applyMove(sorted, pending.id, pending.to, pending.index)), [sorted, pending]);
   const rows = useMemo(() => Object.values(sorted).flat().sort((a, b) => b.number - a.number), [sorted]);
   const local = all.find((issue) => selection?.kind === "card"
@@ -233,6 +236,10 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
               {assignees.map((one) => (
                 <option key={one.ref} value={one.ref}>{one.label}</option>
               ))}
+            </NativeSelect>
+            <NativeSelect size="sm" aria-label="Filter by label" value={selectedLabel} onChange={(event) => setLabelFilter(event.target.value)}>
+              <option value={ALL}>All labels</option>
+              {labelNames.map((name) => <option key={name} value={name}>{name}</option>)}
             </NativeSelect>
             {milestones.data === undefined || milestones.data.length === 0 ? null : (
               <NativeSelect size="sm" aria-label="Filter by milestone" value={milestoneFilter} onChange={(event) => setMilestoneFilter(event.target.value)}>

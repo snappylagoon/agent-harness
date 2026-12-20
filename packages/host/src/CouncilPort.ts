@@ -8,6 +8,7 @@ import { loadSession, SessionAction } from "@agent-harness/sessions/services";
 import { invokeCouncilDelegate } from "./CouncilDelegate";
 import { councilFiles, councilSkills } from "./CouncilReferences";
 import type { IHost } from "./Host";
+import { snapshotCouncilMember } from "./Personalities";
 
 const MAX_TURNS = 12;
 
@@ -18,6 +19,7 @@ function safeText(value: string): string {
 export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
   const guard = () => host.kernel.lookupGuard(COUNCIL_ID);
   return {
+    snapshotMember: (member, userId) => snapshotCouncilMember(host.kernel.root, userId, member),
     async prepare(input) {
       requireCapability(guard(), PluginCapability.InvokeModels);
       const brief = await host.withReadEnv(async (env) => {
@@ -32,11 +34,12 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
         }
         const model = session.labels.model?.trim() || [...turns].reverse().find((turn) => turn.model !== null)?.model || defaultModel || null;
         const skills = input.references?.filter((one) => one.kind === ContextReferenceKind.Skill).map((one) => one.id) ?? [];
-        const context = (input.context ?? "") + councilSkills(env, session.id, skills, input.focus);
+        const context = input.context ?? "";
         return {
           model,
           sessionType: isCouncilConversation(session) ? COUNCIL_SESSION_TYPE : session.sessionType,
           context: context.slice(0, COUNCIL_CONTEXT_LIMIT),
+          skillInstructions: scrubPatterns(councilSkills(env, session.id, skills, input.focus)).text,
           origin: { sessionId: session.id, timelineId, turnId: last?.id ?? null, caller: input.caller },
         };
       }, "council.prepare");
@@ -46,7 +49,7 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
     async coordinate(input, prepare) {
       requireCapability(guard(), PluginCapability.SpawnDelegates);
       const skills = await host.withReadEnv((env) => Promise.resolve(councilSkills(env, input.origin.sessionId, input.member.skills ?? [])), "council.chair.skills");
-      const instructions = scrubPatterns([input.member.systemPrompt, input.instructions, skills].filter(Boolean).join("\n\n")).text;
+      const instructions = scrubPatterns([input.member.personalitySnapshot?.text, input.member.systemPrompt, input.instructions, skills].filter(Boolean).join("\n\n")).text;
       const reply = await invokeCouncilDelegate(host, { ...input, instructions }, prepare);
       return { ...reply, text: scrubPatterns(reply.text).text };
     },
@@ -58,8 +61,8 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
         if (session.tenant !== host.tenant) throw new Error("Council belongs to another tenant.");
         return councilSkills(env, session.id, member.skills ?? []);
       }, "council.invoke.authorize");
-      const prompt = scrubPatterns(input.prompt + skills).text;
-      const instructions = scrubPatterns([member.systemPrompt, input.instructions].filter(Boolean).join("\n\n")).text;
+      const prompt = scrubPatterns(input.prompt).text;
+      const instructions = scrubPatterns([member.personalitySnapshot?.text, member.systemPrompt, input.instructions, skills].filter(Boolean).join("\n\n")).text;
       requireCapability(guard(), PluginCapability.SpawnDelegates);
       const reply = await invokeCouncilDelegate(host, { ...input, prompt, instructions });
       return { ...reply, text: scrubPatterns(reply.text).text };

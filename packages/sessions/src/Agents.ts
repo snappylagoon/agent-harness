@@ -33,6 +33,7 @@ export function isBuiltAgent(value: AiAgent | BuiltAgent): value is BuiltAgent {
 }
 
 export type AgentForOptions = {
+  readonly personalityResolved?: boolean;
   readonly wake?: TrustedWake;
   readonly services?: TurnServices;
   readonly runtime: SessionRuntime | null;

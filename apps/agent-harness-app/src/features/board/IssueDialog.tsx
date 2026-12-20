@@ -1,3 +1,4 @@
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { CheckIcon, CopyIcon, PencilIcon, XIcon } from "lucide-react";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
@@ -25,6 +26,7 @@ import { openSessionAtTurn } from "./OpenAtTurn";
 import { IssueDescription, IssueDescriptionField } from "./IssueDescription";
 import { MilestoneSelect } from "./Milestones";
 import { useComment, useIssueEvents, useMilestones, useUpdateIssue } from "./useBoard";
+import { LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
 
 
 const PLAIN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
@@ -110,6 +112,11 @@ function SideSection({ title, children }: { title: string; children: ReactNode }
       {children}
     </section>
   );
+}
+
+function IssueLabels({ issue, readOnly }: { issue: BoardIssue; readOnly: boolean }) {
+  const labels = useLabels(LabelTargetKind.Issue, issue.projectId);
+  return <LabelsProvider value={labels}>{labels.ready ? <TargetLabels targetId={issue.id} name={`task #${issue.number}`} readOnly={readOnly} /> : <span className="flex flex-wrap gap-1">{issue.labels.map((label) => <LabelChip key={label} label={label} />)}</span>}{labels.error === null ? null : <Button type="button" size="sm" variant="outline" title={messageOf(labels.error)} onClick={() => void labels.refresh()}>Retry labels</Button>}</LabelsProvider>;
 }
 
 function IssueForm({ issue, onMove, readOnly, onClose, onOpenIssue }: {
@@ -246,15 +253,7 @@ function IssueForm({ issue, onMove, readOnly, onClose, onOpenIssue }: {
               <PersonList people={assigneeListOf(issue)} empty="No assignees" />
             </SideSection>
             <SideSection title="Labels">
-              {issue.labels.length === 0 ? (
-                <p className={EMPTY}>No labels</p>
-              ) : (
-                <div className="flex flex-wrap gap-1">
-                  {issue.labels.map((label) => (
-                    <LabelChip key={label} label={label} />
-                  ))}
-                </div>
-              )}
+              <IssueLabels issue={issue} readOnly={readOnly} />
             </SideSection>
             {editing && milestones.data !== undefined && milestones.data.length > 0 ? (
               <SideSection title="Milestone">

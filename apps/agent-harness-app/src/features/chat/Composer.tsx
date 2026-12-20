@@ -353,7 +353,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     let saved = false;
     try {
       const result = await client.commands.run(councilRosterCommand(sessionId, council.setup.roster));
-      if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to save Council roster.");
+      if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to save Council members.");
       saved = true;
       if (activeBox.current === boxId) council.reset();
     } catch (error) {
@@ -695,7 +695,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
           </div>
           <div className={FOOTER_END}>
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}
-            {continuousCouncil ? <InputGroupButton type="button" aria-expanded={councilOpen} disabled={!council.available || pending !== null} onClick={() => { if (councilOpen) council.reset(); else council.open(); }}>Council roster</InputGroupButton>
+            {continuousCouncil ? <InputGroupButton type="button" aria-expanded={councilOpen} disabled={!council.available || pending !== null} onClick={() => { if (councilOpen) council.reset(); else council.open(); }}>Council members</InputGroupButton>
               : <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />}
             <DictationButton dictation={dictation} />
             {controls.cancelEdit === "hidden" ? null : (

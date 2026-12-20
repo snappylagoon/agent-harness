@@ -15,6 +15,7 @@ import { SCHEMA_VERSION, SchemaTooNewError, addColumnStatements, parseSchemaPlan
 import type { SchemaChangePlan } from "./SchemaVersion";
 import { ConnectionTransactions, MikroUnit } from "./Unit";
 import type { Dialect, UnitMode } from "./Unit";
+import { migrateIssueLabels } from "./repositories/Labels";
 import { MikroSessionUnitOfWork } from "./UnitOfWork";
 
 export const ENTITY_SCHEMAS = ENTITIES as EntitySchema<any>[];
@@ -68,6 +69,13 @@ export class MikroStorage implements IStorage {
       throw new SchemaTooNewError(stored, SCHEMA_VERSION);
     }
     await this.makeTables();
+    const labelsUnit = new MikroUnit(this.mikro.em.fork() as SqlEntityManager, this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null, null, this.connectionTransactions);
+    try {
+      await migrateIssueLabels(labelsUnit);
+      await labelsUnit.commit();
+    } finally {
+      await labelsUnit.rollback();
+    }
     if (versioned) {
       const indexes = await connection.execute<{ name: string }[]>("select name from sqlite_master where type = 'index'");
       const missing = missingHotIndexes(new Set(indexes.map(({ name }) => name)));

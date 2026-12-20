@@ -81,6 +81,7 @@ import { MikroSessionOperationRunRepository } from "./repositories/OperationRuns
 import { MikroSessionUsageRepository } from "./repositories/Usage";
 import { MikroSessionJobRepository } from "./repositories/Jobs";
 import { MikroDocumentVersionRepository } from "./repositories/DocumentVersions";
+import { MikroLabelRepository } from "./repositories/Labels";
 import { MikroIssueRepository } from "./repositories/Issues";
 import { MikroSessionFolderRepository } from "./repositories/SessionFolders";
 import { MikroProjectPersonRepository, MikroProjectRepository, MikroSessionProjectRepository } from "./repositories/Projects";
@@ -123,6 +124,10 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
 
   private get pgvector(): MikroPgvectorIndex | null {
     return this.repository("pgvector", this.indexes.pgvector === undefined ? null : new MikroPgvectorIndex(this.unit, this.indexes.pgvector.approximate));
+  }
+
+  get labels(): ISessionUnitOfWork["labels"] {
+    return this.repository("labels", new MikroLabelRepository(this.unit));
   }
 
   get selfEditJobs(): ISessionUnitOfWork["selfEditJobs"] {

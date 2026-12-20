@@ -20,7 +20,7 @@ const HAS: Missing = {
 
 const SKILL_TEXT: Readonly<Record<string, { description: string; body: string }>> = { "house-style": { description: "Our house style", body: "Write short sentences. Name the file and the line." } };
 
-const TOP = ["version", "agent", "description", "instructions", "instructionsFile", "model", "reasoning", "skills", "bootstrap_skill", "mcp", "tools", "limits", "approvals"];
+const TOP = ["version", "agent", "description", "instructions", "instructionsFile", "model", "reasoning", "personality", "skills", "bootstrap_skill", "mcp", "tools", "limits", "approvals"];
 const NEVER = ["command", "args", "env", "cwd", "url", "headers"];
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ACCESS = ["read", "write", "delete"];
@@ -175,6 +175,7 @@ function normalise(file: Json): Json {
     instructionsFile: text(file["instructionsFile"]) === "" ? undefined : text(file["instructionsFile"]),
     model: file["model"],
     reasoning: file["reasoning"],
+    personality: file["personality"],
     skills: skills.length === 0 ? undefined : skills,
     mcp: Array.isArray(file["mcp"]) && file["mcp"].length > 0 ? unique(file["mcp"]) : undefined,
     tools: group(tools, enabled === undefined ? {} : { enabled }),

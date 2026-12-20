@@ -2,7 +2,7 @@ import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MAX_MEMBERS, MemberKind, builtInPreset, presetSchema } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MemberKind, builtInPreset, presetSchema } from "@agent-harness/plugin-council/Ui";
 import type { Member, Preset } from "@agent-harness/plugin-council/Ui";
 import type { PluginRecord } from "@agent-harness/client-sdk";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { carryEffort, entryOf, isNonChatOffering } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
 import { CouncilModelPicker } from "./CouncilModelPicker";
 import { ModelPicker } from "../models/ModelPicker";
+import { PersonalityPicker } from "../personalities/PersonalityPicker";
 import { useAgentList } from "../pickers/Hooks";
 import { councilKeys, useCouncilPresets, useCouncilSettingsAvailable } from "./useCouncil";
 
@@ -44,15 +45,15 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
     <fieldset disabled={save.isPending} className="space-y-4">
       <label className="block space-y-1">Preset ID<Input aria-label="Council preset ID" value={recordId} disabled={id !== ""} required maxLength={80} onChange={(event) => setRecordId(event.target.value)} /></label>
       <label className="block space-y-1">Name<Input aria-label="Council preset name" value={draft.name} required maxLength={80} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-      <section aria-label="Ordered Council roster" className="space-y-3">
-        <h3 className="font-medium">Default roster</h3>
+      <section aria-label="Ordered Council members" className="space-y-3">
+        <h3 className="font-medium">Default members</h3>
         <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Agent members run with read-only tools.</p>
         {draft.members.map((member, index) => <div key={index} className="space-y-2 rounded border p-3">
           <div className="flex flex-wrap gap-2">
             <Select value={member.kind} disabled={save.isPending} onValueChange={(kind) => {
-              const { role, systemPrompt, skills, tools } = member;
-              if (kind === MemberKind.Agent) memberChange(index, { kind, agentId: agents.data?.[0]?.id ?? DEFAULT_PROJECT_AGENT, role, systemPrompt, skills, tools });
-              if (kind === MemberKind.Model) memberChange(index, { kind, model: offerings[0]?.address ?? draft.chair, role, systemPrompt, skills, tools });
+              const { role, systemPrompt, skills, tools, personality } = member;
+              if (kind === MemberKind.Agent) memberChange(index, { kind, agentId: agents.data?.[0]?.id ?? DEFAULT_PROJECT_AGENT, role, systemPrompt, skills, tools, personality });
+              if (kind === MemberKind.Model) memberChange(index, { kind, model: offerings[0]?.address ?? draft.chair, role, systemPrompt, skills, tools, personality });
             }}>
               <SelectTrigger aria-label={`Member ${index + 1} kind`}>{member.kind === MemberKind.Model ? "Model" : "Agent"}</SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
@@ -67,7 +68,9 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
                 onChange={(next) => memberChange(index, next)} />
             </div>
           </div>
-          <label className="block">Role<Input aria-label={`Member ${index + 1} role`} value={member.role ?? ""} maxLength={80} onChange={(event) => {
+          <PersonalityPicker value={member.personality} inherit={member.kind === MemberKind.Agent} disabled={save.isPending}
+            onChange={(personality) => memberChange(index, { ...member, personality })} />
+          <label className="block">Name<Input aria-label={`Member ${index + 1} name`} value={member.role ?? ""} maxLength={80} onChange={(event) => {
             const { role: _role, ...identity } = member;
             memberChange(index, event.target.value.trim() === "" ? identity : { ...identity, role: event.target.value });
           }} /></label>
@@ -77,10 +80,10 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
             <Button type="button" size="sm" variant="ghost" disabled={draft.members.length === 1} onClick={() => setDraft({ ...draft, members: draft.members.filter((_, at) => at !== index) })}>Remove</Button>
           </div>
         </div>)}
-        <Button type="button" variant="outline" disabled={draft.members.length >= MAX_MEMBERS} onClick={() => setDraft({ ...draft, members: [...draft.members, { kind: MemberKind.Model, model: draft.chair }] })}>Add member</Button>
+        <Button type="button" variant="outline" disabled={draft.members.length >= COUNCIL_BOARD_MAX_MEMBERS} onClick={() => setDraft({ ...draft, members: [...draft.members, { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT }] })}>Add member</Button>
       </section>
       <div className="grid gap-3 sm:grid-cols-3">
-        <label>Default count<Input aria-label="Council default count" type="number" min={1} max={draft.members.length} value={draft.count} onChange={(event) => setDraft({ ...draft, count: Number(event.target.value) })} /></label>
+        <label>Default count<Input aria-label="Council default count" type="number" min={1} max={Math.min(draft.members.length, COUNCIL_BOARD_MAX_MEMBERS)} value={draft.count} onChange={(event) => setDraft({ ...draft, count: Number(event.target.value) })} /></label>
         <label>Minimum replies<Input aria-label="Council minimum replies" type="number" min={1} max={draft.count} value={draft.minimumReplies} onChange={(event) => setDraft({ ...draft, minimumReplies: Number(event.target.value) })} /></label>
       </div>
       <div className="space-y-1">
@@ -95,6 +98,12 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
             ...(draft.chairReasoning === undefined ? {} : { onReset: () => setDraft({ ...draft, chairReasoning: undefined }) }),
           }} />
       </div>
+      <div className="space-y-1">
+        <p>Chair personality</p>
+        <PersonalityPicker value={draft.chairPersonality} inherit onChange={(chairPersonality) => setDraft({ ...draft, chairPersonality })} />
+      </div>
+      <label className="block">Shared instructions<Textarea aria-label="Council shared instructions" value={draft.sharedInstructions ?? ""} maxLength={COUNCIL_CONTEXT_LIMIT}
+        onChange={(event) => setDraft({ ...draft, sharedInstructions: event.target.value })} /></label>
       <label className="block">Answer instructions<Textarea aria-label="Council answer instructions" value={draft.instructions} maxLength={2000} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} /></label>
       {!parsed.success ? <p role="alert" className="text-sm text-destructive">{parsed.error.issues[0]?.message}</p> : null}
       {save.isError ? <p role="alert" className="text-sm text-destructive">{messageOf(save.error)} Reload the preset before retrying if it changed elsewhere.</p> : null}

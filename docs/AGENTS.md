@@ -14,6 +14,7 @@ description: Reviews a diff for bugs; reports, never edits
 instructions: |                 # or  instructionsFile: ./release-reviewer.md  (exactly one)
   You review code. Report each problem with file and line.
 model: bedrock-eu:eu.anthropic.claude-sonnet-5-5        # optional
+personality: analyst           # optional prompt ID from the personality library
 reasoning: high                 # optional: off, minimal, low, medium, high, xhigh, max
 skills:                         # optional; each entry is one of
   - review-checklist            #   a name, resolved on the host
@@ -36,6 +37,30 @@ computer_profile: Office apps  # optional: the name of a computer profile (docs/
 ```
 
 The keys `deny_commands`, `shell_profile`, `browser_profile` and `computer_profile` are snake_case, as wire strings are (the older keys such as `autoApprove` keep their spelling).
+
+## Personality prompts
+
+`personality` selects a prompt from the shared personality library. The host seeds
+Analyst, Skeptic, Pragmatist, Researcher, Reviewer and Chair. These entries are
+editable and copyable; built-in entries cannot be deleted. Personality text adds
+a perspective to host instructions and does not change tools, skills, approvals,
+permissions or limits.
+
+The existing plugin data API exposes `personalities/prompts` in global scope,
+with data `{ name, text }`, and `personalities/assignments` in user scope, keyed
+by catalogue agent ID, with data `{ personality }`. Assignments work for shipped
+agents too. Deleting an assignment restores the definition default; setting its
+personality to `null` clears it. Existing sessions read the owner's assignment on
+each subsequent turn. Global prompt writes require the configuration policy as
+well as the API's plugin data write scope. Missing deleted custom prompts resolve
+to no personality, leaving the saved selection visible for repair.
+
+Council resolves each member and chair at run startup: explicit selection wins,
+then the user's assignment, then the agent definition. An omitted Council field
+inherits; `null` clears. Model members have no agent default. Runs retain the
+resolved `{ id, name, text, version }` snapshot, so edits affect later runs.
+Shared instructions reach every participant; synthesis instructions reach the
+chair. Selected skill text uses host instruction channels, outside the question.
 
 ## Rules
 
@@ -91,6 +116,12 @@ Assistant is the only bundled agent. It starts with the `agha` skill index, bash
 A default Assistant chat does its work directly. A Council can use the same Assistant definition in several child sessions with different models or roles. A user or project can add agent definitions and configure their delegate allowlists.
 
 The catalogue ID is `assistant`. Existing sessions and Council rosters that reference the previous `agha` agent ID still resolve to Assistant.
+
+### Personalities
+
+In **Settings ? AI ? Prompts ? Personalities**, choose a seeded prompt such as Analyst, Skeptic, Pragmatist, Researcher, Reviewer, or Chair. You can copy a prompt or create your own. A configuration administrator can edit shared prompts. In **Settings ? AI ? Agents**, select a personality for an agent, including the bundled Assistant. This personal preference applies on subsequent turns. Portable agent definitions can also specify a default personality ID in YAML.
+
+Council cards can inherit the agent?s personality, choose a different one, or clear it for that seat. The host resolves the instructions before execution and saves the resolved prompt and revision for each Council run. The instructions are separate from submitted chat text and do not change tools or permissions.
 
 ## Writing, importing and exporting
 

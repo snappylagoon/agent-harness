@@ -31,6 +31,10 @@ export type Binding = (c: CallContext, p: Params) => unknown;
 export type StreamBinding = (c: CallContext, p: Params) => AsyncGenerator<StreamItem, void, undefined>;
 
 const who = (c: CallContext) => c.caller.caller;
+const labelCaller = (c: CallContext) => {
+  if (c.caller.tenant !== c.host.tenant) throw ApiError.fromBody({ code: AiErrorCode.LabelNotFound, message: "no label in this scope", details: null });
+  return who(c);
+};
 const automationCaller = (c: CallContext, code: typeof AiErrorCode.AutomationResourceNotFound | typeof AiErrorCode.BrowserResourceNotFound = AiErrorCode.AutomationResourceNotFound) => {
   if (c.caller.tenant !== c.host.tenant) throw ApiError.fromBody({ code, message: code === AiErrorCode.BrowserResourceNotFound ? "browser resource not found" : "automation resource not found", details: null });
   return who(c);
@@ -539,6 +543,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     await primedLines(c.host.streamTurnTrace({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, attempt: p.attempt, includeDeltas: p.includeDeltas, detail: "summary" })),
   "traces.session.build": async (c, p) => sessionTraceView(await c.host.buildSessionTrace({ caller: who(c), sessionId: p.sessionId })),
 
+  "labels.list": (c, p) => c.host.listLabels({ caller: labelCaller(c), projectId: p.projectId }),
+  "labels.create": (c, p) => c.host.createLabel({ caller: labelCaller(c), projectId: p.projectId, name: p.name, color: p.color }),
+  "labels.update": (c, p) => c.host.updateLabel({ caller: labelCaller(c), projectId: p.projectId, labelId: p.labelId, name: p.name, color: p.color }),
+  "labels.delete": (c, p) => c.host.deleteLabel({ caller: labelCaller(c), projectId: p.projectId, labelId: p.labelId }),
+  "labels.assignments.list": (c, p) => c.host.listLabelAssignments({ caller: labelCaller(c), projectId: p.projectId, targetKind: p.targetKind }),
+  "labels.assignments.set": (c, p) => c.host.setLabelAssignments({ caller: labelCaller(c), projectId: p.projectId, targetKind: p.targetKind, targetId: p.targetId, labelIds: p.labelIds }),
   "issues.create": async (c, p) =>
     issueView(
       await c.host.createIssue({ caller: who(c), title: p.title, body: p.body, projectId: p.projectId, sessionId: p.sessionId, parentId: p.parentId, milestoneId: p.milestoneId, assignee: p.assignee, labels: p.labels, position: p.position, externalRef: p.externalRef }),

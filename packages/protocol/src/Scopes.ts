@@ -103,6 +103,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
 export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly scope: ScopeName }[] = [
   { pattern: "session.project_changed", scope: Scope.ProjectsRead },
   { pattern: "host.restarting", scope: Scope.EventsRead },
+  { pattern: "labels.*", scope: Scope.SessionsRead },
   { pattern: "issue.*", scope: Scope.IssuesRead },
   { pattern: "project.*", scope: Scope.ProjectsRead },
   { pattern: "session.*", scope: Scope.SessionsRead },

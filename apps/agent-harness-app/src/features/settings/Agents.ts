@@ -13,6 +13,7 @@ export type AgentForm = {
   agent: string;
   description: string;
   instructions: string;
+  personality: string;
   model: string;
   browserProfile: string;
   skills: string;
@@ -43,6 +44,7 @@ export function formOf(definition: Definition): AgentForm {
     agent: String(definition["agent"] ?? ""),
     description: String(definition["description"] ?? ""),
     instructions: String(definition["instructions"] ?? ""),
+    personality: String(definition["personality"] ?? ""),
     model: String(definition["model"] ?? ""),
     browserProfile: String(definition["browser_profile"] ?? ""),
     skills: list(definition["skills"])
@@ -86,6 +88,7 @@ export function definitionOf(form: AgentForm, base: Definition): Definition {
     agent: form.agent.trim(),
     description: form.description.trim(),
     ...(form.instructions.trim() === "" && base["instructionsFile"] !== undefined ? keep("instructionsFile") : { instructions: form.instructions }),
+    ...(form.personality === "" ? {} : { personality: form.personality }),
     ...(form.model.trim() === "" ? {} : { model: form.model.trim() }),
     ...(form.browserProfile.trim() === "" ? {} : { browser_profile: form.browserProfile.trim() }),
     ...keep("reasoning"),

@@ -1,3 +1,4 @@
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
@@ -20,7 +21,8 @@ import type { ToolItem } from "../chat/PickerEntries";
 import { inspect } from "../inspect/Inspect";
 import { InspectLink } from "../inspect/InspectLink";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
-import { matchesSearch, toolServerTotals } from "./Collection";
+import { toolServerTotals } from "./Collection";
+import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { LoadingToggle } from "./LoadingToggle";
 import { scopeBadge, toolLinkLabel } from "./ScriptBadges";
@@ -66,6 +68,7 @@ function ToolDetail({ tool }: { tool: ToolItem }) {
 function Badges({ tool }: { tool: ToolItem }) {
   return (
     <div className="flex gap-1">
+      <TargetLabels targetId={tool.name} name={tool.name} />
       <Badge variant={tool.access === "write" ? "outline" : "secondary"}>{tool.access === "write" ? "write" : "read"}</Badge>
       {tool.enabled ? null : <Badge variant="outline">off</Badge>}
       {(() => {
@@ -154,6 +157,7 @@ type EditorTarget = { readonly kind: "none" } | { readonly kind: "new" } | { rea
 const NO_EDITOR: EditorTarget = { kind: "none" };
 
 export function ToolsTab() {
+  const labels = useLabels(LabelTargetKind.Tool);
   const client = useClient();
   const queries = useQueryClient();
   const tools = useToolList(null, true);
@@ -168,9 +172,9 @@ export function ToolsTab() {
   const all = tools.data ?? [];
   const known = groups.data ?? [];
   const selected = known.some((one) => one.id === group) ? group : ALL_GROUPS;
-  const filtered = all.filter((tool) => (access === "all" || tool.access === access) && matchesSearch(search, tool.name, tool.description));
+  const filtered = all.filter((tool) => (access === "all" || tool.access === access) && labels.matches(tool.name, search, tool.name, tool.description));
   const narrowed = selected === ALL_GROUPS ? filtered : filtered.filter((tool) => tool.groups.includes(selected));
-  const filtering = search !== "" || access !== "all";
+  const filtering = search !== "" || access !== "all" || labels.filter !== "";
   const sections = groupTools(filtered, known, selected === ALL_GROUPS ? null : selected).filter((section) => !filtering || section.tools.length > 0);
   const grouped = groups.data !== undefined && known.length > 0;
   const draw = (visible: readonly ToolItem[]) => (view === "list" ? <ToolsTable tools={visible} /> : <ToolsGrid tools={visible} />);
@@ -196,7 +200,7 @@ export function ToolsTab() {
     });
   const doomed = known.find((one) => one.id === removing);
   return (
-    <section aria-label="Tool catalogue">
+    <LabelsProvider value={labels}><section aria-label="Tool catalogue">
       <CollectionToolbar
         noun="tools"
         search={search}
@@ -213,6 +217,7 @@ export function ToolsTab() {
         filters={
           <>
             <FilterGroup label="Access" options={ACCESS_FILTER} value={access} onChange={setAccess} />
+            <LabelFilter />
             {grouped ? (
               <NativeSelect size="sm" aria-label="Group" title="Show the tools of one group" value={selected} onChange={(event) => setGroup(event.target.value)}>
                 <option value={ALL_GROUPS}>All groups</option>
@@ -254,6 +259,6 @@ export function ToolsTab() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </section></LabelsProvider>
   );
 }

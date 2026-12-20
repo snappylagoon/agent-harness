@@ -59,6 +59,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly sessionProjects: ISessionProjectRepository;
   readonly sessionFolders: ISessionFolderRepository;
   readonly projectPeople: IProjectPersonRepository;
+  readonly labels: import("./Labels").ILabelRepository;
   readonly issues: IIssueRepository;
   readonly documentVersions: IDocumentVersionRepository;
   readonly memoryLabels: ISessionMemoryLabelRepository;

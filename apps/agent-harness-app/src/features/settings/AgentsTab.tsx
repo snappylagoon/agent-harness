@@ -1,3 +1,4 @@
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, DownloadIcon, UploadIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -24,6 +25,8 @@ import { VersionKeyList } from "../history/VersionList";
 import { useDocumentSource } from "../history/useVersions";
 import { FIELD_STORAGE_KEY, ModelPicker } from "../models/ModelPicker";
 import { useAgentList } from "../pickers/Hooks";
+import { AgentPersonality } from "../personalities/AgentPersonality";
+import { PersonalityPicker } from "../personalities/PersonalityPicker";
 import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
 import { useCopied } from "../../lib/UseCopied";
@@ -31,7 +34,7 @@ import { native } from "../../native/Native";
 import { navigate } from "../../router/Router";
 import { ACCESS_CHOICES, NEW_DEFINITION, copyOf, definitionOf, formOf, missingLines, missingText, originLabel, searchTexts, words } from "./Agents";
 import type { AgentForm, AgentMissing, AgentRow, Definition } from "./Agents";
-import { matchesSearch } from "./Collection";
+import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
 import { ModelText } from "../models/AiIcon";
 import { HistoryDialog } from "./HistoryDialog";
 import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
@@ -76,6 +79,7 @@ const refreshKey = ["agents"] as const;
 function Badges({ agent }: { agent: AgentRow }) {
   return (
     <span className="flex flex-wrap gap-1">
+      <TargetLabels targetId={agent.id} name={agent.name} />
       <Badge variant="outline" data-slot="agent-origin">{originLabel(agent.origin)}</Badge>
       {agent.version === null ? null : <Badge variant="secondary" data-slot="agent-version">v {agent.version}</Badge>}
       {missingText(agent.missing) === "" ? null : <Badge variant="outline" className="border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-400">Missing on this machine</Badge>}
@@ -270,6 +274,10 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
                 <FieldLabel htmlFor="agent-instructions">Instructions</FieldLabel>
                 <Textarea id="agent-instructions" rows={6} value={form.instructions} readOnly={view} onChange={(event) => set("instructions", event.target.value)} />
               </Field>
+              {agent !== null && !duplicating ? <AgentPersonality agentId={agent.id} /> : <Field>
+                <FieldLabel htmlFor="agent-personality">Personality</FieldLabel>
+                <PersonalityPicker id="agent-personality" value={form.personality || null} onChange={(choice) => set("personality", choice ?? "")} />
+              </Field>}
               <Field>
                 <FieldLabel htmlFor="agent-model">Model</FieldLabel>
                 <ModelPicker id="agent-model" ariaLabel="Model" variant="field" storageKey={FIELD_STORAGE_KEY} value={form.model} emptyLabel="The session's own model" disabled={view} onChange={(address) => set("model", address)} />
@@ -522,6 +530,7 @@ const notConfigured = (error: unknown): boolean => isAgentError(error) && (error
 type Dialogs = { readonly kind: "none" } | { readonly kind: "new" } | { readonly kind: "import" } | { readonly kind: "edit"; readonly agent: AgentRow } | { readonly kind: "export"; readonly agent: AgentRow };
 
 export function AgentsTab() {
+  const labels = useLabels(LabelTargetKind.Agent);
   const client = useClient();
   const queries = useQueryClient();
   const [search, setSearch] = useState("");
@@ -544,7 +553,7 @@ export function AgentsTab() {
   });
   const act: Act = { open: (agent) => setDialog({ kind: "edit", agent }), exportIt: (agent) => setDialog({ kind: "export", agent }), remove: (agent) => remove.mutate(agent) };
   const unavailable = list.isError && notConfigured(list.error);
-  const shown = (list.data ?? []).filter((agent) => matchesSearch(search, ...searchTexts(agent)));
+  const shown = (list.data ?? []).filter((agent) => labels.matches(agent.id, search, ...searchTexts(agent)));
   const saved = (): void => {
     setDialog({ kind: "none" });
     void refresh();
@@ -552,9 +561,10 @@ export function AgentsTab() {
   const close = (): void => setDialog({ kind: "none" });
   const taken = (list.data ?? []).map((agent) => agent.id);
   return (
-    <section aria-label="Agents">
+    <LabelsProvider value={labels}><section aria-label="Agents">
       <CollectionToolbar
         noun="agents"
+        filters={<LabelFilter />}
         search={search}
         onSearch={setSearch}
         view={view}
@@ -602,6 +612,6 @@ export function AgentsTab() {
       {dialog.kind === "edit" ? <EditorOf agent={dialog.agent} taken={taken} onClose={close} onSaved={saved} /> : null}
       {dialog.kind === "export" ? <ExportDialog agent={dialog.agent} onClose={close} /> : null}
       {dialog.kind === "import" ? <ImportDialog onClose={close} onSaved={saved} /> : null}
-    </section>
+    </section></LabelsProvider>
   );
 }

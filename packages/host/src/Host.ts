@@ -1,3 +1,5 @@
+import { hostListLabels, hostCreateLabel, hostUpdateLabel, hostDeleteLabel, hostListLabelAssignments, hostSetLabelAssignments } from "./methods/Labels";
+import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput } from "@agent-harness/sessions/services";
 import type { Milestone } from "@agent-harness/sessions";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -35,6 +37,7 @@ import { registryClient } from "@agent-harness/plugin-providers";
 import type { CouncilPort } from "@agent-harness/plugin-council";
 import { COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import { councilPort } from "./CouncilPort";
+import { initializePersonalities } from "./Personalities";
 import { councilTurnWorkflow } from "./CouncilTurns";
 import { AccountUsageState } from "./methods/AccountUsage";
 import type { AccountUsageRow } from "@agent-harness/protocol";
@@ -767,6 +770,12 @@ export interface IHost {
   getSelfEditJob(input: SelfEditCallerInput & { readonly jobId: string }): Promise<SelfEditJob>;
   cancelSelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob>;
   retrySelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob>;
+  listLabels(input: LabelContext): ReturnType<typeof hostListLabels>;
+  createLabel(input: LabelCreateInput): ReturnType<typeof hostCreateLabel>;
+  updateLabel(input: LabelUpdateInput): ReturnType<typeof hostUpdateLabel>;
+  deleteLabel(input: LabelContext & { readonly labelId: string }): ReturnType<typeof hostDeleteLabel>;
+  listLabelAssignments(input: LabelAssignmentsInput): ReturnType<typeof hostListLabelAssignments>;
+  setLabelAssignments(input: LabelAssignmentsSetInput): ReturnType<typeof hostSetLabelAssignments>;
   getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView>;
   listIssues(input: IssueCaller & ListIssuesInput): Promise<IssueView[]>;
   updateIssue(input: IssueCaller & UpdateIssueInput & { readonly issueId: string }): Promise<IssueView>;
@@ -1255,6 +1264,7 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   hostRef = host;
   try {
     await host.open();
+    await initializePersonalities(kernel.root);
     for (const id of await pluginGrants.hydrate()) {
       await kernel.replace(id).catch(() => undefined);
     }
@@ -2463,6 +2473,13 @@ class Host implements IHost {
   getSelfEditJob(input: SelfEditCallerInput & { readonly jobId: string }): Promise<SelfEditJob> { return hostGetSelfEditJob(this, input); }
   cancelSelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob> { return hostCancelSelfEditJob(this, input); }
   retrySelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob> { return hostRetrySelfEditJob(this, input); }
+
+  listLabels(input: LabelContext): ReturnType<typeof hostListLabels> { return hostListLabels(this, input); }
+  createLabel(input: LabelCreateInput): ReturnType<typeof hostCreateLabel> { return hostCreateLabel(this, input); }
+  updateLabel(input: LabelUpdateInput): ReturnType<typeof hostUpdateLabel> { return hostUpdateLabel(this, input); }
+  deleteLabel(input: LabelContext & { readonly labelId: string }): ReturnType<typeof hostDeleteLabel> { return hostDeleteLabel(this, input); }
+  listLabelAssignments(input: LabelAssignmentsInput): ReturnType<typeof hostListLabelAssignments> { return hostListLabelAssignments(this, input); }
+  setLabelAssignments(input: LabelAssignmentsSetInput): ReturnType<typeof hostSetLabelAssignments> { return hostSetLabelAssignments(this, input); }
 
   getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView> {
     return hostGetIssue(this, input);

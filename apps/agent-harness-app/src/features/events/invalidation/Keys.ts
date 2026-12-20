@@ -1,8 +1,9 @@
 import type { QueryKey } from "@tanstack/react-query";
 
 import { keys } from "../../../client/Query";
+import { labelKeys } from "../../labels/Model";
 
-export const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts];
+export const EVERYTHING: readonly QueryKey[] = [labelKeys.all, keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts];
 export const SESSION: readonly QueryKey[] = [keys.sessions.all, keys.tree.all];
 export const SESSION_COUNTED: readonly QueryKey[] = [...SESSION, keys.projects.summaries];
 export const PROJECT: readonly QueryKey[] = [keys.projects.all, ...SESSION, keys.issues.all];

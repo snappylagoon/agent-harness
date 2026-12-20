@@ -80,3 +80,5 @@ export type { IComputerAutomationRepository } from "./repositories/ComputerAutom
 export { ComputerRecordKind, ComputerActionPhase, ComputerTargetPhase, ComputerGrantLiveness, computerCaptureId, computerGrantLiveness, computerLeaseExpiresAt, nextComputerAction, nextComputerCapture, nextComputerTarget, observedComputerTarget } from "./computer/State";
 export type { ComputerAutomationRecord, ComputerGrant, ComputerTarget, ComputerActionRecord, ComputerActionState, ComputerCaptureRecord, ComputerCaptureEvent, ComputerActionEvent, ComputerCurrentTarget, ComputerReadyTarget, ComputerTargetState, ComputerTargetEvent } from "./computer/State";
 export { holdTurnUnit, turnUnitOf } from "./TurnUnits";
+
+export type { ILabelRepository } from "./repositories/Labels";

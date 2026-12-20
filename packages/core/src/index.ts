@@ -229,3 +229,5 @@ export { HarnessId, HARNESS_IDS, HarnessAvailability, HARNESS_AVAILABILITIES } f
 export { AGHA_MCP_SERVER } from "./McpNames";
 export { MetadataPhase, MetadataEventKind, INITIAL_METADATA, ModelMetadataCache, reduceMetadata } from "./models/Metadata";
 export type { MetadataState, ModelMetadata, ModelMetadataLimit, MetadataRefresh, ModelMetadataDiscovery } from "./models/Metadata";
+
+export * from "./Labels";

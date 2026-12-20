@@ -39,6 +39,7 @@ export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
     description: text(definition.description),
     instructions: definition.instructions === undefined ? undefined : text(definition.instructions),
     instructionsFile: definition.instructionsFile,
+    personality: definition.personality,
     model: definition.model,
     reasoning: definition.reasoning,
     skills: skills.length === 0 ? undefined : skills,

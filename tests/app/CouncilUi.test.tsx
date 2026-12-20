@@ -7,7 +7,7 @@ import { AGENT_SESSION } from "@agent-harness/core/DelegateTalk";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { AiQuestionAskSchema } from "@agent-harness/core/ask/index";
 import { chat, type } from "./ComposerUi";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_CONFIGURE_COMMAND, PersonalityCollection, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
 import type { CouncilBoardPreset, CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil } from "@agent-harness/app/features/council/Council";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
@@ -67,7 +67,10 @@ test("the composer sends its question and references with the edited Council boa
   const rows: { id: string; data: CouncilBoardPreset }[] = [];
   const save = mock(async (data: CouncilBoardPreset) => { rows.push({ id: "review-preset", data }); });
   const collection = spyOn(client.pluginData, "collection").mockImplementation((_plugin, name) => ({
-    all: async function* () { if (name === CouncilCollection.BoardPresets) yield* rows; },
+    all: async function* () {
+      if (name === CouncilCollection.BoardPresets) yield* rows;
+      if (name === PersonalityCollection.Prompts) yield { id: "researcher", version: 1, data: { name: "Researcher", text: "Distinguish facts from uncertainty." } };
+    },
     create: save,
   }) as never);
   const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Council running", effects: [] });
@@ -84,10 +87,17 @@ test("the composer sends its question and references with the edited Council boa
     fireEvent.click(panel.getByRole("button", { name: "Remove Skeptic" }));
     fireEvent.click(panel.getByRole("button", { name: "Add member" }));
     const analyst = within(panel.getByRole("group", { name: "Analyst" }));
+    fireEvent.click(analyst.getByRole("combobox", { name: "Choose agent" }));
+    fireEvent.click(await ui.view.findByRole("option", { name: "Custom" }));
     fireEvent.click(analyst.getByRole("combobox", { name: "Skills" }));
     fireEvent.click(await ui.view.findByRole("option", { name: /house-style/ }));
     expect(analyst.queryByRole("listbox")).toBeNull();
+    fireEvent.click(analyst.getByRole("button", { name: "Personality" }));
+    fireEvent.click(await ui.view.findByRole("menuitem", { name: "Researcher" }));
+
     const chair = within(panel.getByRole("group", { name: "Chair" }));
+    fireEvent.click(chair.getByRole("combobox", { name: "Choose agent" }));
+    fireEvent.click(await ui.view.findByRole("option", { name: "Custom" }));
     fireEvent.click(chair.getByRole("button", { name: "System prompt" }));
     fireEvent.click(await ui.view.findByRole("menuitem", { name: "Choose or write prompt…" }));
     const editor = within(await ui.view.findByRole("dialog", { name: "System prompt · Chair" }));
@@ -108,7 +118,7 @@ test("the composer sends its question and references with the edited Council boa
     expect(save).toHaveBeenCalledWith({
       name: "Review setup",
       roster: {
-        members: [expect.objectContaining({ role: "Analyst", skills: ["house-style"] }), expect.objectContaining({ role: "Pragmatist" }), expect.objectContaining({ kind: "model" })],
+        members: [expect.objectContaining({ role: "Analyst", skills: ["house-style"], personality: "researcher" }), expect.objectContaining({ role: "Pragmatist" }), expect.objectContaining({ kind: "agent" })],
         chair: expect.objectContaining({ systemPrompt: "Focus on rollback." }),
       },
     }, { scopeKind: "user" });
@@ -314,7 +324,12 @@ test("the project chat's New session menu starts a Council with the selected age
     })),
   });
   const list = offerCouncil(client);
-  const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () {} } as never);
+  const configured = builtInPreset("code-plan", offered.address)!;
+  const collection = spyOn(client.pluginData, "collection").mockImplementation((_plugin, name) => ({
+    all: async function* () {
+      if (name === CouncilCollection.Presets) yield { id: "ask", data: { ...configured, count: 2 } };
+    },
+  }) as never);
   const create = spyOn(client.sessions, "create");
   const turn = spyOn(client.turns, "start");
   const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Council roster saved", effects: [] });
@@ -326,7 +341,9 @@ test("the project chat's New session menu starts a Council with the selected age
     fireEvent.click(await menu.findByRole("menuitem", { name: "Council" }));
     const board = within(await view.findByRole("dialog", { name: "Council" }));
     expect(window.location.hash).toBe(`#/projects/${project.id}/new?session_type=council`);
-    const member = within(board.getByRole("group", { name: "Member 1" }));
+    const members = within(await board.findByRole("region", { name: "Council members" }));
+    expect(members.getAllByRole("group")).toHaveLength(2);
+    const member = within(members.getByRole("group", { name: "Architecture" }));
     expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("Assistant");
     fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
     fireEvent.click(await view.findByRole("option", { name: "Custom" }));
@@ -364,9 +381,11 @@ test("the project chat's New session menu starts a Council with the selected age
     expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId, project: project.id, labels: { [COUNCIL_SESSION_LABEL]: "true" } });
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
-    expect(JSON.parse(args.roster!)).toEqual({
-      members: [{ kind: MemberKind.Agent, agentId: "assistant", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }],
+    expect(JSON.parse(args.roster!)).toMatchObject({
+      members: [expect.objectContaining({ kind: MemberKind.Agent, agentId: "assistant", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }), expect.objectContaining({ role: "Implementation" })],
       chair: { kind: MemberKind.Agent, agentId: "assistant", harness: HARNESS_NAME },
+      minimumReplies: 2,
+      synthesisInstructions: configured.instructions,
     });
     expect(turn.mock.calls[0]?.[0]).toMatchObject({ sessionId, message: "Review the release" });
     await waitFor(() => expect(window.location.hash).toContain(`/sessions/${sessionId}`));

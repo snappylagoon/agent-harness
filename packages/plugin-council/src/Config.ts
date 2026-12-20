@@ -5,6 +5,7 @@ import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { DEFAULT_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/protocol/wire";
+import { PERSONALITY_SEEDS, type PersonalitySnapshot } from "./Personalities";
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_RUN_COMMAND = "council:run";
@@ -32,6 +33,7 @@ const address = z.string().trim().min(1).max(240);
 const role = label.optional();
 const configuration = {
   role,
+  personality: address.nullable().optional(),
   harness: z.enum([HARNESS_NAME, ...HARNESS_IDS]).optional(),
   reasoning: AiReasoningEffortSchema.optional(),
   systemPrompt: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
@@ -45,7 +47,14 @@ const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
 ]);
 const boardMemberSchema = memberOf(z.string().trim().max(240));
 
+const councilOptions = {
+  sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
+  synthesisInstructions: z.string().trim().max(2000).optional(),
+  minimumReplies: z.number().int().min(1).max(MAX_MEMBERS).optional(),
+};
+
 export const rosterSchema = z.strictObject({
+  ...councilOptions,
   members: z.array(boardMemberSchema).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
   chair: boardMemberSchema,
 });
@@ -57,6 +66,7 @@ const sessionMember = z.discriminatedUnion("kind", [
     .omit({ tools: true }).required({ harness: true }),
 ]);
 export const sessionRosterSchema = z.strictObject({
+  ...councilOptions,
   members: z.array(sessionMember).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
   chair: sessionMember,
 });
@@ -73,6 +83,8 @@ export const presetSchema = z.strictObject({
   members: z.array(boardMemberSchema).min(1).max(MAX_MEMBERS),
   count: z.number().int().min(1).max(MAX_MEMBERS),
   chair: address,
+  chairPersonality: address.nullable().optional(),
+  sharedInstructions: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
   chairReasoning: AiReasoningEffortSchema.optional(),
   instructions: z.string().trim().max(2000),
   minimumReplies: z.number().int().min(1).max(MAX_MEMBERS),
@@ -83,7 +95,7 @@ export const presetSchema = z.strictObject({
 });
 
 export type Preset = z.infer<typeof presetSchema>;
-export type Member = z.infer<typeof boardMemberSchema>;
+export type Member = z.infer<typeof boardMemberSchema> & { readonly personalitySnapshot?: PersonalitySnapshot | null };
 export type CouncilRoster = z.infer<typeof rosterSchema>;
 export type CouncilReference = z.infer<typeof referenceSchema>;
 
@@ -100,27 +112,31 @@ export function usesNativeHarness(member: Member): boolean {
 }
 
 export function builtInPreset(id: string, model: string): Preset | undefined {
-  const common = { count: 3, chair: model, minimumReplies: 2 };
+  const common = { count: 3, chair: model, minimumReplies: 2, chairPersonality: "chair" };
   switch (id) {
     case DEFAULT_PRESET:
       return {
         ...common, name: "Ask", instructions: "Give a direct answer and preserve significant disagreements.",
-        members: ["Analyst", "Skeptic", "Pragmatist"].map((role) => ({ kind: MemberKind.Model, model, role })),
+        members: PERSONALITY_SEEDS.filter(({ id }) => id === "analyst" || id === "skeptic" || id === "pragmatist")
+          .map(({ id, name }) => ({ kind: MemberKind.Model, model, personality: id, role: name })),
       };
     case "plan":
       return {
         ...common, name: "Plan", instructions: "Give a practical plan, tradeoffs, and open risks.",
-        members: ["Architect", "Pragmatist", "Skeptic"].map((role) => ({ kind: MemberKind.Model, model, role })),
+        members: [["Architect", "analyst"], ["Pragmatist", "pragmatist"], ["Skeptic", "skeptic"]]
+          .map(([role, personality]) => ({ kind: MemberKind.Model, model, role, personality })),
       };
     case "code-plan":
       return {
         ...common, name: "Code Plan", instructions: "Give an implementation plan with file references and verification steps.",
-        members: ["Architecture", "Implementation", "Verification"].map((role) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role })),
+        members: [["Architecture", "analyst"], ["Implementation", "pragmatist"], ["Verification", "reviewer"]]
+          .map(([role, personality]) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role, personality })),
       };
     case "code-review":
       return {
         ...common, name: "Code Review", instructions: "Deduplicate findings and rank them by severity. Include file references.",
-        members: ["Correctness", "Reliability", "Coverage"].map((role) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role })),
+        members: [["Correctness", "reviewer"], ["Reliability", "skeptic"], ["Coverage", "analyst"]]
+          .map(([role, personality]) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role, personality })),
       };
     default:
       return undefined;

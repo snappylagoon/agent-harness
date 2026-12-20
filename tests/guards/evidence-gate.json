@@ -37,5 +37,11 @@
   {"id": "agha_orchestrator_skill", "kind": "instructions", "sha256": "76b54224edc25a67fe7ae7644fdee7a0639114c221d74b9d806a4cba421c3468", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},
   {"id": "call_loaded_tool_description", "kind": "tool_description", "sha256": "55755b95ce8ced4c849eb81a9e42626bbf77467ad0dfb80eb8917dcf753011b7", "report": "docs/specs/reports/2026-12-20-agha-progressive-agent.md"},
   {"id": "agha_research_skill", "kind": "instructions", "sha256": "503aa7b6583ee2bfacc6dc1ca00bfd5c001c4a06af14116268c35652f072be37", "report": "docs/specs/reports/2026-12-20-agha-research-review-skills.md"},
-  {"id": "agha_code_review_skill", "kind": "instructions", "sha256": "93606f66c1ef4839d5488246ae9ac9610de6b801e68eb7b5c47f36d1318e36b9", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"}
+  {"id": "agha_code_review_skill", "kind": "instructions", "sha256": "93606f66c1ef4839d5488246ae9ac9610de6b801e68eb7b5c47f36d1318e36b9", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},
+  {"id":"personality_analyst","kind":"prompt","sha256":"a165ffd895049102ca3c97e27c4e8b4d23f944d0db87e23ab5e9f29947b2c6ea","report":"docs/specs/reports/2026-12-20-personality-prompts.md"},
+  {"id":"personality_skeptic","kind":"prompt","sha256":"eba3f1b92ebeb6dbc626a8476e53ac502a042bf20768335dd2d3fdd7d1453ca1","report":"docs/specs/reports/2026-12-20-personality-prompts.md"},
+  {"id":"personality_pragmatist","kind":"prompt","sha256":"de1762f21bdd3e57458ab5b207eacfc96f3fd1f7fb498ea4982a93bf29387c42","report":"docs/specs/reports/2026-12-20-personality-prompts.md"},
+  {"id":"personality_researcher","kind":"prompt","sha256":"19f02891a8ba0ba34d18dd762843d635e8bd4ee2d06be99e6517aadec1eee6d1","report":"docs/specs/reports/2026-12-20-personality-prompts.md"},
+  {"id":"personality_reviewer","kind":"prompt","sha256":"6b00292807a8720fd523cc5a4eb4c1fb426c34593a737989a9c36ac7fe412720","report":"docs/specs/reports/2026-12-20-personality-prompts.md"},
+  {"id":"personality_chair","kind":"prompt","sha256":"f59c06b4cd2da579d6fea75ab3b91519f1b2e4c7d312f196aed263b49dc9c9b6","report":"docs/specs/reports/2026-12-20-personality-prompts.md"}
 ]

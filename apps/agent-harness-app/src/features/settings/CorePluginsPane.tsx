@@ -1,3 +1,4 @@
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import type { ReactNode } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import { coreCategories, coreSwitch, isChanged, nativeHalfText } from "./PluginM
 import type { CorePlugin } from "./PluginManager";
 import { rowActivates } from "./RowActivation";
 import { settingsAddress } from "./SettingsNav";
+import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
 
 
 function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settingsTab: string | undefined; onShow: (id: string) => void }) {
@@ -39,6 +41,7 @@ function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settings
         label={
           <span className="flex flex-wrap items-center gap-2" data-core-plugin={plugin.id} data-status={plugin.status} data-changed={changed ? "true" : undefined}>
             {plugin.title}
+            <TargetLabels targetId={plugin.id} name={plugin.title} />
             {plugin.experimental ? <Badge variant="outline">Experimental</Badge> : null}
             {plugin.status === "failed" ? <Badge variant="destructive">failed</Badge> : null}
             {changed ? <Badge variant="secondary">Changed from default</Badge> : null}
@@ -83,11 +86,12 @@ function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settings
 }
 
 export function CorePluginsPane({ plugins, settingsTabs, onShow, children }: { children?: ReactNode; plugins: readonly CorePlugin[]; settingsTabs: ReadonlyMap<string, string>; onShow: (id: string) => void }) {
+  const labels = useLabels(LabelTargetKind.Plugin);
   const [search, setSearch] = useState("");
-  const groups = coreCategories(plugins, search);
+  const groups = coreCategories(plugins.filter((plugin) => labels.matches(plugin.id, search, plugin.title, plugin.id, plugin.description, plugin.category, plugin.module)), "");
   return (
-    <div className="flex min-h-0 flex-1 flex-col" aria-label="Core plugins">
-      <CollectionToolbar noun="core plugins" search={search} onSearch={setSearch} />
+    <LabelsProvider value={labels}><div className="flex min-h-0 flex-1 flex-col" aria-label="Core plugins">
+      <CollectionToolbar filters={<LabelFilter />} noun="core plugins" search={search} onSearch={setSearch} />
       <ScrollArea fade className="min-h-48 flex-1" viewportClassName="pr-3" viewportProps={{ "data-slot": "plugin-settings-scroll" }}>
       <div className="flex flex-col gap-6 pb-3">
       {plugins.length > 0 && groups.length === 0 ? <p className="text-sm text-muted-foreground">No core plugin matches “{search.trim()}”.</p> : null}
@@ -103,6 +107,6 @@ export function CorePluginsPane({ plugins, settingsTabs, onShow, children }: { c
       {children}
       </div>
       </ScrollArea>
-    </div>
+    </div></LabelsProvider>
   );
 }

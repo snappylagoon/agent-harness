@@ -17,6 +17,7 @@ import { userNote } from "@agent-harness/host/UserNote";
 import { permissionWordingTexts } from "../support/PermissionWording";
 import { automationCatalogueDescriptions } from "../../packages/host/src/automation/CatalogueTools";
 import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
+import { PERSONALITY_SEEDS } from "@agent-harness/plugin-council";
 
 
 type Row = { readonly id: string; readonly kind: string; readonly sha256: string; readonly report: string };
@@ -55,6 +56,7 @@ const identityContext = {
 const permissionTexts = permissionWordingTexts();
 
 const producers: Record<string, () => string | null | Promise<string | null>> = {
+  ...Object.fromEntries(PERSONALITY_SEEDS.map(({ id, text }) => [`personality_${id}`, () => text])),
   ...Object.fromEntries(Object.entries(automationCatalogueDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
   ...Object.fromEntries(Object.entries(browserToolDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
   repository_agent_instructions: () => fileText("AGENTS.md"),

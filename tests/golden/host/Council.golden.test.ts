@@ -111,7 +111,9 @@ test("Council board presets can be saved before a session and are private to the
 
 test.each(["code-plan", "code-review"])("the %s preset uses Assistant for distinct Council roles", (id) => {
   const members = builtInPreset(id, "fake:scripted")!.members;
-  expect(members).toEqual(members.map(({ role }) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role })));
+  expect(members).toEqual(members.map(({ role }) => ({
+    kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role, personality: expect.any(String),
+  })));
   expect(new Set(members.map(({ role }) => role)).size).toBe(members.length);
 });
 
@@ -198,7 +200,7 @@ test.each([DEFAULT_PROJECT_AGENT, "agha"])("the bundled Assistant can chair and 
     const scope = { caller, sessionId: session.id };
     const agent = { kind: MemberKind.Agent, agentId };
     expect(await host.runCommand({
-      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify({ members: [agent], chair: agent }) },
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify({ members: [{ ...agent, personality: "analyst" }, { ...agent, personality: "skeptic" }], chair: agent }) },
     })).toMatchObject({ ok: true });
     const { turn } = await host.startTurn({ ...scope, message: "Check the proposed plan." });
     const run = await until(async () => {
@@ -206,6 +208,7 @@ test.each([DEFAULT_PROJECT_AGENT, "agha"])("the bundled Assistant can chair and 
       const row = rows[0]?.data as unknown as CouncilRun | undefined;
       return row?.state.phase === RunPhase.Completed ? row : undefined;
     });
+    expect(run.preset.members.map((member) => member.personalitySnapshot?.id)).toEqual(["analyst", "skeptic"]);
     const childId = run.memberSessions?.[0];
     expect(childId).toBeDefined();
     const child = await host.getSession({ caller, sessionId: childId! });
@@ -244,7 +247,7 @@ test("a Council session runs its saved agents on the first question and each fol
         "The test answer.",
       ]);
       const invocations = invoke.mock.calls.slice(index, index + 1).map(([input]) => input);
-      expect(invocations.map(({ member }) => member)).toEqual([agent("reviewer")]);
+      expect(invocations.map(({ member }) => member)).toEqual([{ ...agent("reviewer"), personalitySnapshot: null }]);
       expect(invocations[0]?.prompt).toContain(message);
       expect((await host.getSession(scope)).session.title).toBe("Choose an approach");
       if (index === 0) {
@@ -434,7 +437,7 @@ test("a Council board uses its selected input and executes the configured chair"
       if (record.state.phase === RunPhase.Failed) throw new Error(`Council failed: ${record.state.failure.kind}`);
       return record.state.phase === RunPhase.Completed ? record : undefined;
     });
-    expect(run.chair).toEqual(chair);
+    expect(run.chair).toEqual({ ...chair, personalitySnapshot: null });
     const metadata = { model: "fake:scripted", totalTokens: 135, elapsedMs: expect.any(Number), endedAt: expect.any(String) };
     if (run.state.phase !== RunPhase.Completed) throw new Error("Missing Council answer.");
     const chairId = run.state.answer.childSessionId!;
@@ -448,15 +451,18 @@ test("a Council board uses its selected input and executes the configured chair"
       members: [{ status: MemberStatus.Completed, reply: metadata }],
       answer: metadata,
     });
-    const question = (await host.getTranscript({ caller, sessionId: childId })).items
+    const transcript = await host.getTranscript({ caller, sessionId: childId });
+    const question = transcript.items
       .flatMap((turn) => turn.messages)
       .find(({ message }) => message.role === AiRole.USER);
     expect(question).toBeDefined();
     const sent = aiMessageText(question!.message);
     expect(sent).toContain("selected file content");
     expect(sent).toContain("selected granted file content");
-    expect(sent).toContain("shared skill content");
-    expect(sent).toContain("member skill content");
+    expect(sent).not.toContain("shared skill content");
+    expect(sent).not.toContain("member skill content");
+    expect(transcript.items[0]?.turn.request["instructions"]).toContain("shared skill content");
+    expect(transcript.items[0]?.turn.request["instructions"]).toContain("member skill content");
     expect(sent).not.toContain("outside file content");
   } finally {
     reachOf.mockRestore();

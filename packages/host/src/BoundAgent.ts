@@ -7,6 +7,8 @@ import type { IDelegateOptions, IKernel } from "@agent-harness/kernel";
 import { registryCatalogue } from "@agent-harness/plugin-providers";
 import type { AgentForOptions, AgentMissing, IAgentCatalog, Session, SessionAgent } from "@agent-harness/sessions";
 import { SessionRefused } from "@agent-harness/sessions/services";
+import { isCouncilConversation } from "@agent-harness/plugin-council";
+import { resolvePersonality } from "./Personalities";
 
 type Root = IKernel["root"];
 
@@ -76,7 +78,14 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
 }
 
 export function boundAgentOverlay(root: Root): AgentOverlayFor {
-  return (_session, options) => (options.binding === undefined || options.binding === null || (options.binding.role !== AgentRole.Primary && options.binding.role !== AgentRole.Delegate) ? null : overlayOf(root, options.binding));
+  return async (session, options) => {
+    const binding = options.binding;
+    if (binding == null || (binding.role !== AgentRole.Primary && binding.role !== AgentRole.Delegate)) return null;
+    const overlay = overlayOf(root, binding);
+    const personality = options.personalityResolved || isCouncilConversation(session) ? null
+      : await resolvePersonality(root, session.ownerId, binding.agentId, binding.definitionSnapshot.definition);
+    return personality === null ? overlay : { ...overlay, instructions: [overlay.instructions, personality.text].filter(Boolean).join("\n\n") };
+  };
 }
 
 export function toolsOfOverlay(root: Root, overlay: AgentOverlay, base: readonly string[] | undefined): readonly string[] | undefined {

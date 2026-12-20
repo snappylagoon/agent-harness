@@ -66,6 +66,7 @@ export const EventType = {
   SelfEditApprovalRequested: "self_edit.approval_requested",
   SelfEditJobChanged: "self_edit.job_changed",
   SelfEditApprovalAnswered: "self_edit.approval_answered",
+  LabelsChanged: "labels.changed",
   IssueCreated: "issue.created",
   IssueUpdated: "issue.updated",
   IssueMilestoneChanged: "issue.milestone_changed",

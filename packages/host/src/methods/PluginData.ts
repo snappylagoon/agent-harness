@@ -4,11 +4,12 @@ import { pluginDataEventType } from "@agent-harness/event-bus";
 import type { DataService, PluginBatchOp, PluginFileMeta, VectorQueryMode, PluginCollection, PluginCollectionSummary, PluginEventsPage, PluginScope } from "@agent-harness/plugin-data";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { ProjectAction, projectAllowed, withProjectPeople, type PluginRecord } from "@agent-harness/sessions";
-import { SessionAction, SessionConflict } from "@agent-harness/sessions/services";
+import { canConfigureTypes, SessionAction, SessionConflict } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { eventMatchesFilter } from "./PluginDataMatch";
 import { canSessionDo } from "./SessionAccess";
+import { PERSONALITIES_ID, PERSONALITY_SEEDS, PersonalityCollection } from "@agent-harness/plugin-council";
 
 
 type PluginDataHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
@@ -102,7 +103,7 @@ async function scopesOf(host: PluginDataHost, handle: PluginCollection, input: S
     if (!handle.manifest.scopes.includes(kind)) {
       throw refuse(AiErrorCode.InvalidInput, `the scope '${kind}' is not one of ${JSON.stringify(handle.manifest.scopes)}`, { scope: kind });
     }
-    if (!(await mayUse(host, input.caller, scope, write))) {
+    if ((write && input.plugin === PERSONALITIES_ID && kind === PluginDataScope.Global && !canConfigureTypes(liveAccess(host.kernel.root), input.caller)) || !(await mayUse(host, input.caller, scope, write))) {
       if (named || write) {
         throw refuse(AiErrorCode.ForbiddenScope, `you may not ${write ? "write" : "read"} the scope '${kind}' of '${id}'`, { scope: kind, id });
       }
@@ -172,7 +173,14 @@ export async function hostPluginDataUpdate(
 export async function hostPluginDataDelete(host: PluginDataHost, input: Scoped & { readonly id: string }): Promise<boolean> {
   const handle = opened(host, input, true);
   const [scope] = await scopesOf(host, handle, input, true);
+  protectPersonalitySeed(input, input.id);
   return await handle.delete(input.id, { scope: scope as PluginScope });
+}
+
+function protectPersonalitySeed(input: Named, id: string): void {
+  if (input.plugin === PERSONALITIES_ID && input.collection === PersonalityCollection.Prompts && PERSONALITY_SEEDS.some((seed) => seed.id === id)) {
+    throw refuse(AiErrorCode.InvalidInput, "Built-in personality prompts can be edited but cannot be deleted.");
+  }
 }
 
 export async function hostPluginDataBatch(host: PluginDataHost, input: Named & { readonly ops: readonly PluginDataBatchOpInput[] }): Promise<readonly (PluginRecord | boolean)[]> {
@@ -204,6 +212,7 @@ export async function hostPluginDataBatch(host: PluginDataHost, input: Named & {
         ops.push({ op: "upsert", scope: at, ...need(), data: body() });
         break;
       case "delete":
+        protectPersonalitySeed(input, need().id);
         ops.push({ op: "delete", scope: at, ...need() });
         break;
     }

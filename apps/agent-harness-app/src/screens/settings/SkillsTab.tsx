@@ -1,3 +1,4 @@
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WireErrorCode, isAgentError } from "@agent-harness/client-sdk";
 import { useRef, useState } from "react";
@@ -21,7 +22,7 @@ import { inspect } from "../../features/inspect/Inspect";
 import { SkillIcon } from "@/features/kinds/KindIcons";
 import { InspectLink } from "../../features/inspect/InspectLink";
 import { ImportDialog } from "../../features/settings/AgentsTab";
-import { matchesSearch } from "../../features/settings/Collection";
+import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../../features/labels/Labels";
 import { ArchiveProblem, folderNameOf, isZipName, readFolder, zipFolder } from "../../features/settings/SkillArchive";
 import { CollectionCard, CollectionGrid } from "../../features/settings/CollectionGrid";
 import { CollectionToolbar, useCollectionView } from "../../features/settings/CollectionToolbar";
@@ -118,6 +119,7 @@ function SkillExtras({ skill, taken, onHistory }: { skill: ListedSkill; taken: r
 }
 
 function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolean }) {
+  const labels = useLabels(LabelTargetKind.Skill);
   const client = useClient();
   const queries = useQueryClient();
   const skills = useQuery({ queryKey: keys.commands.skills, queryFn: async () => (await client.skills.list({})).items });
@@ -127,10 +129,10 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
   const [history, setHistory] = useState<string | null>(null);
   const all = groupSkills(skills.data ?? []).flatMap(({ group, skills: rows }) => rows.map((skill) => ({ ...skill, group })));
   const taken = all.map((skill) => skill.name);
-  const shown = all.filter((skill) => matchesSearch(search, skill.name, skill.description, skill.group));
+  const shown = all.filter((skill) => labels.matches(skill.name, search, skill.name, skill.description, skill.group));
   return (
-    <section aria-label="Skills in use">
-      <CollectionToolbar noun="skills" search={search} onSearch={setSearch} view={view} onView={setView} newLabel="Add skills" onNew={onAdd} newDisabled={!canAdd} newHint="Adding skills from here is not set up" onRefresh={() => void Promise.all([queries.invalidateQueries({ queryKey: keys.commands.skills }), queries.invalidateQueries({ queryKey: keys.marketplace.all })])} refreshing={skills.isFetching} />
+    <LabelsProvider value={labels}><section aria-label="Skills in use">
+      <CollectionToolbar filters={<LabelFilter />} noun="skills" search={search} onSearch={setSearch} view={view} onView={setView} newLabel="Add skills" onNew={onAdd} newDisabled={!canAdd} newHint="Adding skills from here is not set up" onRefresh={() => void Promise.all([queries.invalidateQueries({ queryKey: keys.commands.skills }), queries.invalidateQueries({ queryKey: keys.marketplace.all })])} refreshing={skills.isFetching} />
       {skills.isError ? <ProblemAlert message={messageOf(skills.error)} /> : null}
       {skills.data === undefined ? null : all.length === 0 ? (
         <p className="text-sm text-muted-foreground">No skill is mounted. Use Add skills to add a marketplace or a skill repository.</p>
@@ -155,7 +157,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
           <TableBody>
             {visible.map((skill) => (
               <TableRow key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
-                <TableCell className="align-top"><span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
+                <TableCell className="align-top"><span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span><TargetLabels targetId={skill.name} name={skill.name} /></TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Badge variant="outline">{skill.group}</Badge><Badge variant="secondary">{originLabel(skill.origin)}</Badge></span></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}<ScriptLink skill={skill} /></TableCell>
                 <TableCell className="align-top text-right"><SkillTokens skill={skill} /></TableCell>
@@ -168,7 +170,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
         <CollectionGrid minRem={16} aria-label="Skills grid">
           {visible.map((skill) => (
             <CollectionCard key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
-              <span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span>
+              <span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span><TargetLabels targetId={skill.name} name={skill.name} />
               <span className="flex items-center gap-1"><Badge variant="outline" className="w-fit">{skill.group}</Badge><Badge variant="secondary" className="w-fit">{originLabel(skill.origin)}</Badge></span>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
               <SkillTokens skill={skill} />
@@ -184,7 +186,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
       )}
       {history === null ? null : <HistoryDialog kind="skill" documentKey={history} title={`History of ${history}`} invalidate={[keys.commands.skills]} onClose={() => setHistory(null)} />}
       {exporting === null ? null : <SkillExportDialog name={exporting} onClose={() => setExporting(null)} />}
-    </section>
+    </section></LabelsProvider>
   );
 }
 

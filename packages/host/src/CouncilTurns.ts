@@ -54,7 +54,7 @@ export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWo
           .filter(({ message: one }) => one.role === AiRole.USER || one.role === AiRole.ASSISTANT)
           .map(({ message: one }) => `${one.role}: ${aiMessageText(one).replace(/<\/?council_result[^>]*>/g, "").trim().slice(0, 900)}`)
           .join("\n\n");
-        const context = [selected.slice(0, 3_000), history].filter(Boolean).join("\n\n").slice(0, COUNCIL_CONTEXT_LIMIT - 3_000);
+        const context = history.slice(0, COUNCIL_CONTEXT_LIMIT - 3_000);
         const requests = await env.uow.requests.appliedTo(session.id, turn.id);
         const references = requests.flatMap((row) => {
           const stored = row.options["references"];
@@ -70,14 +70,14 @@ export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWo
           readonly instructions: string;
           readonly note: { readonly name: string; readonly text: string; readonly idle: boolean; readonly always: boolean };
         } | null>();
-        completion = runner.runTurn(host.councilPort, { sessionId: session.id, turnId: turn.id, caller: request.caller, focus, context, references }, signal, {
+        completion = runner.runTurn(host.councilPort, { sessionId: session.id, turnId: turn.id, caller: request.caller, focus, context, references, skillInstructions: scrubPatterns(selected).text }, signal, {
           roster,
           execute: async (reports, instructions, chairSignal) => {
             chairSignal.addEventListener("abort", cancel, { once: true });
             releaseAbort = () => chairSignal.removeEventListener("abort", cancel);
             if (chairSignal.aborted) cancel();
             ready.resolve({
-              instructions: scrubPatterns([chair.systemPrompt, instructions, skills].filter(Boolean).join("\n\n")).text,
+              instructions: scrubPatterns([instructions, skills].filter(Boolean).join("\n\n")).text,
               note: { name: "council", text: scrubPatterns(reports).text, idle: false, always: true },
             });
             const reply = await answer.promise;

@@ -3,10 +3,13 @@ import { useEffect, useState } from "react";
 import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { newId } from "@agent-harness/core/BrowserInput";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, DEFAULT_PRESET, MemberKind } from "@agent-harness/plugin-council/Ui";
+import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, DEFAULT_PRESET, MemberKind } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRoster, Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
 import { EntityPicker } from "@/components/ui/entity-picker";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { PersonalityPicker } from "../personalities/PersonalityPicker";
 import { FadeScroll } from "@/components/ui/fade-scroll";
 
 import { CARD_FRAME, COLUMN_BACKGROUND } from "../board/BoardParts";
@@ -18,19 +21,18 @@ import { CouncilPromptPicker } from "./CouncilPromptPicker";
 import { CouncilBoardPresets } from "./CouncilBoardPresets";
 
 type BoardMember = { readonly id: string; readonly definition: Member };
-type Board = { readonly members: readonly BoardMember[]; readonly chair: Member };
+type Board = Omit<CouncilRoster, "members"> & { readonly members: readonly BoardMember[] };
 type CouncilSetup = { readonly id: string; readonly sessionId: string | null; readonly sessionRoster: boolean; readonly edited: Board | null };
 
-const modelMember = (model: string): Member => ({ kind: MemberKind.Model, model });
 const defaultCouncilAgent: Member = { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, harness: HARNESS_NAME };
 const CUSTOM_AGENT = { id: ":custom", label: "Custom", searchText: "Custom" };
 const readyMember = (member: Member): boolean => member.kind === MemberKind.Model || member.agentId.trim() !== "";
 const SKILL_LIMIT = 16;
 
-function catalogOverrides(member: Member): Member {
-  if (member.kind === MemberKind.Model) return member;
-  const { agentId, role, model, harness, reasoning } = member;
-  return { kind: MemberKind.Agent, agentId, role, model, reasoning, harness: harness ?? HARNESS_NAME };
+function restoreMember(member: Member, session: boolean): Member {
+  if (!session) return member;
+  const { tools: _tools, ...definition } = member;
+  return { ...definition, harness: definition.harness ?? HARNESS_NAME };
 }
 
 export function useCouncilComposer(sessionId: string | null, model: string, sessionRoster = false) {
@@ -40,20 +42,35 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     if (sessionRoster && sessionId === null) setDraft({ id: newId(), sessionId, sessionRoster, edited: null });
   }, [sessionRoster, sessionId]);
   const current = draft?.sessionId === sessionId && draft.sessionRoster === sessionRoster ? draft : null;
-  const presets = useCouncilPresets(available && current !== null && !sessionRoster);
+  const presets = useCouncilPresets(available && current !== null);
   const saved = useCouncilRoster(sessionId, available && current !== null && sessionRoster);
-  const preset = presets.data?.find((row) => row.id === DEFAULT_PRESET)?.data ?? builtInPreset(DEFAULT_PRESET, model)!;
-  const defaults = sessionRoster ? (sessionId !== null && !saved.isSuccess ? null : {
-    members: (saved.data?.members ?? [defaultCouncilAgent]).map((definition, index) => ({ id: String(index), definition: catalogOverrides(definition) })),
-    chair: catalogOverrides(saved.data?.chair ?? defaultCouncilAgent),
-  }) : (!presets.isSuccess ? null : {
-    members: preset.members.slice(0, Math.min(preset.count, COUNCIL_BOARD_MAX_MEMBERS)).map((definition, index) => ({ id: String(index), definition: catalogOverrides(definition) })),
-    chair: { ...modelMember(preset.chair), reasoning: preset.chairReasoning },
-  });
+  const storedPreset = presets.data?.find((row) => row.id === DEFAULT_PRESET)?.data;
+  const preset = storedPreset ?? builtInPreset(DEFAULT_PRESET, model)!;
+  const needsSaved = sessionRoster && sessionId !== null;
+  const source = saved.data ?? {
+    members: preset.members.slice(0, Math.min(preset.count, COUNCIL_BOARD_MAX_MEMBERS)).map((member) =>
+      storedPreset === undefined ? { ...defaultCouncilAgent, role: member.role, personality: member.personality } : member),
+    chair: {
+      ...defaultCouncilAgent, personality: preset.chairPersonality,
+      ...(storedPreset === undefined ? {} : { model: preset.chair, reasoning: preset.chairReasoning }),
+    },
+    sharedInstructions: preset.sharedInstructions,
+    synthesisInstructions: storedPreset?.instructions,
+    minimumReplies: storedPreset?.minimumReplies,
+  };
+  const defaultsQuery = needsSaved && (!saved.isSuccess || saved.data !== null) ? saved : presets;
+  const defaults = !defaultsQuery.isSuccess ? null : {
+    ...source,
+    members: source.members.map((definition, index) => ({ id: String(index), definition: restoreMember(definition, sessionRoster) })),
+    chair: restoreMember(source.chair, sessionRoster),
+  };
   const board: Board | null = current?.edited ?? (current === null ? null : defaults);
   const roster: CouncilRoster | null = board === null ? null : {
     members: board.members.map(({ definition }) => definition),
     chair: board.chair,
+    ...(board.sharedInstructions === undefined ? {} : { sharedInstructions: board.sharedInstructions.trim() }),
+    ...(board.synthesisInstructions === undefined ? {} : { synthesisInstructions: board.synthesisInstructions }),
+    ...(board.minimumReplies === undefined || board.members.length === 0 ? {} : { minimumReplies: Math.min(board.members.length, board.minimumReplies) }),
   };
   const ready = roster !== null && roster.members.length > 0 && roster.members.every(readyMember) && readyMember(roster.chair);
   const update = (change: (board: Board) => Board): void => {
@@ -61,7 +78,7 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
     setDraft((latest) => latest === null || latest.id !== current?.id ? latest : { ...latest, edited: change(latest.edited ?? board) });
   };
   return {
-    available, sessionRoster, chatModel: model, defaults: sessionRoster ? saved : presets, board, ready,
+    available, sessionRoster, chatModel: model, defaults: defaultsQuery, board, ready,
     setup: current === null ? null : { id: current.id, roster },
     reset: () => setDraft(null),
     open: () => {
@@ -70,19 +87,19 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
       return true;
     },
     add: () => {
-      const member = { id: newId(), definition: sessionRoster ? defaultCouncilAgent : modelMember(model) };
+      const member = { id: newId(), definition: defaultCouncilAgent };
       update((value) => value.members.length === COUNCIL_BOARD_MAX_MEMBERS ? value : { ...value, members: [...value.members, member] });
     },
     remove: (id: string) => update((value) => ({ ...value, members: value.members.filter((member) => member.id !== id) })),
     edit: (id: string, definition: Member) => update((value) => ({ ...value, members: value.members.map((member) => member.id === id ? { id, definition } : member) })),
     editChair: (chair: Member) => update((value) => ({ ...value, chair })),
+    editGuidance: (sharedInstructions: string) => update((value) => ({ ...value, sharedInstructions })),
     loadPreset: (preset: CouncilRoster) => {
-      const restore = (member: Member): Member => {
-        if (!sessionRoster) return catalogOverrides(member);
-        const { tools: _tools, ...definition } = member;
-        return catalogOverrides({ ...definition, harness: definition.harness ?? HARNESS_NAME });
+      const edited = {
+        ...preset,
+        members: preset.members.map((member) => ({ id: newId(), definition: restoreMember(member, sessionRoster) })),
+        chair: restoreMember(preset.chair, sessionRoster),
       };
-      const edited = { members: preset.members.map((member) => ({ id: newId(), definition: restore(member) })), chair: restore(preset.chair) };
       setDraft((latest) => latest === null || latest.id !== current?.id ? latest : { ...latest, edited });
     },
   };
@@ -90,13 +107,15 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
 
 export function CouncilComposerControls({ council, disabled, onSave }: { readonly council: ReturnType<typeof useCouncilComposer>; readonly disabled: boolean; readonly onSave?: () => void }) {
   const { board, defaults, sessionRoster } = council;
+  const [guidance, setGuidance] = useState<string | null>(null);
   return (
     <section aria-label="Council configuration" className="min-w-0 p-3">
       <div className="flex items-center justify-between gap-2 pb-2">
         <h2 className="text-sm font-medium">Council</h2>
         <div className="flex items-center gap-2">
+          {board === null ? null : <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => setGuidance(board.sharedInstructions ?? "")}>Guidance</Button>}
           <CouncilBoardPresets roster={council.ready ? council.setup?.roster ?? null : null} disabled={disabled} onLoad={council.loadPreset} />
-          {onSave === undefined ? null : <Button type="button" variant="outline" size="sm" disabled={disabled || !council.ready} onClick={onSave}>Save roster</Button>}
+          {onSave === undefined ? null : <Button type="button" variant="outline" size="sm" disabled={disabled || !council.ready} onClick={onSave}>Save members</Button>}
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel Council setup" disabled={disabled} onClick={council.reset}><XIcon aria-hidden /></Button>
         </div>
       </div>
@@ -125,6 +144,19 @@ export function CouncilComposerControls({ council, disabled, onSave }: { readonl
           </div>
         </>
       )}
+      {guidance === null ? null : <Dialog open onOpenChange={(open) => { if (!open) setGuidance(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Council guidance</DialogTitle>
+            <DialogDescription>Instructions shared by every member and the chair.</DialogDescription>
+          </DialogHeader>
+          <Textarea aria-label="Shared instructions" value={guidance} maxLength={COUNCIL_CONTEXT_LIMIT} rows={6} onChange={(event) => setGuidance(event.target.value)} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setGuidance(null)}>Cancel</Button>
+            <Button type="button" onClick={() => { council.editGuidance(guidance.trim()); setGuidance(null); }}>Save guidance</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>}
     </section>
   );
 }
@@ -145,10 +177,10 @@ function AgentCard({ title, member, onChange, onRemove, disabled, sessionRoster,
   const harness = member.harness ?? HARNESS_NAME;
   const chooseAgent = (next: string) => {
     if (next === selected) return;
-    const { role } = member;
+    const { role, personality } = member;
     onChange(next === CUSTOM_AGENT.id
-      ? { kind: MemberKind.Model, model: "", role, harness }
-      : { kind: MemberKind.Agent, agentId: next, role, harness });
+      ? { kind: MemberKind.Model, model: "", role, harness, personality }
+      : { kind: MemberKind.Agent, agentId: next, role, harness, personality });
   };
   return (
     <fieldset aria-label={title} className={`${CARD_FRAME} ${COLUMN_BACKGROUND} min-w-0 ${onRemove === undefined ? "" : "w-56 shrink-0"}`}>
@@ -167,6 +199,7 @@ function AgentCard({ title, member, onChange, onRemove, disabled, sessionRoster,
       <div className={`grid min-w-0 gap-2 ${horizontal ? "grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-start" : ""}`}>
         <CouncilModelPicker member={member} onChange={onChange} disabled={disabled}
           chatModel={chatModel} defaultLabel={sessionRoster ? "Default model" : "Chat model"} />
+        <PersonalityPicker value={member.personality} inherit={agentId !== null} disabled={disabled} onChange={(personality) => onChange({ ...member, personality })} />
         {agentId === null ? <>
           <CouncilPromptPicker title={title} prompt={member.systemPrompt} disabled={disabled} onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
           <EntityPicker kind="skills" variant="popover" multiple ariaLabel="Skills" placeholder="Skills" leading={<SkillIcon aria-hidden className="text-muted-foreground" />} value={member.skills ?? []} disabled={disabled} onChange={(skills) => { if (skills.length <= SKILL_LIMIT) onChange({ ...member, skills }); }} />

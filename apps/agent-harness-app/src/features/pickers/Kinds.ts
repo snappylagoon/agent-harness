@@ -8,6 +8,8 @@ import { scopeBadge } from "../settings/ScriptBadges";
 import { sortProfiles, modeLabel } from "../settings/BrowserProfiles";
 import type { ProfileRow } from "../settings/BrowserProfiles";
 import { useAgentList, useBrowserProfileList, useMcpServerList, usePromptList, useSessionList, useSessionTypeList } from "./Hooks";
+import { useLabels } from "../labels/Labels";
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 
 
 export const PICKER_KINDS = ["sessions", "agents", "prompts", "skills", "mcp", "tools", "session_types", "browser_profiles"] as const;
@@ -49,20 +51,28 @@ export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
   },
   agents: {
     noun: "agent",
-    useItems: () =>
-      itemsOf(useAgentList(), (one) => {
+    useItems: () => {
+      const labels = useLabels(LabelTargetKind.Agent);
+      return itemsOf(useAgentList(), (one) => {
         const reason = disabledReason(one);
-        return { id: one.id, label: one.name, description: one.description, badge: originLabel(one.origin), searchText: joined(one.id, one.name, one.description), ...(reason === null ? {} : { disabledReason: reason }) };
-      }),
+        return { id: one.id, label: one.name, description: one.description, badge: originLabel(one.origin), searchText: joined(one.id, one.name, one.description, labels.searchText(one.id)), ...(reason === null ? {} : { disabledReason: reason }) };
+      });
+    },
   },
   prompts: {
     noun: "prompt",
-    useItems: () => itemsOf(usePromptList(), (one) => ({ id: one.id, label: one.id, description: one.description, searchText: joined(one.id, one.description) }), promptsOff),
+    useItems: () => {
+      const labels = useLabels(LabelTargetKind.Prompt);
+      return itemsOf(usePromptList(), (one) => ({ id: one.id, label: one.id, description: one.description, searchText: joined(one.id, one.description, labels.searchText(one.id)) }), promptsOff);
+    },
   },
   skills: {
     noun: "skill",
     icon: SkillIcon,
-    useItems: () => itemsOf(useSkillList(true), (one) => ({ id: one.name, label: one.name, description: one.description, badge: scopeBadge(one.scope)?.label ?? originLabel(one.origin), searchText: joined(one.name, one.description) })),
+    useItems: () => {
+      const labels = useLabels(LabelTargetKind.Skill);
+      return itemsOf(useSkillList(true), (one) => ({ id: one.name, label: one.name, description: one.description, badge: scopeBadge(one.scope)?.label ?? originLabel(one.origin), searchText: joined(one.name, one.description, labels.searchText(one.name)) }));
+    },
   },
   mcp: {
     noun: "MCP server",
@@ -70,11 +80,13 @@ export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
   },
   tools: {
     noun: "tool",
-    useItems: () =>
-      itemsOf(useToolList(null, true), (one) => {
+    useItems: () => {
+      const labels = useLabels(LabelTargetKind.Tool);
+      return itemsOf(useToolList(null, true), (one) => {
         const group = one.server ?? one.plugin;
-        return { id: one.name, label: one.name, description: one.description, badge: scopeBadge(one.scope) === null ? one.access : `${one.access}, ${scopeBadge(one.scope)!.label}`, searchText: joined(one.name, one.description, group), ...(group === null ? {} : { group }) };
-      }),
+        return { id: one.name, label: one.name, description: one.description, badge: scopeBadge(one.scope) === null ? one.access : `${one.access}, ${scopeBadge(one.scope)!.label}`, searchText: joined(one.name, one.description, group, labels.searchText(one.name)), ...(group === null ? {} : { group }) };
+      });
+    },
   },
   session_types: {
     noun: "session type",

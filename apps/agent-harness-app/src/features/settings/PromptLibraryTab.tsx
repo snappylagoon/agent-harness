@@ -1,3 +1,4 @@
+import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, DownloadIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useState } from "react";
@@ -28,6 +29,9 @@ import { ARGUMENT_TYPES, NEW_ARGUMENT, NEW_PROMPT, ORIGIN_FILTERS, checkPrompt, 
 import type { ArgumentType, OriginFilter, PromptArgumentForm, PromptCheck, PromptForm, PromptRow } from "./PromptCommands";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
+import { PersonalityLibrary } from "../personalities/PersonalityLibrary";
+import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../labels/Labels";
+import { searchTexts } from "./PromptCommands";
 
 
 const refreshKey = ["commands"] as const;
@@ -38,6 +42,7 @@ function Badges({ row }: { row: PromptRow }) {
   const origin = originOf(row);
   return (
     <span className="flex flex-wrap gap-1">
+      <TargetLabels targetId={row.id} name={row.name} />
       <Badge variant={origin === "mine" ? "default" : "outline"} data-slot="prompt-origin" title={origin === "workspace" ? "From a working folder: read it before you run it" : undefined}>{originLabel(row)}</Badge>
       {row.standing === "active" ? null : <Badge variant="outline" className="border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-400">{row.standing === "colliding" ? "Same name as another" : "Shadowed"}</Badge>}
     </span>
@@ -493,7 +498,8 @@ type Dialogs =
   | { readonly kind: "open"; readonly row: PromptRow; readonly how: Opening }
   | { readonly kind: "export"; readonly row: PromptRow };
 
-export function PromptLibraryTab() {
+function CommandPromptLibrary() {
+  const labels = useLabels(LabelTargetKind.Prompt);
   const client = useClient();
   const queries = useQueryClient();
   const [search, setSearch] = useState("");
@@ -516,7 +522,7 @@ export function PromptLibraryTab() {
   });
   const taken = (list.data ?? []).map((one) => one.name);
   const prompts = promptsOf(list.data ?? []);
-  const shown = visiblePrompts(prompts, origin, search);
+  const shown = visiblePrompts(prompts, origin, "").filter((row) => labels.matches(row.id, search, ...searchTexts(row)));
   const close = (): void => setDialog({ kind: "none" });
   const saved = (): void => {
     close();
@@ -530,7 +536,7 @@ export function PromptLibraryTab() {
   };
   const unavailable = list.isError && notConfigured(list.error);
   return (
-    <section aria-label="Prompts">
+    <LabelsProvider value={labels}><section aria-label="Prompts">
       <CollectionToolbar
         noun="prompts"
         search={search}
@@ -549,7 +555,7 @@ export function PromptLibraryTab() {
             Import
           </Button>
         }
-        filters={<FilterGroup label="Origin" options={ORIGIN_FILTERS} value={origin} onChange={setOrigin} />}
+        filters={<><FilterGroup label="Origin" options={ORIGIN_FILTERS} value={origin} onChange={setOrigin} /><LabelFilter /></>}
       />
       {list.isError ? (
         unavailable ? (
@@ -577,6 +583,18 @@ export function PromptLibraryTab() {
       ) : null}
       {dialog.kind === "export" ? <ExportDialog row={dialog.row} onClose={close} /> : null}
       {dialog.kind === "import" ? <ImportDialog onClose={close} onSaved={saved} /> : null}
-    </section>
+    </section></LabelsProvider>
   );
+}
+
+
+export function PromptLibraryTab() {
+  const [kind, setKind] = useState<"commands" | "personality">("commands");
+  return <div className="space-y-4">
+    <div role="group" aria-label="Prompt kind" className="flex flex-wrap gap-1">
+      <Button type="button" variant={kind === "commands" ? "default" : "outline"} aria-pressed={kind === "commands"} onClick={() => setKind("commands")}>Commands</Button>
+      <Button type="button" variant={kind === "personality" ? "default" : "outline"} aria-pressed={kind === "personality"} onClick={() => setKind("personality")}>Personalities</Button>
+    </div>
+    {kind === "commands" ? <CommandPromptLibrary /> : <PersonalityLibrary />}
+  </div>;
 }

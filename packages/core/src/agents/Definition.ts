@@ -74,6 +74,7 @@ export const AgentDefinitionSchema = z
     description: textOf,
     instructions: textOf.optional(),
     instructionsFile: textOf.optional(),
+    personality: z.string().trim().min(1).max(240).optional(),
     model: textOf.optional(),
     reasoning: AiReasoningEffortSchema.optional(),
     skills: z.array(AgentSkillEntrySchema).optional(),

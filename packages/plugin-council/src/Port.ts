@@ -16,6 +16,7 @@ export interface CouncilBrief {
   readonly context: string;
   readonly model: string | null;
   readonly sessionType?: string;
+  readonly skillInstructions?: string;
 }
 
 export interface CouncilInvocation {
@@ -40,6 +41,7 @@ export interface CouncilDelivery {
 }
 
 export interface CouncilPort {
+  snapshotMember?(member: Member, userId: string): Promise<Member>;
   prepare(input: { readonly sessionId: string; readonly caller: AiCaller; readonly context?: string; readonly references?: readonly CouncilReference[]; readonly focus?: string; readonly turnId?: string }): Promise<CouncilBrief>;
   invoke(input: CouncilInvocation): Promise<Reply>;
   coordinate(input: CouncilInvocation, prepare: (parent: CouncilOrigin) => Promise<string>): Promise<Reply>;

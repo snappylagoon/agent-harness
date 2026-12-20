@@ -11,6 +11,8 @@ export const AiErrorCode = {
   AutomationResourceNotFound: "automation_resource_not_found",
   BrowserResourceNotFound: "browser_resource_not_found",
   AutomationAuthorizationRequired: "automation_authorization_required",
+  LabelConflict: "label_conflict",
+  LabelNotFound: "label_not_found",
   InvalidInput: "invalid_input",
   AgentUnresolved: "agent_unresolved",
   ApprovalClaimed: "approval_claimed",

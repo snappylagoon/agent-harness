@@ -4,6 +4,8 @@ import { App } from "@agent-harness/app/App";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { TurnMessages } from "@agent-harness/app/features/chat/TurnMessages";
+import { entriesOfResults, SubAgentGroup } from "@agent-harness/app/features/chat/SubAgentRows";
+import { GroupKind } from "@agent-harness/app/features/subagents/Rows";
 import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { ContextMeter } from "@agent-harness/app/features/chat/ContextMeter";
@@ -95,6 +97,29 @@ export function chatTests(): void {
 
   describe("a delegate's result", () => {
     const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-row][data-merged]") as HTMLElement | null;
+
+    test("a report keeps its message and outcome while the sender is working again", async () => {
+      let transcriptReads = 0;
+      const stub = { sessions: {
+        get: async () => ({ session: { parentSessionId: null } }),
+        project: { get: async () => ({ project: null }) },
+        delegates: async () => ({ items: [{ id: "s1", agentRef: "builder", agentState: "working", agentStateCause: null }] }),
+        transcript: async () => { transcriptReads += 1; return { items: [] }; },
+      } };
+      const entries = entriesOfResults([{ job_id: "j1", call_id: null, status: "done", session_id: "s1", issue: null, summary: "First result", text: "**First result**" }]);
+      const ui = render(
+        <ClientProvider value={{ client: stub as never, mode: "browser", label: "stub" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <SubAgentGroup kind={GroupKind.Reported} entries={entries} sessionId="root" />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      await waitFor(() => ui.getByRole("button", { name: "Message from Builder" }));
+      const row = reported(ui.container)!;
+      expect(row.getAttribute("data-state")).toBe("done");
+      expect(row.querySelector("strong")?.textContent).toBe("First result");
+      expect(transcriptReads).toBe(0);
+    });
 
     test("is a sub-agent row with its tool-style trigger (Message from ...) and Open sub-agent chat, its output alone in a left agent bubble (never the person's), and has no Edit nor Regenerate", async () => {
       const connection = demoConnection();

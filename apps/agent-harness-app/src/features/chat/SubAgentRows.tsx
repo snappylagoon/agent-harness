@@ -50,16 +50,19 @@ export const entriesOfDelegations = (delegations: readonly Delegation[]): Entry[
 export const entriesOfResults = (results: readonly DelegateResult[]): Entry[] =>
   results.map((one) => ({ key: one.job_id, sessionId: one.session_id, agentRef: "", task: "", result: one }));
 
-const OPEN_STATES: Readonly<Record<DelegateResult["status"], RowState>> = { done: RowState.Done, failed: RowState.Failed, stopped: RowState.Failed, budget: RowState.Failed, lost: RowState.Failed };
+const REPORT_STATES: Readonly<Record<DelegateResult["status"], RowState>> = { done: RowState.Done, failed: RowState.Failed, stopped: RowState.Failed, budget: RowState.Failed, lost: RowState.Failed };
 
-/** The state of a row: the delegate's own, else what its result said, else still going. */
+/** Reports describe a past outcome. Launches follow the child's live state. */
 function stateOf(entry: Entry, item: DelegateItem | undefined): { readonly state: RowState; readonly mark: Mark } {
+  if (entry.result !== null) {
+    const state = REPORT_STATES[entry.result.status];
+    return { state, mark: state === RowState.Done ? Mark.Check : Mark.Cross };
+  }
   if (item !== undefined) {
     const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
     return { state: rowStateOf(mark), mark };
   }
-  const state = entry.result === null ? RowState.Working : OPEN_STATES[entry.result.status];
-  return { state, mark: state === RowState.Working ? Mark.Spinner : state === RowState.Done ? Mark.Check : Mark.Cross };
+  return { state: RowState.Working, mark: Mark.Spinner };
 }
 
 /** Ticks once a second while `active`, so the elapsed time of a running group moves. */
@@ -140,7 +143,7 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   const detail = detailLine({ agent: item?.agentRef ?? entry.agentRef, model, tokens: item?.totalTokens ?? 0 });
   // a sub-agent that ended badly may have said nothing: then the words of its state (Failed, Timed out, Canceled) are what there is
   const nothing = state === RowState.Failed && item !== undefined ? labelOf({ state: item.agentState, cause: item.agentStateCause }) : "No output";
-  const output = entry.result !== null ? entry.result.text : finalMessage(turns) || (turns.at(-1)?.error ?? "");
+  const output = finalMessage(turns) || (turns.at(-1)?.error ?? "");
   const took = item?.endedAt != null && item.startedAt != null ? Date.parse(item.endedAt) - Date.parse(item.startedAt) : null;
   if (working) {
     return (
@@ -192,22 +195,24 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
   const { state, mark } = stateOf(entry, item);
   const title = titleOf(entry, item);
   const agentRef = item?.agentRef ?? entry.agentRef;
+  const result = entry.result;
   const working = state === RowState.Working;
   const toggle = (): void => setOpen(!open);
-  // a report with no results (an opening result row with nothing in it) is still a Message; a lone report is the merged row
-  const phase = merged ? Phases.Message : working ? Phases.Starting : Phases.Started;
-  const label = merged ? reportLabel(agentRef) : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef);
+  const phase = result !== null ? Phases.Message : working ? Phases.Starting : Phases.Started;
+  const label = result !== null ? reportLabel(agentRef) : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef);
   return (
-    <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={merged ? "message" : working ? "starting" : "started"}>
+    <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={phase}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
           <RowTrigger agentRef={agentRef} mark={mark} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
           {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
           {dock && entry.sessionId !== null ? <OpenBeside name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
-          <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>
+          {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
-          <ChildBody entry={entry} item={item} state={state} open={open} />
+          {result !== null
+            ? <BlockBubble text={result.text || "No output"} meta={[]} clampKey={`${entry.key}:output`} />
+            : <ChildBody entry={entry} item={item} state={state} open={open} />}
           {details}
         </TraceCollapsibleContent>
       </TraceCollapsible>
@@ -235,7 +240,11 @@ export function SubAgentGroup({ kind, entries, sessionId, launch }: {
   const delegates = useDelegatesOfRoot(sessionId === "" ? null : sessionId).query.data ?? [];
   const items = new Map<string, DelegateItem>(delegates.map((one) => [one.id, one]));
   const states = entries.map((entry) => ({ entry, item: entry.sessionId === null ? undefined : items.get(entry.sessionId) }));
-  const members: Member[] = states.map(({ entry, item }) => ({ state: stateOf(entry, item).state, span: item?.startedAt == null ? null : { startedAt: item.startedAt, endedAt: item.endedAt ?? null }, tokens: item?.totalTokens ?? 0 }));
+  const members: Member[] = states.map(({ entry, item }) => ({
+    state: stateOf(entry, item).state,
+    span: entry.result !== null || item?.startedAt == null ? null : { startedAt: item.startedAt, endedAt: item.endedAt ?? null },
+    tokens: entry.result === null ? item?.totalTokens ?? 0 : 0,
+  }));
   const running = members.some((one) => one.state === RowState.Working);
   const summary = summarise(members, useNow(running));
   const dock = useFlag("dockEnabled");

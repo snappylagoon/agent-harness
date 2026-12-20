@@ -111,7 +111,14 @@ export function codexPermissionsFor(
   if (mode === AiPermissionMode.Auto) {
     return { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite };
   }
-  return { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: sandboxFor(options, codingTools) };
+  // Manual ("Always ask"): write-capable sessions and delegates (where `options.tools` is unset or includes coding tools)
+  // run in `workspace-write` with `untrusted` approval so reads proceed and writes in the worktree prompt for approval
+  // rather than being blocked by a `read-only` sandbox. An explicit non-coding tool list stays `read-only`.
+  const sandbox = Array.isArray(options.tools) ? sandboxFor(options, codingTools) : CodexSandbox.WorkspaceWrite;
+  return {
+    approvalPolicy: sandbox === CodexSandbox.WorkspaceWrite ? CodexApprovalPolicy.Untrusted : CodexApprovalPolicy.OnRequest,
+    sandbox,
+  };
 }
 
 export class CodexBinding implements IAiCliBinding {

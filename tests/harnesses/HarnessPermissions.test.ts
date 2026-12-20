@@ -12,8 +12,9 @@ import {
 
 describe("codexPermissionsFor", () => {
   test.each([
-    ["manual without coding tools", AiPermissionMode.Manual, {}, false, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.ReadOnly }],
-    ["manual with coding tools", AiPermissionMode.Manual, { tools: ["shell"] }, false, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
+    ["manual with unset tools (normal write-capable session/builder)", AiPermissionMode.Manual, {}, false, { approvalPolicy: CodexApprovalPolicy.Untrusted, sandbox: CodexSandbox.WorkspaceWrite }],
+    ["manual with explicit non-coding tools", AiPermissionMode.Manual, { tools: [] }, false, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.ReadOnly }],
+    ["manual with coding tools", AiPermissionMode.Manual, { tools: ["shell"] }, false, { approvalPolicy: CodexApprovalPolicy.Untrusted, sandbox: CodexSandbox.WorkspaceWrite }],
     ["auto decide", AiPermissionMode.Auto, {}, false, { approvalPolicy: CodexApprovalPolicy.OnRequest, sandbox: CodexSandbox.WorkspaceWrite }],
     ["full access (bypass_permissions)", AiPermissionMode.Bypass, {}, false, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],
     ["autonomous", AiPermissionMode.Autonomous, {}, false, { approvalPolicy: CodexApprovalPolicy.Never, sandbox: CodexSandbox.DangerFullAccess }],

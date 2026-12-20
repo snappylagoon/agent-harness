@@ -200,7 +200,7 @@
 .dock-theme .dv-split-view-container > .dv-sash-container > .dv-sash::after {
   content: "";
   position: absolute;
-  background: var(--border);
+  background: transparent;
   transition: background-color 120ms;
 }
 .dock-theme .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash::after {

@@ -36,16 +36,16 @@
   padding: 0 4px 8px;
 }
 
-.dock-theme .dv-split-view-container.dv-horizontal > .dv-view-container > .dv-view:not(:first-child) .dock-panel-frame > .main-surface {
+.dock-panel-frame > .main-surface[data-shared-edges~="left"] {
   border-left-color: transparent;
 }
-.dock-theme .dv-split-view-container.dv-horizontal > .dv-view-container > .dv-view:not(:last-child) .dock-panel-frame > .main-surface {
+.dock-panel-frame > .main-surface[data-shared-edges~="right"] {
   border-right-color: transparent;
 }
-.dock-theme .dv-split-view-container.dv-vertical > .dv-view-container > .dv-view:not(:first-child) .dock-panel-frame > .main-surface {
+.dock-panel-frame > .main-surface[data-shared-edges~="top"] {
   border-top-color: transparent;
 }
-.dock-theme .dv-split-view-container.dv-vertical > .dv-view-container > .dv-view:not(:last-child) .dock-panel-frame > .main-surface {
+.dock-panel-frame > .main-surface[data-shared-edges~="bottom"] {
   border-bottom-color: transparent;
 }
 

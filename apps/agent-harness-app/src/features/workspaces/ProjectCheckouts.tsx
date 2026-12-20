@@ -6,6 +6,9 @@ import { useClient } from "../../client/ClientProvider";
 import { projectGitBranchesApi } from "../../client/GitBranches";
 import type { GitBranchList } from "../../client/GitBranches";
 import { keys } from "../../client/Query";
+import { notifyError } from "../../lib/Toast";
+import { native } from "../../native/Native";
+import { SessionGitBranchPicker } from "../chat/GitBranchChip";
 
 export type ProjectWorkspaceList = MethodResult<"projects.workspaces.list">;
 type Workspace = ProjectWorkspaceList["items"][number];
@@ -59,7 +62,15 @@ export function projectRootCheckout(branches: GitBranchList | undefined, externa
   };
 }
 
-export function CheckoutSummary({ checkout }: { readonly checkout: Checkout }) {
+async function openWorktree(path: string): Promise<void> {
+  try {
+    if (!(await native.openPath(path))) throw new Error(`Could not open worktree folder ${path}`);
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
+export function CheckoutSummary({ checkout, session }: { readonly checkout: Checkout; readonly session?: { readonly id: string; readonly running: boolean } }) {
   const { workspace, branches, worktrees } = checkout;
   if (workspace === null && branches.length === 0 && worktrees.length === 0) return null;
   const heading = [
@@ -70,8 +81,17 @@ export function CheckoutSummary({ checkout }: { readonly checkout: Checkout }) {
   return (
     <span data-slot="project-checkout" className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground" title={heading}>
       {workspace === null ? null : <span className="flex min-w-0 flex-1 items-center gap-1"><MonitorIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Workspace </span>{workspace}</span></span>}
-      {branches.length === 0 ? null : <span className="flex min-w-0 flex-1 items-center gap-1 text-primary"><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>}
-      {worktrees.length === 0 ? null : <span className="flex min-w-0 flex-1 items-center gap-1"><GitForkIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Worktree </span>{worktrees.map(pathLabel).join(", ")}</span></span>}
+      {branches.length === 0 ? null : session === undefined
+        ? <span className="flex min-w-0 flex-1 items-center gap-1 text-primary"><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>
+        : <SessionGitBranchPicker sessionId={session.id} label={branches.join(", ")} running={session.running} />}
+      {worktrees.length === 0 ? null : session === undefined
+        ? <span className="flex min-w-0 flex-1 items-center gap-1"><GitForkIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Worktree </span>{worktrees.map(pathLabel).join(", ")}</span></span>
+        : worktrees.map((path) => (
+          <button key={path} type="button" aria-label={`Open worktree folder: ${path}`} title={path} onClick={() => void openWorktree(path)} className="flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]">
+            <GitForkIcon aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{pathLabel(path)}</span>
+          </button>
+        ))}
     </span>
   );
 }

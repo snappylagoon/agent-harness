@@ -4,7 +4,7 @@ import type { DragEvent, ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import { assertNever } from "@agent-harness/client-sdk";
+import { AttentionTier, assertNever } from "@agent-harness/client-sdk";
 import { cn } from "cn";
 import { LoadState, loadState } from "../../client/LoadState";
 import { useDisplayFormat } from "../localization/DisplayFormat";
@@ -98,19 +98,21 @@ function AttentionItem({ row, current, tier, checkout }: { row: SessionRow; curr
   const drag = useRowDrag(row.id);
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
   return (
-    <Tip label={sessionTitle(row)} side="right">
-      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground")}>
-        <span className="flex items-center gap-1.5">
-          <RowDot blocked />
-          <FadeText className="min-w-0 flex-1 text-sm font-semibold text-foreground">{sessionTitle(row)}</FadeText>
-          {subAgentWorking ? <RowStatus indicator={RowIndicator.Working} /> : null}
-          <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-          <span className="sr-only">Needs approval</span>
-        </span>
-        <Secondary row={row} tier={tier} />
-        {checkout === undefined ? null : <CheckoutSummary checkout={checkout} />}
-      </Link>
-    </Tip>
+    <div className="min-w-0">
+      <Tip label={sessionTitle(row)} side="right">
+        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground", checkout !== undefined && "pb-0")}>
+          <span className="flex items-center gap-1.5">
+            <RowDot blocked />
+            <FadeText className="min-w-0 flex-1 text-sm font-semibold text-foreground">{sessionTitle(row)}</FadeText>
+            {subAgentWorking ? <RowStatus indicator={RowIndicator.Working} /> : null}
+            <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+            <span className="sr-only">Needs approval</span>
+          </span>
+          <Secondary row={row} tier={tier} />
+        </Link>
+      </Tip>
+      {checkout === undefined ? null : <CheckoutSummary checkout={checkout} session={{ id: row.id, running: true }} />}
+    </div>
   );
 }
 
@@ -133,16 +135,18 @@ export function PlainItem({ row, current, tier, showTier = false, checkout }: { 
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
   const indicator = rowIndicatorOf(tier?.tier, current, subAgentWorking);
   return (
-    <Tip label={sessionTitle(row)} side="right">
-      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground")}>
-        <span className="flex items-center gap-1.5">
-          <FadeText className={cn("min-w-0 flex-1 text-sm", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{sessionTitle(row)}</FadeText>
-          <RowStatus indicator={indicator} />
-        </span>
-        <Secondary row={row} tier={showTier ? tier : undefined} />
-        {checkout === undefined ? null : <CheckoutSummary checkout={checkout} />}
-      </Link>
-    </Tip>
+    <div className="min-w-0">
+      <Tip label={sessionTitle(row)} side="right">
+        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground", checkout !== undefined && "pb-0")}>
+          <span className="flex items-center gap-1.5">
+            <FadeText className={cn("min-w-0 flex-1 text-sm", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{sessionTitle(row)}</FadeText>
+            <RowStatus indicator={indicator} />
+          </span>
+          <Secondary row={row} tier={showTier ? tier : undefined} />
+        </Link>
+      </Tip>
+      {checkout === undefined ? null : <CheckoutSummary checkout={checkout} session={{ id: row.id, running: tier?.tier === AttentionTier.Working || tier?.tier === AttentionTier.NeedsInput }} />}
+    </div>
   );
 }
 
@@ -177,7 +181,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const checkoutOf = (id: string): Checkout | undefined => {
     if (workspaces === undefined) return undefined;
     const workspace = boundWorkspaces.get(id);
-    return workspace === undefined ? rootCheckout : workspaceCheckout(workspace.name, workspace);
+    if (workspace !== undefined) return workspaceCheckout(workspace.name, workspace);
+    return rootCheckout.branches.length === 0 && rootCheckout.worktrees.length === 0 ? undefined : rootCheckout;
   };
   const dock = useFlag("dockEnabled");
   const waiting = useWaiting();

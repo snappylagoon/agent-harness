@@ -1,5 +1,5 @@
-import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, SparkleIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRightIcon, BotIcon, ChevronRightIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
@@ -8,20 +8,17 @@ import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCo
 import type { DelegateResult } from "../../feed/Reducer";
 import { taskLine } from "../sidebar/Agents";
 import type { DelegateItem } from "../sidebar/Agents";
-import { AiIcon } from "../models/AiIcon";
-import { AiIconScope } from "../models/AiIcons";
-import { useOfferings } from "../models/Offerings";
 import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
 import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { useFlag } from "../settings/Flags";
 import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
-import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, subAgentActivity, summaryDetails, detailLine, finalMessage, formatElapsed, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
+import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, subAgentActivity, summaryDetails, finalMessage, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
 import { useChildTurns } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
-import { chipGroups, entryOf, shortName } from "./Models";
+import { ReplyMetadata } from "./ReplyMetadata";
 
 
 export type Entry = {
@@ -65,18 +62,6 @@ function useNow(active: boolean): Date {
   return now;
 }
 
-function useModelName(address: string | null): string | null {
-  const offerings = useOfferings();
-  const entries = useMemo(() => (offerings.data ?? []).map(entryOf), [offerings.data]);
-  return useMemo(() => {
-    if (address === null) {
-      return null;
-    }
-    const entry = entries.find((one) => one.address === address);
-    return entry === undefined ? (address.split(":").at(-1) ?? address) : shortName(entry, chipGroups(entries).find((one) => one.id === entry.groupId));
-  }, [address, entries]);
-}
-
 function Card({ children }: { readonly children: ReactNode }): ReactNode {
   return (
     <div data-slot="subagent-card" className="flex flex-col gap-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
@@ -91,19 +76,23 @@ function titleOf(entry: Entry, item: DelegateItem | undefined): string {
 
 function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean }): ReactNode {
   const turns = useChildTurns(entry.sessionId, open, state === RowState.Working);
-  const address = turns.at(-1)?.model ?? null;
-  const model = useModelName(address);
-  const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" fallback={<SparkleIcon aria-hidden data-ai-default className="size-3.5" />} />;
   const working = state === RowState.Working;
-  const detail = detailLine({ agent: item?.agentRef ?? entry.agentRef, model, tokens: item?.totalTokens ?? 0 });
   const nothing = state === RowState.Failed && item !== undefined ? labelOf({ state: item.agentState, cause: item.agentStateCause }) : "No output";
   const output = finalMessage(turns) || (turns.at(-1)?.error ?? "");
   const took = item?.endedAt != null && item.startedAt != null ? Date.parse(item.endedAt) - Date.parse(item.startedAt) : null;
+  const detail = <ReplyMetadata
+    slot="subagent-detail"
+    label={agentLabel(item?.agentRef ?? entry.agentRef)}
+    address={turns.at(-1)?.model}
+    totalTokens={item?.totalTokens || undefined}
+    endedAt={working ? null : item?.endedAt}
+    elapsedMs={working ? null : took}
+  />;
   if (working) {
     return (
       <Card>
         <span data-slot="subagent-current-tool" className="font-medium text-foreground">{subAgentActivity(turns)}</span>
-        <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">{mark}{detail}</span>
+        {detail}
       </Card>
     );
   }
@@ -111,9 +100,7 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
     <div className="flex flex-col gap-2">
       { }
       <BlockBubble text={output === "" ? nothing : output} meta={[]} clampKey={`${entry.key}:output`} />
-      <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {mark}{[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
-      </span>
+      {detail}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { COUNCIL_CONTEXT_LIMIT, COUNCIL_REPLY_COMMAND, CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
-import type { CouncilQuestion, CouncilRun } from "@agent-harness/plugin-council/Ui";
+import type { CouncilQuestion, CouncilRun, Reply } from "@agent-harness/plugin-council/Ui";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
 import { SESSIONS_ROUTE } from "../../screens/sessions/paths";
 import { BlockBubble } from "../chat/MessageBubble";
+import { ReplyMetadata } from "../chat/ReplyMetadata";
 import { Markdown } from "../markdown/Markdown";
 import { activeCouncil, memberLabel } from "./Council";
 import { useCouncilAvailable, useCouncilRun } from "./useCouncil";
@@ -20,6 +21,23 @@ const PHASE_LABEL = {
   [RunPhase.Queued]: "Queued", [RunPhase.Deliberating]: "Members working", [RunPhase.Synthesizing]: "Chair preparing answer",
   [RunPhase.Completed]: "Completed", [RunPhase.Failed]: "Failed", [RunPhase.Canceled]: "Canceled",
 };
+
+export function CouncilReplyMetadata({ label, reply, fallbackModel }: {
+  readonly label: string;
+  readonly reply: Reply;
+  readonly fallbackModel: string | undefined;
+}) {
+  const address = reply.model || fallbackModel;
+  if (!address && reply.totalTokens === undefined && reply.elapsedMs === undefined && reply.endedAt === undefined) return null;
+  return <ReplyMetadata
+    slot="council-reply-metadata"
+    label={label}
+    address={address}
+    totalTokens={reply.totalTokens}
+    endedAt={reply.endedAt}
+    elapsedMs={reply.elapsedMs}
+  />;
+}
 
 function RunSummary({ run }: { readonly run: CouncilRun }) {
   const members = "members" in run.state ? run.state.members : [];
@@ -78,6 +96,7 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
         <p className="text-xs text-muted-foreground">{state?.status ?? MemberStatus.Pending}</p>
         {state?.status === MemberStatus.Completed ? <>
           <Markdown>{state.reply.text}</Markdown>
+          <CouncilReplyMetadata label={member.role ?? "Member"} reply={state.reply} fallbackModel={member.model} />
           {state.reply.costUsd === undefined ? null : <p className="text-xs">Usage: ${state.reply.costUsd.toFixed(4)}</p>}
           {state.reply.childSessionId === undefined ? null : <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(state.reply.childSessionId!)}`)}>Open member session</button>}
         </> : state?.status === MemberStatus.Failed ? <p role="alert">{state.reason}</p> : null}
@@ -86,6 +105,7 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
     {answer === null ? null : <section className="space-y-2">
       <h3 className="font-medium">Council answer</h3>
       <Markdown>{answer.text}</Markdown>
+      <CouncilReplyMetadata label="Chair" reply={answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} />
       {answer.costUsd === undefined ? null : <p className="text-xs">Chair usage: ${answer.costUsd.toFixed(4)}</p>}
       {chairSessionId === undefined ? null : <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(chairSessionId)}`)}>Open chair session</button>}
     </section>}

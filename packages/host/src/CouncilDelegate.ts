@@ -1,4 +1,5 @@
 import { AiAgent, AiToolErrorKind, AiToolUnion, AiTurnOutcome, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, aiToolError, builtinTools } from "@agent-harness/agent";
+import { usageTotal } from "@agent-harness/agent/records/Usage";
 import { AiErrorCode, ASK_PARENT, HARNESS_IDS, HARNESS_NAME } from "@agent-harness/core";
 import { COUNCIL_SESSION_TYPE, CouncilRunMode, MemberKind, memberTools, usesDelegate, type CouncilInvocation, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
@@ -84,8 +85,17 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
       input.signal.throwIfAborted();
       if (result.response.status !== AiTurnOutcome.Completed) throw new Error(`Council agent ended with ${result.response.status}`);
       if (result.childSessionId == null) throw new Error("Council agent returned no child session");
-      const cost = result.response.spend.costUsd;
-      return { text: aiAgentResponseOutputText(result.response), childSessionId: result.childSessionId, ...(cost === null ? {} : { costUsd: Number(cost) }) };
+      const { response, childSessionId } = result;
+      const cost = response.spend.costUsd;
+      return {
+        text: aiAgentResponseOutputText(response),
+        childSessionId,
+        model: response.model,
+        totalTokens: usageTotal(response.usage),
+        elapsedMs: response.endedAt.getTime() - response.createdAt.getTime(),
+        endedAt: response.endedAt.toISOString(),
+        ...(cost === null ? {} : { costUsd: Number(cost) }),
+      };
     });
   } finally {
     await runtime.aclose();

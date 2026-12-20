@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MessagesSquareIcon, UsersIcon } from "lucide-react";
-import { MemberStatus } from "@agent-harness/plugin-council/Ui";
+import { MemberKind, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRun } from "@agent-harness/plugin-council/Ui";
 
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
 import { Markdown } from "../markdown/Markdown";
 import { useFlag } from "../settings/Flags";
 import { memberLabel } from "./Council";
-import { CouncilRunDetails } from "./CouncilRun";
+import { CouncilReplyMetadata, CouncilRunDetails } from "./CouncilRun";
+import { agentLabel } from "../subagents/Rows";
 import { useCouncilAvailable, useCouncilRuns } from "./useCouncil";
 
 const REPLY_STATUS = {
@@ -42,9 +43,12 @@ function CouncilReplies({ run, dock }: { readonly run: CouncilRun; readonly dock
                   {dock && childId !== undefined ? <OpenSessionsBesideButton name={member.role ?? name} sessionIds={[childId]} /> : null}
                 </div>
                 {state?.status === MemberStatus.Completed ? (
-                  <FadeScroll className="max-h-64 min-w-0 overflow-y-auto" gutter="auto" role="region" aria-label={`Reply from ${name}`} tabIndex={0}>
-                    <Markdown>{state.reply.text}</Markdown>
-                  </FadeScroll>
+                  <>
+                    <FadeScroll className="max-h-64 min-w-0 overflow-y-auto" gutter="auto" role="region" aria-label={`Reply from ${name}`} tabIndex={0}>
+                      <Markdown>{state.reply.text}</Markdown>
+                    </FadeScroll>
+                    <CouncilReplyMetadata label={member.role ?? (member.kind === MemberKind.Agent ? agentLabel(member.agentId) : "Member")} reply={state.reply} fallbackModel={member.model} />
+                  </>
                 ) : (
                   <p className="text-muted-foreground">{state?.status === MemberStatus.Failed && state.reason !== "" ? state.reason : REPLY_STATUS[state?.status ?? MemberStatus.Pending]}</p>
                 )}
@@ -78,6 +82,7 @@ export function CouncilResult({ block, sessionId, clampKey }: { readonly block: 
         </div>
         <TraceCollapsibleContent className="space-y-2">
           <BlockBubble text={block.text} meta={[]} clampKey={clampKey} />
+          {run?.state.phase === RunPhase.Completed ? <CouncilReplyMetadata label="Chair" reply={run.state.answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} /> : null}
           {run === undefined ? null : <CouncilReplies run={run} dock={dock} />}
           {canInspect && run === undefined && query.isError ? <p role="alert" className="text-xs">Member replies could not be loaded. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></p> : null}
           {canInspect ? <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button> : null}

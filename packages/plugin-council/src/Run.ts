@@ -27,6 +27,10 @@ export interface Reply {
   readonly text: string;
   readonly costUsd?: number;
   readonly childSessionId?: string;
+  readonly model?: string;
+  readonly totalTokens?: number;
+  readonly elapsedMs?: number;
+  readonly endedAt?: string;
 }
 
 type Settled =

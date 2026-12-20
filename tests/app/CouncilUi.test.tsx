@@ -115,9 +115,9 @@ test.each(["background", "conversation"])("a %s Council result shows replies and
     id: "council-run", focus: "Check the deployment", preset: builtInPreset("ask", "test:model")!,
     brief: { context: "" },
     state: {
-      phase: RunPhase.Completed, delivery: DeliveryState.Delivered, answer: { text: "The chair recommends staging." },
+      phase: RunPhase.Completed, delivery: DeliveryState.Delivered, answer: { text: "The chair recommends staging.", model: "test:chair-model", totalTokens: 700, elapsedMs: 6_000, endedAt: "2026-12-20T13:51:00Z" },
       members: [
-        { status: MemberStatus.Completed, reply: { text: "Run the rollout on staging.", childSessionId: "child-1" } },
+        { status: MemberStatus.Completed, reply: { text: "Run the rollout on staging.", childSessionId: "child-1", model: "test:review-model", totalTokens: 118_100, elapsedMs: 229_000, endedAt: "2026-12-20T13:51:00Z" } },
         { status: MemberStatus.Completed, reply: { text: "Keep rollback ready." } },
         { status: MemberStatus.TimedOut },
       ],
@@ -143,11 +143,13 @@ test.each(["background", "conversation"])("a %s Council result shows replies and
     const beside = await ui.findByRole("button", { name: "Open Council members beside the lead" });
     fireEvent.click(message);
     await ui.findByText("The chair recommends staging.");
+    expect(ui.getByText(/^Chair · chair-model · 700 tokens · Ended .+ · 6s$/)).toBeTruthy();
     const drawer = ui.getByRole("button", { name: "Member replies" });
     expect(drawer.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(drawer);
     const replies = within(await ui.findByRole("region", { name: "Council member replies" }));
     expect(replies.getByText("Run the rollout on staging.")).toBeTruthy();
+    expect(replies.getByText(/^Analyst · review-model · 118.1k tokens · Ended .+ · 3m 49s$/)).toBeTruthy();
     expect(replies.getByText("Keep rollback ready.")).toBeTruthy();
     expect(replies.getByText("Timed out")).toBeTruthy();
     expect(replies.getAllByRole("button", { name: /beside the lead/ })).toHaveLength(1);

@@ -3,4 +3,4 @@ export type { CouncilReference, CouncilRoster, Member, Preset } from "./Config";
 export { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, COUNCIL_ROSTER_ID, sessionRosterSchema } from "./Config";
 export type { CouncilSessionRoster } from "./Config";
 export { CouncilRunMode, DeliveryState, MemberStatus, CouncilQuestionStatus, RunPhase } from "./Run";
-export type { CouncilQuestion, CouncilRun, MemberState, RunState } from "./Run";
+export type { CouncilQuestion, CouncilRun, MemberState, Reply, RunState } from "./Run";

@@ -1,4 +1,5 @@
 import { aiMessageText, ContextReferenceKind, isAiCallError, TurnTrigger } from "@agent-harness/core";
+import { usageTotal } from "@agent-harness/agent/records/Usage";
 import { PluginCapability, requireCapability } from "@agent-harness/kernel";
 import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, usesDelegate } from "@agent-harness/plugin-council";
 import type { CouncilPort } from "@agent-harness/plugin-council";
@@ -61,7 +62,10 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
       requireCapability(guard(), PluginCapability.InvokeModels);
       signal.throwIfAborted();
       if (member.model === undefined) throw new Error("Choose a Council model.");
-      const call = host.client.text(member.model, prompt, { system: instructions, caller: input.origin.caller, maxOutputTokens: 2000 });
+      const started = performance.now();
+      let model = member.model;
+      const call = host.client.text(model, prompt, { system: instructions, caller: input.origin.caller, maxOutputTokens: 2000 })
+        .onStarted(({ address }) => { model = address; });
       const abort = () => { call.cancel(); };
       signal.addEventListener("abort", abort, { once: true });
       try {
@@ -70,7 +74,14 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
         if (isAiCallError(result)) throw new Error("The model could not reply.");
         const text = scrubPatterns(aiMessageText(result.message)).text;
         if (text.trim() === "") throw new Error("The model returned an empty reply.");
-        return { text, ...(result.usage.cost === undefined ? {} : { costUsd: result.usage.cost }) };
+        return {
+          text,
+          model,
+          totalTokens: usageTotal(result.usage),
+          elapsedMs: Math.round(performance.now() - started),
+          endedAt: new Date().toISOString(),
+          ...(result.usage.cost === undefined ? {} : { costUsd: result.usage.cost }),
+        };
       } finally {
         signal.removeEventListener("abort", abort);
       }

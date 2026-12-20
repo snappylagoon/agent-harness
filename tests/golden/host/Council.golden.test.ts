@@ -28,7 +28,7 @@ const openCouncilHost = (model = "fake:scripted") => createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
       { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/runs"] } },
-      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["The test answer."] } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [{ text: "The test answer.", usage: { input: 108, output: 27 } }] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "council", module: "@agent-harness/plugin-council/Council" },
@@ -267,7 +267,11 @@ test("a Council board uses its selected input and executes the configured chair"
       return record.state.phase === RunPhase.Completed ? record : undefined;
     });
     expect(run.chair).toEqual(chair);
-    expect(run.state).toMatchObject({ answer: { childSessionId: expect.any(String) } });
+    const metadata = { model: "fake:scripted", totalTokens: 135, elapsedMs: expect.any(Number), endedAt: expect.any(String) };
+    expect(run.state).toMatchObject({
+      members: [{ status: MemberStatus.Completed, reply: metadata }],
+      answer: { ...metadata, childSessionId: expect.any(String) },
+    });
     const [address, question, options] = calls.mock.calls[0]!;
     expect(address).toBe("fake:scripted");
     expect(question).toContain("selected file content");

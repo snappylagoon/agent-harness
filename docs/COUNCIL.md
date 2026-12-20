@@ -8,6 +8,8 @@ Every message in a Council session starts a Council turn with the saved roster, 
 
 The internal harness uses Council's workspace read tools and supports questions to the person in the chat. Installed harnesses run the selected agent through the host's normal delegate runtime and use their own tool and approval settings.
 
+The chat shows the model, reported token count, finish time, and duration beneath the chair's answer and each member reply when those details are available.
+
 ## One-off Council runs
 
 Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. On each card choose a model or a catalog agent, a system prompt, and skills. The board starts with your saved **Ask** defaults.

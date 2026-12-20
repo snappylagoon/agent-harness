@@ -1,18 +1,22 @@
 ﻿import { afterEach, describe, expect, test } from "bun:test";
 
-import { cleanup, render, releaseDom } from "./Dom";
+import { cleanup, fireEvent, render, releaseDom } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
+import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
 
 releaseDom();
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  resetDrawers();
+});
 
 const view = (change: Partial<TurnView>): TurnView => ({
   turnId: "t1",
@@ -53,14 +57,6 @@ const draw = (change: Partial<TurnView>) =>
   ).container;
 
 describe("the pending turn", () => {
-  test("the spinner is in the body of the answer, not in its footer", () => {
-    const container = draw({});
-    const spinner = container.querySelector("[data-slot=turn-spinner]");
-    expect(spinner).not.toBeNull();
-    expect(spinner?.closest("[data-slot=message-content]")).not.toBeNull();
-    expect(spinner?.closest("[data-slot=message-footer]")).toBeNull();
-  });
-
   test("the footer shows no spinner and no badge", () => {
     const container = draw({});
     expect(container.querySelector("[data-slot=message-footer] [data-slot=turn-spinner]")).toBeNull();
@@ -68,11 +64,15 @@ describe("the pending turn", () => {
   });
 
   test.each([
+    ["no output", {}],
     ["streamed text", { streaming: "Hel" }],
     ["reasoning", { reasoning: "thinking" }],
     ["a text part", { parts: [{ kind: "text", text: "Hi" }] as TurnView["parts"] }],
-  ] as const)("the spinner stays under the steps once %s shows", (_name, change) => {
-    expect(draw(change).querySelector("[data-slot=turn-spinner]")).not.toBeNull();
+  ] as const)("the spinner appears on expansion with %s", (_name, change) => {
+    const container = draw(change);
+    expect(container.querySelector("[data-slot=turn-spinner]")).toBeNull();
+    fireEvent.click(container.querySelector("[data-slot=work-drawer-trigger]")!);
+    expect(container.querySelector("[data-slot=work-drawer-content] [data-slot=turn-spinner]")).not.toBeNull();
   });
 
   test("the spinner is gone while the turn waits for a person", () => {

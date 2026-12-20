@@ -19,7 +19,7 @@ import { BlockBubble } from "./MessageBubble";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
 import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, subAgentActivity, summaryDetails, detailLine, finalMessage, formatElapsed, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
-import { useChildTurns } from "../subagents/useChildTurns";
+import { useChildTurns, useReportTurn } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { chipGroups, entryOf, shortName } from "./Models";
 
@@ -89,13 +89,23 @@ function titleOf(entry: Entry, item: DelegateItem | undefined): string {
   return item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
 }
 
+function AgentRunDetail({ agentRef, address, tokens, endedAt = null, elapsedMs = null }: { readonly agentRef: string; readonly address: string | null; readonly tokens: number; readonly endedAt?: string | null; readonly elapsedMs?: number | null }): ReactNode {
+  const model = useModelName(address);
+  const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" fallback={<SparkleIcon aria-hidden data-ai-default className="size-3.5" />} />;
+  const detail = detailLine({ agent: agentRef, model, tokens });
+  return (
+    <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      {mark}{[detail, endedAt === null ? "" : `Ended ${timeOfDay(endedAt)}`, elapsedMs === null || Number.isNaN(elapsedMs) ? "" : formatElapsed(elapsedMs)].filter((part) => part !== "").join(" · ")}
+    </span>
+  );
+}
+
 function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean }): ReactNode {
   const turns = useChildTurns(entry.sessionId, open, state === RowState.Working);
   const address = turns.at(-1)?.model ?? null;
-  const model = useModelName(address);
-  const mark = address === null ? null : <AiIcon modelId={address} scope={AiIconScope.Lab} className="size-3.5" fallback={<SparkleIcon aria-hidden data-ai-default className="size-3.5" />} />;
   const working = state === RowState.Working;
-  const detail = detailLine({ agent: item?.agentRef ?? entry.agentRef, model, tokens: item?.totalTokens ?? 0 });
+  const agentRef = item?.agentRef ?? entry.agentRef;
+  const tokens = item?.totalTokens ?? 0;
   const nothing = state === RowState.Failed && item !== undefined ? labelOf({ state: item.agentState, cause: item.agentStateCause }) : "No output";
   const output = finalMessage(turns) || (turns.at(-1)?.error ?? "");
   const took = item?.endedAt != null && item.startedAt != null ? Date.parse(item.endedAt) - Date.parse(item.startedAt) : null;
@@ -103,7 +113,7 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
     return (
       <Card>
         <span data-slot="subagent-current-tool" className="font-medium text-foreground">{subAgentActivity(turns)}</span>
-        <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">{mark}{detail}</span>
+        <AgentRunDetail agentRef={agentRef} address={address} tokens={tokens} />
       </Card>
     );
   }
@@ -111,10 +121,18 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
     <div className="flex flex-col gap-2">
       { }
       <BlockBubble text={output === "" ? nothing : output} meta={[]} clampKey={`${entry.key}:output`} />
-      <span data-slot="subagent-detail" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {mark}{[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
-      </span>
+      <AgentRunDetail agentRef={agentRef} address={address} tokens={tokens} endedAt={item?.endedAt} elapsedMs={took} />
     </div>
+  );
+}
+
+function ReportBody({ report, agentRef, open }: { readonly report: DelegateResult; readonly agentRef: string; readonly open: boolean }): ReactNode {
+  const turn = useReportTurn(report, open);
+  return (
+    <>
+      <BlockBubble text={report.text || "No output"} meta={[]} clampKey={`${report.job_id}:output`} />
+      {turn?.endedAt == null ? null : <AgentRunDetail agentRef={agentRef} address={turn.model} tokens={turn.inputTokens + turn.outputTokens} endedAt={turn.endedAt} elapsedMs={turn.durationMs} />}
+    </>
   );
 }
 
@@ -162,7 +180,7 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
           {result !== null
-            ? <BlockBubble text={result.text || "No output"} meta={[]} clampKey={`${entry.key}:output`} />
+            ? <ReportBody report={result} agentRef={agentRef} open={open} />
             : <ChildBody entry={entry} item={item} state={state} open={open} />}
           {details}
         </TraceCollapsibleContent>

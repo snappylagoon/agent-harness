@@ -35,9 +35,10 @@ function WorkingTitle({ view, activity, active }: { readonly view: TurnView; rea
   );
 }
 
-function WorkingDrawer({ view, active, children }: { readonly view: TurnView; readonly active: boolean; readonly children: ReactNode }): ReactNode {
+function WorkingDrawer({ view, active, harnessName, children }: { readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(view.turnId);
-  const text = active ? activityText(activityOf(view)) : null;
+  const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
+  const text = active && hasOutput ? activityText(activityOf(view)) : null;
   return (
     <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(view.turnId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
@@ -48,6 +49,7 @@ function WorkingDrawer({ view, active, children }: { readonly view: TurnView; re
       <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
         <div role="region" aria-label="Work steps" className="flex flex-col gap-2 pt-2">
           {children}
+          {open && active ? <WorkingSpinner view={view} harnessName={harnessName} /> : null}
         </div>
       </CollapsibleContent>
     </TraceCollapsible>
@@ -122,13 +124,14 @@ export function WorkLayout({
     else chunks.push({ at: index, nodes: [step] });
   });
   const running = working && view.state === TurnStage.Running;
+  if (running && chunks.length === 0) chunks.push({ at: nodes.length, nodes: [] });
   const drawerAt = new Map<number, ReactNode>(
     chunks.map((chunk, index) => {
       const isLast = index === chunks.length - 1;
       const children = isLast ? [...chunk.nodes, tail] : chunk.nodes;
       const key = `work-chunk-${index}`;
       const drawer = working ? (
-        <WorkingDrawer key={key} view={view} active={running && isLast}>
+        <WorkingDrawer key={key} view={view} active={running && isLast} harnessName={harnessName}>
           {children}
         </WorkingDrawer>
       ) : (
@@ -148,7 +151,7 @@ export function WorkLayout({
           <Fragment key={`outside-${index}`}>{node}</Fragment>
         ),
       )}
-      {running ? <WorkingSpinner view={view} harnessName={harnessName} /> : null}
+      {drawerAt.get(nodes.length)}
     </>
   );
 }

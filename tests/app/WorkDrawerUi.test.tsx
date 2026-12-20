@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { cleanup, fireEvent, render, releaseDom, within } from "./Dom";
+import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -54,8 +54,8 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
 const actions = { onCancel: () => undefined, onRetry: () => undefined, onRegenerate: () => undefined, onEdit: () => undefined, onBranch: () => undefined, onShowTimeline: () => undefined };
 const client = { sessions: { turnChanges: { list: async () => ({ turns: [] }) } } } as unknown as AgentClient;
 
-const page = (turn: TurnView, harnessName: string | null = null) => (
-  <ClientProvider value={{ mode: "demo", client, label: "Fake" }}>
+const page = (turn: TurnView, harnessName: string | null = null, agentClient = client) => (
+  <ClientProvider value={{ mode: "demo", client: agentClient, label: "Fake" }}>
     <QueryClientProvider client={createQueryClient()}>
       <TurnCard view={turn} sessionId="s1" isLast={false} busy={false} actions={actions} harnessName={harnessName} />
     </QueryClientProvider>
@@ -104,32 +104,18 @@ describe("a turn that works", () => {
     expect(shown.getByRole("region", { name: "Work steps" })).toBeDefined();
   });
 
-  test("the activity lives in the Working for row, and the vanilla spinner row sits underneath without any action", () => {
+  test("the spinner is the last item inside the expanded working drawer", () => {
     const { container } = draw(working());
-    const trigger = drawer(container);
+    const trigger = drawer(container)!;
+    expect(spinner(container)).toBeNull();
+    fireEvent.click(trigger);
     const row = spinnerRow(container);
-    expect(trigger).not.toBeNull();
-    expect(row).not.toBeNull();
-    expect(trigger!.querySelector("[data-slot=turn-spinner]")).toBeNull();
-    expect(activity(container)).toBe("Thinking");
-    expect(trigger!.textContent).toMatch(/^Working for \d+s · Thinking$/);
-    expect(spinner(container)?.closest("[data-slot=turn-spinner-row]")).toBe(row);
-    expect(spinner(container)?.closest("[data-slot=message-content]")).not.toBeNull();
-    expect(spinner(container)?.closest("[data-slot=message-footer]")).toBeNull();
+    expect(row?.closest("[data-slot=work-drawer-content] [role=region]")?.lastElementChild).toBe(row);
     expect(spinner(container)?.getAttribute("aria-label")).toBe("Working");
     expect(spinner(container)?.getAttribute("role")).toBe("status");
-    expect(row!.textContent).toBe("Working…");
-    expect(row!.querySelector("[data-slot=work-activity]")).toBeNull();
-  });
-
-  test("before any folded step exists, the vanilla spinner row shows Working… without any action", () => {
-    const { container } = draw(working({ parts: [], tools: {} }));
-    expect(drawer(container)).toBeNull();
-    const row = spinnerRow(container);
-    expect(row).not.toBeNull();
-    expect(spinner(container)?.getAttribute("aria-label")).toBe("Working");
-    expect(activity(container)).toBeNull();
-    expect(row!.textContent).toBe("Working…");
+    expect(row?.textContent).toBe("Working…");
+    fireEvent.click(trigger);
+    expect(spinner(container)).toBeNull();
   });
 
   test("a running tool is named in the Working for row while its step stays folded", () => {
@@ -137,7 +123,6 @@ describe("a turn that works", () => {
     const { container, queryByText } = draw(turn);
     expect(activity(container)).toBe("Running rg -n foo src");
     expect(drawer(container)!.textContent).toMatch(/^Working for \d+s · Running rg -n foo src$/);
-    expect(spinnerRow(container)?.textContent).toBe("Working…");
     expect(queryByText(/Ran lookup/)).toBeNull();
     expect(queryByText(/Running bash/)).toBeNull();
   });
@@ -156,16 +141,6 @@ describe("a turn that works", () => {
     });
     const { container } = draw(turn);
     expect(activity(container)).toBe("Running rg -n foo src, Reading app.ts");
-    expect(spinnerRow(container)?.textContent).toBe("Working…");
-  });
-
-  test("the activity on the working header and the vanilla spinner row stay visible when the drawer is open too", () => {
-    const { container } = draw(working());
-    fireEvent.click(drawer(container)!);
-    expect(spinner(container)).not.toBeNull();
-    expect(activity(container)).toBe("Thinking");
-    expect(spinner(container)!.closest("[data-slot=work-drawer-content]")).toBeNull();
-    expect(spinner(container)!.closest("[data-slot=turn-spinner-row]")).toBe(spinnerRow(container));
   });
 
   test("a call waiting for an approval stays visible while the working steps are collapsed", () => {
@@ -208,8 +183,6 @@ describe("a turn that works", () => {
     expect(triggers[0]!.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(false);
     expect(triggers[1]!.textContent).toBe(`${triggers[0]!.textContent} · Thinking`);
     expect(triggers[1]!.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
-    expect(container.querySelectorAll("[data-slot=turn-spinner]")).toHaveLength(1);
-    expect(spinner(container)?.closest("[data-slot=turn-spinner-row]")).toBe(spinnerRow(container));
     expect(queryByText("Thought")).toBeNull();
     expect(queryByText(/Ran lookup/)).toBeNull();
     expect(container.querySelector("[data-slot=work-drawer-content]")).toBeNull();
@@ -222,6 +195,9 @@ describe("a turn that works", () => {
     expect(drawers(container).every((trigger) => trigger.getAttribute("aria-expanded") === "true")).toBe(true);
     const regions = [...container.querySelectorAll("[role=region][aria-label='Work steps']")];
     expect(regions).toHaveLength(2);
+    expect(regions[0]!.contains(spinner(container))).toBe(false);
+    expect(regions[1]!.lastElementChild).toBe(spinnerRow(container));
+    expect(spinnerRow(container)).not.toBeNull();
     expect(regions[0]!.textContent).toContain("Thought");
     expect(regions[0]!.textContent).toContain("Ran lookup");
     expect(regions[0]!.textContent).not.toContain("Ran file_read");
@@ -260,6 +236,7 @@ describe("a turn that works", () => {
 
   test("a preparing turn on an external harness says Waiting for its name, not Working + Thinking", () => {
     const { container } = draw(working({ parts: [], tools: {}, startedAt: null }), "Codex");
+    fireEvent.click(drawer(container)!);
     expect(spinner(container)?.getAttribute("aria-label")).toBe("Waiting for Codex");
     expect(activity(container)).toBeNull();
     expect(spinnerRow(container)?.textContent).toBe("Waiting for Codex…");
@@ -267,6 +244,28 @@ describe("a turn that works", () => {
 });
 
 describe("a turn that ended", () => {
+  test.each([
+    ["launch", "launch-call"],
+    ["follow-up", null],
+  ] as const)("a %s report shows the model, tokens and time of its producing turn", async (_kind, callId) => {
+    const reportId = callId === null ? "follow-up-turn" : "launch-job";
+    const turn = { model: "test:review-model", inputTokens: 1100, outputTokens: 100, durationMs: 65_000, endedAt: "2026-12-20T13:51:00Z" };
+    const lookups: unknown[] = [];
+    const agentClient = {
+      sessions: {
+        ...client.sessions,
+        timelines: async () => ({ items: [{ id: "branch", parentTimelineId: "root" }, { id: "root", parentTimelineId: null }] }),
+        transcript: async (params: unknown) => { lookups.push(params); return { items: [{ turn }] }; },
+      },
+      turns: { get: async (params: unknown) => { lookups.push(params); return { turn }; } },
+    } as unknown as AgentClient;
+    const report = { job_id: reportId, call_id: callId, session_id: "s2", status: "done", issue: null, summary: "Review complete.", text: "Review complete." } as const;
+    const shown = render(page(view({ delegateResults: [report] }), null, agentClient));
+    const detail = await waitFor(() => shown.getByText(/review-model · 1\.2k tokens/));
+    expect(detail.textContent).toMatch(/· 1m 5s$/);
+    expect(lookups).toEqual([callId === null ? { sessionId: "s2", turnId: reportId } : { sessionId: "s2", timelineId: "root", limit: 1 }]);
+  });
+
   test("is one closed row; the final message is out, the steps are not in the document", () => {
     const { container, queryByText, getByText } = draw(view());
     const trigger = drawer(container)!;

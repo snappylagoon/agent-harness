@@ -61,15 +61,15 @@ The extension points are therefore: a new profile, a new named factory in `Exten
 
 ## The attachment pills
 
-An image attachment is a token `[Image #N]` in the text of the message. N is the number the thumbnail shows in the attachment row (1 based; it counts every attachment, not only the images). The token is plain text, so copy, a saved draft and the sent message carry it. `Pills.ts` draws a token as a rounded grey chip with a small image icon and "Image #N", through a `MatchDecorator` with `Decoration.replace` and a `WidgetType`, and lists the chips in `EditorView.atomicRanges`: the caret skips a chip, and Backspace and Delete remove it whole. Selection and copy still work on the text underneath. A token above the number of attachments (`attachmentCount`) has nothing to stand for and stays plain text.
+An image pill refers to an attachment through a token `[Image #N]` in the text of the message. N is the number the thumbnail shows in the attachment row (1 based; it counts every attachment, not only the images). The token is plain text, so copy, a saved draft and the sent message carry it. `Pills.ts` draws a token as a rounded grey chip with a small image icon and "Image #N", through a `MatchDecorator` with `Decoration.replace` and a `WidgetType`, and lists the chips in `EditorView.atomicRanges`: the caret skips a chip, and Backspace and Delete remove it whole. Selection and copy still work on the text underneath. A token above the number of attachments (`attachmentCount`) has nothing to stand for and stays plain text.
 
-`AttachmentTokens.ts` (pure, table tests in `tests/app/AttachmentTokens.test.ts`): `findTokens`, `tokenInsertion` (the tokens at a range with a space around them as needed), `renumber`, `removeAttachmentToken`, `deletedTokens`, `reconcileEdit` and `attachmentIndexOf` (token number to the index in the row).
+`AttachmentTokens.ts` (pure, table tests in `tests/app/AttachmentTokens.test.ts`): `tokenInsertion` places tokens at the caret. `removeAttachmentToken` removes a file's references and renumbers the remaining tokens when the file is removed.
 
 Rules in the composer, when the CodeMirror box is on:
 
 - An image added (the "+" menu, paste or drop) gets its token at the caret. A file that is not an image keeps its chip and has no token.
 - A thumbnail removed takes its token with it, and the tokens above it move down.
-- A pill deleted by hand (Backspace, Delete, cut, a selection) takes its attachment with it, and the tokens above it move down. An attachment never stays attached without its pill. Undo of the insert removes the token and so the attachment; a redo puts back only text.
+- Deleting, cutting or undoing an image pill edits the reference in the draft and keeps the file attached. To remove the file, use the attachment thumbnail's remove button.
 - The sent text keeps the `[Image #N]` tokens. The attachments travel separately, in the order of their numbers, so the model can match a token to its file.
 
 ## The reference pills
@@ -160,15 +160,15 @@ The extension points are therefore: a new profile, a new named factory in `Exten
 
 ## The attachment pills
 
-An image attachment is a token `[Image #N]` in the text of the message. N is the number the thumbnail shows in the attachment row (1 based; it counts every attachment, not only the images). The token is plain text, so copy, a saved draft and the sent message carry it. `Pills.ts` draws a token as a rounded grey chip with a small image icon and "Image #N", through a `MatchDecorator` with `Decoration.replace` and a `WidgetType`, and lists the chips in `EditorView.atomicRanges`: the caret skips a chip, and Backspace and Delete remove it whole. Selection and copy still work on the text underneath. A token above the number of attachments (`attachmentCount`) has nothing to stand for and stays plain text.
+An image pill refers to an attachment through a token `[Image #N]` in the text of the message. N is the number the thumbnail shows in the attachment row (1 based; it counts every attachment, not only the images). The token is plain text, so copy, a saved draft and the sent message carry it. `Pills.ts` draws a token as a rounded grey chip with a small image icon and "Image #N", through a `MatchDecorator` with `Decoration.replace` and a `WidgetType`, and lists the chips in `EditorView.atomicRanges`: the caret skips a chip, and Backspace and Delete remove it whole. Selection and copy still work on the text underneath. A token above the number of attachments (`attachmentCount`) has nothing to stand for and stays plain text.
 
-`AttachmentTokens.ts` (pure, table tests in `tests/app/AttachmentTokens.test.ts`): `findTokens`, `tokenInsertion` (the tokens at a range with a space around them as needed), `renumber`, `removeAttachmentToken`, `deletedTokens`, `reconcileEdit` and `attachmentIndexOf` (token number to the index in the row).
+`AttachmentTokens.ts` (pure, table tests in `tests/app/AttachmentTokens.test.ts`): `tokenInsertion` places tokens at the caret. `removeAttachmentToken` removes a file's references and renumbers the remaining tokens when the file is removed.
 
 Rules in the composer, when the CodeMirror box is on:
 
 - An image added (the "+" menu, paste or drop) gets its token at the caret. A file that is not an image keeps its chip and has no token.
 - A thumbnail removed takes its token with it, and the tokens above it move down.
-- A pill deleted by hand (Backspace, Delete, cut, a selection) takes its attachment with it, and the tokens above it move down. An attachment never stays attached without its pill. Undo of the insert removes the token and so the attachment; a redo puts back only text.
+- Deleting, cutting or undoing an image pill edits the reference in the draft and keeps the file attached. To remove the file, use the attachment thumbnail's remove button.
 - The sent text keeps the `[Image #N]` tokens. The attachments travel separately, in the order of their numbers, so the model can match a token to its file.
 
 ## The reference pills

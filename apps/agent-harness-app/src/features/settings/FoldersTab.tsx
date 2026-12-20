@@ -31,7 +31,7 @@ import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 import { DetailDialog } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
-import { useResolvedSession } from "../navigation/WorkspaceNavigation";
+import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 
 
 type Show = (folder: FolderRow) => void;
@@ -373,7 +373,7 @@ export function FoldersTab({ sessionId = null }: { sessionId?: string | null }) 
   );
 }
 
-const useSettingsChat = (): string | null => useResolvedSession() ?? hashParam("session");
+const useSettingsChat = (): string | null => useFocusedWorkspaceSession() ?? hashParam("session");
 
 export function FoldersSections() {
   const chatId = useSettingsChat();

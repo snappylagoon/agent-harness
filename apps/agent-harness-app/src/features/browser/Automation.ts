@@ -50,7 +50,7 @@ export function createBrowserActionConsumer(port:BrowserAutomationPort){
             cancel(actionId);return;
           }
           const doc=getLayout(scope);if(doc.panes[identity.paneId]!==undefined){cancel(actionId);return;}
-          const bindingKey=key(layoutKey(scope.kind,scope.id),identity.paneId);
+          const bindingKey=key(layoutKey(scope.kind,scope.id,scope.sessionId),identity.paneId);
           bindings.set(bindingKey,{instanceId:identity.instanceId,scopeKey:prepared.scopeKey,actionId});
           panes.set(identity.instanceId,{scope,paneId:identity.paneId,bindingKey});
           updateLayout(scope,current=>splitActive(current,Axis.Row,identity.paneId,{kind:PaneKind.Browser,url:prepared.action.kind==="open"?prepared.action.url:undefined,title:"Browser"}));notify();

@@ -272,7 +272,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   } else if (ref?.kind === PaneKind.Tasks && scope.kind === LayoutScopeKind.Project && isProjectTasksPane(doc, paneId)) {
     body = <TasksBody paneId={paneId} projectId={scope.id} chatSessionId={chatSessionOf(doc)} titleOf={titleOf} />;
   } else if (ref?.kind === PaneKind.Browser) {
-    body = <BrowserSurface scopeKey={layoutKey(scope.kind,scope.id)} paneId={paneId} url={ref.url} focused={focused} visible={geometry.visible} layoutRevision={geometry.revision} onNavigate={onNavigate} onTitle={title=>titleOf(paneId,title)} onFocus={focus} onClose={()=>actions?.close()} onNewTab={url=>updateLayout(scope,current=>current.panes[paneId]?.kind!==PaneKind.Browser?current:openPane(focusPane(current,paneId),newBrowserPaneId(current),{kind:PaneKind.Browser,url,title:"Browser"}))}/>;
+    body = <BrowserSurface scopeKey={layoutKey(scope.kind,scope.id,scope.sessionId)} paneId={paneId} url={ref.url} focused={focused} visible={geometry.visible} layoutRevision={geometry.revision} onNavigate={onNavigate} onTitle={title=>titleOf(paneId,title)} onFocus={focus} onClose={()=>actions?.close()} onNewTab={url=>updateLayout(scope,current=>current.panes[paneId]?.kind!==PaneKind.Browser?current:openPane(focusPane(current,paneId),newBrowserPaneId(current),{kind:PaneKind.Browser,url,title:"Browser"}))}/>;
   } else if (ref?.kind === PaneKind.Changes) {
     body = <ChangesPane sessionId={sessionId} />;
   } else if (ref?.kind === PaneKind.File) {
@@ -317,7 +317,12 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
 
 
 export function PaneHost({ scope }: { scope: LayoutScope }) {
-  const scopeKey=layoutKey(scope.kind,scope.id);return <BrowserRuntimeProvider key={scopeKey} scopeKey={scopeKey}><WorkspacePaneHost scope={scope}/></BrowserRuntimeProvider>;
+  const scopeKey = layoutKey(scope.kind, scope.id, scope.sessionId);
+  return (
+    <BrowserRuntimeProvider key={scopeKey} scopeKey={layoutKey(scope.kind, scope.id)}>
+      <WorkspacePaneHost scope={scope} />
+    </BrowserRuntimeProvider>
+  );
 }
 function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   const { doc: storedDoc } = useLayout(scope);
@@ -412,7 +417,7 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
       </section>
     ) : !dock ? <FallbackWorkspace doc={doc} renderPane={renderPane} onFocusPane={onFocusPane} onClosePane={onClosePane} /> : (
     <div data-dock-host="true" data-dock-scope={scope.kind} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <DockHost key={`${scope.kind}:${scope.id}`} doc={doc} renderPane={renderPane} onLayoutChange={onLayoutChange} onReadyApi={onReadyApi} onFocusPane={onFocusPane} onExternalDrop={onExternalDrop} headerActions={headerActions} afterTabsActions={afterTabsActions} onClosePane={onClosePane} onUpdate={onUpdate} />
+      <DockHost doc={doc} renderPane={renderPane} onLayoutChange={onLayoutChange} onReadyApi={onReadyApi} onFocusPane={onFocusPane} onExternalDrop={onExternalDrop} headerActions={headerActions} afterTabsActions={afterTabsActions} onClosePane={onClosePane} onUpdate={onUpdate} />
     </div>
     )}
   </div>;

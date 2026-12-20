@@ -8,7 +8,7 @@ import { useHashPath } from "../../router/Router";
 import { useSidebarEntries } from "../../slots/Entries";
 import { SlotEntry } from "../../slots/Slot";
 import { FileExplorer } from "../files/FileExplorer";
-import { useResolvedSession } from "../navigation/WorkspaceNavigation";
+import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { RIGHT_WIDTH_VARIABLE, KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
@@ -28,7 +28,7 @@ export function RightSidebar() {
   const windowFrame = useWindowFrame();
   probeCount(ProbeCounter.RightSidebarRender);
   useHashPath();
-  const sessionId = useResolvedSession();
+  const sessionId = useFocusedWorkspaceSession();
   const projectId = useSidebarProject();
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);

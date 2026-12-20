@@ -4,14 +4,22 @@ import type { LayoutScope } from "../layout/Layout";
 export const WorkspaceRouteKind = { Workspace: "workspace", New: "new", Projects: "projects", LegacySession: "legacy_session", LegacyBoard: "legacy_board", Auxiliary: "auxiliary", Invalid: "invalid" } as const;
 export const CHATS_PATH = "/chats";
 export const PROJECTS_PATH = "/projects";
-export type WorkspaceScope = { readonly kind: typeof LayoutScopeKind.Global; readonly id: "" } | { readonly kind: typeof LayoutScopeKind.Project; readonly id: string };
+export type WorkspaceScope =
+  | { readonly kind: typeof LayoutScopeKind.Global; readonly id: "" }
+  | { readonly kind: typeof LayoutScopeKind.Project | typeof LayoutScopeKind.Domain; readonly id: string };
+type WorkspaceDomain = { readonly segment: string; readonly kind: LayoutScopeKind; readonly sessions: boolean };
+const workspaceDomains: readonly WorkspaceDomain[] = [
+  { segment: "chats", kind: LayoutScopeKind.Global, sessions: true },
+  { segment: "projects", kind: LayoutScopeKind.Project, sessions: true },
+];
 export const GLOBAL_WORKSPACE: WorkspaceScope = { kind: LayoutScopeKind.Global, id: "" };
 export const SessionPlacement = { Tab: "center", Left: "left", Right: "right", Above: "top", Below: "bottom" } as const;
 export type SessionPlacement = (typeof SessionPlacement)[keyof typeof SessionPlacement];
 export const sessionDropPath = (sessionId: string, placement: SessionPlacement, near?: string): string => `/sessions/${encodeURIComponent(sessionId)}?placement=${placement}${near === undefined ? "" : `&near=${encodeURIComponent(near)}`}`;
 export const GRID_PARAM = "grid";
+export const DRAFT_PANE_PARAM = "from_draft";
 export const sessionsGridPath = (sessionIds: readonly string[]): string | null => sessionIds[0] === undefined ? null : `${sessionDropPath(sessionIds[0], SessionPlacement.Right)}&${GRID_PARAM}=1${sessionIds.slice(1).map((id) => `&beside_session=${encodeURIComponent(id)}`).join("")}`;
-export type WorkspaceSelection = { readonly kind: "session"; readonly sessionId: string } | { readonly kind: "pane"; readonly paneId: string } | { readonly kind: "restore" };
+export type WorkspaceSelection = { readonly kind: "session"; readonly sessionId: string; readonly paneId?: string } | { readonly kind: "pane"; readonly paneId: string } | { readonly kind: "restore" };
 export type ParsedWorkspaceRoute =
   | { readonly kind: "workspace"; readonly scope: WorkspaceScope; readonly selection: WorkspaceSelection }
   | { readonly kind: "new"; readonly scope: WorkspaceScope; readonly selection: { readonly kind: "restore" } }
@@ -19,10 +27,29 @@ export type ParsedWorkspaceRoute =
   | { readonly kind: "legacy_session"; readonly sessionId: string };
 export type ResolvedWorkspace = Extract<ParsedWorkspaceRoute, { kind: "workspace" | "new" }>;
 
-export const workspacePath = (scope: LayoutScope): string => scope.kind === LayoutScopeKind.Global ? CHATS_PATH : `${PROJECTS_PATH}/${encodeURIComponent(scope.id)}`;
+export const workspacePath = (scope: LayoutScope): string => {
+  if (scope.kind === LayoutScopeKind.Global) return CHATS_PATH;
+  if (scope.kind === LayoutScopeKind.Project) return `${PROJECTS_PATH}/${encodeURIComponent(scope.id)}`;
+  return `/${encodeURIComponent(scope.id)}`;
+};
 export const sessionPath = (scope: LayoutScope, sessionId: string): string => `${workspacePath(scope)}/sessions/${encodeURIComponent(sessionId)}`;
-export const panePath = (scope: LayoutScope, paneId: string): string => `${workspacePath(scope)}?pane=${encodeURIComponent(paneId)}`;
-export const newSessionPath = (scope: LayoutScope): string => `${workspacePath(scope)}/new`;
+export const panePath = (scope: LayoutScope, paneId: string): string =>
+  `${scope.sessionId === undefined ? workspacePath(scope) : sessionPath(scope, scope.sessionId)}?pane=${encodeURIComponent(paneId)}`;
+export const workspaceLayoutScope = (route: ResolvedWorkspace): LayoutScope => route.selection.kind === "session"
+  ? { ...route.scope, sessionId: route.selection.sessionId }
+  : route.scope;
+
+export function sessionPaneRequestPath(scope: LayoutScope, ids: readonly string[], placement: SessionPlacement, grid = false): string | null {
+  if (scope.sessionId === undefined || ids.length === 0) return null;
+  const params = new URLSearchParams({ placement });
+  if (grid) params.set(GRID_PARAM, "1");
+  for (const id of ids) params.append("beside_session", id);
+  return `${sessionPath(scope, scope.sessionId)}?${params}`;
+}
+export const newSessionPath = (scope: LayoutScope): string => {
+  const domain = scope.kind === LayoutScopeKind.Domain ? workspaceDomains.find(({ segment }) => segment === scope.id) : undefined;
+  return `${scope.kind === LayoutScopeKind.Domain && domain?.sessions !== true ? CHATS_PATH : workspacePath(scope)}/new`;
+};
 
 export function parseWorkspaceRoute(path: string): ParsedWorkspaceRoute {
   try {
@@ -36,11 +63,15 @@ export function parseWorkspaceRoute(path: string): ParsedWorkspaceRoute {
     }
     if (parts.length === 1 && parts[0] === "board") return { kind: WorkspaceRouteKind.LegacyBoard };
     if (parts.length === 1 && parts[0] === "projects") return { kind: WorkspaceRouteKind.Projects };
-    if (parts[0] !== "chats" && parts[0] !== "projects") return { kind: WorkspaceRouteKind.Auxiliary };
-    const scope: WorkspaceScope = parts[0] === "chats" ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: parts[1]! };
-    const rest = parts.slice(scope.kind === LayoutScopeKind.Global ? 1 : 2);
-    if (rest.length === 1 && rest[0] === "new") return { kind: WorkspaceRouteKind.New, scope, selection: { kind: "restore" } };
-    if (rest.length === 2 && rest[0] === "sessions") return { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId: rest[1]! } };
+    const domain = workspaceDomains.find(({ segment }) => segment === parts[0]);
+    if (domain === undefined) return { kind: WorkspaceRouteKind.Auxiliary };
+    const scope: WorkspaceScope = domain.kind === LayoutScopeKind.Global ? GLOBAL_WORKSPACE : { kind: domain.kind, id: domain.kind === LayoutScopeKind.Project ? parts[1]! : domain.segment };
+    const rest = parts.slice(scope.kind === LayoutScopeKind.Project ? 2 : 1);
+    if (domain.sessions && rest.length === 1 && rest[0] === "new") return { kind: WorkspaceRouteKind.New, scope, selection: { kind: "restore" } };
+    if (domain.sessions && rest.length === 2 && rest[0] === "sessions") {
+      const paneId = params.get("pane");
+      return { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId: rest[1]!, ...(paneId === null ? {} : { paneId }) } };
+    }
     if (rest.length !== 0) return { kind: WorkspaceRouteKind.Invalid };
     const pane = params.get("pane");
     return { kind: WorkspaceRouteKind.Workspace, scope, selection: pane === null ? { kind: "restore" } : { kind: "pane", paneId: pane } };

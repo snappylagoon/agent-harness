@@ -21,10 +21,8 @@ import { hashParam } from "../../lib/Hash";
 import { notifyError } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
 import { Link, navigate, pathFor, useHashPath } from "../../router/Router";
+import { DRAFT_PANE_PARAM } from "../../features/navigation/Routes";
 import { usePane } from "../../features/layout/PaneContext";
-import { bindDraftPane } from "../../features/layout/Layout";
-import { updateLayout } from "../../features/layout/LayoutStore";
-import { useResolvedWorkspace } from "../../features/navigation/WorkspaceNavigation";
 import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
 import { recentSessions } from "./Recent";
 import { IDLE_SEND, runSend, startRequest } from "./SendSteps";
@@ -58,7 +56,6 @@ export function NewSessionScreen() {
   const dock = useDock();
   const history = useFadeScroll<HTMLDivElement>({ scope: ".chat-transcript-column", style: dockPadding(dock.height) });
   const pane = usePane();
-  const workspace = useResolvedWorkspace();
   const project = useSidebarProject();
   const list = useRecentSessions(project);
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
@@ -77,8 +74,8 @@ export function NewSessionScreen() {
 
   const openSession = (sessionId: string) => {
     const { paneId } = pane;
-    if (paneId !== null && workspace !== null) updateLayout(workspace.scope, (doc) => bindDraftPane(doc, paneId, sessionId, "Untitled session"));
-    navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
+    const sessionPath = pathFor(SESSION_ROUTE, { id: sessionId });
+    navigate(paneId === null ? sessionPath : `${sessionPath}?${DRAFT_PANE_PARAM}=${encodeURIComponent(paneId)}`);
   };
 
   const startCouncil = async (ask: CouncilAsk): Promise<void> => {

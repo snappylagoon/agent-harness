@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { useClient } from "../../client/ClientProvider";
-import { PaneKind } from "../layout/Constants";
+import { layoutKey, PaneKind } from "../layout/Constants";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 
 const terminalIdsOf = (doc: LayoutDoc): Set<string> => new Set(Object.values(doc.panes).flatMap((ref) => (ref.kind === PaneKind.Terminal && ref.terminalId !== undefined ? [ref.terminalId] : [])));
@@ -10,7 +10,7 @@ export function useCloseRemovedTerminals(doc: LayoutDoc, scope: LayoutScope): vo
   const client = useClient();
   const known = useRef<{ readonly key: string; readonly ids: ReadonlySet<string> } | null>(null);
   useEffect(() => {
-    const key = `${scope.kind}:${scope.id}`;
+    const key = layoutKey(scope.kind, scope.id, scope.sessionId);
     const ids = terminalIdsOf(doc);
     if (known.current?.key === key) {
       for (const id of known.current.ids) {

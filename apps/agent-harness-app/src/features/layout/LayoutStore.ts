@@ -1,9 +1,9 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-import { pluginStateKeys, readPluginState, writePluginState, writePluginStateConfirmed } from "../../lib/PluginState";
+import { pluginStateKeys, readPluginState, writePluginState } from "../../lib/PluginState";
 import { LAYOUT_MAX_CHARS, LAYOUT_OWNER, LAYOUT_WRITE_DELAY_MS, layoutKey, LayoutScopeKind, PaneKind } from "./Constants";
 import type { LayoutDoc, LayoutScope } from "./Layout";
-import { closePane, openPane, parseLayout } from "./Layout";
+import { closePane, parseLayout } from "./Layout";
 import { reconcileProjectTasks } from "./ProjectTasks";
 
 
@@ -11,7 +11,7 @@ const docs = new Map<string, LayoutDoc>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const listeners = new Set<() => void>();
 
-const keyOf = (scope: LayoutScope): string => layoutKey(scope.kind, scope.id);
+const keyOf = (scope: LayoutScope): string => layoutKey(scope.kind, scope.id, scope.sessionId);
 const notify = (): void => {
   for (const listener of listeners) {
     listener();
@@ -33,7 +33,7 @@ function save(scope: LayoutScope): void {
   timers.delete(key);
   const doc = docs.get(key);
   if (doc !== undefined && JSON.stringify(doc).length <= LAYOUT_MAX_CHARS) {
-    writePluginState(LAYOUT_OWNER, key, { ...reconcileProjectTasks(doc), active: null });
+    writePluginState(LAYOUT_OWNER, key, { ...reconcileProjectTasks(doc), active: scope.sessionId === undefined ? null : doc.active });
   }
 }
 
@@ -41,7 +41,7 @@ export function setLayout(scope: LayoutScope, doc: LayoutDoc): void {
   const key = keyOf(scope);
   const previous = docs.get(key);
   const setup = doc.projectSetup ?? docs.get(key)?.projectSetup;
-  const next = reconcileProjectTasks(setup !== undefined && scope.kind === LayoutScopeKind.Project && doc.projectSetup === undefined ? { ...doc, projectSetup: setup } : doc);
+  const next = reconcileProjectTasks(setup !== undefined && scope.kind === LayoutScopeKind.Project && scope.sessionId === undefined && doc.projectSetup === undefined ? { ...doc, projectSetup: setup } : doc);
   if (docs.get(key) === next) return;
   docs.set(key, next);
   const pending = timers.get(key);
@@ -99,31 +99,27 @@ const subscribe = (listener: () => void): (() => void) => {
 };
 export const observeLayouts = subscribe;
 
-export async function relocateSessionPanes(sessionId: string, destination: LayoutScope, current: () => boolean): Promise<void> {
-  const destinationKey = keyOf(destination);
-  const candidates = new Set([...docs.keys(), ...pluginStateKeys(LAYOUT_OWNER, "dock.")]);
-  for (const key of candidates) {
-    if (!current() || key === destinationKey || (key !== "dock.global" && !key.startsWith("dock.project."))) continue;
-    const source: LayoutScope = key === "dock.global" ? { kind: LayoutScopeKind.Global, id: "" } : { kind: LayoutScopeKind.Project, id: key.slice("dock.project.".length) };
-    const original = getLayout(source);
-    const matches = Object.entries(original.panes).filter(([, ref]) => ref.kind === PaneKind.Chat && ref.sessionId === sessionId);
-    if (matches.length === 0) continue;
-    let target = getLayout(destination);
-    for (const [paneId, ref] of matches) {
-      if (!Object.values(target.panes).some((pane) => pane.kind === PaneKind.Chat && pane.sessionId === sessionId)) target = openPane(target, target.panes[paneId] === undefined ? paneId : `${paneId}:migrated`, ref);
-    }
-    setLayout(destination, target);
-    const confirmed = await writePluginStateConfirmed(LAYOUT_OWNER, destinationKey, { ...target, active: null });
-    if (!confirmed || !current() || !Object.values(getLayout(destination).panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === sessionId)) continue;
-    updateLayout(source, (doc) => matches.reduce((next, [paneId, ref]) => next.panes[paneId] === ref ? closePane(next, paneId) : next, doc));
+function scopeFromKey(key: string): LayoutScope | null {
+  if (key === "dock.global") return { kind: LayoutScopeKind.Global, id: "" };
+  if (key.startsWith("dock.project.")) return { kind: LayoutScopeKind.Project, id: key.slice("dock.project.".length) };
+  if (key.startsWith("dock.domain.")) return { kind: LayoutScopeKind.Domain, id: key.slice("dock.domain.".length) };
+  if (!key.startsWith("dock.session.")) return null;
+  try {
+    const value: unknown = JSON.parse(decodeURIComponent(key.slice("dock.session.".length)));
+    if (!Array.isArray(value) || value.length !== 3) return null;
+    const [kind, id, sessionId] = value;
+    if (!Object.values(LayoutScopeKind).some((entry) => entry === kind) || typeof id !== "string" || typeof sessionId !== "string") return null;
+    return { kind, id, sessionId };
+  } catch {
+    return null;
   }
 }
 
 export function closeSessionPanes(sessionId: string): void {
   const candidates = new Set([...docs.keys(), ...pluginStateKeys(LAYOUT_OWNER, "dock.")]);
   for (const key of candidates) {
-    if (key !== "dock.global" && !key.startsWith("dock.project.")) continue;
-    const scope: LayoutScope = key === "dock.global" ? { kind: LayoutScopeKind.Global, id: "" } : { kind: LayoutScopeKind.Project, id: key.slice("dock.project.".length) };
+    const scope = scopeFromKey(key);
+    if (scope === null) continue;
     const doc = getLayout(scope);
     const matches = Object.entries(doc.panes).filter(([, ref]) => ref.kind === PaneKind.Chat && ref.sessionId === sessionId);
     const closedTabs = doc.closedTabs?.filter(({ ref }) => ref.sessionId !== sessionId);
@@ -133,9 +129,7 @@ export function closeSessionPanes(sessionId: string): void {
 }
 
 export function useLayout(scope: LayoutScope) {
-  const kind = scope.kind;
-  const id = scope.id;
-  const doc = useSyncExternalStore(subscribe, () => getLayout({ kind, id }), () => getLayout({ kind, id }));
-  const update = useCallback((change: (current: LayoutDoc) => LayoutDoc) => updateLayout({ kind, id }, change), [kind, id]);
+  const doc = useSyncExternalStore(subscribe, () => getLayout(scope), () => getLayout(scope));
+  const update = useCallback((change: (current: LayoutDoc) => LayoutDoc) => updateLayout(scope, change), [scope]);
   return { doc, update };
 }

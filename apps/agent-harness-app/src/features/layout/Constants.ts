@@ -4,7 +4,7 @@ import { REPLACEABLE_PANES } from "../../slots/Mirror.generated";
 export const PaneKind = { Chat: "chat", Tasks: "tasks", Terminal: "terminal", Browser: "browser", Changes: "changes", File: "file", Plugin: "plugin" } as const;
 export type PaneKind = (typeof PaneKind)[keyof typeof PaneKind];
 
-export const LayoutScopeKind = { Project: "project", Global: "global" } as const;
+export const LayoutScopeKind = { Project: "project", Global: "global", Domain: "domain" } as const;
 export type LayoutScopeKind = (typeof LayoutScopeKind)[keyof typeof LayoutScopeKind];
 
 export const Axis = { Row: "row", Column: "column" } as const;
@@ -38,7 +38,11 @@ export const LAYOUT_MAX_CHARS = 200_000;
 export const LAYOUT_WRITE_DELAY_MS = 500;
 export const MAX_CLOSED_TABS = 20;
 
-export const layoutKey = (kind: LayoutScopeKind, id: string): string => (kind === LayoutScopeKind.Global ? "dock.global" : `dock.${kind}.${id}`);
+export const layoutKey = (kind: LayoutScopeKind, id: string, sessionId?: string): string => {
+  if (sessionId !== undefined) return `dock.session.${encodeURIComponent(JSON.stringify([kind, id, sessionId]))}`;
+  if (kind === LayoutScopeKind.Global) return "dock.global";
+  return `dock.${kind}.${id}`;
+};
 
 const kinds: readonly string[] = Object.values(PaneKind);
 export const isPaneKind = (value: unknown): value is PaneKind => typeof value === "string" && kinds.includes(value);

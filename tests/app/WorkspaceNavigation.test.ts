@@ -4,16 +4,17 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { createWorkspaceNavigation, refreshTiming } from "@agent-harness/app/features/navigation/Controller";
-import { CHATS_PATH, GLOBAL_WORKSPACE, panePath, parseWorkspaceRoute, sessionPath, sessionsGridPath, workspacePath } from "@agent-harness/app/features/navigation/Routes";
+import { CHATS_PATH, GLOBAL_WORKSPACE, panePath, parseWorkspaceRoute, newSessionPath, SessionPlacement, sessionPaneRequestPath, sessionPath, workspacePath } from "@agent-harness/app/features/navigation/Routes";
 import { NavigationEventKind, NavigationPhase, displayedNavigation, navigationTransition } from "@agent-harness/app/features/navigation/State";
 import type { NavigationEvent, NavigationState } from "@agent-harness/app/features/navigation/State";
 import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
-import { closePane, defaultLayout, focusPane, groupsOf, openPane, openSessionPane, splitActive } from "@agent-harness/app/features/layout/Layout";
+import { closePane, defaultLayout, draftPaneOf, groupsOf, openPane, openSessionPane, splitActive } from "@agent-harness/app/features/layout/Layout";
 import { flushLayouts, getLayout, resetLayouts, setLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { projectTasksPaneId } from "@agent-harness/app/features/layout/ProjectTasksIdentity";
 import { reconcileProjectTasks } from "@agent-harness/app/features/layout/ProjectTasks";
 import { fromDockview, toDockview } from "@agent-harness/app/features/layout/DockviewAdapter";
 import { keys } from "@agent-harness/app/client/Query";
+import { until } from "./CountingClient";
 import { resetPluginState, setDurableStore, writePluginState } from "@agent-harness/app/lib/PluginState";
 
 const stops: (() => void)[] = [];
@@ -64,9 +65,9 @@ describe("initial project session tabs", () => {
     const existing = (await demo.client.sessions.create({ project: project.id, agent: "orchestrator", title: "My lead" })).session;
     const scope = projectScope(project.id);
     const { nav } = owner(demo.client);
-    await nav.request(sessionPath(scope, existing.id));
+    await nav.request(workspacePath(scope));
     expect(getLayout(scope).projectSetup?.sessionId).toBe(existing.id);
-    updateLayout(scope, (doc) => closePane(doc, doc.active!));
+    updateLayout(scope, (doc) => closePane(doc, `chat:${existing.id}`));
     const empty = { grid: { orientation: "HORIZONTAL", root: { type: "branch", data: [] } }, panels: {} };
     updateLayout(scope, (doc) => fromDockview(empty, doc));
     setLayout(scope, defaultLayout(scope));
@@ -77,7 +78,7 @@ describe("initial project session tabs", () => {
     expect((await demo.client.sessions.get({ sessionId: existing.id })).session.title).toBe("My lead");
     expect((await demo.client.sessions.list({ projectId: project.id })).items).toHaveLength(1);
     await nav.request(sessionPath(scope, existing.id));
-    expect(getLayout(scope).panes[getLayout(scope).active!]?.title).toBe("My lead");
+    expect(getLayout({ ...scope, sessionId: existing.id }).panes[`chat:${existing.id}`]?.title).toBe("My lead");
   });
   test("late P initialization cannot write P or select it after Q; returning to P reuses the session", async () => {
     const demo = createDemoBackend({ validate: true });
@@ -253,7 +254,8 @@ describe("navigation lifecycle", () => {
     await nav.request(`/sessions/${b.id}`);
     release(); await first;
     expect(nav.snapshot().target).toBe(sessionPath(GLOBAL_WORKSPACE, b.id));
-    expect(Object.values(getLayout(GLOBAL_WORKSPACE).panes).map((pane) => pane.sessionId)).toEqual([b.id]);
+    expect(Object.keys(getLayout({ ...GLOBAL_WORKSPACE, sessionId: a.id }).panes)).toHaveLength(0);
+    expect(Object.values(getLayout({ ...GLOBAL_WORKSPACE, sessionId: b.id }).panes).map((pane) => pane.sessionId)).toEqual([b.id]);
   });
   test.each([["session_not_found", NavigationPhase.Missing], ["network_error", NavigationPhase.Failed]] as const)("%s creates no wrong-scope pane and retry succeeds", async (code, phase) => {
     const demo = createDemoBackend({ validate: true });
@@ -277,27 +279,37 @@ describe("scope-resolved activation", () => {
     const kids = await Promise.all([1, 2, 3, 4].map(async (n) => (await demo.client.sessions.create({ title: `Kid ${n}`, project: p.id })).session.id));
     const { nav } = owner(demo.client);
     await nav.request(`/sessions/${lead.id}`);
+    const scope = { ...projectScope(p.id), sessionId: lead.id };
     for (let press = 0; press < 2; press += 1) {
-      await nav.request(sessionsGridPath(kids)!);
-      const doc = getLayout(projectScope(p.id));
+      await nav.request(sessionPaneRequestPath(scope, kids, SessionPlacement.Right, true)!);
+      const doc = getLayout(scope);
       const chats = Object.values(doc.panes).filter((ref) => ref.kind === PaneKind.Chat).map((ref) => ref.sessionId);
       expect(chats).toEqual([lead.id, ...kids]);
       expect(groupsOf(doc.dock).filter((group) => group.tabs.some((id) => doc.panes[id]?.kind === PaneKind.Chat))).toHaveLength(5);
     }
     expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toHaveLength(0);
-    expect(nav.snapshot().target).toBe(sessionPath(projectScope(p.id), kids[0]!));
+    expect(nav.snapshot().target).toBe(panePath(scope, `chat:${kids[0]}`));
   });
-  test.each([true, false])("confirmed legacy transfer requires durable destination=%s and preserves unrelated refs", async (confirmed) => {
-    setDurableStore(confirmed ? { put: () => undefined, putConfirmed: async () => undefined, remove: () => undefined, clear: () => undefined, all: async () => ({}) } : null);
+  test("a missing subagent leaves the workspace open and places the children that still exist", async () => {
     const demo = createDemoBackend({ validate: true });
-    const p = await demo.client.projects.create({ name: "Project" });
-    const a = (await demo.client.sessions.create({ title: "Migrated", project: p.id })).session;
-    updateLayout(GLOBAL_WORKSPACE, (doc) => openPane(openSessionPane(doc, a.id, { mode: "open-or-activate" }), "browser", { kind: PaneKind.Browser, url: "http://localhost:9000" }));
+    const { session: lead } = await demo.client.sessions.create({ title: "Lead" });
+    const { session: child } = await demo.client.sessions.create({ title: "Child" });
+    const scope = { ...GLOBAL_WORKSPACE, sessionId: lead.id };
     const { nav } = owner(demo.client);
-    await nav.request(`/sessions/${a.id}`);
-    expect(getLayout(projectScope(p.id)).panes[`chat:${a.id}`]?.sessionId).toBe(a.id);
-    expect(getLayout(GLOBAL_WORKSPACE).panes.browser?.url).toBe("http://localhost:9000");
-    expect(getLayout(GLOBAL_WORKSPACE).panes[`chat:${a.id}`] !== undefined).toBe(!confirmed);
+    await nav.request(sessionPath(scope, lead.id));
+    await nav.request(sessionPaneRequestPath(scope, ["missing", child.id], SessionPlacement.Tab)!);
+    expect(nav.snapshot()).toMatchObject({ phase: NavigationPhase.Ready, target: panePath(scope, `chat:${child.id}`) });
+    expect(Object.keys(getLayout(scope).panes)).toEqual([`chat:${lead.id}`, `chat:${child.id}`]);
+  });
+  test("an old shared dock stays readable without importing its panes into the session dock", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Project" });
+    const { session } = await demo.client.sessions.create({ title: "Existing", project: project.id });
+    updateLayout(GLOBAL_WORKSPACE, (doc) => openPane(openSessionPane(doc, session.id, { mode: "open-or-activate" }), "browser", { kind: PaneKind.Browser }));
+    const { nav } = owner(demo.client);
+    await nav.request(`/sessions/${session.id}`);
+    expect(Object.keys(getLayout({ ...projectScope(project.id), sessionId: session.id }).panes)).toEqual([`chat:${session.id}`]);
+    expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toEqual([`chat:${session.id}`, "browser"]);
   });
   test("a current project deletion returns to project list without mounting an unbound fallback", async () => {
     const demo = createDemoBackend({ validate: true });
@@ -338,28 +350,55 @@ describe("scope-resolved activation", () => {
     const { nav } = owner(demo.client);
     for (const id of [a.id, b.id, loose.id]) await nav.request(`/sessions/${id}`);
     for (const [scope, id] of [[projectScope(p.id), a.id], [projectScope(q.id), b.id], [GLOBAL_WORKSPACE, loose.id]] as const) {
-      expect(Object.values(getLayout(scope).panes).filter((ref) => ref.kind === PaneKind.Chat).map((ref) => ref.sessionId)).toEqual([id]);
-      expect(Object.values(getLayout(scope).panes).filter((ref) => ref.kind === PaneKind.Tasks)).toHaveLength(scope.kind === LayoutScopeKind.Project ? 1 : 0);
+      expect(Object.values(getLayout({ ...scope, sessionId: id }).panes).map((ref) => ref.sessionId)).toEqual([id]);
     }
     await nav.request("/projects"); expect(nav.snapshot().phase === "ready" && nav.snapshot()).toMatchObject({ route: { kind: "projects" } });
   });
-  test("Tasks and Changes associations never replace a real chat, and repeated clicks retain all tabs", async () => {
+  test.each(["chats", "projects"])("%s restores each session's dock and focused pane after switching and reloading", async (domain) => {
     const demo = createDemoBackend({ validate: true });
-    const p = await demo.client.projects.create({ name: "One" });
-    const a = (await demo.client.sessions.create({ title: "Actual A", project: p.id, agent: "orchestrator" })).session;
-    const b = (await demo.client.sessions.create({ title: "Actual B", project: p.id })).session;
-    const scope = projectScope(p.id);
+    const project = domain === "projects" ? await demo.client.projects.create({ name: "One" }) : null;
+    const scope = project === null ? GLOBAL_WORKSPACE : projectScope(project.id);
+    const input = project === null ? {} : { project: project.id };
+    const { session: a } = await demo.client.sessions.create({ ...input, title: "A" });
+    const { session: b } = await demo.client.sessions.create({ ...input, title: "B" });
+    const { session: child } = await demo.client.sessions.create({ ...input, title: "Child" });
+    const { nav, history } = owner(demo.client);
+    const aScope = { ...scope, sessionId: a.id };
+    await nav.request(sessionPath(scope, a.id));
+    await nav.request(sessionPaneRequestPath(aScope, [child.id], SessionPlacement.Tab)!);
+    const childAddress = panePath(aScope, `chat:${child.id}`);
+    expect(nav.snapshot().target).toBe(childAddress);
+    await nav.request(sessionPath(scope, b.id));
+    expect(Object.keys(getLayout({ ...scope, sessionId: b.id }).panes)).toEqual([`chat:${b.id}`]);
+    flushLayouts();
+    resetLayouts();
+    await nav.request(sessionPath(scope, a.id));
+    expect(history.at(-1)).toEqual({ path: childAddress, replace: false });
+    expect(Object.keys(getLayout(aScope).panes)).toEqual([`chat:${a.id}`, `chat:${child.id}`]);
+    await nav.request(sessionPath(scope, a.id), "observed");
+    expect(getLayout(aScope).active).toBe(`chat:${a.id}`);
+    await nav.request(childAddress, "observed");
+    expect(getLayout(aScope).active).toBe(`chat:${child.id}`);
+  });
+  test("a draft address for a deleted project goes to the project list", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Deleted" });
+    await demo.client.projects.remove({ projectId: project.id });
+    const scope = projectScope(project.id);
     const { nav } = owner(demo.client);
-    await nav.request(`/sessions/${a.id}`);
-    updateLayout(scope, (doc) => openPane(doc, "changes", { kind: PaneKind.Changes, sessionId: a.id }));
-    await nav.request(`/sessions/${a.id}`);
-    expect(getLayout(scope).panes[getLayout(scope).active!]?.kind).toBe(PaneKind.Chat);
-    await nav.request(`/sessions/${b.id}`); await nav.request(`/sessions/${a.id}`);
-    expect(Object.values(getLayout(scope).panes).filter((ref) => ref.kind === PaneKind.Chat)).toHaveLength(2);
-    expect(getLayout(scope).panes[getLayout(scope).active!]?.title).toBe("Actual A");
-    updateLayout(scope, (doc) => focusPane(doc, projectTasksPaneId(p.id)));
-    await nav.request(nav.snapshot().target === panePath(scope, projectTasksPaneId(p.id)) ? sessionPath(scope, a.id) : "invalid");
-    expect(getLayout(scope).panes[getLayout(scope).active!]?.sessionId).toBe(a.id);
+    await nav.request(newSessionPath(scope));
+    await until(() => nav.snapshot().target === "/projects", "the project list");
+    expect(nav.snapshot()).toMatchObject({ phase: NavigationPhase.Ready, target: "/projects" });
+  });
+  test("a completed draft opens its own dock and removes the draft from the landing dock", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const { nav } = owner(demo.client);
+    await nav.request(newSessionPath(GLOBAL_WORKSPACE));
+    const draft = draftPaneOf(getLayout(GLOBAL_WORKSPACE))!;
+    const { session } = await demo.client.sessions.create({ title: "From draft" });
+    await nav.request(`/sessions/${session.id}?from_draft=${encodeURIComponent(draft)}`);
+    expect(draftPaneOf(getLayout(GLOBAL_WORKSPACE))).toBeUndefined();
+    expect(Object.keys(getLayout({ ...GLOBAL_WORKSPACE, sessionId: session.id }).panes)).toEqual([`chat:${session.id}`]);
   });
   test("normal activation exceeds eight identities, cross-group activation focuses the matching group", () => {
     let doc = defaultLayout(GLOBAL_WORKSPACE);

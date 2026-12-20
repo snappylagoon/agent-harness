@@ -3,7 +3,7 @@ import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
 
 export type PaneId = string;
-export type LayoutScope = { readonly kind: LayoutScopeKind; readonly id: string };
+export type LayoutScope = { readonly kind: LayoutScopeKind; readonly id: string; readonly sessionId?: string };
 
 export type PaneRef = {
   readonly kind: PaneKind;
@@ -27,6 +27,11 @@ export type DockTree = DockSplit | DockGroup;
 
 export type ClosedTab = { readonly id: PaneId; readonly ref: PaneRef; readonly groupId: string; readonly index: number };
 
+export const ProjectSetupPhase = { Prepared: "prepared", Installed: "installed" } as const;
+export type ProjectSetup =
+  | { readonly phase: typeof ProjectSetupPhase.Prepared; readonly sessionId: string; readonly title: string }
+  | { readonly phase?: typeof ProjectSetupPhase.Installed; readonly sessionId: string };
+
 export type LayoutDoc = {
   readonly v: typeof LAYOUT_VERSION;
   readonly scope: LayoutScope;
@@ -34,7 +39,7 @@ export type LayoutDoc = {
   readonly panes: Readonly<Record<PaneId, PaneRef>>;
   readonly active: PaneId | null;
   readonly closedTabs?: readonly ClosedTab[];
-  readonly projectSetup?: { readonly sessionId: string };
+  readonly projectSetup?: ProjectSetup;
 };
 
 const emptyGroup = (id: string): DockGroup => ({ type: "group", id, tabs: [], active: null });
@@ -146,7 +151,11 @@ export function parseLayout(raw: unknown, scope: LayoutScope, sessionExists?: (s
       return defaultLayout(scope);
     }
     const active = typeof raw.active === "string" ? raw.active : null;
-    const projectSetup = scope.kind === LayoutScopeKind.Project && isRecord(raw.projectSetup) && typeof raw.projectSetup.sessionId === "string" && raw.projectSetup.sessionId.length > 0 ? { sessionId: raw.projectSetup.sessionId } : undefined;
+    let projectSetup: ProjectSetup | undefined;
+    if (scope.kind === LayoutScopeKind.Project && scope.sessionId === undefined && isRecord(raw.projectSetup) && typeof raw.projectSetup.sessionId === "string" && raw.projectSetup.sessionId.length > 0) {
+      const { phase, sessionId, title } = raw.projectSetup;
+      projectSetup = phase === ProjectSetupPhase.Prepared && typeof title === "string" ? { phase, sessionId, title } : { sessionId };
+    }
     const closedTabs = Array.isArray(raw.closedTabs) ? raw.closedTabs.filter(validClosedTab).filter(({ ref }) => ref.sessionId === undefined || sessionExists?.(ref.sessionId) !== false).slice(-MAX_CLOSED_TABS) : undefined;
     return normalize({ v: LAYOUT_VERSION, scope, dock: raw.dock as DockTree, panes: raw.panes as Record<PaneId, PaneRef>, active, ...(closedTabs === undefined ? {} : { closedTabs }), ...(projectSetup === undefined ? {} : { projectSetup }) }, sessionExists);
   } catch {
@@ -362,13 +371,6 @@ function newDraftPaneId(doc: LayoutDoc): PaneId {
 export function openDraftPane(doc: LayoutDoc): LayoutDoc {
   const existing = draftPaneOf(doc);
   return existing !== undefined ? focusPane(doc, existing) : openPane(doc, newDraftPaneId(doc), { kind: PaneKind.Chat, title: DRAFT_PANE_TITLE });
-}
-
-export function bindDraftPane(doc: LayoutDoc, paneId: PaneId, sessionId: string, title?: string): LayoutDoc {
-  if (!isDraftPane(doc.panes[paneId])) return doc;
-  const existing = sessionPaneOf(doc, sessionId);
-  if (existing !== undefined) return focusPane(closePane(doc, paneId), existing);
-  return { ...doc, panes: { ...doc.panes, [paneId]: { ...doc.panes[paneId], kind: PaneKind.Chat, sessionId, ...(title === undefined ? {} : { title }) } } };
 }
 
 export function openAgentPane(doc: LayoutDoc, rootId: string, sessionId: string, title: string): LayoutDoc {

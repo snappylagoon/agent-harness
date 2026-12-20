@@ -139,10 +139,8 @@ describe("terminal pane", () => {
 
   test("a restored pane whose terminal the host no longer knows shows the banner", async () => {
     fakeScreen();
-    const { view } = await openDock();
-    await palette(view);
-    fireEvent.keyDown(window, { key: "Escape" });
-    updateLayout(GLOBAL, (doc) => openPane(doc, "terminal:term_gone", { kind: PaneKind.Terminal, terminalId: "term_gone", cwd: "/demo", title: "Terminal" }));
+    const { view, session } = await openDock();
+    updateLayout({ ...GLOBAL, sessionId: session.id }, (doc) => openPane(doc, "terminal:term_gone", { kind: PaneKind.Terminal, terminalId: "term_gone", cwd: "/demo", title: "Terminal" }));
     expect((await banner(view)).textContent).toContain("gone");
   });
 

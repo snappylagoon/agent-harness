@@ -3,14 +3,14 @@ import { useEffect } from "react";
 
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
-import { sessionsGridPath } from "../navigation/Routes";
+import { SessionPlacement, panePath, sessionPaneRequestPath, sessionsGridPath } from "../navigation/Routes";
 import { jumpToNextBlocked } from "../attention/useAttention";
 import type { LayoutCommand } from "./Constants";
 import { Axis, Direction, DockCommand, PaneKind } from "./Constants";
 import { KeyHandler, resolveKey } from "./KeyRouting";
 import { restoresOnEscape } from "./Keymap";
 import type { LayoutDoc, LayoutScope } from "./Layout";
-import { closeTab, reopenClosedTab, focusDirection, focusPane, groupsOf, newBrowserPaneId, newChatPaneId, openChangesPane, openPluginPane, sessionOfFocusedPane, splitActive } from "./Layout";
+import { closeTab, reopenClosedTab, focusDirection, focusPane, groupsOf, newBrowserPaneId, newChatPaneId, openChangesPane, openPluginPane, sessionOfFocusedPane, sessionPaneOf, splitActive } from "./Layout";
 import { isLayoutCommand, layoutResult } from "./LayoutCommands";
 import { getLayout, setLayout, updateLayout } from "./LayoutStore";
 import { applySavedLayout } from "./SavedLayoutsStore";
@@ -154,8 +154,17 @@ export function openSessionOnDock(sessionId: string): void {
   navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
 }
 
+export function openSubAgentOnDock(sessionId: string): void {
+  const scope = dockScope();
+  const pane = scope === null ? undefined : sessionPaneOf(getLayout(scope), sessionId);
+  const path = scope === null ? null : pane === undefined ? sessionPaneRequestPath(scope, [sessionId], SessionPlacement.Tab) : panePath(scope, pane);
+  if (path === null) openSessionOnDock(sessionId);
+  else navigate(path);
+}
+
 export function openSessionsBeside(sessionIds: readonly string[]): void {
-  const path = sessionsGridPath(sessionIds);
+  const scope = dockScope();
+  const path = (scope === null ? null : sessionPaneRequestPath(scope, sessionIds, SessionPlacement.Right, true)) ?? sessionsGridPath(sessionIds);
   if (path !== null) navigate(path);
 }
 

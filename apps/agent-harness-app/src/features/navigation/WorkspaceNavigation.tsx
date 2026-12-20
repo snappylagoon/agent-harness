@@ -8,7 +8,8 @@ import { createWorkspaceNavigation } from "./Controller";
 import { NavigationPhase, displayedNavigation } from "./State";
 import type { NavigationState } from "./State";
 import type { ResolvedWorkspace } from "./Routes";
-import { CHATS_PATH, GLOBAL_WORKSPACE, newSessionPath } from "./Routes";
+import { CHATS_PATH, GLOBAL_WORKSPACE, newSessionPath, workspaceLayoutScope } from "./Routes";
+import { getLayout } from "../layout/LayoutStore";
 import { NEW_SESSION_PATH } from "../../screens/sessions/paths";
 
 type NavigationContext = { readonly state: NavigationState; readonly retry: () => void };
@@ -48,4 +49,10 @@ export function useResolvedWorkspace(): ResolvedWorkspace | null {
 export function useResolvedSession(): string | undefined {
   const workspace = useResolvedWorkspace();
   return workspace?.selection.kind === "session" ? workspace.selection.sessionId : undefined;
+}
+export function useFocusedWorkspaceSession(): string | undefined {
+  const workspace = useResolvedWorkspace();
+  if (workspace?.selection.kind !== "session") return undefined;
+  const { paneId, sessionId } = workspace.selection;
+  return paneId === undefined ? sessionId : getLayout(workspaceLayoutScope(workspace)).panes[paneId]?.sessionId ?? sessionId;
 }

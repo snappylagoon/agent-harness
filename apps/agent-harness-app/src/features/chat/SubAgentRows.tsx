@@ -12,9 +12,8 @@ import { AiIcon } from "../models/AiIcon";
 import { AiIconScope } from "../models/AiIcons";
 import { useOfferings } from "../models/Offerings";
 import { MAX_GRID_CELLS, skippedMessage } from "../layout/SplitGrid";
-import { openSessionsBeside } from "../layout/useDockKeys";
+import { openSessionsBeside, openSubAgentOnDock } from "../layout/useDockKeys";
 import { notifyInfo } from "../../lib/Toast";
-import { openSession } from "../sessions/BackButton";
 import { useFlag } from "../settings/Flags";
 import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
@@ -140,7 +139,7 @@ export type Phase = (typeof Phases)[keyof typeof Phases];
 
 function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
   return (
-    <button type="button" data-slot="subagent-open-chat" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSession(sessionId)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+    <button type="button" data-slot="subagent-open-chat" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSubAgentOnDock(sessionId)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
       <ArrowUpRightIcon aria-hidden className="size-3.5" />
     </button>
   );

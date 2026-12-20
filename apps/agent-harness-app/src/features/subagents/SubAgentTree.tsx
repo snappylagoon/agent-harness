@@ -10,8 +10,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { formatShort } from "../../lib/Format";
 import { messageOf } from "../../lib/Errors";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
-import { Link, navigate, pathFor } from "../../router/Router";
-import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { Link, navigate } from "../../router/Router";
+import { workspaceLayoutScope } from "../navigation/Routes";
+import { useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
 import { useClient } from "../../client/ClientProvider";
 import { gitBranchesApi } from "../../client/GitBranches";
 import { keys } from "../../client/Query";
@@ -60,6 +61,8 @@ function Rows({ sessionId, depth, onNavigate, showDetails = false }: Required<Pi
 }
 
 function Row({ child, depth, parentTitle, onNavigate }: { child: SubAgent; depth: number; parentTitle: string | undefined; onNavigate?: (() => void) | undefined }) {
+  const workspace = useResolvedWorkspace();
+  const scope = workspace === null ? undefined : workspaceLayoutScope(workspace);
   const [expand, setExpand] = useState<Expand>(Expand.Collapsed);
   const view = stateOf(child);
   const blocked = view.state === DelegateState.Blocked;
@@ -74,7 +77,7 @@ function Row({ child, depth, parentTitle, onNavigate }: { child: SubAgent; depth
     <li data-slot="sub-agent" data-session={child.id} data-state={view.state} className="py-0.5">
       <div className="group/row flex items-start gap-1">
         <Link
-          to={subAgentOpenPath(child.id, DEFAULT_SUB_AGENT_OPEN)}
+          to={subAgentOpenPath(child.id, DEFAULT_SUB_AGENT_OPEN, scope)}
           className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-2 py-1.5 hover:bg-muted focus-visible:bg-muted"
           onClick={onNavigate}
         >
@@ -92,7 +95,7 @@ function Row({ child, depth, parentTitle, onNavigate }: { child: SubAgent; depth
         </Link>
         {blocked ? (
           <Link
-            to={pathFor(SESSION_ROUTE, { id: child.id })}
+            to={subAgentOpenPath(child.id, SubAgentOpen.Here, scope)}
             aria-label={`Approval needed: open the chat of ${child.agentRef}`}
             className="mt-1 shrink-0 rounded-4xl focus-visible:ring-[3px] focus-visible:ring-ring/50"
             onClick={onNavigate}
@@ -144,8 +147,10 @@ function RowDetails({ childId, parentTitle, working }: { childId: string; parent
 }
 
 function RowMenu({ sessionId, name, onNavigate }: { sessionId: string; name: string; onNavigate?: () => void }) {
+  const workspace = useResolvedWorkspace();
+  const scope = workspace === null ? undefined : workspaceLayoutScope(workspace);
   const open = (placement: SubAgentOpen): void => {
-    navigate(subAgentOpenPath(sessionId, placement));
+    navigate(subAgentOpenPath(sessionId, placement, scope));
     onNavigate?.();
   };
   return (

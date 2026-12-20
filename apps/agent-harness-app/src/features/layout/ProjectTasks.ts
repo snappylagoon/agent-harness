@@ -6,7 +6,7 @@ import { projectTasksPaneId } from "./ProjectTasksIdentity";
 const TASKS_REF: PaneRef = { kind: PaneKind.Tasks, title: "Tasks" };
 
 export function reconcileProjectTasks(doc: LayoutDoc, available = true): LayoutDoc {
-  const projectId = doc.scope.kind === LayoutScopeKind.Project ? doc.scope.id : null;
+  const projectId = doc.scope.kind === LayoutScopeKind.Project && doc.scope.sessionId === undefined ? doc.scope.id : null;
   const canonical = projectId === null ? null : projectTasksPaneId(projectId);
   const taskIds = new Set(Object.keys(doc.panes).filter((id) => doc.panes[id]?.kind === PaneKind.Tasks));
   const groups = groupsOf(doc.dock);

@@ -26,7 +26,7 @@ async function twoPanes() {
   await view.findByRole("textbox", { name: "Message" }, { timeout: 15_000 });
   await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(1), { timeout: 15_000 });
   await new Promise((resolve) => setTimeout(resolve, 500));
-  updateLayout(GLOBAL, (doc) => openSessionPane(doc, b, { mode: "beside" }));
+  updateLayout({ ...GLOBAL, sessionId: a }, (doc) => openSessionPane(doc, b, { mode: "beside" }));
   await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(2), { timeout: 15_000 });
   return { demo, view, a, b };
 }

@@ -9,7 +9,7 @@ import { getLayout, resetLayouts, setLayout, updateLayout } from "@agent-harness
 import { syncDock } from "@agent-harness/app/features/layout/PaneHost";
 import { openGrid } from "@agent-harness/app/features/layout/SplitGrid";
 import { createWorkspaceNavigation } from "@agent-harness/app/features/navigation/Controller";
-import { GLOBAL_WORKSPACE, sessionPath } from "@agent-harness/app/features/navigation/Routes";
+import { GLOBAL_WORKSPACE, panePath, sessionPath } from "@agent-harness/app/features/navigation/Routes";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 
 
@@ -88,7 +88,10 @@ describe("a click on a row whose tab is open", () => {
     const demo = createDemoBackend({ validate: true });
     const ids = await Promise.all(["A", "B", "C"].map(async (title) => (await demo.client.sessions.create({ title })).session.id));
     const [a, b, c] = ids as [string, string, string];
-    setLayout(scope, tabs(a, b));
+    const aScope = { ...scope, sessionId: a };
+    const bScope = { ...scope, sessionId: b };
+    setLayout(aScope, { ...focusPane(tabs(a, b), `chat:${a}`), scope: aScope });
+    setLayout(bScope, { ...focusPane(tabs(b, a), `chat:${b}`), scope: bScope });
     const host = { hang: false, release: () => undefined as void, gets: 0 };
     let open!: () => void;
     const gate = new Promise<void>((resolve) => { open = resolve; });
@@ -100,65 +103,62 @@ describe("a click on a row whose tab is open", () => {
     stops.push(() => { host.release(); nav.stop(); queries.clear(); });
     await nav.request(sessionPath(scope, b));
     queries.clear();
-    return { nav, queries, host, a, b, c, commits };
+    return { nav, queries, host, a, b, c, aScope, bScope, commits };
   }
 
   test("the tab is focused and the route follows before the host answers", async () => {
-    const { nav, host, a, b } = await world();
+    const { nav, host, a, b, aScope, bScope } = await world();
     host.hang = true;
-    expect(sessionOfActive(getLayout(scope))).toBe(b);
+    expect(sessionOfActive(getLayout(bScope))).toBe(b);
     void nav.request(`/sessions/${a}`);
-    expect(sessionOfActive(getLayout(scope))).toBe(a);
+    expect(sessionOfActive(getLayout(aScope))).toBe(a);
     expect(nav.snapshot()).toMatchObject({ phase: "ready", target: sessionPath(scope, a) });
-    expect(Object.keys(getLayout(scope).panes)).toHaveLength(2);
+    expect(Object.keys(getLayout(aScope).panes)).toHaveLength(2);
   });
 
   test("a second click supersedes the first: the late answer of a missing tab opens nothing", async () => {
-    const { nav, host, a, c, commits } = await world();
+    const { nav, host, a, c, aScope, commits } = await world();
     host.hang = true;
     const first = nav.request(`/sessions/${c}`);
     await nav.request(`/sessions/${a}`);
     host.release();
     await first;
-    expect(sessionOfActive(getLayout(scope))).toBe(a);
-    expect(Object.keys(getLayout(scope).panes)).toHaveLength(2);
+    expect(sessionOfActive(getLayout(aScope))).toBe(a);
+    expect(Object.keys(getLayout(aScope).panes)).toHaveLength(2);
     expect(commits.at(-1)).toBe(sessionPath(scope, a));
   });
 
-  test("a tab the person focuses while a lookup runs wins over the lookup", async () => {
-    const { nav, host, a, b, c } = await world();
+  test("focus changes in the outgoing dock do not cancel a session switch", async () => {
+    const { nav, host, a, c, bScope } = await world();
     host.hang = true;
     const pending = nav.request(`/sessions/${c}`);
-    updateLayout(scope, (doc) => focusPane(doc, `chat:${a}`));
+    updateLayout(bScope, (doc) => focusPane(doc, `chat:${a}`));
     host.release();
     await pending;
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(sessionOfActive(getLayout(scope))).toBe(a);
-    expect(nav.snapshot().target).toBe(sessionPath(scope, a));
-    expect(getLayout(scope).panes[`chat:${b}`]).toBeDefined();
-    expect(Object.keys(getLayout(scope).panes)).toHaveLength(2);
+    expect(sessionOfActive(getLayout(bScope))).toBe(a);
+    expect(nav.snapshot().target).toBe(sessionPath(scope, c));
   });
 
   test("a background refresh does not take the focus back", async () => {
-    const { nav, host, a, b } = await world();
+    const { nav, host, a, bScope } = await world();
     const target = nav.snapshot().target;
     host.hang = true;
     const refresh = nav.request(target, "replace", true);
-    updateLayout(scope, (doc) => focusPane(doc, `chat:${a}`));
+    updateLayout(bScope, (doc) => focusPane(doc, `chat:${a}`));
     host.release();
     await refresh;
-    expect(sessionOfActive(getLayout(scope))).toBe(a);
-    expect(nav.snapshot().target).toBe(sessionPath(scope, a));
-    expect(getLayout(scope).panes[`chat:${b}`]).toBeDefined();
+    expect(sessionOfActive(getLayout(bScope))).toBe(a);
+    expect(nav.snapshot().target).toBe(panePath(bScope, `chat:${a}`));
   });
 
   test("the lookup that follows the fast path costs one session read, and never moves focus", async () => {
-    const { nav, host, a, b } = await world();
+    const { nav, host, a, b, aScope } = await world();
     const before = host.gets;
     await nav.request(`/sessions/${a}`);
-    updateLayout(scope, (doc) => focusPane(doc, `chat:${b}`));
+    updateLayout(aScope, (doc) => focusPane(doc, `chat:${b}`));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(host.gets - before).toBe(1);
-    expect(sessionOfActive(getLayout(scope))).toBe(b);
+    expect(sessionOfActive(getLayout(aScope))).toBe(b);
   });
 });

@@ -218,6 +218,19 @@ describe("the persisted store", () => {
     expect([layoutKey(LayoutScopeKind.Global, ""), layoutKey(LayoutScopeKind.Project, "p9")]).toEqual(["dock.global", "dock.project.p9"]);
   });
 
+  test("domain-only and session layouts persist independently, even when session IDs match", () => {
+    const domain = { kind: LayoutScopeKind.Domain, id: "review" } as const;
+    const project = { kind: LayoutScopeKind.Project, id: "review", sessionId: "shared" } as const;
+    for (const [scope, id] of [[domain, "landing"], [{ ...domain, sessionId: "shared" }, "session"], [project, "project-session"]] as const) {
+      updateLayout(scope, (doc) => openPane(doc, id, { kind: PaneKind.Browser }));
+    }
+    flushLayouts();
+    resetLayouts();
+    expect(Object.keys(getLayout(domain).panes)).toEqual(["landing"]);
+    expect(getLayout({ ...domain, sessionId: "shared" }).active).toBe("session");
+    expect(getLayout(project).active).toBe("project-session");
+  });
+
   test("a change is written after the wait (or on flush), and comes back after a reset", () => {
     const mine = own("round");
     updateLayout(mine, (current) => splitActive(openPane(current, "a", chat("s-a")), Axis.Row, "b", chat("s-b")));

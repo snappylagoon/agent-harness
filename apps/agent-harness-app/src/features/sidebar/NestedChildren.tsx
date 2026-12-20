@@ -3,8 +3,7 @@ import { useCallback, useId, useState } from "react";
 
 import { DelegateState } from "@agent-harness/client-sdk";
 import { AttentionState } from "../attention/Attention";
-import { navigate, pathFor } from "../../router/Router";
-import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
 import { StateBadge } from "../subagents/StateBadge";
@@ -15,7 +14,7 @@ import { useFlag } from "../settings/Flags";
 import { rowView, stripDot, stripOf } from "./Agents";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
-import { RowKind, rowActions } from "./RowMenu";
+import { RowAction, RowKind, rowActions } from "./RowMenu";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
 
@@ -68,6 +67,7 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
   const { query, children, expanded, toggle, listId } = disclosure;
   const dock = useFlag("dockEnabled");
   const run = useRowActionRunner();
+  const focusedId = useFocusedWorkspaceSession() ?? currentId;
   if (query.isPending) {
     return showStatus ? <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading sub-agents...</p> : null;
   }
@@ -77,9 +77,7 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
   if (children.length === 0) {
     return showStatus && query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null;
   }
-  const open = (childId: string, name: string): void => {
-    navigate(pathFor(SESSION_ROUTE, { id: childId }));
-  };
+  const open = (id: string): void => run(RowAction.Open, { id, rootId });
   const strip = stripOf(children);
   return (
     <div className="pb-1">
@@ -104,8 +102,8 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
                   data-state={child.view.state}
                   aria-label={label}
                   title={label}
-                  aria-current={child.id === currentId ? "page" : undefined}
-                  onClick={(event) => { event.stopPropagation(); open(child.id, child.name); }}
+                  aria-current={child.id === focusedId ? "page" : undefined}
+                  onClick={(event) => { event.stopPropagation(); open(child.id); }}
                   className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
                 >
                   <Icon className="size-3.5" aria-hidden="true" />
@@ -128,8 +126,8 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
             >
             <button
               type="button"
-              aria-current={child.id === currentId ? "page" : undefined}
-              onClick={() => open(child.id, child.name)}
+              aria-current={child.id === focusedId ? "page" : undefined}
+              onClick={() => open(child.id)}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
               <span className="min-w-0 flex-1 truncate">{child.name}</span>

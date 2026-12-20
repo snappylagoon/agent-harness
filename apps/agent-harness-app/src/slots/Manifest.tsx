@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useResolvedSession } from "../features/navigation/WorkspaceNavigation";
+import { useFocusedWorkspaceSession } from "../features/navigation/WorkspaceNavigation";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -146,7 +146,7 @@ const navTarget = (entry: NavKind, id: string): string | null => (entry.kind ===
 
 function NavEntry({ entry, id, position }: { entry: NavKind; id: string; position: SlotPosition }) {
   const path = useHashPath().split("?")[0];
-  const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
+  const { run, confirm } = useManifestActions({ sessionId: useFocusedWorkspaceSession() });
   const Icon = iconFor(entry.icon);
   const icon = <Icon className="size-4" />;
   const to = navTarget(entry, id);
@@ -161,7 +161,7 @@ function NavEntry({ entry, id, position }: { entry: NavKind; id: string; positio
 
 function OptionsEntry({ entry, id }: { entry: NavKind; id: string }) {
   const path = useHashPath().split("?")[0];
-  const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
+  const { run, confirm } = useManifestActions({ sessionId: useFocusedWorkspaceSession() });
   const Icon = iconFor(entry.icon);
   const to = navTarget(entry, id);
   return (
@@ -206,7 +206,7 @@ const navItem = (entry: NavKind, id: string, module: ModuleView | null): Contrib
 });
 
 function PaletteCommand({ entry, ctx }: { entry: CommandEntry; ctx: PaletteSlotContext }) {
-  const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
+  const { run, confirm } = useManifestActions({ sessionId: useFocusedWorkspaceSession() });
   const Icon = iconFor(entry.icon);
   return (
     <>

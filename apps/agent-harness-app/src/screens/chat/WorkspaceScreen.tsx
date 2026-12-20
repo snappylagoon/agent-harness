@@ -1,9 +1,10 @@
 import { useResolvedWorkspace } from "../../features/navigation/WorkspaceNavigation";
 import { PaneHost } from "../../features/layout/PaneHost";
 import { useMemo } from "react";
-import { GLOBAL_WORKSPACE } from "../../features/navigation/Routes";
+import { GLOBAL_WORKSPACE, workspaceLayoutScope } from "../../features/navigation/Routes";
 export function WorkspaceScreen() {
   const route = useResolvedWorkspace();
-  const scope = useMemo(() => route?.scope ?? GLOBAL_WORKSPACE, [route?.scope.kind, route?.scope.id]);
-  return route === null ? null : <PaneHost key={`${scope.kind}:${scope.id}`} scope={scope} />;
+  const { kind, id, sessionId } = route === null ? { ...GLOBAL_WORKSPACE, sessionId: undefined } : workspaceLayoutScope(route);
+  const scope = useMemo(() => ({ kind, id, ...(sessionId === undefined ? {} : { sessionId }) }), [kind, id, sessionId]);
+  return route === null ? null : <PaneHost scope={scope} />;
 }

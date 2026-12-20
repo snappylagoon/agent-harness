@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
-import { bindDraftPane, defaultLayout, draftPaneOf, groupsOf, isDraftPane, openDraftPane, openSessionPane, parseLayout } from "@agent-harness/app/features/layout/Layout";
+import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
+import { defaultLayout, draftPaneOf, groupsOf, isDraftPane, openDraftPane, openSessionPane, parseLayout } from "@agent-harness/app/features/layout/Layout";
 import type { LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 import { selectionPath } from "@agent-harness/app/features/navigation/Controller";
 
@@ -33,43 +33,10 @@ describe("openDraftPane", () => {
   });
 });
 
-describe("bindDraftPane", () => {
-  test("the draft keeps its place and becomes the chat of the session", () => {
-    const doc = openDraftPane(withChats("a", "b"));
-    const bound = bindDraftPane(doc, "chat:new", "s1", "Untitled session");
-    expect(tabsOf(bound)).toEqual(["chat:a", "chat:b", "chat:new"]);
-    expect(bound.panes["chat:new"]).toEqual({ kind: PaneKind.Chat, sessionId: "s1", title: "Untitled session" });
-    expect(draftPaneOf(bound)).toBeUndefined();
-  });
-
-  test("a later New session opens a fresh draft beside the bound one", () => {
-    const bound = bindDraftPane(openDraftPane(withChats("a")), "chat:new", "s1");
-    const again = openDraftPane(bound);
-    expect(tabsOf(again)).toEqual(["chat:a", "chat:new", "chat:new:2"]);
-    expect(again.active).toBe("chat:new:2");
-  });
-
-  test("a session that already has a tab is focused and the draft closes", () => {
-    const doc = openDraftPane(withChats("a", "b"));
-    const bound = bindDraftPane(doc, "chat:new", "b");
-    expect(tabsOf(bound)).toEqual(["chat:a", "chat:b"]);
-    expect(bound.active).toBe("chat:b");
-  });
-
-  test("a pane that is not a draft is not changed", () => {
-    const doc = withChats("a");
-    expect(bindDraftPane(doc, "chat:a", "other")).toBe(doc);
-  });
-});
-
 describe("the address of a draft tab", () => {
   test("a focused draft is the new-session address of its scope", () => {
     expect(selectionPath(openDraftPane(withChats("a")))).toBe("/chats/new");
     expect(selectionPath(openDraftPane(defaultLayout({ kind: LayoutScopeKind.Project, id: "p1" })))).toBe("/projects/p1/new");
-  });
-
-  test("after the bind the address is the session's", () => {
-    expect(selectionPath(bindDraftPane(openDraftPane(withChats("a")), "chat:new", "s1"))).toBe("/chats/sessions/s1");
   });
 });
 

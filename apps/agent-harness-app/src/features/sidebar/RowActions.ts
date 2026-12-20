@@ -7,7 +7,8 @@ import { notifyError, notifySuccess } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
 import { BOARD_ROUTE } from "../../screens/board/paths";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
-import { SessionPlacement, sessionDropPath } from "../navigation/Routes";
+import { GLOBAL_WORKSPACE, SessionPlacement, panePath, sessionDropPath, sessionPaneRequestPath } from "../navigation/Routes";
+import { useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
 import type { SessionMenuHandlers } from "../sessions/SessionMenu";
 import { RowAction } from "./RowMenu";
 
@@ -21,19 +22,21 @@ export type RowTarget = {
 export function useRowActionRunner(): (action: RowAction, target: RowTarget) => void {
   const client = useClient();
   const queries = useQueryClient();
+  const domain = useResolvedWorkspace()?.scope ?? GLOBAL_WORKSPACE;
   const refresh = (): Promise<void> =>
     Promise.all([
       queries.invalidateQueries({ queryKey: keys.agents.all }),
       queries.invalidateQueries({ queryKey: keys.sessions.attentionAll }),
     ]).then(() => undefined);
   return (action, { id, rootId, dialogs }) => {
+    const scope = rootId === null ? null : { ...domain, sessionId: rootId };
     switch (action) {
       case RowAction.Open:
-        return navigate(pathFor(SESSION_ROUTE, { id }));
+        return navigate((scope && sessionPaneRequestPath(scope, [id], SessionPlacement.Tab)) ?? pathFor(SESSION_ROUTE, { id }));
       case RowAction.OpenSplit:
-        return navigate(sessionDropPath(id, SessionPlacement.Right));
+        return navigate((scope && sessionPaneRequestPath(scope, [id], SessionPlacement.Right)) ?? sessionDropPath(id, SessionPlacement.Right));
       case RowAction.OpenParent:
-        return rootId === null ? undefined : navigate(pathFor(SESSION_ROUTE, { id: rootId }));
+        return scope === null ? undefined : navigate(panePath(scope, `chat:${scope.sessionId}`));
       case RowAction.OpenTasks:
         return navigate(BOARD_ROUTE);
       case RowAction.CopyId:

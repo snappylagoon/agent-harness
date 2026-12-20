@@ -7,7 +7,7 @@ import { resetSessionFeeds, sessionFeedCount } from "@agent-harness/app/features
 import { Axis, LAYOUT_OWNER, LayoutPreset, LayoutScopeKind, PaneKind, layoutKey } from "@agent-harness/app/features/layout/Constants";
 import { clearPluginState } from "@agent-harness/app/lib/PluginState";
 import { focusPane, groupsOf, openPane, openSessionPane } from "@agent-harness/app/features/layout/Layout";
-import type { DockTree } from "@agent-harness/app/features/layout/Layout";
+import type { DockTree, LayoutScope } from "@agent-harness/app/features/layout/Layout";
 import { applyPreset } from "@agent-harness/app/features/layout/Presets";
 import { getSavedLayouts, resetSavedLayouts } from "@agent-harness/app/features/layout/SavedLayoutsStore";
 import { flushLayouts, getLayout, resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
@@ -29,6 +29,7 @@ import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Do
 
 
 const GLOBAL = { kind: LayoutScopeKind.Global, id: "" } as const;
+let chatScope: LayoutScope = GLOBAL;
 const pane = (container: HTMLElement, sessionId: string): HTMLElement => container.querySelector<HTMLElement>(`[data-pane-session="${sessionId}"]`)!;
 const panes = (container: HTMLElement): HTMLElement[] => [...container.querySelectorAll<HTMLElement>("[data-pane-id]")];
 
@@ -38,6 +39,7 @@ async function openDock(titles: readonly string[], options: { delayMs?: number }
   for (const title of titles) {
     sessions.push((await demo.client.sessions.create({ title })).session);
   }
+  chatScope = { ...GLOBAL, sessionId: sessions[0]!.id };
   window.location.hash = `#/sessions/${sessions[0]!.id}`;
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
   await waitFor(() => expect(panes(view.container)).toHaveLength(1), { timeout: 3000 });
@@ -68,12 +70,13 @@ const replacer = (kind: string, name = "hello") => ({
   module: { plugin: name, file: "module.js", hash: "00000000000000b1" },
 });
 
-const openBeside = (sessionId: string): void => updateLayout(GLOBAL, (doc) => openSessionPane(doc, sessionId, { mode: "beside" }));
+const openBeside = (sessionId: string): void => updateLayout(chatScope, (doc) => openSessionPane(doc, sessionId, { mode: "beside" }));
 
 export function splitTests(): void {
   beforeEach(() => {
     window.location.hash = "";
     window.localStorage.clear();
+    chatScope = GLOBAL;
     resetLayouts();
     setFlag("dockEnabled", true);
   });
@@ -81,6 +84,7 @@ export function splitTests(): void {
     cleanup();
     resetFlags();
     window.localStorage.clear();
+    chatScope = GLOBAL;
     resetLayouts();
     resetSessionFeeds();
   });
@@ -121,7 +125,7 @@ export function splitTests(): void {
     test("the address follows the focused pane", async () => {
       const { view, sessions } = await openDock(["Alpha", "Beta"]);
       openBeside(sessions[1]!.id);
-      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[1]!.id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[0]!.id}?pane=${encodeURIComponent(`chat:${sessions[1]!.id}`)}`));
       fireEvent.pointerDown(pane(view.container, sessions[0]!.id));
       await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[0]!.id}`));
     });
@@ -160,8 +164,8 @@ export function splitTests(): void {
       ["past the cap the oldest hidden pane is suspended and its feed stays open", 9, true],
     ])("%s", async (_name, count, suspended) => {
       const { view, sessions } = await openDock(Array.from({ length: count }, (_, at) => `Chat ${at}`));
-      updateLayout(GLOBAL, (doc) => sessions.slice(1).reduce((next, one) => openPane(next, `chat:${one.id}`, { kind: PaneKind.Chat, sessionId: one.id }), doc));
-      await waitFor(() => expect(getLayout(GLOBAL).active).toBe(`chat:${sessions.at(-1)!.id}`));
+      updateLayout(chatScope, (doc) => sessions.slice(1).reduce((next, one) => openPane(next, `chat:${one.id}`, { kind: PaneKind.Chat, sessionId: one.id }), doc));
+      await waitFor(() => expect(getLayout(chatScope).active).toBe(`chat:${sessions.at(-1)!.id}`));
       await waitFor(() => expect(view.queryAllByText(/Paused to save memory/)).toHaveLength(suspended ? 1 : 0), { timeout: 4000 });
       expect(sessionFeedCount(sessions[0]!.id)).toBe(1);
     });
@@ -193,7 +197,7 @@ export function splitTests(): void {
       const { view } = await openDock(["One"]);
       fireEvent.click(within(await openMenu(view)).getByRole("menuitem", { name: "New chat" }));
       await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 3000 });
-      expect(getLayout(GLOBAL).panes[getLayout(GLOBAL).active!]?.kind).toBe(PaneKind.Chat);
+      expect(getLayout(chatScope).panes[getLayout(chatScope).active!]?.kind).toBe(PaneKind.Chat);
     });
 
     const agentMenus = [
@@ -215,7 +219,7 @@ export function splitTests(): void {
       fireEvent.click(await menu.findByRole("menuitem", { name: "code-reviewer" }));
       await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 3000 });
       await waitFor(async () => {
-        const active = getLayout(GLOBAL).panes[getLayout(GLOBAL).active!]!;
+        const active = getLayout(chatScope).panes[getLayout(chatScope).active!]!;
         expect((await demo.client.sessions.agent.get({ sessionId: active.sessionId! })).binding?.agentId).toBe("code-reviewer");
       });
     });
@@ -239,7 +243,7 @@ export function splitTests(): void {
     test("Browser opens a browser pane", async () => {
       const { view } = await openDock(["One"]);
       fireEvent.click(within(await openMenu(view)).getByRole("menuitem", { name: "Browser" }));
-      await waitFor(() => expect(Object.values(getLayout(GLOBAL).panes).some((ref) => ref.kind === PaneKind.Browser)).toBe(true), { timeout: 3000 });
+      await waitFor(() => expect(Object.values(getLayout(chatScope).panes).some((ref) => ref.kind === PaneKind.Browser)).toBe(true), { timeout: 3000 });
     });
 
     test("the trigger is a button in the tab order that announces a menu; the agents are a sub-menu", async () => {
@@ -255,7 +259,7 @@ export function splitTests(): void {
 
   describe("layout presets, pane moves and saved layouts", () => {
     const shapeNow = (letters: Record<string, string>): string => {
-      const doc = getLayout(GLOBAL);
+      const doc = getLayout(chatScope);
       const write = (tree: DockTree): string => (tree.type === "group" ? tree.tabs.map((id) => letters[doc.panes[id]?.sessionId ?? ""]).join("+") : `${tree.direction === Axis.Row ? "r" : "c"}(${tree.children.map(write).join(",")})`);
       return write(doc.dock);
     };
@@ -264,7 +268,7 @@ export function splitTests(): void {
       const world = await openDock(["A", "B", "C", "D"], { delayMs: 20 });
       world.sessions.slice(1).forEach((one) => openBeside(one.id));
       await waitFor(() => expect(panes(world.view.container)).toHaveLength(4), { timeout: 5000 });
-      updateLayout(GLOBAL, (doc) => focusPane(applyPreset(doc, LayoutPreset.EvenHorizontal), `chat:${world.sessions[0]!.id}`));
+      updateLayout(chatScope, (doc) => focusPane(applyPreset(doc, LayoutPreset.EvenHorizontal), `chat:${world.sessions[0]!.id}`));
       const letters = Object.fromEntries(world.sessions.map((one, at) => [one.id, "ABCD"[at]!]));
       await waitFor(() => expect(shapeNow(letters)).toBe("r(A,B,C,D)"), { timeout: 3000 });
       return { ...world, letters, ids: world.sessions.map((one) => one.id) };
@@ -272,12 +276,12 @@ export function splitTests(): void {
 
     const keeps = async (world: Awaited<ReturnType<typeof fourPanes>>, before: { ids: string[]; feeds: number[]; active: string | null }): Promise<void> => {
       await waitFor(() => expect(world.ids.every((id) => pane(world.view.container, id) !== null)).toBe(true), { timeout: 4000 });
-      expect(Object.keys(getLayout(GLOBAL).panes).sort()).toEqual(before.ids);
+      expect(Object.keys(getLayout(chatScope).panes).sort()).toEqual(before.ids);
       expect(world.ids.map((id) => sessionFeedCount(id))).toEqual(before.feeds);
-      expect(getLayout(GLOBAL).active).toBe(before.active);
+      expect(getLayout(chatScope).active).toBe(before.active);
       expect(panes(world.view.container).filter((one) => one.dataset.focused === "true").map((one) => one.dataset.paneSession)).toEqual([world.ids[0]!]);
     };
-    const snapshot = (world: Awaited<ReturnType<typeof fourPanes>>) => ({ ids: Object.keys(getLayout(GLOBAL).panes).sort(), feeds: world.ids.map((id) => sessionFeedCount(id)), active: getLayout(GLOBAL).active });
+    const snapshot = (world: Awaited<ReturnType<typeof fourPanes>>) => ({ ids: Object.keys(getLayout(chatScope).panes).sort(), feeds: world.ids.map((id) => sessionFeedCount(id)), active: getLayout(chatScope).active });
 
     const outcomes: [string, string][] = [
       ["Layout: even vertical", "c(A,B,C,D)"],
@@ -301,10 +305,10 @@ export function splitTests(): void {
 
     test("the palette command that would change nothing writes nothing", async () => {
       const world = await fourPanes();
-      const before = getLayout(GLOBAL);
+      const before = getLayout(chatScope);
       await palette(world.view, "Layout: even horizontal");
       await palette(world.view, "Pane: swap up");
-      expect(getLayout(GLOBAL)).toBe(before);
+      expect(getLayout(chatScope)).toBe(before);
     });
 
     test("a turn that streams while a preset rearranges the panes finishes in its own pane", async () => {
@@ -331,7 +335,7 @@ export function splitTests(): void {
     test("the chord to grow right and equalise change the sizes of the row", async () => {
       const world = await fourPanes();
       const first = (): number => {
-        const { dock } = getLayout(GLOBAL);
+        const { dock } = getLayout(chatScope);
         return dock.type === "split" ? dock.sizes[0]! : 0;
       };
       fireEvent.keyDown(window, { key: "L", ctrlKey: true, altKey: true, shiftKey: true });
@@ -399,14 +403,14 @@ export function splitTests(): void {
 
       test("applying a layout of fewer groups keeps the extra panes as tabs of the last group", async () => {
         const world = await fourPanes();
-        updateLayout(GLOBAL, (doc) => openSessionPane(doc, world.ids[0]!, { mode: "beside" }));
+        updateLayout(chatScope, (doc) => openSessionPane(doc, world.ids[0]!, { mode: "beside" }));
         await palette(world.view, "Layout: even vertical");
         await saveAs(world.view, "Stack");
         await palette(world.view, "Layout: tiled");
         await waitFor(() => expect(getSavedLayouts(GLOBAL)).toHaveLength(1), { timeout: 3000 });
         await palette(world.view, "Layout: apply Stack");
         await waitFor(() => expect(shapeNow(world.letters)).toMatch(/^c\(/), { timeout: 3000 });
-        expect(panes(world.view.container).length).toBe(Object.keys(getLayout(GLOBAL).panes).length);
+        expect(panes(world.view.container).length).toBe(Object.keys(getLayout(chatScope).panes).length);
       });
 
       test("an empty name is refused in the dialog, and delete forgets a name", async () => {
@@ -432,7 +436,7 @@ export function splitTests(): void {
       const project = await demo.client.projects.create({ name: "Shop" });
       const one = (await demo.client.sessions.create({ title: "Alpha", project: project.id })).session;
       const two = (await demo.client.sessions.create({ title: "Beta", project: project.id })).session;
-      const scope = { kind: LayoutScopeKind.Project, id: project.id } as const;
+      const scope = { kind: LayoutScopeKind.Project, id: project.id, sessionId: one.id } as const;
       updateLayout(scope, (doc) => openSessionPane(openSessionPane(doc, one.id, { mode: "focus-or-replace" }), two.id, { mode: "beside" }));
       flushLayouts();
       resetLayouts();
@@ -440,7 +444,7 @@ export function splitTests(): void {
       const view = render(<App connection={connectionOf(demo)} />);
       await waitFor(() => expect(panes(view.container).map((pane) => pane.getAttribute("data-pane-id"))).toEqual(expect.arrayContaining([`chat:${one.id}`, `chat:${two.id}`])), { timeout: 5000 });
       expect(view.container.querySelector("[data-dock-scope]")?.getAttribute("data-dock-scope")).toBe(LayoutScopeKind.Project);
-      expect(Object.keys(getLayout(GLOBAL).panes)).toEqual([]);
+      expect(Object.keys(getLayout(chatScope).panes)).toEqual([]);
     });
   });
 
@@ -507,9 +511,9 @@ export function splitTests(): void {
         { timeout: 4000 },
       );
       expect(missing.textContent).toContain(`The plugin pane ${NOTES} is not available`);
-      expect(Object.values(getLayout(GLOBAL).panes).some((ref) => ref.pluginEntry === NOTES)).toBe(true);
+      expect(Object.values(getLayout(chatScope).panes).some((ref) => ref.pluginEntry === NOTES)).toBe(true);
       fireEvent.click(within(missing).getByRole("button", { name: "Close" }));
-      await waitFor(() => expect(Object.values(getLayout(GLOBAL).panes).some((ref) => ref.kind === PaneKind.Plugin)).toBe(false));
+      await waitFor(() => expect(Object.values(getLayout(chatScope).panes).some((ref) => ref.kind === PaneKind.Plugin)).toBe(false));
     });
   });
 
@@ -534,7 +538,7 @@ export function splitTests(): void {
       const address = within(section).getByLabelText("Address") as HTMLInputElement;
       fireEvent.change(address, { target: { value: "3000" } });
       fireEvent.submit(address.closest("form")!);
-      await waitFor(() => expect(Object.values(getLayout(GLOBAL).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe("http://localhost:3000/"));
+      await waitFor(() => expect(Object.values(getLayout(chatScope).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe("http://localhost:3000/"));
       if (setup === "restored") {
         world.view.unmount();
         flushLayouts();
@@ -571,7 +575,7 @@ export function splitTests(): void {
       await act(world);
       await waitFor(() => expect(replaced(world.view) === null).toBe(true), { timeout: 5000 });
       await builtinShows(world.view);
-      expect(Object.values(getLayout(GLOBAL).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe(ADDRESS);
+      expect(Object.values(getLayout(chatScope).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe(ADDRESS);
     }, 30_000);
 
     test("a plugin pane that throws is replaced by the built-in, and the crash is counted", async () => {
@@ -615,7 +619,7 @@ export function splitTests(): void {
         expect(replaced(world.view) === null).toBe(true);
         expect(getSession().crashes["ui-plugins/hello"]).toBe(crash);
         expect(getSession().turnedOff.includes("hello")).toBe(crash >= CRASH_LIMIT);
-        expect(Object.values(getLayout(GLOBAL).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe(ADDRESS);
+        expect(Object.values(getLayout(chatScope).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe(ADDRESS);
       }
       error.mockRestore();
     }, 30_000);
@@ -642,7 +646,7 @@ export function splitTests(): void {
         configureLoader({ desktop: () => true, importer: () => import(REPLACE_FIXTURE) });
         const world = await openDock(["One"]);
         await KINDS[kind].open(world);
-        const before = Object.entries(getLayout(GLOBAL).panes).find(([, ref]) => ref.kind === kind)!;
+        const before = Object.entries(getLayout(chatScope).panes).find(([, ref]) => ref.kind === kind)!;
         world.demo.setUi([replacer(kind)]);
         window.dispatchEvent(new Event("focus"));
         const body = await pluginBody(world.view);
@@ -664,7 +668,7 @@ export function splitTests(): void {
         }
         await waitFor(() => expect(replaced(world.view) === null).toBe(true), { timeout: 5000 });
         await waitFor(() => expect(KINDS[kind].builtin(world.view)).toBe(true), { timeout: 5000 });
-        expect(getLayout(GLOBAL).panes[before[0]]).toEqual(before[1]);
+        expect(getLayout(chatScope).panes[before[0]]).toEqual(before[1]);
         setTermFactory();
       },
       30_000,
@@ -693,7 +697,7 @@ export function splitTests(): void {
         (globalThis as { __REPLACE_URL__?: string }).__REPLACE_URL__ = url;
         fireEvent.click(body.querySelector("[data-replace-seturl]")!);
       };
-      const savedUrl = () => Object.values(getLayout(GLOBAL).panes).find((ref) => ref.kind === PaneKind.Browser)?.url;
+      const savedUrl = () => Object.values(getLayout(chatScope).panes).find((ref) => ref.kind === PaneKind.Browser)?.url;
       set("https://example.com");
       await waitFor(() => expect([...world.view.container.querySelectorAll("[role=alert]")].map((one) => one.textContent).join("|")).toContain("Only http://127.0.0.1 and http://localhost addresses open here"));
       expect(savedUrl()).toBe(ADDRESS);
@@ -747,7 +751,7 @@ export function splitTests(): void {
         expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
         expect(section.querySelector("[data-browser-blocked]")).toBeNull();
         await waitFor(() => expect(section.querySelector("[data-browser-blocked]")?.textContent).toContain("This page does not allow embedding, or did not load"), { timeout: 2000 });
-        expect(Object.values(getLayout(GLOBAL).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe("http://localhost:3000/");
+        expect(Object.values(getLayout(chatScope).panes).find((ref) => ref.kind === PaneKind.Browser)?.url).toBe("http://localhost:3000/");
       } finally {
         restoreSettings();
         restoreNative();

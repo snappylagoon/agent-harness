@@ -7,6 +7,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { usePane } from "../layout/PaneContext";
 import { Tip } from "../sidebar/Tip";
 import { BackKind, backTarget, isBackKey } from "./Back";
@@ -27,7 +28,7 @@ export function BackButton({ parentId, workspaceId, onShowChat, keys: keysOn = t
       return;
     }
     if (target.kind === BackKind.Tab) {
-      openSession(target.parentId);
+      openSubAgentOnDock(target.parentId);
       onShowChat?.();
     } else {
       openSession(target.parentId);

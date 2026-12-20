@@ -125,7 +125,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
 
   /** Define the value on first access, leaving untouched repositories unallocated. */
   private repository<T>(name: string, value: T): T {
-    Object.defineProperty(this, name, { value, enumerable: true });
+    Object.defineProperty(this, name, { value, enumerable: true, configurable: true, writable: true });
     return value;
   }
 

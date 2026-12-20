@@ -66,23 +66,27 @@ import { clearStaleRegistration, staleRegistration } from "../../scripts/StopSta
 import type { RegistrationPorts } from "../../scripts/StopStaleDesktop";
 
 describe("a registration of another build", () => {
-  const helper = (digest: string) => ({ helper: { digest, program: win("D", "managed", "owner.exe") } });
+  const generation = "a".repeat(64);
+  const nextGeneration = "b".repeat(64);
+  const helper = (digest: string, directory = generation) => ({ helper: { digest, program: win("D:", "managed", directory, "owner.exe") }, resource: { owner: { pid: 5 } } });
+  const install = (digest: string, directory = generation) => ({ helper: { digest }, directory });
 
   test.each<[string, unknown, unknown, boolean]>([
-    ["another helper digest is stale", helper("aaa111aaa111aaa"), helper("bbb222bbb222bbb"), true],
-    ["the same digest is current", helper("same"), helper("same"), false],
-    ["no digest in the registration is left alone", {}, helper("x"), false],
-    ["no digest in the build is left alone", helper("x"), null, false],
+    ["another helper digest is stale", helper("aaa111aaa111aaa"), install("bbb222bbb222bbb"), true],
+    ["another generation with the same helper is stale", helper("same"), install("same", nextGeneration), true],
+    ["the same generation and digest are current", helper("same"), install("same"), false],
+    ["no generation or digest in the registration is left alone", {}, install("x"), false],
+    ["no generation or digest in the build is left alone", helper("x"), null, false],
   ])("%s", (_what, registration, installed, stale) => {
     expect(staleRegistration(registration, installed) !== null).toBe(stale);
   });
 
-  const files = (registered: string, running: Running[] = []) => {
+  const files = (registeredGeneration: string, running: Running[] = []) => {
     const calls: string[] = [];
     const present = new Set(["reg", "install"]);
     const ports: RegistrationPorts = {
       exists: (path) => present.has(path.endsWith("install.json") ? "install" : "reg"),
-      read: (path) => (path.endsWith("install.json") ? helper("current") : helper(registered)),
+      read: (path) => (path.endsWith("install.json") ? install("same") : helper("same", registeredGeneration)),
       backup: (from, to) => void calls.push(`backup ${to}`),
       remove: (path) => void calls.push(`remove ${path}`),
       running: () => running,
@@ -91,20 +95,23 @@ describe("a registration of another build", () => {
   };
 
   test("a stale registration is backed up and only its file removed", () => {
-    const { ports, calls } = files("old");
+    const { ports, calls } = files(nextGeneration);
     const result = clearStaleRegistration(ROOT, win("C:", "Data"), ports, "STAMP");
     expect(result.cleared).toBe(true);
     expect(calls).toEqual([`backup ${win("C:", "Data", "managed-desktop", "deployment")}-backup-STAMP`, `remove ${win("C:", "Data", "managed-desktop", "deployment", "native-desktop-registration.json")}`]);
   });
 
   test("a matching registration is not touched", () => {
-    const { ports, calls } = files("current");
+    const { ports, calls } = files(generation);
     expect(clearStaleRegistration(ROOT, win("C:", "Data"), ports).cleared).toBe(false);
     expect(calls).toEqual([]);
   });
 
-  test("a registration whose helper is running is not touched", () => {
-    const { ports, calls } = files("old", [one(5, "owner.exe", win("D", "managed", "owner.exe"))]);
+  test.each([
+    ["helper path", one(6, "owner.exe", win("D:", "managed", nextGeneration, "owner.exe"))],
+    ["recorded owner PID with hidden metadata", one(5, "owner.exe", null)],
+  ])("a registration with a live %s is left alone", (_name, running) => {
+    const { ports, calls } = files(nextGeneration, [running]);
     const result = clearStaleRegistration(ROOT, win("C:", "Data"), ports);
     expect(result.cleared).toBe(false);
     expect(calls).toEqual([]);

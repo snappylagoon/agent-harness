@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
 import { ACTIVE_MANAGED_DIRECTORY } from "../apps/agent-harness-app/scripts/ManagedActiveResources";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -52,20 +52,37 @@ export function listRunning(): Running[] {
   return Array.isArray(parsed) ? parsed : [parsed];
 }
 
+type DesktopRegistration = {
+  readonly helper?: { readonly program?: unknown; readonly digest?: unknown };
+  readonly resource?: { readonly owner?: { readonly pid?: unknown } };
+};
+
+type DesktopInstall = { readonly directory?: unknown; readonly helper?: { readonly digest?: unknown } };
+
 export function staleRegistration(registration: unknown, installed: unknown): string | null {
-  const digest = (value: unknown): string | null => {
-    const helper = typeof value === "object" && value !== null ? (value as { helper?: unknown }).helper : undefined;
-    const found = typeof helper === "object" && helper !== null ? (helper as { digest?: unknown }).digest : undefined;
-    return typeof found === "string" ? found : null;
-  };
-  const registered = digest(registration);
-  const current = digest(installed);
-  return registered !== null && current !== null && registered !== current ? `it names the helper ${registered.slice(0, 12)}, this build has ${current.slice(0, 12)}` : null;
+  const registered = (registration as DesktopRegistration | null)?.helper;
+  const current = installed as DesktopInstall | null;
+  const oldDigest = registered?.digest;
+  const newDigest = current?.helper?.digest;
+  if (typeof oldDigest === "string" && typeof newDigest === "string" && oldDigest !== newDigest) {
+    return `it names the helper ${oldDigest.slice(0, 12)}, this build has ${newDigest.slice(0, 12)}`;
+  }
+  const oldDirectory = typeof registered?.program === "string" ? win32.basename(win32.dirname(registered.program)) : null;
+  const newDirectory = current?.directory;
+  const isGeneration = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  if (isGeneration(oldDirectory) && isGeneration(newDirectory) && oldDirectory !== newDirectory) {
+    return `it names generation ${oldDirectory.slice(0, 12)}, this build has ${newDirectory.slice(0, 12)}`;
+  }
+  return null;
 }
 
 export type RegistrationPorts = { read(path: string): unknown; exists(path: string): boolean; backup(from: string, to: string): void; remove(path: string): void; running(): Running[] };
 
-const appData = (): string | null => (process.env.APPDATA === undefined ? null : join(process.env.APPDATA, "com.agentharness.desktop"));
+const appData = (): string | null => {
+  const override = process.env.AGENT_HARNESS_DATA_DIR;
+  if (override) return resolve(override);
+  return process.env.APPDATA === undefined ? null : join(process.env.APPDATA, "com.agentharness.desktop");
+};
 
 export function clearStaleRegistration(root: string, dataDir: string, ports: RegistrationPorts, stamp: string = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)): { cleared: boolean; note: string } {
   const deployment = join(dataDir, "managed-desktop", "deployment");
@@ -82,8 +99,12 @@ export function clearStaleRegistration(root: string, dataDir: string, ports: Reg
   }
   const why = staleRegistration(registration, installed);
   if (why === null) return { cleared: false, note: "the registration matches this build" };
-  const helper = (registration as { helper?: { program?: unknown } }).helper?.program;
-  const inUse = typeof helper === "string" && ports.running().some((one) => one.path !== null && norm(one.path) === norm(helper));
+  const record = registration as DesktopRegistration;
+  const helper = record.helper?.program;
+  const ownerPid = record.resource?.owner?.pid;
+  const inUse = ports.running().some((one) => one.id === ownerPid || (
+    typeof helper === "string" && one.path !== null && norm(one.path) === norm(helper)
+  ));
   if (inUse) return { cleared: false, note: "the registration is of another build but its helper is running: quit the app first" };
   const backup = `${deployment}-backup-${stamp}`;
   ports.backup(deployment, backup);

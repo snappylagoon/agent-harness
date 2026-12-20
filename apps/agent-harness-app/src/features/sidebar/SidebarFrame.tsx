@@ -2,6 +2,7 @@ import { useLocalization } from "@agent-harness/i18n/react";
 import { SearchIcon } from "lucide-react";
 import { useState } from "react";
 
+import { FadeScroll } from "@/components/ui/fade-scroll";
 import { SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
 import type { RouteDef } from "../../router/Router";
 import { matchRoute, useHashPath } from "../../router/Router";
@@ -51,9 +52,9 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
           <SortButton />
         </div>
       </SidebarHeader>
-      <div data-slot="sidebar-chats" className="min-h-0 flex-1 overflow-y-auto">
+      <FadeScroll data-slot="sidebar-chats" gutter="auto" className="min-h-0 flex-1 overflow-y-auto">
         {chats}
-      </div>
+      </FadeScroll>
       {projects ? <SidebarFooter data-project-selector-row className="border-t">
         <ProjectSelector />
       </SidebarFooter> : null}

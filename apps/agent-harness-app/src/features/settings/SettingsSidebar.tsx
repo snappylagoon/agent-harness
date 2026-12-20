@@ -8,6 +8,7 @@ import { SidebarContent, SidebarHeader, SidebarInput } from "@/components/ui/sid
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { hashParam } from "../../lib/Hash";
+import { useFadeScroll } from "../../lib/useFadeScroll";
 import { Link, navigate, placeBeforeOwnSidebar, useHashPath } from "../../router/Router";
 import { BACK_PATH, EXTENSIONS_GROUP, matching, offered, selectedOption, settingsAddress } from "./SettingsNav";
 import { useSettingsTabs } from "./SettingsTabs";
@@ -29,6 +30,7 @@ export function SettingsSidebar() {
   const { builtins, plugged } = useSettingsTabs();
   const current = selectedOption(hashParam("tab"), operator, plugged.map((one) => one.id), builtins);
   const [query, setQuery] = useState("");
+  const scroll = useFadeScroll<HTMLDivElement>({ gutter: "auto" });
   const groups = matching(offered(operator, builtins), query);
   const pluggedShown = plugged.filter((one) => matching([{ title: EXTENSIONS_GROUP, options: [{ id: one.id, label: one.label ?? one.id, about: "", group: EXTENSIONS_GROUP, operator: false }] }], query).length > 0);
   return (
@@ -49,7 +51,7 @@ export function SettingsSidebar() {
       <SidebarHeader className="justify-start">
         <h2 className="min-w-0 truncate px-2 text-sm font-semibold">{engine.t("app.settings.title")}</h2>
       </SidebarHeader>
-      <SidebarContent className="gap-0 px-1 pb-2">
+      <SidebarContent ref={scroll.ref} style={scroll.style} onScroll={scroll.onScroll} {...scroll.attributes} className="gap-0 px-1 pb-2">
         <div role="tablist" aria-orientation="vertical" aria-label={engine.t("app.settings.title")} className="app-tabs">
           {groups.map((group) => (
             <div key={group.title} role="presentation" className="flex flex-col gap-1.5">

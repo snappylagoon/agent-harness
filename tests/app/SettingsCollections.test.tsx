@@ -147,7 +147,7 @@ describe("DetailDialog", () => {
       show();
       const body = await waitFor(() => dialog().querySelector<HTMLElement>("[data-slot=detail-body]")!);
       expect(body.hasAttribute("data-dialog-body")).toBe(true);
-      expect(dialog().hasAttribute("data-scrollable")).toBe(true);
+      expect(dialog().hasAttribute("data-dialog-scroll-layout")).toBe(true);
       await waitFor(() => expect(body.style.maskImage).toBe(maskOf({ top: false, bottom: true })));
     });
   });

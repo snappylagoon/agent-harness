@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 import { act } from "react";
 import { TranscriptScroller } from "@agent-harness/app/features/chat/TranscriptScroller";
@@ -37,6 +38,11 @@ async function mounted(top = 400, height = 1000, deferSmooth = false) {
   calls.length = 0;
   return { view, viewport, layout, content, calls, finish, start: view.container.querySelector<HTMLButtonElement>("[data-slot=message-scroller-button][data-direction=start]")!, end: view.getByRole("button", { name: "Scroll to end" }) };
 }
+
+test("modal layout styles leave the transcript viewport's scrollable state alone", () => {
+  const styles = readFileSync(new URL("../../apps/agent-harness-app/src/components/ui/modal.css", import.meta.url), "utf8");
+  expect(styles).not.toMatch(/\[data-scrollable[\s=\]]/);
+});
 
 describe("transcript jump buttons", () => {
   test("a bottom jump remains smooth when loading content moves the end", async () => {

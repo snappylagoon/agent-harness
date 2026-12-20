@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, DEFAULT_PROJECT_AGENT } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { browserToolDescriptions } from "@agent-harness/plugin-browser-tools";
@@ -89,33 +89,28 @@ describe("the browser-requests skill", () => {
     expect(text.toLowerCase()).toContain(phrase.toLowerCase());
   });
 
-  test("the shipped web-researcher agent names it and parses", () => {
-    const parsed = parseAgentYaml(readFileSync(join(import.meta.dir, "../../config/agents/web-researcher.agent.yaml"), "utf8"));
-    expect(parsed.ok && parsed.definition.skills).toEqual([{ name: SKILL }]);
-    expect(parsed.ok && parsed.definition.tools).toBeUndefined();
-  });
 });
 
 describe("the browser-requests skill in a session", () => {
-  test("is in the skills registry and the agent is in the catalogue, with nothing missing", async () => {
+  test("is in the skills registry and Agha is in the catalogue, with nothing missing", async () => {
     const host = await open();
     const root = host.kernel.root;
     expect(root.skills.get(SKILL)?.description).not.toBe("");
-    expect(root.agents.get("web-researcher")).toBeDefined();
-    const agent = host.getAgent("web-researcher");
+    expect(root.agents.get(DEFAULT_PROJECT_AGENT)).toBeDefined();
+    const agent = host.getAgent(DEFAULT_PROJECT_AGENT);
     expect(agent.missing).toEqual({ skills: [], mcp: [], tools: [] });
   });
 
   test.each([
     ["a /chat session", false],
     ["a /projects session", true],
-  ])("%s bound to web-researcher is offered the skill and only that skill", async (_name, inProject) => {
+  ])("%s defaults to Agha with the browser skill available", async (_name, inProject) => {
     const host = await open();
     const project = inProject ? (await host.createProject({ caller: ann, name: "Shop" })).project.id : undefined;
-    const { session } = await host.createSession({ caller: ann, agent: "web-researcher", ...(project === undefined ? {} : { project }) });
-    expect((await host.getSessionAgent({ caller: ann, sessionId: session.id })).binding?.agentId).toBe("web-researcher");
+    const { session } = await host.createSession({ caller: ann, ...(project === undefined ? {} : { project }) });
+    expect((await host.getSessionAgent({ caller: ann, sessionId: session.id })).binding?.agentId).toBe(DEFAULT_PROJECT_AGENT);
     const system = await systemOf(host, session.id);
     expect(system).toContain(SKILL);
-    expect(system).not.toContain("agha-add-skill");
+    expect(system).toContain("agha-research");
   });
 });

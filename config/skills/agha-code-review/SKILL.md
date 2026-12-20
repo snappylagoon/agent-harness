@@ -11,5 +11,6 @@ Confirm the review scope. Examine the change and enough surrounding code to unde
 | --- | --- |
 | Finding, regression, severity, or verification gap | `references/glossary.md` |
 | Review the diff, trace behavior, and report findings | `references/workflow.md` |
+| Record a pull request review or evaluate a merge gate | `references/gated-review.md` |
 
 Read the relevant reference with `skills` op `file`. Rank findings by impact and likelihood. For each, include the location, affected behavior, and smallest corrective change. Say what you could not verify. A project review record or merge gate still follows the code-review plugin's workflow.

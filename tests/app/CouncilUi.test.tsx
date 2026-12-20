@@ -297,11 +297,12 @@ test("the project chat's New session menu starts a Council with the selected age
     const board = within(await view.findByRole("dialog", { name: "Council" }));
     expect(window.location.hash).toBe(`#/projects/${project.id}/new?session_type=council`);
     const member = within(board.getByRole("group", { name: "Member 1" }));
+    expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("agha");
+    fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
+    fireEvent.click(await view.findByRole("option", { name: "Custom" }));
     expect(member.getByRole("combobox", { name: "Skills" })).toBeTruthy();
     fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
-    expect(await view.findByRole("option", { name: "Custom" })).toBeTruthy();
-    fireEvent.click(await view.findByRole("option", { name: /reviewer/i }));
-    expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("reviewer");
+    fireEvent.click(await view.findByRole("option", { name: /agha/i }));
     expect(member.queryByRole("combobox", { name: "Skills" })).toBeNull();
     expect(member.queryByRole("button", { name: "System prompt" })).toBeNull();
     fireEvent.click(member.getByRole("button", { name: "Model" }));
@@ -321,8 +322,7 @@ test("the project chat's New session menu starts a Council with the selected age
     fireEvent.click(member.getByRole("button", { name: "Model" }));
     expect(member.getByRole("button", { name: "Model" }).getAttribute("aria-expanded")).toBe("false");
     const chair = within(board.getByRole("group", { name: "Chair" }));
-    fireEvent.click(chair.getByRole("combobox", { name: "Choose agent" }));
-    fireEvent.click(await view.findByRole("option", { name: /explorer/i }));
+    expect(chair.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("agha");
     const box = within(view.container.querySelector<HTMLElement>('section[aria-label="New session"]')!).getByLabelText("Message");
     type(box, "Review the release");
     expect(create).not.toHaveBeenCalled();
@@ -333,8 +333,8 @@ test("the project chat's New session menu starts a Council with the selected age
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
     expect(JSON.parse(args.roster!)).toEqual({
-      members: [{ kind: MemberKind.Agent, agentId: "reviewer", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }],
-      chair: { kind: MemberKind.Agent, agentId: "explorer", harness: HARNESS_NAME },
+      members: [{ kind: MemberKind.Agent, agentId: "agha", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }],
+      chair: { kind: MemberKind.Agent, agentId: "agha", harness: HARNESS_NAME },
     });
     expect(turn.mock.calls[0]?.[0]).toMatchObject({ sessionId, message: "Review the release" });
     await waitFor(() => expect(window.location.hash).toContain(`/sessions/${sessionId}`));

@@ -8,7 +8,6 @@ import { FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/
 import type { FakeAction } from "../fixtures/computer-fake/Engine";
 
 export const COMPUTER_SKILL_NAME = "computer-use";
-export const COMPUTER_AGENT_NAME = "computer-operator";
 const PLUGIN_ROW = { id: ComputerPlugin.Name, module: "@agent-harness/plugin-computer-tools/Tools" };
 const SESSION = { id: "s1" };
 const ann = AiCallerSchema.parse({ id: "ann" });

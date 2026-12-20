@@ -2,9 +2,9 @@
 
 ## Council sessions
 
-Choose **Council** from the **New session** dropdown or on the new-session screen. Use each card's header to pick **Custom** or an existing agent. Use the model picker to choose a harness, model, and reasoning level for each member and the chair. **Custom** also lets you select a prompt and skills. Existing agents use their saved prompt and skills, with optional harness, model, and reasoning overrides. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
+Choose **Council** from the **New session** dropdown or on the new-session screen. The member and chair start as Agha. Use each card's header to pick **Custom** or an existing agent. Use the model picker to choose a harness, model, and reasoning level for each member and the chair. **Custom** also lets you select a prompt and skills. Existing agents use their saved prompt and skills, with optional harness, model, and reasoning overrides. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
 
-Use **Presets** in the Council header to save the complete member roster and chair under one name. Loading a preset replaces the board. Saved presets are available in Council sessions and one-off runs for your account.
+Use **Presets** in the Council header to save the complete member roster and chair under one name. Loading a preset replaces the board. Saved presets are available in Council sessions and one-off runs for your account. The built-in Code Plan and Code Review presets use Agha for each member with distinct roles.
 
 A Council chat uses the selected chair as its lead agent. Each message starts one child session per member with the question, recent Council messages, and the selected skills and workspace references. After the members settle, the chair synthesizes their reports in the same chat turn. Expand **Message from Council** for the answer and individual replies. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
 

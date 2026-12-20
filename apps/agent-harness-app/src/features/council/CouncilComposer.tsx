@@ -1,3 +1,4 @@
+import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import { useEffect, useState } from "react";
 import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { newId } from "@agent-harness/core/BrowserInput";
@@ -21,7 +22,7 @@ type Board = { readonly members: readonly BoardMember[]; readonly chair: Member 
 type CouncilSetup = { readonly id: string; readonly sessionId: string | null; readonly sessionRoster: boolean; readonly edited: Board | null };
 
 const modelMember = (model: string): Member => ({ kind: MemberKind.Model, model });
-const customMember: Member = { kind: MemberKind.Model, model: "", harness: HARNESS_NAME };
+const defaultCouncilAgent: Member = { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, harness: HARNESS_NAME };
 const CUSTOM_AGENT = { id: ":custom", label: "Custom", searchText: "Custom" };
 const readyMember = (member: Member): boolean => member.kind === MemberKind.Model || member.agentId.trim() !== "";
 const SKILL_LIMIT = 16;
@@ -43,8 +44,8 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
   const saved = useCouncilRoster(sessionId, available && current !== null && sessionRoster);
   const preset = presets.data?.find((row) => row.id === DEFAULT_PRESET)?.data ?? builtInPreset(DEFAULT_PRESET, model)!;
   const defaults = sessionRoster ? (sessionId !== null && !saved.isSuccess ? null : {
-    members: (saved.data?.members ?? [customMember]).map((definition, index) => ({ id: String(index), definition: catalogOverrides(definition) })),
-    chair: catalogOverrides(saved.data?.chair ?? customMember),
+    members: (saved.data?.members ?? [defaultCouncilAgent]).map((definition, index) => ({ id: String(index), definition: catalogOverrides(definition) })),
+    chair: catalogOverrides(saved.data?.chair ?? defaultCouncilAgent),
   }) : (!presets.isSuccess ? null : {
     members: preset.members.slice(0, Math.min(preset.count, COUNCIL_BOARD_MAX_MEMBERS)).map((definition, index) => ({ id: String(index), definition: catalogOverrides(definition) })),
     chair: { ...modelMember(preset.chair), reasoning: preset.chairReasoning },
@@ -69,7 +70,7 @@ export function useCouncilComposer(sessionId: string | null, model: string, sess
       return true;
     },
     add: () => {
-      const member = { id: newId(), definition: sessionRoster ? customMember : modelMember(model) };
+      const member = { id: newId(), definition: sessionRoster ? defaultCouncilAgent : modelMember(model) };
       update((value) => value.members.length === COUNCIL_BOARD_MAX_MEMBERS ? value : { ...value, members: [...value.members, member] });
     },
     remove: (id: string) => update((value) => ({ ...value, members: value.members.filter((member) => member.id !== id) })),

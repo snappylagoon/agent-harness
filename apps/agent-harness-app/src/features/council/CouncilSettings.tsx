@@ -1,3 +1,4 @@
+import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -50,7 +51,7 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
           <div className="flex flex-wrap gap-2">
             <Select value={member.kind} disabled={save.isPending} onValueChange={(kind) => {
               const { role, systemPrompt, skills, tools } = member;
-              if (kind === MemberKind.Agent) memberChange(index, { kind, agentId: agents.data?.[0]?.id ?? "explorer", role, systemPrompt, skills, tools });
+              if (kind === MemberKind.Agent) memberChange(index, { kind, agentId: agents.data?.[0]?.id ?? DEFAULT_PROJECT_AGENT, role, systemPrompt, skills, tools });
               if (kind === MemberKind.Model) memberChange(index, { kind, model: offerings[0]?.address ?? draft.chair, role, systemPrompt, skills, tools });
             }}>
               <SelectTrigger aria-label={`Member ${index + 1} kind`}>{member.kind === MemberKind.Model ? "Model" : "Agent"}</SelectTrigger>

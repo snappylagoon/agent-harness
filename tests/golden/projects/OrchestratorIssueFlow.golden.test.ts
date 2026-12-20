@@ -41,13 +41,13 @@ afterAll(() => {
   }
 });
 
-function registerShipped(world: LiveHost): void {
+function registerFixtures(world: LiveHost): void {
   for (const id of ["orchestrator", "explorer"]) {
-    const parsed = parseAgentYaml(readFileSync(join(import.meta.dir, "..", "..", "..", "config", "agents", `${id}.agent.yaml`), "utf8"));
+    const parsed = parseAgentYaml(readFileSync(join(import.meta.dir, "..", "fixtures", "agents", `${id}.agent.yaml`), "utf8"));
     if (!parsed.ok) {
       throw new Error(JSON.stringify(parsed.errors));
     }
-    world.host.kernel.root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "shipped", canEdit: false, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, world.host.kernel.root);
+    world.host.kernel.root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: false, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, world.host.kernel.root);
   }
 }
 
@@ -72,9 +72,9 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     });
     const live = world;
     const { host, caller } = live;
-    registerShipped(live);
+    registerFixtures(live);
     const made = await host.createProject({ caller, name: `flow ${crypto.randomUUID().slice(0, 8)}`, repos: [repo] });
-    const sessionId = (await host.createSession({ caller, project: made.project.slug })).session.id;
+    const sessionId = (await host.createSession({ caller, project: made.project.slug, agent: "orchestrator" })).session.id;
 
     const asked = await askAndWait(live, sessionId, "Use one explorer to read readme.txt in the repo and tell me what it says. Make an issue for the job first. Do not read the file yourself.");
     expect(asked.state).toBe(FINAL_ANSWER);

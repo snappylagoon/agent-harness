@@ -137,11 +137,11 @@ const TURN_MS = 240_000;
 const PROGRESS_MS = 20_000;
 
 function registerCoreBuilder(world: LiveHost): void {
-  const parsed = parseAgentYaml(readFileSync(join(ROOT, "config", "agents", "core-builder.agent.yaml"), "utf8"));
+  const parsed = parseAgentYaml(readFileSync(join(import.meta.dir, "../fixtures/agents/core-builder.agent.yaml"), "utf8"));
   if (!parsed.ok) {
     throw new Error(JSON.stringify(parsed.errors));
   }
-  world.host.kernel.root.agents.register("core-builder", { definition: parsed.definition, revision: parsed.revision, origin: "shipped", canEdit: false, path: "core-builder.agent.yaml", requires: { skills: [], mcp: [], tools: [] } }, world.host.kernel.root);
+  world.host.kernel.root.agents.register("core-builder", { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: false, path: "core-builder.agent.yaml", requires: { skills: [], mcp: [], tools: [] } }, world.host.kernel.root);
 }
 
 describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
@@ -151,7 +151,7 @@ describe.skipIf(!live)(goldenLabel("G64") + " live: core-builder", () => {
     world = null;
   });
 
-  test("the shipped core-builder edits a file in its temp worktree, boots a candidate and reads it; the live install is untouched", async () => {
+  test("the core-builder fixture edits a file in its temp worktree, boots a candidate and reads it; the live install is untouched", async () => {
     const root = tempDir("g64-live");
     const worktree = join(root, "wt");
     gitIn(ROOT, "worktree", "add", "--detach", worktree, "HEAD");

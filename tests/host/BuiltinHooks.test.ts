@@ -36,7 +36,7 @@ const protectedRows: [string, string, unknown, typeof HookDecisionKind.Ask | typ
   ["golden manifest", "file_write", { op: "edit", path: "tests/golden/support/Manifest.ts" }, ask],
   ["golden manifests test", "file_write", { op: "edit", path: "tests/golden/harness/HarnessManifests.test.ts" }, ask],
   ["golden script", "file_write", { op: "write", path: "scripts/Golden.ts" }, ask],
-  ["shipped agents", "file_write", { op: "write", path: "config/agents/builder.agent.yaml" }, ask],
+  ["shipped agents", "file_write", { op: "write", path: "config/agents/agha.agent.yaml" }, ask],
   ["CI", "file_write", { op: "write", path: ".github/workflows/ci.yml" }, ask],
   ["auth plugin", "file_write", { op: "write", path: "packages/plugin-auth/src/Launch.ts" }, ask],
   ["api auth", "file_write", { op: "write", path: `apps/${HARNESS_NAME}-api/src/Auth.ts` }, ask],

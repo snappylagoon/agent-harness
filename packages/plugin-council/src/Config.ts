@@ -4,6 +4,7 @@ import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { DEFAULT_PROJECT_AGENT } from "@agent-harness/core/Projects";
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_RUN_COMMAND = "council:run";
@@ -113,12 +114,12 @@ export function builtInPreset(id: string, model: string): Preset | undefined {
     case "code-plan":
       return {
         ...common, name: "Code Plan", instructions: "Give an implementation plan with file references and verification steps.",
-        members: ["Architecture", "Implementation", "Verification"].map((role) => ({ kind: MemberKind.Agent, agentId: "explorer", role })),
+        members: ["Architecture", "Implementation", "Verification"].map((role) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role })),
       };
     case "code-review":
       return {
         ...common, name: "Code Review", instructions: "Deduplicate findings and rank them by severity. Include file references.",
-        members: ["Correctness", "Reliability", "Coverage"].map((role) => ({ kind: MemberKind.Agent, agentId: "explorer", role })),
+        members: ["Correctness", "Reliability", "Coverage"].map((role) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role })),
       };
     default:
       return undefined;

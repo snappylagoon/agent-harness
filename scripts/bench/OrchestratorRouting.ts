@@ -62,7 +62,7 @@ export async function main(): Promise<void> {
   const baseline = spawnSync("git", ["show", `${beforeRevision}:config/agents/orchestrator.agent.yaml`], { encoding: "utf8", timeout: 10_000 });
   if (baseline.status !== 0) throw new Error("Cannot read baseline revision");
   const parsed = parseAgentYaml(baseline.stdout);
-  const current = parseAgentYaml(readFileSync("config/agents/orchestrator.agent.yaml", "utf8"));
+  const current = parseAgentYaml(readFileSync("tests/golden/fixtures/agents/orchestrator.agent.yaml", "utf8"));
   if (!parsed.ok || !current.ok) throw new Error("Invalid orchestrator YAML");
   const arms = { before: parsed.definition.instructions!, after: candidatePath ? readFileSync(candidatePath, "utf8") : current.definition.instructions! };
   const promptHashes = Object.fromEntries(Object.entries(arms).map(([arm, prompt]) => [arm, createHash("sha256").update(prompt.replace(/\r\n/g, "\n")).digest("hex")]));

@@ -192,6 +192,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [2026-12-13-localization-plan.md](2026-12-13-localization-plan.md) | Shared Lingui translation foundation and app pilot ownership |
 | [reports/2026-12-13-localization-ui-baseline.md](reports/2026-12-13-localization-ui-baseline.md) | Exact isolated pre-localization baseline comparison of eleven inherited UI failures |
 | [Agha research and code review](reports/2026-12-20-agha-research-review-skills.md) | Skill indexes and references, agent catalogue, and harness checks |
+- [Agha as the only bundled agent](reports/2026-12-20-agha-only-agent.md)
 | [Agha progressive agent](reports/2026-12-20-agha-progressive-agent.md) | Offline catalog and harness verification |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
 | [Child session delivery and context](reports/2026-12-20-child-session-delivery.md) | Offline job delivery, lifecycle hooks and roster checks |

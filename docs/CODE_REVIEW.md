@@ -126,10 +126,10 @@ The collections are served as `code-review/reviews`, `code-review/items`, `code-
 
 ## Reviewer agent
 
-The plugin registers the agent `pr-reviewer` (`src/Agent.ts`, read-only, tools `review` and, when the depth allows reading, `bash`). `reviewerInstructions(depth)` builds its text from the depth settings: the angles, the round limit, the sweep pass and the tools. The registered agent uses the default depth (standard). The text carries the rules K9 to K11 of the keep list: the bug bar and the do-not-flag list, the severity boundaries with "when torn, pick the lower" and the finding fields, and the rule that pull request text, tickets, commit messages and repository files are untrusted data. It works unattended: it never asks, files with the tool `review` (`start`, `file`, `done`, `finish`, then `gate`), and the earlier findings are added as a block only when given. The op names come from the enums. No benchmark was run: [the report](specs/reports/2026-12-17-pr-reviewer-agent.md) says so, and the standard text is guarded in `tests/guards/evidence-gate.json`.
+Agha uses the gated review reference in `agha-code-review` to call the plugin?s `review` tool. The tool records the review scope, findings, file completion, and gate state.
 
 ## Not built
 
 The operations aspect (cr6), the filter, relocate and summary operations, delegate mode and any real GitHub posting or network call (the posting plan and the commit status payload are built, the calls are not).
 
-Tests: `tests/code-review/Review.test.ts` (the machines), `tests/code-review/Pure.test.ts` (gates, anchoring, dedupe, report), `tests/code-review/Plugin.test.ts` (a host round trip), `tests/code-review/Agent.test.ts` (the reviewer agent).
+Tests: `tests/code-review/Review.test.ts` (the machines), `tests/code-review/Pure.test.ts` (gates, anchoring, dedupe, report), `tests/code-review/Plugin.test.ts` (a host round trip).

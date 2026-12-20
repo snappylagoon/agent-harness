@@ -44,7 +44,7 @@ export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
   G60c: { title: "Projects through the sidecar", description: "CLI and REST make the same project; scope and roles are enforced." },
   G61: { title: "Environment and git notes", description: "The model names the branch and the shell from the turn notes alone." },
   G62: { title: "Orchestrator issue flow", description: "The orchestrator files an issue, delegates, the chat goes on, the result arrives." },
-  G63: { title: "Read-only agents refuse a push", description: "Shipped explorer and reviewer cannot git push; a rule refuses it." },
+  G63: { title: "Read-only agents refuse a push", description: "The read-only explorer and reviewer fixtures cannot git push; a rule refuses it." },
   G64: { title: "Self-edit core candidate", description: "An agent edits a core string, boots a candidate, sees it, reads the log." },
   G65: { title: "Chat folder scope", description: "A chat list is per chat; the project toggle changes its reach." },
   G66: { title: "Background council", description: "Chat continues during a council and receives one answer after it finishes." },

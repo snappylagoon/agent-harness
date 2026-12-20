@@ -1,16 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 
-import { COMPUTER_TOOL_NAMES, parseAgentYaml } from "@agent-harness/core";
+import { COMPUTER_TOOL_NAMES } from "@agent-harness/core";
 import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 import { INTERNAL_SKILLS } from "@agent-harness/plugin-skills/Internal";
 
-import { COMPUTER_AGENT_NAME, COMPUTER_SKILL_NAME, REFUSAL_CODES, openLoop, refusedClick, scriptedTurn } from "./ComputerSkill";
+import { COMPUTER_SKILL_NAME, REFUSAL_CODES, openLoop, refusedClick, scriptedTurn } from "./ComputerSkill";
 import type { Step } from "./ComputerSkill";
 
-
-const ROOT = join(import.meta.dir, "../..");
 
 describe("the skill and the agent", () => {
   test("the skill is in the internal registry and names every computer tool", () => {
@@ -20,9 +16,8 @@ describe("the skill and the agent", () => {
     for (const tool of COMPUTER_TOOL_NAMES) expect(text).toContain(tool);
   });
 
-  test("the agent computer-operator carries the skill", () => {
-    const agent = parseAgentYaml(readFileSync(join(ROOT, "config/agents", `${COMPUTER_AGENT_NAME}.agent.yaml`), "utf8"));
-    expect(agent.ok && agent.definition.skills).toEqual([{ name: COMPUTER_SKILL_NAME }]);
+  test("the Agha index routes desktop work to the computer skill", () => {
+    expect(INTERNAL_SKILLS.agha).toContain(`| Use a desktop application | \`${COMPUTER_SKILL_NAME}\` |`);
   });
 });
 

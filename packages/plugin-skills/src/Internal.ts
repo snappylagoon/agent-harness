@@ -45,6 +45,7 @@ import researchWorkflow from "../../../config/skills/agha-research/references/wo
 import reviewIndex from "../../../config/skills/agha-code-review/SKILL.md" with { type: "text" };
 import reviewGlossary from "../../../config/skills/agha-code-review/references/glossary.md" with { type: "text" };
 import reviewWorkflow from "../../../config/skills/agha-code-review/references/workflow.md" with { type: "text" };
+import gatedReview from "../../../config/skills/agha-code-review/references/gated-review.md" with { type: "text" };
 
 export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   agha,
@@ -67,7 +68,7 @@ export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
 
 export const INTERNAL_SKILL_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "agha-research": { "references/glossary.md": researchGlossary, "references/workflow.md": researchWorkflow },
-  "agha-code-review": { "references/glossary.md": reviewGlossary, "references/workflow.md": reviewWorkflow },
+  "agha-code-review": { "references/glossary.md": reviewGlossary, "references/workflow.md": reviewWorkflow, "references/gated-review.md": gatedReview },
   "agha-shell-files": {
     "references/linux.md": shellRefLinux,
     "references/macos.md": shellRefMacos,

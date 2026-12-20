@@ -24,4 +24,3 @@ export { MAX_POSTED, MarkerKind, SummaryReason, SummaryAction, MARKER_PREFIX, id
 export type { CommitStatusPayload, CommitStatusPort, ExistingComment, GateView, PlannedComment, PlannedUpdate, PostFinding, PostingOptions, PostingPlan, ReviewCommentPort, SummaryEntry, SummaryPlan, SummaryReview, VerifyResult } from "./Post";
 export { DEFAULT_PROTECTED_TOPICS, EVIDENCE_CONTEXT_LINES, EVIDENCE_MAX_CALLERS, EVIDENCE_CODE_CUT, EVIDENCE_CALLER_CUT, EVIDENCE_HUNK_CUT, EVIDENCE_TOTAL_CUT, applyVerdicts, conservativeFilter, symbolOf, buildEvidencePack, adversaryTargets, balanced, fixUsable, stripUnusableFix } from "./Verify";
 export type { AdversaryTargets, EvidenceParts, EvidencePack, EvidenceReader, FilterOutcome, GrepHit, Judgement, JudgementMap, VerdictEntry, VerdictMap, VerdictOutcome, VerifiedFinding } from "./Verify";
-export { REVIEWER_AGENT_ID, reviewerInstructions, reviewerAgentEntry } from "./Agent";

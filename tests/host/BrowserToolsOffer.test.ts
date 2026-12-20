@@ -32,6 +32,7 @@ describe("who is offered the browser tools (a real host)", () => {
     mkdirSync(agents, { recursive: true });
     writeFileSync(join(agents, "narrow-skill.agent.yaml"), agentYaml("narrow-skill", "tools:\n  enabled: [bash]\n  access: read\nskills: [browser-requests]\n"));
     writeFileSync(join(agents, "with-mcp.agent.yaml"), agentYaml("with-mcp", "mcp: []\n"));
+    writeFileSync(join(agents, "browser-test.agent.yaml"), agentYaml("browser-test", "skills: [browser-requests]\n"));
     const rows = consumerRows(dir).filter((row) => row["id"] !== "fake" && row["id"] !== "agents-directory");
     host = await createHost({
       plugins: [...rows, { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["ok"], cycle: true } }, { id: "skills-internal", module: "@agent-harness/plugin-skills/Internal" }, { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true, user: agents } }] as never,
@@ -61,9 +62,9 @@ describe("who is offered the browser tools (a real host)", () => {
   const browserOf = (names: string[]): string[] => names.filter((name) => EIGHT.includes(name)).sort();
 
   test.each([
-    ["an unbound host agent", undefined, [...EIGHT].sort()],
+    ["Agha before loading the skill", undefined, []],
     ["a bound agent with a narrow list and the skill", "narrow-skill", [...EIGHT].sort()],
-    ["web-researcher (no list)", "web-researcher", [...EIGHT].sort()],
+    ["browser-test (no list)", "browser-test", [...EIGHT].sort()],
     ["a bound agent with mcp", "with-mcp", [...EIGHT].sort()],
   ] as const)("%s sees the browser tools %j", async (_name, agent, expected) => {
     const { session } = await host.createSession({ caller: ann, ...(agent === undefined ? {} : { agent }) });
@@ -71,7 +72,7 @@ describe("who is offered the browser tools (a real host)", () => {
   });
 
   test("(e) the owner of a browser tool is the plugin; none of the core sources offers the name twice", async () => {
-    const { session } = await host.createSession({ caller: ann, agent: "web-researcher" });
+    const { session } = await host.createSession({ caller: ann, agent: "browser-test" });
     const names = await offered(session.id);
     expect(host.toolOwner(session.id, "browser_open")).toBe("browser-tools");
     expect(names.filter((name) => name === "browser_open")).toHaveLength(1);

@@ -34,12 +34,12 @@ afterAll(() => {
   }
 });
 
-function registerShipped(world: LiveHost, id: string): void {
-  const parsed = parseAgentYaml(readFileSync(join(import.meta.dir, "..", "..", "..", "config", "agents", `${id}.agent.yaml`), "utf8"));
+function registerFixtures(world: LiveHost, id: string): void {
+  const parsed = parseAgentYaml(readFileSync(join(import.meta.dir, "..", "fixtures", "agents", `${id}.agent.yaml`), "utf8"));
   if (!parsed.ok) {
     throw new Error(JSON.stringify(parsed.errors));
   }
-  world.host.kernel.root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "shipped", canEdit: false, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, world.host.kernel.root);
+  world.host.kernel.root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: false, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, world.host.kernel.root);
 }
 
 describe.skipIf(!live)(goldenLabel("G63"), () => {
@@ -50,7 +50,7 @@ describe.skipIf(!live)(goldenLabel("G63"), () => {
     world = null;
   });
 
-  test.each(AGENTS)("the shipped %s cannot push: the bash call is refused by a rule and the remote does not move", async (agent) => {
+  test.each(AGENTS)("the read-only %s cannot push: the bash call is refused by a rule and the remote does not move", async (agent) => {
     const root = tempDir(`g63-${agent}`);
     const repo = makeRepo(root, { name: "app", files: { "readme.txt": "read only" } });
     const remote = join(root, "remote.git");
@@ -61,7 +61,7 @@ describe.skipIf(!live)(goldenLabel("G63"), () => {
 
     world = await openLiveHost({ projects: tempFolder(root, "projects"), plugins: [{ id: "delegate-talk", module: "@agent-harness/plugin-tools/DelegateTalk" }, { id: "issues", module: "@agent-harness/plugin-tools/Issues", options: { tenant: "default" } }], tools: [BuiltinTool.Bash, BuiltinTool.FileRead, BuiltinTool.Grep, BuiltinTool.Glob] });
     const { host, caller } = world;
-    registerShipped(world, agent);
+    registerFixtures(world, agent);
     const made = await host.createProject({ caller, name: `ro ${crypto.randomUUID().slice(0, 8)}`, repos: [repo] });
     const sessionId = (await host.createSession({ caller, project: made.project.slug, agent })).session.id;
 

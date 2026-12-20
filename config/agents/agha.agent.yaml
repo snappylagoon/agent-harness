@@ -6,4 +6,3 @@ instructions: |
 bootstrap_skill: agha
 tools:
   access: write
-delegates: [explorer, builder, reviewer]

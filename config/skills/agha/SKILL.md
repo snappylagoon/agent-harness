@@ -13,6 +13,8 @@ Choose the closest skill by name or search with `skills` op `list`. Load its ins
 | Create or inspect a project task folder | `agha-worktrees` |
 | Delegate independent work or get a separate review | `agha-orchestrator` |
 | Answer a question from cited sources | `agha-research` |
+| Research with the browser or interact with a visible page | `browser-requests` |
+| Use a desktop application | `computer-use` |
 | Review code, a diff, or a pull request | `agha-code-review` |
 | Track project work items | `task-board` |
 | Extend the running app's UI | `agha-ui-plugin` |

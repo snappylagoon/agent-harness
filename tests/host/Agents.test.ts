@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { AiAgent } from "@agent-harness/agent";
 import { createHost } from "@agent-harness/host";
+import { REVIEW_TOOL } from "@agent-harness/plugin-code-review";
 import type { IHost } from "@agent-harness/host";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
@@ -41,6 +42,8 @@ async function open(): Promise<IHost> {
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { root: dir, tools: ["bash", "file_read"] } },
       { id: "skills", module: "@agent-harness/plugin-skills/Internal" },
+      { id: "data", module: "@agent-harness/plugin-data/Data" },
+      { id: "code-review", module: "@agent-harness/plugin-code-review/CodeReview" },
       { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true, user: agents } },
     ] as never,
     agents: new StaticAgentSource((_session, _config, commit) => new AiAgent("agent", { model: "test:m", client: new ScriptedGenerator(answer("done")), commit })),
@@ -56,20 +59,14 @@ describe("agents.list and agents.get", () => {
   test("list gives every scope with its origin and whether it can be edited", async () => {
     const host = await open();
     expect(host.listAgents().items.map((one) => [one.id, one.origin, one.canEdit])).toEqual([
-      ["builder", "shipped", false],
-      ["code-reviewer", "shipped", false],
-      ["computer-operator", "shipped", false],
-      ["explorer", "shipped", false],
+      ["agha", "shipped", false],
       ["mixed", "user", true],
-      ["orchestrator", "shipped", false],
-      ["researcher", "shipped", false],
-      ["reviewer", "shipped", false],
-      ["web-researcher", "shipped", false],
     ]);
+    expect(host.kernel.root.tools.get(REVIEW_TOOL)).toBeDefined();
   });
 
   test.each([
-    ["a shipped agent lacks nothing", "code-reviewer", { skills: [], mcp: [], tools: [] }],
+    ["a shipped agent lacks nothing", "agha", { skills: [], mcp: [], tools: [] }],
     ["an agent names what the host lacks", "mixed", { skills: ["ghost-skill"], mcp: ["fx"], tools: ["no_such_tool"] }],
   ])("%s", async (_name, id, missing) => {
     const host = await open();
@@ -99,13 +96,13 @@ describe("agents.save, agents.delete, agents.import and agents.export", () => {
     const host = await open();
     expect((await host.saveAgent({ yaml: yamlOf("fresh") })).agent).toMatchObject({ id: "fresh", origin: "user", canEdit: true });
     await host.saveAgent({ definition: { version: 1, agent: "from-object", description: "d", instructions: "i" } });
-    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "computer-operator", "explorer", "fresh", "from-object", "mixed", "orchestrator", "researcher", "reviewer", "web-researcher"]);
+    expect(host.listAgents().items.map((one) => one.id)).toEqual(["agha", "fresh", "from-object", "mixed"]);
   });
 
   test.each([
     ["a name that is taken", (host: IHost) => host.saveAgent({ yaml: yamlOf("mixed") }), "agent_exists"],
-    ["a shipped agent being updated", (host: IHost) => host.saveAgent({ yaml: yamlOf("code-reviewer"), agentId: "code-reviewer" }), "agent_read_only"],
-    ["a shipped agent being removed", (host: IHost) => host.deleteAgent("researcher"), "agent_read_only"],
+    ["a shipped agent being updated", (host: IHost) => host.saveAgent({ yaml: yamlOf("agha"), agentId: "agha" }), "agent_read_only"],
+    ["a shipped agent being removed", (host: IHost) => host.deleteAgent("agha"), "agent_read_only"],
     ["an agent that is not there", (host: IHost) => host.deleteAgent("ghost"), "agent_not_found"],
     ["a file that carries a command", (host: IHost) => host.saveAgent({ yaml: yamlOf("bad", "command: rm") }), "agent_invalid"],
     ["both yaml and definition", (host: IHost) => host.saveAgent({ yaml: yamlOf("x"), definition: {} }), "invalid_input"],
@@ -117,9 +114,9 @@ describe("agents.save, agents.delete, agents.import and agents.export", () => {
   test("an update with a new name renames the file, and a delete removes it", async () => {
     const host = await open();
     await host.saveAgent({ yaml: yamlOf("renamed"), agentId: "mixed" });
-    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "computer-operator", "explorer", "orchestrator", "renamed", "researcher", "reviewer", "web-researcher"]);
+    expect(host.listAgents().items.map((one) => one.id)).toEqual(["agha", "renamed"]);
     await host.deleteAgent("renamed");
-    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "computer-operator", "explorer", "orchestrator", "researcher", "reviewer", "web-researcher"]);
+    expect(host.listAgents().items.map((one) => one.id)).toEqual(["agha"]);
   });
 
   test("import reports what is missing and writes nothing until asked", async () => {

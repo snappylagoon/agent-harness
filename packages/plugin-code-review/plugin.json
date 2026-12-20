@@ -1,13 +1,12 @@
 {
   "id": "code-review",
   "title": "Code review",
-  "description": "Keeps review records, findings and gates. It adds the review tool and the pr-reviewer agent.",
+  "description": "Keeps review records, findings and gates. It adds the review tool.",
   "version": "0.1.0",
   "author": "Agent Harness",
   "category": "review",
   "experimental": false,
   "capabilities": [
-    "contribute_tools",
-    "contribute_agents"
+    "contribute_tools"
   ]
 }

@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
-import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
 
 import { goldenLabel } from "../support/Titles";
@@ -33,7 +33,7 @@ function registerCouncilAgents(host: Awaited<ReturnType<typeof openCouncilHost>>
   }
 }
 
-const openCouncilHost = (model = "fake:scripted") => createHost({
+const openCouncilHost = (withBundledAgent = false) => createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
       { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/runs", "council/board-presets"] } },
@@ -41,8 +41,12 @@ const openCouncilHost = (model = "fake:scripted") => createHost({
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "council", module: "@agent-harness/plugin-council/Council" },
+      ...(withBundledAgent ? [
+        { id: "skills-internal", module: "@agent-harness/plugin-skills/Internal" },
+        { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { shipped: true } },
+      ] : []),
     ],
-    agent: { model },
+    agent: { model: "fake:scripted" },
     embedding: "none",
     loops: { embedding: false, files: false, recovery: false, turns: false },
 });
@@ -63,6 +67,12 @@ test("Council board presets can be saved before a session and are private to the
     await host.dispose();
   }
 }, 20_000);
+
+test.each(["code-plan", "code-review"])("the %s preset uses Agha for distinct council roles", (id) => {
+  const members = builtInPreset(id, "fake:scripted")!.members;
+  expect(members).toEqual(members.map(({ role }) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role })));
+  expect(new Set(members.map(({ role }) => role)).size).toBe(members.length);
+});
 
 test(goldenLabel("G66"), async () => {
   const gate = Promise.withResolvers<void>();
@@ -134,6 +144,31 @@ test("Council can deliver the first entry in a new chat", async () => {
     expect(result).toMatchObject({ ok: true });
     const first = await until(async () => (await host.getTranscript(scope)).items[0]);
     expect(first.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("</council_result>");
+  } finally {
+    await host.dispose();
+  }
+}, 20_000);
+
+test("the bundled Agha agent can chair and serve on the same Council", async () => {
+  const host = await openCouncilHost(true);
+  try {
+    expect(host.listAgents().items.map(({ id }) => id)).toEqual([DEFAULT_PROJECT_AGENT]);
+    const { session } = await host.createSession({ caller, labels: { [COUNCIL_SESSION_LABEL]: "true" } });
+    const scope = { caller, sessionId: session.id };
+    const agent = { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT };
+    expect(await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify({ members: [agent], chair: agent }) },
+    })).toMatchObject({ ok: true });
+    const { turn } = await host.startTurn({ ...scope, message: "Check the proposed plan." });
+    const run = await until(async () => {
+      const { rows } = await host.pluginDataList({ ...scope, plugin: COUNCIL_ID, collection: CouncilCollection.Runs, scopeKind: "session", scopeId: session.id });
+      const row = rows[0]?.data as unknown as CouncilRun | undefined;
+      return row?.state.phase === RunPhase.Completed ? row : undefined;
+    });
+    const childId = run.memberSessions?.[0];
+    expect(childId).toBeDefined();
+    const child = await host.getSession({ caller, sessionId: childId! });
+    expect(child.session).toMatchObject({ parentSessionId: session.id, parentTurnId: turn?.id, agentRef: DEFAULT_PROJECT_AGENT });
   } finally {
     await host.dispose();
   }

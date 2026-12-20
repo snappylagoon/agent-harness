@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { REVIEW_TOOL_DESCRIPTION, ReviewDepth, reviewerInstructions } from "@agent-harness/plugin-code-review";
+import { REVIEW_TOOL_DESCRIPTION } from "@agent-harness/plugin-code-review";
 import type { ShellSpec } from "@agent-harness/agent/tools/Shell";
 import { DELEGATE_REVIEW_ATTRIBUTE } from "@agent-harness/agent";
 import { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION } from "@agent-harness/sessions";
@@ -63,6 +63,7 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   agha_agent_instructions: () => fileText("config/agents/agha.agent.yaml"),
   agha_research_skill: () => fileText("config/skills/agha-research/SKILL.md"),
   agha_code_review_skill: () => fileText("config/skills/agha-code-review/SKILL.md"),
+  agha_gated_review_skill: () => fileText("config/skills/agha-code-review/references/gated-review.md"),
   agha_index_skill: () => fileText("config/skills/agha/SKILL.md"),
   agha_orchestrator_skill: () => fileText("config/skills/agha-orchestrator/SKILL.md"),
   reviewer_agent_instructions: () => fileText("config/agents/reviewer.agent.yaml"),
@@ -81,7 +82,7 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   note_environment: () => environmentNote({ now: () => new Date("2026-01-02T03:04:05Z"), system }).text,
   note_user: async () => (await userNote(identityContext))?.text ?? null,
   review_description: () => REVIEW_TOOL_DESCRIPTION,
-  pr_reviewer_agent_instructions: () => reviewerInstructions(ReviewDepth.Standard),
+  pr_reviewer_agent_instructions: () => null,
   note_names: () => Object.values(NoteName).join("\n"),
 };
 

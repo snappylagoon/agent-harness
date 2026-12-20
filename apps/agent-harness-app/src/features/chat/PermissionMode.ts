@@ -15,7 +15,7 @@ export interface PermissionModeEntry {
 export const PERMISSION_MODES: readonly PermissionModeEntry[] = [
   { id: PermissionChoice.Ask, label: "Always ask", tooltip: "Actions that change something ask before running", icon: HandIcon },
   { id: PermissionChoice.AutoDecide, label: "Auto decide", tooltip: "A model checks and assesses actions that change something. Safe ones run, the rest ask you", icon: ShieldCheckIcon },
-  { id: PermissionChoice.FullAccess, label: "Full access", tooltip: "All actions run without asking", icon: ShieldAlertIcon },
+  { id: PermissionChoice.FullAccess, label: "Full access", tooltip: "Tools run without routine approval. Credential and plugin safeguards can still ask", icon: ShieldAlertIcon },
 ];
 
 export const DEFAULT_PERMISSION: PermissionChoice = PermissionChoice.Ask;

@@ -1,5 +1,6 @@
 import { holdsSecrets, posix } from "./FilePaths";
 import { shlexSplit, simpleCommands } from "./Commands";
+import type { ShellKind } from "./Shell";
 import {
   DISCARD_TARGETS,
   FIND_RISKY_FLAGS,
@@ -75,8 +76,24 @@ function touchesSecrets(args: readonly string[]): string | null {
 
 const secretVerdict = (what: string, secret: string): ShellVerdict => verdict("unsure", `${what} names ${secret}, a place of keys or credentials`);
 
-export function namesSecretPath(command: string): boolean {
-  return simpleCommands(command).some((stage) => {
+const GIT_MARKER_METADATA = /^\s*Get-Item[ \t]+(?:-LiteralPath[ \t]+)?(?:"([a-z0-9._ /\\:-]+)"|'([a-z0-9._ /\\:-]+)'|([a-z0-9._/\\:-]+))[ \t]*\|[ \t]*Select-Object[ \t]+(?:-Property[ \t]+)?([a-z]+(?:[ \t]*,[ \t]*[a-z]+)*)[ \t]*(?:;|\r?\n|$)/i;
+const GIT_MARKER_PROPERTIES: ReadonlySet<string> = new Set(["fullname", "mode", "length", "attributes"]);
+
+function afterGitMarkerMetadata(command: string): string {
+  const match = GIT_MARKER_METADATA.exec(command);
+  if (match === null) return command;
+  const path = (match[1] ?? match[2] ?? match[3] ?? "").replaceAll("\\", "/").toLowerCase();
+  const segments = path.replace(/^[a-z]:\//, "").split("/");
+  if (path.startsWith("//") || segments.some(part => part === ".." || part.includes(":")) || segments.pop() !== ".git" || holdsSecrets(segments.join("/"))) {
+    return command;
+  }
+  const properties = (match[4] ?? "").toLowerCase().split(",").map(property => property.trim());
+  return properties.every(property => GIT_MARKER_PROPERTIES.has(property)) ? command.slice(match[0].length) : command;
+}
+
+export function namesSecretPath(command: string, shell?: ShellKind): boolean {
+  const remaining = shell === "powershell" || shell === "pwsh" ? afterGitMarkerMetadata(command) : command;
+  return simpleCommands(remaining).some((stage) => {
     try {
       return touchesSecrets(shlexSplit(stage).slice(1)) !== null;
     } catch {

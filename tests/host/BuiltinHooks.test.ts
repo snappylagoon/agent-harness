@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { HookDecisionKind, HookDispatcher, HookEvent } from "@agent-harness/agent";
+import type { ShellSpec } from "@agent-harness/agent";
 
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 
@@ -21,6 +22,23 @@ describe("the secret path guard asks about a command that names a place of secre
     ["no command at all", { path: ".env" }, false],
   ])("%s", (_name, input, asks) => {
     expect(secretPathDecision(input)?.decision ?? null).toBe(asks ? HookDecisionKind.Ask : null);
+  });
+});
+
+describe("PowerShell worktree marker metadata", () => {
+  const metadata = 'Get-Item "workspaces/ui-menu-slots/agent-harness/.git" | Select-Object FullName,Mode,Length,Attributes';
+  test.each<[string, string, ShellSpec["kind"], boolean]>([
+    ["metadata with normal Git inspection", metadata + '; git -C "workspaces/ui-menu-slots/agent-harness" rev-parse --show-toplevel; git status --short', "powershell", false],
+    ["a literal Windows path and explicit properties", 'Get-Item -LiteralPath "C:\\My work\\repo\\.git" | Select-Object -Property Length, Attributes', "pwsh", false],
+    ["Git internals", 'Get-Content "repo/.git/config"', "powershell", true],
+    ["Git internals with a metadata projection", 'Get-Item "repo/.git/config" | Select-Object Length', "powershell", true],
+    ["metadata and another credential path", metadata + '; Get-Content ".env"', "powershell", true],
+    ["an extra pipeline stage", metadata + ' | Get-Content', "powershell", true],
+    ["an unrecognized projection", 'Get-Item "repo/.git" | Select-Object *', "powershell", true],
+    ["a marker under a credentials folder", 'Get-Item ".ssh/repo/.git" | Select-Object FullName', "powershell", true],
+    ["outside PowerShell", metadata, "bash", true],
+  ])("%s", (_name, command, shell, asks) => {
+    expect(secretPathDecision({ command }, shell)?.decision ?? null).toBe(asks ? HookDecisionKind.Ask : null);
   });
 });
 

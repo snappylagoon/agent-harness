@@ -34,7 +34,7 @@ describe("permission choices", () => {
     expect(PERMISSION_MODES.map(({ id, label, tooltip }) => [id, label, tooltip])).toEqual([
       ["ask", "Always ask", "Actions that change something ask before running"],
       ["auto_decide", "Auto decide", "A model checks and assesses actions that change something. Safe ones run, the rest ask you"],
-      ["full_access", "Full access", "All actions run without asking"],
+      ["full_access", "Full access", "Tools run without routine approval. Credential and plugin safeguards can still ask"],
     ]);
     expect(PERMISSION_ORDER).toEqual(PERMISSION_MODES.map((mode) => mode.id));
     expect(PERMISSION_ORDER.map(folderAccessFor)).toEqual(["ask", "ask", "full"]);

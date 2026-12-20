@@ -1,5 +1,5 @@
-import { BuiltinTool, HIGH_RISK_TOOLS, builtinHook, HookDecisionKind, HookEvent, HookKind, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
-import type { HookInput } from "@agent-harness/agent";
+import { BuiltinTool, HIGH_RISK_TOOLS, builtinHook, HookDecisionKind, HookEvent, HookKind, chooseShell, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
+import type { HookInput, ShellSpec } from "@agent-harness/agent";
 import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionSettings } from "@agent-harness/agent";
 import { HARNESS_NAME } from "@agent-harness/core";
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
@@ -17,9 +17,9 @@ export const BUILTIN_HOOK_IDS = Object.freeze({
   ProtectedPaths: "builtin:protected_paths",
 });
 
-export function secretPathDecision(input: unknown): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } | null {
+export function secretPathDecision(input: unknown, shell?: ShellSpec["kind"]): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } | null {
   const lines = commandLinesOf(input);
-  return [...lines, lines.join(" ")].some((command) => namesSecretPath(command))
+  return [...lines, lines.join(" ")].some((command) => namesSecretPath(command, shell))
     ? { decision: HookDecisionKind.Ask, reason: "the command names a place of keys or credentials (.env, a key file, .ssh): a person decides" }
     : null;
 }
@@ -192,7 +192,11 @@ const BUILTIN_HOOK_SOURCES: readonly HookInput[] = [
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
     matcher: [...HIGH_RISK_TOOLS.shell],
-    handler: (payload) => secretPathDecision((payload as { tool_input?: unknown }).tool_input) ?? undefined,
+    handler: (payload) => {
+      const { tool_name: tool, tool_input: input } = payload as { tool_name?: string; tool_input?: unknown };
+      const shell = tool === BuiltinTool.Bash && process.platform === "win32" ? chooseShell().kind : undefined;
+      return secretPathDecision(input, shell) ?? undefined;
+    },
   },
   {
     id: BUILTIN_HOOK_IDS.SecretScrub,

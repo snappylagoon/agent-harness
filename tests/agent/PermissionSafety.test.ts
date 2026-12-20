@@ -148,6 +148,7 @@ describe("the decision model is never consulted for a call that something else s
     { name: "read_only: git log runs unasked", world: { tool: "bash", input: { command: "git log" }, permissions: { shellProfile: "read_only" } }, asked: 0, ran: true },
     { name: "read_only: gh pr view runs unasked", world: { tool: "bash", input: { command: "gh pr view 12" }, permissions: { shellProfile: "read_only" } }, asked: 0, ran: true },
     { name: "a secret read, with the built-in guard: a person is asked, no model", world: { tool: "bash", input: { command: "cat .env" }, builtins: true }, asked: 1, ran: true },
+    { name: "a credential read in Full access still asks", world: { tool: "bash", input: { command: "cat .env" }, builtins: true, permissions: { mode: "bypass_permissions" } }, asked: 1, ran: true },
     { name: "a secret read with a standing yes for bash: still asked", world: { tool: "bash", input: { command: "cat .env" }, builtins: true, standing: true }, asked: 1, ran: true },
     { name: "a UI plugin install, with the built-in gate: a person is asked, no model", world: { tool: "ui_plugin_write", input: { op: "install", id: "demo", version: "1.0.0" }, builtins: true }, asked: 1, ran: true },
     { name: "a UI plugin install in bypass_permissions (full_access): still asked", world: { tool: "ui_plugin_write", input: { op: "install", id: "demo" }, builtins: true, permissions: { mode: "bypass_permissions" } }, asked: 1, ran: true },

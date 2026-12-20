@@ -69,6 +69,14 @@ describe("git for the projects", () => {
     expect(host.projectsGit).toBe(runGitAsync);
   });
 
+  test("workspace listing resolves worktree branches with the default async runner", async () => {
+    const { host, dir } = await open({});
+    const { project } = await host.createProject({ caller: ann, name: "Mine", repos: [gitRepo(dir, "api")] });
+    await host.createProjectWorkspace({ caller: ann, projectId: project.id, name: "review", branch: "review/topic" });
+    const [workspace] = await host.listProjectWorkspaces({ caller: ann, projectId: project.id });
+    expect(workspace?.repos[0]).toMatchObject({ branch: "review/topic", dirty: false, unmerged: false });
+  });
+
   test("projects.workspaces.list holds no lease while it runs git: another request finishes at once", async () => {
     const { host, dir } = await open();
     const made = await host.createProject({ caller: ann, name: "Mine", repos: [gitRepo(dir, "api")] });

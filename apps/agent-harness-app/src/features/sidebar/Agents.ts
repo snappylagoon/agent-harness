@@ -15,6 +15,7 @@ export type AgentRowView = {
   readonly parentId: string | null;
   readonly name: string;
   readonly model: string | null;
+  readonly updatedAt: string;
   readonly task: string;
   readonly chat: string;
   readonly issue: number | null;
@@ -37,6 +38,7 @@ export function rowView(item: DelegateItem): AgentRowView {
     parentId: item.parentSessionId ?? null,
     name: agentDisplayName(item.agentRef),
     model: item.model ?? modelOf(item),
+    updatedAt: item.updatedAt,
     task: taskLine(item.task),
     chat: item.parentTitle ?? "Untitled chat",
     issue: item.issue ?? null,

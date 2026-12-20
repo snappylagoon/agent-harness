@@ -132,7 +132,8 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
   return await host.withEnv((env) => work(workspaceServiceOf(host, env)));
 }
 
-function workspaceServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork; readonly hooks: ProjectWorkspaceServiceOptions["hooks"] }, git: GitRunner | undefined = syncGitOf(host)): ProjectWorkspaceService {
+function workspaceServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork; readonly hooks: ProjectWorkspaceServiceOptions["hooks"] }): ProjectWorkspaceService {
+  const git = syncGitOf(host);
   const access = liveAccess(host.kernel.root);
   const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: git });
   const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
@@ -152,11 +153,11 @@ export async function hostProjectWorkspaceStatus(host: ProjectsHost, input: Call
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
   const { service, plan } = await host.withEnv(async (env) => {
-    const one = workspaceServiceOf(host, env, host.projectsGit as GitRunner);
+    const one = workspaceServiceOf(host, env);
     return { service: one, plan: await one.listPlan(input.caller, input.projectId) };
   });
   const moved: { repo: ProjectRepo; root: string }[] = [];
-  const states = await service.listFromPlan(plan, async (repo, root) => void moved.push({ repo, root }));
+  const states = await service.listFromPlan(plan, async (repo, root) => void moved.push({ repo, root }), host.projectsGit);
   if (moved.length > 0) {
     await host.withEnv(async (env) => {
       for (const { repo, root } of moved) {

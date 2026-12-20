@@ -70,7 +70,11 @@ async function openWorktree(path: string): Promise<void> {
   }
 }
 
-export function CheckoutSummary({ checkout, session }: { readonly checkout: Checkout; readonly session?: { readonly id: string; readonly running: boolean } }) {
+export function CheckoutSummary({ checkout, session, branchLast = false }: {
+  readonly checkout: Checkout;
+  readonly session?: { readonly id: string; readonly running: boolean };
+  readonly branchLast?: boolean;
+}) {
   const { workspace, branches, worktrees } = checkout;
   if (workspace === null && branches.length === 0 && worktrees.length === 0) return null;
   const heading = [
@@ -78,12 +82,13 @@ export function CheckoutSummary({ checkout, session }: { readonly checkout: Chec
     ...branches.map((branch) => `Branch: ${branch}`),
     ...worktrees.map((path) => `Worktree: ${path}`),
   ].filter(Boolean).join("\n");
+  const branch = branches.length === 0 ? null : session === undefined
+    ? <span className="flex min-w-0 flex-1 items-center gap-1 text-primary"><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>
+    : <SessionGitBranchPicker sessionId={session.id} label={branches.join(", ")} running={session.running} />;
   return (
     <span data-slot="project-checkout" className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground" title={heading}>
       {workspace === null ? null : <span className="flex min-w-0 flex-1 items-center gap-1"><MonitorIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Workspace </span>{workspace}</span></span>}
-      {branches.length === 0 ? null : session === undefined
-        ? <span className="flex min-w-0 flex-1 items-center gap-1 text-primary"><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>
-        : <SessionGitBranchPicker sessionId={session.id} label={branches.join(", ")} running={session.running} />}
+      {branchLast ? null : branch}
       {worktrees.length === 0 ? null : session === undefined
         ? <span className="flex min-w-0 flex-1 items-center gap-1"><GitForkIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Worktree </span>{worktrees.map(pathLabel).join(", ")}</span></span>
         : worktrees.map((path) => (
@@ -92,20 +97,7 @@ export function CheckoutSummary({ checkout, session }: { readonly checkout: Chec
             <span className="truncate">{pathLabel(path)}</span>
           </button>
         ))}
+      {branchLast && branch !== null ? <span className="flex min-w-0 flex-[2]">{branch}</span> : null}
     </span>
   );
-}
-
-export function SessionCheckout({ sessionId }: { readonly sessionId: string }) {
-  const client = useClient();
-  const binding = useQuery({ queryKey: keys.sessions.project(sessionId), queryFn: () => client.sessions.project.get({ sessionId }), retry: false });
-  const projectId = binding.data?.project?.id ?? null;
-  const workspace = binding.data?.workspace ?? null;
-  const inventory = useProjectWorkspaceList(projectId).data;
-  const rootBranches = useProjectBranchList(workspace === null ? projectId : null).data;
-  if (projectId === null) return null;
-  const checkout = workspace === null
-    ? projectRootCheckout(rootBranches, inventory?.external ?? [])
-    : workspaceCheckout(workspace, inventory?.items.find((item) => item.name === workspace));
-  return <CheckoutSummary checkout={checkout} />;
 }

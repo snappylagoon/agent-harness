@@ -26,6 +26,7 @@ export {
   sanitizeBranchName,
   unlinkFolder,
   worktreeStatus,
+  worktreeStatusAsync,
   worktreesByBranch,
 } from "./Worktrees";
 export { listWorktreesFromFiles } from "./WorktreeFiles";

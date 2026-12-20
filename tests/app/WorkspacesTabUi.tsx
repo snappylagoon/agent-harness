@@ -10,6 +10,7 @@ import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { resetSession } from "@agent-harness/app/slots/Session";
 import { setNative } from "@agent-harness/app/native/Native";
 import { EventType } from "@agent-harness/event-bus";
+import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 
 import { QueryClientProvider, createQueryClient, keys } from "@agent-harness/app/client/Query";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -180,13 +181,22 @@ export function workspacesTabTests(): void {
     test("labels a project thread and its child with their bound workspace and branch", async () => {
       const { view } = await open(async (demo, projectId) => {
         await demo.client.projects.workspaces.create({ projectId, name: "repair-box", branch: "fix/account" });
-        const sessionId = (await demo.client.sessions.create({ title: "Repair accounts", project: projectId, workspace: "repair-box" })).session.id;
+        const sessionId = (await demo.client.sessions.create({ title: "Repair accounts", project: projectId, workspace: "repair-box", sessionType: COUNCIL_SESSION_TYPE })).session.id;
         await demo.client.turns.start({ sessionId, message: "delegate it" });
       }, GIT_REPO);
       const sidebar = await view.findByRole("list", { name: "Sessions" }, WAIT);
       const thread = within(sidebar).getByText("Repair accounts").closest("a")!;
-      await waitFor(() => expect(thread.closest('[data-slot="session-section"]')?.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
+      expect(within(thread).getByRole("img", { name: "Council session" })).toBeTruthy();
+      const section = thread.closest('[data-slot="session-section"]')!;
+      await waitFor(() => {
+        const time = section.querySelector("time")!;
+        expect(time.parentElement?.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/);
+      }, WAIT);
       fireEvent.click(thread);
+      const chat = await view.findByRole("region", { name: "Chat panel" }, WAIT);
+      await waitFor(() => expect(chat.querySelector('[data-slot="git-branch-chip"]')).not.toBeNull(), WAIT);
+      expect(chat.querySelector(".chat-header [data-slot=project-checkout]")).toBeNull();
+      await waitFor(() => expect(section.querySelector('[data-slot="nested-agent"] [data-slot="project-checkout"]')?.getAttribute("title")).toContain("Branch: fix/account"), WAIT);
       fireEvent.click(await view.findByRole("tab", { name: "Child sessions" }, WAIT));
       const table = await view.findByRole("table", { name: "Child sessions" }, WAIT);
       await waitFor(() => expect(table.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
@@ -203,13 +213,17 @@ export function workspacesTabTests(): void {
       try {
         let worktree = "";
         let sessionId = "";
+        let otherId = "";
         const { view } = await open(async (demo, projectId) => {
           await demo.client.projects.repos.add({ projectId, path: String.raw`C:\Work\second-repo` });
           const workspace = await demo.client.projects.workspaces.create({ projectId, name: "repair-box", branch: "fix/account" });
           worktree = workspace.repos.find((repo) => repo.name === "second-repo")!.path;
           sessionId = (await demo.client.sessions.create({ title: "Repair accounts", project: projectId, workspace: workspace.name })).session.id;
+          otherId = (await demo.client.sessions.create({ title: "Other chat", project: projectId })).session.id;
         }, GIT_REPO);
         const sidebar = await view.findByRole("list", { name: "Sessions" }, WAIT);
+        fireEvent.click(await within(sidebar).findByText("Other chat", {}, WAIT));
+        await waitFor(() => expect(window.location.hash).toContain(otherId), WAIT);
         const branch = await within(sidebar).findByRole("button", { name: "Open Git branches: fix/account" }, WAIT);
         const route = window.location.hash;
         expect(branch.closest("a")).toBeNull();

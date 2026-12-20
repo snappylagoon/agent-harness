@@ -32,9 +32,10 @@ import {
   sanitizeBranchName,
   unlinkFolder,
   worktreeStatus,
+  worktreeStatusAsync,
   worktreesByBranch,
 } from "@agent-harness/plugin-projects";
-import type { BranchDeleteOutcome, GitRunner, IWorktreeScan } from "@agent-harness/plugin-projects";
+import type { BranchDeleteOutcome, GitRunner, GitRunnerLike, IWorktreeScan } from "@agent-harness/plugin-projects";
 
 import { ProjectAction } from "../Access";
 import type { IAccessPolicy } from "../Access";
@@ -406,7 +407,7 @@ export class ProjectWorkspaceService {
     return { project, repos, bound };
   }
 
-  async listFromPlan(plan: WorkspaceListPlan, onRoot: (repo: ProjectRepo, root: string) => Promise<void> = async () => undefined): Promise<readonly WorkspaceState[]> {
+  async listFromPlan(plan: WorkspaceListPlan, onRoot: (repo: ProjectRepo, root: string) => Promise<void> = async () => undefined, git: GitRunnerLike = this.git): Promise<readonly WorkspaceState[]> {
     const { project, repos, bound } = plan;
     const base = join(project.rootPath, "workspaces");
     const scans = new Map<string, IWorktreeScan | null>();
@@ -418,7 +419,7 @@ export class ProjectWorkspaceService {
     const dirs = existsSync(base) ? readdirSync(base, { withFileTypes: true }).filter((one) => one.isDirectory()) : [];
     for (const entry of dirs) {
       seen.add(entry.name);
-      const state = this.stateOf(join(base, entry.name), entry.name, repos, bound, scans);
+      const state = await this.stateOf(join(base, entry.name), entry.name, repos, bound, scans, git);
       const inFlight = this.phases.get(`${project.id}/${entry.name}`);
       const hollow = state.sessions.length > 0 && taskFolderMissing(project.rootPath, entry.name, repos.map((repo) => repo.name));
       states.push({ ...state, phase: inFlight ?? (hollow ? TaskFolderPhase.Missing : TaskFolderPhase.Ready) });
@@ -792,8 +793,8 @@ export class ProjectWorkspaceService {
     return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, base: null, setup: NO_SETUP, warnings: [] };
   }
 
-  private stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>, scans: ReadonlyMap<string, IWorktreeScan | null>): WorkspaceState {
-    const states: WorkspaceRepoState[] = repos.map((repo) => {
+  private async stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>, scans: ReadonlyMap<string, IWorktreeScan | null>, git: GitRunnerLike): Promise<WorkspaceState> {
+    const states = await Promise.all(repos.map(async (repo): Promise<WorkspaceRepoState> => {
       const dest = join(root, repo.name);
       const present = existsSync(dest) || existsSync(`${dest}.link.json`);
       const scan = scans.get(repo.id) ?? null;
@@ -802,10 +803,12 @@ export class ProjectWorkspaceService {
       if (!isWorktree) {
         return { name: repo.name, kind: repo.kind, path: dest, present, worktree: false, branch: null, worktrees: {}, dirty: false, unmerged: false };
       }
-      const status = worktreeStatus(dest, this.liveBranch(this.gitRoot(repo)) ?? repo.detected?.defaultBranch ?? repo.detected?.branch ?? null, this.git);
+      const live = (await Promise.resolve().then(() => git(["rev-parse", "--abbrev-ref", "HEAD"], this.gitRoot(repo))).catch(() => "")).trim();
+      const base = live === "" || live === "HEAD" ? repo.detected?.defaultBranch ?? repo.detected?.branch ?? null : live;
+      const status = await worktreeStatusAsync(dest, base, git);
       const worktrees = scan === null ? {} : worktreesByBranch(scan.entries);
       return { name: repo.name, kind: repo.kind, path: dest, present, worktree: true, branch: status.branch, worktrees, dirty: status.dirty, unmerged: status.unmerged };
-    });
+    }));
     return {
       name,
       path: root,

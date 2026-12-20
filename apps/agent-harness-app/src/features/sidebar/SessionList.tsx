@@ -1,19 +1,20 @@
 import { FadeText } from "@/components/ui/fade-text";
-import { ArrowDownWideNarrowIcon, Loader2Icon, ShieldQuestionIcon } from "lucide-react";
+import { ArrowDownWideNarrowIcon, Loader2Icon, ShieldQuestionIcon, UsersIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import { AttentionTier, assertNever } from "@agent-harness/client-sdk";
+import { AttentionTier, agentDisplayName, assertNever } from "@agent-harness/client-sdk";
 import { cn } from "cn";
+import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { LoadState, loadState } from "../../client/LoadState";
-import { useDisplayFormat } from "../localization/DisplayFormat";
 import { Link, navigate, pathFor } from "../../router/Router";
 import { SESSIONS_ROUTE, SESSION_ROUTE } from "../../screens/sessions/paths";
 import { useWaiting } from "../approvals/Approvals";
 import { ATTENTION_TEXT, AttentionState } from "../attention/Attention";
 import { NeedsYou } from "../attention/NeedsYou";
 import { StateDot } from "../attention/StateDot";
+import { agentIconOf } from "../layout/TabIcons";
 import { SESSION_DRAG_MIME } from "../layout/Constants";
 import { useRootScope } from "../sessions/RootSession";
 import type { SessionMenuRow } from "../sessions/SessionMenu";
@@ -36,8 +37,9 @@ import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip } from "./Tip";
 import { ModelText } from "../models/AiIcon";
-import { CheckoutSummary, projectRootCheckout, useProjectBranchList, useProjectWorkspaceList, workspaceCheckout, workspacesBySession } from "../workspaces/ProjectCheckouts";
+import { projectRootCheckout, useProjectBranchList, useProjectWorkspaceList, workspaceCheckout, workspacesBySession } from "../workspaces/ProjectCheckouts";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
+import { SessionRowTail } from "./SessionRowTail";
 
 
 export function SortButton() {
@@ -49,15 +51,6 @@ export function SortButton() {
         <ArrowDownWideNarrowIcon className="size-4" aria-hidden="true" />
       </button>
     </Tip>
-  );
-}
-
-function Time({ iso }: { iso: string }) {
-  const display = useDisplayFormat();
-  return (
-    <time dateTime={iso} title={display.formatTime(iso)} className="shrink-0 text-xs text-muted-foreground tabular-nums">
-      {display.formatShort(iso)}
-    </time>
   );
 }
 
@@ -77,42 +70,24 @@ const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visib
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
+function Secondary({ row, tier, checkout, running }: { row: SessionRow; tier?: AttentionItem; checkout?: Checkout; running: boolean }) {
   const model = useRowModel(row);
   const owner = ownerLabel(row, useWhoami());
+  const agent = agentDisplayName(row.agentRef);
   return (
-    <span className="flex items-baseline gap-2">
-      {owner === null ? null : <span data-owner-label className="shrink-0 text-xs opacity-70">{owner}</span>}
-      <span className="min-w-0 flex-1 text-xs opacity-70"><ModelText address={model} /></span>
+    <span className="flex min-w-0 items-center gap-1.5">
+      {owner === null ? null : <span data-owner-label className="max-w-[25%] truncate text-xs opacity-70">{owner}</span>}
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs opacity-70">
+        {agent === "" ? null : <FadeText title={agent} className={model === null ? "min-w-0" : "min-w-0 max-w-[50%]"}>{agent}</FadeText>}
+        {model === null ? null : <span className="min-w-0"><ModelText address={model} /></span>}
+      </span>
       {tier === undefined ? null : (
-        <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[50%] shrink-0 truncate text-xs">
+        <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[25%] truncate text-xs">
           {rowTierLabel(tier)}
         </span>
       )}
-      <Time iso={row.updatedAt} />
+      <SessionRowTail updatedAt={row.updatedAt} checkout={checkout} session={{ id: row.id, running }} />
     </span>
-  );
-}
-
-function AttentionItem({ row, current, tier, checkout }: { row: SessionRow; current: boolean; tier?: AttentionItem; checkout?: Checkout }) {
-  const drag = useRowDrag(row.id);
-  const subAgentWorking = useContext(WorkingChildren).has(row.id);
-  return (
-    <div className="min-w-0">
-      <Tip label={sessionTitle(row)} side="right">
-        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground", checkout !== undefined && "pb-0")}>
-          <span className="flex items-center gap-1.5">
-            <RowDot blocked />
-            <FadeText className="min-w-0 flex-1 text-sm font-semibold text-foreground">{sessionTitle(row)}</FadeText>
-            {subAgentWorking ? <RowStatus indicator={RowIndicator.Working} /> : null}
-            <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-            <span className="sr-only">Needs approval</span>
-          </span>
-          <Secondary row={row} tier={tier} />
-        </Link>
-      </Tip>
-      {checkout === undefined ? null : <CheckoutSummary checkout={checkout} session={{ id: row.id, running: true }} />}
-    </div>
   );
 }
 
@@ -130,27 +105,39 @@ function RowStatus({ indicator }: { indicator: RowIndicator }) {
   );
 }
 
-export function PlainItem({ row, current, tier, showTier = false, checkout }: { row: SessionRow; current: boolean; tier?: AttentionItem; showTier?: boolean; checkout?: Checkout }) {
+function SessionItem({ row, current, tier, approval = false, showTier = false, checkout }: {
+  row: SessionRow; current: boolean; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout;
+}) {
   const drag = useRowDrag(row.id);
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
-  const indicator = rowIndicatorOf(tier?.tier, current, subAgentWorking);
+  const indicator = approval ? (subAgentWorking ? RowIndicator.Working : RowIndicator.None) : rowIndicatorOf(tier?.tier, current, subAgentWorking);
+  const council = isCouncilConversation({ sessionType: row.sessionType ?? "", labels: row.labels });
+  const Icon = council ? UsersIcon : agentIconOf(row.agentRef);
   return (
-    <div className="min-w-0">
+    <div className="relative min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
-        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground", checkout !== undefined && "pb-0")}>
-          <span className="flex items-center gap-1.5">
-            <FadeText className={cn("min-w-0 flex-1 text-sm", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{sessionTitle(row)}</FadeText>
+        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "pb-0 after:absolute after:inset-0 aria-[current=page]:text-foreground")}>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {approval ? <RowDot blocked /> : null}
+            <span className="shrink-0" role={council ? "img" : undefined} aria-label={council ? "Council session" : undefined} title={council ? "Council session" : agentDisplayName(row.agentRef)}>
+              <Icon aria-hidden className="size-3.5" />
+            </span>
+            <FadeText className={cn("min-w-0 flex-1 text-sm", approval && "font-semibold text-foreground", indicator === RowIndicator.DoneUnseen && "font-medium text-foreground")}>{sessionTitle(row)}</FadeText>
             <RowStatus indicator={indicator} />
+            {approval ? <>
+              <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+              <span className="sr-only">Needs approval</span>
+            </> : null}
           </span>
-          <Secondary row={row} tier={showTier ? tier : undefined} />
         </Link>
       </Tip>
-      {checkout === undefined ? null : <CheckoutSummary checkout={checkout} session={{ id: row.id, running: tier?.tier === AttentionTier.Working || tier?.tier === AttentionTier.NeedsInput }} />}
+      <Secondary row={row} tier={showTier ? tier : undefined} checkout={checkout}
+        running={approval || indicator === RowIndicator.Working || tier?.tier === AttentionTier.NeedsInput} />
     </div>
   );
 }
 
-function SessionSection({ row, label, actions, run, menu, currentId, isRoot, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null;  isRoot: boolean; children: ReactNode }) {
+function SessionSection({ row, label, actions, run, menu, currentId, isRoot, checkoutOf, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; isRoot: boolean; checkoutOf: (id: string) => Checkout | undefined; children: ReactNode }) {
   const reveal = useRowReveal();
   const disclosure = useNestedDisclosure(row.id, isRoot);
   const title = sessionTitle(row);
@@ -167,7 +154,7 @@ function SessionSection({ row, label, actions, run, menu, currentId, isRoot, chi
           {menu(menuOpenChange)}
         </div>
       </RowContextMenu>
-      <NestedChildren rootId={row.id} currentId={currentId} disclosure={disclosure} showStatus={isRoot} />
+      <NestedChildren rootId={row.id} currentId={currentId} disclosure={disclosure} showStatus={isRoot} checkoutOf={checkoutOf} />
     </div>
   );
 }
@@ -203,7 +190,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange });
     return (
       <li key={row.id}>
-        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} isRoot={row.id === rootId}>
+        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} isRoot={row.id === rootId} checkoutOf={checkoutOf}>
           {item}
         </SessionSection>
       </li>
@@ -238,8 +225,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-0.5">
-          {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} tier={smart ? tierOf(row.id) : undefined} checkout={checkoutOf(row.id)} />))}
-          {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
         </ul>
       )}
       {dialogs}

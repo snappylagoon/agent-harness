@@ -18,6 +18,8 @@ import { RowContextMenu } from "./RowContextMenu";
 import { RowAction, RowKind, rowActions } from "./RowMenu";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
+import { SessionRowTail } from "./SessionRowTail";
+import type { Checkout } from "../workspaces/ProjectCheckouts";
 
 
 export type NestedDisclosure = {
@@ -64,7 +66,7 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
   );
 }
 
-export function NestedChildren({ rootId, currentId, disclosure, showStatus = true }: { rootId: string; currentId: string | null; disclosure: NestedDisclosure; showStatus?: boolean }) {
+export function NestedChildren({ rootId, currentId, disclosure, showStatus = true, checkoutOf }: { rootId: string; currentId: string | null; disclosure: NestedDisclosure; showStatus?: boolean; checkoutOf: (id: string) => Checkout | undefined }) {
   const { query, children, expanded, toggle, listId } = disclosure;
   const dock = useFlag("dockEnabled");
   const run = useRowActionRunner();
@@ -133,9 +135,10 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate">{child.name}</span>
-                {child.model === null ? null : <span className="min-w-0 text-muted-foreground" title={child.model}>
-                  <ModelText address={child.model} />
-                </span>}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="min-w-0 flex-1 text-muted-foreground" title={child.model ?? undefined}><ModelText address={child.model} /></span>
+                  <SessionRowTail updatedAt={child.updatedAt} checkout={checkoutOf(child.id)} />
+                </span>
               </span>
               <StateBadge view={child.view} />
             </button>

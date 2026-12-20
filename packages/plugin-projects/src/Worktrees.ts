@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 
 import { normalizePath, runGit } from "./Git";
 import type { GitRunner } from "./Git";
+import type { GitRunnerLike } from "./GitAsync";
 import { recordedBase, resolveBase } from "./WorktreeBase";
 import type { IWorktreeBase } from "./WorktreeBase";
 
@@ -156,7 +157,26 @@ export function worktreeStatus(path: string, defaultBranch?: string | null, git:
   const branch = name === "HEAD" ? null : name;
   const dirty = git(["status", "--porcelain"], path) !== "";
   const exclude = defaultBranch !== undefined && defaultBranch !== null && defaultBranch !== branch && resolves(path, defaultBranch, git) ? [defaultBranch] : [];
-  const count = git(["rev-list", "--count", branch ?? "HEAD", "--not", ...exclude, "--remotes"], path);
+  const count = git(worktreeCountArgs(branch, exclude), path);
+  return { branch, dirty, unmerged: Number(count) > 0 };
+}
+
+function worktreeCountArgs(branch: string | null, exclude: readonly string[]): readonly string[] {
+  return ["rev-list", "--count", branch ?? "HEAD", "--not", ...exclude, "--remotes"];
+}
+
+export async function worktreeStatusAsync(path: string, defaultBranch: string | null, git: GitRunnerLike): Promise<IWorktreeStatus> {
+  const name = await git(["rev-parse", "--abbrev-ref", "HEAD"], path);
+  const branch = name === "HEAD" ? null : name;
+  const dirty = (await git(["status", "--porcelain"], path)) !== "";
+  const exclude: string[] = [];
+  if (defaultBranch !== null && defaultBranch !== branch) {
+    try {
+      await git(["rev-parse", "--verify", "--quiet", defaultBranch], path);
+      exclude.push(defaultBranch);
+    } catch { /* The checkout has no such base ref. */ }
+  }
+  const count = await git(worktreeCountArgs(branch, exclude), path);
   return { branch, dirty, unmerged: Number(count) > 0 };
 }
 

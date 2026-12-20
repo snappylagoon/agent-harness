@@ -3,7 +3,7 @@ import { MODEL_LABEL } from "../chat/Settings";
 import { isArchived } from "../sessions/Edit";
 
 
-export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string };
+export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string; readonly sessionType?: string };
 
 export type SessionGroups<T extends SessionRow> = { readonly attention: T[]; readonly rest: T[] };
 

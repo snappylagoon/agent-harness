@@ -14,8 +14,7 @@ import { ROOT } from "../tests/guards/SourceScan";
 
 type Problem = { readonly file: string; readonly line: number; readonly kind: string; readonly text: string };
 
-// Docs that name paths that are not (or no longer) in this tree on purpose: the Python tree being ported, and the records of what was
-// cut or replaced. And paths a doc names as examples of output, or of scripts since removed (RELOAD.md).
+// Some specs describe paths that were cut or replaced. Other docs name paths as examples or record scripts since removed.
 const NAMES_OTHER_TREES = new Set(["docs/specs/CONSOLIDATION_PLAN.md", "docs/specs/MODEL_CATALOGUE_PLAN.md"]);
 const EXAMPLE_PATHS = new Set(["SAFETY.md", "summary.md", "memory.ts", "reloader.ts", "proof.md", "report.md", "calibration.md"]);
 

@@ -2,6 +2,7 @@
   "name": "agent-harness",
   "version": "0.1.0",
   "description": "TypeScript library for running agents on Bun.",
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*",

@@ -91,7 +91,7 @@ function quoted(path: string): string {
 /**
  * The turn's command rules as a PreToolUse hook on `Bash`, in a settings file in the turn's own directory: Claude Code
  * runs a command it reads as read-only without asking (so the host's approval route never sees it), and its hooks run
- * before that, for every call. The hook is agent-kit's own matcher (`tools/CommandsHook.ts`), in this interpreter.
+ * before that, for every call. The hook is the local matcher (`tools/CommandsHook.ts`), in this interpreter.
  */
 function commandRulesSettings(plan: AiHostPlan): string {
   const rules = join(plan.directory, "command-rules.json");

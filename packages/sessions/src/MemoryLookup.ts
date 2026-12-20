@@ -24,7 +24,7 @@ import { createSessionEnv } from "./services/Support";
  *     new MemoryTool(lookup);              // in process (`SpecAgentSource`): the tool calls it directly
  *     new RemoteAgent(..., { lookup });          // on a runtime: `RemoteAgent` calls it for each `turn.lookup`
  *
- * The rule is agent-kit's (`lookUpSessionMemory`): the session's tenant, its owner as the audience (never privileged), the
+ * The lookup rule (`lookUpSessionMemory`): the session's tenant, its owner as the audience (never privileged), the
  * model's scope narrowed to the agent's. The host gives only the unit of work and the search's model and timeout
  * (`MemorySearchHost`). `guard` runs the read in turn with the journal's writes, because the loop's events and this share
  * one unit of work while the turn runs. A refusal (`bad_pattern`, `search_timeout`) is the call's error, in words the model

@@ -227,3 +227,7 @@ Behaviour is tested as Gherkin features plus step files under `tests/bdd`; a few
 bun install
 bun test
 ```
+
+## License
+
+Agent Harness is available under the [MIT License](LICENSE).

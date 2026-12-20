@@ -1,5 +1,5 @@
 // Pi has no MCP client and asks nothing before it runs a tool. This extension gives it both, against the endpoint of the
-// agent that started it (agent-kit: agent/harness/cli/pi.py). It is static: what it serves and asks comes from the endpoint.
+// agent that started it. What it serves and asks comes from the endpoint.
 //
 //   AGHA_URL           the endpoint (MCP over HTTP: stateless, JSON replies)
 //   AGHA_TOKEN         its bearer token

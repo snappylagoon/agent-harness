@@ -399,7 +399,7 @@ export function withReading(sink: AiEventSink, reading: Guard): ReadingSink {
 export type SpecAgentSourceOptions = {
   /** None: a runtime refuses a spec that names a source (`no_tool_source`). */
   readonly tools?: IToolSources | null;
-  /** None: agent-kit's default client, by the spec's address. */
+  /** None: the default client, by the spec's address. */
   readonly client?: unknown;
   readonly harnesses?: AiHarnessRegistry | null;
   /** More `AiAgent` arguments the host adds to every agent (a clock, ids). */

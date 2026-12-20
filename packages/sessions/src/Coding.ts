@@ -236,7 +236,7 @@ export function isCodingRequest(request: Readonly<Record<string, unknown>> | nul
 }
 
 /**
- * The coding harnesses that take a message while their turn runs (G32): agent-kit's own loop (`internal`, the sandbox
+ * The coding harnesses that take a message while their turn runs (G32): Agent Harness's own loop (`internal`, the sandbox
  * runtime's), at its next boundary as on any other turn. `claude_code` and `pi` run their own loop and read their prompt
  * once; Pi's `--mode rpc` (`steer`) is the first that can, Claude Code's `stream-json` input is not shown to reach the
  * current turn.

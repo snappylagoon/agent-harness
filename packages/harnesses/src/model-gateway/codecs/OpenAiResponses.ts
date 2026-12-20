@@ -9,7 +9,7 @@ import { imagePart, limitOf, openAiFailure, openAiRequestError, openAiStatus, sa
 import { isMcpNamespace } from "@agent-harness/core/McpNames";
 
 /**
- * OpenAI's Responses API as agent-kit's shapes (`POST /v1/responses`): what Codex sends, decoded to the canonical request,
+ * OpenAI's Responses API as Agent Harness types (`POST /v1/responses`): what Codex sends, decoded to the canonical request,
  * and a model's stream encoded as the typed events Codex reads. Sources and what is verified: `docs/MODEL_GATEWAY.md`.
  *
  * Request: `instructions` and `developer` / `system` items are the system text; `input` is a string or a list of items:

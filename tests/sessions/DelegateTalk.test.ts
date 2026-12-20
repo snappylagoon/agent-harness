@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { AGENT_SESSION, AGENT_SESSION_MAX_LAST, ASK_PARENT, AgentSessionDetail, AiErrorCode, AiMessageSchema, SEND_MESSAGE } from "@agent-harness/core";
 import { AiCauseCode } from "@agent-harness/agent/records/Cause";
+import { HookDispatcher, HookEvent, type HookPayload } from "@agent-harness/agent";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
@@ -19,7 +20,7 @@ import { START, fresh, seedSession, seedTurn, userMessage } from "../db/support"
 const ann = AiCallerSchema.parse({ id: "ann" });
 const NO_SESSION = "session_not_found";
 
-async function world() {
+async function world(hooks: HookDispatcher | null = null) {
   const made = fresh();
   const seed = async (init: Partial<Session> = {}) => await seedSession(made.uow, { ownerId: ann.id, tenant: "default", ...init });
   const lead = await seed({ agentRef: "orchestrator" });
@@ -33,7 +34,7 @@ async function world() {
   const runtimes = delegateTalkTools({
     open: async () => ({ uow: opened, release: async () => void (released += 1) }),
     scrub: (text) => text.replace(/sk-[a-z0-9]{12,}/g, "[secret:detected:openai_key]"),
-    envOf: (uow) => createSessionEnv({ uow, clock: made.clock, agents: sourceOf(new ScriptedGenerator(answer("ok")), { clock: made.clock }), heartbeatSeconds: 0, onTurnPending: (turnId) => void started.push(turnId) }),
+    envOf: (uow) => createSessionEnv({ uow, hooks, clock: made.clock, agents: sourceOf(new ScriptedGenerator(answer("ok")), { clock: made.clock }), heartbeatSeconds: 0, onTurnPending: (turnId) => void started.push(turnId) }),
     pollMilliseconds: 10,
   });
   const call = async (tool: string, input: Record<string, unknown>, from: { id: string } = lead.session, signal?: AbortSignal): Promise<AiToolOutcome> => {
@@ -150,6 +151,18 @@ const workedOn = async (w: World, who: typeof w.lead, state: SessionTurnState = 
 };
 
 describe("agent_session", () => {
+  test("without a target it lists current direct children and forgets a closed one", async () => {
+    const w = await world();
+    const turn = await w.turnOn(w.child, 1, { state: SessionTurnState.Running });
+    await w.turnOn(w.foreign, 1, { state: SessionTurnState.Running });
+    expect(JSON.parse(w.text(await w.call(AGENT_SESSION, {})))).toEqual([
+      { session_id: w.child.session.id, agent: w.child.session.agentRef, turn_id: turn.id, state: SessionTurnState.Running },
+    ]);
+    await w.made.uow.sessions.move(w.child.session, SessionMoveKind.Close);
+    await w.made.uow.commit();
+    expect(JSON.parse(w.text(await w.call(AGENT_SESSION, {})))).toEqual([]);
+  });
+
   test("the old agent_output is gone: the group is agent_message, agent_session, agent_ask_parent", async () => {
     expect(delegateTalkToolSpecs()).toHaveProperty(AGENT_SESSION);
     expect(Object.keys(delegateTalkToolSpecs())).toEqual([SEND_MESSAGE, AGENT_SESSION, ASK_PARENT]);
@@ -265,7 +278,10 @@ describe("agent_session", () => {
 
 describe("agent_ask_parent", () => {
   test("an idle parent starts a turn with the question", async () => {
-    const w = await world();
+    const hooks = new HookDispatcher();
+    const seen: HookPayload[] = [];
+    hooks.register({ id: "see_question", event: HookEvent.SubagentQuestion, handler: (payload) => void seen.push(payload) });
+    const w = await world(hooks);
     await w.turnOn(w.lead, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
     const job = await w.jobFor(await w.turnOn(w.lead, 2, { state: SessionTurnState.FinalAnswer, endedAt: START }));
     expect(w.text(await w.call(ASK_PARENT, { text: "which db?" }, w.child.session))).toContain("sent");
@@ -273,6 +289,8 @@ describe("agent_ask_parent", () => {
     expect(w.started).toEqual([current!.id]);
     const sent = aiMessageText(current!.request["message"] as never);
     expect(sent).toContain(`<delegate_question session="${w.child.session.id}" job="${job.id}">`);
+    await hooks.idle(null, 2000);
+    expect(seen).toMatchObject([{ session_id: w.lead.session.id, child_session_id: w.child.session.id, job_id: job.id, question_chars: 9 }]);
   });
 
   test("a running parent is steered", async () => {

@@ -245,10 +245,11 @@ export const OWN_LOOP = INTERNAL_HARNESS_NAME;
 export const STEERED_MID_TURN: ReadonlySet<string> = new Set([OWN_LOOP]);
 
 /**
- * Whether a running turn applies a steer before it ends: any turn but a coding one, and a coding one only on a harness in
- * `STEERED_MID_TURN`; one that names none runs on agent-kit's own loop (`OWN_LOOP`, the runtime's default), which takes it.
+ * The resolved harness wins over the requested coding harness. Subscription sessions
+ * also use external loops, even when their request carries no coding spec.
  */
-export function takesSteers(request: Readonly<Record<string, unknown>> | null | undefined): boolean {
+export function takesSteers(request: Readonly<Record<string, unknown>> | null | undefined, resolvedHarness?: string | null): boolean {
+  if (resolvedHarness) return STEERED_MID_TURN.has(resolvedHarness);
   if (!isCodingRequest(request)) {
     return true;
   }

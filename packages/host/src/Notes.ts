@@ -1,5 +1,6 @@
 import type { AiTurnNote } from "@agent-harness/agent";
-import { referencePathsOf } from "@agent-harness/sessions";
+import { AGENT_SESSION } from "@agent-harness/core";
+import { referencePathsOf, type runningChildren } from "@agent-harness/sessions";
 import type { Session, SessionConfig } from "@agent-harness/sessions";
 
 import { environmentNote } from "./EnvironmentNote";
@@ -38,6 +39,7 @@ export type SessionNoteContext = {
   readonly system: SystemInfo;
   /** Where the session stands (the meter note); absent or null: the meter tells nothing. Lazy, so it costs nothing while the note is off. */
   readonly meter?: () => Promise<MeterReading | null>;
+  readonly runningChildren?: () => ReturnType<typeof runningChildren>;
 };
 
 /** One turn note of the host: null when it has nothing to tell this turn. */
@@ -60,6 +62,12 @@ export const NOTE_SOURCES: readonly NoteSource[] = [
   gated(NoteName.Git, gitNote),
   gated(NoteName.User, userNote),
   gated(NoteName.Meter, meterNote),
+  { name: NoteName.RunningChildren, build: async (context) => {
+    if (context.runningChildren === undefined) return null;
+    const children = await context.runningChildren();
+    const data = JSON.stringify(children).replaceAll("<", "\\u003c");
+    return { name: NoteName.RunningChildren, text: `<system-reminder>Current running child sessions: ${data}. Use ${AGENT_SESSION} without a target to refresh this list.</system-reminder>`, idle: false };
+  } },
 ];
 
 const NOTE_TIMEOUT_MS = 2000;

@@ -28,7 +28,8 @@ When a job reaches a terminal state, exactly one delivery happens, once (the job
 
 | Where the session is | Delivery |
 |---|---|
-| a turn is running (any turn, not only the one that started the job) | the result is **steered into the running turn**: said before its next model call, as a person's `inject` is |
+| a running turn supports mid-turn steering | the result is **steered into the running turn**: said before its next model call, as a person's `inject` is |
+| a running turn uses an external harness | the result is queued and starts a turn when the running turn ends |
 | idle, the origin turn ended, and no later turn exists on the timeline | a **continuation**: a new turn that continues the origin turn. It reads as one more assistant message of it |
 | idle, the origin turn ended, and later turns exist | a **new turn triggered by the old job**, queued like any message (after a running turn, in order) |
 
@@ -119,6 +120,19 @@ Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agent
 - **No limit is added.** Talking does not change the number of delegates running.
 
 ### Looking at a session: `agent_session`
+
+Call `agent_session` without a target to read the current list of direct children with
+outstanding turns, including pending and suspended work. The orchestrator receives
+the same list as a turn note. An empty snapshot clears an earlier list when the
+last child ends, is closed or disappears. The tool reads the latest state during
+a turn. Resumed ACP sessions receive changed notes with the next prompt.
+
+`subagent_start` observes a committed child start. `subagent_question` observes a
+committed `agent_ask_parent` delivery. `subagent_end` observes terminal background
+child jobs after result delivery is recorded. Question and end hooks run in the
+parent session's scope. An unexpected delivery failure is retried by job recovery
+after the delivery lease expires.
+
 
 `agent_session` answers "what is that session doing?" for the lead, in a few lines. It replaced `agent_output`, which read only the final result of the caller's own delegate. The code is `packages/sessions/src/AgentSessionState.ts` (state), `AgentSessionRead.ts` (the read) and `AgentSessionRender.ts` (the text); the wiring is in `DelegateTalkTools.ts`; the names and caps are in `packages/core/src/DelegateTalk.ts`.
 

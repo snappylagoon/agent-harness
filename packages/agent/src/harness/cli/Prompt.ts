@@ -51,6 +51,13 @@ function latestTurnNotes(messages: readonly AiMessage[]): string[] {
   return [...latest.values()];
 }
 
+/** A resumed CLI already has its history, but still needs this turn's changed notes. */
+export function continuedConversationPrompt(context: AiAgentContext): string {
+  const first = context.turn.messages[0];
+  if (first === undefined) return "";
+  return [...latestTurnNotes([first]), aiMessageSentText(first)].join("\n\n");
+}
+
 /** Inline skills that belong in the instructions (e.g. the host's `workspace` piece) for CLIs that ignore skill directories. */
 function inlineSkillTexts(context: AiAgentContext): string[] {
   const texts: string[] = [];

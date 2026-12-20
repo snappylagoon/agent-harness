@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import type { AiTurnNote } from "@agent-harness/agent/TurnNote";
+import { aiMessageWithTurnNotes } from "@agent-harness/agent/TurnNote";
+import { continuedConversationPrompt, type AiAgentContext } from "@agent-harness/agent";
+import { AiRole, aiMessageFromText } from "@agent-harness/core";
+import { SessionTurnState } from "@agent-harness/sessions";
 import { ProjectKind, ProjectRepoKind } from "@agent-harness/core";
 import { NOTE_SOURCES, NoteName, composeNotes } from "@agent-harness/host/Notes";
 import type { NoteSource, SessionNoteContext } from "@agent-harness/host/Notes";
@@ -41,7 +45,18 @@ const names = (notes: readonly AiTurnNote[]): string[] => notes.map((entry) => e
 
 describe("the note sources", () => {
   test("are registered in a fixed order", () => {
-    expect(NOTE_SOURCES.map((entry) => entry.name)).toEqual([NoteName.Folders, NoteName.Project, NoteName.Environment, NoteName.Git, NoteName.User, NoteName.Meter]);
+    expect(NOTE_SOURCES.map((entry) => entry.name)).toEqual([NoteName.Folders, NoteName.Project, NoteName.Environment, NoteName.Git, NoteName.User, NoteName.Meter, NoteName.RunningChildren]);
+  });
+
+  test("a resumed harness receives the empty snapshot replacing a vanished child", async () => {
+    const active = [{ session_id: "child", agent: "builder", turn_id: "turn", state: SessionTurnState.Running }];
+    const previous = await composeNotes(NOTE_SOURCES, context({ runningChildren: async () => active }));
+    const history = [aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "start"), [], previous)];
+    const empty = await composeNotes(NOTE_SOURCES, context({ runningChildren: async () => [] }));
+    const message = aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "continue"), history, empty);
+    const prompt = continuedConversationPrompt({ turn: { messages: [message] } } as AiAgentContext);
+    expect(prompt).toContain("Current running child sessions: []");
+    expect(prompt).not.toContain('"session_id":"child"');
   });
 
   test.each([

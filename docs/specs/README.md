@@ -192,6 +192,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [2026-12-13-localization-plan.md](2026-12-13-localization-plan.md) | Shared Lingui translation foundation and app pilot ownership |
 | [reports/2026-12-13-localization-ui-baseline.md](reports/2026-12-13-localization-ui-baseline.md) | Exact isolated pre-localization baseline comparison of eleven inherited UI failures |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
+| [Child session delivery and context](reports/2026-12-20-child-session-delivery.md) | Offline job delivery, lifecycle hooks and roster checks |
 | [reports/2026-12-14-host-transaction-isolation.md](reports/2026-12-14-host-transaction-isolation.md) | Shared connection ownership reproduction, generation service port, focused checks and independent review gates |
 | [reports/2026-12-16-task-folder-ui-proof.md](reports/2026-12-16-task-folder-ui-proof.md) | Step wt6e: the task folder UI measured in headless Edge on the demo (row and control heights, composer chip at five widths), three defects fixed |
 | [reports/2026-12-16-workspaces-external-rows-proof.md](reports/2026-12-16-workspaces-external-rows-proof.md) | Step ws3: external worktree rows measured in headless Edge on the demo at 280, 360 and 720 px (height 40, no overflow, no button, badge inside); five older composer-chip checks at 280 px still fail |

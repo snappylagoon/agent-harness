@@ -1,5 +1,5 @@
 import { FadeText } from "@/components/ui/fade-text";
-import { ArrowDownWideNarrowIcon, InfoIcon, Loader2Icon, ShieldQuestionIcon } from "lucide-react";
+import { ArrowDownWideNarrowIcon, Loader2Icon, ShieldQuestionIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
@@ -128,17 +128,16 @@ function AttentionItem({ row, current, tier }: { row: SessionRow; current: boole
   );
 }
 
-/** The status of a row, the same size for every state: a spinner while it has work in progress (its own, or a sub-agent's), the unseen dot when it is done and not yet checked, an information icon when there is nothing to show. Its words are its accessible name. */
+/** A spinner for work in progress or a dot for unseen completion, with an accessible label. */
 function RowStatus({ indicator }: { indicator: RowIndicator }) {
-  const label = indicator === RowIndicator.Working ? ATTENTION_TEXT.working : indicator === RowIndicator.DoneUnseen ? ATTENTION_TEXT.doneUnseen : ATTENTION_TEXT.status;
+  if (indicator === RowIndicator.None) return null;
+  const label = indicator === RowIndicator.Working ? ATTENTION_TEXT.working : ATTENTION_TEXT.doneUnseen;
   return (
     <span data-slot="session-status" data-status={indicator} role="img" aria-label={label} title={label} className="inline-flex size-4 shrink-0 items-center justify-center">
       {indicator === RowIndicator.Working ? (
         <Loader2Icon data-slot="session-working" aria-hidden="true" className="size-3.5 text-muted-foreground motion-safe:animate-spin" />
-      ) : indicator === RowIndicator.DoneUnseen ? (
-        <StateDot state={AttentionState.DoneUnseen} />
       ) : (
-        <InfoIcon aria-hidden="true" className="size-3.5 text-muted-foreground/60" />
+        <StateDot state={AttentionState.DoneUnseen} />
       )}
     </span>
   );

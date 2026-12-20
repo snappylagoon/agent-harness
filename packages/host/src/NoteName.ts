@@ -6,6 +6,7 @@ export const NoteName = {
   Git: "git",
   User: "user",
   Meter: "meter",
+  RunningChildren: "running_child_sessions",
 } as const;
 export type NoteName = (typeof NoteName)[keyof typeof NoteName];
 

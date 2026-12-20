@@ -175,6 +175,22 @@ export function emitSubagentStart(
   });
 }
 
+/** Observe a committed delivery in the receiving parent's scope. */
+export function emitDelegateDelivery(
+  env: SessionEnv,
+  parent: Session,
+  event: typeof HookEvent.SubagentQuestion | typeof HookEvent.SubagentEnd,
+  fields: HookFields,
+): void {
+  if (env.hooks === null) return;
+  const hooks = new TurnHooks({
+    dispatcher: env.hooks,
+    context: { sessionId: parent.id, tenant: parent.tenant, turnId: null },
+    now: () => env.clock.now(),
+  });
+  hooks.emit(event, { ...fields, parent_session_id: parent.id });
+}
+
 /**
  * `user_prompt_submit`: the gate on a person's message, before it is stored as a request. The hooks see the text parts (after
  * the host's screen and the redactor) and each file's name and media type, never bytes. A `block` is a `SessionRefused`

@@ -1,5 +1,5 @@
 /**
- * The names of the 33 hook events: the one home of their spelling (`docs/HOOKS.md`).
+ * The names of the hook events: the one home of their spelling (`docs/HOOKS.md`).
  *
  * The wire value is snake_case (`pre_tool_use`), as every wire enum is. The constant's key is the PascalCase name the hook
  * model of other harnesses writes (`PreToolUse`), and the same key is the alias a configuration may use on input: one
@@ -25,6 +25,8 @@ export const HookEvent = {
   PostToolBatch: "post_tool_batch",
   // subagents and tasks
   SubagentStart: "subagent_start",
+  SubagentQuestion: "subagent_question",
+  SubagentEnd: "subagent_end",
   SubagentStop: "subagent_stop",
   TaskCreated: "task_created",
   TaskCompleted: "task_completed",

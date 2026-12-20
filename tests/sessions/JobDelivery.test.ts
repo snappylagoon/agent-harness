@@ -1,19 +1,24 @@
 import { describe, expect, test } from "bun:test";
 
 import { AiJobState, DELEGATE_BUDGET_MARK } from "@agent-harness/agent/tools/Jobs";
+import { HookDispatcher, HookEvent, type HookPayload } from "@agent-harness/agent";
 import { aiMessageText } from "@agent-harness/core/Messages";
+import { HarnessId } from "@agent-harness/core";
+import { afterTurnEnded } from "@agent-harness/sessions/services/QueueDrain";
 import {
   DELIVERY_LEASE_SECONDS,
   JOB_BATCH_WINDOW_SECONDS,
   type SessionJob,
   SessionJobDelivery,
   SessionJobDeliveryState,
+  SessionTurnState,
+  TurnEventKind,
   newSessionJob,
   sessionJobDeliveryState,
 } from "@agent-harness/sessions/records/index";
 import { deliverJob, recoverLostJobs } from "@agent-harness/sessions/services/SessionJobs";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
-import { START } from "../db/support";
+import { START, seedSession } from "../db/support";
 import { closedJob, endedTurn, jobWorld, runningTurn, textOf } from "./JobsSupport";
 
 const D = SessionJobDeliveryState;
@@ -83,17 +88,58 @@ describe("a delivery that crashed between its claim and its record is retried", 
 });
 
 describe("a delivery that made a pending turn tells the host to run it", () => {
-  test("an idle parent: the delivered turn id is told once, after the delivery is recorded", async () => {
+  test("a transient failure leaves the result recoverable after the lease", async () => {
     const world = await jobWorld("noted");
     const origin = await endedTurn(world, "go");
     const job = await closedJob(world, origin);
+    const env = createSessionEnv({ ...world.env, delegateLifecycle: {
+      prepare: async () => null,
+      resultNotes: async () => { throw new Error("temporary result lookup failure"); },
+    } });
+    expect(await deliverJob(env, job)).toBe(false);
+    world.clock.advance(DELIVERY_LEASE_SECONDS + 1);
+    expect(await deliverJob(world.env, job)).toBe(true);
+    const stored = await world.uow.jobs.get(job.id);
+    expect(stored?.delivery).toBe(SessionJobDelivery.Continuation);
+    await world.uow.commit();
+  });
+
+  test.each([HarnessId.Antigravity, HarnessId.Codex])("a busy %s parent receives the result on its next turn", async (harness) => {
+    const world = await jobWorld("noted");
+    const origin = await runningTurn(world);
+    origin.harness = harness;
+    await world.uow.turns.save(origin);
+    await world.uow.commit();
+    const job = await closedJob(world, origin);
+    expect(await deliverJob(world.env, job)).toBe(true);
+    const stored = await world.uow.jobs.get(job.id);
+    expect(stored?.delivery).toBe(SessionJobDelivery.NewTurn);
+    expect(stored?.deliveredTurnId).toBeNull();
+    origin.endedAt = world.clock.now();
+    expect(await world.uow.turns.move(origin, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer })).toBe(true);
+    const next = await afterTurnEnded(world.env, world.session.id);
+    expect(next && textOf(next)).toContain(`job="${job.id}"`);
+    await world.uow.commit();
+  });
+
+  test("an idle parent: the delivered turn id is told once, after the delivery is recorded", async () => {
+    const world = await jobWorld("noted");
+    const origin = await endedTurn(world, "go");
+    const { session: child } = await seedSession(world.uow, { parentSessionId: world.session.id });
+    const job = await closedJob(world, origin, { childSessionId: child.id });
+    const hooks = new HookDispatcher();
+    const seen: HookPayload[] = [];
+    hooks.register({ id: "see_end", event: HookEvent.SubagentEnd, handler: (payload) => void seen.push(payload) });
     const told: string[] = [];
-    const env = createSessionEnv({ ...world.env, onTurnPending: (turnId) => void told.push(turnId) });
+    const env = createSessionEnv({ ...world.env, hooks, onTurnPending: (turnId) => void told.push(turnId) });
     expect(await deliverJob(env, job)).toBe(true);
     const stored = (await world.uow.jobs.get(job.id))!;
     await world.uow.commit();
     expect(stored.delivery).toBe(SessionJobDelivery.Continuation);
     expect(told).toEqual([stored.deliveredTurnId!]);
+    expect(await deliverJob(env, job)).toBe(false);
+    await hooks.idle(null, 2000);
+    expect(seen).toMatchObject([{ session_id: world.session.id, child_session_id: child.id, job_id: job.id, status: AiJobState.Succeeded }]);
   });
 
   test("a running parent: the result is steered in and nothing is told", async () => {

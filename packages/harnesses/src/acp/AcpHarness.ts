@@ -21,7 +21,6 @@ import {
   AiResolvedTextSettingsSchema,
   HarnessId,
   aiCallError,
-  aiMessageSentText,
   aiReasoningEffortToStandard,
 } from "@agent-harness/core";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
@@ -42,6 +41,7 @@ import {
   type AiHarnessSignal,
   type AiAgentContext,
   conversationPrompt,
+  continuedConversationPrompt,
 } from "@agent-harness/agent";
 import {
   AcpSessionUpdateKind,
@@ -275,7 +275,7 @@ export class AcpHarness extends AiSignalHarness {
       if (this.selectedThoughtLevel !== null && this.selectedThoughtLevel !== "") {
         await client.setConfigOption("thought_level", this.selectedThoughtLevel);
       }
-      const text = opened.resumed ? firstUserText(context) : conversationPrompt(context);
+      const text = opened.resumed ? continuedConversationPrompt(context) : conversationPrompt(context);
       void client.prompt(turnId, text).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
       yield* this.read(host, mapper);
     } finally {
@@ -379,9 +379,4 @@ function isBlockedByReadOnly(
     return lines.some((line) => classifyCommand(line, { readOnlyGh: true }).risk !== "safe");
   }
   return false;
-}
-
-function firstUserText(context: AiAgentContext): string {
-  const first = context.turn.messages[0];
-  return first !== undefined ? aiMessageSentText(first) : "";
 }

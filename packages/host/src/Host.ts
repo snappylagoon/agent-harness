@@ -113,6 +113,7 @@ import { createGitReader } from "./GitReader";
 import { workspaceProbe } from "./WorkspaceProbe";
 import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
+import { runningChildren } from "@agent-harness/sessions/RunningChildren";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
@@ -1556,9 +1557,12 @@ export function registryAgentSource(
         delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, optionsOf)];
       }
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
+      const readChildren = reading !== undefined && (options.binding?.agentId === DEFAULT_PROJECT_AGENT || session.agentRef === DEFAULT_PROJECT_AGENT || (delegates?.length ?? 0) > 0)
+        ? async () => await reading((uow) => runningChildren(uow, session.id)) as Awaited<ReturnType<typeof runningChildren>>
+        : undefined;
       const notes = await composeNotes(
         NOTE_SOURCES,
-        { session, settings: config, folders: folder === null ? null : bindings?.chats.get(session.id) ?? [], project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
+        { session, settings: config, folders: folder === null ? null : bindings?.chats.get(session.id) ?? [], project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
         { onSkip: onNoteSkipped },
       );
       if (options.services !== undefined) { noteBrowserTurn(session, options.services); noteComputerTurn(session, options.services); } // the browser and computer ports (`ctx.browserAutomation`, `ctx.computerAutomation`) start a generation for this turn

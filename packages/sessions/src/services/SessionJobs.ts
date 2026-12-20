@@ -16,14 +16,15 @@
  *   `continuesTurnId` is the origin;
  * - later turns exist: a **new turn** the same way, with no link.
  *
- * Delivery never throws into the job: a session that is gone or cannot run records the delivery as `none`, and logs it.
+ * A session that is gone or refuses delivery records `none`. An unexpected
+ * delivery failure leaves the claim recoverable after its lease expires.
  *
  * `recoverLostJobs` marks the running jobs of a worker that is gone `lost` and delivers them, and delivers any closed job whose
  * delivery was interrupted. Cancelling a job from another process than the one running it closes it `canceled` in the store
  * (the work in the other process is not signalled: a job end is final once written, and its own end write finds it closed).
  */
 
-import { AiAgentConfigSchema } from "@agent-harness/agent";
+import { AiAgentConfigSchema, HookEvent } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiMessageSchema, AiRole, TurnTrigger, aiMessageFromText, aiMessageText } from "@agent-harness/core";
@@ -37,7 +38,8 @@ import {
   jobResultText,
 } from "@agent-harness/agent/tools/Jobs";
 import { SessionAction } from "../Access";
-import { SessionNotFound } from "../Errors";
+import { SessionNotFound, SessionRefused } from "../Errors";
+import { emitDelegateDelivery } from "../Hooks";
 import { reasoningOf } from "../Separators";
 import {
   JOB_BATCH_WINDOW_SECONDS,
@@ -250,7 +252,7 @@ function runPendingTurn(env: SessionEnv, done: Delivered): void {
 
 /**
  * Deliver a closed job to its conversation, once, and commit. `false` when another deliverer claimed it, or it is still
- * running. Never throws: a delivery that cannot be made is recorded as `none` and logged.
+ * running, or when an unexpected failure leaves delivery for recovery.
  */
 export async function deliverJob(env: SessionEnv, given: SessionJob): Promise<boolean> {
   const uow = env.uow;
@@ -263,17 +265,27 @@ export async function deliverJob(env: SessionEnv, given: SessionJob): Promise<bo
     // the claim is kept whatever the delivery does
     await uow.commit();
     const job = (await uow.jobs.get(given.id)) ?? given;
+    let done: Delivered;
     try {
-      const done = await deliverInto(env, job);
-      await uow.jobs.recordDelivery(job.id, done.delivery, done.turnId);
-      await uow.commit();
-      runPendingTurn(env, done);
+      done = await deliverInto(env, job);
     } catch (error) {
       await uow.rollback();
       console.warn(`job ${given.id} could not be delivered: ${describe(error)}`);
-      await uow.jobs.recordDelivery(given.id, SessionJobDelivery.None, null);
-      await uow.commit();
+      if (!(error instanceof SessionRefused) && !(error instanceof SessionNotFound)) return false;
+      done = NOT_DELIVERED;
     }
+    const parent = env.hooks !== null && job.childSessionId !== null ? await uow.sessions.get(job.sessionId) : null;
+    await uow.jobs.recordDelivery(job.id, done.delivery, done.turnId);
+    await uow.commit();
+    if (parent !== null && job.childSessionId !== null) {
+      emitDelegateDelivery(env, parent, HookEvent.SubagentEnd, {
+        agent_name: job.tool,
+        child_session_id: job.childSessionId,
+        job_id: job.id,
+        status: job.state,
+      });
+    }
+    runPendingTurn(env, done);
     return true;
   } catch (error) {
     // another deliverer holds the database, or it is gone: whoever claimed it records it

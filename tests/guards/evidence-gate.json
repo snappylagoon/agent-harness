@@ -5,7 +5,7 @@
   { "id": "note_git_render", "kind": "note", "sha256": "bde7a137ea588e2d8432b954214e2cd96eebbda63fe7140222b9f4812d625aa7", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_environment", "kind": "note", "sha256": "f0e2230fbb2d71d76390d968037b280f016ec1088173d6de30c58b2817d6b15b", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_user", "kind": "note", "sha256": "5f698dab3614bbd18a858b8ba033e5674b69e33c37539024374e8189af7ea869", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
-  { "id": "note_names", "kind": "note", "sha256": "b670af1d7b67d041128b730bf84545b41d8ced10a69fdbab23fa5b9cf8b01c05", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
+  { "id": "note_names", "kind": "note", "sha256": "455f0d942129aa1e16720f0abbf7647df65ffdfb14c8710ba7a02c7af1842858", "report": "docs/specs/reports/2026-12-20-child-session-delivery.md" },
   { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "11cbee9811a623b22d6c7154ff2bb6176a3aba4b96c73063ce72ce8ec372d94f", "report": "docs/specs/reports/2026-12-16-session-tool-merge.md" },
   { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "b652df0ed6a1b48479efb6c1ddaa1d2564ffe81dc43ae4e185149beaa8aa61f6", "report": "docs/specs/reports/2026-12-19-task-board-plugin-built-not-benchmarked.md" },
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },

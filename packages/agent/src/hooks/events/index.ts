@@ -31,6 +31,8 @@ import { Setup } from "./Setup";
 import { Stop } from "./Stop";
 import { StopFailure } from "./StopFailure";
 import { SubagentStart } from "./SubagentStart";
+import { SubagentQuestion } from "./SubagentQuestion";
+import { SubagentEnd } from "./SubagentEnd";
 import { SubagentStop } from "./SubagentStop";
 import { TaskCompleted } from "./TaskCompleted";
 import { TaskCreated } from "./TaskCreated";
@@ -66,6 +68,8 @@ const DESCRIPTORS: readonly HookEventDescriptor[] = [
   Stop,
   StopFailure,
   SubagentStart,
+  SubagentQuestion,
+  SubagentEnd,
   SubagentStop,
   TaskCompleted,
   TaskCreated,

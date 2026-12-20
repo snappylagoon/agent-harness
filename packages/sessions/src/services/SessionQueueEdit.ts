@@ -110,7 +110,7 @@ export async function promoteRequest(env: SessionEnv, input: PromoteRequestInput
   if (turn === null || turn.state === SessionTurnState.Pending) {
     throw new SessionRefused("nothing_to_steer", "no turn is running: this message is sent as the next turn");
   }
-  if (!takesSteers(turn.request)) {
+  if (!takesSteers(turn.request, turn.harness)) {
     throw new SessionRefused("not_steerable", "the running turn takes no message before it ends");
   }
   request.kind = SessionRequestKind.Steer;

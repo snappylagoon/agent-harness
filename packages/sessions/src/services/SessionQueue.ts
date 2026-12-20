@@ -314,7 +314,7 @@ export type SteerInput = SendMessageInput & {
  * if the turn ended first). A **redirect of a waiting turn** is an answer to it: the turn becomes `pending` with the
  * redirect, and a worker takes it up (`executeTurn`); an **inject** of a waiting turn waits for the batch, queued, and is
  * applied after it resolves. A steer that finds no turn running (the session is free, or a turn is pending) is just a
- * message, and so is a steer of a **coding turn whose harness takes no message mid-turn** (`takesSteers`: `claude_code` and
+ * message, and so is a steer of a **turn whose harness takes no message mid-turn** (`takesSteers`: `claude_code` and
  * `pi`, which run their own loop, G32): it is queued as the next turn's message, and says so, rather than handed to a loop
  * that would not apply it. With `whenIdle: "refuse"` none of these is a message: the steer is refused, and one the turn
  * ended before applying is dropped at the drain, because the host owns what a next turn is (it may be a run of its own, with
@@ -344,8 +344,8 @@ export async function steerMessage(env: SessionEnv, input: SteerInput): Promise<
     }
     return await sendMessage(env, input);
   }
-  if (!takesSteers(turn.request)) {
-    // a coding turn on a harness that reads its prompt once: the next turn's
+  if (!takesSteers(turn.request, turn.harness)) {
+    // a harness that reads its prompt once: the next turn's
     if (refuse) {
       throw new SessionRefused("not_steerable", "the running turn takes no message before it ends");
     }

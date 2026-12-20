@@ -4,7 +4,6 @@
 export const ATTENTION_TEXT = {
   needsYou: "Needs you",
   working: "Working",
-  status: "Session status",
   doneUnseen: "Done, unseen",
   jumpToNextBlocked: "Jump to next blocked",
   manyAgents: (count: number): string => `${count} agents need you`,

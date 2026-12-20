@@ -30,9 +30,9 @@ describe("the hook catalogue guard", () => {
     }
   });
 
-  test("33 wire names, each spelled once and in snake_case", () => {
-    expect(HOOK_EVENT_NAMES).toHaveLength(33);
-    expect(new Set(HOOK_EVENT_NAMES).size).toBe(33);
+  test("35 wire names, each spelled once and in snake_case", () => {
+    expect(HOOK_EVENT_NAMES).toHaveLength(35);
+    expect(new Set(HOOK_EVENT_NAMES).size).toBe(35);
     for (const name of HOOK_EVENT_NAMES) {
       expect(name).toMatch(/^[a-z]+(_[a-z]+)*$/);
     }
@@ -40,11 +40,11 @@ describe("the hook catalogue guard", () => {
   });
 
   test("the aliases are the PascalCase keys, one per name, and nothing else is accepted", () => {
-    expect(Object.keys(HOOK_EVENT_ALIASES)).toHaveLength(33);
+    expect(Object.keys(HOOK_EVENT_ALIASES)).toHaveLength(35);
     for (const alias of Object.keys(HOOK_EVENT_ALIASES)) {
       expect(alias).toMatch(/^[A-Z][A-Za-z]+$/);
     }
-    expect(new Set(Object.values(HOOK_EVENT_ALIASES)).size).toBe(33);
+    expect(new Set(Object.values(HOOK_EVENT_ALIASES)).size).toBe(35);
   });
 
   test.each<[string, string | null]>([
@@ -60,10 +60,10 @@ describe("the hook catalogue guard", () => {
     expect<string | null>(hookEventName(input)).toBe(expected);
   });
 
-  test("three events are reserved and the other 30 are emitted", () => {
+  test("three events are reserved and the other 32 are emitted", () => {
     const counts = hookEventCounts();
     expect(counts.reserved).toBe(3);
-    expect(counts.emitted).toBe(30);
+    expect(counts.emitted).toBe(32);
     expect(counts.pending).toBe(0);
   });
 

@@ -115,7 +115,7 @@ describe("SessionList row indicators", () => {
     expect(leadLi.querySelector("[data-slot=sub-agent-strip]")).not.toBeNull();
   });
 
-  test("finishing a live turn while the session is open marks it seen so switching away does not show an unseen dot", async () => {
+  test("finishing a live turn while the session is open leaves no status indicator after switching away", async () => {
     const demo = createDemoBackend({ validate: true });
     const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
     const alpha = (await demo.client.sessions.create({ title: "Alpha" })).session.id;
@@ -132,9 +132,9 @@ describe("SessionList row indicators", () => {
     view.rerender(<HarnessWithQueries connection={connection} queries={queries} currentId={alpha} running={false} />);
     await waitFor(async () => expect((await demo.client.sessions.attention({})).items.find((item) => item.sessionId === alpha)?.tier).toBe("idle"));
 
-    // Switching away to Other should not show an unseen dot on Alpha.
+    // Switching away to Other leaves the seen, idle Alpha row without a status indicator.
     view.rerender(<HarnessWithQueries connection={connection} queries={queries} currentId={other} running={false} />);
-    expect(rowOf("Alpha").querySelector("[data-attention-dot=done_unseen]")).toBeNull();
+    expect(rowOf("Alpha").querySelectorAll('[data-slot="session-status"]')).toHaveLength(0);
   });
 
   test("keeps the sub-agent toggle visible for any session with sub-agents and wraps the whole section in one hover/active container", async () => {

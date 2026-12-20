@@ -25,21 +25,23 @@ import {
   sessionIdOfConversation,
 } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { AiCauseCode, AiJobState, AiToolErrorKind, DELEGATE_RESULT_MAX_CHARS, aiToolError } from "@agent-harness/agent";
+import { AiCauseCode, AiJobState, AiToolErrorKind, DELEGATE_RESULT_MAX_CHARS, HookEvent, aiToolError } from "@agent-harness/agent";
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
-import { OWNER_ONLY } from "./Access";
+import { OWNER_ONLY, SessionAction } from "./Access";
 import { readAgentSession } from "./AgentSessionRead";
+import { runningChildren } from "./RunningChildren";
 import { renderAgentSession } from "./AgentSessionRender";
 import { AgentSessionState } from "./AgentSessionState";
 import type { IAccessPolicy } from "./Access";
 import { SessionRefused } from "./Errors";
+import { emitDelegateDelivery } from "./Hooks";
 import type { LookupUnit } from "./MemoryLookup";
 import type { Session, SessionJob, SessionTurn } from "./records";
 import { SessionRequestDisposition, SessionRequestKind, SessionTurnState, sessionTurnStateTerminal } from "./records";
 import { failure, spec, validated } from "./SearchTools";
 import { reopenArchivedSubAgent } from "./services/SessionSubAgentArchive";
 import { sendMessage, steerMessage } from "./services/SessionQueue";
-import { createSessionEnv } from "./services/Support";
+import { createSessionEnv, loadSession } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
@@ -71,7 +73,7 @@ const SendSchema = z.strictObject({
   text: z.string().min(1).max(TALK_MAX_CHARS).describe("What to tell it."),
 });
 const SessionSchema = z.strictObject({
-  target: Target.describe("A session id or a job id."),
+  target: Target.optional().describe("A session id or job id. Omit to list your running child sessions."),
   detail: z.enum([AgentSessionDetail.Status, AgentSessionDetail.Messages, AgentSessionDetail.Full]).default(AgentSessionDetail.Messages).describe("Omit for messages: what it said and the tools it called. full adds tool input and output. status is only the state, no messages."),
   last: z.number().int().min(1).max(AGENT_SESSION_MAX_LAST).default(AGENT_SESSION_DEFAULT_LAST).describe("How many recent messages with a line to show."),
   before: z.string().min(1).max(200).optional().describe("The next_before cursor of an earlier result, to read older messages."),
@@ -253,12 +255,17 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
   const tenantNow = (): string => (init.tenant === undefined ? "default" : typeof init.tenant === "function" ? init.tenant() : init.tenant);
 
   const look = validated(specs[AGENT_SESSION] as AiToolSpec, SessionSchema, (input, caller, where) =>
-    calling(AGENT_SESSION, caller, where.conversationId, async ({ unit, who }) => {
+    calling(AGENT_SESSION, caller, where.conversationId, async ({ unit, who, session }) => {
+      const target = input.target;
+      if (target === undefined) {
+        await loadSession(createSessionEnv({ uow: unit.uow, access: policy }), session.id, who, { action: SessionAction.View });
+        return JSON.stringify(await runningChildren(unit.uow, session.id));
+      }
       const stopped = () => where.signal?.aborted === true;
       // the read is the `session` tool's: its access is the policy's `view`, not the caller's own delegates
       const env = createSessionEnv({ uow: unit.uow, access: policy });
       const once = async () => {
-        const view = await readAgentSession(env, { target: input.target, caller: who, tenant: tenantNow(), last: input.last, before: input.before ?? null, detail: input.detail });
+        const view = await readAgentSession(env, { target, caller: who, tenant: tenantNow(), last: input.last, before: input.before ?? null, detail: input.detail });
         await unit.uow.commit();
         return { state: view.state, text: renderAgentSession(view, { detail: input.detail, scrub: clean }).text };
       };
@@ -292,6 +299,12 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
       const env = envOf(unit);
       const made = await deliver(env, who, parent.id, text);
       await commitAndRun(unit, env, made);
+      emitDelegateDelivery(env, parent, HookEvent.SubagentQuestion, {
+        agent_name: session.agentRef,
+        child_session_id: session.id,
+        job_id: job?.id ?? null,
+        question_chars: input.text.length,
+      });
       return `sent; the answer arrives as a message from your parent (${SEND_MESSAGE}).`;
     }),
   );

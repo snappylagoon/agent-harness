@@ -3,9 +3,8 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-import { useFadeScroll } from "../../lib/useFadeScroll";
 
 
 export type DetailField = {
@@ -35,16 +34,8 @@ function CopyButton({ text, label }: { readonly text: string; readonly label: st
 }
 
 function DetailBody({ fields, blocks }: { readonly fields: readonly DetailField[]; readonly blocks: readonly DetailBlock[] | undefined }) {
-  const fade = useFadeScroll();
   return (
-    <div
-      ref={fade.ref}
-      data-slot="detail-body"
-      {...fade.attributes}
-      onScroll={fade.onScroll}
-      style={fade.style}
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
-    >
+    <DialogBody data-slot="detail-body" className="space-y-4">
       <dl className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
         {fields.map((field) => (
           <div key={field.label} className={field.wide === true ? "min-w-0 sm:col-span-2" : "min-w-0"}>
@@ -62,7 +53,7 @@ function DetailBody({ fields, blocks }: { readonly fields: readonly DetailField[
           <pre data-language={block.language} className="rounded-md border bg-muted/40 p-2 font-mono text-xs break-words whitespace-pre-wrap">{block.text}</pre>
         </section>
       ))}
-    </div>
+    </DialogBody>
   );
 }
 
@@ -79,14 +70,14 @@ export function DetailDialog({ open, onOpenChange, title, icon, description, bad
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-3 sm:max-w-2xl" data-slot="detail-dialog">
-        <DialogHeader className="shrink-0 pr-8">
+      <DialogContent scrollable showCloseButton={actions !== undefined} className="sm:max-w-2xl" data-slot="detail-dialog">
+        <DialogHeader>
           {icon === undefined ? <DialogTitle className="break-all">{title}</DialogTitle> : <div className="flex min-w-0 items-center gap-2">{icon}<DialogTitle className="min-w-0 break-all">{title}</DialogTitle></div>}
           {description === undefined ? null : <DialogDescription>{description}</DialogDescription>}
           {badges === undefined ? null : <div className="flex flex-wrap gap-1">{badges}</div>}
         </DialogHeader>
         <DetailBody fields={fields} blocks={blocks} />
-        {actions === undefined ? null : <div className="flex shrink-0 flex-wrap justify-end gap-2">{actions}</div>}
+        {actions === undefined ? <DialogFooter showCloseButton /> : <DialogFooter>{actions}</DialogFooter>}
       </DialogContent>
     </Dialog>
   );

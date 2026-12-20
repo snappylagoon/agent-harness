@@ -1,5 +1,6 @@
 [data-slot="dialog-content"],
-[data-slot="alert-dialog-content"] {
+[data-slot="alert-dialog-content"],
+[data-scrollable] {
   box-sizing: border-box;
   width: calc(100% - 2rem);
   max-height: calc(100dvh - 2rem);
@@ -11,7 +12,8 @@
 }
 
 [data-slot="dialog-content"] > *,
-[data-slot="alert-dialog-content"] > * {
+[data-slot="alert-dialog-content"] > *,
+[data-scrollable] > * {
   min-width: 0;
 }
 
@@ -31,4 +33,45 @@
   min-height: 0;
   overflow: auto;
   resize: none;
+}
+
+[data-scrollable] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+[data-scrollable] > [data-dialog-form] {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+[data-scrollable] > :is([data-slot="dialog-header"], [data-slot="alert-dialog-header"]),
+[data-scrollable] > [data-dialog-form] > [data-slot="dialog-header"] {
+  flex-shrink: 0;
+  padding: calc(var(--spacing, 0.25rem) * 4);
+}
+
+[data-scrollable] > [data-slot="dialog-header"],
+[data-scrollable] > [data-dialog-form] > [data-slot="dialog-header"] {
+  padding-inline-end: calc(var(--spacing, 0.25rem) * 10);
+}
+
+[data-scrollable] > :is([data-slot="dialog-footer"], [data-slot="alert-dialog-footer"]),
+[data-scrollable] > [data-dialog-form] > [data-slot="dialog-footer"] {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+[data-scrollable] > [data-dialog-body],
+[data-scrollable] > [data-dialog-form] > [data-dialog-body] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--spacing, 0.25rem) * 1) calc(var(--spacing, 0.25rem) * 4) calc(var(--spacing, 0.25rem) * 4);
+  scrollbar-gutter: auto;
 }

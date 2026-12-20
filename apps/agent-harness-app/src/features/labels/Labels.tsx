@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { TagIcon } from "lucide-react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useClient } from "../../client/ClientProvider";
+import { useFadeScroll } from "../../lib/useFadeScroll";
+import { useHorizontalWheel } from "../../lib/HorizontalScroll";
 import { messageOf } from "../../lib/Errors";
 import { labelKeys, labelsOf, matchesLabels, toggleLabel } from "./Model";
 import type { CatalogueLabel, LabelTargetKind } from "./Model";
@@ -56,14 +58,29 @@ export function LabelBadge({ label }: { label: CatalogueLabel }) {
   return <Badge variant="outline"><span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: label.color ?? "currentColor" }} />{label.name}</Badge>;
 }
 
-export function TargetLabels({ targetId, name = targetId, readOnly = false }: { targetId: string; name?: string; readOnly?: boolean }) {
+function LabelStrip({ labels, name }: { labels: readonly CatalogueLabel[]; name: string }) {
+  const strip = useRef<HTMLSpanElement>(null);
+  const scroll = useFadeScroll<HTMLSpanElement>({ axis: "x", gutter: "auto", ref: strip });
+  useHorizontalWheel(strip);
+  return (
+    <span ref={scroll.ref} style={scroll.style} onScroll={scroll.onScroll} {...scroll.attributes} tabIndex={0} role="region" aria-label={`Assigned labels for ${name}`}
+      className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap rounded-sm [scrollbar-width:none] focus-visible:outline-ring">
+      {labels.map((label) => <LabelBadge key={label.id} label={label} />)}
+    </span>
+  );
+}
+
+export function TargetLabels({ targetId, name = targetId, readOnly = false, catalogue = false }: { targetId: string; name?: string; readOnly?: boolean; catalogue?: boolean }) {
   const labels = useCatalogueLabels();
   const [open, setOpen] = useState(false);
   if (labels === null) return null;
   const assigned = labelsOf(targetId, labels.items, labels.links);
-  return <span className="inline-flex flex-wrap items-center gap-1" data-slot="target-labels" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-    {assigned.map((label) => <LabelBadge key={label.id} label={label} />)}
-    {readOnly ? null : <Button type="button" size="sm" variant="ghost" disabled={!labels.ready} aria-label={`Labels for ${name}`} onClick={() => setOpen(true)}><TagIcon aria-hidden className="size-3" />Labels</Button>}
+  return <span className={catalogue ? "flex w-fit max-w-48 items-center gap-1" : "flex flex-wrap items-center gap-1"} data-slot="target-labels" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+    {catalogue ? (assigned.length > 0 ? <LabelStrip labels={assigned} name={name} /> : null) : assigned.map((label) => <LabelBadge key={label.id} label={label} />)}
+    {readOnly ? null : <Button type="button" size={catalogue ? "icon-xs" : "sm"} variant="ghost" className="shrink-0"
+      disabled={!labels.ready} aria-label={`Labels for ${name}`} title={`Labels for ${name}`} onClick={() => setOpen(true)}>
+      <TagIcon aria-hidden className="size-3" />{catalogue ? null : "Labels"}
+    </Button>}
     {open ? <LabelPicker key={targetId} labels={labels} targetId={targetId} name={name} onClose={() => setOpen(false)} /> : null}
   </span>;
 }
@@ -81,20 +98,22 @@ function LabelPicker({ labels, targetId, name, onClose }: { labels: Labels; targ
   });
   const shown = labels.items.filter((one) => one.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   return <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
-    <DialogContent>
+    <DialogContent scrollable>
       <DialogHeader><DialogTitle>Labels for {name}</DialogTitle><DialogDescription>Select labels, then save. Renaming or deleting a label changes it everywhere in this scope.</DialogDescription></DialogHeader>
-      <Input type="search" aria-label="Search labels" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <fieldset disabled={save.isPending} className="flex max-h-64 flex-col gap-2 overflow-auto">
-        <legend className="sr-only">Assigned labels</legend>
-        {shown.map((one) => <div key={one.id} className="flex items-center gap-2">
-          <label className="flex min-w-0 flex-1 items-center gap-2"><input type="checkbox" checked={draft.includes(one.id)} onChange={() => setDraft((now) => toggleLabel(now, one.id))} /><LabelBadge label={one} /></label>
-          <Button type="button" variant="ghost" size="sm" aria-label={`Edit label ${one.name}`} onClick={() => setEditor({ kind: "edit", label: one })}>Edit</Button>
-        </div>)}
-        {shown.length === 0 ? <p className="text-sm text-muted-foreground">No labels match.</p> : null}
-        <Button type="button" variant="outline" onClick={() => setEditor({ kind: "create" })}>New label</Button>
-      </fieldset>
-      {editor.kind === "none" ? null : <LabelEditor key={editor.kind === "edit" ? editor.label.id : "new"} labels={labels} label={editor.kind === "edit" ? editor.label : null} onClose={() => setEditor({ kind: "none" })} onCreated={(id) => setDraft((now) => [...now, id])} />}
-      {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+      <DialogBody className="space-y-3">
+        <Input type="search" aria-label="Search labels" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <fieldset disabled={save.isPending} className="flex flex-col gap-2">
+          <legend className="sr-only">Assigned labels</legend>
+          {shown.map((one) => <div key={one.id} className="flex items-center gap-2">
+            <label className="flex min-w-0 flex-1 items-center gap-2"><input type="checkbox" checked={draft.includes(one.id)} onChange={() => setDraft((now) => toggleLabel(now, one.id))} /><LabelBadge label={one} /></label>
+            <Button type="button" variant="ghost" size="sm" aria-label={`Edit label ${one.name}`} onClick={() => setEditor({ kind: "edit", label: one })}>Edit</Button>
+          </div>)}
+          {shown.length === 0 ? <p className="text-sm text-muted-foreground">No labels match.</p> : null}
+          <Button type="button" variant="outline" onClick={() => setEditor({ kind: "create" })}>New label</Button>
+        </fieldset>
+        {editor.kind === "none" ? null : <LabelEditor key={editor.kind === "edit" ? editor.label.id : "new"} labels={labels} label={editor.kind === "edit" ? editor.label : null} onClose={() => setEditor({ kind: "none" })} onCreated={(id) => setDraft((now) => [...now, id])} />}
+        {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+      </DialogBody>
       <DialogFooter><Button type="button" disabled={save.isPending || editor.kind !== "none"} onClick={() => save.mutate()}>{save.isPending ? "Saving…" : "Save labels"}</Button><Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>Cancel</Button></DialogFooter>
     </DialogContent>
   </Dialog>;

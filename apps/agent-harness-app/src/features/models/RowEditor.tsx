@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
+import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
@@ -155,7 +156,7 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
   return (
     <form
       aria-label={title}
-      className="flex flex-col gap-4"
+      data-dialog-form=""
       data-slot="row-editor"
       onSubmit={(event) => {
         event.preventDefault();
@@ -164,7 +165,11 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
         }
       }}
     >
-      <SettingsCategory title={title} description={row?.origin === "patched" ? "A shipped row: only what you change is written to your file." : undefined}>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        {row?.origin === "patched" ? <DialogDescription>A shipped row: only what you change is written to your file.</DialogDescription> : null}
+      </DialogHeader>
+      <DialogBody className="space-y-4">
         <SettingsGroup>
           {isNew ? (
             <div className="flex flex-wrap items-end gap-3 p-3">
@@ -216,48 +221,62 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
             </div>
           )}
         </SettingsGroup>
-      </SettingsCategory>
 
-      {kind === KIND.Link ? (
-        <SettingsCategory title="What it serves" description="Left: what it inherits from the model and the provider. Right: what this provider model sets itself; leave it empty to inherit.">
-          <SettingsGroup>
-            <div className="hidden grid-cols-[1fr_1fr_1fr] gap-3 px-3 pt-3 text-xs font-medium text-muted-foreground sm:grid">
-              <span>Field</span>
-              <span>Inherited</span>
-              <span>Own override</span>
-            </div>
-            {views.map((view) => (
-              <div key={view.field.id} className="grid gap-2 p-3 sm:grid-cols-[1fr_1fr_1fr]" data-field={view.field.id} data-overridden={(draft[view.field.id] ?? "") !== ""}>
-                <span className="text-sm">{view.field.label}</span>
-                <span className="text-sm text-muted-foreground" data-slot="inherited">
-                  {view.inherited === "" ? "Nothing" : view.inherited}
-                  {view.inherited !== "" && view.source !== null ? <span className="block text-xs">from {LAYER_NAME[view.source] ?? view.source}</span> : null}
-                </span>
-                <span className="flex flex-col gap-1">
-                  {box(view.field, "", view.inherited)}
-                  {errors[view.field.id] === undefined ? null : <span className="text-xs text-destructive">{errors[view.field.id]}</span>}
-                  {(draft[view.field.id] ?? "") === "" ? null : (
-                    <Button type="button" size="sm" variant="ghost" className="self-start" aria-label={`Reset ${view.field.label} to inherited`} onClick={() => set(view.field, "")}>
-                      Reset to inherited
-                    </Button>
-                  )}
-                </span>
+        {kind === KIND.Link ? (
+          <SettingsCategory title="What it serves" description="Left: what it inherits from the model and the provider. Right: what this provider model sets itself; leave it empty to inherit.">
+            <SettingsGroup>
+              <div className="hidden grid-cols-[1fr_1fr_1fr] gap-3 px-3 pt-3 text-xs font-medium text-muted-foreground sm:grid">
+                <span>Field</span>
+                <span>Inherited</span>
+                <span>Own override</span>
               </div>
+              {views.map((view) => (
+                <div key={view.field.id} className="grid gap-2 p-3 sm:grid-cols-[1fr_1fr_1fr]" data-field={view.field.id} data-overridden={(draft[view.field.id] ?? "") !== ""}>
+                  <span className="text-sm">{view.field.label}</span>
+                  <span className="text-sm text-muted-foreground" data-slot="inherited">
+                    {view.inherited === "" ? "Nothing" : view.inherited}
+                    {view.inherited !== "" && view.source !== null ? <span className="block text-xs">from {LAYER_NAME[view.source] ?? view.source}</span> : null}
+                  </span>
+                  <span className="flex flex-col gap-1">
+                    {box(view.field, "", view.inherited)}
+                    {errors[view.field.id] === undefined ? null : <span className="text-xs text-destructive">{errors[view.field.id]}</span>}
+                    {(draft[view.field.id] ?? "") === "" ? null : (
+                      <Button type="button" size="sm" variant="ghost" className="self-start" aria-label={`Reset ${view.field.label} to inherited`} onClick={() => set(view.field, "")}>
+                        Reset to inherited
+                      </Button>
+                    )}
+                  </span>
+                </div>
+              ))}
+            </SettingsGroup>
+          </SettingsCategory>
+        ) : null}
+
+        {problems.length > 0 ? (
+          <ul className="flex flex-col gap-1 text-sm text-destructive" aria-label="Problems with the form">
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
             ))}
-          </SettingsGroup>
-        </SettingsCategory>
-      ) : null}
+          </ul>
+        ) : null}
+        {failure === null ? null : <ProblemAlert message={failure} />}
 
-      {problems.length > 0 ? (
-        <ul className="flex flex-col gap-1 text-sm text-destructive" aria-label="Problems with the form">
-          {problems.map((problem) => (
-            <li key={problem}>{problem}</li>
-          ))}
-        </ul>
-      ) : null}
-      {failure === null ? null : <ProblemAlert message={failure} />}
-
-      <div className="flex gap-2">
+        {row === null ? null : (
+          <details className="rounded-xl border p-3" data-slot="yaml-view">
+            <summary className="cursor-pointer text-sm font-medium">YAML of this row</summary>
+            <pre className="mt-2 max-h-72 overflow-auto text-xs" aria-label="YAML of the row">{toYaml(fieldsOf(row))}</pre>
+            <label className="mt-3 flex flex-col gap-1 text-sm">
+              Patch (JSON; a field set to null is cleared)
+              <Textarea value={patchText} rows={4} placeholder={'{"overrides": {"input": {"modalities": ["text"]}}}'} onChange={(event) => setPatchText(event.target.value)} />
+            </label>
+            {patchError === null ? null : <p className="mt-1 text-sm text-destructive">{patchError}</p>}
+            <Button type="button" size="sm" variant="outline" className="mt-2" disabled={patchText.trim() === "" || saving} onClick={applyPatch}>
+              Apply patch
+            </Button>
+          </details>
+        )}
+      </DialogBody>
+      <DialogFooter>
         <Button type="submit" disabled={!canSave}>
           {saving ? <Spinner className="mr-1 size-3.5" /> : null}
           Save
@@ -265,22 +284,7 @@ export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-      </div>
-
-      {row === null ? null : (
-        <details className="rounded-xl border p-3" data-slot="yaml-view">
-          <summary className="cursor-pointer text-sm font-medium">YAML of this row</summary>
-          <pre className="mt-2 max-h-72 overflow-auto text-xs" aria-label="YAML of the row">{toYaml(fieldsOf(row))}</pre>
-          <label className="mt-3 flex flex-col gap-1 text-sm">
-            Patch (JSON; a field set to null is cleared)
-            <Textarea value={patchText} rows={4} placeholder={'{"overrides": {"input": {"modalities": ["text"]}}}'} onChange={(event) => setPatchText(event.target.value)} />
-          </label>
-          {patchError === null ? null : <p className="mt-1 text-sm text-destructive">{patchError}</p>}
-          <Button type="button" size="sm" variant="outline" className="mt-2" disabled={patchText.trim() === "" || saving} onClick={applyPatch}>
-            Apply patch
-          </Button>
-        </details>
-      )}
+      </DialogFooter>
     </form>
   );
 }

@@ -8,7 +8,7 @@ import { NewProjectForm } from "../settings/ProjectsTab";
 export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent scrollable className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
           <DialogDescription>A project has a folder of its own and keeps one or many repos. Linked folders stay where they are.</DialogDescription>

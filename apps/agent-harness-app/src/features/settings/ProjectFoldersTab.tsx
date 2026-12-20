@@ -5,7 +5,7 @@ import { useEffect, useReducer, useState } from "react";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -65,6 +65,7 @@ export function AddProjectFolderForm({ projectId, onAdded }: { projectId: string
   };
   return (
     <form
+      data-dialog-form=""
       aria-label="Add a folder"
       onSubmit={(event) => {
         event.preventDefault();
@@ -73,37 +74,41 @@ export function AddProjectFolderForm({ projectId, onAdded }: { projectId: string
         }
       }}
     >
-      <SharedFolderList
-        state={picker}
-        onPick={(chosen) => {
-          setPath(chosen);
-          dispatch({ kind: FolderPickerEventKind.Pick, path: chosen });
-        }}
-      />
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="project-folder-path">Folder</FieldLabel>
-          <div className="flex gap-2">
-            <Input id="project-folder-path" value={path} placeholder={String.raw`C:\Users\you\Documents\project`} autoComplete="off" onChange={(event) => {
-                setPath(event.target.value);
-                dispatch({ kind: FolderPickerEventKind.EditPath, path: event.target.value });
-              }}
-            />
-            {native.canPickFolder() ? (
-              <Button type="button" variant="outline" onClick={() => void browse()}>
-                <FolderOpenIcon aria-hidden="true" data-icon="inline-start" />
-                Browse
-              </Button>
-            ) : null}
-          </div>
-          <FieldDescription>The folder's full path on the machine the engine runs on. It must exist.</FieldDescription>
-        </Field>
-      </FieldGroup>
-      {add.isError ? <div className="mt-3"><ProblemAlert message={messageOf(add.error)} /></div> : null}
-      <Button type="submit" className="mt-3" disabled={add.isPending || path.trim() === ""}>
-        {add.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
-        Add folder
-      </Button>
+      <DialogBody>
+        <SharedFolderList
+          state={picker}
+          onPick={(chosen) => {
+            setPath(chosen);
+            dispatch({ kind: FolderPickerEventKind.Pick, path: chosen });
+          }}
+        />
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="project-folder-path">Folder</FieldLabel>
+            <div className="flex gap-2">
+              <Input id="project-folder-path" value={path} placeholder={String.raw`C:\Users\you\Documents\project`} autoComplete="off" onChange={(event) => {
+                  setPath(event.target.value);
+                  dispatch({ kind: FolderPickerEventKind.EditPath, path: event.target.value });
+                }}
+              />
+              {native.canPickFolder() ? (
+                <Button type="button" variant="outline" onClick={() => void browse()}>
+                  <FolderOpenIcon aria-hidden="true" data-icon="inline-start" />
+                  Browse
+                </Button>
+              ) : null}
+            </div>
+            <FieldDescription>The folder's full path on the machine the engine runs on. It must exist.</FieldDescription>
+          </Field>
+        </FieldGroup>
+        {add.isError ? <div className="mt-3"><ProblemAlert message={messageOf(add.error)} /></div> : null}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={add.isPending || path.trim() === ""}>
+          {add.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+          Add folder
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
@@ -220,7 +225,7 @@ export function ProjectFoldersTab({ projectId }: { projectId: string }) {
         fields={detail.shown === null ? [] : repoDetailFields(detail.shown)}
       />
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent scrollable className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add a folder for this project</DialogTitle>
             <DialogDescription>The model can read it in this project, and a write there asks first. Keys and credentials in it stay unreadable.</DialogDescription>

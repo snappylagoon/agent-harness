@@ -6,7 +6,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DefaultMark } from "@/components/ui/default-mark";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { useClient } from "../../client/ClientProvider";
@@ -171,23 +171,25 @@ export function FlowDialog({ flow }: { flow: ReturnType<typeof useCommunityFlow>
   const update = state.target.kind === FlowKind.Update;
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : flow.close())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg" aria-label={`${TITLES[state.target.kind]} ${targetName(state.target)}`}>
+      <DialogContent scrollable className="sm:max-w-lg" aria-label={`${TITLES[state.target.kind]} ${targetName(state.target)}`}>
         <DialogHeader>
           <DialogTitle>
             {TITLES[state.target.kind]} {state.target.kind === FlowKind.Url ? "" : targetName(state.target)}
           </DialogTitle>
           <DialogDescription>{state.phase === FlowPhase.Warning ? targetName(state.target) : "Read what it asks for, then decide."}</DialogDescription>
         </DialogHeader>
-        {state.phase === FlowPhase.Warning ? (
-          <p role="alert" className="text-sm text-destructive">
-            This plugin was not reviewed. Nobody checked it.
-          </p>
-        ) : null}
-        {state.phase === FlowPhase.Inspecting ? <p role="status" className="text-sm">Looking at it.</p> : null}
-        {state.phase === FlowPhase.NeedsTrust || state.phase === FlowPhase.Installing ? <ApprovalBody approval={state.approval} /> : null}
-        {state.phase === FlowPhase.Installing ? <p role="status" className="text-sm">{update ? "Updating." : "Installing."}</p> : null}
-        {state.phase === FlowPhase.Done ? <p role="status" className="text-sm">{state.message}</p> : null}
-        {state.phase === FlowPhase.Failed ? <ProblemAlert message={state.message} /> : null}
+        <DialogBody className="space-y-4">
+          {state.phase === FlowPhase.Warning ? (
+            <p role="alert" className="text-sm text-destructive">
+              This plugin was not reviewed. Nobody checked it.
+            </p>
+          ) : null}
+          {state.phase === FlowPhase.Inspecting ? <p role="status" className="text-sm">Looking at it.</p> : null}
+          {state.phase === FlowPhase.NeedsTrust || state.phase === FlowPhase.Installing ? <ApprovalBody approval={state.approval} /> : null}
+          {state.phase === FlowPhase.Installing ? <p role="status" className="text-sm">{update ? "Updating." : "Installing."}</p> : null}
+          {state.phase === FlowPhase.Done ? <p role="status" className="text-sm">{state.message}</p> : null}
+          {state.phase === FlowPhase.Failed ? <ProblemAlert message={state.message} /> : null}
+        </DialogBody>
         <DialogFooter>
           {state.phase === FlowPhase.Warning ? <Button type="button" variant="destructive" onClick={flow.confirmWarning}>I understand. Continue</Button> : null}
           {state.phase === FlowPhase.NeedsTrust ? <Button type="button" onClick={flow.approve}>{update ? "Approve and update" : "Approve and install"}</Button> : null}
@@ -207,12 +209,14 @@ export function UrlDialog({ onContinue, onClose }: { onContinue: (url: string) =
   const ready = url.trim() !== "";
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="sm:max-w-lg" aria-label="Add from GitHub URL">
+      <DialogContent scrollable className="sm:max-w-lg" aria-label="Add from GitHub URL">
         <DialogHeader>
           <DialogTitle>Add from GitHub URL</DialogTitle>
           <DialogDescription>Type the GitHub address of a plugin, for example https://github.com/owner/repo.</DialogDescription>
         </DialogHeader>
-        <Input type="url" value={url} placeholder="https://github.com/owner/repo" aria-label="GitHub URL" onChange={(event) => setUrl(event.target.value)} />
+        <DialogBody className="space-y-4">
+          <Input type="url" value={url} placeholder="https://github.com/owner/repo" aria-label="GitHub URL" onChange={(event) => setUrl(event.target.value)} />
+        </DialogBody>
         <DialogFooter>
           <Button type="button" disabled={!ready} onClick={() => onContinue(url.trim())}>Continue</Button>
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>

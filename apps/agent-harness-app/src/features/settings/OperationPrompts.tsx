@@ -64,7 +64,7 @@ export function OperationPrompts({ aspect, value, onChange }: { aspect: Catalogu
       )}
       <Dialog open={open !== null} onOpenChange={(next) => (next ? undefined : setOpen(null))}>
         {open === null ? null : (
-          <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-auto sm:max-w-3xl">
+          <DialogContent scrollable className="sm:max-w-3xl">
             <DialogHeader>
               <DialogTitle>{open.layer === "type" ? `${operationLabel(open.operation)} prompt for this type` : `${operationLabel(open.operation)} prompt, global file`}</DialogTitle>
               <DialogDescription>

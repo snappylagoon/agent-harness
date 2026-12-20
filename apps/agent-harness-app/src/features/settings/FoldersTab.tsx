@@ -8,7 +8,7 @@ import { FolderOrigin, FolderScope } from "@agent-harness/core/SessionFolders";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -139,6 +139,7 @@ export function AddFolderForm({ onAdded, sessionId = null }: { onAdded: () => vo
   };
   return (
     <form
+      data-dialog-form=""
       aria-label="Add a folder"
       onSubmit={(event) => {
         event.preventDefault();
@@ -147,45 +148,49 @@ export function AddFolderForm({ onAdded, sessionId = null }: { onAdded: () => vo
         }
       }}
     >
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="folder-path">Folder</FieldLabel>
-          <div className="flex gap-2">
-            <Input id="folder-path" value={path} placeholder={String.raw`C:\Users\you\Documents\project`} autoComplete="off" onChange={(event) => setPath(event.target.value)} />
-            {native.canPickFolder() ? (
-              <Button type="button" variant="outline" onClick={() => void browse()}>
-                <FolderOpenIcon aria-hidden="true" data-icon="inline-start" />
-                Browse
-              </Button>
-            ) : null}
-          </div>
-          <FieldDescription>The folder's full path on the machine the engine runs on. It must exist.</FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="folder-access">What the model may do there</FieldLabel>
-          <NativeSelect id="folder-access" value={access} onChange={(event) => setAccess(event.target.value as FolderAccess)}>
-            <option value="ask">{ACCESS_LABEL.ask}</option>
-            <option value="full">{ACCESS_LABEL.full}</option>
-          </NativeSelect>
-          <FieldDescription>{ACCESS_LEGEND[access]}</FieldDescription>
-        </Field>
-        {sessionId === null ? null : (
+      <DialogBody>
+        <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="folder-scope">Where to add it</FieldLabel>
-            <NativeSelect id="folder-scope" value={scope} onChange={(event) => setScope(event.target.value as FolderScope)}>
-              {SCOPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </NativeSelect>
-            <FieldDescription>{scope === FolderScope.Chat ? "Only this chat reaches it. A new chat does not get it." : "It joins the Global list, which every new chat starts with, and this chat's list."}</FieldDescription>
+            <FieldLabel htmlFor="folder-path">Folder</FieldLabel>
+            <div className="flex gap-2">
+              <Input id="folder-path" value={path} placeholder={String.raw`C:\Users\you\Documents\project`} autoComplete="off" onChange={(event) => setPath(event.target.value)} />
+              {native.canPickFolder() ? (
+                <Button type="button" variant="outline" onClick={() => void browse()}>
+                  <FolderOpenIcon aria-hidden="true" data-icon="inline-start" />
+                  Browse
+                </Button>
+              ) : null}
+            </div>
+            <FieldDescription>The folder's full path on the machine the engine runs on. It must exist.</FieldDescription>
           </Field>
-        )}
-      </FieldGroup>
-      {add.isError ? <div className="mt-3"><ProblemAlert message={messageOf(add.error)} /></div> : null}
-      <Button type="submit" className="mt-3" disabled={add.isPending || path.trim() === ""}>
-        {add.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
-        Add folder
-      </Button>
+          <Field>
+            <FieldLabel htmlFor="folder-access">What the model may do there</FieldLabel>
+            <NativeSelect id="folder-access" value={access} onChange={(event) => setAccess(event.target.value as FolderAccess)}>
+              <option value="ask">{ACCESS_LABEL.ask}</option>
+              <option value="full">{ACCESS_LABEL.full}</option>
+            </NativeSelect>
+            <FieldDescription>{ACCESS_LEGEND[access]}</FieldDescription>
+          </Field>
+          {sessionId === null ? null : (
+            <Field>
+              <FieldLabel htmlFor="folder-scope">Where to add it</FieldLabel>
+              <NativeSelect id="folder-scope" value={scope} onChange={(event) => setScope(event.target.value as FolderScope)}>
+                {SCOPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </NativeSelect>
+              <FieldDescription>{scope === FolderScope.Chat ? "Only this chat reaches it. A new chat does not get it." : "It joins the Global list, which every new chat starts with, and this chat's list."}</FieldDescription>
+            </Field>
+          )}
+        </FieldGroup>
+        {add.isError ? <div className="mt-3"><ProblemAlert message={messageOf(add.error)} /></div> : null}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={add.isPending || path.trim() === ""}>
+          {add.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+          Add folder
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
@@ -359,7 +364,7 @@ export function FoldersTab({ sessionId = null }: { sessionId?: string | null }) 
         ]}
       />
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent scrollable className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{sessionId === null ? "Add a folder for the model" : "Add a folder for this chat"}</DialogTitle>
             <DialogDescription>

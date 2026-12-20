@@ -3,7 +3,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { isAgentError } from "@agent-harness/client-sdk";
@@ -127,29 +127,31 @@ export function ToolGroupEditorDialog({ initial, current, tools, onClose }: { re
   const taken = nameError(state);
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : dispatch({ kind: EditorEventKind.Cancel }))}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent scrollable className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{draft.id === null ? "New tool group" : `Edit ${draft.name}`}</DialogTitle>
           <DialogDescription>A name for tools that belong together. A member is a tool name or a pattern such as browser_*; it is resolved against the tools mounted now.</DialogDescription>
         </DialogHeader>
-        {isOutdated(state) ? <p role="status" data-slot="outdated-notice" className="rounded-md border px-2 py-1 text-xs">The tools or this group changed while you were editing. The matches shown are current: check them before you save.</p> : null}
-        {state.phase === EditorPhase.Failed ? <ProblemAlert message={state.error.message} /> : null}
-        <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            Name
-            <Input aria-label="Group name" aria-invalid={taken !== null} className="h-(--chrome-control-height)" maxLength={80} value={draft.name} disabled={saving} onChange={(event) => change({ name: event.target.value })} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Description
-            <Textarea aria-label="Group description" rows={2} maxLength={300} value={draft.description} disabled={saving} onChange={(event) => change({ description: event.target.value })} />
-          </label>
-          <section aria-label="Group members" className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">Members</h3>
-            <Members members={draft.members} toolNames={tools} onRemove={(member) => change({ members: draft.members.filter((one) => one !== member) })} />
-            <ToolPicker toolNames={tools} members={draft.members} onAdd={(name) => change({ members: [...draft.members, name] })} />
-            <PatternBox toolNames={tools} onAdd={(pattern) => change({ members: draft.members.includes(pattern) ? draft.members : [...draft.members, pattern] })} />
-          </section>
-        </div>
+        <DialogBody className="space-y-4">
+          {isOutdated(state) ? <p role="status" data-slot="outdated-notice" className="rounded-md border px-2 py-1 text-xs">The tools or this group changed while you were editing. The matches shown are current: check them before you save.</p> : null}
+          {state.phase === EditorPhase.Failed ? <ProblemAlert message={state.error.message} /> : null}
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-sm">
+              Name
+              <Input aria-label="Group name" aria-invalid={taken !== null} className="h-(--chrome-control-height)" maxLength={80} value={draft.name} disabled={saving} onChange={(event) => change({ name: event.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Description
+              <Textarea aria-label="Group description" rows={2} maxLength={300} value={draft.description} disabled={saving} onChange={(event) => change({ description: event.target.value })} />
+            </label>
+            <section aria-label="Group members" className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Members</h3>
+              <Members members={draft.members} toolNames={tools} onRemove={(member) => change({ members: draft.members.filter((one) => one !== member) })} />
+              <ToolPicker toolNames={tools} members={draft.members} onAdd={(name) => change({ members: [...draft.members, name] })} />
+              <PatternBox toolNames={tools} onAdd={(pattern) => change({ members: draft.members.includes(pattern) ? draft.members : [...draft.members, pattern] })} />
+            </section>
+          </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => dispatch({ kind: EditorEventKind.Cancel })}>Cancel</Button>
           <Button type="button" disabled={!canSave(state)} onClick={submit}>{saving ? "Saving" : "Save"}</Button>

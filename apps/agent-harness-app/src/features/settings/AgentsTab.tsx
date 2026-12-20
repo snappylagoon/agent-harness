@@ -9,7 +9,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -79,7 +79,7 @@ const refreshKey = ["agents"] as const;
 function Badges({ agent }: { agent: AgentRow }) {
   return (
     <span className="flex flex-wrap gap-1">
-      <TargetLabels targetId={agent.id} name={agent.name} />
+      <TargetLabels catalogue targetId={agent.id} name={agent.name} />
       <Badge variant="outline" data-slot="agent-origin">{originLabel(agent.origin)}</Badge>
       {agent.version === null ? null : <Badge variant="secondary" data-slot="agent-version">v {agent.version}</Badge>}
       {missingText(agent.missing) === "" ? null : <Badge variant="outline" className="border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-400">Missing on this machine</Badge>}
@@ -236,100 +236,102 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{agent === null ? "New agent" : view ? agent.name : duplicating ? "Duplicate agent" : `Edit ${agent.name}`}</DialogTitle>
           <DialogDescription>
             {view ? "A shipped or bundle agent cannot be edited. Duplicate it to make your own." : "The form and the YAML are the same document. The file never carries a command, an address or a secret."}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2" role="group" aria-label="Editor view">
-          <Button type="button" size="sm" variant={mode === "form" ? "default" : "outline"} aria-pressed={mode === "form"} disabled={check.isPending} onClick={() => (mode === "form" ? undefined : void sideOf("form"))}>
-            Form
-          </Button>
-          <Button type="button" size="sm" variant={mode === "yaml" ? "default" : "outline"} aria-pressed={mode === "yaml"} disabled={check.isPending} onClick={() => (mode === "yaml" ? undefined : void sideOf("yaml"))}>
-            YAML
-          </Button>
-        </div>
-        {mode === "form" ? (
-          <form
-            aria-label="Agent form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              save.mutate();
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="agent-name">Name</FieldLabel>
-                <Input id="agent-name" value={form.agent} readOnly={view} placeholder="code-reviewer" onChange={(event) => set("agent", event.target.value)} />
-                <FieldDescription>Lowercase words joined by hyphens. It is the file name and the id in the picker.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="agent-description">Description</FieldLabel>
-                <Input id="agent-description" value={form.description} readOnly={view} placeholder="What it is for" onChange={(event) => set("description", event.target.value)} />
-                <FieldDescription>One line. The picker shows it.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="agent-instructions">Instructions</FieldLabel>
-                <Textarea id="agent-instructions" rows={6} value={form.instructions} readOnly={view} onChange={(event) => set("instructions", event.target.value)} />
-              </Field>
-              {agent !== null && !duplicating ? <AgentPersonality agentId={agent.id} /> : <Field>
-                <FieldLabel htmlFor="agent-personality">Personality</FieldLabel>
-                <PersonalityPicker id="agent-personality" value={form.personality || null} onChange={(choice) => set("personality", choice ?? "")} />
-              </Field>}
-              <Field>
-                <FieldLabel htmlFor="agent-model">Model</FieldLabel>
-                <ModelPicker id="agent-model" ariaLabel="Model" variant="field" storageKey={FIELD_STORAGE_KEY} value={form.model} emptyLabel="The session's own model" disabled={view} onChange={(address) => set("model", address)} />
-                <FieldDescription>The model the agent asks for. Left empty, the session's own model is used.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="agent-browser-profile">Browser profile</FieldLabel>
-                <EntityPicker allowUnknown clearLabel="No profile" kind="browser_profiles" id="agent-browser-profile" ariaLabel="Browser profile" placeholder="No profile" value={form.browserProfile === "" ? null : form.browserProfile} disabled={view} onChange={(name) => set("browserProfile", name)} />
-                <FieldDescription>Limits which sites the agent's browser may open. It narrows the session type's profile, never widens it. A name that does not exist adds no restriction.</FieldDescription>
-              </Field>
-              {ENTITY_FIELDS.map((one) => (
-                <Field key={one.key}>
-                  <FieldLabel htmlFor={`agent-${one.key}`}>{one.label}</FieldLabel>
-                  <EntityPicker multiple allowUnknown kind={one.kind} id={`agent-${one.key}`} ariaLabel={one.label} placeholder={one.placeholder} value={words(form[one.key])} disabled={view} onChange={(names) => set(one.key, names.join(", "))} />
-                  <FieldDescription>{one.hint}</FieldDescription>
+        <DialogBody className="space-y-4">
+          <div className="flex gap-2" role="group" aria-label="Editor view">
+            <Button type="button" size="sm" variant={mode === "form" ? "default" : "outline"} aria-pressed={mode === "form"} disabled={check.isPending} onClick={() => (mode === "form" ? undefined : void sideOf("form"))}>
+              Form
+            </Button>
+            <Button type="button" size="sm" variant={mode === "yaml" ? "default" : "outline"} aria-pressed={mode === "yaml"} disabled={check.isPending} onClick={() => (mode === "yaml" ? undefined : void sideOf("yaml"))}>
+              YAML
+            </Button>
+          </div>
+          {mode === "form" ? (
+            <form
+              aria-label="Agent form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                save.mutate();
+              }}
+            >
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="agent-name">Name</FieldLabel>
+                  <Input id="agent-name" value={form.agent} readOnly={view} placeholder="code-reviewer" onChange={(event) => set("agent", event.target.value)} />
+                  <FieldDescription>Lowercase words joined by hyphens. It is the file name and the id in the picker.</FieldDescription>
                 </Field>
+                <Field>
+                  <FieldLabel htmlFor="agent-description">Description</FieldLabel>
+                  <Input id="agent-description" value={form.description} readOnly={view} placeholder="What it is for" onChange={(event) => set("description", event.target.value)} />
+                  <FieldDescription>One line. The picker shows it.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="agent-instructions">Instructions</FieldLabel>
+                  <Textarea id="agent-instructions" rows={6} value={form.instructions} readOnly={view} onChange={(event) => set("instructions", event.target.value)} />
+                </Field>
+                {agent !== null && !duplicating ? <AgentPersonality agentId={agent.id} /> : <Field>
+                  <FieldLabel htmlFor="agent-personality">Personality</FieldLabel>
+                  <PersonalityPicker id="agent-personality" value={form.personality || null} onChange={(choice) => set("personality", choice ?? "")} />
+                </Field>}
+                <Field>
+                  <FieldLabel htmlFor="agent-model">Model</FieldLabel>
+                  <ModelPicker id="agent-model" ariaLabel="Model" variant="field" storageKey={FIELD_STORAGE_KEY} value={form.model} emptyLabel="The session's own model" disabled={view} onChange={(address) => set("model", address)} />
+                  <FieldDescription>The model the agent asks for. Left empty, the session's own model is used.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="agent-browser-profile">Browser profile</FieldLabel>
+                  <EntityPicker allowUnknown clearLabel="No profile" kind="browser_profiles" id="agent-browser-profile" ariaLabel="Browser profile" placeholder="No profile" value={form.browserProfile === "" ? null : form.browserProfile} disabled={view} onChange={(name) => set("browserProfile", name)} />
+                  <FieldDescription>Limits which sites the agent's browser may open. It narrows the session type's profile, never widens it. A name that does not exist adds no restriction.</FieldDescription>
+                </Field>
+                {ENTITY_FIELDS.map((one) => (
+                  <Field key={one.key}>
+                    <FieldLabel htmlFor={`agent-${one.key}`}>{one.label}</FieldLabel>
+                    <EntityPicker multiple allowUnknown kind={one.kind} id={`agent-${one.key}`} ariaLabel={one.label} placeholder={one.placeholder} value={words(form[one.key])} disabled={view} onChange={(names) => set(one.key, names.join(", "))} />
+                    <FieldDescription>{one.hint}</FieldDescription>
+                  </Field>
+                ))}
+                <Field>
+                  <FieldLabel htmlFor="agent-access">Tool access</FieldLabel>
+                  <NativeSelect id="agent-access" value={form.access} disabled={view} onChange={(event) => set("access", event.target.value)}>
+                    {ACCESS_CHOICES.map((one) => (
+                      <NativeSelectOption key={one.value} value={one.value}>{one.label}</NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <FieldDescription>The most a tool may do. An agent can only narrow what the session allows.</FieldDescription>
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="agent-max-steps">Step limit</FieldLabel>
+                    <Input id="agent-max-steps" inputMode="numeric" value={form.maxSteps} readOnly={view} onChange={(event) => set("maxSteps", event.target.value)} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="agent-max-seconds">Time limit (seconds)</FieldLabel>
+                    <Input id="agent-max-seconds" inputMode="numeric" value={form.maxSeconds} readOnly={view} onChange={(event) => set("maxSeconds", event.target.value)} />
+                  </Field>
+                </div>
+              </FieldGroup>
+            </form>
+          ) : (
+            <Textarea aria-label="Agent YAML" className="min-h-64 font-mono text-xs" spellCheck={false} value={yaml} readOnly={view} onChange={(event) => setYaml(event.target.value)} />
+          )}
+          {missing === null ? null : <MissingPanel missing={missing} />}
+          {problems.length > 0 ? (
+            <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the agent">
+              {problems.map((one) => (
+                <li key={one}>{one}</li>
               ))}
-              <Field>
-                <FieldLabel htmlFor="agent-access">Tool access</FieldLabel>
-                <NativeSelect id="agent-access" value={form.access} disabled={view} onChange={(event) => set("access", event.target.value)}>
-                  {ACCESS_CHOICES.map((one) => (
-                    <NativeSelectOption key={one.value} value={one.value}>{one.label}</NativeSelectOption>
-                  ))}
-                </NativeSelect>
-                <FieldDescription>The most a tool may do. An agent can only narrow what the session allows.</FieldDescription>
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field>
-                  <FieldLabel htmlFor="agent-max-steps">Step limit</FieldLabel>
-                  <Input id="agent-max-steps" inputMode="numeric" value={form.maxSteps} readOnly={view} onChange={(event) => set("maxSteps", event.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="agent-max-seconds">Time limit (seconds)</FieldLabel>
-                  <Input id="agent-max-seconds" inputMode="numeric" value={form.maxSeconds} readOnly={view} onChange={(event) => set("maxSeconds", event.target.value)} />
-                </Field>
-              </div>
-            </FieldGroup>
-          </form>
-        ) : (
-          <Textarea aria-label="Agent YAML" className="min-h-64 font-mono text-xs" spellCheck={false} value={yaml} readOnly={view} onChange={(event) => setYaml(event.target.value)} />
-        )}
-        {missing === null ? null : <MissingPanel missing={missing} />}
-        {problems.length > 0 ? (
-          <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the agent">
-            {problems.map((one) => (
-              <li key={one}>{one}</li>
-            ))}
-          </ul>
-        ) : null}
-        {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
-        {check.isError ? <ProblemAlert message={messageOf(check.error)} /> : null}
-        {history && agent !== null && editingId !== undefined ? <AgentHistory agent={agent} onRestored={onSaved} /> : null}
+            </ul>
+          ) : null}
+          {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+          {check.isError ? <ProblemAlert message={messageOf(check.error)} /> : null}
+          {history && agent !== null && editingId !== undefined ? <AgentHistory agent={agent} onRestored={onSaved} /> : null}
+        </DialogBody>
         <DialogFooter>
           {agent !== null && editingId !== undefined && !duplicating ? (
             <Button type="button" variant="outline" aria-pressed={history} onClick={() => setHistory(!history)}>History</Button>
@@ -355,7 +357,11 @@ function EditorOf({ agent, taken, onClose, onSaved }: { agent: AgentRow; taken: 
   if (detail.isError) {
     return (
       <Dialog open onOpenChange={onClose}>
-        <DialogContent><ProblemAlert message={messageOf(detail.error)} /></DialogContent>
+        <DialogContent scrollable showCloseButton={false}>
+          <DialogHeader><DialogTitle>Could not load the agent</DialogTitle></DialogHeader>
+          <DialogBody><ProblemAlert message={messageOf(detail.error)} /></DialogBody>
+          <DialogFooter showCloseButton />
+        </DialogContent>
       </Dialog>
     );
   }
@@ -383,28 +389,30 @@ function ExportDialog({ agent, onClose }: { agent: AgentRow; onClose: () => void
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Export {agent.name}</DialogTitle>
           <DialogDescription>The text of its file, to share. It holds no command, address, path or secret.</DialogDescription>
         </DialogHeader>
-        <Field orientation="horizontal">
-          <Switch id="agent-include-skills" checked={withSkills} onCheckedChange={setWithSkills} aria-label="Include skills" />
-          <FieldLabel htmlFor="agent-include-skills">Include skills</FieldLabel>
-        </Field>
-        <FieldDescription>Write the skills it names inside the file, so the person who imports it does not need them. Secret references that belong to this machine become placeholder names.</FieldDescription>
-        {out.isError ? <ProblemAlert message={messageOf(out.error)} /> : null}
-        {out.isPending ? <Spinner className="size-4" /> : null}
-        {out.data === undefined ? null : (
-          <>
-            <Textarea aria-label="Exported YAML" className="min-h-48 font-mono text-xs" readOnly spellCheck={false} value={out.data.yaml} />
-            {out.data.omitted.length === 0 ? null : (
-              <p className="text-sm text-muted-foreground" role="status">
-                Left as references: {out.data.omitted.map((one) => `${one.name} (${one.reason})`).join(", ")}.
-              </p>
-            )}
-          </>
-        )}
+        <DialogBody className="space-y-4">
+          <Field orientation="horizontal">
+            <Switch id="agent-include-skills" checked={withSkills} onCheckedChange={setWithSkills} aria-label="Include skills" />
+            <FieldLabel htmlFor="agent-include-skills">Include skills</FieldLabel>
+          </Field>
+          <FieldDescription>Write the skills it names inside the file, so the person who imports it does not need them. Secret references that belong to this machine become placeholder names.</FieldDescription>
+          {out.isError ? <ProblemAlert message={messageOf(out.error)} /> : null}
+          {out.isPending ? <Spinner className="size-4" /> : null}
+          {out.data === undefined ? null : (
+            <>
+              <Textarea aria-label="Exported YAML" className="min-h-48 font-mono text-xs" readOnly spellCheck={false} value={out.data.yaml} />
+              {out.data.omitted.length === 0 ? null : (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Left as references: {out.data.omitted.map((one) => `${one.name} (${one.reason})`).join(", ")}.
+                </p>
+              )}
+            </>
+          )}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" disabled={out.data === undefined} onClick={() => void copy(out.data?.yaml ?? "")}>
             {copied ? <CheckIcon aria-hidden="true" data-icon="inline-start" /> : <CopyIcon aria-hidden="true" data-icon="inline-start" />}
@@ -447,50 +455,52 @@ export function ImportDialog({ onClose, onSaved, initial = "" }: { onClose: () =
   const result = check.data;
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Import an agent</DialogTitle>
           <DialogDescription>Paste the YAML of an agent or choose its file. It is checked first, and nothing is written until you save it. Importing never connects a server or runs anything.</DialogDescription>
         </DialogHeader>
-        <Textarea
-          aria-label="Agent YAML to import"
-          className="min-h-48 font-mono text-xs"
-          spellCheck={false}
-          placeholder={"version: 1\nagent: my-agent\ndescription: What it is for\ninstructions: What it does."}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            check.reset();
-          }}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => void choose()}>
-            <UploadIcon aria-hidden="true" data-icon="inline-start" />
-            Choose a file
-          </Button>
-          <Button type="button" disabled={text.trim() === "" || check.isPending} onClick={() => check.mutate()}>
-            {check.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
-            Check
-          </Button>
-        </div>
-        {check.isError ? <ProblemAlert message={messageOf(check.error)} /> : null}
-        {result === undefined ? null : result.valid && result.preview !== null ? (
-          <section aria-label="Import check" className="flex flex-col gap-3 text-sm">
-            <p>
-              <strong>{result.preview.name}</strong>: {result.preview.description}
-            </p>
-            {result.exists ? <p className="text-destructive" role="alert">An agent named {result.preview.name} already exists. Rename it in the YAML to import this one.</p> : null}
-            <MissingPanel missing={result.preview.missing} />
-            {missingLines(result.preview.missing).length === 0 ? <p className="text-muted-foreground">This machine has everything the agent names.</p> : null}
-          </section>
-        ) : (
-          <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the file">
-            {result.errors.map((one) => (
-              <li key={`${one.path}${one.message}`}>{one.path === "" ? one.message : `${one.path}: ${one.message}`}</li>
-            ))}
-          </ul>
-        )}
-        {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+        <DialogBody className="space-y-4">
+          <Textarea
+            aria-label="Agent YAML to import"
+            className="min-h-48 font-mono text-xs"
+            spellCheck={false}
+            placeholder={"version: 1\nagent: my-agent\ndescription: What it is for\ninstructions: What it does."}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              check.reset();
+            }}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => void choose()}>
+              <UploadIcon aria-hidden="true" data-icon="inline-start" />
+              Choose a file
+            </Button>
+            <Button type="button" disabled={text.trim() === "" || check.isPending} onClick={() => check.mutate()}>
+              {check.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+              Check
+            </Button>
+          </div>
+          {check.isError ? <ProblemAlert message={messageOf(check.error)} /> : null}
+          {result === undefined ? null : result.valid && result.preview !== null ? (
+            <section aria-label="Import check" className="flex flex-col gap-3 text-sm">
+              <p>
+                <strong>{result.preview.name}</strong>: {result.preview.description}
+              </p>
+              {result.exists ? <p className="text-destructive" role="alert">An agent named {result.preview.name} already exists. Rename it in the YAML to import this one.</p> : null}
+              <MissingPanel missing={result.preview.missing} />
+              {missingLines(result.preview.missing).length === 0 ? <p className="text-muted-foreground">This machine has everything the agent names.</p> : null}
+            </section>
+          ) : (
+            <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the file">
+              {result.errors.map((one) => (
+                <li key={`${one.path}${one.message}`}>{one.path === "" ? one.message : `${one.path}: ${one.message}`}</li>
+              ))}
+            </ul>
+          )}
+          {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" disabled={result === undefined || !result.valid || result.exists || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? <Spinner className="mr-1 size-3.5" /> : null}

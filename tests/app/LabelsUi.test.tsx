@@ -17,7 +17,7 @@ const body = () => within(document.body);
 function Catalogue({ projectId }: { projectId?: string }) {
   const labels = useLabels(projectId === undefined ? LabelTargetKind.Skill : LabelTargetKind.Issue, projectId);
   const [query, setQuery] = useState("");
-  return <LabelsProvider value={labels}><input aria-label="Search catalogue" value={query} onChange={(event) => setQuery(event.target.value)} /><LabelFilter />{labels.matches("one", query, "Docs") ? <div data-testid="row">Docs<TargetLabels targetId="one" name="Docs" /></div> : null}</LabelsProvider>;
+  return <LabelsProvider value={labels}><input aria-label="Search catalogue" value={query} onChange={(event) => setQuery(event.target.value)} /><LabelFilter />{labels.matches("one", query, "Docs") ? <div data-testid="row">Docs<TargetLabels catalogue={projectId === undefined} targetId="one" name="Docs" /></div> : null}</LabelsProvider>;
 }
 
 function open(projectId?: string, failSave = false) {
@@ -80,6 +80,7 @@ test("create selects the new label and rename preserves its assignment identity"
   fireEvent.click(body().getByRole("button", { name: "Save label", exact: true }));
   await body().findByRole("checkbox", { name: "release" }); await waitFor(() => expect(body().getByRole("button", { name: "Save labels" }).hasAttribute("disabled")).toBe(false)); fireEvent.click(body().getByRole("button", { name: "Save labels" }));
   await waitFor(() => expect(document.querySelector('[role="dialog"]') === null).toBe(true)); expect(calls.find((one) => one.method === "labels.assignments.set")?.params.label_ids).toEqual(["new"]);
+  expect(within(await body().findByRole("region", { name: "Assigned labels for Docs" })).getByText("release")).toBeTruthy();
 });
 
 test("deleting a label removes its pending assignment before saving", async () => {

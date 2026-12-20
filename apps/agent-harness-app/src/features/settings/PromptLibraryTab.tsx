@@ -9,7 +9,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -42,7 +42,7 @@ function Badges({ row }: { row: PromptRow }) {
   const origin = originOf(row);
   return (
     <span className="flex flex-wrap gap-1">
-      <TargetLabels targetId={row.id} name={row.name} />
+      <TargetLabels catalogue targetId={row.id} name={row.name} />
       <Badge variant={origin === "mine" ? "default" : "outline"} data-slot="prompt-origin" title={origin === "workspace" ? "From a working folder: read it before you run it" : undefined}>{originLabel(row)}</Badge>
       {row.standing === "active" ? null : <Badge variant="outline" className="border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-400">{row.standing === "colliding" ? "Same name as another" : "Shadowed"}</Badge>}
     </span>
@@ -250,7 +250,7 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{row === null ? "New prompt" : view ? `/${row.name}` : `Edit /${row.name}`}</DialogTitle>
           <DialogDescription>
@@ -259,66 +259,68 @@ function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: 
               : "The form and the whole file are the same document. When you run /name in the composer, the text becomes your message."}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2" role="group" aria-label="Editor view">
-          <Button type="button" size="sm" variant={mode === "form" ? "default" : "outline"} aria-pressed={mode === "form"} onClick={() => show("form")}>
-            Form
-          </Button>
-          <Button type="button" size="sm" variant={mode === "text" ? "default" : "outline"} aria-pressed={mode === "text"} onClick={() => show("text")}>
-            Whole file
-          </Button>
-        </div>
-        {mode === "form" ? (
-          <form
-            aria-label="Prompt form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (check.errors.length === 0) {
-                save.mutate();
-              }
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="prompt-name">Name</FieldLabel>
-                <Input id="prompt-name" value={form.name} readOnly={view} placeholder="review" onChange={(event) => edit({ name: event.target.value })} />
-                <FieldDescription>Lowercase words joined by - or _. You run it as /name.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="prompt-description">Description</FieldLabel>
-                <Input id="prompt-description" value={form.description} readOnly={view} placeholder="What it is for" onChange={(event) => edit({ description: event.target.value })} />
-                <FieldDescription>One line. The composer's list shows it.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel>Arguments</FieldLabel>
-                <ArgumentRows args={form.arguments} view={view} onChange={(next) => edit({ arguments: next })} />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="prompt-hint">Argument hint</FieldLabel>
-                <Input id="prompt-hint" value={form.argumentHint} readOnly={view} placeholder="[focus]" onChange={(event) => edit({ argumentHint: event.target.value })} />
-                <FieldDescription>Shown after the name in the composer. Left empty, it is made from the arguments.</FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="prompt-body">Text</FieldLabel>
-                <Textarea id="prompt-body" rows={8} value={form.body} readOnly={view} onChange={(event) => edit({ body: event.target.value })} />
-                <FieldDescription>What is sent. $ARGUMENTS is everything typed after the name, $1 to $9 the words, $name a declared argument, $$ a dollar sign.</FieldDescription>
-              </Field>
-            </FieldGroup>
-          </form>
-        ) : (
-          <Textarea
-            aria-label="Prompt file"
-            className="min-h-64 font-mono text-xs"
-            spellCheck={false}
-            value={text}
-            readOnly={view}
-            onChange={(event) => {
-              setTouched(true);
-              setText(event.target.value);
-            }}
-          />
-        )}
-        <CheckPanel check={check} shown={touched} />
-        {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+        <DialogBody className="space-y-4">
+          <div className="flex gap-2" role="group" aria-label="Editor view">
+            <Button type="button" size="sm" variant={mode === "form" ? "default" : "outline"} aria-pressed={mode === "form"} onClick={() => show("form")}>
+              Form
+            </Button>
+            <Button type="button" size="sm" variant={mode === "text" ? "default" : "outline"} aria-pressed={mode === "text"} onClick={() => show("text")}>
+              Whole file
+            </Button>
+          </div>
+          {mode === "form" ? (
+            <form
+              aria-label="Prompt form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (check.errors.length === 0) {
+                  save.mutate();
+                }
+              }}
+            >
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="prompt-name">Name</FieldLabel>
+                  <Input id="prompt-name" value={form.name} readOnly={view} placeholder="review" onChange={(event) => edit({ name: event.target.value })} />
+                  <FieldDescription>Lowercase words joined by - or _. You run it as /name.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="prompt-description">Description</FieldLabel>
+                  <Input id="prompt-description" value={form.description} readOnly={view} placeholder="What it is for" onChange={(event) => edit({ description: event.target.value })} />
+                  <FieldDescription>One line. The composer's list shows it.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel>Arguments</FieldLabel>
+                  <ArgumentRows args={form.arguments} view={view} onChange={(next) => edit({ arguments: next })} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="prompt-hint">Argument hint</FieldLabel>
+                  <Input id="prompt-hint" value={form.argumentHint} readOnly={view} placeholder="[focus]" onChange={(event) => edit({ argumentHint: event.target.value })} />
+                  <FieldDescription>Shown after the name in the composer. Left empty, it is made from the arguments.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="prompt-body">Text</FieldLabel>
+                  <Textarea id="prompt-body" rows={8} value={form.body} readOnly={view} onChange={(event) => edit({ body: event.target.value })} />
+                  <FieldDescription>What is sent. $ARGUMENTS is everything typed after the name, $1 to $9 the words, $name a declared argument, $$ a dollar sign.</FieldDescription>
+                </Field>
+              </FieldGroup>
+            </form>
+          ) : (
+            <Textarea
+              aria-label="Prompt file"
+              className="min-h-64 font-mono text-xs"
+              spellCheck={false}
+              value={text}
+              readOnly={view}
+              onChange={(event) => {
+                setTouched(true);
+                setText(event.target.value);
+              }}
+            />
+          )}
+          <CheckPanel check={check} shown={touched} />
+          {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+        </DialogBody>
         <DialogFooter>
           {view ? (
             <Button type="button" onClick={() => onDuplicate(mode === "form" ? form : (parsePrompt(text).form ?? form))}>Duplicate to edit</Button>
@@ -343,7 +345,11 @@ function EditorOf({ row, how, taken, onDuplicate, onClose, onSaved }: { row: Pro
   if (detail.isError) {
     return (
       <Dialog open onOpenChange={onClose}>
-        <DialogContent><ProblemAlert message={messageOf(detail.error)} /></DialogContent>
+        <DialogContent scrollable showCloseButton={false}>
+          <DialogHeader><DialogTitle>Could not load the prompt</DialogTitle></DialogHeader>
+          <DialogBody><ProblemAlert message={messageOf(detail.error)} /></DialogBody>
+          <DialogFooter showCloseButton />
+        </DialogContent>
       </Dialog>
     );
   }
@@ -383,14 +389,16 @@ function ExportDialog({ row, onClose }: { row: PromptRow; onClose: () => void })
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Export /{row.name}</DialogTitle>
           <DialogDescription>The text of its file, to share. Whoever imports it chooses the name it is saved under.</DialogDescription>
         </DialogHeader>
-        {out.isError ? <ProblemAlert message={messageOf(out.error)} /> : null}
-        {out.isPending ? <Spinner className="size-4" /> : null}
-        {out.data === undefined ? null : <Textarea aria-label="Exported prompt" className="min-h-48 font-mono text-xs" readOnly spellCheck={false} value={out.data.text} />}
+        <DialogBody className="space-y-4">
+          {out.isError ? <ProblemAlert message={messageOf(out.error)} /> : null}
+          {out.isPending ? <Spinner className="size-4" /> : null}
+          {out.data === undefined ? null : <Textarea aria-label="Exported prompt" className="min-h-48 font-mono text-xs" readOnly spellCheck={false} value={out.data.text} />}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" disabled={out.data === undefined} onClick={() => void copy(out.data?.text ?? "")}>
             {copied ? <CheckIcon aria-hidden="true" data-icon="inline-start" /> : <CopyIcon aria-hidden="true" data-icon="inline-start" />}
@@ -428,57 +436,59 @@ function ImportDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
   const notes = result?.valid === true ? checkPromptText(text).warnings : [];
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Import a prompt</DialogTitle>
           <DialogDescription>Paste the file of a prompt or choose it. It is checked first, and nothing is written until you save it. Read its text: it becomes your own message when you run it.</DialogDescription>
         </DialogHeader>
-        <Textarea
-          aria-label="Prompt file to import"
-          className="min-h-40 font-mono text-xs"
-          spellCheck={false}
-          placeholder={"---\nname: my-prompt\ndescription: What it is for\n---\nThe text of the prompt."}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            check.reset();
-          }}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => void choose()}>
-            <UploadIcon aria-hidden="true" data-icon="inline-start" />
-            Choose a file
-          </Button>
-          <Button type="button" disabled={text.trim() === "" || check.isPending} onClick={() => check.mutate()}>
-            {check.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
-            Check
-          </Button>
-        </div>
-        {check.isError ? <ProblemAlert message={messageOf(check.error)} /> : null}
-        {result === undefined ? null : result.valid && result.preview !== null ? (
-          <section aria-label="Import check" className="flex flex-col gap-3 text-sm">
-            <p>
-              <code className="font-mono font-medium">/{result.preview.name}</code>: {result.preview.description}
-            </p>
-            {result.preview.argumentHint === "" ? null : <p className="font-mono text-xs text-muted-foreground">{result.preview.argumentHint}</p>}
-            {result.preview.arguments.length === 0 ? null : (
-              <p className="text-muted-foreground">Arguments: {result.preview.arguments.map((argument) => `${argument.name}${argument.required ? " (required)" : ""}`).join(", ")}.</p>
-            )}
-            <Field>
-              <FieldLabel htmlFor="prompt-import-text">Text of the prompt</FieldLabel>
-              <Textarea id="prompt-import-text" aria-label="Text of the prompt" className="min-h-32 font-mono text-xs" readOnly spellCheck={false} value={result.preview.template} />
-            </Field>
-            {result.exists ? <p className="text-destructive" role="alert">A command named /{result.preview.name} already exists. Rename it in the file to import this one.</p> : null}
-            <CheckPanel check={{ errors: [], warnings: notes }} shown={false} />
-          </section>
-        ) : (
-          <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the file">
-            {result.errors.map((one) => (
-              <li key={`${one.path}${one.message}`}>{one.path === "" ? one.message : `${one.path}: ${one.message}`}</li>
-            ))}
-          </ul>
-        )}
-        {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+        <DialogBody className="space-y-4">
+          <Textarea
+            aria-label="Prompt file to import"
+            className="min-h-40 font-mono text-xs"
+            spellCheck={false}
+            placeholder={"---\nname: my-prompt\ndescription: What it is for\n---\nThe text of the prompt."}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              check.reset();
+            }}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => void choose()}>
+              <UploadIcon aria-hidden="true" data-icon="inline-start" />
+              Choose a file
+            </Button>
+            <Button type="button" disabled={text.trim() === "" || check.isPending} onClick={() => check.mutate()}>
+              {check.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+              Check
+            </Button>
+          </div>
+          {check.isError ? <ProblemAlert message={messageOf(check.error)} /> : null}
+          {result === undefined ? null : result.valid && result.preview !== null ? (
+            <section aria-label="Import check" className="flex flex-col gap-3 text-sm">
+              <p>
+                <code className="font-mono font-medium">/{result.preview.name}</code>: {result.preview.description}
+              </p>
+              {result.preview.argumentHint === "" ? null : <p className="font-mono text-xs text-muted-foreground">{result.preview.argumentHint}</p>}
+              {result.preview.arguments.length === 0 ? null : (
+                <p className="text-muted-foreground">Arguments: {result.preview.arguments.map((argument) => `${argument.name}${argument.required ? " (required)" : ""}`).join(", ")}.</p>
+              )}
+              <Field>
+                <FieldLabel htmlFor="prompt-import-text">Text of the prompt</FieldLabel>
+                <Textarea id="prompt-import-text" aria-label="Text of the prompt" className="min-h-32 font-mono text-xs" readOnly spellCheck={false} value={result.preview.template} />
+              </Field>
+              {result.exists ? <p className="text-destructive" role="alert">A command named /{result.preview.name} already exists. Rename it in the file to import this one.</p> : null}
+              <CheckPanel check={{ errors: [], warnings: notes }} shown={false} />
+            </section>
+          ) : (
+            <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the file">
+              {result.errors.map((one) => (
+                <li key={`${one.path}${one.message}`}>{one.path === "" ? one.message : `${one.path}: ${one.message}`}</li>
+              ))}
+            </ul>
+          )}
+          {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" disabled={result === undefined || !result.valid || result.exists || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? <Spinner className="mr-1 size-3.5" /> : null}

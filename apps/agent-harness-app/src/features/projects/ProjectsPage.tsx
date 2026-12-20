@@ -235,7 +235,7 @@ export function ProjectsPage() {
       </section>
       <NewProjectDialog open={dialog.kind === DialogKind.Create} onOpenChange={(opened) => (opened ? undefined : close())} />
       <Dialog open={dialog.kind === DialogKind.Add} onOpenChange={(opened) => (opened ? undefined : close())}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent scrollable className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add an existing folder</DialogTitle>
             <DialogDescription>The project is named after the folder, which is linked as its first repo and stays where it is.</DialogDescription>

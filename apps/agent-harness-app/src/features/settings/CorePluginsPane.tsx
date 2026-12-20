@@ -41,7 +41,7 @@ function CoreRow({ plugin, settingsTab, onShow }: { plugin: CorePlugin; settings
         label={
           <span className="flex flex-wrap items-center gap-2" data-core-plugin={plugin.id} data-status={plugin.status} data-changed={changed ? "true" : undefined}>
             {plugin.title}
-            <TargetLabels targetId={plugin.id} name={plugin.title} />
+            <TargetLabels catalogue targetId={plugin.id} name={plugin.title} />
             {plugin.experimental ? <Badge variant="outline">Experimental</Badge> : null}
             {plugin.status === "failed" ? <Badge variant="destructive">failed</Badge> : null}
             {changed ? <Badge variant="secondary">Changed from default</Badge> : null}

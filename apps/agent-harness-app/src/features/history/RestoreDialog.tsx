@@ -1,3 +1,4 @@
+import { DialogBody } from "@/components/ui/dialog";
 import type { QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -26,7 +27,7 @@ export type RestoreDialogProps = {
 export function RestoreDialog({ source, version, expectedVersion, disabledReason = null, invalidate = [], onClose, onRestored }: RestoreDialogProps) {
   return (
     <AlertDialog open={version !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <AlertDialogContent className="max-h-[85vh] overflow-y-auto data-[size=default]:sm:max-w-2xl">
+      <AlertDialogContent scrollable className="data-[size=default]:sm:max-w-2xl">
         {version === null ? null : <Body source={source} version={version} expectedVersion={expectedVersion} disabledReason={disabledReason} invalidate={invalidate} onClose={onClose} onRestored={onRestored} />}
       </AlertDialogContent>
     </AlertDialog>
@@ -48,13 +49,15 @@ function Body({ source, version, expectedVersion, disabledReason, invalidate, on
         <AlertDialogTitle>Restore version {version}?</AlertDialogTitle>
         <AlertDialogDescription>It is written back as a new version, through the same checks as a save. Nothing is lost: the current version stays in the history.</AlertDialogDescription>
       </AlertDialogHeader>
-      <VersionCompare source={source} from={version} to="latest" />
-      <label className="flex flex-col gap-1 text-sm">
-        Note (optional)
-        <Input value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
-      </label>
-      {disabledReason === null ? null : <p role="note" className="text-sm text-muted-foreground">{disabledReason}</p>}
-      {restore.isError ? <p role="alert" className="text-sm text-destructive">{refusalOf(restore.error)}</p> : null}
+      <DialogBody className="space-y-4">
+        <VersionCompare source={source} from={version} to="latest" />
+        <label className="flex flex-col gap-1 text-sm">
+          Note (optional)
+          <Input value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+        </label>
+        {disabledReason === null ? null : <p role="note" className="text-sm text-muted-foreground">{disabledReason}</p>}
+        {restore.isError ? <p role="alert" className="text-sm text-destructive">{refusalOf(restore.error)}</p> : null}
+      </DialogBody>
       <AlertDialogFooter>
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         <Button

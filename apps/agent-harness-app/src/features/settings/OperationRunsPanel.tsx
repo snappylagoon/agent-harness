@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -108,7 +108,7 @@ export function OperationRunsPanel({ aspect, open, onClose }: { aspect: Catalogu
   const sessionId = picked ?? items[0]?.id ?? null;
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <SheetContent side="right" className="w-full overflow-hidden sm:max-w-3xl">
+      <SheetContent side="right" showCloseButton={false} className="w-full overflow-hidden sm:max-w-3xl">
         <SheetHeader>
           <SheetTitle>{aspect.title} runs</SheetTitle>
           <SheetDescription>What the {aspect.title.toLowerCase()} operations ran in one session, newest first.</SheetDescription>
@@ -133,6 +133,9 @@ export function OperationRunsPanel({ aspect, open, onClose }: { aspect: Catalogu
             </>
           )}
         </div>
+        <SheetFooter className="shrink-0 flex-row justify-end border-t bg-muted/50">
+          <SheetClose render={<Button type="button" variant="outline" />}>Close</SheetClose>
+        </SheetFooter>
       </SheetContent>
     </Sheet>
   );

@@ -2,7 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 
 import type { ConfigDocumentKind } from "@agent-harness/client-sdk";
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { HistoryPanel } from "../history/HistoryPanel";
 import type { HistoryRestore, HistoryRow } from "../history/History";
@@ -23,12 +23,15 @@ export function HistoryDialog({ kind, documentKey, title, invalidate, disabledRe
   const source = useDocumentSource(kind, documentKey);
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable showCloseButton={false} className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>Every version this document had. Pick one to compare it with the current one; restoring writes it back as a new version.</DialogDescription>
         </DialogHeader>
-        <HistoryPanel source={source} invalidate={invalidate} disabledReason={disabledReason} onRestored={onRestored} />
+        <DialogBody>
+          <HistoryPanel source={source} invalidate={invalidate} disabledReason={disabledReason} onRestored={onRestored} />
+        </DialogBody>
+        <DialogFooter showCloseButton />
       </DialogContent>
     </Dialog>
   );

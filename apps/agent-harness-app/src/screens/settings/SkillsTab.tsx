@@ -8,7 +8,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,7 +19,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { inspect } from "../../features/inspect/Inspect";
-import { SkillIcon } from "@/features/kinds/KindIcons";
 import { InspectLink } from "../../features/inspect/InspectLink";
 import { ImportDialog } from "../../features/settings/AgentsTab";
 import { LabelFilter, LabelsProvider, TargetLabels, useLabels } from "../../features/labels/Labels";
@@ -157,7 +156,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
           <TableBody>
             {visible.map((skill) => (
               <TableRow key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
-                <TableCell className="align-top"><span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span><TargetLabels targetId={skill.name} name={skill.name} /></TableCell>
+                <TableCell className="align-top"><span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span><TargetLabels catalogue targetId={skill.name} name={skill.name} /></TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Badge variant="outline">{skill.group}</Badge><Badge variant="secondary">{originLabel(skill.origin)}</Badge></span></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}<ScriptLink skill={skill} /></TableCell>
                 <TableCell className="align-top text-right"><SkillTokens skill={skill} /></TableCell>
@@ -170,7 +169,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
         <CollectionGrid minRem={16} aria-label="Skills grid">
           {visible.map((skill) => (
             <CollectionCard key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
-              <span className="flex items-center gap-1.5"><SkillIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" /><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span><TargetLabels targetId={skill.name} name={skill.name} />
+              <span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span><TargetLabels catalogue targetId={skill.name} name={skill.name} />
               <span className="flex items-center gap-1"><Badge variant="outline" className="w-fit">{skill.group}</Badge><Badge variant="secondary" className="w-fit">{originLabel(skill.origin)}</Badge></span>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
               <SkillTokens skill={skill} />
@@ -324,12 +323,12 @@ export function SkillsTab() {
       <SkillsCollection onAdd={() => setManaging(true)} canAdd />
 
       <Dialog open={managing} onOpenChange={setManaging}>
-        <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-3xl">
+        <DialogContent scrollable showCloseButton={false} className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Add and manage skills</DialogTitle>
             <DialogDescription>Add a marketplace or a skill repository, install a plugin, and keep what is installed up to date. Nothing that brings in code is kept until you trust it.</DialogDescription>
           </DialogHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto" data-slot="manage-skills-body">
+          <DialogBody className="space-y-8">
       <section aria-label="Add skills">
         <Heading>Add skills</Heading>
         <form
@@ -488,14 +487,15 @@ export function SkillsTab() {
         </section>
       )}
 
-          </div>
+          </DialogBody>
+          <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
 
       {agentFile === "" ? null : <ImportDialog initial={agentFile} onClose={() => setAgentFile("")} onSaved={() => setAgentFile("")} />}
 
       <AlertDialog open={trust !== null} onOpenChange={(open) => (open ? undefined : setTrust(null))}>
-        <AlertDialogContent>
+        <AlertDialogContent scrollable>
           {trust === null ? null : (
             <>
               <AlertDialogHeader>
@@ -504,33 +504,35 @@ export function SkillsTab() {
                   Skills and commands are instructions the model follows, and a skill can tell it to run the scripts it ships. Only trust what you know.
                 </AlertDialogDescription>
               </AlertDialogHeader>
-              <div className="flex flex-col gap-2 text-sm" aria-label="What it ships">
-                {trust.source === null ? null : <p>From <code className="font-mono text-xs">{trust.source}</code>{trust.commit === null ? "" : ` at ${trust.commit.slice(0, 12)}`}.</p>}
-                {trustLines(trust.contents).map((line) => (
-                  <p key={line}>{line}</p>
-                ))}
-                {trust.skillNames.length === 0 ? null : <p className="text-muted-foreground">Skills: {trust.skillNames.join(", ")}.</p>}
-                {trust.contents.agents.filter((agent) => agent.instructions !== "").map((agent) => (
-                  <p key={agent.name} className="whitespace-pre-wrap text-muted-foreground" aria-label={`Instructions of ${agent.name}`}>
-                    {agent.name} will be told: {agent.instructions}
-                  </p>
-                ))}
-              </div>
-              {trust.entry.kind === "plugin" && trust.action === "add" && listed.scopes.length > 1 ? (
-                <Field>
-                  <FieldLabel>Install for</FieldLabel>
-                  <Select items={SCOPE_LABEL} value={scope} onValueChange={(value) => setScope(value as InstallScope)}>
-                    <SelectTrigger aria-label="Install for" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {listed.scopes.map((one) => (
-                        <SelectItem key={one} value={one}>{SCOPE_LABEL[one]}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              ) : null}
+              <DialogBody className="space-y-3">
+                <div className="flex flex-col gap-2 text-sm" aria-label="What it ships">
+                  {trust.source === null ? null : <p>From <code className="font-mono text-xs">{trust.source}</code>{trust.commit === null ? "" : ` at ${trust.commit.slice(0, 12)}`}.</p>}
+                  {trustLines(trust.contents).map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                  {trust.skillNames.length === 0 ? null : <p className="text-muted-foreground">Skills: {trust.skillNames.join(", ")}.</p>}
+                  {trust.contents.agents.filter((agent) => agent.instructions !== "").map((agent) => (
+                    <p key={agent.name} className="whitespace-pre-wrap text-muted-foreground" aria-label={`Instructions of ${agent.name}`}>
+                      {agent.name} will be told: {agent.instructions}
+                    </p>
+                  ))}
+                </div>
+                {trust.entry.kind === "plugin" && trust.action === "add" && listed.scopes.length > 1 ? (
+                  <Field>
+                    <FieldLabel>Install for</FieldLabel>
+                    <Select items={SCOPE_LABEL} value={scope} onValueChange={(value) => setScope(value as InstallScope)}>
+                      <SelectTrigger aria-label="Install for" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {listed.scopes.map((one) => (
+                          <SelectItem key={one} value={one}>{SCOPE_LABEL[one]}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                ) : null}
+              </DialogBody>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                 <Button type="button" disabled={act.isPending} onClick={confirmTrust}>I trust it: {trust.action === "update" ? "update" : trust.entry.kind === "skills" ? "import" : "install"}</Button>

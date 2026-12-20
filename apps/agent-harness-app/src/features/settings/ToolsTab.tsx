@@ -68,7 +68,6 @@ function ToolDetail({ tool }: { tool: ToolItem }) {
 function Badges({ tool }: { tool: ToolItem }) {
   return (
     <div className="flex gap-1">
-      <TargetLabels targetId={tool.name} name={tool.name} />
       <Badge variant={tool.access === "write" ? "outline" : "secondary"}>{tool.access === "write" ? "write" : "read"}</Badge>
       {tool.enabled ? null : <Badge variant="outline">off</Badge>}
       {(() => {
@@ -115,7 +114,7 @@ function ToolsTable({ tools }: { tools: readonly ToolItem[] }) {
       <TableBody>
         {tools.map((tool) => (
           <TableRow key={tool.name} data-tool={tool.name} onActivate={() => inspect({ kind: "tool", name: tool.name })}>
-            <TableCell className="align-top"><InspectLink target={{ kind: "tool", name: tool.name }} what={tool.name}><code className="font-mono text-xs">{tool.name}</code></InspectLink></TableCell>
+            <TableCell className="align-top"><InspectLink target={{ kind: "tool", name: tool.name }} what={tool.name}><code className="font-mono text-xs">{tool.name}</code></InspectLink><TargetLabels catalogue targetId={tool.name} name={tool.name} /></TableCell>
             <TableCell className="align-top"><Badges tool={tool} /></TableCell>
             <TableCell className="align-top whitespace-normal text-muted-foreground">{tool.description}<ToolDetail tool={tool} /></TableCell>
             <TableCell className="align-top text-right tabular-nums text-muted-foreground" title={ESTIMATE_NOTE}>~{formatTokens(tool.tokens)}</TableCell>
@@ -132,6 +131,7 @@ function ToolsGrid({ tools }: { tools: readonly ToolItem[] }) {
       {tools.map((tool) => (
         <CollectionCard key={tool.name} data-tool={tool.name} onActivate={() => inspect({ kind: "tool", name: tool.name })}>
           <InspectLink target={{ kind: "tool", name: tool.name }} what={tool.name}><code className="font-mono text-xs font-medium break-all">{tool.name}</code></InspectLink>
+          <TargetLabels catalogue targetId={tool.name} name={tool.name} />
           <Badges tool={tool} />
           <p className="text-sm text-muted-foreground">{tool.description}</p>
           <ToolDetail tool={tool} />

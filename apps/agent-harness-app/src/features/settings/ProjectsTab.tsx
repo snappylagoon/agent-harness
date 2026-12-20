@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -66,6 +66,7 @@ export function AddProjectForm({ onAdded }: { onAdded: () => void }) {
   });
   return (
     <form
+      data-dialog-form=""
       aria-label="Add a project from a folder"
       onSubmit={(event) => {
         event.preventDefault();
@@ -74,14 +75,18 @@ export function AddProjectForm({ onAdded }: { onAdded: () => void }) {
         }
       }}
     >
-      <FieldGroup>
-        <PathField id="project-folder" label="Project folder" value={path} onChange={setPath} hint="The folder's full path. It is linked as the project's first repo; it stays where it is." />
-      </FieldGroup>
-      {add.isError ? <div className="mt-3"><ProblemAlert message={messageOf(add.error)} /></div> : null}
-      <Button type="submit" className="mt-3" disabled={add.isPending || path.trim() === ""}>
-        {add.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
-        Add as a project
-      </Button>
+      <DialogBody>
+        <FieldGroup>
+          <PathField id="project-folder" label="Project folder" value={path} onChange={setPath} hint="The folder's full path. It is linked as the project's first repo; it stays where it is." />
+        </FieldGroup>
+        {add.isError ? <div className="mt-3"><ProblemAlert message={messageOf(add.error)} /></div> : null}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={add.isPending || path.trim() === ""}>
+          {add.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+          Add as a project
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
@@ -101,6 +106,7 @@ export function NewProjectForm({ onCreated }: { onCreated: (project: { readonly 
   });
   return (
     <form
+      data-dialog-form=""
       aria-label="New project"
       onSubmit={(event) => {
         event.preventDefault();
@@ -109,18 +115,22 @@ export function NewProjectForm({ onCreated }: { onCreated: (project: { readonly 
         }
       }}
     >
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="project-name">Name</FieldLabel>
-          <Input id="project-name" value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
-        </Field>
-        <PathField id="project-first-repo" label="First repo (optional)" value={path} onChange={setPath} hint="A folder to link now. More repos can be added after." />
-      </FieldGroup>
-      {create.isError ? <div className="mt-3"><ProblemAlert message={messageOf(create.error)} /></div> : null}
-      <Button type="submit" className="mt-3" disabled={create.isPending || name.trim() === ""}>
-        {create.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
-        Create project
-      </Button>
+      <DialogBody>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="project-name">Name</FieldLabel>
+            <Input id="project-name" value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+          </Field>
+          <PathField id="project-first-repo" label="First repo (optional)" value={path} onChange={setPath} hint="A folder to link now. More repos can be added after." />
+        </FieldGroup>
+        {create.isError ? <div className="mt-3"><ProblemAlert message={messageOf(create.error)} /></div> : null}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={create.isPending || name.trim() === ""}>
+          {create.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+          Create project
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
@@ -394,7 +404,7 @@ export function ProjectsTab() {
         actions={detail.shown === null ? undefined : <RemoveProjectButton project={detail.shown} act={{ ...act, remove: (project) => { detail.hide(); act.remove(project); } }} />}
       />
       <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent scrollable className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
             <DialogDescription>A project has a folder of its own and keeps one or many repos. Linked folders stay where they are.</DialogDescription>
@@ -403,7 +413,7 @@ export function ProjectsTab() {
         </DialogContent>
       </Dialog>
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent scrollable className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add a project from a folder</DialogTitle>
             <DialogDescription>The project is named after the folder, which is linked as its first repo.</DialogDescription>

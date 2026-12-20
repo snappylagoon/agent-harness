@@ -7,7 +7,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -200,13 +200,15 @@ function ConnectForm({ onConnected, onSettled }: { onConnected: () => void; onSe
     }
   };
   return (
-    <section aria-label="Connect a server">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
+    <form
+      aria-label="Connect a server"
+      data-dialog-form=""
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <DialogBody>
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="mcp-id">Name</FieldLabel>
@@ -235,12 +237,14 @@ function ConnectForm({ onConnected, onSettled }: { onConnected: () => void; onSe
           </ul>
         ) : null}
         {connect.isError ? <div className="mt-3"><ProblemAlert message={messageOf(connect.error)} /></div> : null}
-        <Button type="submit" className="mt-3" disabled={connect.isPending}>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="submit" disabled={connect.isPending}>
           {connect.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
           Connect server
         </Button>
-      </form>
-    </section>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -332,7 +336,7 @@ export function McpServers() {
         />
       )}
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent scrollable className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Add an MCP server</DialogTitle>
             <DialogDescription>Connect a server by its address. Its tools are offered to the model as soon as it connects.</DialogDescription>

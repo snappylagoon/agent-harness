@@ -3,7 +3,7 @@ import type { Dispatch } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -65,39 +65,41 @@ export function ComputerProfileEditorDialog({ state, dispatch }: { readonly stat
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : dispatch({ kind: ComputerProfileEventKind.Cancel }))}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent scrollable className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{target === null ? "New computer profile" : `Edit ${draft.name || "profile"}`}</DialogTitle>
           <DialogDescription>Which windows an agent may use. The host applies a profile; the model never sees it.</DialogDescription>
         </DialogHeader>
-        {notice === null ? null : <p role="status" data-slot="outdated-notice" className="rounded-md border px-2 py-1 text-xs">{notice}</p>}
-        {state.kind === ComputerProfileEditorKind.Failed ? <ProblemAlert message={state.error.message} /> : null}
-        <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            Name
-            <Input aria-label="Profile name" aria-invalid={nameText !== null} className="h-(--chrome-control-height)" value={draft.name} disabled={saving} onChange={(event) => change({ name: event.target.value })} />
-            {nameText === null ? null : <span role="alert" data-slot="name-error" className="text-xs text-destructive">{nameText}</span>}
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Description
-            <Textarea aria-label="Profile description" rows={2} aria-invalid={errors.description !== null} value={draft.description} disabled={saving} onChange={(event) => change({ description: event.target.value })} />
-            {errors.description === null ? null : <span role="alert" className="text-xs text-destructive">{errors.description}</span>}
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Mode
-            <NativeSelect aria-label="Profile mode" value={draft.mode} disabled={saving} onChange={(event) => change({ mode: event.target.value as ComputerAccessProfileMode })}>
-              {Object.values(ComputerAccessProfileMode).map((mode) => <option key={mode} value={mode}>{MODE_LABEL[mode]}</option>)}
-            </NativeSelect>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            Windows, one pattern per line
-            <Textarea aria-label="Profile patterns" rows={5} className="font-mono text-xs" placeholder={"process:notepad.exe\ntitle:*invoice*"} aria-invalid={patternsText !== null} value={draft.patterns} disabled={saving} onChange={(event) => change({ patterns: event.target.value })} />
-            <span className="text-xs text-muted-foreground">{patternLines(draft.patterns).length} of at most {COMPUTER_PROFILE_LIMITS.patterns}. process:name.exe names a program by its file name; title:text matches the window title, and * matches any run. Case is ignored.</span>
-            {patternsText === null ? null : <span role="alert" data-slot="patterns-error" className="text-xs text-destructive">{patternsText}</span>}
-          </label>
-          {emptyAllowListWarning(draft) ? <p role="status" data-slot="empty-allow-warning" className="rounded-md border border-destructive px-2 py-1 text-xs text-destructive">An allow list with no pattern refuses every window: the agent could use nothing.</p> : null}
-          <Preview draft={draft} />
-        </div>
+        <DialogBody className="space-y-4">
+          {notice === null ? null : <p role="status" data-slot="outdated-notice" className="rounded-md border px-2 py-1 text-xs">{notice}</p>}
+          {state.kind === ComputerProfileEditorKind.Failed ? <ProblemAlert message={state.error.message} /> : null}
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1 text-sm">
+              Name
+              <Input aria-label="Profile name" aria-invalid={nameText !== null} className="h-(--chrome-control-height)" value={draft.name} disabled={saving} onChange={(event) => change({ name: event.target.value })} />
+              {nameText === null ? null : <span role="alert" data-slot="name-error" className="text-xs text-destructive">{nameText}</span>}
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Description
+              <Textarea aria-label="Profile description" rows={2} aria-invalid={errors.description !== null} value={draft.description} disabled={saving} onChange={(event) => change({ description: event.target.value })} />
+              {errors.description === null ? null : <span role="alert" className="text-xs text-destructive">{errors.description}</span>}
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Mode
+              <NativeSelect aria-label="Profile mode" value={draft.mode} disabled={saving} onChange={(event) => change({ mode: event.target.value as ComputerAccessProfileMode })}>
+                {Object.values(ComputerAccessProfileMode).map((mode) => <option key={mode} value={mode}>{MODE_LABEL[mode]}</option>)}
+              </NativeSelect>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Windows, one pattern per line
+              <Textarea aria-label="Profile patterns" rows={5} className="font-mono text-xs" placeholder={"process:notepad.exe\ntitle:*invoice*"} aria-invalid={patternsText !== null} value={draft.patterns} disabled={saving} onChange={(event) => change({ patterns: event.target.value })} />
+              <span className="text-xs text-muted-foreground">{patternLines(draft.patterns).length} of at most {COMPUTER_PROFILE_LIMITS.patterns}. process:name.exe names a program by its file name; title:text matches the window title, and * matches any run. Case is ignored.</span>
+              {patternsText === null ? null : <span role="alert" data-slot="patterns-error" className="text-xs text-destructive">{patternsText}</span>}
+            </label>
+            {emptyAllowListWarning(draft) ? <p role="status" data-slot="empty-allow-warning" className="rounded-md border border-destructive px-2 py-1 text-xs text-destructive">An allow list with no pattern refuses every window: the agent could use nothing.</p> : null}
+            <Preview draft={draft} />
+          </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => dispatch({ kind: ComputerProfileEventKind.Cancel })}>Cancel</Button>
           <Button type="button" disabled={!canSave(state)} onClick={submit}>{saving ? "Saving" : "Save"}</Button>

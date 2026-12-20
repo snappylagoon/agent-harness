@@ -4,14 +4,14 @@ import type { Dispatch } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
 import { DetailDialog } from "../inspect/DetailDialog";
 import { AiMark } from "./AiIcon";
 import { AiIconScope } from "./AiIcons";
-import { KIND, linkModelId, nameOf, originBadge } from "./Catalogue";
+import { KIND, linkModelId, originBadge } from "./Catalogue";
 import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
 import { useApplyOps } from "./Hooks";
 import type { CatalogueOp } from "./Hooks";
@@ -43,7 +43,6 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
   const detail = viewed === null || viewedRow === undefined ? null : rowDetail(catalogue, viewed.kind, viewedRow);
   const origin = viewedRow === undefined ? null : originBadge(viewedRow);
   const editing = formShows(state) && "target" in state ? state.target : null;
-  const title = editing === null ? "" : editing.id === null ? `Add ${editing.kind === KIND.Link ? "provider model" : editing.kind}` : `Edit ${nameOfTarget(catalogue, editing)}`;
   return (
     <>
       <DetailDialog
@@ -63,8 +62,7 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
         }
       />
       <Dialog open={editing !== null} onOpenChange={(open) => (open ? undefined : dispatch({ type: DialogEvent.Close }))}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl" data-slot="row-editor-dialog">
-          <DialogTitle className="sr-only">{title}</DialogTitle>
+        <DialogContent scrollable className="sm:max-w-3xl" data-slot="row-editor-dialog">
           {editing === null ? null : (
             <RowEditor
               key={`${editing.kind}:${editing.id ?? "new"}`}
@@ -100,9 +98,4 @@ export function RowDialogs({ catalogue, state, dispatch }: { catalogue: ModelCat
 
 function viewMark(catalogue: ModelCatalogue, kind: RowKind, row: CatalogueRow, name: string) {
   return kind === KIND.Provider ? <AiMark name={name} provider={row.id} scope={AiIconScope.Provider} /> : <AiMark name={name} modelId={kind === KIND.Link ? linkModelId(catalogue, row) : row.id} scope={AiIconScope.Lab} />;
-}
-
-function nameOfTarget(catalogue: ModelCatalogue, target: RowTarget): string {
-  const row = rowOfTarget(catalogue, target);
-  return row === undefined ? "" : nameOf(row);
 }

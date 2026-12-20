@@ -107,7 +107,7 @@ function CommunityRow({ plugin, settingsTab, onShow, onHistory, onRemove }: { pl
         label={
           <span className="flex flex-wrap items-center gap-2" data-community-plugin={plugin.id} data-ui-plugin={ui ? plugin.id : undefined} data-status={plugin.status} data-trust={plugin.trust}>
             {plugin.title}
-            <TargetLabels targetId={plugin.id} name={plugin.title} />
+            <TargetLabels catalogue targetId={plugin.id} name={plugin.title} />
             <Badge variant="outline">{TRUST_WORDS[plugin.trust]}</Badge>
             {plugin.experimental ? <Badge variant="outline">Experimental</Badge> : null}
             {plugin.version === null ? null : <span className="text-xs text-muted-foreground">v{plugin.version}</span>}

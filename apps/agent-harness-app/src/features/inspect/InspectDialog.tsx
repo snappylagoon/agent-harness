@@ -8,7 +8,7 @@ import type { SkillReferenceSource, SkillReferenceStatus } from "../../../../../
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -272,7 +272,7 @@ export function InspectDialog() {
   const { current, back } = useInspected();
   return (
     <Dialog open={current !== null} onOpenChange={(open) => (open ? undefined : closeInspect())}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl" data-inspect={current?.kind}>
+      <DialogContent scrollable showCloseButton={false} className="sm:max-w-2xl" data-inspect={current?.kind}>
         {current === null ? null : (
           <>
             <DialogHeader>
@@ -285,9 +285,10 @@ export function InspectDialog() {
               <DialogTitle className="font-mono">{nameOf(current)}</DialogTitle>
               <DialogDescription>{TITLE[current.kind]}</DialogDescription>
             </DialogHeader>
-            <div className="min-h-0 flex-1 overflow-auto pr-1">
+            <DialogBody>
               {current.kind === "skill" ? <SkillBody name={current.name} /> : current.kind === "tool" ? <ToolBody name={current.name} /> : <McpBody id={current.id} />}
-            </div>
+            </DialogBody>
+            <DialogFooter showCloseButton />
           </>
         )}
       </DialogContent>

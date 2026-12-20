@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { useFadeScroll } from "../../lib/useFadeScroll";
-import { sidewaysDelta } from "../../lib/HorizontalScroll";
+import { useHorizontalWheel } from "../../lib/HorizontalScroll";
 import { navigate } from "../../router/Router";
 import { AiIcon } from "../models/AiIcon";
 import { iconOf } from "../models/AiIcons";
@@ -118,20 +118,7 @@ export function AccountUsageButton() {
   const { query } = useAccountUsage();
   const strip = useRef<HTMLSpanElement>(null);
   const scroll = useFadeScroll<HTMLSpanElement>({ axis: "x", gutter: "auto", ref: strip });
-  useEffect(() => {
-    const node = strip.current;
-    if (node === null) return;
-    const onWheel = (event: WheelEvent): void => {
-      if (event.ctrlKey) return;
-      const delta = sidewaysDelta(event, node);
-      if (delta !== null) {
-        event.preventDefault();
-        node.scrollLeft += delta;
-      }
-    };
-    node.addEventListener("wheel", onWheel, { passive: false });
-    return () => node.removeEventListener("wheel", onWheel);
-  }, []);
+  useHorizontalWheel(strip);
   const { state } = useAccountOrder(query.data?.accounts);
   const visible = orderedAccounts(query.data?.accounts ?? [], state.order).filter(account => account.state !== AccountUsageKind.Unavailable);
   return <Popover>

@@ -4,7 +4,7 @@ import { PERSONALITY_SEEDS, personalityPromptSchema } from "@agent-harness/plugi
 import type { PersonalityPrompt } from "@agent-harness/plugin-council/Ui";
 
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useClient } from "../../client/ClientProvider";
@@ -33,18 +33,20 @@ function EditPrompt({ editor, close }: { readonly editor: Editor; readonly close
     onSuccess: async () => { await queries.invalidateQueries({ queryKey: personalityKey }); close(); },
   });
   return <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) close(); }}>
-    <DialogContent>
+    <DialogContent scrollable>
       <DialogHeader>
         <DialogTitle>{editor.kind === "new" ? "New personality" : "Edit personality"}</DialogTitle>
         <DialogDescription>These instructions apply when an agent uses this personality.</DialogDescription>
       </DialogHeader>
-      <form className="space-y-3" onSubmit={(event) => {
+      <form data-dialog-form="" onSubmit={(event) => {
         event.preventDefault();
         if (valid && !save.isPending) save.mutate();
       }}>
-        <label className="block space-y-1">Name<Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-        <label className="block space-y-1">Instructions<Textarea rows={8} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} /></label>
-        {save.isError ? <p role="alert" className="text-sm text-destructive">{messageOf(save.error)}</p> : null}
+        <DialogBody className="space-y-3">
+          <label className="block space-y-1">Name<Input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+          <label className="block space-y-1">Instructions<Textarea rows={8} value={draft.text} onChange={(event) => setDraft({ ...draft, text: event.target.value })} /></label>
+          {save.isError ? <p role="alert" className="text-sm text-destructive">{messageOf(save.error)}</p> : null}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>Cancel</Button>
           <Button type="submit" disabled={!valid || save.isPending}>Save personality</Button>
@@ -62,12 +64,12 @@ function DeletePrompt({ row, close }: { readonly row: Row; readonly close: () =>
     onSuccess: async () => { await queries.invalidateQueries({ queryKey: personalityKey }); close(); },
   });
   return <Dialog open onOpenChange={(open) => { if (!open && !remove.isPending) close(); }}>
-    <DialogContent>
+    <DialogContent scrollable>
       <DialogHeader>
         <DialogTitle>Delete {row.data.name}?</DialogTitle>
         <DialogDescription>This personality will be unavailable for new turns.</DialogDescription>
       </DialogHeader>
-      {remove.isError ? <p role="alert" className="text-sm text-destructive">{messageOf(remove.error)}</p> : null}
+      {remove.isError ? <DialogBody><p role="alert" className="text-sm text-destructive">{messageOf(remove.error)}</p></DialogBody> : null}
       <DialogFooter>
         <Button type="button" variant="outline" disabled={remove.isPending} onClick={close}>Cancel</Button>
         <Button type="button" variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete personality</Button>
@@ -98,7 +100,7 @@ export function PersonalityLibrary() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">{row.data.name}</h3>
             <div className="flex flex-wrap gap-1">
-              <TargetLabels targetId={`personality:${row.id}`} name={row.data.name} />
+              <TargetLabels catalogue targetId={`personality:${row.id}`} name={row.data.name} />
               <Button type="button" size="sm" variant="outline" aria-label={`Edit ${row.data.name}`} onClick={() => setPanel({ kind: "edit", row })}>Edit</Button>
               <Button type="button" size="sm" variant="ghost" aria-label={`Copy ${row.data.name}`} onClick={() => setPanel({ kind: "new", data: { ...row.data, name: `${row.data.name.slice(0, 75)} copy` } })}>Copy</Button>
               {PERSONALITY_SEEDS.some((seed) => seed.id === row.id) ? null : <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${row.data.name}`} onClick={() => setPanel({ kind: "delete", row })}>Delete</Button>}

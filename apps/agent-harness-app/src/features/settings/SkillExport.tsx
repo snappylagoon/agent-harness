@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -46,22 +46,24 @@ export function SkillExportDialog({ name, onClose }: { name: string; onClose: ()
   };
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent scrollable className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Export {name}</DialogTitle>
           <DialogDescription>A zip of the skill's folder, or its inline form to paste under skills: in an agent file. Secret references that belong to this machine become placeholder names.</DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2" role="group" aria-label="Export format">
-          <Button type="button" variant={format === "zip" ? "default" : "outline"} aria-pressed={format === "zip"} onClick={() => setFormat("zip")}>Zip</Button>
-          <Button type="button" variant={format === "inline" ? "default" : "outline"} aria-pressed={format === "inline"} onClick={() => setFormat("inline")}>Inline form</Button>
-        </div>
-        {out.isError ? <ProblemAlert message={messageOf(out.error)} /> : null}
-        {out.isPending ? <Spinner className="size-4" /> : null}
-        {out.data === undefined ? null : out.data.text !== null ? (
-          <Textarea aria-label="Inline form" className="min-h-48 font-mono text-xs" readOnly spellCheck={false} value={out.data.text} />
-        ) : (
-          <p className="text-sm text-muted-foreground" role="status">{out.data.fileName} is ready to download.</p>
-        )}
+        <DialogBody className="space-y-4">
+          <div className="flex gap-2" role="group" aria-label="Export format">
+            <Button type="button" variant={format === "zip" ? "default" : "outline"} aria-pressed={format === "zip"} onClick={() => setFormat("zip")}>Zip</Button>
+            <Button type="button" variant={format === "inline" ? "default" : "outline"} aria-pressed={format === "inline"} onClick={() => setFormat("inline")}>Inline form</Button>
+          </div>
+          {out.isError ? <ProblemAlert message={messageOf(out.error)} /> : null}
+          {out.isPending ? <Spinner className="size-4" /> : null}
+          {out.data === undefined ? null : out.data.text !== null ? (
+            <Textarea aria-label="Inline form" className="min-h-48 font-mono text-xs" readOnly spellCheck={false} value={out.data.text} />
+          ) : (
+            <p className="text-sm text-muted-foreground" role="status">{out.data.fileName} is ready to download.</p>
+          )}
+        </DialogBody>
         <DialogFooter>
           {out.data?.text == null ? null : (
             <Button type="button" onClick={() => void copy(out.data?.text ?? "")}>

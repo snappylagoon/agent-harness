@@ -146,8 +146,8 @@ describe("DetailDialog", () => {
     await withLayout({ scrollHeight: 900, clientHeight: 300, scrollTop: 0 }, async () => {
       show();
       const body = await waitFor(() => dialog().querySelector<HTMLElement>("[data-slot=detail-body]")!);
-      expect(body.className).toContain("overflow-y-auto");
-      expect(dialog().className).toContain("max-h-[85vh]");
+      expect(body.hasAttribute("data-dialog-body")).toBe(true);
+      expect(dialog().hasAttribute("data-scrollable")).toBe(true);
       await waitFor(() => expect(body.style.maskImage).toBe(maskOf({ top: false, bottom: true })));
     });
   });

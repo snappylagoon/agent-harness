@@ -29,7 +29,7 @@ type Page = {
 
 const PAGES: readonly Page[] = [
   { tab: "skills", region: "Skills in use", kind: "skill", item: "[data-skill]", table: "Skills list", inner: (row) => within(row).getByRole("button", { name: /^(Copy .* to my skills|History of )/ }) },
-  { tab: "tools", region: "Tool catalogue", kind: "tool", item: "[data-tool]", table: "Tools list" },
+  { tab: "tools", region: "Tool catalogue", kind: "tool", item: "[data-tool]", table: "Tools list", inner: (row) => within(row).getByRole("button", { name: /^Labels for / }) },
   { tab: "mcp", region: "MCP servers", kind: "mcp", item: "[data-server]", table: "MCP servers list", inner: (row) => row.querySelector<HTMLElement>("summary") ?? within(row).getByRole("button", { name: /Change to/ }) },
 ];
 

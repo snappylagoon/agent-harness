@@ -1,8 +1,11 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
+import { XIcon } from "lucide-react";
 
-import { Slot } from "../../slots/Slot";
+import { Button } from "@/components/ui/button";
+import { SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import type { ComposerPanel, SessionSlotContext } from "../../slots/Slots";
+import type { ComposerMenuSlotContext, ComposerPanel, Contribution } from "../../slots/Slots";
 import type { AnswerDuration } from "../approvals/Approvals";
 import { AskKind } from "./ComposerContextMenuAsk";
 import type { OpenAsk, Reply } from "./ComposerContextMenuAsk";
@@ -26,10 +29,15 @@ export type ComposerContextMenuProps = {
   readonly queue?: ReactNode;
   readonly anchor: HTMLElement | null;
   readonly panel?: ComposerPanel;
-  readonly ctx?: SessionSlotContext;
+  readonly readOnly: boolean;
+  readonly ctx: ComposerMenuSlotContext;
 };
 
-export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, anchor, panel, ctx }: ComposerContextMenuProps) {
+export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, anchor, panel, readOnly, ctx }: ComposerContextMenuProps) {
+  const entries = useSlot(UiSlot.ChatComposerContextMenu, ctx);
+  const modules = entries.filter((entry) => entry.panel !== undefined);
+  const [selected, select] = useState<Contribution<typeof UiSlot.ChatComposerContextMenu> | null>(null);
+  const active = selected !== null && modules.includes(selected) ? selected : undefined;
   const held = heldOfMenu(menu);
   const holds = held !== null && ask !== null && ask.askId === held.askId;
   const card = (): ReactNode => {
@@ -42,16 +50,37 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
       <ComposerContextMenuQuestion key={ask.askId} ask={ask} {...(onFolderChosen === undefined ? {} : { onFolderChosen })} onAnswer={(replies) => onAnswer(ask, { kind: AskKind.Question, replies })} />
     );
   };
-  const renderPanel = ({ label, content }: ComposerPanel) => holds || showsPicker(menu) ? null : (
+  const available = !holds && !showsPicker(menu);
+  const renderPanel = ({ label, content }: ComposerPanel) => available ? (
     <ComposerContextMenuPanel anchor={anchor} label={label}>{content}</ComposerContextMenuPanel>
-  );
+  ) : null;
+  const entryCtx = panel === undefined && active === undefined ? { ...ctx, renderPanel } : ctx;
+  const notes = ctx.sessionId === undefined ? [] : entries.filter((entry) => entry.panel === undefined);
+  const modulePanel = !readOnly && panel === undefined && active !== undefined ? renderPanel({
+    label: active.label ?? active.id,
+    content: <div className="space-y-2 p-3" onSubmit={(event) => event.stopPropagation()} onKeyDown={(event) => {
+      if (event.key === "Escape" && !event.defaultPrevented) select(null);
+    }}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="min-w-0 truncate text-sm font-medium">{active.label ?? active.id}</h2>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Close plugin panel" onClick={() => select(null)}><XIcon aria-hidden /></Button>
+      </div>
+      <SlotEntry key={active.id} entry={active} ctx={ctx} position={{ index: modules.indexOf(active), count: modules.length }} />
+    </div>,
+  }) : null;
   return (
     <div data-slot="chat-composer-context-menu" data-menu={menu.kind} className="mb-2 flex flex-col gap-2 empty:hidden">
       {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
       {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
       {showsPicker(menu) ? picker : null}
       {panel === undefined ? null : renderPanel(panel)}
-      {ctx === undefined ? null : <Slot slot={UiSlot.ChatComposerContextMenu} ctx={panel === undefined ? { ...ctx, renderPanel } : ctx} />}
+      {modulePanel}
+      {modules.length === 0 ? null : <div className="flex flex-wrap gap-1">
+        {modules.map((entry) => <Button key={entry.id} type="button" size="sm" variant="outline" aria-haspopup="dialog"
+          aria-expanded={modulePanel !== null && active?.id === entry.id} disabled={readOnly || !available || panel !== undefined}
+          onClick={() => select((current) => current === entry ? null : entry)}>{entry.label ?? entry.id}</Button>)}
+      </div>}
+      {notes.map((entry, index) => <SlotEntry key={entry.id} entry={entry} ctx={entryCtx} position={{ index, count: notes.length }} />)}
     </div>
   );
 }

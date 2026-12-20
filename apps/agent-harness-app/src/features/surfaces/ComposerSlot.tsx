@@ -31,7 +31,7 @@ export function ReplaceableComposer({ ctx, builtin, projectId = null, model = NO
   const [empty, setEmpty] = useState<string | null>(null);
   const host = useMemo<ComposerHost>(() => ({ ctx, projectId, model }), [ctx, projectId, model]);
   if (winner === null || empty === winner.id) {
-    return <>{builtin}</>;
+    return <ComposerHostProvider value={host}>{builtin}</ComposerHostProvider>;
   }
   return (
     <ErrorBoundary
@@ -40,7 +40,7 @@ export function ReplaceableComposer({ ctx, builtin, projectId = null, model = NO
       fallback={(error) => (
         <>
           <EntryPlaceholder id={winner.id} reason={error.message} crashed />
-          {builtin}
+          <ComposerHostProvider value={host}>{builtin}</ComposerHostProvider>
         </>
       )}
     >
@@ -56,5 +56,5 @@ export function ComposerSlot(props: ComposerProps) {
   const ctx = useMemo<ComposerSlotContext>(() => ({ ...(sessionId === null ? {} : { sessionId }), running, send: onSend, ...(onStop === undefined ? {} : { stop: onStop }) }), [sessionId, running, onSend, onStop]);
   const chosen = (props.draftModel?.value ?? choiceOf(props.labels)).model;
   const model = useMemo(() => ({ id: chosen === "" ? null : chosen, label: chosen === "" ? null : chosen }), [chosen]);
-  return <ReplaceableComposer ctx={ctx} builtin={<Composer {...props} />} model={model} />;
+  return <ReplaceableComposer ctx={ctx} builtin={<Composer {...props} />} model={model} projectId={props.projectId ?? null} />;
 }

@@ -4,15 +4,16 @@ import { COUNCIL_ID, CouncilCollection, DEFAULT_PRESET, MAX_MEMBERS, MemberKind,
 import type { Member, Preset } from "@agent-harness/plugin-council/Ui";
 import type { PluginRecord } from "@agent-harness/client-sdk";
 import { Button } from "@/components/ui/button";
+import { EntityPicker } from "@/components/ui/entity-picker";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { useOfferings } from "../models/Offerings";
+import { ModelPicker } from "../models/ModelPicker";
 import { useAgentList } from "../pickers/Hooks";
 import { councilKeys, useCouncilPresets, useCouncilSettingsAvailable } from "./useCouncil";
-
-const selectClass = "min-w-0 rounded border bg-background p-2 text-sm";
 
 function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; readonly initial: Preset; readonly saved: PluginRecord<Preset> | undefined; readonly onSaved: (id: string) => void }) {
   const client = useClient();
@@ -43,14 +44,21 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
         <p className="text-xs text-muted-foreground">Runs use the first N members in this order. Agent members run with read-only tools.</p>
         {draft.members.map((member, index) => <div key={index} className="space-y-2 rounded border p-3">
           <div className="flex flex-wrap gap-2">
-            <label>Kind <select aria-label={`Member ${index + 1} kind`} className={selectClass} value={member.kind} onChange={(event) => memberChange(index, event.target.value === MemberKind.Agent ? { kind: MemberKind.Agent, agentId: agents.data?.[0]?.id ?? "explorer", ...(member.role === undefined ? {} : { role: member.role }) } : { kind: MemberKind.Model, model: models.data?.[0]?.address ?? draft.chair, ...(member.role === undefined ? {} : { role: member.role }) })}>
-              <option value={MemberKind.Model}>Model</option><option value={MemberKind.Agent}>Agent</option>
-            </select></label>
-            {member.kind === MemberKind.Model ? <label>Model <select aria-label={`Member ${index + 1} model`} className={selectClass} value={member.model} onChange={(event) => memberChange(index, { ...member, model: event.target.value })}>
-              <option value={member.model}>{member.model}</option>{models.data?.filter((model) => model.address !== member.model).map((model) => <option key={model.address} value={model.address}>{model.address}</option>)}
-            </select></label> : <label>Agent <select aria-label={`Member ${index + 1} agent`} className={selectClass} value={member.agentId} onChange={(event) => memberChange(index, { ...member, agentId: event.target.value })}>
-              <option value={member.agentId}>{member.agentId}</option>{agents.data?.filter((agent) => agent.id !== member.agentId).map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-            </select></label>}
+            <Select value={member.kind} disabled={save.isPending} onValueChange={(kind) => {
+              const { role, systemPrompt, skills, tools } = member;
+              if (kind === MemberKind.Agent) memberChange(index, { kind, agentId: agents.data?.[0]?.id ?? "explorer", role, systemPrompt, skills, tools });
+              if (kind === MemberKind.Model) memberChange(index, { kind, model: models.data?.[0]?.address ?? draft.chair, role, systemPrompt, skills, tools });
+            }}>
+              <SelectTrigger aria-label={`Member ${index + 1} kind`}>{member.kind === MemberKind.Model ? "Model" : "Agent"}</SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectItem value={MemberKind.Model}>Model</SelectItem><SelectItem value={MemberKind.Agent}>Agent</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="min-w-0 flex-1">
+              {member.kind === MemberKind.Model
+                ? <ModelPicker ariaLabel={`Member ${index + 1} model`} variant="popover" value={member.model} emptyLabel="Choose a model" disabled={save.isPending} onChange={(model) => { if (model) memberChange(index, { ...member, model }); }} />
+                : <EntityPicker kind="agents" ariaLabel={`Member ${index + 1} agent`} variant="popover" value={member.agentId} disabled={save.isPending} onChange={(agentId) => memberChange(index, { ...member, agentId })} />}
+            </div>
           </div>
           <label className="block">Role<Input aria-label={`Member ${index + 1} role`} value={member.role ?? ""} maxLength={80} onChange={(event) => {
             const { role: _role, ...identity } = member;
@@ -69,9 +77,10 @@ function PresetEditor({ id, initial, saved, onSaved }: { readonly id: string; re
         <label>Minimum replies<Input aria-label="Council minimum replies" type="number" min={1} max={draft.count} value={draft.minimumReplies} onChange={(event) => setDraft({ ...draft, minimumReplies: Number(event.target.value) })} /></label>
         <label>Deadline (seconds)<Input aria-label="Council deadline" type="number" min={1} max={600} value={draft.timeoutSeconds} onChange={(event) => setDraft({ ...draft, timeoutSeconds: Number(event.target.value) })} /></label>
       </div>
-      <label className="block">Chair model<select aria-label="Council chair model" className={`${selectClass} block w-full`} value={draft.chair} onChange={(event) => setDraft({ ...draft, chair: event.target.value })}>
-        <option value={draft.chair}>{draft.chair}</option>{models.data?.filter((model) => model.address !== draft.chair).map((model) => <option key={model.address} value={model.address}>{model.address}</option>)}
-      </select></label>
+      <div className="space-y-1">
+        <p>Chair model</p>
+        <ModelPicker ariaLabel="Council chair model" variant="popover" value={draft.chair} emptyLabel="Choose a model" disabled={save.isPending} onChange={(chair) => { if (chair) setDraft({ ...draft, chair }); }} />
+      </div>
       <label className="block">Answer instructions<Textarea aria-label="Council answer instructions" value={draft.instructions} maxLength={2000} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} /></label>
       {!parsed.success ? <p role="alert" className="text-sm text-destructive">{parsed.error.issues[0]?.message}</p> : null}
       {save.isError ? <p role="alert" className="text-sm text-destructive">{messageOf(save.error)} Reload the preset before retrying if it changed elsewhere.</p> : null}
@@ -96,9 +105,13 @@ function CouncilSettingsBody() {
   for (const row of presets.data ?? []) options.set(row.id, row.data.name);
   return <div className="space-y-5 text-sm">
     <p>Save a preset to change its defaults. Composer choices apply to one run. Unsaved built-in presets use the chat model.</p>
-    <label className="block">Preset <select aria-label="Edit Council preset" className={selectClass} value={id} onChange={(event) => setId(event.target.value)}>
-      {[...options].map(([key, name]) => <option key={key} value={key}>{name}</option>)}<option value="">New preset</option>
-    </select></label>
+    <Select value={id} onValueChange={(value) => { if (value !== null) setId(value); }}>
+      <SelectTrigger aria-label="Edit Council preset">{id === "" ? "New preset" : options.get(id) ?? id}</SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {[...options].map(([key, name]) => <SelectItem key={key} value={key}>{name}</SelectItem>)}
+        <SelectItem value="">New preset</SelectItem>
+      </SelectContent>
+    </Select>
     {presets.isPending || models.isPending ? <p role="status">Loading Council defaults…</p> : presets.isError || models.isError ? <p role="alert">Could not load Council settings. <button type="button" className="underline" onClick={() => { void presets.refetch(); void models.refetch(); }}>Retry</button></p> : initial === undefined ? <p>Enable a catalogue model to configure Council.</p> : <PresetEditor key={`${id}:${saved?.version ?? "builtin"}:${model}`} id={id} initial={initial} saved={saved} onSaved={setId} />}
   </div>;
 }

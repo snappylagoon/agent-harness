@@ -13,6 +13,7 @@ describe("uiPluginDocs", () => {
     ["slot:chat.composer", ["`chat.composer`", "Replaceable built-ins: yes", ...UI_PROTECTED_BUILTINS, 'template: "composer"']],
     ["example:composer", ["api.composer", '"slot": "chat.composer"']],
     ["slot:chat.composer", ['"kind": "module"']],
+    ["slot:chat.composer.context_menu", ["Composer panel modules require contract 9", '"slot": "chat.composer.context_menu"', '"contract": 9', "api.composer"]],
     ["example:manifest", ["app.nav.item"]],
     ["example:app.nav.item", ['"slot": "app.nav.item"']],
   ])("topic %s", (topic, parts) => {

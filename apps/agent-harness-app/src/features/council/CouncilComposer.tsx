@@ -1,19 +1,17 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { newId } from "@agent-harness/core/BrowserInput";
-import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, DEFAULT_PRESET, MemberKind } from "@agent-harness/plugin-council/Ui";
+import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, DEFAULT_PRESET, MemberKind } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRoster, Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
 import { EntityPicker } from "@/components/ui/entity-picker";
 import { FadeScroll } from "@/components/ui/fade-scroll";
-import { NativeSelect } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 
-import { useClient } from "../../client/ClientProvider";
 import { CARD_FRAME, COLUMN_BACKGROUND } from "../board/BoardParts";
 import { ModelPicker } from "../models/ModelPicker";
 import { useCouncilAvailable, useCouncilPresets } from "./useCouncil";
+import { CouncilPromptPicker } from "./CouncilPromptPicker";
 
 type BoardMember = { readonly id: string; readonly definition: Member };
 type Board = { readonly members: readonly BoardMember[]; readonly chair: Member };
@@ -96,7 +94,6 @@ export function CouncilComposerControls({ council, disabled }: { readonly counci
     </section>
   );
 }
-
 type AgentCardProps = {
   readonly title: string;
   readonly member: Member;
@@ -123,54 +120,23 @@ function AgentCard({ title, member, onChange, onRemove, disabled }: AgentCardPro
       </div>
       <div className={`grid min-w-0 gap-2 ${horizontal ? "grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-start" : ""}`}>
         <div className={horizontal ? "contents" : "flex min-w-0 flex-col gap-1"}>
-          <NativeSelect className="w-full" aria-label="Agent type" size={horizontal ? "default" : "sm"} value={member.kind} disabled={disabled} onChange={(event) => switchKind(event.target.value)}>
-            <option value={MemberKind.Model}>Model</option>
-            <option value={MemberKind.Agent}>Catalog agent</option>
-          </NativeSelect>
+          <Select value={member.kind} disabled={disabled} onValueChange={(kind) => { if (kind !== null) switchKind(kind); }}>
+            <SelectTrigger className="w-full min-w-0" aria-label="Agent type">{member.kind === MemberKind.Agent ? "Catalog agent" : "Model"}</SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectItem value={MemberKind.Model}>Model</SelectItem>
+              <SelectItem value={MemberKind.Agent}>Catalog agent</SelectItem>
+            </SelectContent>
+          </Select>
           {member.kind === MemberKind.Agent ? (
             <EntityPicker kind="agents" ariaLabel="Catalog agent" variant="popover" value={member.agentId || null} disabled={disabled} onChange={(agentId) => onChange({ ...member, agentId })} />
           ) : null}
           <ModelPicker ariaLabel="Model" variant="popover" emptyLabel={member.kind === MemberKind.Agent ? "Agent default" : "Chat model"} value={member.model ?? ""} disabled={disabled} onChange={(model) => onChange(member.kind === MemberKind.Agent ? { ...member, model: model || undefined } : { ...member, model })} />
         </div>
-        <SystemPrompt member={member} disabled={disabled} size={horizontal ? "default" : "sm"} onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
+        <CouncilPromptPicker title={title} prompt={member.systemPrompt} disabled={disabled} onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
         <div className="min-w-0">
-          <EntityPicker kind="skills" multiple ariaLabel="Skills" placeholder="Skills" value={member.skills ?? []} disabled={disabled} onChange={(skills) => { if (skills.length <= SKILL_LIMIT) onChange({ ...member, skills }); }} />
+          <EntityPicker kind="skills" variant="popover" multiple ariaLabel="Skills" placeholder="Skills" value={member.skills ?? []} disabled={disabled} onChange={(skills) => { if (skills.length <= SKILL_LIMIT) onChange({ ...member, skills }); }} />
         </div>
       </div>
     </fieldset>
-  );
-}
-
-function SystemPrompt({ member, disabled, size, onChange }: { readonly member: Member; readonly disabled: boolean; readonly size: "sm" | "default"; readonly onChange: (prompt: string | undefined) => void }) {
-  const client = useClient();
-  const [source, setSource] = useState<string | null>(null);
-  const agent = useQuery({
-    queryKey: ["agents", "get", source],
-    enabled: source !== null,
-    retry: false,
-    queryFn: async () => (await client.agents.get({ agentId: source! })).agent,
-  });
-  const text = agent.data?.definition["instructions"];
-  const canCopy = typeof text === "string" && text.length <= COUNCIL_CONTEXT_LIMIT;
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <NativeSelect className="w-full" aria-label="System prompt" size={size} value={member.systemPrompt === undefined ? "default" : "custom"} disabled={disabled} onChange={(event) => onChange(event.target.value === "default" ? undefined : "")}>
-        <option value="default">Default prompt</option>
-        <option value="custom">Custom prompt</option>
-      </NativeSelect>
-      {member.systemPrompt === undefined ? null : (
-        <>
-          <Textarea aria-label="Custom system prompt" rows={2} maxLength={COUNCIL_CONTEXT_LIMIT} value={member.systemPrompt} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
-          <EntityPicker kind="agents" ariaLabel="Copy prompt from agent" placeholder="Copy from agent" variant="popover" value={source} disabled={disabled} onChange={setSource} />
-          {source === null ? null : canCopy ? (
-            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => { onChange(text); setSource(null); }}>Copy prompt</Button>
-          ) : agent.isPending ? (
-            <span role="status" className="text-muted-foreground">Loading agent prompt</span>
-          ) : (
-            <span role="status" className="text-muted-foreground">This agent has no available inline prompt</span>
-          )}
-        </>
-      )}
-    </div>
   );
 }

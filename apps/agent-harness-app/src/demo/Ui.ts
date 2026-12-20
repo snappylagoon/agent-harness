@@ -2,6 +2,7 @@ import { EventType } from "@agent-harness/event-bus";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { UI_PLUGINS_OWNER } from "../slots/Crashes";
+import { APP_CONTRACT } from "../slots/Slots";
 import type { DemoBus } from "./Bus";
 
 
@@ -114,7 +115,7 @@ export function createUi(publish: DemoBus["publish"]): DemoUi {
         }
         return { application: "applied" };
       },
-      "ui.contributions.list": (params) => ({ items: params?.safe === true ? items.filter((item) => item.owner !== UI_PLUGINS_OWNER) : items, revision, contract: 8, manifestVersion: 1, owners: owners(), refusals: [] }),
+      "ui.contributions.list": (params) => ({ items: params?.safe === true ? items.filter((item) => item.owner !== UI_PLUGINS_OWNER) : items, revision, contract: APP_CONTRACT, manifestVersion: 1, owners: owners(), refusals: [] }),
       "ui.plugins.list": () => ({ items: plugins }),
       "ui.plugins.set_status": (params) => {
         plugins = plugins.map((plugin) => (plugin.id === params.id ? { ...plugin, status: params.status, lastError: null } : plugin));

@@ -4,7 +4,7 @@ import type { MethodParams } from "@agent-harness/client-sdk";
 
 import type { HeaderApi } from "../screens/chat/HeaderActions";
 import type { TurnRow } from "../features/chat/TurnActionEntries";
-import { SLOT_CARDINALITY, UiSlot as ContractSlot } from "./Mirror.generated";
+import { APP_CONTRACT, SLOT_CARDINALITY, UiSlot as ContractSlot } from "./Mirror.generated";
 
 
 export type ContextReference = NonNullable<MethodParams<"turns.start">["references"]>[number];
@@ -15,7 +15,7 @@ export type UiSlot = (typeof UiSlot)[keyof typeof UiSlot];
 const SLOTS: readonly string[] = Object.values(UiSlot);
 export const isUiSlot = (value: string): value is UiSlot => SLOTS.includes(value);
 
-export const APP_CONTRACT = 8;
+export { APP_CONTRACT };
 
 export type SlotFacts = {
   readonly route?: string | null;
@@ -28,7 +28,7 @@ export type SidebarSlotContext = SlotFacts & { readonly sessionId?: string; read
 export type PaneSlotContext = SlotFacts & { readonly paneId?: string };
 export type SessionSlotContext = SlotFacts & { readonly sessionId: string; readonly header?: HeaderApi };
 export type ComposerPanel = { readonly label: string; readonly content: ReactNode };
-export type ComposerMenuSlotContext = SessionSlotContext & { readonly renderPanel?: (panel: ComposerPanel) => ReactNode };
+export type ComposerMenuSlotContext = SlotFacts & { readonly sessionId?: string; readonly renderPanel?: (panel: ComposerPanel) => ReactNode };
 export type TurnSlotContext = SlotFacts & { readonly sessionId: string; readonly turnId: string; readonly turnState: string; readonly row?: TurnRow };
 export type ToolCallSlotContext = SlotFacts & { readonly sessionId: string; readonly turnId: string; readonly toolName: string; readonly input: unknown; readonly output: unknown };
 export type SettingsSlotContext = SlotFacts & { readonly operator?: boolean; readonly report?: unknown; readonly explainKey?: string | null };

@@ -247,6 +247,8 @@ function buildModule(entry: ModuleEntry, id: string, module: ModuleView): AnyCon
       return navItem(entry, id, module) as unknown as AnyContribution;
     case UiSlot.SettingsTab:
       return { ...common(entry.slot, entry, id), label: entry.title, panel: () => body, render: () => body } as unknown as AnyContribution;
+    case UiSlot.ChatComposerContextMenu:
+      return { ...common(entry.slot, entry, id), label: entry.title, panel: () => body, render: () => body } as AnyContribution;
     case UiSlot.AppSidebarRight:
     case UiSlot.AppPane:
     case UiSlot.ChatComposer:

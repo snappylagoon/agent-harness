@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import {
   UI_BADGE_METHODS,
+  UI_COMPOSER_PANEL_SINCE,
   UI_PROTECTED_BUILTINS,
   UI_SLOT_IDS,
   UiKind,
@@ -79,8 +80,10 @@ export function uiMinimalEntry(slot: UiSlotCatalogRow, id = "my_plugin", prefer?
 }
 
 function exampleManifest(slot: UiSlotCatalogRow, prefer?: string): string {
-  const entry: Record<string, unknown> = { ...uiMinimalEntry(slot, "my_plugin", prefer), ...(slot.id === UiSlotId.TurnPartTool ? { key: "bash" } : {}), ...(slot.since > 1 ? { requires: { contract: slot.since, scope: [] } } : {}) };
-  return json({ id: "my_plugin", name: "My plugin", version: "0.1.0", contract: slot.since, manifestVersion: 1, source: "workspace", entries: [entry] });
+  const minimal = uiMinimalEntry(slot, "my_plugin", prefer);
+  const contract = minimal.kind === UiKind.Module ? Math.max(slot.since, slot.id === UiSlotId.ChatComposerContextMenu ? UI_COMPOSER_PANEL_SINCE : 5) : slot.since;
+  const entry = { ...minimal, ...(slot.id === UiSlotId.TurnPartTool ? { key: "bash" } : {}), ...(contract > 1 ? { requires: { contract, scope: [] } } : {}) };
+  return json({ id: "my_plugin", name: "My plugin", version: "0.1.0", contract, manifestVersion: 1, source: "workspace", entries: [entry] });
 }
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
@@ -95,11 +98,13 @@ export function uiPluginContractMarkdown(slot: string, template: string = templa
   if (found === undefined) {
     return `# Unknown slot "${slot}"\n\n${uiAvailable(slot, UI_SLOT_IDS)}`;
   }
-  const isModule = template !== "manifest";
+  const isModule = template !== "manifest" && found.kinds.includes(UiKind.Module);
+  const composerPanel = found.id === UiSlotId.ChatComposerContextMenu;
   const lines = [
     `# Contract of the slot ${code(found.id)}`,
     "",
     `- Manifest contract: ${found.since} or later (set ${code("contract")} and ${code("requires.contract")} to at least ${String(found.since)}).`,
+    ...(composerPanel ? [`- Composer panel modules require contract ${UI_COMPOSER_PANEL_SINCE}. The app opens the module in the shared panel when someone selects its title. The module can use ${code("api.composer")} for the current draft. In a new chat its ${code("sessionId")} is null.`] : []),
     `- Kinds the slot takes: ${found.kinds.join(", ")}.`,
     `- Cardinality: ${found.cardinality}${found.cardinality === "one" ? " (one entry per cell; a second at the same order is refused)" : " (entries are sorted by order)"}. Scope: ${found.scope}.`,
     `- Context a ${code("when")} condition may test: ${found.context.join(", ")}.`,

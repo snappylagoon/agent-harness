@@ -4,7 +4,8 @@ import { OpenMap } from "./Primitives";
 import { verbatim } from "./Verbatim";
 
 
-export const UI_CONTRACT = 8;
+export const UI_CONTRACT = 9;
+export const UI_COMPOSER_PANEL_SINCE = 9;
 
 export const UiReplaceablePane = { Chat: "chat", Terminal: "terminal", Browser: "browser", Tasks: "tasks" } as const;
 export type UiReplaceablePane = (typeof UiReplaceablePane)[keyof typeof UiReplaceablePane];
@@ -85,7 +86,7 @@ export const UI_SLOT_KINDS: Readonly<Record<UiSlotId, readonly UiKind[]>> = {
   [UiSlotId.TurnHistory]: DATA_KINDS,
   [UiSlotId.TurnStateBadge]: [UiKind.Badge],
   [UiSlotId.TurnPartReasoning]: DATA_KINDS,
-  [UiSlotId.ChatComposerContextMenu]: TURN_KINDS,
+  [UiSlotId.ChatComposerContextMenu]: [...TURN_KINDS, UiKind.Module],
   [UiSlotId.AppSidebarRight]: [UiKind.Panel, UiKind.Module],
   [UiSlotId.AppFloating]: [UiKind.Panel, UiKind.Module],
   [UiSlotId.ChatComposer]: [UiKind.Panel, UiKind.Module],
@@ -616,8 +617,9 @@ export const UiEntry = UiShapes.superRefine((entry, context) => {
   if ((entry.kind === UiKind.Panel || entry.kind === UiKind.Module) && (entry.default_position !== undefined || entry.width !== undefined) && entry.slot !== UiSlotId.AppFloating) {
     issue(`\`default_position\` and \`width\` are for entries of "${UiSlotId.AppFloating}"`, ["default_position"]);
   }
-  if (entry.kind === UiKind.Module && (entry.requires?.contract ?? 0) < 5) {
-    issue("a module entry needs requires.contract 5 or higher", ["requires", "contract"]);
+  const moduleSince = entry.slot === UiSlotId.ChatComposerContextMenu ? UI_COMPOSER_PANEL_SINCE : 5;
+  if (entry.kind === UiKind.Module && (entry.requires?.contract ?? 0) < moduleSince) {
+    issue(`a module entry needs requires.contract ${moduleSince} or higher`, ["requires", "contract"]);
   }
   if (entry.kind === UiKind.Screen && entry.layout === "tabs" && entry.sections.some((section) => section.title === undefined)) {
     issue("a screen with the tabs layout titles every section: the title is the tab", ["sections"]);

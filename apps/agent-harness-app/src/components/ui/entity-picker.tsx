@@ -78,6 +78,7 @@ export function EntityPicker(props: EntityPickerProps) {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger render={trigger ?? <Button type="button" variant="outline" id={id} role="combobox" aria-haspopup="listbox" aria-label={label} disabled={disabled} className="w-full justify-start" />}>{trigger === undefined ? face : undefined}</PopoverTrigger>
         <PopoverContent align="start" initialFocus={input} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
+          {chips === null ? null : <div className="max-h-24 overflow-y-auto border-b p-2">{chips}</div>}
           {list}
         </PopoverContent>
       </Popover>

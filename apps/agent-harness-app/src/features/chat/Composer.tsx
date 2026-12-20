@@ -570,10 +570,10 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         void submit();
       }}
     >
-      <ComposerContextMenu menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
-        anchor={anchor} {...(panel === undefined ? {} : { panel })}
+      <ComposerContextMenu key={sessionId ?? `draft:${projectId ?? ""}`} menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
+        anchor={anchor} readOnly={readOnly} {...(panel === undefined ? {} : { panel })}
         queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
-        {...(sessionId === null ? {} : { ctx: { sessionId, sessionType, route: "chat" } })} />
+        ctx={{ ...(sessionId === null ? {} : { sessionId }), sessionType, route: "chat" }} />
       {readOnly ? (
         <p role="note" data-slot="composer-read-only" className="mb-2 text-xs text-muted-foreground">
           {READ_ONLY_NOTE}

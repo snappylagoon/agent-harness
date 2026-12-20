@@ -150,12 +150,17 @@ describe("the tables", () => {
     expect(new Set(UI_ICONS).size).toBe(UI_ICONS.length);
   });
 
-  test("the contract served is 8: a module entry of contract 5, 6, 7 or 8 validates, 4 is refused", () => {
-    expect(UI_CONTRACT).toBe(8);
-    for (const contract of [5, 6, 7, 8]) {
+  test("the contract served is 9 and existing module slots still accept contract 5", () => {
+    expect(UI_CONTRACT).toBe(9);
+    for (const contract of [5, 6, 7, 8, 9]) {
       expect(uiEntryProblems({ ...mod, slot: "app.floating", order: 1, requires: { contract } })).toEqual([]);
     }
     expect(uiEntryProblems({ ...mod, slot: "app.floating", order: 1, requires: { contract: 4 } }).join()).toContain("requires.contract 5");
+  });
+
+  test.each([8, 9])("a composer panel module at contract %s", (contract) => {
+    const problems = uiEntryProblems({ ...mod, slot: "chat.composer.context_menu", order: 1, requires: { contract } });
+    expect(problems.length === 0).toBe(contract >= 9);
   });
 
   test("a slot is known to every table, and none is newer than the contract served", () => {

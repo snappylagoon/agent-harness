@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -9,6 +9,10 @@ import { activeCouncil } from "@agent-harness/app/features/council/Council";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
 import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
+import { configureLoader, resetLoader } from "@agent-harness/app/modules/Loader";
+import type { ModuleApi } from "@agent-harness/app/modules/ModuleEntry";
+import { APP_CONTRACT, UiSlot } from "@agent-harness/app/slots/Slots";
+import { DEMO_PROMPT_IDS } from "@agent-harness/app/lib/Wire";
 
 releaseDom();
 beforeEach(() => {
@@ -64,9 +68,22 @@ test("the composer sends its question and references with the edited Council boa
     expect(run).not.toHaveBeenCalled();
     fireEvent.click(panel.getByRole("button", { name: "Remove Skeptic" }));
     fireEvent.click(panel.getByRole("button", { name: "Add member" }));
+    const analyst = within(panel.getByRole("group", { name: "Analyst" }));
+    fireEvent.click(analyst.getByRole("combobox", { name: "Skills" }));
+    fireEvent.click(await ui.view.findByRole("option", { name: /house-style/ }));
+    expect(analyst.queryByRole("listbox")).toBeNull();
+    fireEvent.click(analyst.getByRole("combobox", { name: "Skills" }));
     const chair = within(panel.getByRole("group", { name: "Chair" }));
-    fireEvent.change(chair.getByLabelText("System prompt"), { target: { value: "custom" } });
-    type(chair.getByLabelText("Custom system prompt"), "Focus on rollback.");
+    fireEvent.click(chair.getByRole("button", { name: "System prompt" }));
+    fireEvent.click(await ui.view.findByRole("menuitem", { name: "Choose or write prompt…" }));
+    const editor = within(await ui.view.findByRole("dialog", { name: "System prompt · Chair" }));
+    fireEvent.click(editor.getByRole("combobox", { name: "Existing prompt" }));
+    fireEvent.click(await ui.view.findByRole("option", { name: new RegExp(DEMO_PROMPT_IDS.title) }));
+    fireEvent.click(await editor.findByRole("button", { name: "Use prompt" }));
+    const prompt = editor.getByLabelText("Custom system prompt") as HTMLTextAreaElement;
+    expect(prompt.value).toContain("You name conversations");
+    type(prompt, "Focus on rollback.");
+    fireEvent.click(editor.getByRole("button", { name: "Save prompt" }));
     type(ui.box, 'Review "C:\\work" with $release-notes');
     expect(run).not.toHaveBeenCalled();
     fireEvent.click(ui.form.getByRole("button", { name: "Send to Council" }));
@@ -76,8 +93,40 @@ test("the composer sends its question and references with the edited Council boa
     const args = input?.arguments as Record<string, string>;
     expect(args.focus).toBe('Review "C:\\work" with $release-notes');
     expect(JSON.parse(args.references!)).toEqual([expect.objectContaining({ kind: "skill", id: "release-notes" })]);
-    expect(JSON.parse(args.roster!)).toMatchObject({ members: [{ role: "Analyst" }, { role: "Pragmatist" }, { kind: "model" }], chair: { systemPrompt: "Focus on rollback." } });
+    expect(JSON.parse(args.roster!)).toMatchObject({ members: [{ role: "Analyst", skills: ["house-style"] }, { role: "Pragmatist" }, { kind: "model" }], chair: { systemPrompt: "Focus on rollback." } });
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
+}, 20000);
+
+test.each(["new", "existing"])("an installed module can open the shared panel in %s chats", async (kind) => {
+  const demo = createDemoBackend({ validate: true });
+  const { client } = demo;
+  const sessionId = kind === "existing" ? (await client.sessions.create({})).session.id : null;
+  const create = spyOn(client.sessions, "create");
+  demo.setUi([{
+    id: "ui-plugins/draft_helper.panel", owner: "ui-plugins",
+    entry: { slot: UiSlot.ChatComposerContextMenu, order: 1, kind: "module", title: "Draft helper", entry: "module.js", requires: { contract: APP_CONTRACT } },
+    module: { plugin: "draft_helper", file: "module.js", hash: "aaaaaaaaaaaaaaaa" },
+  }]);
+  const importer = mock(async () => ({
+    default: (api: ModuleApi) => () => (
+      <button type="button" onClick={() => api.composer?.setDraft(api.composer.sessionId ?? "Draft from plugin")}>Fill draft</button>
+    ),
+  }));
+  configureLoader({ desktop: () => true, importer });
+  try {
+    window.location.hash = sessionId === null ? "#/sessions?new=1" : `#/sessions/${sessionId}`;
+    const view = render(<App connection={{ mode: "demo", client, label: "Plugin fixture", dispose: () => client.close() }} />);
+    const launcher = await view.findByRole("button", { name: "Draft helper" });
+    expect(importer).not.toHaveBeenCalled();
+    fireEvent.click(launcher);
+    const panel = await view.findByRole("dialog", { name: "Draft helper" });
+    expect(panel.dataset.slot).toBe("composer-context-menu-panel");
+    fireEvent.click(await within(panel).findByRole("button", { name: "Fill draft" }));
+    expect((view.getByLabelText("Message") as HTMLTextAreaElement).value).toBe(sessionId ?? "Draft from plugin");
+    fireEvent.click(within(panel).getByRole("button", { name: "Close plugin panel" }));
+    expect(launcher.getAttribute("aria-expanded")).toBe("false");
+    expect(create).not.toHaveBeenCalled();
+  } finally { cleanup(); resetLoader(); create.mockRestore(); await client.close(); }
 }, 20000);
 
 test("the first Council submission creates its chat and reuses it on retry", async () => {

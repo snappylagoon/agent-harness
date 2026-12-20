@@ -64,6 +64,8 @@ On the desktop (`config/plugins.desktop.yaml`): rows `ui-plugins` (`@agent-harne
 
 ## Code modules (contract 5)
 
+**Composer panels (contract 9).** Add a `module` entry in `chat.composer.context_menu` with `requires.contract` set to `9`, and declare `contract: 9` on the manifest. The entry's `title` becomes a button above the composer. Selecting it loads the module in the same anchored panel as Council, in both an open chat and **New session**. The module can read and update the draft through `api.composer`. Its `sessionId` is `null` until a chat is created. Existing Markdown, table, key-value, and button contributions continue to appear in saved chats.
+
 A plugin that needs more than manifest entries ships a code module: a built ES module that renders React inside the app. This is the third level of [specs/UI_PLUGINS_PLAN.md](specs/UI_PLUGINS_PLAN.md) (L3). The module runs in the app's own page, in the same realm as the app ([Limits](#limits-of-code-modules)).
 
 **The `module` kind.** An entry `{ kind: "module", title, entry, css?, export?, icon?, requires? }`: `title` is the tab title and aria label, `entry` is the path of the built `.js` file inside the plugin folder (relative, no `..`, no leading slash, at most 120 characters), `css` an optional `.css` path under the same rules, `export` the name to render (default `default`), and `requires.host_api` an optional integer. The kind needs contract 5: an entry with `requires.contract` below 5 is refused, and a manifest whose `contract` is above the host's is not installed. Slots that take it: `app.nav.item` (a screen at `/x/<id>`), `settings.tab`, `app.sidebar.right`, `app.floating` (with `default_position` and `width`), `chat.composer` and `chat.aside`. The slots keep their own contract numbers. An entry from a `config/ui/` folder has no module files, so a module there is refused ("module entries belong to an installed UI plugin").
@@ -126,7 +128,7 @@ A pane entry is crash-counted like any entry: three crashes turn the plugin off.
 
 ## Replacing a built-in pane (contract 8)
 
-`UI_CONTRACT = 8` (add-only: an `app.pane` entry at contract 7 stays valid). An `app.pane` entry may declare `replaces`, one of `chat`, `terminal`, `browser` or `tasks` (the closed list `UI_REPLACEABLE_PANES` in `packages/protocol/src/wire/Ui.ts`; any other value is refused), and then needs `requires.contract: 8`. It cannot be `hidden`.
+Pane replacement was added in contract 8. An `app.pane` entry may declare `replaces`, one of `chat`, `terminal`, `browser` or `tasks`, and then needs `requires.contract: 8`. It cannot be `hidden`. Ordinary pane entries from contract 7 stay valid.
 
 ```json
 { "slot": "app.pane", "order": 1, "kind": "module", "title": "My browser", "entry": "module.js", "replaces": "browser", "requires": { "contract": 8 } }

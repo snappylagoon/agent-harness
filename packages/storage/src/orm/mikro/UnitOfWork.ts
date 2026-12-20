@@ -117,163 +117,252 @@ const LOST =
   /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
 
 export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
-  readonly selfEditJobs: ISessionUnitOfWork["selfEditJobs"];
-  readonly automationScripts: ISessionUnitOfWork["automationScripts"];
-  readonly automationRuns: ISessionUnitOfWork["automationRuns"];
-  readonly automationGrants: ISessionUnitOfWork["automationGrants"];
-  readonly automationArtifacts: ISessionUnitOfWork["automationArtifacts"];
-  readonly browserAutomation: ISessionUnitOfWork["browserAutomation"];
-  readonly computerAutomation: ISessionUnitOfWork["computerAutomation"];
-  readonly sessionTypes: ISessionTypeRepository;
-  /** A session's own settings layer, over its type's. */
-  readonly sessionSettings: ISessionSettingsRepository;
-  /** The edit leases of the sessions' queues. */
-  readonly queueLeases: ISessionQueueLeaseRepository;
-  /** The actions on turns and who did them. */
-  readonly turnActions: ITurnActionRepository;
-  /** The tenant's memory label registry. */
-  readonly memoryLabels: ISessionMemoryLabelRepository;
-  readonly toolGroups: IToolGroupRepository;
-  readonly pluginData: IPluginDataRepository;
-  /** The plugin capability grants: host only, not part of the session port. */
-  readonly pluginGrants: MikroPluginGrantsRepository;
-  readonly pluginTable: (spec: PluginTableSpec) => IPluginTableRepository;
-  readonly pluginVectors: IPluginVectorRepository;
-  readonly pluginReactions: IPluginReactionRepository;
-  readonly lineage: ILineageRepository;
-  readonly browserProfiles: IBrowserProfileRepository;
-  readonly computerProfiles: IComputerProfileRepository;
-  readonly sessionAgents: ISessionAgentRepository;
-  readonly sessionViews: ISessionViewRepository;
-  readonly projects: IProjectRepository;
-  readonly sessionProjects: ISessionProjectRepository;
-  readonly sessionFolders: ISessionFolderRepository;
-  readonly projectPeople: IProjectPersonRepository;
-  readonly issues: IIssueRepository;
-  readonly documentVersions: IDocumentVersionRepository;
-
-  /** The event log and its consumers (EVENT_BUS_PLAN section 3.3); appends join this unit's transaction. */
-  readonly eventLog: IEventLog;
-
-  /** The notification inbox (EVENT_BUS_PLAN section 3.6). */
-  readonly notifications: INotificationRepository;
-  /** Outbound webhook subscriptions and their delivery log (EVENT_BUS_PLAN section 3.7). */
-  readonly webhooks: IWebhookStore;
-
-  readonly sessions: ISessionRepository;
-
-
-  readonly timelines: ISessionTimelineRepository;
-
-  readonly turns: ISessionTurnRepository;
-
-  readonly messages: ISessionMessageRepository;
-
-  readonly toolCalls: ISessionToolCallRepository;
-
-  readonly feedback: ISessionFeedbackRepository;
-
-  readonly events: ISessionEventRepository;
-
-  readonly summaries: ISessionSummaryRepository;
-
-  readonly memories: ISessionMemoryRepository;
-
-  readonly edges: ISessionTurnEdgeRepository;
-
-  readonly vectors: ISessionVectorRepository;
-
-  readonly vectorIndex: IVectorIndex;
-
-  readonly embeddingJobs: IEmbeddingJobRepository;
-
-  readonly search: ISessionSearchRepository;
-
-  readonly traces: ISessionTraceRepository;
-
-  readonly usage: ISessionUsageRepository;
-
-  readonly operationRuns: ISessionOperationRunRepository;
-
-
-  readonly requests: ISessionRequestRepository;
-
-  readonly jobs: ISessionJobRepository;
-
-  readonly approvalAsks: ISessionApprovalAskRepository;
-  readonly approvalClaims: IApprovalClaimRepository;
-
-  readonly sessionFiles: ISessionUnitOfWork["sessionFiles"];
-  readonly sessionFileUnits: ISessionUnitOfWork["sessionFileUnits"];
-  readonly secrets: ISessionUnitOfWork["secrets"];
-  readonly secretKeys: ISessionUnitOfWork["secretKeys"];
-
-  readonly apiTokens: ISessionUnitOfWork["apiTokens"];
-
   constructor(
     private readonly unit: MikroUnit,
     readonly clock?: IClock,
-    indexes: { readonly pgvector?: { readonly approximate: boolean } } = {},
-  ) {
-    this.sessionTypes = new MikroSessionTypeRepository(unit);
-    this.selfEditJobs = new MikroSelfEditJobs(unit);
-    this.automationScripts = new MikroAutomationScriptRepository(unit);
-    this.automationRuns = new MikroAutomationRuns(unit);
-    this.automationGrants = new MikroAutomationGrants(unit);
-    this.browserAutomation = new MikroBrowserAutomation(unit);
-    this.computerAutomation = new MikroComputerAutomation(unit);
-    this.automationArtifacts = new MikroAutomationArtifacts(unit);
-    this.sessionSettings = new MikroSessionSettingsRepository(unit);
-    this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
-    this.toolGroups = new MikroToolGroupRepository(unit);
-    this.pluginData = new MikroPluginDataRepository(unit);
-    this.pluginGrants = new MikroPluginGrantsRepository(unit);
-    this.pluginTable = (spec) => new MikroPluginTableRepository(unit, this.pluginData as MikroPluginDataRepository, spec);
-    this.pluginVectors = indexes.pgvector === undefined ? new MikroPluginVectorRepository(unit) : new MikroPluginVectorsPgvector(unit, indexes.pgvector.approximate);
-    this.pluginReactions = new MikroPluginReactionRepository(unit);
-    this.lineage = new MikroLineageRepository(unit);
-    this.browserProfiles = new MikroBrowserProfileRepository(unit);
-    this.computerProfiles = new MikroComputerProfileRepository(unit);
-    this.sessionAgents = new MikroSessionAgentRepository(unit);
-    this.sessionViews = new MikroSessionViewRepository(unit);
-    this.projects = new MikroProjectRepository(unit);
-    this.sessionProjects = new MikroSessionProjectRepository(unit);
-    this.sessionFolders = new MikroSessionFolderRepository(unit);
-    this.projectPeople = new MikroProjectPersonRepository(unit);
-    this.issues = new MikroIssueRepository(unit);
-    this.documentVersions = new MikroDocumentVersionRepository(unit);
-    this.eventLog = new MikroEventLog(unit);
-    this.notifications = new MikroNotificationRepository(unit);
-    this.webhooks = new MikroWebhookStore(unit);
-    this.queueLeases = new MikroSessionQueueLeaseRepository(unit);
-    this.turnActions = new MikroTurnActionRepository(unit);
-    this.sessions = new MikroSessionRepository(unit);
-    this.timelines = new MikroSessionTimelineRepository(unit);
-    this.turns = new MikroSessionTurnRepository(unit);
-    this.messages = new MikroSessionMessageRepository(unit);
-    this.toolCalls = new MikroSessionToolCallRepository(unit);
-    this.feedback = new MikroSessionFeedbackRepository(unit);
-    this.events = new MikroSessionEventRepository(unit);
-    this.summaries = new MikroSessionSummaryRepository(unit);
-    const pgvector = indexes.pgvector === undefined ? null : new MikroPgvectorIndex(unit, indexes.pgvector.approximate);
-    this.vectorIndex = pgvector ?? new MikroBruteForceVectorIndex(unit);
-    this.memories = new MikroSessionMemoryRepository(unit, this.vectorIndex);
-    this.edges = new MikroSessionTurnEdgeRepository(unit);
-    this.vectors = pgvector === null ? new MikroSessionVectorRepository(unit) : pgvector.vectors;
-    this.embeddingJobs = new MikroEmbeddingJobRepository(unit);
-    this.search = new MikroSessionSearchRepository(unit);
-    this.traces = new MikroSessionTraceRepository(unit);
-    this.usage = new MikroSessionUsageRepository(unit);
-    this.operationRuns = new MikroSessionOperationRunRepository(unit);
-    this.requests = new MikroSessionRequestRepository(unit);
-    this.jobs = new MikroSessionJobRepository(unit);
-    this.approvalAsks = new MikroSessionApprovalAskRepository(unit);
-    this.approvalClaims = new MikroApprovalClaimRepository(unit);
-    this.sessionFiles = new MikroSessionFiles(unit);
-    this.sessionFileUnits = new MikroSessionFileUnits(unit);
-    this.secrets = new MikroSecrets(unit);
-    this.secretKeys = new MikroSecretKeys(unit);
-    this.apiTokens = new MikroApiTokens(unit);
+    private readonly indexes: { readonly pgvector?: { readonly approximate: boolean } } = {},
+  ) {}
+
+  /** Define the value on first access, leaving untouched repositories unallocated. */
+  private repository<T>(name: string, value: T): T {
+    Object.defineProperty(this, name, { value, enumerable: true });
+    return value;
+  }
+
+  private get pgvector(): MikroPgvectorIndex | null {
+    return this.repository("pgvector", this.indexes.pgvector === undefined ? null : new MikroPgvectorIndex(this.unit, this.indexes.pgvector.approximate));
+  }
+
+  get selfEditJobs(): ISessionUnitOfWork["selfEditJobs"] {
+    return this.repository("selfEditJobs", new MikroSelfEditJobs(this.unit));
+  }
+
+  get automationScripts(): ISessionUnitOfWork["automationScripts"] {
+    return this.repository("automationScripts", new MikroAutomationScriptRepository(this.unit));
+  }
+
+  get automationRuns(): ISessionUnitOfWork["automationRuns"] {
+    return this.repository("automationRuns", new MikroAutomationRuns(this.unit));
+  }
+
+  get automationGrants(): ISessionUnitOfWork["automationGrants"] {
+    return this.repository("automationGrants", new MikroAutomationGrants(this.unit));
+  }
+
+  get automationArtifacts(): ISessionUnitOfWork["automationArtifacts"] {
+    return this.repository("automationArtifacts", new MikroAutomationArtifacts(this.unit));
+  }
+
+  get browserAutomation(): ISessionUnitOfWork["browserAutomation"] {
+    return this.repository("browserAutomation", new MikroBrowserAutomation(this.unit));
+  }
+
+  get computerAutomation(): ISessionUnitOfWork["computerAutomation"] {
+    return this.repository("computerAutomation", new MikroComputerAutomation(this.unit));
+  }
+
+  get sessionTypes(): ISessionTypeRepository {
+    return this.repository("sessionTypes", new MikroSessionTypeRepository(this.unit));
+  }
+
+  get sessionSettings(): ISessionSettingsRepository {
+    return this.repository("sessionSettings", new MikroSessionSettingsRepository(this.unit));
+  }
+
+  get queueLeases(): ISessionQueueLeaseRepository {
+    return this.repository("queueLeases", new MikroSessionQueueLeaseRepository(this.unit));
+  }
+
+  get turnActions(): ITurnActionRepository {
+    return this.repository("turnActions", new MikroTurnActionRepository(this.unit));
+  }
+
+  get memoryLabels(): ISessionMemoryLabelRepository {
+    return this.repository("memoryLabels", new MikroSessionMemoryLabelRepository(this.unit));
+  }
+
+  get toolGroups(): IToolGroupRepository {
+    return this.repository("toolGroups", new MikroToolGroupRepository(this.unit));
+  }
+
+  get pluginData(): IPluginDataRepository {
+    return this.repository("pluginData", new MikroPluginDataRepository(this.unit));
+  }
+
+  get pluginGrants(): MikroPluginGrantsRepository {
+    return this.repository("pluginGrants", new MikroPluginGrantsRepository(this.unit));
+  }
+
+  get pluginTable(): (spec: PluginTableSpec) => IPluginTableRepository {
+    return this.repository<(spec: PluginTableSpec) => IPluginTableRepository>("pluginTable", (spec) => new MikroPluginTableRepository(this.unit, this.pluginData as MikroPluginDataRepository, spec));
+  }
+
+  get pluginVectors(): IPluginVectorRepository {
+    return this.repository("pluginVectors", this.indexes.pgvector === undefined ? new MikroPluginVectorRepository(this.unit) : new MikroPluginVectorsPgvector(this.unit, this.indexes.pgvector.approximate));
+  }
+
+  get pluginReactions(): IPluginReactionRepository {
+    return this.repository("pluginReactions", new MikroPluginReactionRepository(this.unit));
+  }
+
+  get lineage(): ILineageRepository {
+    return this.repository("lineage", new MikroLineageRepository(this.unit));
+  }
+
+  get browserProfiles(): IBrowserProfileRepository {
+    return this.repository("browserProfiles", new MikroBrowserProfileRepository(this.unit));
+  }
+
+  get computerProfiles(): IComputerProfileRepository {
+    return this.repository("computerProfiles", new MikroComputerProfileRepository(this.unit));
+  }
+
+  get sessionAgents(): ISessionAgentRepository {
+    return this.repository("sessionAgents", new MikroSessionAgentRepository(this.unit));
+  }
+
+  get sessionViews(): ISessionViewRepository {
+    return this.repository("sessionViews", new MikroSessionViewRepository(this.unit));
+  }
+
+  get projects(): IProjectRepository {
+    return this.repository("projects", new MikroProjectRepository(this.unit));
+  }
+
+  get sessionProjects(): ISessionProjectRepository {
+    return this.repository("sessionProjects", new MikroSessionProjectRepository(this.unit));
+  }
+
+  get sessionFolders(): ISessionFolderRepository {
+    return this.repository("sessionFolders", new MikroSessionFolderRepository(this.unit));
+  }
+
+  get projectPeople(): IProjectPersonRepository {
+    return this.repository("projectPeople", new MikroProjectPersonRepository(this.unit));
+  }
+
+  get issues(): IIssueRepository {
+    return this.repository("issues", new MikroIssueRepository(this.unit));
+  }
+
+  get documentVersions(): IDocumentVersionRepository {
+    return this.repository("documentVersions", new MikroDocumentVersionRepository(this.unit));
+  }
+
+  get eventLog(): IEventLog {
+    return this.repository("eventLog", new MikroEventLog(this.unit));
+  }
+
+  get notifications(): INotificationRepository {
+    return this.repository("notifications", new MikroNotificationRepository(this.unit));
+  }
+
+  get webhooks(): IWebhookStore {
+    return this.repository("webhooks", new MikroWebhookStore(this.unit));
+  }
+
+  get sessions(): ISessionRepository {
+    return this.repository("sessions", new MikroSessionRepository(this.unit));
+  }
+
+  get timelines(): ISessionTimelineRepository {
+    return this.repository("timelines", new MikroSessionTimelineRepository(this.unit));
+  }
+
+  get turns(): ISessionTurnRepository {
+    return this.repository("turns", new MikroSessionTurnRepository(this.unit));
+  }
+
+  get messages(): ISessionMessageRepository {
+    return this.repository("messages", new MikroSessionMessageRepository(this.unit));
+  }
+
+  get toolCalls(): ISessionToolCallRepository {
+    return this.repository("toolCalls", new MikroSessionToolCallRepository(this.unit));
+  }
+
+  get feedback(): ISessionFeedbackRepository {
+    return this.repository("feedback", new MikroSessionFeedbackRepository(this.unit));
+  }
+
+  get events(): ISessionEventRepository {
+    return this.repository("events", new MikroSessionEventRepository(this.unit));
+  }
+
+  get summaries(): ISessionSummaryRepository {
+    return this.repository("summaries", new MikroSessionSummaryRepository(this.unit));
+  }
+
+  get memories(): ISessionMemoryRepository {
+    return this.repository("memories", new MikroSessionMemoryRepository(this.unit, this.vectorIndex));
+  }
+
+  get edges(): ISessionTurnEdgeRepository {
+    return this.repository("edges", new MikroSessionTurnEdgeRepository(this.unit));
+  }
+
+  get vectors(): ISessionVectorRepository {
+    return this.repository("vectors", this.pgvector?.vectors ?? new MikroSessionVectorRepository(this.unit));
+  }
+
+  get vectorIndex(): IVectorIndex {
+    return this.repository("vectorIndex", this.pgvector ?? new MikroBruteForceVectorIndex(this.unit));
+  }
+
+  get embeddingJobs(): IEmbeddingJobRepository {
+    return this.repository("embeddingJobs", new MikroEmbeddingJobRepository(this.unit));
+  }
+
+  get search(): ISessionSearchRepository {
+    return this.repository("search", new MikroSessionSearchRepository(this.unit));
+  }
+
+  get traces(): ISessionTraceRepository {
+    return this.repository("traces", new MikroSessionTraceRepository(this.unit));
+  }
+
+  get usage(): ISessionUsageRepository {
+    return this.repository("usage", new MikroSessionUsageRepository(this.unit));
+  }
+
+  get operationRuns(): ISessionOperationRunRepository {
+    return this.repository("operationRuns", new MikroSessionOperationRunRepository(this.unit));
+  }
+
+  get requests(): ISessionRequestRepository {
+    return this.repository("requests", new MikroSessionRequestRepository(this.unit));
+  }
+
+  get jobs(): ISessionJobRepository {
+    return this.repository("jobs", new MikroSessionJobRepository(this.unit));
+  }
+
+  get approvalAsks(): ISessionApprovalAskRepository {
+    return this.repository("approvalAsks", new MikroSessionApprovalAskRepository(this.unit));
+  }
+
+  get approvalClaims(): IApprovalClaimRepository {
+    return this.repository("approvalClaims", new MikroApprovalClaimRepository(this.unit));
+  }
+
+  get sessionFiles(): ISessionUnitOfWork["sessionFiles"] {
+    return this.repository("sessionFiles", new MikroSessionFiles(this.unit));
+  }
+
+  get sessionFileUnits(): ISessionUnitOfWork["sessionFileUnits"] {
+    return this.repository("sessionFileUnits", new MikroSessionFileUnits(this.unit));
+  }
+
+  get secrets(): ISessionUnitOfWork["secrets"] {
+    return this.repository("secrets", new MikroSecrets(this.unit));
+  }
+
+  get secretKeys(): ISessionUnitOfWork["secretKeys"] {
+    return this.repository("secretKeys", new MikroSecretKeys(this.unit));
+  }
+
+  get apiTokens(): ISessionUnitOfWork["apiTokens"] {
+    return this.repository("apiTokens", new MikroApiTokens(this.unit));
   }
 
   /** Whether statements ran since the last commit or rollback. */

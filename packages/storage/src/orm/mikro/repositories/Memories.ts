@@ -105,8 +105,8 @@ export class MikroSessionMemoryRepository implements ISessionMemoryRepository {
   }
 
   async setEmbeddingModel(memoryIds: readonly string[], model: string): Promise<void> {
-    for (const id of memoryIds) {
-      await this.unit.update(SessionMemoryEntity, { id }, { embeddingModel: model });
+    if (memoryIds.length > 0) {
+      await this.unit.update(SessionMemoryEntity, { id: { $in: [...new Set(memoryIds)] } }, { embeddingModel: model });
     }
   }
 

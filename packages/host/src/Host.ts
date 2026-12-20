@@ -744,6 +744,7 @@ export interface IHost {
    * throws `NestedLeaseError` at once: read through the held `env.uow` instead.
    */
   withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides?: Partial<SessionEnv>, label?: string): Promise<T>;
+  withReadEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, label?: string): Promise<T>;
   createAutomationScript(input: automationCatalogue.CreateAutomationScriptInput): Promise<AutomationScriptDocument>;
   updateAutomationScript(input: automationCatalogue.UpdateAutomationScriptInput): Promise<AutomationScriptDocument>;
   getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument>;
@@ -2150,6 +2151,16 @@ class Host implements IHost {
   private readonly flowUnit = new AsyncLocalStorage<{ readonly unit: LeaseAware; readonly label: string }>();
 
   async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}, label: string = "host.withEnv"): Promise<T> {
+    return this.runEnv(work, overrides, label, "write");
+  }
+
+  async withReadEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, label = "host.withReadEnv"): Promise<T> {
+    return this.runEnv(work, {}, label, "read");
+  }
+
+  private async runEnv<T>(
+    work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv>, label: string, mode: "read" | "write",
+  ): Promise<T> {
     this.assertOpen("work");
     const outer = this.flowUnit.getStore();
     if (outer !== undefined && outer.unit.holdsLease?.() === true) {
@@ -2157,7 +2168,8 @@ class Host implements IHost {
       throw new NestedLeaseError(outer.unit.leaseHolder?.()?.label ?? outer.label, label);
     }
     const service = this.storage;
-    const unit = await service.unitOfWork(label);
+    const readUnit = mode === "read" ? service.readOnlyUnit?.(label) : undefined;
+    const unit = await (readUnit ?? service.unitOfWork(label));
     let result: T;
     try {
       // under project roles the policy is synchronous: it reads the roles this unit has just read (kept for ROLE_INDEX_TTL_MS)
@@ -2173,7 +2185,7 @@ class Host implements IHost {
       await unit[Symbol.asyncDispose]();
     }
     // what the work wrote may have queued embeddings: the drain goes now rather than at its next interval
-    this.runner.nudge(HostLoop.Embedding);
+    if (mode === "write") this.runner.nudge(HostLoop.Embedding);
     return result;
   }
 
@@ -2387,7 +2399,7 @@ class Host implements IHost {
   }
 
   async searchHistory(input: Omit<SearchSessionHistoryInput, "tenant" | "embedding">): Promise<SessionHistoryResult> {
-    return await this.withEnv((env) => searchSessionHistory(env, { ...input, tenant: this.tenant, embedding: this.embedding() }));
+    return await this.withReadEnv((env) => searchSessionHistory(env, { ...input, tenant: this.tenant, embedding: this.embedding() }));
   }
 
   async searchMemory(input: HostMemorySearch): Promise<MemorySearched> {
@@ -2395,7 +2407,7 @@ class Host implements IHost {
   }
 
   async readHistory(input: Omit<ReadSessionHistoryInput, "tenant">): Promise<ReadSessionHistoryResult> {
-    return await this.withEnv((env) => readSessionHistory(env, { ...input, tenant: this.tenant }));
+    return await this.withReadEnv((env) => readSessionHistory(env, { ...input, tenant: this.tenant }));
   }
 
   embedding(): MemoryEmbedding | null {
@@ -2856,6 +2868,7 @@ class Host implements IHost {
     return {
       worker: this.worker,
       withEnv: (work) => this.withEnv(work),
+      withReadEnv: (work) => this.withReadEnv(work),
       detach: (name, work) => {
         this.assertOpen("detach");
         const running: Promise<void> = work().then(

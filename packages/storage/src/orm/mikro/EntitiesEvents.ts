@@ -3,6 +3,7 @@
  * the parked events (`event_dead_letters`). Named apart from `SessionAppliedEventEntity` (the per-turn applied events table).
  */
 
+import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
 
 import { type RecordEntity, epoch, integer, json, nullableText, table, text } from "./Columns";
@@ -23,6 +24,7 @@ export const EventLogEntity: EntitySchema<any> = table(
   {
     uniques: [{ name: "uq_events_id", properties: ["id"] }],
     indexes: [
+      ...hotIndexesFor("events"),
       { name: "ix_events_type_seq", properties: ["type", "seq"] },
       { name: "ix_events_subject_seq", properties: ["subject", "seq"] },
     ],

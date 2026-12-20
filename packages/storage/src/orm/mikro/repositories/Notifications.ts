@@ -9,6 +9,7 @@ import type {
 } from "../../../Notifications";
 import { NotificationEntity, NotificationPreferenceEntity, NotificationRecipientEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
+import { select } from "./Support";
 
 /** The recipient row that keeps an old notification (one with no recipient rows) visible to everyone once someone has acted on it. */
 const EVERYONE = "*";
@@ -91,7 +92,17 @@ export class MikroNotificationRepository implements INotificationRepository {
   }
 
   async unseenCountFor(personId: string): Promise<number> {
-    return (await this.visible(personId, false, Number.POSITIVE_INFINITY)).length;
+    const [row] = await select<{ n: number | string }>(this.unit,
+      `select count(*) as n from notifications n
+        left join notification_recipients own on own.notification_id = n.id and own.person_id = ?
+        left join notification_recipients shared on shared.notification_id = n.id and shared.person_id = ?
+        where (own.notification_id is not null and own.seen_at is null and own.dismissed_at is null)
+           or (own.notification_id is null and shared.notification_id is not null and shared.seen_at is null and shared.dismissed_at is null)
+           or (n.seen_at is null and n.dismissed_at is null
+               and not exists (select 1 from notification_recipients r where r.notification_id = n.id))`,
+      [personId, EVERYONE],
+    );
+    return Number(row?.n ?? 0);
   }
 
   async markSeenFor(personId: string, ids: readonly string[] | null, at: Date): Promise<NotificationRecord[]> {

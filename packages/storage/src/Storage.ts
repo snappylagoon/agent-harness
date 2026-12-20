@@ -84,6 +84,8 @@ export type StorageOptions = {
   readonly pgvectorDimensions?: readonly number[];
 };
 
+export type ReadUnitMode = "snapshot" | "autocommit";
+
 /** An open store. */
 export interface IStorage extends AsyncDisposable {
   /** The ORM in use: always `mikro`. */
@@ -99,6 +101,8 @@ export interface IStorage extends AsyncDisposable {
    * `label` names the unit in the host log (lease waits and holds, slow transactions, lease timeouts): the caller, such as `"host.feed"`.
    */
   unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
+  /** A query-only file connection. Use a deferred snapshot by default and autocommit for a single statement. */
+  readOnlyUnit?(label?: string, mode?: ReadUnitMode): Promise<ISessionUnitOfWork>;
   /**
    * Optional: tell `onWake` when another connection appended events (PostgreSQL LISTEN/NOTIFY). Resolves once listening, rejects
    * when the database cannot listen (the caller polls instead); `onState(false)` says the listener is down and being replaced,

@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { AiJobState } from "@agent-harness/agent/tools/Jobs";
 import { SessionTurnState, TurnEventKind, newSessionJob } from "@agent-harness/sessions/records/index";
 import { hasReturning, isPlainWrite } from "@agent-harness/storage/orm/mikro/WriteCount";
+import { openStorage } from "@agent-harness/storage/Storage";
+import type { MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { START, fresh, seedSession, seedTurn } from "../db/support";
 
 describe("the SQL of a write: its own RETURNING clause, not a quoted value", () => {
@@ -43,4 +45,24 @@ describe("a write that stores the text ' returning ' is counted as the one row i
     await uow.commit();
     expect(await uow.jobs.get(job.id)).toMatchObject({ state: AiJobState.Succeeded, output: text });
   });
+});
+
+test("libSQL reuses a bound SQL template with different scalar and blob values", async () => {
+  await using storage = await openStorage("libsql::memory:") as MikroStorage;
+  const connection = storage.mikro.em.getConnection();
+  await connection.execute("create table bindings (id text primary key, at integer, flag integer, bytes blob)");
+  const template = "insert into bindings values (?, ?, ?, ?)";
+  const client = await connection.getNativeClient() as { prepare(sql: string): unknown };
+  const prepare = client.prepare.bind(client);
+  const inserts: string[] = [];
+  client.prepare = sql => {
+    if (sql.startsWith("insert into bindings")) inserts.push(sql);
+    return prepare(sql);
+  };
+  for (const [id, flag] of [["first ' returning ?", true], ["second", false]] as const) {
+    await connection.execute(template, [id, START, flag, Buffer.from(id)], "run");
+    const row = await connection.execute("select id, at, flag, hex(bytes) as bytes from bindings where id = ?", [id], "get");
+    expect(row).toEqual({ id, at: START.getTime(), flag: Number(flag), bytes: Buffer.from(id).toString("hex").toUpperCase() });
+  }
+  expect(inserts).toEqual([template]);
 });

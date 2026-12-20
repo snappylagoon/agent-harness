@@ -37,6 +37,10 @@ export class StorageService extends Service implements IStorageService {
   unitOfWork(label?: string): Promise<ISessionUnitOfWork> {
     return this.storage.unitOfWork(label);
   }
+
+  readOnlyUnit(label?: string): Promise<ISessionUnitOfWork> {
+    return this.storage.readOnlyUnit?.(label) ?? this.unitOfWork(label);
+  }
 }
 
 /** What a dependent gets from `ctx.storage` (the kernel types the seam as the minimal `IStorageService`). */

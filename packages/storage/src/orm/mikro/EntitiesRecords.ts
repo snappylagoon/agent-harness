@@ -7,6 +7,7 @@
  * call it repaired (both `constraint`, `Columns.ts`), and the rating checks.
  */
 
+import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
 
 import { AiMessageSchema } from "@agent-harness/core";
@@ -25,7 +26,7 @@ export const SessionMessageEntity: EntitySchema<any> = table(
     message: typedJson(AiMessageSchema, "message"),
     createdAt: epoch("created_at"),
   },
-  { uniques: [{ name: "uq_session_messages_sequence", properties: ["turnId", "sequence"] }] },
+  { indexes: hotIndexesFor("session_messages"), uniques: [{ name: "uq_session_messages_sequence", properties: ["turnId", "sequence"] }] },
 );
 
 export const SessionTurnTraceEntity: EntitySchema<any> = table(

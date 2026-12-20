@@ -33,7 +33,7 @@ import {
 } from "@agent-harness/event-bus";
 import type { EventAppend, IEventLog } from "./EventLog";
 import { onEventsCommitted } from "./EventWake";
-import type { IStorage } from "./Storage";
+import type { IStorage, ReadUnitMode } from "./Storage";
 import type { MikroSessionUnitOfWork } from "./orm/mikro/UnitOfWork";
 
 /** A unit that has the event log: what `StoredBus` needs of a database unit. `MikroSessionUnitOfWork` is one. */
@@ -94,7 +94,9 @@ export const HOLE_WAIT_MS = 3000;
 /** A reader held back by a gap reads again after this long when nothing wakes it. */
 const HOLE_RETRY_MS = 100;
 
-type LogRun = <T>(body: (log: IEventLog) => Promise<T>, write?: boolean, signal?: AbortSignal) => Promise<T>;
+type LogMode = ReadUnitMode | "write";
+
+type LogRun = <T>(body: (log: IEventLog) => Promise<T>, mode?: LogMode, signal?: AbortSignal) => Promise<T>;
 
 export class StoredBus implements Bus {
   private readonly options: StoredBusOptions;
@@ -119,7 +121,7 @@ export class StoredBus implements Bus {
   private readonly closing = new AbortController();
 
   private constructor(
-    private readonly openUnit: () => Promise<EventUnit>,
+    private readonly openUnit: (mode: LogMode) => Promise<EventUnit>,
     options: StoredBusOptions,
   ) {
     this.options = options;
@@ -131,7 +133,7 @@ export class StoredBus implements Bus {
   }
 
   /** Opens the bus: applies the retention once and schedules it every `trimEveryMs`. */
-  static async open(openUnit: () => Promise<EventUnit>, options: StoredBusOptions = {}): Promise<StoredBus> {
+  static async open(openUnit: (mode: LogMode) => Promise<EventUnit>, options: StoredBusOptions = {}): Promise<StoredBus> {
     const bus = new StoredBus(openUnit, options);
     // a repository commit of events (any unit of this process) wakes the readers without waiting for the head poll
     bus.stopWake = onEventsCommitted(() => bus.wake());
@@ -161,10 +163,10 @@ export class StoredBus implements Bus {
   }
 
   /** One committed operation; the transaction owner prevents shared-unit reads from seeing staged rows. */
-  private readonly run: LogRun = async (body, write = false, signal) => {
-    const unit = await this.openUnit();
-    const stop = write ? signal : signal === undefined ? this.closing.signal : AbortSignal.any([signal, this.closing.signal]);
+  private readonly run: LogRun = async (body, mode = "snapshot", signal) => {
+    const stop = mode === "write" ? signal : signal === undefined ? this.closing.signal : AbortSignal.any([signal, this.closing.signal]);
     stop?.throwIfAborted();
+    const unit = await this.openUnit(mode);
     if (unit.withEventLog !== undefined) return await unit.withEventLog(body, stop);
     if (unit.pending === true) throw new Error("committed event-log access requires the transaction owner");
     try {
@@ -188,12 +190,12 @@ export class StoredBus implements Bus {
       afterCommit(() => this.wake());
       return;
     }
-    await this.run(async (own) => await own.append(append), true);
+    await this.run(async (own) => await own.append(append), "write");
     this.wake();
   }
 
   async head(): Promise<number> {
-    return await this.run(async (log) => await log.head());
+    return await this.run(async (log) => await log.head(), "autocommit");
   }
 
   async read(filter: TopicFilter, after: number, limit: number): Promise<ReadResult> {
@@ -247,12 +249,12 @@ export class StoredBus implements Bus {
         cursor = last.seq;
       }
       return { events, floor, head, held };
-    }, false, signal);
+    }, "snapshot", signal);
   }
 
   subscribe(filter: TopicFilter, options: SubscribeOptions = {}): AsyncIterable<BusEvent | BusGap> {
     // The start is fixed now, not at the first next(), so "live only" means from this call.
-    const start = options.after === undefined ? this.run(log => log.head(), false, options.signal) : Promise.resolve(options.after);
+    const start = options.after === undefined ? this.run(log => log.head(), "autocommit", options.signal) : Promise.resolve(options.after);
     start.catch(() => undefined);
     return this.iterate(filter, start, options.signal);
   }
@@ -271,7 +273,7 @@ export class StoredBus implements Bus {
 
   /** Test hook of the contract harness: drops every event with seq below `floor`, so the floor becomes `floor`. */
   async trimTo(floor: number): Promise<void> {
-    await this.run(async (log) => await log.trimBefore(floor), true);
+    await this.run(async (log) => await log.trimBefore(floor), "write");
     this.trimmedBelow = Math.max(this.trimmedBelow, floor);
   }
 
@@ -293,7 +295,7 @@ export class StoredBus implements Bus {
             this.trimmedBelow = Math.max(this.trimmedBelow, await log.floor());
           }
           return count;
-        }, true);
+        }, "write");
         if (removed < batch) break;
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
@@ -465,27 +467,27 @@ class StoredConsumerStore implements ConsumerStore {
   async saveOffset(name: string, seq: number): Promise<boolean> {
     if (!this.known.has(name)) {
       // the first save of a new consumer creates its row (a concurrent creation keeps the stored offset)
-      await this.run(async (log) => await log.createConsumer(name, seq), true);
+      await this.run(async (log) => await log.createConsumer(name, seq), "write");
       this.known.add(name);
       return true;
     }
-    return await this.run(async (log) => await log.advanceOffset(name, this.owner, seq), true);
+    return await this.run(async (log) => await log.advanceOffset(name, this.owner, seq), "write");
   }
 
   async acquire(name: string): Promise<boolean> {
-    return await this.run(async (log) => await log.tryAcquireLease(name, this.owner, this.leaseMs), true);
+    return await this.run(async (log) => await log.tryAcquireLease(name, this.owner, this.leaseMs), "write");
   }
 
   async renew(name: string): Promise<boolean> {
-    return await this.run(async (log) => await log.renewLease(name, this.owner, this.leaseMs), true);
+    return await this.run(async (log) => await log.renewLease(name, this.owner, this.leaseMs), "write");
   }
 
   async release(name: string): Promise<void> {
-    await this.run(async (log) => await log.releaseLease(name, this.owner), true);
+    await this.run(async (log) => await log.releaseLease(name, this.owner), "write");
   }
 
   async appendDeadLetter(letter: DeadLetter): Promise<void> {
-    await this.run(async (log) => await log.addDeadLetter(letter), true);
+    await this.run(async (log) => await log.addDeadLetter(letter), "write");
   }
 
   async listDeadLetters(consumer?: string): Promise<DeadLetter[]> {
@@ -496,5 +498,8 @@ class StoredConsumerStore implements ConsumerStore {
 /** A `StoredBus` over a storage's event log (each operation takes the storage's unit of work). */
 export async function createStoredBus(storage: IStorage, options: StoredBusOptions = {}): Promise<StoredBus> {
   const wake = options.wake ?? (storage.eventWake === undefined ? undefined : storage.eventWake.bind(storage));
-  return await StoredBus.open(async () => (await storage.unitOfWork("bus")) as unknown as MikroSessionUnitOfWork, wake === undefined ? options : { ...options, wake });
+  return await StoredBus.open(async (mode) => {
+    const read = mode === "write" ? undefined : storage.readOnlyUnit?.("bus", mode);
+    return await (read ?? storage.unitOfWork("bus")) as unknown as MikroSessionUnitOfWork;
+  }, wake === undefined ? options : { ...options, wake });
 }

@@ -4,14 +4,14 @@
  *
  *     sqlite:./agent.sqlite    sqlite::memory:    file:./agent.sqlite
  *
- * The driver is synchronous: one connection per process, units shared, so `concurrentUnits` is
- * false. Several processes on one file work (WAL, `busyMs`, and `immediate` through `immediateBegin`).
+ * Write units share one writer. Local files also use a query-only reader in WAL mode. Begin.ts owns the writer's
+ * transaction mode and asynchronous wait for contention.
  */
 
 import { MikroORM } from "@mikro-orm/sqlite";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { type RawConnection, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
+import { type RawConnection, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 
 /** `BEGIN IMMEDIATE` and the asynchronous wait for the write lock (`storage/orm/mikro/Begin.ts`), as a MikroORM `onCreateConnection` hook. */
@@ -33,22 +33,37 @@ function pathOf(url: string): string {
 
 export async function open(url: string, options: StorageOptions): Promise<IStorage> {
   const path = pathOf(url);
-  const mikro = await MikroORM.init({
+  const connect = (readOnly: boolean) => MikroORM.init({
     dbName: path,
     entities: ENTITY_SCHEMAS,
     allowGlobalContext: false,
     discovery: { warnWhenNoEntities: false },
-    onCreateConnection: beginHook(options),
+    schemaGenerator: { skipTables: [/^sqlite_stat\d+$/] },
+    onCreateConnection: beginHook(readOnly ? { ...options, immediate: false } : options),
   } as never);
-  const connection = mikro.em.getConnection();
-  await connection.execute("PRAGMA foreign_keys = ON");
-  if (path !== ":memory:") {
-    await connection.execute("PRAGMA journal_mode = WAL");
-    for (const pragma of WAL_PRAGMAS) {
-      await connection.execute(pragma);
+  const mikro = await connect(false);
+  let reader: Awaited<ReturnType<typeof connect>> | undefined;
+  try {
+    const connection = mikro.em.getConnection();
+    // better-sqlite3 waits on the thread by default. Begin.ts waits asynchronously for the writer.
+    await connection.execute("PRAGMA busy_timeout = 0");
+    await connection.execute("PRAGMA foreign_keys = ON");
+    if (path !== ":memory:") {
+      await connection.execute("PRAGMA journal_mode = WAL");
+      for (const pragma of WAL_PRAGMAS) await connection.execute(pragma);
+      reader = await connect(true);
+      const readConnection = reader.em.getConnection();
+      for (const pragma of ["PRAGMA busy_timeout = 0", "PRAGMA query_only = ON", ...SQLITE_READ_PRAGMAS]) {
+        await readConnection.execute(pragma);
+      }
     }
+    return new MikroStorage("sqlite", CAPABILITIES, mikro as never, options, reader === undefined ? {} : { reader: reader as never });
+  } catch (error) {
+    try {
+      await reader?.close(true);
+    } finally {
+      await mikro.close(true);
+    }
+    throw error;
   }
-  // better-sqlite3 waits 5 s for a lock by default, blocking the thread: 0, and `begin` waits asynchronously (Begin.ts)
-  await connection.execute("PRAGMA busy_timeout = 0");
-  return new MikroStorage("sqlite", CAPABILITIES, mikro as never, options);
 }

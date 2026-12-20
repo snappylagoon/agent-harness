@@ -33,22 +33,24 @@ export class MikroEventLog implements IEventLog {
    * sequence: when every row was trimmed the mark is read from there, so head never goes backwards.
    */
   async head(): Promise<number> {
+    if (this.unit.dialect === "sqlite") {
+      return await this.unit.use(async (em) => {
+        const [row] = await em.execute<{ seq: number }[]>(
+          "select coalesce((select max(seq) from events), (select seq from sqlite_sequence where name = 'events'), 0) as seq",
+        );
+        return Number(row?.seq ?? 0);
+      });
+    }
     const top = await this.unit.rows<{ seq: number }>(EventLogEntity, {}, { orderBy: { seq: "desc" }, limit: 1 });
     if (top[0] !== undefined) {
       return Number(top[0].seq);
     }
     return await this.unit.use(async (em) => {
-      if (this.unit.dialect === "postgres") {
-        const named = await em.execute<{ name: string | null }[]>(`select pg_get_serial_sequence('events', 'seq') as name`);
-        const name = named[0]?.name;
-        if (name === null || name === undefined) {
-          return 0;
-        }
-        const state = await em.execute<{ last_value: string | number; is_called: boolean }[]>(`select last_value, is_called from ${name}`);
-        return state[0]?.is_called === true ? Number(state[0].last_value) : 0;
-      }
-      const rows = await em.execute<{ seq: number }[]>(`select seq from sqlite_sequence where name = 'events'`);
-      return Number(rows[0]?.seq ?? 0);
+      const named = await em.execute<{ name: string | null }[]>("select pg_get_serial_sequence('events', 'seq') as name");
+      const name = named[0]?.name;
+      if (name === null || name === undefined) return 0;
+      const state = await em.execute<{ last_value: string | number; is_called: boolean }[]>(`select last_value, is_called from ${name}`);
+      return state[0]?.is_called === true ? Number(state[0].last_value) : 0;
     });
   }
 
@@ -63,7 +65,16 @@ export class MikroEventLog implements IEventLog {
 
   async trimByAge(cutoff: Date, batch?: number): Promise<number> {
     // `time` is ISO 8601 UTC, so text order is time order
-    return await this.deleteOldest({ time: { $lt: cutoff.toISOString() } }, batch);
+    const time = cutoff.toISOString();
+    if (batch === undefined) return await this.unit.delete(EventLogEntity, { time: { $lt: time } });
+    return await this.unit.use(async (em) => {
+      const result = await em.execute<{ affectedRows: number }>(
+        "delete from events where seq in (select seq from events where time < ? order by time, seq limit ?)",
+        [time, Math.max(1, batch)],
+        "run",
+      );
+      return result.affectedRows;
+    });
   }
 
   async trimToCount(max: number, batch?: number): Promise<number> {
@@ -88,7 +99,7 @@ export class MikroEventLog implements IEventLog {
     if (batch === undefined) {
       return await this.unit.delete(EventLogEntity, where);
     }
-    const last = await this.unit.rows<{ seq: number }>(EventLogEntity, where, { orderBy: { seq: "asc" }, offset: Math.max(1, batch) - 1, limit: 1 });
+    const last = await this.unit.rows<{ seq: number }>(EventLogEntity, where, { fields: ["seq"], orderBy: { seq: "asc" }, offset: Math.max(1, batch) - 1, limit: 1 });
     if (last[0] === undefined) {
       // fewer rows than one batch: all of them
       return await this.unit.delete(EventLogEntity, where);

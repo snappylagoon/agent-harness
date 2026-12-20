@@ -14,19 +14,23 @@ import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
 import type { IStorage, StorageCapabilities, StorageOptions } from "../../Storage";
+import { busy } from "./Begin";
 import { ENTITIES } from "./Entities";
-import { ensureOpenTurnIndex } from "./Indexes";
+import { ensureOpenTurnIndex, missingHotIndexes } from "./Indexes";
 import { SCHEMA_VERSION, SchemaTooNewError, addColumnStatements, parseSchemaPlan, readSchemaVersion, writeSchemaVersion } from "./SchemaVersion";
 import type { SchemaChangePlan } from "./SchemaVersion";
 import { ConnectionTransactions, MikroUnit } from "./Unit";
-import type { Dialect } from "./Unit";
+import type { Dialect, UnitMode } from "./Unit";
 import { MikroSessionUnitOfWork } from "./UnitOfWork";
 
 /** The entities every dialect hands to `MikroORM.init`, as the untyped schemas they are. */
 export const ENTITY_SCHEMAS = ENTITIES as EntitySchema<any>[];
+export { missingHotIndexes };
 
 /** What a driver can replace in `MikroStorage`: the parts that only apply to its database. */
 export type MikroHooks = {
+  /** A file store's query-only ORM, on a separate connection with deferred transactions. */
+  readonly reader?: MikroORM;
   /** Make the missing tables (the default is the SQLite family's catalogue read plus `schema.create`/`update`). */
   readonly createSchema?: (mikro: MikroORM, options: StorageOptions) => Promise<void>;
   /** The driver's event wake-up listener (`IStorage.eventWake`). */
@@ -37,6 +41,9 @@ export class MikroStorage implements IStorage {
   readonly orm = "mikro";
 
   private readonly connectionTransactions = new ConnectionTransactions();
+  private readonly readTransactions = new ConnectionTransactions();
+  private closing: Promise<void> | undefined;
+  readonly readOnlyUnit?: IStorage["readOnlyUnit"];
 
   private readonly dialect: Dialect;
 
@@ -51,6 +58,12 @@ export class MikroStorage implements IStorage {
     private readonly options: StorageOptions,
     private readonly hooks: MikroHooks = {},
   ) {
+    const reader = hooks.reader;
+    if (reader !== undefined) {
+      this.readOnlyUnit = async (label, mode = "snapshot") => this.makeUnit(
+        reader, label, this.readTransactions, mode === "snapshot" ? "transaction" : "autocommit",
+      );
+    }
     this.dialect = database === "postgres" ? "postgres" : "sqlite";
     if (hooks.eventWake !== undefined) {
       this.eventWake = hooks.eventWake;
@@ -75,6 +88,21 @@ export class MikroStorage implements IStorage {
       throw new SchemaTooNewError(stored, SCHEMA_VERSION);
     }
     await this.makeTables();
+    if (versioned) {
+      const indexes = await connection.execute<{ name: string }[]>("select name from sqlite_master where type = 'index'");
+      const missing = missingHotIndexes(new Set(indexes.map(({ name }) => name)));
+      if (missing.length > 0) {
+        const unit = new MikroUnit(this.mikro.em.fork() as SqlEntityManager, this.options.clock, this.dialect, null, null, this.connectionTransactions);
+        try {
+          await unit.use(async (em) => {
+            for (const statement of missing) await em.execute(statement);
+          });
+          await unit.commit();
+        } finally {
+          await unit.rollback();
+        }
+      }
+    }
     if (versioned && (stored === null || stored < SCHEMA_VERSION)) {
       await writeSchemaVersion(connection, SCHEMA_VERSION, null, (this.options.clock ?? new SystemClock()).now().toISOString());
     }
@@ -143,9 +171,15 @@ export class MikroStorage implements IStorage {
   }
 
   async unitOfWork(label?: string): Promise<ISessionUnitOfWork> {
-    const fork = (): SqlEntityManager => this.mikro.em.fork() as SqlEntityManager;
-    const unit = new MikroUnit(fork(), this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null, this.dialect === "postgres" ? fork : null,
-      this.capabilities.concurrentUnits ? null : this.connectionTransactions);
+    return this.makeUnit(this.mikro, label, this.capabilities.concurrentUnits ? null : this.connectionTransactions);
+  }
+
+  private makeUnit(
+    mikro: MikroORM, label: string | undefined, transactions: ConnectionTransactions | null, mode: UnitMode = "transaction",
+  ): MikroSessionUnitOfWork {
+    const fork = (): SqlEntityManager => mikro.em.fork() as SqlEntityManager;
+    const unit = new MikroUnit(fork(), this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null,
+      this.dialect === "postgres" ? fork : null, transactions, mode);
     if (label !== undefined) unit.label = label;
     return new MikroSessionUnitOfWork(
       unit,
@@ -169,8 +203,26 @@ export class MikroStorage implements IStorage {
     return ((await this.unitOfWork()) as MikroSessionUnitOfWork).webhooks;
   }
 
-  async close(): Promise<void> {
-    await this.mikro.close(true);
+  close(): Promise<void> {
+    return this.closing ??= this.closeConnections();
+  }
+
+  private async closeConnections(): Promise<void> {
+    try {
+      if (this.hooks.reader !== undefined) {
+        await this.hooks.reader.close(true);
+      }
+      // A caller can close a store with an unsettled write. Do not query through its held connection.
+      if (this.hooks.reader !== undefined && this.connectionTransactions.current === null) {
+        try {
+          await this.mikro.em.getConnection().execute("PRAGMA optimize");
+        } catch (error) {
+          if (!busy(error)) throw error;
+        }
+      }
+    } finally {
+      await this.mikro.close(true);
+    }
   }
 
   async [Symbol.asyncDispose](): Promise<void> {

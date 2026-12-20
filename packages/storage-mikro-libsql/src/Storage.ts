@@ -3,9 +3,8 @@
  *
  *     libsql:./data/agent.db    file:./agent.db    libsql::memory:
  *
- * A local file through the in-process engine ("file mode"): the driver is synchronous, so there is one connection per process and
- * the units are shared (`concurrentUnits` false), and several processes, and several connections in one process, on one file work (WAL, and by default
- * `immediate` with an asynchronous `busyMs` wait for the write lock at the start of a transaction: `Driver.ts`, which also replaces a connection that got SQLITE_BUSY).
+ * A file store opens one writer and one query-only reader. WAL lets them work concurrently, and the writer leases
+ * its connection to one transaction at a time. Driver.ts configures both handles when they open or are replaced.
  */
 
 import { MikroORM } from "@mikro-orm/libsql";
@@ -13,7 +12,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { WAL_PRAGMAS, beginPolicy } from "@agent-harness/storage/orm/mikro/Begin";
+import { SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy } from "@agent-harness/storage/orm/mikro/Begin";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { RecyclingLibSqlDriver, onCreateConnection } from "./Driver";
 
@@ -45,23 +44,35 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
       mkdirSync(folder, { recursive: true });
     }
   }
-  const mikro = await MikroORM.init({
+  const connect = (readOnly: boolean) => MikroORM.init({
     dbName: path,
     driver: RecyclingLibSqlDriver,
     entities: ENTITY_SCHEMAS,
-    // the adapter makes its own forks; nothing may use the global entity manager by accident
     allowGlobalContext: false,
     discovery: { warnWhenNoEntities: false },
-    // the file's settings belong to a connection, and a connection can be replaced (Driver.ts): they are set on each new one
+    schemaGenerator: { skipTables: [/^sqlite_stat\d+$/] },
     onCreateConnection: onCreateConnection({
-      policy: beginPolicy(options),
-      statements: [
-        "PRAGMA foreign_keys = ON",
-        ...(path === ":memory:" ? [] : ["PRAGMA journal_mode = WAL", ...WAL_PRAGMAS]),
-        // always 0: SQLite's own wait blocks the thread (a holder in this process could not finish); `begin` waits asynchronously
-        "PRAGMA busy_timeout = 0",
-      ],
+      policy: beginPolicy(readOnly ? { ...options, immediate: false } : options),
+      statements: readOnly
+        ? ["PRAGMA busy_timeout = 0", "PRAGMA query_only = ON", ...SQLITE_READ_PRAGMAS]
+        : [
+            "PRAGMA busy_timeout = 0",
+            "PRAGMA foreign_keys = ON",
+            ...(path === ":memory:" ? [] : ["PRAGMA journal_mode = WAL", ...WAL_PRAGMAS]),
+          ],
     }),
   } as never);
-  return new MikroStorage("libsql", CAPABILITIES, mikro as never, options);
+  const mikro = await connect(false);
+  let reader: Awaited<ReturnType<typeof connect>> | undefined;
+  try {
+    reader = path === ":memory:" ? undefined : await connect(true);
+    return new MikroStorage("libsql", CAPABILITIES, mikro as never, options, reader === undefined ? {} : { reader: reader as never });
+  } catch (error) {
+    try {
+      await reader?.close(true);
+    } finally {
+      await mikro.close(true);
+    }
+    throw error;
+  }
 }

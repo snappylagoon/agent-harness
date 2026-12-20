@@ -86,13 +86,9 @@ describe("StoredBus replay during caller work", () => {
     await bus.publish(event("a.pending"), uow);
     const stop = new AbortController();
     const iterator = bus.subscribe(["**"], { after: 0, signal: stop.signal })[Symbol.asyncIterator]();
-    let result: IteratorResult<BusEvent | import("@agent-harness/event-bus").BusGap> | undefined;
-    const pending = iterator.next().then(value => { result = value; });
-    await Bun.sleep(30);
-    expect(result).toBeUndefined();
+    expect((await iterator.next()).value).toMatchObject({ type: "a.committed" });
+    expect((await bus.read(["**"], 0, 10)).events.map(value => value.type)).toEqual(["a.committed"]);
     if (commit) await uow.commit(); else await uow.rollback();
-    await pending;
-    expect((result?.value as BusEvent).type).toBe("a.committed");
     if (commit) expect((await iterator.next()).value).toMatchObject({ type: "a.pending" });
     expect((await bus.read(["**"], 0, 10)).events.map(value => value.type)).toEqual(commit ? ["a.committed", "a.pending"] : ["a.committed"]);
     stop.abort();
@@ -103,6 +99,8 @@ describe("StoredBus replay during caller work", () => {
     const { store, bus } = await setup({ pollMs: 60_000 });
     const uow = await store.storage.unitOfWork() as unknown as MikroSessionUnitOfWork;
     await bus.publish(event("a.pending"), uow);
+    await using reader = await store.storage.readOnlyUnit?.("held snapshot");
+    await reader?.sessionTypes.list();
     const stop = new AbortController();
     const iterator = bus.subscribe(["**"], { after: 0, signal: stop.signal })[Symbol.asyncIterator]();
     const pending = iterator.next();

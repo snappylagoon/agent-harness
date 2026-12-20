@@ -19,6 +19,10 @@ export function encodeJson(value: unknown): string {
 }
 
 export function decodeJson(text: string): unknown {
+  // A unicode escape can spell part of a tag key in data written by another encoder.
+  if (!text.includes('"$date"') && !text.includes('"$bytes"') && !text.includes("\\u")) {
+    return JSON.parse(text);
+  }
   return JSON.parse(text, (_key: string, item: unknown): unknown => {
     if (typeof item === "object" && item !== null && !Array.isArray(item)) {
       const keys = Object.keys(item);

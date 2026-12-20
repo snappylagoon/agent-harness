@@ -36,7 +36,9 @@ export type Dialect = "sqlite" | "postgres";
 export type RowLock = "update" | "skip";
 
 /** What a read may be asked: its order, its limit and offset, and the lock it holds. */
-export type ReadOptions = { readonly orderBy?: object; readonly limit?: number; readonly offset?: number; readonly lock?: RowLock };
+export type UnitMode = "transaction" | "autocommit";
+
+export type ReadOptions = { readonly fields?: readonly string[]; readonly orderBy?: object; readonly limit?: number; readonly offset?: number; readonly lock?: RowLock };
 
 type SettledEventLogStep<T> = { kind: "waiting"; settled: Promise<void> } | { kind: "complete"; value: T };
 
@@ -206,6 +208,7 @@ export class MikroUnit {
     /** A new entity manager, for when the connection of the transaction is gone and the old one cannot be rolled back. */
     private readonly replacement: (() => SqlEntityManager) | null = null,
     private readonly connectionTransactions: ConnectionTransactions | null = null,
+    private readonly mode: UnitMode = "transaction",
   ) {}
 
   /** Whether row locks mean anything here: PostgreSQL has many writers, SQLite one. */
@@ -257,8 +260,9 @@ export class MikroUnit {
    */
   async use<T>(work: (em: SqlEntityManager) => Promise<T>): Promise<T> {
     return await this.exclusive(async () => {
+      const release = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(undefined, this.label) : undefined;
       try {
-        const em = await this.begun();
+        const em = this.mode === "autocommit" ? this.manager : await this.begun();
         this.statements += 1;
         return await work(em);
       } catch (error) {
@@ -267,6 +271,8 @@ export class MikroUnit {
           await this.abandon();
         }
         throw error;
+      } finally {
+        release?.();
       }
     });
   }
@@ -341,11 +347,15 @@ export class MikroUnit {
           return { kind: "waiting", settled };
         }
         // The parent's queue stays held, but the operation's own statements use its own queue. No nested acquisition.
-        const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement, this.connectionTransactions);
+        const lease = this.mode === "transaction" ? this.connectionTransactions : null;
+        const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement, lease, this.mode);
         operation.label = `${this.label} (event log)`;
+        // Autocommit also waits for any reader snapshot on the same connection. Cancellation removes it from the lease queue.
+        const releaseRead = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(signal, operation.label) : undefined;
         try {
+          signal?.throwIfAborted();
           // A canceled reader must leave the connection queue without beginning a transaction later.
-          if (this.connectionTransactions !== null) {
+          if (this.mode === "transaction" && this.connectionTransactions !== null) {
             const release = await this.connectionTransactions.acquire(signal, operation.label);
             try {
               signal?.throwIfAborted();
@@ -364,6 +374,7 @@ export class MikroUnit {
           await operation.rollback();
           throw error;
         } finally {
+          releaseRead?.();
           // A lost PostgreSQL connection may have replaced the operation's manager.
           this.manager = operation.manager;
         }
@@ -474,6 +485,25 @@ export class MikroUnit {
     return await this.use(async (em) => {
       const found = await em.find(entity, where as never, { ...query, ...held, disableIdentityMap: true } as never);
       return found.map((one) => plain<T>(one));
+    });
+  }
+
+  /** Hydrate raw SQL rows with the same column types as an ORM find, in a short-lived identity map. */
+  async selectRows<T>(
+    entity: MikroEntity, sql: string, params: readonly unknown[], extraColumn?: string,
+  ): Promise<T[]> {
+    return await this.use(async (em) => {
+      const rows = await em.execute<Record<string, unknown>[]>(sql, [...params]);
+      const mapper = em.fork();
+      try {
+        return rows.map((row) => {
+          if (extraColumn === undefined) return plain<T>(mapper.map(entity, row));
+          const { [extraColumn]: value, ...columns } = row;
+          return { ...plain<object>(mapper.map(entity, columns)), [extraColumn]: value } as T;
+        });
+      } finally {
+        mapper.clear();
+      }
     });
   }
 

@@ -6,8 +6,7 @@
  * and `flush` get wrong (a read, a change on the managed entity and a flush lets both win), which is why nothing here is
  * managed. A turn the caller already loaded shows the change (`MikroUnit.refresh`), as a SQLAlchemy identity map would.
  *
- * Queries that join, group or compare in SQL (`claimNext`, `activeByState`, `usageReport`, `onTimeline`, `stale`) select ids or
- * plain columns through `Support.ts`; the turns themselves are read back through the entity.
+ * The timeline queries hydrate their joined turn rows in the same statement. Usage reads only the needed columns.
  */
 
 import { raw } from "@mikro-orm/core";
@@ -43,8 +42,8 @@ import { EventType, type EventTypeName } from "@agent-harness/event-bus";
 import { decodeJson } from "../../../Json";
 import { SessionApprovalAskEntity, SessionTurnActionEntity, SessionTurnEntity } from "../Entities";
 import type { Dialect, MikroUnit } from "../Unit";
-import { emitEvent } from "./Emit";
-import { OPEN_TURN_STATES, type Sql, allOf, byIds, effectiveAgent, inList, jsonKey, select, visibilityClause, without } from "./Support";
+import { emitEvent, type EmitOptions } from "./Emit";
+import { OPEN_TURN_STATES, type Sql, allOf, effectiveAgent, inList, jsonKey, select, visibilityClause, without } from "./Support";
 
 /** The sessions `executeTurn` runs a turn of. */
 const OPEN_SESSIONS: readonly SessionState[] = [SessionState.Active];
@@ -99,7 +98,10 @@ function decimalCompare(a: string, b: string): number {
 }
 
 /** The usage of one session, from all its turns. */
-function usageOf(rows: readonly SessionTurn[]): SessionUsage {
+const USAGE_FIELDS = ["sessionId", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "costUsd", "endedAt"] as const;
+type TurnUsageFields = Pick<SessionTurn, (typeof USAGE_FIELDS)[number]>;
+
+function usageOf(rows: readonly TurnUsageFields[]): SessionUsage {
   return sessionUsage({
     turns: rows.length,
     tokens: rows.reduce((total, row) => total + row.inputTokens + row.outputTokens, 0),
@@ -127,10 +129,10 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
   constructor(private readonly unit: MikroUnit) {}
 
   /** turn.* of a turn that just changed state: ids and the state only (and, for started and cancelled, who did it). */
-  private async announce(turn: Pick<SessionTurn, "id" | "sessionId" | "state">, type: EventTypeName, extra: Record<string, unknown> = {}): Promise<void> {
+  private async announce(turn: Pick<SessionTurn, "id" | "sessionId" | "state">, type: EventTypeName, extra: Record<string, unknown> = {}, options?: EmitOptions): Promise<void> {
     const kind = type === EventType.TurnStarted ? ActionKind.Start : type === EventType.TurnCancelled ? ActionKind.Cancel : null;
     const actor = kind === null ? {} : await this.actorOf(turn.id, kind);
-    await emitEvent(this.unit, type, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: turn.state, ...actor, ...extra });
+    await emitEvent(this.unit, type, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: turn.state, ...actor, ...extra }, options);
   }
 
   /** actor_id and actor_kind from the newest action of this kind on the turn; null and null when there is none (a system action). */
@@ -265,17 +267,19 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
   }
 
   async usage(sessionId: string): Promise<SessionUsage> {
-    return usageOf(await this.unit.rows<SessionTurn>(SessionTurnEntity, { sessionId }));
+    return usageOf(await this.unit.rows<TurnUsageFields>(SessionTurnEntity, { sessionId }, { fields: USAGE_FIELDS }));
   }
 
   async usageOfSessions(sessionIds: readonly string[]): Promise<ReadonlyMap<string, SessionUsage>> {
     if (sessionIds.length === 0) {
       return new Map();
     }
-    const rows = await this.unit.rows<SessionTurn>(SessionTurnEntity, { sessionId: { $in: [...new Set(sessionIds)] } });
-    const grouped = new Map<string, SessionTurn[]>();
+    const rows = await this.unit.rows<TurnUsageFields>(SessionTurnEntity, { sessionId: { $in: [...new Set(sessionIds)] } }, { fields: USAGE_FIELDS });
+    const grouped = new Map<string, TurnUsageFields[]>();
     for (const row of rows) {
-      grouped.set(row.sessionId, [...(grouped.get(row.sessionId) ?? []), row]);
+      const turns = grouped.get(row.sessionId);
+      if (turns === undefined) grouped.set(row.sessionId, [row]);
+      else turns.push(row);
     }
     return new Map([...grouped].map(([sessionId, turns]) => [sessionId, usageOf(turns)] as const));
   }
@@ -284,18 +288,21 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     if (timelineIds.length === 0) {
       return new Map();
     }
-    const members = await select<{ timelineId: string; turnId: string }>(
-      this.unit,
-      `select timeline_id as "timelineId", turn_id as "turnId" from session_timeline_turns where ${inList("timeline_id", timelineIds).text} order by depth asc`,
+    const members = await this.unit.selectRows<SessionTurn & { timelineId: string }>(
+      SessionTurnEntity,
+      `select t.*, m.timeline_id as "timelineId" from session_timeline_turns m join session_turns t on t.id = m.turn_id
+        where ${inList("m.timeline_id", timelineIds).text} order by m.depth asc`,
       timelineIds,
+      "timelineId",
     );
-    const turns = new Map((await byIds<SessionTurn>(this.unit, SessionTurnEntity, [...new Set(members.map((member) => member.turnId))])).map((turn) => [turn.id, this.seen(turn)] as const));
     const out = new Map<string, SessionTurn[]>();
-    for (const member of members) {
-      const turn = turns.get(member.turnId);
-      if (turn !== undefined) {
-        out.set(member.timelineId, [...(out.get(member.timelineId) ?? []), turn]);
-      }
+    const seen = new Map<string, SessionTurn>();
+    for (const { timelineId, ...row } of members) {
+      const turn = seen.get(row.id) ?? this.seen(row);
+      seen.set(row.id, turn);
+      const turns = out.get(timelineId);
+      if (turns === undefined) out.set(timelineId, [turn]);
+      else turns.push(turn);
     }
     return out;
   }
@@ -311,6 +318,10 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
 
 
   async claim(turnId: string, worker: string, at: Date): Promise<boolean> {
+    return (await this.claimTurn(turnId, worker, at)) !== null;
+  }
+
+  private async claimTurn(turnId: string, worker: string, at: Date, options?: EmitOptions): Promise<SessionTurn | null> {
     const taken = await this.unit.race(
       SessionTurnEntity,
       { id: turnId, state: { $in: [...turnSources({ kind: TurnEventKind.Claim })] } },
@@ -322,11 +333,12 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
         lastEventAt: at,
       },
     );
-    const happened = await this.changed(taken === 1, turnId);
-    if (happened) {
-      await this.announceOf(turnId, EventType.TurnStarted);
-    }
-    return happened;
+    if (taken !== 1) return null;
+    const turn = await this.row(turnId);
+    if (turn === null) return null;
+    this.unit.refresh(KIND, turnId, turn);
+    await this.announce(turn, EventType.TurnStarted, {}, options);
+    return turn;
   }
 
   async claimNext(
@@ -342,16 +354,17 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     const where = allOf([{ text: "session_turns.state = ?", params: [SessionTurnState.Pending] }, states, ...held]);
     // NULLs first: a turn never beaten is the oldest (SQLite sorts them first, PostgreSQL last: said so). Over PostgreSQL the row is locked and
     // a turn another unit holds is skipped, not waited for: it is left to that unit.
-    const [oldest] = await select<{ id: string }>(
+    const [oldest] = await select<{ id: string; tenant: string; owner_id: string }>(
       this.unit,
-      `select session_turns.id as id from session_turns inner join sessions on sessions.id = session_turns.session_id ` +
+      `select session_turns.id as id, sessions.tenant, sessions.owner_id from session_turns inner join sessions on sessions.id = session_turns.session_id ` +
         `where ${where.text} order by session_turns.last_event_at asc nulls first limit 1${this.unit.lockClause("skip", "session_turns")}`,
       where.params,
     );
-    if (oldest === undefined || !(await this.claim(oldest.id, worker, at))) {
-      return null;
-    }
-    return await this.get(oldest.id);
+    if (oldest === undefined) return null;
+    // The SQLite write lock also protects the session's provenance during the claim.
+    const provenance = this.unit.dialect === "sqlite" ? { tenant: oldest.tenant, ownerId: oldest.owner_id } : undefined;
+    const turn = await this.claimTurn(oldest.id, worker, at, provenance);
+    return turn === null ? null : this.seen(turn);
   }
 
   async current(sessionId: string): Promise<SessionTurn | null> {
@@ -435,9 +448,10 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
       const turn = await this.row(turnId);
       if (turn !== null) {
         await this.announce(turn, EventType.TurnCancelRequested, { reason_code: reason, ...(await this.actorOf(turnId, ActionKind.Cancel)) });
+        this.unit.refresh(KIND, turnId, turn);
       }
     }
-    return await this.changed(marked === 1, turnId);
+    return marked === 1;
   }
 
   async liveness(turnId: string): Promise<TurnLiveness | null> {
@@ -458,12 +472,12 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
   async stale(before: Date, options: { readonly limit: number }): Promise<readonly SessionTurn[]> {
     const held = inList("state", [...HELD_TURN_STATES]);
     const lastSign = "coalesce(last_event_at, started_at)";
-    const rows = await select<{ id: string }>(
-      this.unit,
-      `select id from session_turns where ${held.text} and ${lastSign} < ? order by ${lastSign} limit ?${this.unit.lockClause("skip")}`,
+    const rows = await this.unit.selectRows<SessionTurn>(
+      SessionTurnEntity,
+      `select session_turns.* from session_turns where ${held.text} and ${lastSign} < ? order by ${lastSign} limit ?${this.unit.lockClause("skip")}`,
       [...held.params, before.getTime(), options.limit],
     );
-    return (await byIds<SessionTurn>(this.unit, SessionTurnEntity, rows.map((row) => row.id))).map((turn) => this.seen(turn));
+    return rows.map((turn) => this.seen(turn));
   }
 
   async activeByState(where: UsageFilter): Promise<ReadonlyMap<SessionTurnState, number>> {
@@ -480,14 +494,13 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
   async waiting(where: UsageFilter, options: { readonly limit: number; readonly offset: number }): Promise<readonly SessionTurn[]> {
     const clause = allOf([inList("session_turns.state", [...WAITING_TURN_STATES]), ...overFilter(this.unit.dialect, where)]);
     const since = "coalesce(session_turns.suspended_at, session_turns.started_at)";
-    const rows = await select<{ id: string }>(
-      this.unit,
-      `select session_turns.id as id from session_turns inner join sessions on sessions.id = session_turns.session_id where ${clause.text} ` +
+    const rows = await this.unit.selectRows<SessionTurn>(
+      SessionTurnEntity,
+      `select session_turns.* from session_turns inner join sessions on sessions.id = session_turns.session_id where ${clause.text} ` +
         `order by ${since}, session_turns.id limit ? offset ?`,
       [...clause.params, options.limit, options.offset],
     );
-    const found = new Map((await byIds<SessionTurn>(this.unit, SessionTurnEntity, rows.map((row) => row.id))).map((turn) => [turn.id, turn] as const));
-    return rows.flatMap((row) => (found.has(row.id) ? [this.seen(found.get(row.id)!)] : []));
+    return rows.map((turn) => this.seen(turn));
   }
 
   /**
@@ -586,31 +599,33 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
 
   async onTimelinePage(timelineId: string, options: { readonly afterDepth: number; readonly limit: number }): Promise<{ readonly turns: readonly SessionTurn[]; readonly more: boolean }> {
     // one row more than asked: whether the page is the last
-    const members = await select<{ turnId: string }>(
-      this.unit,
-      `select turn_id as "turnId" from session_timeline_turns where timeline_id = ? and depth > ? order by depth asc limit ?`,
+    const rows = await this.unit.selectRows<SessionTurn>(
+      SessionTurnEntity,
+      `select t.* from session_timeline_turns m join session_turns t on t.id = m.turn_id
+        where m.timeline_id = ? and m.depth > ? order by m.depth asc limit ?`,
       [timelineId, options.afterDepth, options.limit + 1],
     );
-    const page = members.slice(0, options.limit).map((member) => member.turnId);
-    return { turns: (await byIds<SessionTurn>(this.unit, SessionTurnEntity, page)).map((turn) => this.seen(turn)), more: members.length > options.limit };
+    return { turns: rows.slice(0, options.limit).map((turn) => this.seen(turn)), more: rows.length > options.limit };
   }
 
   async tailOfTimeline(timelineId: string, limit: number): Promise<readonly SessionTurn[]> {
-    const members = await select<{ turnId: string }>(
-      this.unit,
-      `select turn_id as "turnId" from session_timeline_turns where timeline_id = ? order by depth desc limit ?`,
+    const turns = await this.unit.selectRows<SessionTurn>(
+      SessionTurnEntity,
+      `select t.* from session_timeline_turns m join session_turns t on t.id = m.turn_id
+        where m.timeline_id = ? order by m.depth desc limit ?`,
       [timelineId, limit],
     );
-    return (await byIds<SessionTurn>(this.unit, SessionTurnEntity, members.map((member) => member.turnId).reverse())).map((turn) => this.seen(turn));
+    return turns.reverse().map((turn) => this.seen(turn));
   }
 
   async onTimeline(timelineId: string, options: { readonly throughDepth?: number | null } = {}): Promise<readonly SessionTurn[]> {
     const through = options.throughDepth ?? null;
-    const members = await select<{ turnId: string }>(
-      this.unit,
-      `select turn_id as "turnId" from session_timeline_turns where timeline_id = ?${through === null ? "" : " and depth <= ?"} order by depth asc`,
+    const turns = await this.unit.selectRows<SessionTurn>(
+      SessionTurnEntity,
+      `select t.* from session_timeline_turns m join session_turns t on t.id = m.turn_id
+        where m.timeline_id = ?${through === null ? "" : " and m.depth <= ?"} order by m.depth asc`,
       through === null ? [timelineId] : [timelineId, through],
     );
-    return (await byIds<SessionTurn>(this.unit, SessionTurnEntity, members.map((member) => member.turnId))).map((turn) => this.seen(turn));
+    return turns.map((turn) => this.seen(turn));
   }
 }

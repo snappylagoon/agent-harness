@@ -926,6 +926,7 @@
       "dependencies": {
         "@agent-harness/storage": "workspace:*",
         "@mikro-orm/libsql": "^7.2.13",
+        "kysely": "0.29.9",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",

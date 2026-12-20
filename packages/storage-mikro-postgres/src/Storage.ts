@@ -16,7 +16,7 @@ import { MikroORM } from "@mikro-orm/postgresql";
 import type { MikroORM as SqlMikroORM } from "@mikro-orm/sql";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage";
-import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
+import { ENTITY_SCHEMAS, MikroStorage, missingHotIndexes } from "@agent-harness/storage/orm/mikro/Storage";
 import { installPgvector } from "@agent-harness/storage/orm/mikro/repositories/PgvectorIndex";
 import { installPluginVectorsPgvector } from "@agent-harness/storage/orm/mikro/repositories/PluginVectorsPgvector";
 import { listenForEvents } from "./Listen";
@@ -38,7 +38,10 @@ async function createSchema(mikro: SqlMikroORM, options: StorageOptions): Promis
   const tables = "select table_name as name from information_schema.tables where table_schema = coalesce(?::text, current_schema())";
   const wanted = ENTITY_SCHEMAS.map((entity) => entity.meta.tableName);
   const have = new Set((await mikro.em.getConnection().execute<{ name: string }[]>(tables, [schema])).map((row) => row.name));
-  if (wanted.every((name) => have.has(name))) {
+  const indexes = "select indexname as name from pg_indexes where schemaname = coalesce(?::text, current_schema())";
+  const missingIndexes = (rows: { name: string }[]) => missingHotIndexes(new Set(rows.map(({ name }) => name)), schema);
+  if (wanted.every((name) => have.has(name)) &&
+      missingIndexes(await mikro.em.getConnection().execute<{ name: string }[]>(indexes, [schema])).length === 0) {
     // nothing to make: no lock taken
     return;
   }
@@ -47,15 +50,14 @@ async function createSchema(mikro: SqlMikroORM, options: StorageOptions): Promis
     const rows = await em.execute<{ name: string }[]>(tables, [schema]);
     const present = new Set(rows.map((row) => row.name));
     const missing = wanted.filter((name) => !present.has(name));
-    if (missing.length === 0) {
-      return;
-    }
-    const statements =
-      missing.length === wanted.length
+    if (missing.length > 0) {
+      const statements = missing.length === wanted.length
         ? await mikro.schema.getCreateSchemaSQL({ wrap: false })
         : await mikro.schema.getUpdateSchemaSQL({ wrap: false, safe: true });
-    if (statements.trim() !== "") {
-      await em.execute(statements);
+      if (statements.trim() !== "") await em.execute(statements);
+    }
+    for (const statement of missingIndexes(await em.execute<{ name: string }[]>(indexes, [schema]))) {
+      await em.execute(statement);
     }
   });
 }

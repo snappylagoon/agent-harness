@@ -31,7 +31,7 @@ export class MikroSessionMessageRepository implements ISessionMessageRepository 
     if (messageIds.length === 0) {
       return [];
     }
-    const rows = await this.unit.rows<SessionMessage>(SessionMessageEntity, { id: { $in: [...messageIds] } });
+    const rows = await this.unit.rows<Pick<SessionMessage, "turnId">>(SessionMessageEntity, { id: { $in: [...messageIds] } }, { fields: ["turnId"] });
     return [...new Set(rows.map((row) => row.turnId))];
   }
 

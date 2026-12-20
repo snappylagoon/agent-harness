@@ -14,6 +14,7 @@
  * `EntitySchema` is a runtime value.
  */
 
+import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
 
 import {
@@ -81,6 +82,7 @@ export const SessionEntity: EntitySchema<any> = table(
   },
   {
     indexes: [
+      ...hotIndexesFor("sessions"),
       { name: "ix_sessions_trigger_source", properties: ["trigger", "source"] },
       { name: "ix_sessions_tenant_agent", properties: ["tenant", "agentRef"] },
       { name: "ix_sessions_tenant_owner", properties: ["tenant", "ownerId"] },
@@ -159,6 +161,7 @@ export const SessionTurnEntity: EntitySchema<any> = table(
   },
   {
     indexes: [
+      ...hotIndexesFor("session_turns"),
       { name: "ix_session_turns_session_id", properties: ["sessionId"] },
       { name: "ix_session_turns_running", properties: ["state", "lastEventAt"] },
       { name: "ix_session_turns_started", properties: ["startedAt"] },

@@ -81,22 +81,22 @@ export async function answerSelfEditFor(host: OpsHost, bus: Bus, input: AnswerSe
 const inboxOf = (env: { readonly uow: unknown }): INotificationRepository => (env.uow as { readonly notifications: INotificationRepository }).notifications;
 
 /** The repository on the host's own units: each call is one unit, committed when it returns. */
-export function hostNotificationRepository(host: Pick<OpsHost, "withEnv">): INotificationRepository {
+export function hostNotificationRepository(host: Pick<OpsHost, "withEnv" | "withReadEnv">): INotificationRepository {
   return {
     add: (record) => host.withEnv((env) => inboxOf(env).add(record)),
-    get: (id) => host.withEnv((env) => inboxOf(env).get(id)),
-    findUnseen: (kind, subject) => host.withEnv((env) => inboxOf(env).findUnseen(kind, subject)),
-    list: (options) => host.withEnv((env) => inboxOf(env).list(options)),
-    unseenCount: () => host.withEnv((env) => inboxOf(env).unseenCount()),
+    get: (id) => host.withReadEnv((env) => inboxOf(env).get(id)),
+    findUnseen: (kind, subject) => host.withReadEnv((env) => inboxOf(env).findUnseen(kind, subject)),
+    list: (options) => host.withReadEnv((env) => inboxOf(env).list(options)),
+    unseenCount: () => host.withReadEnv((env) => inboxOf(env).unseenCount()),
     markSeen: (ids, at) => host.withEnv((env) => inboxOf(env).markSeen(ids, at)),
     dismiss: (id, at) => host.withEnv((env) => inboxOf(env).dismiss(id, at)),
     addRecipients: (id, people) => host.withEnv((env) => inboxOf(env).addRecipients(id, people)),
-    listForPerson: (person, options) => host.withEnv((env) => inboxOf(env).listForPerson(person, options)),
-    unseenCountFor: (person) => host.withEnv((env) => inboxOf(env).unseenCountFor(person)),
+    listForPerson: (person, options) => host.withReadEnv((env) => inboxOf(env).listForPerson(person, options)),
+    unseenCountFor: (person) => host.withReadEnv((env) => inboxOf(env).unseenCountFor(person)),
     markSeenFor: (person, ids, at) => host.withEnv((env) => inboxOf(env).markSeenFor(person, ids, at)),
     dismissFor: (person, id, at) => host.withEnv((env) => inboxOf(env).dismissFor(person, id, at)),
-    findUnseenFor: (person, kind, subject) => host.withEnv((env) => inboxOf(env).findUnseenFor(person, kind, subject)),
-    getPreferences: (person) => host.withEnv((env) => inboxOf(env).getPreferences(person)),
+    findUnseenFor: (person, kind, subject) => host.withReadEnv((env) => inboxOf(env).findUnseenFor(person, kind, subject)),
+    getPreferences: (person) => host.withReadEnv((env) => inboxOf(env).getPreferences(person)),
     setPreferences: (person, rows) => host.withEnv((env) => inboxOf(env).setPreferences(person, rows)),
   };
 }
@@ -127,7 +127,7 @@ export function filePreferences(path: string | undefined): PreferencesStore {
 }
 
 /** How the rules find people: from the host's own units (session owner, eligible approvers of an ask, issue assignee and creator). */
-export function notificationRecipients(host: Pick<OpsHost, "withEnv" | "tenant">): RecipientContext {
+export function notificationRecipients(host: Pick<OpsHost, "withEnv" | "withReadEnv" | "tenant">): RecipientContext {
   return {
     ownerOf: (sessionId) => host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.ownerId ?? null),
     eligibleApproversOf: (event, sessionId) => host.withEnv(async env => {
@@ -150,7 +150,7 @@ export function notificationRecipients(host: Pick<OpsHost, "withEnv" | "tenant">
  * The one service of a host over its bus: started here (a durable consumer), stopped by the host. Preferences are per person in the
  * repository; `legacy` (the one file of before there were people) is the default of a person with no rows.
  */
-export async function startNotificationService(host: Pick<OpsHost, "withEnv" | "tenant">, bus: Bus, presence: Presence, legacy: PreferencesStore): Promise<NotificationService> {
+export async function startNotificationService(host: Pick<OpsHost, "withEnv" | "withReadEnv" | "tenant">, bus: Bus, presence: Presence, legacy: PreferencesStore): Promise<NotificationService> {
   const repository = hostNotificationRepository(host);
   const service = new NotificationService({
     bus: bus as Bus & { consumer: ConsumerFactory }, repository, presence, preferences: repositoryPreferences(repository, legacy),
@@ -162,7 +162,7 @@ export async function startNotificationService(host: Pick<OpsHost, "withEnv" | "
 }
 
 async function visibleTo(host: OpsHost, caller: AiCaller, rows: readonly NotificationRecord[]): Promise<NotificationRecord[]> {
-  return await host.withEnv(async (env) => {
+  return await host.withReadEnv(async (env) => {
     const kept: NotificationRecord[] = [];
     const seen = new Map<string, boolean>();
     for (const row of rows) {

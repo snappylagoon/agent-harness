@@ -42,7 +42,7 @@ export function wrapWriteCount(connection: Executing): void {
   connection.executeQuery = async (query: Query): Promise<unknown> => {
     const result = await inner(query);
     const answer = result as Result;
-    if (!isPlainWrite(query.sql) || answer.numAffectedRows !== undefined) {
+    if (answer.numAffectedRows !== undefined || !isPlainWrite(query.sql)) {
       return result;
     }
     const counted = (await inner({ sql: "select changes() as changes", parameters: [] })) as { rows: readonly { changes: number | bigint }[] };

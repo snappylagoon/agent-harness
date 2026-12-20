@@ -58,11 +58,11 @@ export type HostStartEditInput = EditInput;
 export type HostStartAnswerAgainOutput = StartAnswerAgainOutput;
 
 export async function getSessionOf(ctx: MethodsContext, input: GetSessionInput): Promise<GetSessionOutput> {
-  return await ctx.withEnv((env) => getSession(env, input));
+  return await ctx.withReadEnv((env) => getSession(env, input));
 }
 
 export async function listSessionsOf(ctx: MethodsContext, input: ListAllSessionsInput): Promise<ListSessionsOutput> {
-  return await ctx.withEnv((env) => listAllSessions(env, input));
+  return await ctx.withReadEnv((env) => listAllSessions(env, input));
 }
 
 export async function updateSessionOf(ctx: MethodsContext, input: UpdateSessionInput): Promise<UpdateSessionOutput> {
@@ -74,7 +74,7 @@ export async function branchFromMessageOf(ctx: MethodsContext, input: BranchFrom
 }
 
 export async function listTimelinesOf(ctx: MethodsContext, input: ListTimelinesInput): Promise<ListTimelinesOutput> {
-  return await ctx.withEnv((env) => listTimelines(env, input));
+  return await ctx.withReadEnv((env) => listTimelines(env, input));
 }
 
 export async function measureContextOf(ctx: MethodsContext, input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput> {
@@ -82,11 +82,11 @@ export async function measureContextOf(ctx: MethodsContext, input: MeasureSessio
 }
 
 export async function listSubAgentSessionsOf(ctx: MethodsContext, input: ListSubAgentSessionsInput): Promise<SubAgentSession[]> {
-  return [...(await ctx.withEnv((env) => listSubAgents(env, input)))];
+  return [...(await ctx.withReadEnv((env) => listSubAgents(env, input)))];
 }
 
 export async function listDelegateSessionsOf(ctx: MethodsContext, input: ListDelegatesInput): Promise<DelegateSession[]> {
-  return [...(await ctx.withEnv((env) => listDelegates(env, input)))];
+  return [...(await ctx.withReadEnv((env) => listDelegates(env, input)))];
 }
 
 export async function markSessionSeenOf(ctx: MethodsContext, input: MarkSeenInput): Promise<MarkSeenOutput> {
@@ -94,11 +94,11 @@ export async function markSessionSeenOf(ctx: MethodsContext, input: MarkSeenInpu
 }
 
 export async function listSummariesOf(ctx: MethodsContext, input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput> {
-  return await ctx.withEnv((env) => listSessionSummaries(env, input));
+  return await ctx.withReadEnv((env) => listSessionSummaries(env, input));
 }
 
 export async function getTranscriptOf(ctx: MethodsContext, input: GetTranscriptInput): Promise<GetTranscriptOutput> {
-  return await ctx.withEnv((env) => getTranscript(env, input));
+  return await ctx.withReadEnv((env) => getTranscript(env, input));
 }
 
 /** Branch, write the new turn `pending` and commit; then run it in the background. A refusal leaves nothing behind and nothing runs. */

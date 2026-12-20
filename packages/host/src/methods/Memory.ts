@@ -43,6 +43,7 @@ import type {
 export type MemoryHost = {
   readonly tenant: string;
   embedding(): MemoryEmbedding | null;
+  withReadEnv<T>(work: (env: SessionEnv) => PromiseLike<T>): Promise<T>;
   withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>): Promise<T>;
 };
 
@@ -111,7 +112,7 @@ export async function searchMemory(host: MemoryHost, input: HostMemorySearch): P
     throw new SessionRefused("invalid_input", parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; "));
   }
   const query = parsed.data;
-  return await host.withEnv(async (env) =>
+  return await host.withReadEnv(async (env) =>
     searchSessionMemory(env, {
       tenant: host.tenant,
       caller: input.caller,

@@ -39,7 +39,7 @@ is without contention. Two OS processes, 150 read-wait-write transactions each (
 | Two processes (or two connections), deferred `BEGIN` (`DEFERRED`) | A transaction that reads, waits, then writes finds its snapshot stale when the other connection committed in between: `SQLITE_BUSY_SNAPSHOT` (or `SQLITE_BUSY`). Seen on the first run, on libSQL and SQLite. |
 | Two connections in **one** process, `BEGIN IMMEDIATE` plus SQLite's blocking `busy_timeout` | Blocks the event loop for the whole timeout, then fails. Not offered any more. |
 | `libsql` after a busy failure | The `libsql` package leaves the failed statement in progress: the connection then reads an old snapshot, refuses every `COMMIT` ("cannot commit transaction - SQL statements in progress") and can hang. The libSQL driver (`packages/storage-mikro-libsql/src/Driver.ts`) replaces the connection: after a busy failure at `begin` at once, under the transaction's own handle (so the retry runs on a clean connection), and after a busy failure of any other statement before the next one. Retrying a failed `begin immediate` on the same libSQL connection hung the process; replacing it does not. |
-| `libsql` counts a write that stores the text " returning " as 0 rows | `@mikro-orm/libsql` takes a statement whose SQL text (values written in) contains " returning " for one with a `RETURNING` clause and reads rows instead of the count, so the write that ran is counted 0. A conditional write that decides a race by its count (`claim`, `move`, `finish`) then reported "lost" for a write it had won, and the caller rolled it back: a turn that had ended stayed `running`, a job end was lost. `packages/storage/src/orm/mikro/WriteCount.ts` (used by the libSQL driver) puts the engine's `changes()` back for a write with no clause of its own. Test: `tests/storage/WriteCount.test.ts`. |
+| libSQL statement execution | Scalar parameters bind to a prepared SQL template. Each handle reuses up to 256 statements and clears the cache when closed or replaced. The driver uses libSQL's native reader flag and affected-row count. |
 
 ## The rules
 
@@ -52,26 +52,29 @@ is without contention. Two OS processes, 150 read-wait-write transactions each (
 3. **`busyMs`** (default 5000) is how long a `begin` waits; `busyMs: 0` fails at once. **`immediate: false`** (`DEFERRED`) is the old behaviour:
    the loser of a race gets the port's `false` from the conditional updates that decide it (`claim`, `finish`, `close` ...) and an error from any other write
    that finds the file changed under it. Only a test that wants to see those failures should choose it.
-4. **One connection per store** is still what a host should open (`concurrentUnits` is false: distinct logical units lease that connection, `SessionEnv.openUnit` left `null`);
-   a second connection to the same file in one process is now safe, just not useful. A connection per unit needs a database with an asynchronous
-   driver: PostgreSQL (`storage-mikro-postgres`: a unit per call, each on its own pooled connection). It is one more reason the database question
-   (docs/specs/SELF_EDITING_AND_TRACES.md, section 5) is a real decision and not a detail.
+4. File stores open a query-only reader beside the writer. Host session and transcript reads, search, notification reads and the stored bus can read committed WAL data during a write. Multi-statement reads hold a deferred snapshot on the reader. A known single statement can use autocommit. The handles each serialize their own work.
 5. **Statements outside a transaction** (the `createSchema` writes) do not wait: `busy_timeout` is 0. Two processes creating the tables at once are fine
    (the loser finds them there).
 
 ## WAL settings
 
-A file store sets these on every new connection, after `journal_mode = WAL` (`WAL_PRAGMAS` in `storage/orm/mikro/Begin.ts`; both drivers):
+A file store sets these on its writer after `journal_mode = WAL` (`WAL_PRAGMAS` in `storage/orm/mikro/Begin.ts`; both drivers):
 
 | Pragma | Value | Why |
 |---|---|---|
 | `synchronous` | `NORMAL` | In WAL mode this is safe: a power loss can lose the last commits but never corrupts the file. It removes the fsync of each commit (the default, `FULL`, is slow on Windows). A crash of the process alone loses nothing. |
 | `journal_size_limit` | 64 MB | After a checkpoint, the `-wal` file is cut back to this size, so a burst does not leave a large file. |
 | `wal_autocheckpoint` | 1000 pages | Written out so the value does not depend on the build. |
+| `cache_size` | -64000 | Each file handle can cache up to about 64 MB of pages. |
+| `temp_store` | `MEMORY` | Temporary sorts and groups can use RAM. |
+
+The reader shares the cache and temporary-store settings. Closing an idle writer runs `PRAGMA optimize` to maintain planner statistics. File mapping stays at the engine default. On Windows, the libSQL handle could still hold the database file after the mapping probe closed, and native statement cleanup depends on garbage collection.
+
+Run `bun tests/db/LocalStorageBench.ts libsql 1000` (or `sqlite`) for primary-key reads through each handle, lists, message loads, writes, and mixed activity. The benchmark prints mean and p95 latency on a temporary WAL file.
 
 ## The connection lease: waits, holds and logs
 
-Units of one store lease one connection (rule 2). The lease is in `ConnectionTransactions` (`storage/orm/mikro/Unit.ts`) and it is watched:
+Write units lease the writer. Read snapshots lease the separate reader. The lease is in `ConnectionTransactions` (`storage/orm/mikro/Unit.ts`) and it is watched:
 
 - **Labels.** `storage.unitOfWork("host.withEnv")` names the unit. The label shows in every log line below. Set it where a unit is opened (the host sets `host.kept`, `host.withEnv`, `host.stream`; the bus sets `bus`). An unlabelled unit is `unlabelled`.
 - **Wait timeout.** A unit that waits for the lease more than 15 s (`DEFAULT_LEASE_TIMEOUT_MS`) fails with `LeaseTimeoutError`. The message names the unit that holds the lease and for how long. A waiter that failed never takes the lease later. The wait of a committed event-log read for a writer to settle (`withSettledEventLog`) has the same limit.

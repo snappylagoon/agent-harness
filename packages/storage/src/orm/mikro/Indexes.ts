@@ -1,8 +1,6 @@
 /**
- * The indexes the store makes sure of after its tables are there (`MikroStorage.createSchema`), for a new database and for one made
- * before them alike. They are not in the entity metadata on purpose: `createSchema` runs MikroORM's `schema.update` when a table is
- * missing, and an index that cannot be built on a store whose rows break it (below) would abort the rest of that update. Each is
- * `CREATE ... IF NOT EXISTS`, so it is idempotent and safe to run at once from several processes.
+ * Indexes checked after the tables exist, including upgrades with no missing tables. The one-open-turn constraint lives
+ * outside entity metadata because a legacy store can contain duplicate open turns.
  *
  * **One open turn per session** (`ux_session_turns_one_open`): a partial unique index on `session_turns (session_id)` where the state
  * is not terminal (`OPEN_TURN_STATES`). The engine already keeps the rule (`inFlight`, the session lock), but on SQLite only the single
@@ -26,6 +24,36 @@ export type IndexOutcome = "present" | "created" | "skipped" | "failed";
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 const literal = (text: string): string => `'${text.replaceAll("'", "''")}'`;
+
+const HOT_INDEXES = [
+  { name: "ix_sessions_tenant_owner_updated", table: "sessions", columns: "tenant, owner_id, updated_at desc, id desc" },
+  { name: "ix_sessions_tenant_updated", table: "sessions", columns: "tenant, updated_at desc, id desc" },
+  { name: "ix_sessions_forked_from", table: "sessions", columns: "forked_from_session_id", where: "forked_from_session_id is not null" },
+  { name: "ix_session_messages_id", table: "session_messages", columns: "id" },
+  { name: "ix_events_time", table: "events", columns: "time, seq" },
+  { name: "ix_session_turn_edges_tenant", table: "session_turn_edges", columns: "tenant, turn_id, edge" },
+  { name: "ix_session_turns_session_state", table: "session_turns", columns: "session_id, state" },
+  { name: "ix_session_turns_origin", table: "session_turns", columns: "origin_turn_id", where: "origin_turn_id is not null" },
+] as const;
+
+type HotIndex = (typeof HOT_INDEXES)[number];
+
+function indexSql(index: HotIndex, schema?: string | null, idempotent = false): string {
+  const table = schema ? `${quote(schema)}.${quote(index.table)}` : quote(index.table);
+  const where = "where" in index ? ` where ${index.where}` : "";
+  return `create index ${idempotent ? "if not exists " : ""}${quote(index.name)} on ${table} (${index.columns})${where}`;
+}
+
+export function hotIndexesFor(table: HotIndex["table"]) {
+  return HOT_INDEXES.filter((index) => index.table === table).map((index) => ({
+    name: index.name,
+    expression: (_columns: unknown, owner: { readonly schema?: string }) => indexSql(index, owner.schema),
+  }));
+}
+
+export function missingHotIndexes(present: ReadonlySet<string>, schema?: string | null): string[] {
+  return HOT_INDEXES.filter((index) => !present.has(index.name)).map((index) => indexSql(index, schema, true));
+}
 
 /**
  * Make sure the one-open-turn index exists. Never throws: a store it cannot index is told (`warn`) and left as it was.

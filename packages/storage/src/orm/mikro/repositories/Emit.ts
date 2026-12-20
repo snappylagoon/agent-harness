@@ -16,6 +16,8 @@ export const EVENT_SOURCE = "host";
 export interface EmitOptions {
   /** The provenance tenant: when given, the session is not read. */
   tenant?: string;
+  /** The session owner, when the caller supplied the session's tenant. */
+  ownerId?: string;
   /** Who acted: written as `actor_id` and `actor_kind` in data, never otherwise. */
   actor?: { id: string; kind: EventActorKind };
 }
@@ -30,10 +32,12 @@ export async function emitEvent(
   // Capture authority in the same transaction as the fact. Deletes supply the pre-delete identity themselves.
   let provenance: Record<string, string> = {};
   if (options?.tenant !== undefined) {
-    provenance = { tenant: options.tenant };
+    provenance = { tenant: options.tenant, ...(options.ownerId === undefined ? {} : { owner_id: options.ownerId }) };
   } else if (typeof data["session_id"] === "string") {
-    const session = await unit.one<{ tenant: string; ownerId: string }>(SessionEntity, { id: data["session_id"] });
-    if (session !== null) provenance = { tenant: session.tenant, owner_id: session.ownerId };
+    const [session] = await unit.rows<{ tenant: string; ownerId: string }>(
+      SessionEntity, { id: data["session_id"] }, { fields: ["tenant", "ownerId"], limit: 1 },
+    );
+    if (session !== undefined) provenance = { tenant: session.tenant, owner_id: session.ownerId };
   }
   const actor = options?.actor === undefined ? {} : { actor_id: options.actor.id, actor_kind: options.actor.kind };
   await new MikroEventLog(unit).append({

@@ -100,7 +100,7 @@ export async function getTranscript(env: SessionEnv, input: GetTranscriptInput):
   requireIntRange("limit", limit, 1, 200);
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const timeline = await timelineOf(env, session, input.timelineId);
-  // the page is cut in the database (two reads), then the messages and the calls of all its turns are one read each
+  // the page is cut in the database, then the messages and the calls of all its turns are one read each
   const { turns: page, more } = await env.uow.turns.onTimelinePage(timeline.id, { afterDepth, limit });
   const ids = page.map((turn) => turn.id);
   const messagesOf = new Map<string, SessionMessage[]>(ids.map((id) => [id, []]));

@@ -1,8 +1,7 @@
 /**
  * `MikroSessionRepository`: `ISessionRepository` over MikroORM (every method),.
  *
- * Writes are `em.insert` / `em.nativeUpdate`; a query that is easier in SQL (a JSON label, a tuple cursor, `NOT EXISTS`)
- * selects ids (`Support.ts`) and the sessions are read back through the entity, so the column types do their work.
+ * Writes use MikroORM. The list query uses SQL for visibility and cursor filters, then hydrates the selected rows.
  *
  * `delete` owns the cascade: sessions, timelines and turns point at one another, so it lets go of the cycle first and then
  * deletes in order; a fork keeps its copy and loses only the pointer back. The tables of the other repositories are deleted by
@@ -72,12 +71,12 @@ export class MikroSessionRepository implements ISessionRepository {
       ...Object.entries(query.labels ?? {}).map(([key, value]) => ({ text: `${jsonKey(this.unit.dialect, "sessions.labels", key)} = ?`, params: [value] })),
       query.before == null ? undefined : { text: "(updated_at, id) < (?, ?)", params: [query.before[0].getTime(), query.before[1]] },
     ]);
-    const rows = await select<{ id: string }>(
-      this.unit,
-      `select id from sessions where ${where.text} order by updated_at desc, id desc limit ?`,
+    const rows = await this.unit.selectRows<Session>(
+      SessionEntity,
+      `select sessions.* from sessions where ${where.text} order by updated_at desc, id desc limit ?`,
       [...where.params, query.limit],
     );
-    return (await byIds<Session>(this.unit, SessionEntity, rows.map((row) => row.id))).map((session) => this.seen(session));
+    return rows.map((session) => this.seen(session));
   }
 
   async byKey(
@@ -149,7 +148,7 @@ export class MikroSessionRepository implements ISessionRepository {
     const now = this.unit.now();
     const stamped = { createdAt: session.createdAt ?? now, updatedAt: session.updatedAt ?? now };
     await this.unit.insert(SessionEntity, { ...session, ...stamped });
-    await emitEvent(this.unit, EventType.SessionCreated, session.id, sessionData(session.id, session.title));
+    await emitEvent(this.unit, EventType.SessionCreated, session.id, sessionData(session.id, session.title), session);
     Object.assign(session, stamped);
     this.seen(session);
   }
@@ -157,8 +156,8 @@ export class MikroSessionRepository implements ISessionRepository {
   /** Write the session as it is, and stamp `updatedAt`. A session that was never added is not an error: nothing is written. */
   async save(session: Session): Promise<void> {
     session.updatedAt = this.unit.now();
-    await this.unit.update(SessionEntity, { id: session.id }, without(session, "id", "state"));
-    await emitEvent(this.unit, EventType.SessionUpdated, session.id, sessionData(session.id, session.title));
+    const changed = await this.unit.update(SessionEntity, { id: session.id }, without(session, "id", "state"));
+    await emitEvent(this.unit, EventType.SessionUpdated, session.id, sessionData(session.id, session.title), changed === 1 ? session : undefined);
     this.seen(session);
   }
 
@@ -197,13 +196,8 @@ export class MikroSessionRepository implements ISessionRepository {
       return 0;
     }
     const filled = await this.unit.update(SessionEntity, { tenant, id: { $in: [...sessionIds] }, teamRef: null }, { teamRef });
-    for (const sessionId of sessionIds) {
-      // a loaded copy shows what was written
-      const row = await this.unit.one<{ tenant: string; teamRef: string | null }>(SessionEntity, { id: sessionId });
-      if (row !== null && row.tenant === tenant && row.teamRef === teamRef) {
-        this.unit.refresh(KIND, sessionId, { teamRef });
-      }
-    }
+    const rows = await this.unit.rows<Pick<Session, "id">>(SessionEntity, { tenant, id: { $in: [...sessionIds] }, teamRef }, { fields: ["id"] });
+    for (const { id } of rows) this.unit.refresh(KIND, id, { teamRef });
     return filled;
   }
 

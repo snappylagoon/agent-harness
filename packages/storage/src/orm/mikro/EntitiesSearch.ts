@@ -7,6 +7,7 @@
  * of the repositories). A vector's `session_id` is a foreign key: its session can never go with a vector left.
  */
 
+import { hotIndexesFor } from "./Indexes";
 import type { EntitySchema } from "@mikro-orm/core";
 
 import { newEmbeddingJob, newSessionTurnEdge, newSessionVector } from "@agent-harness/sessions";
@@ -28,7 +29,7 @@ export const SessionTurnEdgeEntity: EntitySchema<any> = table(
     // the foreign key onto the message the edge points at (shares turn_id and message_id: no column of its own)
     fk_message: constraint(() => SessionMessageEntity, ["turn_id", "message_id"], ["turn_id", "id"]),
   },
-  { indexes: [{ name: "ix_session_turn_edges_session_id", properties: ["sessionId"] }] },
+  { indexes: [...hotIndexesFor("session_turn_edges"), { name: "ix_session_turn_edges_session_id", properties: ["sessionId"] }] },
 );
 
 export const SessionVectorEntity: EntitySchema<any> = table(

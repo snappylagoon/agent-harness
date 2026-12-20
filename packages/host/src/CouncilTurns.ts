@@ -1,4 +1,4 @@
-import { AiSignalHarness, AiTurnOutcome, aiHarnessEnd, aiModelFinished, failedEnd } from "@agent-harness/agent";
+import { AiSignalHarness, AiTurnOutcome, aiHarnessEnd, aiModelFinished, aiSessionTitled, failedEnd, titled } from "@agent-harness/agent";
 import type { AiAgentContext, IAiHarnessServices } from "@agent-harness/agent";
 import { AiErrorCode, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, HARNESS_NAME, aiMessageFromText, aiMessageSkills, aiMessageText } from "@agent-harness/core";
 import { COUNCIL_CONTEXT_LIMIT, COUNCIL_SESSION_TYPE, referenceSchema } from "@agent-harness/plugin-council";
@@ -13,7 +13,7 @@ class CouncilTurnHarness extends AiSignalHarness {
   override name = COUNCIL_SESSION_TYPE;
   private readonly controller = new AbortController();
 
-  constructor(private readonly host: IHost, private readonly sessionId: string) { super(); }
+  constructor(private readonly host: IHost, private readonly sessionId: string, private readonly untitled: boolean) { super(); }
 
   async textSettings() { return turnSettings; }
 
@@ -27,6 +27,9 @@ class CouncilTurnHarness extends AiSignalHarness {
       yield failedEnd(AiErrorCode.InvalidInput, "Council is unavailable for this turn.");
       return;
     }
+    // Older Council turns recorded a first title without projecting it onto the session.
+    const storedTitle = this.untitled ? titled(context.messages) : null;
+    if (storedTitle !== null) yield aiSessionTitled(storedTitle.text);
     const focus = aiMessageText(message);
     const selected = aiMessageSkills(message).map((part) => part.text).join("");
     const history = context.messages.slice(0, -context.turn.messages.length)
@@ -71,7 +74,7 @@ export function withCouncilTurns(host: IHost, source: IAgentSource | null): IAge
     async agentFor(session, config, options) {
       if (session.sessionType !== COUNCIL_SESSION_TYPE) return source.agentFor(session, config, options);
       const built = await source.agentFor(session, { ...config, harness: HARNESS_NAME }, options);
-      const harness = new CouncilTurnHarness(host, session.id);
+      const harness = new CouncilTurnHarness(host, session.id, session.title === null);
       return isBuiltAgent(built) ? { ...built, agent: built.agent.withHarness(harness) } : built.withHarness(harness);
     },
   };

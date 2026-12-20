@@ -32,12 +32,15 @@ export function newJournalPolicy(init: Partial<JournalPolicy> = {}): JournalPoli
   };
 }
 
-export function journalPolicyOf(kind: SessionGraphKind | null, config: SessionConfig, timelineId: string): JournalPolicy {
+export function journalPolicyOf(kind: SessionGraphKind | null, config: SessionConfig, timelineId: string, projectTitle = false): JournalPolicy {
   const projects: ReadonlySet<string> = kind !== null ? new Set(kind.projects) : new Set();
   const extract = operationSettings(config.operations, OPERATIONS["memory.extract"].id);
+  const operations = projectTitle
+    ? { ...config.operations, title: { ...config.operations?.title, enabled: config.operations?.title?.enabled ?? true } }
+    : config.operations;
   return newJournalPolicy({
     timelineId,
-    title: projects.has("title") && operationSettings(config.operations, OPERATIONS["title.generate"].id).enabled,
+    title: (projects.has("title") || projectTitle) && operationSettings(operations, OPERATIONS["title.generate"].id).enabled,
     summary: projects.has("summary"),
     turnSummary: projects.has("turnSummary") && operationSettings(config.operations, OPERATIONS["summaries.turn"].id).enabled,
     memory: projects.has("memory") && extract.enabled,

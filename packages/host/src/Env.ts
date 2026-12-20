@@ -21,6 +21,7 @@ import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
 export type EnvFixed = {
   readonly worker: string;
   readonly agents: IAgentSource | null;
+  readonly projectTitleForSession?: SessionEnv["projectTitleForSession"];
   readonly cancelPollSeconds: number;
   readonly heartbeatSeconds: number;
   readonly feed: ITurnFeed | null;
@@ -99,6 +100,7 @@ export function liveSessionEnv(
     prompts,
     client: fixed.client,
     agents: fixed.agents,
+    projectTitleForSession: fixed.projectTitleForSession,
     agentCatalog: hostAgentCatalog(ctx),
     cancelPollSeconds: fixed.cancelPollSeconds,
     heartbeatSeconds: fixed.heartbeatSeconds,

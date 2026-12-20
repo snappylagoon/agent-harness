@@ -8,6 +8,8 @@ Use **Presets** in the Council header to save the complete member roster and cha
 
 Every message in a Council session starts a Council turn with the saved roster, recent Council messages, and the skills and workspace references selected in the composer. The chair's reply appears in that turn under **Message from Council**, with member replies and links to their sessions. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
 
+Council chats use the first message to set a title when the session is untitled. Council children inherit the regular sub-agent step budget, which is unlimited by default.
+
 The internal harness uses Council's workspace read tools and supports questions to the person in the chat. Installed harnesses run the selected agent through the host's normal delegate runtime and use their own tool and approval settings.
 
 The chat shows the model, reported token count, finish time, and duration beneath the chair's answer and each member reply when those details are available. The Council total adds the reported tokens from members and the chair and shows elapsed time from the start of the run through the chair's answer.

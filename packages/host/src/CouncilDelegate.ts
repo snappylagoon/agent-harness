@@ -8,7 +8,6 @@ import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, session
 
 import type { IHost } from "./Host";
 
-const COUNCIL_MAX_STEPS = 24;
 const COUNCIL_MAX_SECONDS = 120;
 
 export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocation): Promise<Reply> {
@@ -81,7 +80,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         signal: input.signal,
         instructions: input.instructions,
         ...(modelOverride === undefined ? {} : { model: modelOverride }),
-        budget: { maxSteps: COUNCIL_MAX_STEPS, maxSeconds: COUNCIL_MAX_SECONDS },
+        budget: { maxSeconds: COUNCIL_MAX_SECONDS },
       });
       input.signal.throwIfAborted();
       if (result.response.status !== AiTurnOutcome.Completed) throw new Error(`Council agent ended with ${result.response.status}`);

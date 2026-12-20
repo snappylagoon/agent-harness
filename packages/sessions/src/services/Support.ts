@@ -37,6 +37,7 @@ export type SessionEnv = {
   readonly clock: Clock;
   readonly agents: IAgentSource | null;
   readonly agentCatalog?: IAgentCatalog | null;
+  readonly projectTitleForSession?: ((session: Session) => boolean) | undefined;
   readonly harnesses: AiHarnessRegistry;
   readonly trace: TraceSettings | null;
   readonly files: IFileStore | null;

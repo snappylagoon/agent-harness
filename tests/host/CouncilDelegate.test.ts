@@ -9,7 +9,8 @@ import type { IHost } from "@agent-harness/host";
 import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
 import { MemberKind, type CouncilInvocation } from "@agent-harness/plugin-council";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
-import { SessionTurnState } from "@agent-harness/sessions/records";
+import { SessionTurnState, newSessionTypeSettings } from "@agent-harness/sessions/records";
+import { SUBAGENT_SESSION_TYPE, ensureSubAgentSessionType } from "@agent-harness/sessions/services/SessionSubAgents";
 import { freshEnv } from "../sessions/ServicesCSupport";
 import { ScriptedGenerator, SlowModel, answer, delegateAgent, noteTool, toolCall } from "../sessions/SubAgentSupport";
 
@@ -59,6 +60,29 @@ test("Council replaces catalog and nested tools with confined file reads and ret
   expect(JSON.stringify(model.requests[1])).toContain("inspectable council fixture");
   expect((await uow.sessions.childrenOf(session.id, { parentTurnId: null })).map((child) => child.id)).toEqual([reply.childSessionId!]);
 });
+
+test.each([["the default budget", null], ["a configured sub-agent limit", 4]] as const)(
+  "Council children inherit %s",
+  async (_name, maxSteps) => {
+    const reads = Array.from({ length: 25 }, (_, index) =>
+      toolCall(BuiltinTool.FileRead, { id: `read-${index}`, input: { op: FileReadOp.Read, path: "review.txt" } }));
+    const model = new ScriptedGenerator(...reads, answer("reviewed all files"));
+    const { host, input, uow, session } = await world(model);
+    if (maxSteps !== null) {
+      await ensureSubAgentSessionType(uow);
+      await uow.sessionTypes.addSettings(newSessionTypeSettings({
+        sessionType: SUBAGENT_SESSION_TYPE, version: 1, config: { agent: { budget: { maxSteps } } },
+      }));
+      await expect(invokeCouncilDelegate(host, input)).rejects.toThrow("ended with exhausted");
+      const [child] = await uow.sessions.childrenOf(session.id, { parentTurnId: null });
+      expect((await uow.turns.onTimeline(child!.activeTimelineId!)).at(-1)?.state).toBe(SessionTurnState.Exhausted);
+    } else {
+      expect((await invokeCouncilDelegate(host, input)).text).toBe("reviewed all files");
+      expect(model.calls).toBe(26);
+    }
+  },
+  20_000,
+);
 
 test("a Council agent receives the reply to its question in the same child turn", async () => {
   const model = new ScriptedGenerator(toolCall(ASK_PARENT, { input: { text: "Which environment?" } }), answer("reviewed"));

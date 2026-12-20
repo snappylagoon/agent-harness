@@ -153,8 +153,13 @@ test("a Council session runs its saved agents on the first question and each fol
       const invocations = invoke.mock.calls.slice(index * 2, index * 2 + 2).map(([input]) => input);
       expect(invocations.map(({ member }) => member)).toEqual([agent("reviewer"), agent("chair")]);
       expect(invocations[0]?.prompt).toContain(message);
-      if (index === 0) expect(invocations[0]?.prompt).toContain("An explicitly selected design note.");
-      else expect(invocations[0]?.prompt).toContain("The Board answer.");
+      expect((await host.getSession(scope)).session.title).toBe("Choose an approach");
+      if (index === 0) {
+        expect(invocations[0]?.prompt).toContain("An explicitly selected design note.");
+        await host.updateSession({ ...scope, title: null });
+      } else {
+        expect(invocations[0]?.prompt).toContain("The Board answer.");
+      }
     }
     expect((await host.getTranscript(scope)).items).toHaveLength(2);
   } finally {
@@ -189,7 +194,7 @@ test("a Council session uses the selected mounted harness and binds the catalog 
       }
     }
     root.harnesses.register(HarnessId.Codex, { factory: () => new FixtureHarness() }, root);
-    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
+    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE, title: "Release review" });
     const scope = { caller, sessionId: session.id };
     expect(await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: {
       roster: JSON.stringify({
@@ -211,6 +216,7 @@ test("a Council session uses the selected mounted harness and binds the catalog 
     expect(heard[2]).toMatchObject({ model: "fake:scripted", prompt: expect.stringContaining("Answer from the selected harness.") });
     const children = await host.withReadEnv(async (env) => await env.uow.sessions.childrenOf(session.id, { parentTurnId: item.turn.id }));
     expect(children.map((child) => child.agentRef).sort()).toEqual(["chair", "council-member", "reviewer"]);
+    expect((await host.getSession(scope)).session.title).toBe("Release review");
   } finally {
     await host.dispose();
   }

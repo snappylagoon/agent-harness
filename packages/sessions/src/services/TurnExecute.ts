@@ -119,7 +119,7 @@ export async function* executeClaimed(
     config = withoutMemory(config);
   }
   const policy = {
-    ...journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id),
+    ...journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id, env.projectTitleForSession?.(session)),
     memoryTags: turnMemoryTags(request),
   };
 

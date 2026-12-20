@@ -1,5 +1,7 @@
 import { HarnessId } from "@agent-harness/core";
 
+import { harnessModelLimits } from "./KnownModelLimits";
+
 /** What a version newer than `recordedVersion` means: the harness still runs, or it is held back as `unsupported_version`. */
 export const NewerVersionPolicy = {
   Allowed: "allowed",
@@ -46,6 +48,14 @@ export interface HarnessModelRow {
 /** Where a harness's models come from: a fixed list in the descriptor, or discovery over ACP with the descriptor list as the fallback. */
 export type HarnessModelDiscovery = { readonly source: HarnessModelSource };
 
+/** Attach the documented limits of a descriptor's exact model identities (aliases included). */
+function descriptorModels(rows: readonly HarnessModelRow[], harnessVersion: string): readonly HarnessModelRow[] {
+  return rows.map((row) => {
+    const limits = harnessModelLimits(row.id, HarnessModelSource.Descriptor, harnessVersion);
+    return limits === undefined ? row : { ...row, limits };
+  });
+}
+
 /** One row per harness: everything the probe and the Settings page know about a vendor CLI. No literal of it lives elsewhere. */
 export interface HarnessDescriptor {
   readonly id: HarnessId;
@@ -89,13 +99,13 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     authStatusArgv: ["auth", "status"],
     docsUrl: "https://code.claude.com/docs",
     // The aliases `claude --model` accepts. The two full ids are recorded in this repo; a live check settles any newer one.
-    models: [
+    models: descriptorModels([
       { id: "sonnet", name: "Sonnet (latest)", default: true },
       { id: "opus", name: "Opus (latest)" },
       { id: "haiku", name: "Haiku (latest)" },
       { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
       { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
-    ],
+    ], "2.1.263"),
     modelDiscovery: { source: HarnessModelSource.Descriptor },
   },
   {

@@ -8,8 +8,10 @@ A harness is whatever runs the loop of one turn. This page covers the six we hav
 
 The optional `harnesses.models` limit metadata carries context, maximum prompt and maximum output independently.
 Each value names the installed model, source field, discovery source, retrieval time and installed-model scope
-(plus harness version when available). Invalid values or a different identity are discarded. Descriptor aliases
-and discovery adapters without documented token limits remain unknown; names never supply a limit.
+(plus harness version when available). Invalid values or a different identity are discarded. The shipped descriptor
+rows and discovery adapters supply documented limits for their known exact identities (Claude Code models and current
+aliases, Codex account GPT models, Antigravity Gemini/Claude families, Grok models); an identity with no documented
+figures stays unknown, and names never supply a limit.
 Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them.
 
 The existing availability event invalidates both status and models after probing or sign-in. Model discovery is

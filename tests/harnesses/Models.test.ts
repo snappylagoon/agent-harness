@@ -25,8 +25,14 @@ describe("harnessModels", () => {
     expect(wire.limits?.max_prompt_tokens).toBeUndefined();
   });
 
-  test("descriptor aliases have no inferred limits", () => {
-    expect(harnessModels(HarnessId.ClaudeCode, ready(1), null).models.every(model => model.limits === undefined)).toBe(true);
+  test("descriptor rows carry explicit, sourced limits for their advertised identities", () => {
+    const models = harnessModels(HarnessId.ClaudeCode, ready(1), null).models;
+    const sonnet = models.find(model => model.id === "sonnet")!;
+    expect([sonnet.limits?.contextTokens?.value, sonnet.limits?.maxPromptTokens?.value, sonnet.limits?.maxOutputTokens?.value]).toEqual([1000000, 1000000, 128000]);
+    expect(sonnet.limits?.contextTokens?.source).toMatchObject({ kind: HarnessModelSource.Descriptor, field: "max_context_tokens", modelId: "sonnet", scope: "installed_model", harnessVersion: "2.1.263" });
+    const haiku45 = models.find(model => model.id === "claude-haiku-4-5")!;
+    expect([haiku45.limits?.contextTokens?.value, haiku45.limits?.maxOutputTokens?.value]).toEqual([200000, 64000]);
+    expect(models.every(model => model.limits?.contextTokens?.value !== undefined && model.limits.maxOutputTokens?.value !== undefined)).toBe(true);
   });
 
   test("account reasoning capabilities survive the model view", () => {

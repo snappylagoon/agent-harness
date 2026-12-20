@@ -10,6 +10,8 @@ import {
   parseAntigravityModels,
 } from "@agent-harness/harnesses";
 
+const withoutLimits = (models: ReturnType<typeof parseAntigravityModels>) => models.map(({ limits: _limits, ...row }) => row);
+
 describe("parseAntigravityModels", () => {
   test("groups effort variants under model families and preserves non-effort models", () => {
     const models = parseAntigravityModels({
@@ -51,7 +53,7 @@ describe("parseAntigravityModels", () => {
       ],
     });
 
-    expect(models).toEqual([
+    expect(withoutLimits(models)).toEqual([
       {
         id: "gemini-4-neon",
         name: "Gemini Neon",
@@ -70,6 +72,12 @@ describe("parseAntigravityModels", () => {
         reasoning: { supportedEfforts: ["low", "high"], defaultEffort: "high" },
       },
     ]);
+    expect(models.map((model) => [model.id, model.limits?.contextTokens?.value, model.limits?.maxOutputTokens?.value])).toEqual([
+      ["gemini-4-neon", 1048576, 65536],
+      ["gemini-pro-orchestrator-neon", 1048576, 65536],
+      ["claude-opus-5-5", 1000000, 128000],
+    ]);
+    expect(models[0]?.limits?.contextTokens?.source).toMatchObject({ kind: "acp", field: "max_context_tokens", modelId: "gemini-4-neon", scope: "installed_model" });
   });
 
   test("falls back to availableModels when configOptions is absent", () => {
@@ -82,9 +90,13 @@ describe("parseAntigravityModels", () => {
         ],
       },
     });
-    expect(models).toEqual([
+    expect(withoutLimits(models)).toEqual([
       { id: "gemini-4-neon-high", name: "Gemini Neon (High)", default: true },
       { id: "gemini-4-carbon-low", name: "Gemini Carbon (Low)", default: false },
+    ]);
+    expect(models.map((model) => [model.id, model.limits?.contextTokens?.value, model.limits?.maxOutputTokens?.value])).toEqual([
+      ["gemini-4-neon-high", 1048576, 65536],
+      ["gemini-4-carbon-low", 1048576, 32768],
     ]);
   });
 });

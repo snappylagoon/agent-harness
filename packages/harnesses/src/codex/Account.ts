@@ -2,7 +2,9 @@ import { spawn } from "node:child_process";
 import { AcpConnection, acpDuplexFromNodeStreams } from "@agent-harness/acp";
 import { stopProcess } from "@agent-harness/agent";
 import { aiReasoningEffortFromStandard } from "@agent-harness/core";
+import { HarnessModelSource } from "../availability/Descriptors";
 import type { HarnessModelRow } from "../availability/Descriptors";
+import { harnessModelLimits } from "../availability/KnownModelLimits";
 import { CODEX_CLIENT, CodexMethod } from "./Protocol";
 import { codexRuntime, type CodexRuntime } from "./Runtime";
 
@@ -51,7 +53,8 @@ export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()
             ? { supportedEfforts: [...new Set(listed.map(item => normalize(row(item).reasoningEffort as string)))], ...(typeof model.defaultReasoningEffort === "string" ? { defaultEffort: normalize(model.defaultReasoningEffort) } : {}) }
             : undefined;
           seen.add(id);
-          models.push({ id, name: typeof model.displayName === "string" ? model.displayName : id, default: model.isDefault === true, ...(reasoning === undefined ? {} : { reasoning }) });
+          const limits = harnessModelLimits(id, HarnessModelSource.AppServer);
+          models.push({ id, name: typeof model.displayName === "string" ? model.displayName : id, default: model.isDefault === true, ...(reasoning === undefined ? {} : { reasoning }), ...(limits === undefined ? {} : { limits }) });
         }
       }
       const next = typeof page.nextCursor === "string" ? page.nextCursor : null;

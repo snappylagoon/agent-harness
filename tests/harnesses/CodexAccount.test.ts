@@ -20,6 +20,12 @@ describe("Codex account discovery", () => {
     const models = await discoverCodexModels({ command: [process.execPath, join(import.meta.dir, "CodexAppServerStub.ts"), "malformed-reasoning"], env: {} });
     expect(models[0]?.reasoning).toBeUndefined();
   });
+  test("known account models carry sourced token limits", async () => {
+    const models = await discoverCodexModels({ command: [process.execPath, join(import.meta.dir, "CodexAppServerStub.ts"), "known-limits"], env: {} });
+    expect(models).toHaveLength(1);
+    expect([models[0]?.limits?.contextTokens?.value, models[0]?.limits?.maxPromptTokens?.value, models[0]?.limits?.maxOutputTokens?.value]).toEqual([1050000, 922000, 128000]);
+    expect(models[0]?.limits?.contextTokens?.source).toMatchObject({ kind: "app_server", field: "max_context_tokens", modelId: "gpt-6-luna", scope: "installed_model" });
+  });
   test.each([null, {}, { account: null }, { account: { type: "apiKey" } }])("rejects non-ChatGPT account %j", (value) => expect(hasChatGptAccount(value)).toBe(false));
 });
 

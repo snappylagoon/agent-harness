@@ -45,11 +45,14 @@ function world(options: { fail?: boolean } = {}) {
 const rowsOf = () => [...document.querySelectorAll("[data-harness]")].map((el) => [el.getAttribute("data-harness"), el.getAttribute("data-state")]);
 
 describe("HarnessesTab", () => {
-  test("advertised harness model cards keep unresolved alias limits unknown", async () => {
+  test("advertised harness model cards show their sourced token limits", async () => {
     world();
     await waitFor(() => expect(document.querySelector('[aria-label="Claude Code models"]')?.textContent).toContain("Sonnet"));
     const limits = document.querySelector('[aria-label="Claude Code models"] [aria-label="Token limits"]');
-    expect(limits?.textContent).toBe("ContextUnknownMax promptUnknownMax outputUnknown");
+    expect(limits?.textContent).toContain("Context1,000,000");
+    expect(limits?.textContent).toContain("Max prompt1,000,000");
+    expect(limits?.textContent).toContain("Max output128,000");
+    expect(limits?.textContent).toContain("descriptor: max_output_tokens; model sonnet; installed_model");
   });
 
   test("lists the four harnesses with their states", async () => {

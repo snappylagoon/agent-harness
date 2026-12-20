@@ -41,6 +41,7 @@ async function handle(message: Record<string, unknown>): Promise<void> {
     case "account/rateLimits/read":
       return send({ id, result: { rateLimits: { planType: "pro", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: null }, secondary: { usedPercent: 3, windowDurationMins: 10080, resetsAt: null } } } });
     case "model/list":
+      if (mode === "known-limits") return send({ id, result: { data: [{ id: "known", model: "gpt-6-luna", displayName: "GPT-6-Luna", isDefault: true, supportedReasoningEfforts: [] }], nextCursor: null } });
       return send({ id, result: (message.params as { cursor?: string }).cursor === undefined
         ? { data: [{ id: "first", model: "native-one", displayName: "Native one", isDefault: true, defaultReasoningEffort: "medium", supportedReasoningEfforts: mode === "malformed-reasoning" ? [{}] : ["none", "low", "medium", "high", "max", "ultra", "persistent"].map(reasoningEffort => ({ reasoningEffort, description: "Fixture effort" })) }, { id: "hidden", hidden: true }], nextCursor: "page-two" }
         : { data: [{ id: "duplicate", model: "native-one" }, { id: "native-two" }], nextCursor: "page-two" } });

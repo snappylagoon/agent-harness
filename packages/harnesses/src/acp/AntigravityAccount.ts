@@ -3,7 +3,9 @@ import { spawn } from "node:child_process";
 import { AcpAgentMethod, AcpConnection, acpDuplexFromNodeStreams } from "@agent-harness/acp";
 import { stopProcess } from "@agent-harness/agent";
 import { aiReasoningEffortFromStandard } from "@agent-harness/core";
+import { HarnessModelSource } from "../availability/Descriptors";
 import type { HarnessModelRow } from "../availability/Descriptors";
+import { harnessModelLimits } from "../availability/KnownModelLimits";
 import { agentInitializeParams } from "./Dialect";
 import { antigravityArgv } from "./AntigravityDialect";
 import { antigravityRuntime, type AntigravityRuntime } from "./AntigravityRuntime";
@@ -31,6 +33,10 @@ export function parseAntigravityModels(sessionResult: unknown): readonly Harness
     : ["low", "medium", "high", "xhigh"];
 
   const normalize = (effort: string): string => aiReasoningEffortFromStandard(effort) ?? effort;
+const withLimits = (row: HarnessModelRow): HarnessModelRow => {
+  const limits = harnessModelLimits(row.id, HarnessModelSource.Acp);
+  return limits === undefined ? row : { ...row, limits };
+};
 
   if (familyOptions.length > 0) {
     const out: HarnessModelRow[] = [];
@@ -60,12 +66,12 @@ export function parseAntigravityModels(sessionResult: unknown): readonly Harness
       const defaultEffort = currentThought !== null && variantEfforts.includes(normalize(currentThought))
         ? normalize(currentThought)
         : variantEfforts[0];
-      out.push({
+      out.push(withLimits({
         id,
         name,
         default: currentFamily !== null ? id === currentFamily : currentModelId === id || (currentModelId !== null && currentModelId.startsWith(prefix)),
         ...(variantEfforts.length > 0 ? { reasoning: { supportedEfforts: variantEfforts, ...(defaultEffort === undefined ? {} : { defaultEffort }) } } : {}),
-      });
+      }));
     }
     return out;
   }
@@ -77,7 +83,7 @@ export function parseAntigravityModels(sessionResult: unknown): readonly Harness
     if (id === null || id === "" || seen.has(id)) continue;
     seen.add(id);
     const name = typeof item.name === "string" && item.name !== "" ? item.name : id;
-    out.push({ id, name, default: id === currentModelId });
+    out.push(withLimits({ id, name, default: id === currentModelId }));
   }
   return out;
 }

@@ -1,13 +1,21 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { cleanup, fireEvent, releaseDom, waitFor } from "./Dom";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
+import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { chat, type } from "./ComposerUi";
 import { CouncilQuestionStatus, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil, councilArguments } from "@agent-harness/app/features/council/Council";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
+import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
+import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 
 releaseDom();
+beforeEach(() => {
+  window.location.hash = "";
+  resetPluginState();
+  resetLayouts();
+});
 afterEach(cleanup);
 
 describe("Council app boundary", () => {
@@ -63,6 +71,43 @@ test("the composer sends Council only when setup is confirmed", async () => {
     fireEvent.click(ui.form.getByRole("button", { name: "Send to Council" }));
     await waitFor(() => expect(run).toHaveBeenCalledWith({ sessionId: ui.sessionId, command: "council:run", arguments: 'preset="ask" members=2 focus="Review the migration" context="Only the rollback plan"', confirmed: true }));
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
+}, 20000);
+
+test("the first Council submission creates its chat and reuses it on retry", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const list = offerCouncil(client);
+  const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () {} } as never);
+  const create = spyOn(client.sessions, "create");
+  const turn = spyOn(client.turns, "start");
+  const run = spyOn(client.commands, "run")
+    .mockRejectedValueOnce(new Error("Council acknowledgement was lost"))
+    .mockResolvedValue({ kind: "action", ok: true, message: "Council running", effects: [] });
+  try {
+    window.location.hash = "#/sessions";
+    const view = render(<App connection={{ mode: "demo", client, label: "Council fixture", dispose: () => client.close() }} />);
+    const box = await waitFor(() => within(view.container.querySelector('section[aria-label="New session"]')!).getByLabelText("Message"));
+    const form = within(box.closest("form")!);
+    type(box, "/council");
+    await form.findByText("/council");
+    type(box, "/council Explain the deployment");
+    fireEvent.click(form.getByRole("button", { name: "Send" }));
+    const submit = await form.findByRole("button", { name: "Send to Council" });
+    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(submit);
+    await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(submit);
+
+    const sessionId = create.mock.calls[0]?.[0]?.sessionId;
+    expect(sessionId).toBeDefined();
+    await waitFor(() => expect(window.location.hash).toContain(`/sessions/${sessionId}`));
+    expect(create.mock.calls.map(([input]) => input?.sessionId)).toEqual([sessionId, sessionId]);
+    expect(run.mock.calls.map(([input]) => input)).toEqual(Array.from({ length: 2 }, () => ({
+      sessionId, command: "council:run", confirmed: true, arguments: { focus: "Explain the deployment", context: "", preset: "ask", members: 3, request_id: sessionId },
+    })));
+    expect(turn).not.toHaveBeenCalled();
+  } finally { cleanup(); list.mockRestore(); collection.mockRestore(); create.mockRestore(); turn.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);
 
 test("a Council member’s question follows the starting input in the transcript", async () => {

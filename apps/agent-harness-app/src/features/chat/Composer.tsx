@@ -25,6 +25,7 @@ import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilComposer";
 import { councilArguments } from "../council/Council";
+import type { FirstCouncilAsk } from "../council/Council";
 import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_RUN_COMMAND } from "@agent-harness/plugin-council/Ui";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
@@ -96,6 +97,7 @@ export type ComposerProps = {
   readonly labels: Readonly<Record<string, string>> | undefined;
   readonly running: boolean;
   readonly onSend: ComposerSlotContext["send"];
+  readonly onFirstCouncil?: (ask: FirstCouncilAsk) => Promise<void>;
   readonly onStop?: () => void;
   readonly onViewAttachments?: () => void;
   readonly onStarted?: (started: Started) => void;
@@ -113,7 +115,7 @@ export type ComposerProps = {
 
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
-export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
+export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
   const boxId = boxKey(sessionId ?? undefined);
@@ -352,8 +354,16 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     dispatch({ type: PendingEventType.BeginCommand });
     let end: RunEnd = RunEnd.CommandFailed;
     try {
-      end = await runner.run({ name: COUNCIL_RUN_COMMAND, arguments: councilArguments(question, council.presetId, council.count, context) }, true);
+      if (sessionId === null) {
+        if (onFirstCouncil === undefined) return;
+        await onFirstCouncil({ id: setup.id, focus: question, context, preset: council.presetId, members: council.count });
+        end = RunEnd.Done;
+      } else {
+        end = await runner.run({ name: COUNCIL_RUN_COMMAND, arguments: councilArguments(question, council.presetId, council.count, context) }, true);
+      }
       if (end === RunEnd.Done && activeBox.current === boxId) council.reset();
+    } catch (error) {
+      notifyError(error);
     } finally {
       if (activeBox.current === boxId) dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
     }
@@ -375,7 +385,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     picker.close();
     const decision = decideLine(text);
     if (decision.kind === LineKind.Run) {
-      if (council.available && (decision.line.name === COUNCIL_ID || decision.line.name === COUNCIL_RUN_COMMAND)) {
+      if (council.available && (sessionId !== null || onFirstCouncil !== undefined) && (decision.line.name === COUNCIL_ID || decision.line.name === COUNCIL_RUN_COMMAND)) {
         runner.clearFeedback();
         if (council.open(decision.line.name === COUNCIL_ID ? decision.line.arguments : "") && !keepDraft) setDraft("");
         return;
@@ -519,6 +529,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
   };
 
+  const councilControls = council.available && council.setup !== null
+    ? <CouncilComposerControls council={council} disabled={readOnly || pending !== null || editing !== null} onSend={() => void sendCouncil()} />
+    : null;
+
   return (
     <form
       onSubmit={(event) => {
@@ -526,9 +540,9 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         void submit();
       }}
     >
-      {sessionId === null ? null : (
+      {sessionId === null ? councilControls : (
         <ComposerContextMenu menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
-          council={council.available && council.setup !== null ? <CouncilComposerControls council={council} disabled={readOnly || pending !== null || editing !== null} onSend={() => void sendCouncil()} /> : null}
+          council={councilControls}
           queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
           ctx={{ sessionId, sessionType, route: "chat" }} />
       )}

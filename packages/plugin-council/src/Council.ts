@@ -40,6 +40,7 @@ export default definePlugin({
             ...(typeof values.members === "number" ? { count: values.members } : {}),
             focus: typeof values.focus === "string" ? values.focus : "",
             ...(typeof values.context === "string" ? { context: values.context } : {}),
+            ...(typeof values.request_id === "string" ? { requestId: values.request_id } : {}),
           });
           return { ok: true, message: "Council running", effects: [runId] };
         } catch (error) {
@@ -54,6 +55,7 @@ export default definePlugin({
         { name: "preset", description: "Council preset", type: "string", required: false },
         { name: "members", description: "Number of members", type: "number", required: false },
         { name: "context", description: "Context selected for this question", type: "string", required: false },
+        { name: "request_id", description: "Idempotency key for starting Council", type: "string", required: false },
         focus,
       ],
     };

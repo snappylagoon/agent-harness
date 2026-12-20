@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { COUNCIL_RUN_COMMAND } from "@agent-harness/plugin-council/Ui";
 
 import { LoadNotice } from "@/components/LoadNotice";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -36,6 +37,7 @@ import { dispatchTaskFolderPick, useTaskFolderPick } from "../../features/chat/T
 import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState";
 import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
+import type { FirstCouncilAsk } from "../../features/council/Council";
 
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
@@ -61,11 +63,34 @@ export function NewSessionScreen() {
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
 
   const path = useHashPath();
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   useEffect(() => {
     if (hashParam(NEW_SESSION_PARAM) === "1") {
       navigate(SESSIONS_ROUTE);
     }
   }, [path]);
+
+  const openSession = (sessionId: string) => {
+    const { paneId } = pane;
+    if (paneId !== null && workspace !== null) updateLayout(workspace.scope, (doc) => bindDraftPane(doc, paneId, sessionId, "Untitled session"));
+    navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
+  };
+
+  const startCouncil = async ({ id, ...ask }: FirstCouncilAsk): Promise<void> => {
+    const { session } = await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey: id, sessionId: id });
+    seedSession(queries, session, project);
+    const result = await client.commands.run({ sessionId: session.id, command: COUNCIL_RUN_COMMAND, arguments: { ...ask, request_id: id }, confirmed: true });
+    if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to start Council.");
+    void recordModel(client, session).catch((error: unknown) => void notifyError(error));
+    if (active.current) {
+      dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
+      openSession(session.id);
+    }
+  };
 
   const send = async (text: string, files: readonly File[], references?: readonly ContextReference[]): Promise<void> => {
     const sessionId = newId();
@@ -106,9 +131,7 @@ export function NewSessionScreen() {
       },
       onFailed: notifyError,
     });
-    const { paneId } = pane;
-    if (paneId !== null && workspace !== null) updateLayout(workspace.scope, (doc) => bindDraftPane(doc, paneId, sessionId, "Untitled session"));
-    navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
+    openSession(sessionId);
   };
 
   return (
@@ -167,7 +190,7 @@ export function NewSessionScreen() {
         )}
       </div>
       <ComposerDock dockRef={dock.ref}>
-        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} />
+        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} onFirstCouncil={startCouncil} />
       </ComposerDock>
     </section>
   );

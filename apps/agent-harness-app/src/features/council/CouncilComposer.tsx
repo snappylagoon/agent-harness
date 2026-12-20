@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { newId } from "@agent-harness/core/BrowserInput";
 import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, DEFAULT_PRESET } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -6,7 +7,8 @@ import { useCouncilAvailable, useCouncilPresets } from "./useCouncil";
 import { memberLabel } from "./Council";
 
 type CouncilSetup = {
-  readonly sessionId: string;
+  readonly id: string;
+  readonly sessionId: string | null;
   readonly question: string;
   readonly context: string;
   readonly preset: string;
@@ -24,13 +26,13 @@ export function useCouncilComposer(sessionId: string | null, model: string) {
   const count = Math.min(setup?.count ?? preset?.count ?? 3, preset?.members.length ?? 3);
   const options = new Map(["ask", "plan", "code-plan", "code-review"].map((id) => [id, builtInPreset(id, model)!]));
   for (const row of presets.data ?? []) options.set(row.id, row.data);
-  const update = (patch: Partial<Omit<CouncilSetup, "sessionId">>) => {
+  const update = (patch: Partial<Omit<CouncilSetup, "id" | "sessionId">>) => {
     setDraft((current) => current !== null && current.sessionId === sessionId ? { ...current, ...patch } : current);
   };
   return { available, presets, options, presetId, preset, count, setup, reset: () => setDraft(null),
     open: (question: string) => {
-      if (sessionId === null || setup !== null) return false;
-      setDraft({ sessionId, question, context: "", preset: DEFAULT_PRESET });
+      if (setup !== null) return false;
+      setDraft({ id: newId(), sessionId, question, context: "", preset: DEFAULT_PRESET });
       return true;
     },
     choose: (id: string, members?: number) => update({ preset: id, count: members ?? options.get(id)?.count ?? 3 }),

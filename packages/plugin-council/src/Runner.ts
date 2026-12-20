@@ -1,6 +1,7 @@
 import type { AiCaller } from "@agent-harness/core";
 import { newId } from "@agent-harness/core";
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
+import { z } from "zod";
 
 import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, DEFAULT_PRESET, MemberKind, presetSchema } from "./Config";
 import type { CouncilBrief, CouncilPort } from "./Port";
@@ -26,6 +27,7 @@ type StartInput = {
   readonly count?: number;
   readonly focus: string;
   readonly context?: string;
+  readonly requestId?: string;
 };
 
 const sessionScope = (id: string): PluginScope => ({ kind: "session", id });
@@ -63,9 +65,23 @@ export class CouncilRunner {
     if (focus === "") throw new Error("Enter a Council question.");
     if (focus.length > COUNCIL_QUESTION_LIMIT) throw new Error(`Council questions can be up to ${COUNCIL_QUESTION_LIMIT} characters.`);
     if (context.length > COUNCIL_CONTEXT_LIMIT) throw new Error(`Council context can be up to ${COUNCIL_CONTEXT_LIMIT} characters.`);
+    const requestId = input.requestId === undefined ? undefined : z.uuid().parse(input.requestId);
     const release = this.retain();
     try {
       const brief = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context });
+      const scope = sessionScope(input.sessionId);
+      const existing = async (): Promise<boolean> => {
+        if (requestId === undefined) return false;
+        const row = await this.runs.get(requestId, [scope]);
+        if (row === null) return false;
+        const run = row.data as unknown as StoredRun;
+        if (run.brief.origin.caller.id !== input.caller.id) throw new Error("This Council request ID is already in use.");
+        return true;
+      };
+      if (requestId !== undefined && await existing()) {
+        release();
+        return requestId;
+      }
       const presetId = input.presetId ?? DEFAULT_PRESET;
       const saved = await this.presets.get(presetId, [userScope(input.caller.id)]);
       if (saved === null && brief.model === null) throw new Error("Choose a chat model or save a Council preset first.");
@@ -76,7 +92,7 @@ export class CouncilRunner {
         throw new Error(`Choose between 1 and ${preset.members.length} members.`);
       }
       const run: StoredRun = {
-        id: newId(),
+        id: requestId ?? newId(),
         preset: { ...preset, count, members: preset.members.slice(0, count), minimumReplies: Math.min(count, preset.minimumReplies) },
         brief,
         focus,
@@ -84,8 +100,14 @@ export class CouncilRunner {
         startedAt: Date.now(),
         state: { phase: RunPhase.Queued },
       };
-      const scope = sessionScope(input.sessionId);
-      const row = await this.runs.create({ ...run }, { scope, id: run.id });
+      const row = await this.runs.create({ ...run }, { scope, id: run.id }).catch(async (error: unknown) => {
+        if (await existing()) return null;
+        throw error;
+      });
+      if (row === null) {
+        release();
+        return run.id;
+      }
       const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve() };
       this.launch(active, release, () => this.deliberate(port, active));
       return run.id;

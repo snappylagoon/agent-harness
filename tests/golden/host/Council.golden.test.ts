@@ -1,7 +1,7 @@
 // G66 (offline): a held Council run leaves the session free, then delivers its answer.
 import { expect, test } from "bun:test";
 
-import { AiCallerSchema, aiMessageText } from "@agent-harness/core";
+import { AiCallerSchema, aiMessageText, newId } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import { CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { sessionTurnStateTerminal } from "@agent-harness/sessions";
@@ -58,12 +58,13 @@ test(goldenLabel("G66"), async () => {
       return transcript.items.some((item) => sessionTurnStateTerminal(item.turn.state)
         && item.messages.some(({ message }) => aiMessageText(message) === "Private conversation marker")) ? true : undefined;
     });
-    const argumentsForRun = { focus: "Check the tradeoffs", context: "Selected design notes", members: 2 };
+    const argumentsForRun = { focus: "Check the tradeoffs", context: "Selected design notes", members: 2, request_id: newId() };
     expect(await host.runCommand({ ...scope, command: "council" })).toMatchObject({ kind: "action", ok: false });
     await expect(host.runCommand({ ...scope, command: "council:run", arguments: argumentsForRun })).rejects.toThrow();
     expect(prompts).toEqual([]);
     const result = await host.runCommand({ ...scope, command: "council:run", arguments: argumentsForRun, confirmed: true });
     expect(result).toMatchObject({ kind: "action", ok: true, message: "Council running" });
+    expect(await host.runCommand({ ...scope, command: "council:run", arguments: argumentsForRun, confirmed: true })).toEqual(result);
     await Promise.race([invoked.promise, Bun.sleep(3000).then(() => { throw new Error("STALE: Council did not start"); })]);
     const chat = await host.startTurn({ ...scope, message: "We can continue chatting." });
     expect(chat.turn).not.toBeNull();
@@ -83,6 +84,20 @@ test(goldenLabel("G66"), async () => {
     expect(prompts.join("\n")).not.toContain("Private conversation marker");
   } finally {
     gate.resolve();
+    await host.dispose();
+  }
+}, 20_000);
+
+test("Council can deliver the first entry in a new chat", async () => {
+  const host = await openCouncilHost();
+  try {
+    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
+    const scope = { caller, sessionId: session.id };
+    const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: { focus: "Check the deployment", members: 1 } });
+    expect(result).toMatchObject({ ok: true });
+    const first = await until(async () => (await host.getTranscript(scope)).items[0]);
+    expect(first.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("</council_result>");
+  } finally {
     await host.dispose();
   }
 }, 20_000);

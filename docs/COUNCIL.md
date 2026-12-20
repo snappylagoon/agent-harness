@@ -1,6 +1,6 @@
 # Council
 
-Use `/council` in an open chat to open setup. Text after the command prefills the **Question** field. Choose a preset and member count, and paste any messages or notes you want to share into **Context**. Council gets the question and the context you supply. **Send to Council** starts the run in the background. You can continue chatting and use **Stop Council** to cancel the run.
+Use `/council` in an open chat or from **New session** to open setup. Text after the command prefills the **Question** field. Choose a preset and member count, and paste any messages or notes you want to share into **Context**. Council gets the question and the context you supply. **Send to Council** creates the chat if needed and starts the run in the background. You can continue chatting and use **Stop Council** to cancel the run.
 
 **Starting Council** appears in the transcript as an expandable tool row with the submitted input. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. The chair's **Message from Council** arrives in the same chat with **View run**. Open it to see each member's reply, status, and child session when the member is an agent.
 

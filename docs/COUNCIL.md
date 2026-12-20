@@ -1,6 +1,6 @@
 # Council
 
-Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. On each card choose a model or a catalog agent, a system prompt, skills, and read-only tools. The board starts with your saved **Ask** defaults.
+Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. On each card choose a model or a catalog agent, a system prompt, and skills. The board starts with your saved **Ask** defaults.
 
 Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. You can keep chatting and use **Stop Council** to cancel the run.
 

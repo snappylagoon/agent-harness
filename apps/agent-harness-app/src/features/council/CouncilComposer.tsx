@@ -2,15 +2,16 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { newId } from "@agent-harness/core/BrowserInput";
-import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, COUNCIL_READ_TOOLS, DEFAULT_PRESET, MemberKind, memberTools } from "@agent-harness/plugin-council/Ui";
+import { builtInPreset, COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_CONTEXT_LIMIT, DEFAULT_PRESET, MemberKind } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRoster, Member } from "@agent-harness/plugin-council/Ui";
 import { Button } from "@/components/ui/button";
 import { EntityPicker } from "@/components/ui/entity-picker";
+import { FadeScroll } from "@/components/ui/fade-scroll";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
 import { useClient } from "../../client/ClientProvider";
-import { CARD_SURFACE } from "../board/BoardParts";
+import { CARD_FRAME, COLUMN_BACKGROUND } from "../board/BoardParts";
 import { ModelPicker } from "../models/ModelPicker";
 import { useCouncilAvailable, useCouncilPresets } from "./useCouncil";
 
@@ -72,7 +73,7 @@ export function CouncilComposerControls({ council, disabled }: { readonly counci
         presets.isError ? <div role="alert" className="flex items-center gap-2">Could not load Council defaults. <Button type="button" variant="outline" size="sm" onClick={() => void presets.refetch()}>Retry</Button></div> : <p role="status" className="text-muted-foreground">Loading Council defaults</p>
       ) : (
         <>
-          <div className="flex min-w-0 items-stretch gap-2 overflow-x-auto pb-2" role="region" aria-label="Council members" tabIndex={0} data-slot="council-board">
+          <FadeScroll axis="x" className="flex min-w-0 items-stretch gap-2 overflow-x-auto pb-2" role="region" aria-label="Council members" tabIndex={0} data-slot="council-board">
             {board.members.map(({ id, definition }, index) => (
               <AgentCard
                 key={id}
@@ -86,8 +87,8 @@ export function CouncilComposerControls({ council, disabled }: { readonly counci
             {board.members.length < COUNCIL_BOARD_MAX_MEMBERS ? (
               <Button type="button" variant="outline" className="min-h-full w-36 shrink-0 self-stretch border-dashed" disabled={disabled} onClick={council.add}><PlusIcon aria-hidden /> Add member</Button>
             ) : null}
-          </div>
-          <div className="border-t pt-2" data-slot="council-chair">
+          </FadeScroll>
+          <div data-slot="council-chair">
             <AgentCard title="Chair" member={board.chair} onChange={council.editChair} disabled={disabled} />
           </div>
         </>
@@ -105,24 +106,24 @@ type AgentCardProps = {
 };
 
 function AgentCard({ title, member, onChange, onRemove, disabled }: AgentCardProps) {
-  const tools = memberTools(member);
+  const horizontal = onRemove === undefined;
   const switchKind = (kind: string) => {
-    const { role, systemPrompt, skills, tools: selectedTools } = member;
-    const shared = { role, systemPrompt, skills, tools: selectedTools };
+    const { role, systemPrompt, skills, tools } = member;
+    const shared = { role, systemPrompt, skills, tools };
     onChange(kind === MemberKind.Agent
       ? { kind: MemberKind.Agent, agentId: "", model: member.model || undefined, ...shared }
       : { ...modelMember(member.model ?? ""), ...shared });
   };
 
   return (
-    <fieldset aria-label={title} className={`${CARD_SURFACE} min-w-0 ${onRemove === undefined ? "" : "w-56 shrink-0"}`}>
+    <fieldset aria-label={title} className={`${CARD_FRAME} ${COLUMN_BACKGROUND} min-w-0 ${onRemove === undefined ? "" : "w-56 shrink-0"}`}>
       <div className="flex min-h-7 min-w-0 items-center justify-between gap-1">
         <h3 className="truncate font-medium">{title}</h3>
         {onRemove === undefined ? null : <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${title}`} disabled={disabled} onClick={onRemove}><Trash2Icon aria-hidden /></Button>}
       </div>
-      <div className={`grid min-w-0 gap-2 ${onRemove === undefined ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : ""}`}>
-        <div className="flex min-w-0 flex-col gap-1">
-          <NativeSelect className="w-full" aria-label="Agent type" size="sm" value={member.kind} disabled={disabled} onChange={(event) => switchKind(event.target.value)}>
+      <div className={`grid min-w-0 gap-2 ${horizontal ? "grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-start" : ""}`}>
+        <div className={horizontal ? "contents" : "flex min-w-0 flex-col gap-1"}>
+          <NativeSelect className="w-full" aria-label="Agent type" size={horizontal ? "default" : "sm"} value={member.kind} disabled={disabled} onChange={(event) => switchKind(event.target.value)}>
             <option value={MemberKind.Model}>Model</option>
             <option value={MemberKind.Agent}>Catalog agent</option>
           </NativeSelect>
@@ -131,25 +132,16 @@ function AgentCard({ title, member, onChange, onRemove, disabled }: AgentCardPro
           ) : null}
           <ModelPicker ariaLabel="Model" variant="popover" emptyLabel={member.kind === MemberKind.Agent ? "Agent default" : "Chat model"} value={member.model ?? ""} disabled={disabled} onChange={(model) => onChange(member.kind === MemberKind.Agent ? { ...member, model: model || undefined } : { ...member, model })} />
         </div>
-        <SystemPrompt member={member} disabled={disabled} onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
+        <SystemPrompt member={member} disabled={disabled} size={horizontal ? "default" : "sm"} onChange={(systemPrompt) => onChange({ ...member, systemPrompt })} />
         <div className="min-w-0">
           <EntityPicker kind="skills" multiple ariaLabel="Skills" placeholder="Skills" value={member.skills ?? []} disabled={disabled} onChange={(skills) => { if (skills.length <= SKILL_LIMIT) onChange({ ...member, skills }); }} />
         </div>
-        <details className="min-w-0 rounded-md border px-2 py-1.5">
-          <summary className="cursor-pointer">Tools{tools.length === 0 ? "" : ` (${tools.length})`}</summary>
-          {COUNCIL_READ_TOOLS.map((tool) => (
-            <label key={tool} className="flex items-center gap-2 py-0.5">
-              <input type="checkbox" checked={tools.includes(tool)} disabled={disabled} onChange={(event) => onChange({ ...member, tools: event.target.checked ? [...tools, tool] : tools.filter((item) => item !== tool) })} />
-              {tool}
-            </label>
-          ))}
-        </details>
       </div>
     </fieldset>
   );
 }
 
-function SystemPrompt({ member, disabled, onChange }: { readonly member: Member; readonly disabled: boolean; readonly onChange: (prompt: string | undefined) => void }) {
+function SystemPrompt({ member, disabled, size, onChange }: { readonly member: Member; readonly disabled: boolean; readonly size: "sm" | "default"; readonly onChange: (prompt: string | undefined) => void }) {
   const client = useClient();
   const [source, setSource] = useState<string | null>(null);
   const agent = useQuery({
@@ -162,7 +154,7 @@ function SystemPrompt({ member, disabled, onChange }: { readonly member: Member;
   const canCopy = typeof text === "string" && text.length <= COUNCIL_CONTEXT_LIMIT;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <NativeSelect className="w-full" aria-label="System prompt" size="sm" value={member.systemPrompt === undefined ? "default" : "custom"} disabled={disabled} onChange={(event) => onChange(event.target.value === "default" ? undefined : "")}>
+      <NativeSelect className="w-full" aria-label="System prompt" size={size} value={member.systemPrompt === undefined ? "default" : "custom"} disabled={disabled} onChange={(event) => onChange(event.target.value === "default" ? undefined : "")}>
         <option value="default">Default prompt</option>
         <option value="custom">Custom prompt</option>
       </NativeSelect>

@@ -19,7 +19,7 @@ import { CollectionToolbar, FilterGroup } from "../settings/CollectionToolbar";
 import { BOARD_COLUMNS, ISSUE_STATE, TASKS_VIEWS, assigneeLabel, assigneesOf, filterIssues, groupIssues, isSetAside, parseAssignee, readTasksView, stateLabel, targetsOf, writeTasksView } from "./Board";
 import type { BoardColumn, BoardIssue, BoardScope, IssueStateId, TasksView } from "./Board";
 import { DragPhase, applyMove, positionPlan } from "./BoardDrag";
-import { CARD_SURFACE, CardFace, ColumnHeader, DropPlaceholder, NewTaskRow } from "./BoardParts";
+import { CARD_SURFACE, COLUMN_BACKGROUND, CardFace, ColumnHeader, DropPlaceholder, NewTaskRow } from "./BoardParts";
 import { FadeScroll } from "@/components/ui/fade-scroll";
 import { BOARD_STRIP_CLASS, CARD_CONTAIN } from "./BoardStyle";
 import { BOARD_THIN_SCROLLBAR } from "./BoardScroll";
@@ -260,7 +260,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
                 aria-label={column.label}
                 data-column={column.id}
                 data-over={dragging?.overColumn === column.id ? "" : undefined}
-                className={`flex min-h-0 w-[85%] shrink-0 snap-start flex-col gap-1 rounded-xl border border-transparent bg-muted/50 p-2 transition-[background-color,border-color,opacity] sm:w-72 sm:max-w-80 ${dragging?.overColumn === column.id && column.id !== dragging.from ? "ring-2 ring-inset ring-[color-mix(in_oklch,var(--board-type)_60%,transparent)] bg-muted" : ""} ${allowed ? "" : "opacity-50"}`}
+                className={`flex min-h-0 w-[85%] shrink-0 snap-start flex-col gap-1 rounded-xl border border-transparent p-2 transition-[background-color,border-color,opacity] sm:w-72 sm:max-w-80 ${dragging?.overColumn === column.id && column.id !== dragging.from ? "ring-2 ring-inset ring-[color-mix(in_oklch,var(--board-type)_60%,transparent)] bg-muted" : COLUMN_BACKGROUND} ${allowed ? "" : "opacity-50"}`}
               >
                 <ColumnHeader state={column.id} label={column.label} count={groups[column.id].length} {...(readOnly || column.id !== ISSUE_STATE.Open ? {} : { onAdd: () => setCreating(true) })} />
                 <FadeScroll data-slot="board-cards" className={`flex min-h-24 min-w-0 flex-1 flex-col gap-2 overflow-y-auto ${BOARD_THIN_SCROLLBAR}`}>

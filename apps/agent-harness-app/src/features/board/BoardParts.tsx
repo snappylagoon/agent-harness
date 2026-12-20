@@ -118,7 +118,9 @@ export function CardFace({ issue, priority, onOpen }: { issue: BoardIssue; prior
   );
 }
 
-export const CARD_SURFACE = "flex flex-col gap-1.5 rounded-lg border bg-card/90 p-2.5 text-sm text-card-foreground shadow-xs transition-shadow hover:shadow-sm";
+export const COLUMN_BACKGROUND = "bg-muted/50";
+export const CARD_FRAME = "flex flex-col gap-1.5 rounded-lg border p-2.5 text-sm text-card-foreground shadow-xs transition-shadow hover:shadow-sm";
+export const CARD_SURFACE = `${CARD_FRAME} bg-card/90`;
 
 export function DropPlaceholder({ children, height }: { children?: ReactNode; height?: number | undefined }) {
   return (

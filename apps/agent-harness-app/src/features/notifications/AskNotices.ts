@@ -1,5 +1,10 @@
 import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { EventType } from "@agent-harness/event-bus";
+import { NotificationKind } from "@agent-harness/protocol/NotificationKinds";
 
+import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
 import { native } from "../../native/Native";
 import { useHashPath } from "../../router/Router";
 import { coalesceNotice, shouldNotice } from "../attention/Attention";
@@ -36,12 +41,17 @@ const windowFocused = (): boolean => (typeof document.hasFocus === "function" ? 
 
 /** Mounted once by the shell: watches `approvals.waiting` and shows the coalesced, silent OS notice of the asks not noticed yet. */
 export function useAskNotices(): void {
+  const client = useClient();
+  const preferences = useQuery({ queryKey: keys.notifications.settings, queryFn: () => client.notifications.settings.get({}), retry: false });
+  const meta = useQuery({ queryKey: keys.meta.info, queryFn: () => client.meta.info(), retry: false });
   const waiting = useWaiting();
   const path = useHashPath();
   const routeSession = focusedSessionOf(path);
   const latest = useRef(routeSession);
   latest.current = routeSession;
-  const pending = useRef<{ askId: string; sessionId: string; title: string }[]>([]);
+  const pending = useRef<{ askId: string; sessionId: string; title: string; kind: "question" | "approval" }[]>([]);
+  const noticePolicy = useRef({ preferences: preferences.data, meta: meta.data });
+  noticePolicy.current = { preferences: preferences.data, meta: meta.data };
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const first = useRef(true);
 
@@ -64,7 +74,7 @@ export function useAskNotices(): void {
     for (const item of items) {
       if (fresh.includes(item.askId)) {
         noticed.add(item.askId);
-        pending.current.push({ askId: item.askId, sessionId: item.sessionId, title: item.title });
+        pending.current.push({ askId: item.askId, sessionId: item.sessionId, title: item.title, kind: item.kind });
       }
     }
     if (pending.current.length === 0 || timer.current !== undefined) {
@@ -76,9 +86,15 @@ export function useAskNotices(): void {
       pending.current = [];
       const now = Date.now();
       const focusedSession = focusedSessionOfDock() ?? latest.current;
-      const worth = burst.filter(
-        (ask) => shouldNotice({ windowFocused: windowFocused(), sessionIsFocusedPane: ask.sessionId === focusedSession }) && now - (serverNotices.get(ask.sessionId) ?? -Infinity) > ASK_NOTICE.serverWindowMs,
-      );
+      const { preferences, meta } = noticePolicy.current;
+      const worth = burst.filter((ask) => {
+        const kind = ask.kind === "question" ? NotificationKind.QuestionWaiting : NotificationKind.ApprovalNeeded;
+        const type = ask.kind === "question" ? EventType.SessionQuestionAsked : EventType.SessionApprovalAsked;
+        if (meta?.features.eventTypes?.includes(type)) return false;
+        if (preferences?.preferences[kind]?.["os"] === false) return false;
+        return shouldNotice({ windowFocused: windowFocused(), sessionIsFocusedPane: ask.sessionId === focusedSession })
+          && now - (serverNotices.get(ask.sessionId) ?? -Infinity) > ASK_NOTICE.serverWindowMs;
+      });
       const { title } = coalesceNotice(worth, new Set());
       if (title !== null) {
         const target = worth[0]!.sessionId;

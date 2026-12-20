@@ -27,7 +27,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | Group | Types |
 |---|---|
 | browser | `browser.action_changed`, `browser.grant_changed`, `browser.login_wall_detected` (a page shows a login wall and waits for the person: `session_id`, `page_id`, `origin`, `epoch` = the page record revision; published by the browser automation repository when a page enters `awaiting_person`), `browser.person_resumed` (the person handed that page back, same `data`; a page closed or cancelled while waiting is not a resume). Ids and small state only, never page text. [BROWSER.md](BROWSER.md) |
-| sessions | `session.created`, `session.updated`, `session.deleted` |
+| sessions | `session.created`, `session.updated`, `session.deleted`, `session.question_asked`, `session.approval_asked`, `session.hook_observed` |
 | session branch | `session.branch_switched` (a repo folder of a session was switched to another git branch; `session_id`, `repo`, `from`, `to`; null on a detached head) |
 | turns | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled`, `turn.waiting` |
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
@@ -46,7 +46,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | plugins | `ui_plugin.installed`, `ui_plugin.removed`, `ui_plugin.changed`, `plugin.enabled`, `plugin.disabled`, `plugin.audit` |
 | plugin events | `plugin.<id>.<name...>` (at least one segment after the id), source `plugin:<id>`. Published by a plugin through `ctx.pluginEvents` (see "Plugin events service"). `data` is stamped with the host `tenant`: ids and small state only. Delivered host-wide in the tenant to callers (like `tool_groups.changed`). A four-segment type ending in `create`, `update` or `delete` is refused (it would forge a plugin data wake) |
 | plugin data | `plugin.<plugin>.<collection>.<op>`, op `create`, `update` or `delete` (`pluginDataEventType`; four segments, so it never clashes with `plugin.enabled`). A wake for one change event: `data` is `tenant`, `plugin`, `collection`, `seq`, `scope_kind`, `scope_id`, ids only. Published after the commit of the write. Not host-wide: the host filter delivers it only in its tenant, and only to a caller that may read the scope. The record is read by `seq`: docs/PLUGIN_DATA.md, "Change events" |
-| notifications | `notification.created`, `notification.seen`, `webhook.delivery_failed` |
+| notifications | `notification.created`, `notification.seen`, `notification.hook_script_changed`, `webhook.delivery_failed` |
 | host | `host.restarting` (`data`: `{ reason, pending_swap? }`; published by `host.drain` with `restart`, before the host stops: [SELF_EDIT.md](SELF_EDIT.md)). The swap supervisor's drain call publishes it; delivery is at-least-once and the cursor continues across the swap: the new engine's `events.subscribe` with `after` = the last seq seen returns the next events, no gap. A rolled-back swap is told to the user by the supervisor's notification (reason and outcome) |
 
 The queue and steer types are published by the turn services and the request repository (table in Publishing). The issue types are published by the issue repository (see [ISSUES.md](ISSUES.md#events)). `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
@@ -135,6 +135,7 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | a cancel accepted for a running turn (`markCancel`) | `turn.cancel_requested` | `session_id`, `turn_id`, `reason_code`, `actor_id`, `actor_kind` |
 | a steer accepted for a running or waiting turn | `turn.steered` | `session_id`, `turn_id`, `request_id`, `actor_id`, `actor_kind` |
 | a turn that starts waiting | `turn.waiting` | `session_id`, `turn_id`, `reason` (`approval`, `question`), `ask_id` |
+| the journal commits a request for a person | `session.question_asked`, `session.approval_asked` | `session_id`, `turn_id`, `state`, `ask_id` |
 | job `add`, `finish`, `markLost` | `job.started`, `job.finished`, `job.failed` | `job_id`, `session_id`, `status` |
 | the same, for a job that started a sub-agent | `delegate.started`, `delegate.finished` | `session_id` (the child), `parent_session_id`, `job_id`, `status` |
 | approval ask `add`, `close` | `approval.asked`, `approval.settled` | `approval_id`, `session_id` (the root), `tool`, `decision?`; `approval.settled` also `actor_id`, `actor_kind` |

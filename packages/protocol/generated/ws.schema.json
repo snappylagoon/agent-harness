@@ -392,6 +392,18 @@
       "params": "events.read.params",
       "result": "events.read.result"
     },
+    "notifications.hook_scripts.get": {
+      "transport": "rest+ws",
+      "scope": "admin:operator",
+      "params": "notifications.hook_scripts.get.params",
+      "result": "notifications.hook_scripts.get.result"
+    },
+    "notifications.hook_scripts.set": {
+      "transport": "rest+ws",
+      "scope": "admin:operator",
+      "params": "notifications.hook_scripts.set.params",
+      "result": "notifications.hook_scripts.set.result"
+    },
     "notifications.list": {
       "transport": "rest+ws",
       "scope": "notifications:read",
@@ -9181,6 +9193,267 @@
         "events",
         "floor",
         "head"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.hook_scripts.get.params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "notifications.hook_scripts.get.result": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "scripts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "session_started",
+                  "session_closed",
+                  "question_waiting",
+                  "approval_needed",
+                  "turn_finished",
+                  "turn_failed",
+                  "subagent_started",
+                  "subagent_question_received",
+                  "subagent_finished"
+                ]
+              },
+              "script": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "executable": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "args": {
+                        "maxItems": 32,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 2048
+                        }
+                      }
+                    },
+                    "required": [
+                      "executable",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_run": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "running",
+                          "completed",
+                          "failed",
+                          "timed_out"
+                        ]
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "script",
+              "last_run"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "available",
+        "scripts"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.hook_scripts.set.params": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "session_started",
+            "session_closed",
+            "question_waiting",
+            "approval_needed",
+            "turn_finished",
+            "turn_failed",
+            "subagent_started",
+            "subagent_question_received",
+            "subagent_finished"
+          ]
+        },
+        "script": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "executable": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                },
+                "args": {
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 2048
+                  }
+                }
+              },
+              "required": [
+                "executable",
+                "args"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "script"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.hook_scripts.set.result": {
+      "type": "object",
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "scripts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "session_started",
+                  "session_closed",
+                  "question_waiting",
+                  "approval_needed",
+                  "turn_finished",
+                  "turn_failed",
+                  "subagent_started",
+                  "subagent_question_received",
+                  "subagent_finished"
+                ]
+              },
+              "script": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "executable": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      },
+                      "args": {
+                        "maxItems": 32,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 2048
+                        }
+                      }
+                    },
+                    "required": [
+                      "executable",
+                      "args"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_run": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "running",
+                          "completed",
+                          "failed",
+                          "timed_out"
+                        ]
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "status",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "script",
+              "last_run"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "available",
+        "scripts"
       ],
       "additionalProperties": false
     },

@@ -41,6 +41,9 @@ import {
   type AiAgentEvent,
   AiAgentCommandName,
   AiAgentEventKind,
+  HookEvent,
+  TurnHooks,
+  type HookDispatcher,
   type AiOperationCompletedEvent,
 } from "@agent-harness/agent";
 import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
@@ -119,6 +122,7 @@ export class SessionJournal implements IAiPricer {
   private readonly embeddingModel: string | null;
   private readonly offering: OfferingPrices | null;
   private readonly tenant: string;
+  private readonly hooks: TurnHooks | null;
 
   constructor(
     uow: ISessionUnitOfWork,
@@ -136,6 +140,7 @@ export class SessionJournal implements IAiPricer {
       readonly summaryTrigger?: SummaryTrigger;
       /** Days an attempt keeps its `features` (`operationRetention`); 0 keeps none. */
       readonly operationRetention?: number;
+      readonly hooks?: HookDispatcher | null;
     } = {},
   ) {
     this.uow = uow;
@@ -145,6 +150,11 @@ export class SessionJournal implements IAiPricer {
     this.sessionId = session.id;
     this.tenant = session.tenant;
     this.turnId = turn.id;
+    this.hooks = search.hooks == null ? null : new TurnHooks({
+      dispatcher: search.hooks,
+      context: { sessionId: session.id, tenant: session.tenant, turnId: turn.id },
+      now: () => new Date(),
+    });
     this.edgesWritten = search.edges === true;
     this.firstEdge = !this.edgesWritten;
     this.embeddingModel = search.embeddingModel ?? null;
@@ -197,6 +207,21 @@ export class SessionJournal implements IAiPricer {
         // What was applied may have been rolled back: applying it again is harmless.
         await this.uow.rollback();
         throw error;
+      }
+      if (event.kind === AiAgentEventKind.AskRequested) {
+        this.hooks?.emit(HookEvent.SessionQuestion, {
+          ask_id: event.ask.id,
+          session_type: this.scope.sessionType,
+          question_count: event.ask.questions.length,
+        }, { at: event.at, seq: event.seq });
+      }
+      if (event.kind === AiAgentEventKind.ToolApprovalRequested || event.kind === AiAgentEventKind.PermissionRequested) {
+        const permission = event.kind === AiAgentEventKind.PermissionRequested;
+        this.hooks?.emit(HookEvent.SessionApproval, {
+          ask_id: permission ? event.ask.id : event.askId ?? event.call.toolUseId,
+          session_type: this.scope.sessionType,
+          tool_name: event.call?.name ?? null,
+        }, { at: event.at, seq: event.seq });
       }
     });
   }
@@ -295,6 +320,11 @@ export class SessionJournal implements IAiPricer {
       case AiAgentEventKind.ToolApprovalRequested:
         await this.call(event.call);
         await this.asked(event.call.toolUseId);
+        await this.uow.turns.personAsked(this.turn, "approval", event.askId ?? event.call.toolUseId);
+        return;
+      case AiAgentEventKind.PermissionRequested:
+        if (event.call !== null) await this.call(event.call);
+        await this.uow.turns.personAsked(this.turn, "approval", event.ask.id);
         return;
       case AiAgentEventKind.ToolApprovalAccepted:
       case AiAgentEventKind.ToolApprovalDenied:
@@ -307,6 +337,7 @@ export class SessionJournal implements IAiPricer {
           await this.call(event.call);
         }
         await this.asked(event.ask.id);
+        await this.uow.turns.personAsked(this.turn, "question", event.ask.id);
         return;
       case AiAgentEventKind.AskAnswered:
       case AiAgentEventKind.AskDeclined:
@@ -350,7 +381,7 @@ export class SessionJournal implements IAiPricer {
     this.asking.add(toolUseId);
     if (!this.awaiting) {
       this.awaiting = true;
-      await this.moved({ kind: TurnEventKind.HoldApproval });
+      await this.moved({ kind: TurnEventKind.HoldApproval, askAnnouncedSeparately: true });
     }
   }
 

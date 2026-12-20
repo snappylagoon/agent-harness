@@ -67,6 +67,8 @@ export type TurnLiveness = {
 
 /** `ISessionTurnRepository`: turns, written once at `running` and closed once from the run's return value. */
 export interface ISessionTurnRepository {
+  /** Announce a request for a person in the same transaction as its journal event. */
+  personAsked(turn: SessionTurn, kind: "question" | "approval", askId: string): Promise<void>;
   /** The turns, tokens and cost of the whole session. A turn still running counts as a turn and has used nothing yet. */
   usage(sessionId: string): Promise<SessionUsage>;
 

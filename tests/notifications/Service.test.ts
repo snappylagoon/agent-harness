@@ -1,10 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { NotificationKind } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
+import { HookSound } from "@agent-harness/protocol/NotificationKinds";
 import { defaultPreferences, NotificationService, memoryPreferences, normalizePreferences, type RecipientContext, repositoryPreferences } from "@agent-harness/notifications";
 import { ended, issueEvent, published, RecordingChannel, setup, waiting } from "./Support";
 
 describe("the notification service", () => {
+  test("a sound can target one window with both the toast and inbox turned off", async () => {
+    const preferences = memoryPreferences({ [NotificationKind.QuestionWaiting]: { inbox: false, os: false, [HookSound.Bell]: true } });
+    const { bus, repository, service } = setup({ preferences });
+    service.presence.set("local", { clientId: "hidden", visible: false, focusedSessionId: null });
+    service.presence.set("local", { clientId: "front", visible: true, focusedSessionId: null });
+    await service.handleEvent(waiting("question", "q1"));
+    expect(repository.rows.size).toBe(0);
+    expect((await published(bus))[0]?.data).toMatchObject({ os_client_id: null, sound_client_id: "front", sound: HookSound.Bell });
+  });
+
   test("a consumer that fell below the floor reports the lost range", async () => {
     const { bus, repository, service } = setup();
     for (let i = 0; i < 5; i += 1) {
@@ -121,9 +132,10 @@ describe("the notification service", () => {
     expect(events.length === 0 ? null : events[0]?.data["os_client_id"]).toBe(rows + hooks === 0 ? null : osClient);
   });
 
-  test("preferences default to all on and ignore junk", () => {
+  test("preferences use channel defaults and ignore junk", () => {
     expect(normalizePreferences(null)).toEqual(defaultPreferences());
-    expect(normalizePreferences({ turn_failed: { os: false, inbox: "no" }, nope: 1 }).turn_failed).toEqual({ inbox: true, os: false, webhook: true });
+    expect(normalizePreferences({ turn_failed: { os: false, inbox: "no" }, nope: 1 }).turn_failed).toMatchObject({ inbox: true, os: false, webhook: true });
+    expect(normalizePreferences({ question_waiting: { os: false } }).question_waiting[HookSound.Chime]).toBe(false);
   });
 
   test("mark seen and dismiss put notification.seen on the bus once per row, ids only", async () => {

@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@agent-harness/protocol": "workspace:*",
     "@agent-harness/core": "workspace:*",
     "zod": "^4.6.7",
     "ajv": "^8.20.0",

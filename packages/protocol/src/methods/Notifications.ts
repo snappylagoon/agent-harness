@@ -4,6 +4,7 @@ import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Count, Id, Timestamp } from "../wire/Primitives";
+import { SESSION_HOOK_NOTICES } from "../NotificationKinds";
 
 // Notifications on the wire (docs/EVENT_BUS.md, "Notifications"): the in-app inbox, the per kind and per channel preferences, and the presence a client reports so
 // that exactly one client shows the OS notice. A row carries ids and a fixed kind and title, never content.
@@ -23,7 +24,48 @@ export const NotificationView = z.object({
 /** Kind to channel (`inbox`, `os`, `webhook`) to on or off. A key left out keeps its value (everything is on by default). */
 export const NotificationPreferencesView = z.record(str, z.record(str, z.boolean()));
 
+export const SessionHookNoticeSchema = z.enum(SESSION_HOOK_NOTICES);
+export const SessionHookScriptSchema = z.strictObject({
+  executable: z.string().trim().min(1).max(2048),
+  args: z.array(z.string().max(2048)).max(32),
+});
+const ScriptStatus = z.enum(["running", "completed", "failed", "timed_out"]);
+const SessionHookScriptsView = z.object({
+  available: z.boolean(),
+  scripts: z.array(z.object({
+    kind: SessionHookNoticeSchema,
+    script: SessionHookScriptSchema.nullable(),
+    last_run: z.object({ status: ScriptStatus, at: Timestamp }).nullable(),
+  })),
+});
+
 export const notifications = methodsOf([
+  defineMethod({
+    method: "notifications.hook_scripts.get",
+    transport: "rest+ws",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/notifications/hook-scripts`, status: 200 },
+    summary: "Read this host's session hook scripts and their most recent runs",
+    params: z.strictObject({}),
+    result: SessionHookScriptsView,
+    errors: [],
+    scope: Scope.AdminOperator,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "notifications.hook_scripts.set",
+    transport: "rest+ws",
+    rest: { verb: "PUT", route: `${HARNESS_PREFIX}/notifications/hook-scripts`, status: 200 },
+    summary: "Save or remove the command this host runs for one session hook",
+    params: z.strictObject({ kind: SessionHookNoticeSchema, script: SessionHookScriptSchema.nullable() }),
+    result: SessionHookScriptsView,
+    errors: [],
+    scope: Scope.AdminOperator,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
   defineMethod({
     method: "notifications.list",
     transport: "rest+ws",

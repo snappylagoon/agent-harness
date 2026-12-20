@@ -57,6 +57,7 @@ import type { IVectorIndex } from "./VectorIndex";
  * properties: a unit's repositories are never replaced, so an implementation may hold narrower types.
  */
 export interface ISessionUnitOfWork extends AsyncDisposable {
+  afterCommit?(fn: () => void): void;
   readonly selfEditJobs: import("./SelfEditJobs").ISelfEditJobs;
   readonly automationScripts: import("./AutomationScripts").IAutomationScriptRepository;
   readonly automationRuns: import("./AutomationRuns").IAutomationRunRepository;

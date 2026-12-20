@@ -7,13 +7,20 @@ import { busEvent, ended, issueEvent, waiting } from "./Support";
 describe("the rules table", () => {
   const cases = [
     ["approval waits", waiting("approval", "a1"), NotificationKind.ApprovalNeeded, "a1"],
+    ["a committed session approval", busEvent(EventType.SessionApprovalAsked, { session_id: "s1", ask_id: "a1" }), NotificationKind.ApprovalNeeded, "a1"],
     ["question waits", waiting("question", "q1"), NotificationKind.QuestionWaiting, "q1"],
+    ["a committed session question", busEvent(EventType.SessionQuestionAsked, { session_id: "s1", ask_id: "q1" }), NotificationKind.QuestionWaiting, "q1"],
     ["turn completed", ended("completed"), NotificationKind.TurnFinished, "s1"],
     ["turn failed", busEvent(EventType.TurnFailed, { session_id: "s1", turn_id: "t1", state: "failed" }), NotificationKind.TurnFailed, "s1"],
     ["turn cancelled", busEvent(EventType.TurnCancelled, { session_id: "s1", turn_id: "t1", state: "canceled" }), NotificationKind.TurnFailed, "s1"],
   ] as const;
   test.each(cases)("%s", (_name, event, kind, subject) => {
     expect(matchRules(event)).toMatchObject({ kind, title: NOTIFICATION_TITLES[kind], sessionId: "s1", subject });
+  });
+
+  test("suspending on a committed question does not notify again", () => {
+    const event = waiting("question", "q1");
+    expect(matchRules({ ...event, data: { ...event.data, suspended: true } })).toBeNull();
   });
 
   test("a self-edit approval request notifies, keyed by its approval id, for no session", () => {

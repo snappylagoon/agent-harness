@@ -28,6 +28,9 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   ...FOLDER_INVALIDATES,
   [EventType.PluginEnabled]: [keys.commands.plugins, keys.ui.contributions, keys.meta.info],
   [EventType.PluginDisabled]: [keys.commands.plugins, keys.ui.contributions, keys.meta.info],
+  [EventType.SessionQuestionAsked]: [keys.approvals.all, keys.sessions.attentionAll],
+  [EventType.SessionApprovalAsked]: [keys.approvals.all, keys.sessions.attentionAll],
+  [EventType.SessionHookScriptChanged]: [keys.notifications.hookScripts],
 };
 
 /** Event types that make no query stale; every EventType member is in INVALIDATES or here (tests/app/BusRefresh.test.ts). None of them is subscribed by the invalidation stream except HostRestarting. */
@@ -46,6 +49,7 @@ export const NO_UI_EFFECT: readonly string[] = [
   // notifications and self-edit approvals have their own subscription (features/notifications)
   EventType.NotificationCreated,
   EventType.NotificationSeen,
+  EventType.SessionHookObserved,
   EventType.SelfEditApprovalRequested,
   EventType.SelfEditJobChanged,
   EventType.SelfEditApprovalAnswered,

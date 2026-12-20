@@ -29,9 +29,9 @@ import { AgentRole, AiRole, HARNESS_NAME, aiMessageText, delegateState } from "@
 import type { DelegateState, DelegateStateCause } from "@agent-harness/core";
 import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
 import { SessionNotFound } from "../Errors";
-import { emitSubagentStart } from "../Hooks";
+import { emitDelegateDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
-import { AiTurnOutcome } from "@agent-harness/agent";
+import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
 import { type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import { requestCancel } from "./SessionCancel";
@@ -370,11 +370,23 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       if (input.signal?.aborted === true) {
         stop();
       }
+      // Background delegates report through SessionJobs after delivery to the parent.
+      const foreground = input.onSession === undefined && this.binding?.jobId == null;
+      const emitEnd = (status: AiTurnOutcome) => {
+        if (!foreground || status === AiTurnOutcome.Suspended) return;
+        emitDelegateDelivery(childEnv, parent, HookEvent.SubagentEnd, {
+          agent_name: input.delegate.name,
+          child_session_id: child.id,
+          job_id: null,
+          status,
+        });
+      };
       ran = true;
       let out: Awaited<typeof run>;
       try {
         out = await run;
       } catch (error) {
+        emitEnd(AiTurnOutcome.Failed);
         if (prepared !== null) {
           await prepared.onSettle({ unit, status: AiTurnOutcome.Failed, said: error instanceof Error ? error.message : String(error) });
         }
@@ -383,6 +395,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       if (prepared !== null) {
         await prepared.onSettle({ unit, status: out.response.status, said: aiAgentResponseOutputText(out.response) });
       }
+      emitEnd(out.response.status);
       return { response: out.response, childSessionId: child.id };
     } finally {
       prepared?.onRelease?.();

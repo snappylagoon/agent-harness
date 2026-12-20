@@ -180,6 +180,7 @@ export async function suspend(
   turn.resumeState = suspension.node;
   turn.suspendedAt = suspension.since;
   turn.deadlineAt = firstDeadline(suspension);
+  turn.suspension = { ...suspension, seq: events.seq };
   writeSpend(turn, response.spend);
   if (!(await uow.turns.move(turn, { kind: TurnEventKind.Suspend, to: sessionTurnStateOf(response.status) }))) {
     // closed or cancelled meanwhile: that stands

@@ -8,6 +8,7 @@
  */
 
 import { NotificationKind } from "@agent-harness/agent";
+import { HookSound } from "@agent-harness/protocol/NotificationKinds";
 import {
   type Bus,
   type ConsumerFactory,
@@ -20,7 +21,7 @@ import {
 import type { INotificationRepository, NotificationRecord } from "@agent-harness/storage";
 import { type Channel, ChannelId, type Notification } from "./Channel";
 import { Inbox } from "./Inbox";
-import { isEnabled, memoryPreferences, normalizePreferences, type NotificationPreferences, type PreferencesStore } from "./Preferences";
+import { isEnabled, memoryPreferences, normalizePreferences, soundFor, type NotificationPreferences, type PreferencesStore } from "./Preferences";
 import { Presence } from "./Presence";
 import { COALESCED_KINDS, LOCAL_PERSON_ID, matchRules, NOTIFICATION_TOPICS, type NotificationRule, NOTIFICATION_RULES, type RecipientContext, resolveRecipients } from "./Rules";
 
@@ -185,7 +186,7 @@ export class NotificationService {
     if (this.handled.has(event.id) || (await this.repository.get(id)) !== null) {
       return; // a replay: the row is the durable proof, the set covers an event that left no row
     }
-    const delivered: { personId: string; osOn: boolean }[] = [];
+    const delivered: { personId: string; osOn: boolean; sound: HookSound }[] = [];
     const inboxPeople: string[] = [];
     let extra: Channel[] = [];
     for (const personId of await resolveRecipients(match, event, this.recipients)) {
@@ -196,8 +197,9 @@ export class NotificationService {
       const enabled = (channel: string): boolean => isEnabled(preferences, match.kind, channel);
       const inboxOn = enabled(ChannelId.Inbox);
       const osOn = enabled(ChannelId.Os);
+      const sound = soundFor(preferences, match.kind);
       const channels = this.channels.filter((channel) => enabled(channel.id));
-      if (!inboxOn && !osOn && channels.length === 0) {
+      if (!inboxOn && !osOn && sound === HookSound.Off && channels.length === 0) {
         continue;
       }
       if (inboxOn && (await this.repository.findUnseenFor(personId, match.kind, match.subject)) !== null) {
@@ -216,7 +218,7 @@ export class NotificationService {
         inboxPeople.push(personId);
       }
       extra = [...new Set([...extra, ...channels])]; // an extra channel (the webhook) gets the notification once, not per person
-      delivered.push({ personId, osOn });
+      delivered.push({ personId, osOn, sound });
     }
     if (delivered.length === 0) {
       return;
@@ -231,12 +233,19 @@ export class NotificationService {
       await channel.deliver(notification);
     }
     const tenant = this.tenant === undefined ? undefined : (await this.tenant(match.sessionId)) ?? (typeof event.data["tenant"] === "string" ? event.data["tenant"] : null);
-    for (const { personId, osOn } of delivered) {
+    for (const { personId, osOn, sound } of delivered) {
+      const clientId = this.presence.osClientFor(match.sessionId, personId);
       await this.bus.publish({
         type: EventType.NotificationCreated,
         source: NOTIFICATIONS_SOURCE,
         subject: id,
-        data: { notification_id: id, kind: match.kind, session_id: match.sessionId, recipient_id: personId, os_client_id: osOn ? this.presence.osClientFor(match.sessionId, personId) : null, ...(tenant === undefined ? {} : { tenant }) },
+        data: {
+          notification_id: id, kind: match.kind, session_id: match.sessionId, recipient_id: personId,
+          os_client_id: osOn ? clientId : null,
+          ...(osOn && !inboxPeople.includes(personId) ? { title: notification.title } : {}),
+          ...(sound === HookSound.Off || clientId === null ? {} : { sound, sound_client_id: clientId }),
+          ...(tenant === undefined ? {} : { tenant }),
+        },
       });
     }
   }

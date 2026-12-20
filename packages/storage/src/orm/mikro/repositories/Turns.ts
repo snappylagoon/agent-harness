@@ -154,7 +154,7 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
   }
 
   /** turn.waiting: the turn holds a call for a person (approval) or is suspended on an ask (question or approval). */
-  private async announceWaiting(turn: SessionTurn): Promise<void> {
+  private async announceWaiting(turn: SessionTurn, suspended = false): Promise<void> {
     const waiting = (turn.suspension as { waiting?: readonly { kind: string; ask: { id: string } }[] }).waiting?.[0];
     let askId: string | null = waiting?.ask.id ?? null;
     if (askId === null) {
@@ -163,7 +163,12 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
       askId = ask?.askId ?? null;
     }
     const reason = waiting?.kind ?? (turn.state === SessionTurnState.AwaitingApproval ? "approval" : "question");
-    await this.announce(turn, EventType.TurnWaiting, { reason, ask_id: askId });
+    await this.announce(turn, EventType.TurnWaiting, { reason, ask_id: askId, ...(suspended ? { suspended: true } : {}) });
+  }
+
+  async personAsked(turn: SessionTurn, kind: "question" | "approval", askId: string): Promise<void> {
+    const type = kind === "question" ? EventType.SessionQuestionAsked : EventType.SessionApprovalAsked;
+    await this.announce(turn, type, { ask_id: askId });
   }
 
   /** The event of a terminal state: cancelled and failed have their own, every other end is turn.ended with its state as the outcome. */
@@ -240,11 +245,11 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
         await this.announce(turn, EventType.TurnStarted);
         break;
       case TurnEventKind.HoldApproval:
-        await this.announceWaiting(turn);
+        if (!event.askAnnouncedSeparately) await this.announceWaiting(turn);
         break;
       case TurnEventKind.Suspend:
         if (to === SessionTurnState.AwaitingInput) {
-          await this.announceWaiting(turn);
+          await this.announceWaiting(turn, true);
         }
         break;
       case TurnEventKind.End:

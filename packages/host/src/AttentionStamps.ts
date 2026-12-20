@@ -47,7 +47,7 @@ export type AttentionItem = {
 
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 
-const TURN_EVENTS: ReadonlySet<string> = new Set([EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled, EventType.TurnWaiting]);
+const TURN_EVENTS: ReadonlySet<string> = new Set([EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled, EventType.TurnWaiting, EventType.SessionQuestionAsked, EventType.SessionApprovalAsked]);
 
 type Transition = (entry: Entry, state: WireTurnState, at: Date) => void;
 
@@ -55,6 +55,7 @@ const ended: Transition = (entry, state, at) => {
   entry.turnState = state;
   entry.endedAt = at;
 };
+const waiting: Transition = (entry, state) => { entry.turnState = state; };
 
 /** The change one event makes to an entry. An event with no row (a session update) changes only the activity time. */
 const ON_EVENT: Readonly<Record<string, Transition>> = {
@@ -63,9 +64,9 @@ const ON_EVENT: Readonly<Record<string, Transition>> = {
     entry.endedAt = null;
     entry.pendingApprovals = 0;
   },
-  [EventType.TurnWaiting]: (entry, state) => {
-    entry.turnState = state;
-  },
+  [EventType.TurnWaiting]: waiting,
+  [EventType.SessionQuestionAsked]: waiting,
+  [EventType.SessionApprovalAsked]: waiting,
   [EventType.TurnEnded]: ended,
   [EventType.TurnFailed]: ended,
   [EventType.TurnCancelled]: ended,
@@ -84,6 +85,8 @@ export const ATTENTION_TOPICS: readonly string[] = [
   EventType.TurnFailed,
   EventType.TurnCancelled,
   EventType.TurnWaiting,
+  EventType.SessionQuestionAsked,
+  EventType.SessionApprovalAsked,
   EventType.ApprovalAsked,
   EventType.ApprovalSettled,
   EventType.SessionUpdated,

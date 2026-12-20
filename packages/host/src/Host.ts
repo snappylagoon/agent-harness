@@ -21,6 +21,8 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher } from "@agent-harness/agent";
 import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
+import { SessionHookActions } from "./SessionHookActions";
+import { AsyncLock } from "@agent-harness/core/Async";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerTargetReason, type ComputerControllerRequest } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, Service, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
@@ -511,6 +513,8 @@ export type HostOptions = {
   readonly safeMode?: boolean;
   /** The file of the notification preferences (default `AGENT_HARNESS_NOTIFICATION_PREFERENCES`; none: kept in memory). */
   readonly notificationPreferences?: string;
+  /** Absolute path of the operator-owned session hook command configuration. */
+  readonly sessionHookScripts?: string;
   /** Base for relative modules of `plugins`; default the working directory. */
   readonly baseUrl?: string;
   /** Modules the program already holds, by the specifier a plugins row (or a storage driver package) names; see `IBootConfig.modules`. Only with `plugins` (the host boots the kernel). */
@@ -1185,6 +1189,7 @@ export interface IHost {
   answerSelfEditApproval(input: AnswerSelfEditInput): Promise<void>;
   /** The caller's notification preferences, per kind and per channel (a person with none stored reads the legacy host-wide file). */
   getNotificationSettings(caller: AiCaller): Promise<NotificationPreferences>;
+  readonly sessionHookActions: Pick<SessionHookActions, "view" | "set">;
   /** Lays a partial change over the caller's preferences; the whole set after it. Another person's delivery is not changed. */
   setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
   /** A client reports what it shows (in memory, forgotten after 45 s). */
@@ -1874,6 +1879,7 @@ class Host implements IHost {
   private readonly hooks: HookDispatcher | null;
 
   private readonly stopConfigHooks: () => void;
+  readonly sessionHookActions: SessionHookActions;
   private readonly stopPluginHooks: () => void;
   /** Provenance of the plugin turn tools: the owner plugin of each tool of a session's latest turn (`toolOwner`). */
   private readonly toolOwners = new Map<string, ReadonlyMap<string, string>>();
@@ -1929,6 +1935,7 @@ class Host implements IHost {
     this.client = registryClient(kernel.root);
     this.modelApi = new ModelApi({ client: this.client, offerings: async () => await listModels(this) });
     this.hooks = dispatcherOf(options.hooks);
+    this.sessionHookActions = new SessionHookActions(options.sessionHookScripts, this.hooks, () => this.bus(), () => this.tenant);
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
@@ -2720,6 +2727,7 @@ class Host implements IHost {
     await this.automationDriver?.stopOwned();
     this.advance("dispose");
     this.stopConfigHooks();
+    this.sessionHookActions.close();
     this.stopPluginHooks();
     this.stopUiWatch();
     this.stopScriptToolsWatch();
@@ -3281,6 +3289,7 @@ class Host implements IHost {
   private readonly attention = new AttentionStamps();
   private readonly presence = new Presence();
   private readonly preferences: PreferencesStore;
+  private readonly notificationSettingsLock = new AsyncLock();
 
   async bus(): Promise<Bus> {
     this.assertOpen("work");
@@ -3335,7 +3344,9 @@ class Host implements IHost {
 
   async setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences> {
     const service = await this.notifications();
-    return await service.setPreferences(mergePreferences(await service.getPreferences(caller.id), change), caller.id);
+    return await this.notificationSettingsLock.run(async () =>
+      await service.setPreferences(mergePreferences(await service.getPreferences(caller.id), change), caller.id),
+    );
   }
 
   logClientEvents(input: ClientLogInput): number {

@@ -69,6 +69,8 @@ async function changeOf(host: OpsHost, uiRevision: () => number, event: BusEvent
       return { seq, kind: "session", change: type === EventType.SessionCreated ? "created" : "updated", sessionId, tenant: session.tenant, session };
     }
     case EventType.TurnWaiting:
+    case EventType.SessionQuestionAsked:
+    case EventType.SessionApprovalAsked:
       return { seq, kind: "turn_waiting", sessionId, turnId: str(data["turn_id"]), reason: str(data["reason"]), askId: typeof data["ask_id"] === "string" ? data["ask_id"] : null };
     case EventType.TurnStarted:
     case EventType.TurnEnded:

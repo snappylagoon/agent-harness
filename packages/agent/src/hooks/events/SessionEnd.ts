@@ -15,6 +15,7 @@ import { hookPayload } from "../Payload";
 export const SessionEndPayloadSchema = hookPayload(HookEvent.SessionEnd, {
   reason: z.enum(["closed", "deleted"]),
   session_type: z.string(),
+  owner_id: z.string().nullable().optional(),
   from_state: z.string(),
   /** `null` for a session that was deleted. */
   to_state: z.string().nullable(),

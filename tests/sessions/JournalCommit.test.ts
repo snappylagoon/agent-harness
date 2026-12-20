@@ -2,14 +2,20 @@ import { describe, expect, test } from "bun:test";
 
 import {
   AiAgentCommandName,
+  AiAskRequestedEvent,
   AiMessageAppendedEvent,
+  AiPermissionRequestedEvent,
   AiToolApprovalAcceptedEvent,
   AiToolApprovalRequestedEvent,
   AiToolCallsRequestedEvent,
   AiTurnStartedEvent,
 } from "@agent-harness/agent/events/Kinds";
 import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
+import { HookDispatcher, HookEvent } from "@agent-harness/agent";
+import { askUserQuestion } from "@agent-harness/agent/tools/Ask";
+import { AiToolCallSchema } from "@agent-harness/agent/tools/Call";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import { askPermission } from "@agent-harness/core/ask/index";
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { SessionConflict } from "@agent-harness/sessions/Errors";
 import { SessionJournal, journalPolicyOf, newJournalPolicy } from "@agent-harness/sessions/Journal";
@@ -73,6 +79,7 @@ class FakeUnit {
       return true;
     },
     reload: async (): Promise<void> => undefined,
+    personAsked: async (): Promise<void> => undefined,
     liveness: async (): Promise<{ state: SessionTurn["state"]; cancelReason: string | null } | null> => this.liveness,
   };
 
@@ -176,6 +183,44 @@ function toolCall(callId: string, state: "pending" | "pending" = "pending") {
 }
 
 describe("one event, one transaction", () => {
+  test("a permission request without a tool call still fires session approval", async () => {
+    const { unit, session, turn } = setup();
+    const dispatcher = new HookDispatcher();
+    const approvals: unknown[] = [];
+    dispatcher.register({ id: "observe", event: HookEvent.SessionApproval, handler: (payload) => void approvals.push(payload) });
+    const journal = new SessionJournal(unit as unknown as ISessionUnitOfWork, session, turn, null, { hooks: dispatcher });
+    const ask = askPermission({ id: "p1", capability: "read_path", scope: "docs" });
+    await journal.commit(AiPermissionRequestedEvent.schema.parse({ ...envelope(turn.id, 1), ask }));
+    await dispatcher.idle(turn.id, 2_000);
+    expect(approvals).toMatchObject([{ ask_id: "p1", tool_name: null }]);
+  });
+
+  test.each([
+    [HookEvent.SessionQuestion, true],
+    [HookEvent.SessionApproval, true],
+    [HookEvent.SessionQuestion, false],
+    [HookEvent.SessionApproval, false],
+  ] as const)("%s observes one committed request and skips failed writes (commit=%s)", async (kind, committed) => {
+    const { unit, session, turn } = setup();
+    const dispatcher = new HookDispatcher();
+    const commits: number[] = [];
+    dispatcher.register({ id: "observe", event: kind, handler: () => void commits.push(unit.commits) });
+    const journal = new SessionJournal(unit as unknown as ISessionUnitOfWork, session, turn, null, { hooks: dispatcher });
+    const call = AiToolCallSchema.parse({ ...toolCall("c1"), input: { title: "Colour", questions: [{ id: "q1", title: "Which colour?" }] } });
+    const fields = envelope(turn.id, 1);
+    const event = kind === HookEvent.SessionQuestion
+      ? AiAskRequestedEvent.schema.parse({ ...fields, call, ask: askUserQuestion(call) })
+      : AiToolApprovalRequestedEvent.schema.parse({ ...fields, call, askId: "approval1", access: "write" });
+    unit.failMark = !committed;
+    if (committed) {
+      await journal.commit(event);
+      await journal.commit(event);
+    } else {
+      await expect(journal.commit(event)).rejects.toThrow("the database went away");
+    }
+    await dispatcher.idle(turn.id, 2_000);
+    expect(commits).toEqual(committed ? [1] : []);
+  });
   test("a message is stored in sequence, its marker written, and the transaction committed", async () => {
     const { unit, journal, turn } = setup();
     await journal.commit(messageEvent(turn.id, 1, "m1"));

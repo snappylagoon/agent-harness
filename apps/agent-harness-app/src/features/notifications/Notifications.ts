@@ -3,13 +3,16 @@ import { useEffect, useRef } from "react";
 
 import type { AgentClient, MethodResult } from "@agent-harness/client-sdk";
 import { EventType } from "@agent-harness/event-bus";
+import { HookSound } from "@agent-harness/protocol/NotificationKinds";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { eventHubOf } from "../events/EventHub";
 import { native } from "../../native/Native";
 import { useHashPath } from "../../router/Router";
+import { openBlocked } from "../attention/useAttention";
 import { markServerNotice } from "./AskNotices";
+import { playHookSound, unlockHookSounds } from "./HookSounds";
 import { typingSession } from "./Typing";
 
 // The inbox, its badge, the presence this window reports and the OS notice, all fed by the bus (`events.subscribe` of `notification.*`): nothing is
@@ -54,7 +57,7 @@ export function useNotifications() {
 
 function useInvalidateInbox(): () => Promise<void> {
   const queries = useQueryClient();
-  return () => queries.invalidateQueries({ queryKey: keys.notifications.all });
+  return () => queries.invalidateQueries({ queryKey: keys.notifications.list });
 }
 
 /** `notifications.mark_seen` for some ids, or for all of them. */
@@ -95,11 +98,11 @@ export function createdOf(event: unknown): CreatedData | null {
 export const isOsClient = (data: CreatedData, clientId: string): boolean => data.osClientId === clientId;
 
 /** The OS notice of a notification: its fixed title (from the inbox) and no body. */
-export async function showOsNotice(client: AgentClient, data: CreatedData): Promise<void> {
-  const inbox = await client.notifications.list({ includeSeen: true });
-  const title = inbox.items.find((item) => item.id === data.notificationId)?.title ?? data.kind;
+export async function showOsNotice(client: AgentClient, data: CreatedData, fixedTitle?: string): Promise<void> {
   markServerNotice(data.sessionId);
-  await native.notify(title, "");
+  const title = fixedTitle ?? (await client.notifications.list({ includeSeen: true })).items.find((item) => item.id === data.notificationId)?.title ?? data.kind;
+  const sessionId = data.sessionId;
+  await native.notify(title, "", sessionId === null ? undefined : () => openBlocked(sessionId));
 }
 
 /**
@@ -110,19 +113,40 @@ export function useNotificationEvents(): void {
   const client = useClient();
   const refresh = useInvalidateInbox();
   const latest = useRef(refresh);
+  const delivered = useRef(new Set<string>());
   latest.current = refresh;
   useEffect(
-    () =>
-      eventHubOf(client).on("notification.", {
+    () => {
+      const unlock = (): void => {
+        void unlockHookSounds().then(() => controller.abort()).catch(() => undefined);
+      };
+      const controller = new AbortController();
+      window.addEventListener("pointerdown", unlock, { signal: controller.signal });
+      window.addEventListener("keydown", unlock, { signal: controller.signal });
+      const unsubscribe = eventHubOf(client).on("notification.", {
         onReset: () => void latest.current(),
         onEvent: (event) => {
+          if (event.type !== NOTIFICATION_EVENTS.created && event.type !== NOTIFICATION_EVENTS.seen) return;
           void latest.current();
           const created = createdOf(event);
-          if (created !== null && isOsClient(created, clientIdOfWindow())) {
-            void showOsNotice(client, created).catch(() => undefined);
+          if (created === null || delivered.current.has(created.notificationId)) return;
+          delivered.current.add(created.notificationId);
+          if (delivered.current.size > 256) delivered.current.delete(delivered.current.values().next().value!);
+          const at = (event as { time?: unknown }).time;
+          if (typeof at === "string" && Date.now() - Date.parse(at) > 30_000) return;
+          const fields = event.data as Record<string, unknown> | undefined;
+          const sound = fields?.["sound"];
+          if (fields?.["sound_client_id"] === clientIdOfWindow() && (sound === HookSound.Chime || sound === HookSound.Bell)) {
+            playHookSound(sound);
+          }
+          if (isOsClient(created, clientIdOfWindow())) {
+            const title = fields?.["title"];
+            void showOsNotice(client, created, typeof title === "string" ? title : undefined).catch(() => undefined);
           }
         },
-      }),
+      });
+      return () => { controller.abort(); unsubscribe(); };
+    },
     [client],
   );
 }

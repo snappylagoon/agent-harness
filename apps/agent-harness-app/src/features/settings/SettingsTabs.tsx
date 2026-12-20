@@ -21,6 +21,7 @@ import type { SettingsOption } from "./SettingsNav";
 import { splitWarnings } from "./Settings";
 import { VoiceTab } from "./VoiceTab";
 import { ComputerTab } from "./ComputerTab";
+import { SessionHooksTab } from "./SessionHooksTab";
 import { WebhooksTab } from "./WebhooksTab";
 import { ToolsTab } from "./ToolsTab";
 import { CouncilSettings } from "../council/CouncilSettings";
@@ -57,6 +58,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   harnesses: () => <HarnessesTab />,
   voice: () => <VoiceTab />,
   computer: () => <ComputerTab />,
+  "session-hooks": (ctx) => <SessionHooksTab operator={ctx.operator} />,
   experimental: (ctx) => <Experimental warnings={ctx.report === null ? null : splitWarnings(ctx.report.warnings).experimental} />,
 };
 

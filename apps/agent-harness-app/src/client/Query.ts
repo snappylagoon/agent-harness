@@ -118,7 +118,12 @@ export const keys = {
     plugins: ["ui", "plugins"] as const,
   },
   /** The inbox (`notifications.list`): every `notification.*` event of the bus invalidates it. */
-  notifications: { all: ["notifications"] as const, list: ["notifications", "list"] as const },
+  notifications: {
+    all: ["notifications"] as const,
+    list: ["notifications", "list"] as const,
+    settings: ["notifications", "settings"] as const,
+    hookScripts: ["notifications", "hook-scripts"] as const,
+  },
   approvals: {
     all: ["approvals"] as const,
     waiting: ["approvals", "waiting"] as const,

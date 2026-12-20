@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@agent-harness/protocol": "workspace:*",
     "@agent-harness/agent": "workspace:*",
     "@agent-harness/event-bus": "workspace:*",
     "@agent-harness/storage": "workspace:*"

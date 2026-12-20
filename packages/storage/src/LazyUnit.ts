@@ -44,6 +44,9 @@ export function lazyUnit(real: Promise<ISessionUnitOfWork>): ISessionUnitOfWork 
       if (property === "lostConnection") {
         return (error: unknown): boolean => opened?.lostConnection(error) ?? false;
       }
+      if (property === "afterCommit") {
+        return opened?.afterCommit?.bind(opened);
+      }
       return typeof property === "string" ? repository(property) : undefined;
     },
   });

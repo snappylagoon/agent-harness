@@ -9,6 +9,8 @@
 export const HookEvent = {
   // session
   SessionStart: "session_start",
+  SessionQuestion: "session_question",
+  SessionApproval: "session_approval",
   SessionEnd: "session_end",
   Setup: "setup",
   // prompt and turn

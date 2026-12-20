@@ -3,14 +3,13 @@ import { useSyncExternalStore } from "react";
 // Options of the app itself (not of the host), kept in the browser storage of this window: what to show, not how the agent behaves. Storage can
 // be missing or blocked, so every read and write is guarded and the defaults apply.
 
-export type FlagName = "traceLinks" | "dockEnabled" | "askNotices" | "notificationSound" | "composerCodemirror";
+export type FlagName = "traceLinks" | "dockEnabled" | "askNotices" | "composerCodemirror";
 
 export const FLAGS: readonly { readonly name: FlagName; readonly label: string; readonly help: string; readonly fallback: boolean; readonly disabled?: true }[] = [
   { name: "traceLinks", label: "Trace links on turns", help: "A Trace link under each turn opens the trace viewer", fallback: true },
   { name: "dockEnabled", label: "Dock workspace", help: "Chats open in a dock of panes you can split, each with its own session; off returns to the single chat page", fallback: true },
   { name: "askNotices", label: "Notify when an agent needs you", help: "An OS notice, once per new ask, when this window or its pane is not in front (a click opens the session)", fallback: true },
   { name: "composerCodemirror", label: "CodeMirror message box", help: "The message box is a CodeMirror editor, and an image you add shows as a pill in the text; off returns to the plain text box", fallback: true },
-  { name: "notificationSound", label: "Notification sound", help: "Notices are always silent: no sound is requested", fallback: false, disabled: true },
 ];
 
 const STORAGE_KEY = "agent-harness-app.flags";

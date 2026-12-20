@@ -2,7 +2,9 @@
 
 import { FollowEventType, FollowKind, followingOf, reduceFollow } from "@agent-harness/app/features/chat/ScrollFollow";
 import type { FollowEvent, FollowState } from "@agent-harness/app/features/chat/ScrollFollow";
-import { sendScrollOf } from "@agent-harness/app/features/chat/SendScroll";
+import { hasSentMessage, sentTargetOf } from "@agent-harness/app/features/chat/SendScroll";
+import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
+import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import type { FollowState } from "@agent-harness/app/features/chat/ScrollFollow";
 
 
@@ -143,17 +145,22 @@ test("only following pins", () => {
   expect([followingOf(F), followingOf(E), followingOf(J), followingOf(R)]).toEqual([true, false, false, false]);
 });
 
-describe("what a send asks of the follow", () => {
+describe("when the sent bubble is available to scroll to", () => {
+  const live = (id: string, text = "Sent message") => viewOfLive(emptyLiveTurn(text, id), id);
+  const saved = (id: string, messageId: string) => {
+    const view = live(id);
+    return { ...view, userMessages: [{ ...view.userMessages[0]!, messageId }] };
+  };
+  const message = saved("new", "request");
+  const other = saved("other", "other-request");
   test.each([
-    ["reading history, a new turn stored: reveal it", E, 3, 4, { type: FollowEventType.RevealRequired }],
-    ["a reveal already waiting: it keeps waiting for the message", R, 3, 4, { type: FollowEventType.RevealRequired }],
-    ["a jump in flight, a new turn stored: the reveal replaces the jump", J, 3, 4, { type: FollowEventType.RevealRequired }],
-    ["following (at the end), a new turn stored: the pin brings it in view", F, 3, 4, { type: FollowEventType.RevealRequired }],
-    ["queued or refused (nothing stored): nothing to reveal", E, 3, 3, null],
-    ["a send the escape cancelled, accepted late (a store that already saw it): nothing", E, 3, 3, null],
-    ["the first turn of a chat (stored at once): nothing", F, 0, 0, null],
-  ])("%s", (_name, state, before, after, expected) => {
-    expect(sendScrollOf(state, before, after)).toEqual(expected);
+    ["an optimistic bubble alone", "new", [live("new")], [], null, false],
+    ["a cached message outside the rendered window", "new", [other], [message, other], null, false],
+    ["a different message was added first", null, [other], [other], null, false],
+    ["the feed delivered the sent message", "new", [live("new")], [], "new", true],
+    ["the queued message now appears in the transcript", null, [message], [message], null, true],
+  ] as const)("%s", (_name, turn, rendered, stored, liveTurn, expected) => {
+    expect(hasSentMessage(sentTargetOf(turn, "request")!, rendered, stored, liveTurn)).toBe(expected);
   });
 
 });

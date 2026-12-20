@@ -5,7 +5,7 @@ import { firstTurnView, hasUserMessage, isFirstTurnId, slotOf, storedFirst, with
 import { PendingChat } from "./PendingChat";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -51,11 +51,7 @@ import { RegenEventKind, RegenKind, isOptimistic, pendingView, requestShown, see
 import type { RegenRequest } from "../../features/chat/RegenBranch";
 import { useRegenBranch } from "../../features/chat/useRegenBranch";
 import { useSessionWatch } from "../../features/chat/useSessionWatch";
-import { FollowEventType } from "../../features/chat/ScrollFollow";
-import type { FollowEvent } from "../../features/chat/ScrollFollow";
-import { sendScrollOf } from "../../features/chat/SendScroll";
-
-type SendAsk = FollowEvent | null;
+import { hasSentMessage, sentTargetOf, type SentTarget } from "../../features/chat/SendScroll";
 import { cyclesOf } from "../../features/chat/Versions";
 import { isArchived } from "../../features/sessions/Edit";
 import { useSessionActions } from "../../features/sessions/Actions";
@@ -80,6 +76,8 @@ const WATCH_BATCH_MS = 250;
 
 
 type Outgoing = { readonly text: string; readonly files: readonly File[]; readonly references?: readonly ContextReference[] | undefined };
+type SendScope = { readonly sessionId: string; readonly timelineId: string | null };
+type PendingScroll = { readonly scope: SendScope; readonly target: SentTarget };
 
 type ChatViewProps = { sessionId: string; visible?: boolean; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean };
 type FirstSend = { readonly sessionId: string; readonly text: string; readonly externalRef: string };
@@ -210,7 +208,12 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     void refresh();
   };
 
-  const pendingSend = useRef<{ readonly stored: number; event: SendAsk } | null>(null);
+  const sendScope = useMemo((): SendScope => ({ sessionId, timelineId: activeTimeline }), [sessionId, activeTimeline]);
+  const [pendingScrolls, setPendingScrolls] = useState<readonly PendingScroll[]>([]);
+  const scrollAfterSend = (scope: SendScope, turnId: string | null, messageId?: string | null): void => {
+    const target = sentTargetOf(turnId, messageId);
+    if (target !== null) setPendingScrolls((current) => [...current, { scope, target }]);
+  };
   const send = useMutation({
     mutationFn: async ({ text, files, references }: Outgoing) => {
       const result: { value: Awaited<ReturnType<typeof client.turns.start>> | null } = { value: null };
@@ -222,21 +225,13 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         },
       }, files, text);
       if (result.value === null) throw new Error("This session already has a send in flight.");
-      return result.value;
+      return { started: result.value, scope: sendScope };
     },
-    onMutate: () => {
-      const stored = queries.getQueryData<Transcript>(threadKey)?.items.length ?? 0;
-      const event = scroller.current === null ? null : sendScrollOf(scroller.current.state(), stored, stored + 1);
-      pendingSend.current = { stored, event: event !== null && event.type === FollowEventType.RevealRequired ? event : null };
-    },
-    onSuccess: (started, { text }) => {
+    onSuccess: ({ started, scope }, { text }) => {
+      scrollAfterSend(scope, started.turn?.id ?? null, started.request.content.id);
       settle(started, text);
-      const asked = pendingSend.current;
-      pendingSend.current = null;
-      if (asked === null || asked.event === null || started.turn === null || scroller.current === null) return;
-      if ((queries.getQueryData<Transcript>(threadKey)?.items.length ?? 0) > asked.stored) scroller.current.send(asked.event);
     },
-    onError: (error) => { pendingSend.current = null; notifyError(error); },
+    onError: notifyError,
     onSettled: (_result, _error, { files }) => files.length === 0 ? undefined : queries.invalidateQueries({ queryKey: keys.files.all }),
   });
 
@@ -381,6 +376,18 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const [widened, setWidened] = useState<{ readonly sessionId: string; readonly size: number }>({ sessionId, size: TRANSCRIPT_WINDOW });
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
+  useLayoutEffect(() => {
+    if (pendingScrolls.length === 0) return;
+    const rendered = views.slice(hidden).map((view) => liveView?.turnId === view.turnId ? liveView : view);
+    const liveWithUser = follower.live?.userSeen ? liveId : null;
+    const ready = pendingScrolls.filter(({ scope, target }) =>
+      scope === sendScope && visible && hasSentMessage(target, rendered, stored, liveWithUser),
+    );
+    if (ready.length > 0) scroller.current?.scrollToEnd();
+    if (ready.length > 0 || pendingScrolls.some(({ scope }) => scope !== sendScope)) {
+      setPendingScrolls((current) => current.filter((entry) => entry.scope === sendScope && !ready.includes(entry)));
+    }
+  }, [pendingScrolls, sendScope, visible, views, hidden, stored, liveView, follower.live?.userSeen, liveId]);
   const railDelegates = useDelegatesOfRoot(sessionId).query.data;
   const railAgentRefs = useMemo(() => new Map(railDelegates?.map(item => [item.id, item.agentRef]) ?? []), [railDelegates]);
   const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views, railAgentRefs); }, [views, railAgentRefs]);
@@ -531,7 +538,10 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => {
+            scrollAfterSend(sendScope, started.turn?.id ?? null);
+            settle(started, started.text);
+          }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
         </ComposerDock>
         )}
         </div>

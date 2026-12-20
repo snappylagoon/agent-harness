@@ -7,7 +7,6 @@ import { TranscriptJumpProvider } from "./TranscriptJump";
 import { boxTakesWheel } from "../../lib/Clamp";
 import { END_EDGE, FOLLOWING, FollowEventType, FollowKind, followingOf, reduceFollow } from "./ScrollFollow";
 import type { FollowEvent, FollowState } from "./ScrollFollow";
-import { sendScrollOf } from "./SendScroll";
 
 
 type Props = {
@@ -21,8 +20,7 @@ type Props = {
 };
 
 export type TranscriptScrollerHandle = {
-  readonly state: () => FollowState;
-  readonly send: (event: FollowEvent) => void;
+  readonly scrollToEnd: () => void;
   readonly cancel: () => void;
 };
 
@@ -153,12 +151,6 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     finish(current.token);
   }, [finish]);
 
-  useImperativeHandle(handle, () => ({
-    state: () => phase.current,
-    send: (event) => send(event),
-    cancel: () => cancelByInput(),
-  }), [cancelByInput, send]);
-
   const onWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     const box = event.target instanceof Element ? event.target.closest("[data-scrolling]") : null;
     if (box !== null && event.currentTarget.contains(box) && boxTakesWheel({ deltaY: event.deltaY, scrollTop: box.scrollTop, clientHeight: box.clientHeight, scrollHeight: box.scrollHeight })) return;
@@ -202,15 +194,18 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   }, [cancelByInput, send]);
   const onEndSettled = useCallback(() => send({ type: FollowEventType.ScrollToEndSettled }), [send]);
 
+  useImperativeHandle(handle, () => ({
+    scrollToEnd: () => onPress(JumpDirection.End),
+    cancel: cancelByInput,
+  }), [cancelByInput, onPress]);
+
   const revealMessage = useCallback((messageId: string): void => {
     const node = viewport.current;
-    const event = sendScrollOf(phase.current, 0, 1);
-    if (event === null || event.type !== FollowEventType.RevealRequired) return;
     if (node !== null && phase.current.kind === FollowKind.Following && distanceOf(node) <= END_EDGE) return;
     stop();
     const id = token.current;
     reveal.current = { token: id, messageId, target: null, movedAt: 0, settledTop: previousTop.current };
-    send(event);
+    send({ type: FollowEventType.RevealRequired });
     look(id, WAIT_FRAMES);
     timer.current = setTimeout(() => { timer.current = null; if (token.current === id && reveal.current?.messageId !== null) finish(id); }, WAIT_MS);
   }, [finish, look, send, stop]);

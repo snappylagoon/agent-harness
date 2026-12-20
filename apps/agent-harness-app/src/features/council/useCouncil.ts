@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { COUNCIL_ID, CouncilCollection, presetSchema } from "@agent-harness/plugin-council/Ui";
-import type { CouncilRun, Preset } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection, presetSchema, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
+import type { CouncilRun, CouncilSessionRoster, Preset } from "@agent-harness/plugin-council/Ui";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { usePluginList } from "../chat/Menus";
@@ -9,7 +9,22 @@ export const councilKeys = {
   presets: [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Presets] as const,
   runs: (sessionId: string) => [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Runs, sessionId] as const,
   run: (sessionId: string, id: string) => [...councilKeys.runs(sessionId), id] as const,
+  roster: (sessionId: string | null) => [...keys.commands.plugins, COUNCIL_ID, CouncilCollection.Rosters, sessionId] as const,
 };
+
+export function useCouncilRoster(sessionId: string | null, enabled: boolean) {
+  const client = useClient();
+  return useQuery({
+    queryKey: councilKeys.roster(sessionId), enabled: enabled && sessionId !== null, retry: false,
+    queryFn: async () => {
+      if (sessionId === null) return null;
+      for await (const row of client.pluginData.collection<CouncilSessionRoster>(COUNCIL_ID, CouncilCollection.Rosters).all({ scopeKind: "session", scopeId: sessionId })) {
+        if (row.id === COUNCIL_ROSTER_ID) return sessionRosterSchema.parse(row.data);
+      }
+      return null;
+    },
+  });
+}
 
 export function useCouncilAvailable(sessionId: string | null = null) {
   const client = useClient();

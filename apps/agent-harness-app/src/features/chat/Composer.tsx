@@ -24,9 +24,9 @@ import { performClientAction } from "./ClientActions";
 import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilComposer";
-import { councilArguments } from "../council/Council";
+import { councilArguments, councilRosterCommand } from "../council/Council";
 import type { CouncilAsk } from "../council/Council";
-import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_RUN_COMMAND } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_RUN_COMMAND, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
@@ -139,7 +139,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
   const composing = useRef(false);
   const offerings = useOfferings();
   const model = draftModel?.value.model ?? modelChoiceOf(labels).model;
-  const council = useCouncilComposer(sessionId, model);
+  const continuousCouncil = sessionType === COUNCIL_SESSION_TYPE;
+  const council = useCouncilComposer(sessionId, model, continuousCouncil);
   const councilOpen = council.available && council.setup !== null;
   const capabilities = offerings.data?.find((one) => one.address === model)?.capabilities;
   const blocked = hostBox.files.map((file) => fileBlockReason(file, capabilities, hostBox.files)).find((reason) => reason !== null);
@@ -349,6 +350,22 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
 
   const messageReferences = (text: string) => referencesForSend(text, known, box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id));
 
+  const saveCouncilRoster = async () => {
+    if (sessionId === null || council.setup?.roster == null || !council.ready) return;
+    dispatch({ type: PendingEventType.BeginCommand });
+    let saved = false;
+    try {
+      const result = await client.commands.run(councilRosterCommand(sessionId, council.setup.roster));
+      if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to save Council roster.");
+      saved = true;
+      if (activeBox.current === boxId) council.reset();
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      if (activeBox.current === boxId) dispatch({ type: saved ? PendingEventType.Answered : PendingEventType.Failed });
+    }
+  };
+
   const sendCouncil = async (question: string): Promise<void> => {
     const setup = council.setup;
     if (setup?.roster == null || !council.ready || question === "") return;
@@ -410,7 +427,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       return;
     }
     if (councilOpen && override === undefined) {
-      await sendCouncil(text);
+      if (continuousCouncil && sessionId !== null) await saveCouncilRoster();
+      else await sendCouncil(text);
       return;
     }
     if (decision.kind === LineKind.Run) {
@@ -432,6 +450,15 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         }
         return;
       }
+      return;
+    }
+    if (continuousCouncil && sessionId === null) {
+      council.open();
+      return;
+    }
+    if (continuousCouncil && (chips.length > 0 || text.length > COUNCIL_QUESTION_LIMIT)) {
+      notifyInfo(chips.length > 0 ? "Remove uploads before sending to Council. You can share workspace files with @ references."
+        : `Council questions can be up to ${COUNCIL_QUESTION_LIMIT} characters.`);
       return;
     }
     dispatch({ type: PendingEventType.Begin, running });
@@ -560,7 +587,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
   const councilMode = councilOpen && editing === null;
   const panel = councilMode ? {
     label: "Council",
-    content: <CouncilComposerControls council={council} disabled={readOnly || pending !== null} />,
+    content: <CouncilComposerControls council={council} disabled={readOnly || pending !== null} {...(continuousCouncil && sessionId !== null ? { onSave: () => void saveCouncilRoster() } : {})} />,
   } : undefined;
 
   return (
@@ -671,7 +698,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
           </div>
           <div className={FOOTER_END}>
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}
-            <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />
+            {continuousCouncil ? <InputGroupButton type="button" aria-expanded={councilOpen} disabled={!council.available || pending !== null} onClick={() => { if (councilOpen) council.reset(); else council.open(); }}>Council roster</InputGroupButton>
+              : <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />}
             <DictationButton dictation={dictation} />
             {controls.cancelEdit === "hidden" ? null : (
               <Tip label={engine.t("app.composer.cancelEditTip")}>
@@ -696,7 +724,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
             )}
             {controls.stop && onStop !== undefined ? <ComposerStop onStop={onStop} /> : null}
             {pending !== PendingKind.Send && pending !== PendingKind.Queue ? null : <InputGroupButton type="button" aria-label={engine.t("app.composer.cancelSend")} onClick={() => boxSendStore(boxId).abort?.abort()}>{engine.t("app.composer.cancelSend")}</InputGroupButton>}
-            {councilMode ? (
+            {councilMode && continuousCouncil && sessionId !== null ? null : councilMode ? (
               <Tip label="Send to Council">
                 <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Send to Council" className="rounded-(--composer-action-radius)" disabled={readOnly || pending !== null || !council.ready || draft.trim() === ""}>
                   <ArrowUpIcon />

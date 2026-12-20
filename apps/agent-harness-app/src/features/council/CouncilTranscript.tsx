@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import type { CouncilQuestion, CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import { CouncilQuestionRow, CouncilStart } from "./CouncilRun";
@@ -34,11 +34,11 @@ export function useCouncilTranscript(sessionId: string, timelineId: string | nul
   }, [available, data, timelineId]);
 }
 
-export function CouncilTranscriptRows({ rows, sessionId }: { readonly rows: readonly Activity[] | undefined; readonly sessionId: string }) {
-  return rows?.map((row) => (
-    <MessageScrollerItem key={row.id} messageId={row.id}>
-      {row.kind === ActivityKind.Started ? <CouncilStart run={row.run} sessionId={sessionId} />
-        : <CouncilQuestionRow run={row.run} question={row.question} sessionId={sessionId} />}
-    </MessageScrollerItem>
-  ));
+export function CouncilTranscriptRows({ rows, sessionId, inline = false }: { readonly rows: readonly Activity[] | undefined; readonly sessionId: string; readonly inline?: boolean }) {
+  return rows?.map((row) => {
+    const body = row.kind === ActivityKind.Started ? <CouncilStart run={row.run} sessionId={sessionId} />
+      : <CouncilQuestionRow run={row.run} question={row.question} sessionId={sessionId} />;
+    return inline ? <Fragment key={row.id}>{body}</Fragment>
+      : <MessageScrollerItem key={row.id} messageId={row.id}>{body}</MessageScrollerItem>;
+  });
 }

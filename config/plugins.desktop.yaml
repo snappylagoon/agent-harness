@@ -16,7 +16,7 @@ plugins:
   # plugin data: collections a plugin declares through ctx.data (docs/PLUGIN_DATA.md); default ceilings for a collection that sets none
   - id: data
     module: "@agent-harness/plugin-data/Data"
-    options: { maxRows: 100000, maxBytes: 104857600, maxFileBytes: 1073741824, ratePerMinute: 600, apiAllow: ["notes-data/notes", "code-review/reviews", "code-review/items", "code-review/findings", "code-review/gates", "council/presets", "council/runs"] }
+    options: { maxRows: 100000, maxBytes: 104857600, maxFileBytes: 1073741824, ratePerMinute: 600, apiAllow: ["notes-data/notes", "code-review/reviews", "code-review/items", "code-review/findings", "code-review/gates", "council/presets", "council/runs", "council/rosters"] }
   - id: council
     module: "@agent-harness/plugin-council/Council"
   # example plugin: a notes collection (text, a file attachment, a vector over the body) declared through ctx.data

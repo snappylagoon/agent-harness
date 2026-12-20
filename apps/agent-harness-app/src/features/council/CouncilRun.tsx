@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { COUNCIL_CONTEXT_LIMIT, COUNCIL_REPLY_COMMAND, CouncilQuestionStatus, DeliveryState, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_CONTEXT_LIMIT, COUNCIL_REPLY_COMMAND, CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
 import type { CouncilQuestion, CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ const PHASE_LABEL = {
 function RunSummary({ run }: { readonly run: CouncilRun }) {
   const members = "members" in run.state ? run.state.members : [];
   const settled = members.filter((member) => member.status !== MemberStatus.Pending).length;
-  const label = run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered
+  const label = run.mode !== CouncilRunMode.Conversation && run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered
     ? run.state.delivery === DeliveryState.Failed ? "Answer delivery failed" : "Answer ready"
     : PHASE_LABEL[run.state.phase];
   return <span role="status">{label} · {settled}/{run.preset.count} members settled</span>;
@@ -49,7 +49,8 @@ function RetryCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly s
     const result = await client.commands.run({ sessionId, command: "council:retry", arguments: `run="${run.id.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"` });
     if (result.kind === "action" && !result.ok) throw new Error(result.message);
   } });
-  const label = run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered ? "Send answer"
+  const label = run.mode === CouncilRunMode.Conversation ? null
+    : run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered ? "Send answer"
     : run.contextSource === "explicit" && run.state.phase === RunPhase.Failed && run.state.failure.kind === "chair" ? "Retry chair" : null;
   if (label === null) return null;
   return <div><Button type="button" size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>{retry.isPending ? "Retrying…" : label}</Button>{retry.isError ? <p role="alert">{messageOf(retry.error)}</p> : null}</div>;

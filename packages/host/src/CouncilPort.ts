@@ -26,12 +26,16 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
         const timelineId = session.activeTimelineId;
         if (timelineId === null) throw new Error("Open a chat before starting Council.");
         const turns = await env.uow.turns.tailOfTimeline(timelineId, MAX_TURNS);
-        const last = turns.at(-1);
+        const last = input.turnId === undefined ? turns.at(-1) : await env.uow.turns.get(input.turnId);
+        if (input.turnId !== undefined && (last == null || last.sessionId !== session.id || last.originTimelineId !== timelineId)) {
+          throw new Error("Council turn is outside its active timeline.");
+        }
         const model = session.labels.model?.trim() || [...turns].reverse().find((turn) => turn.model !== null)?.model || defaultModel || null;
         const skills = input.references?.filter((one) => one.kind === ContextReferenceKind.Skill).map((one) => one.id) ?? [];
         const context = (input.context ?? "") + councilSkills(env, session.id, skills, input.focus);
         return {
           model,
+          sessionType: session.sessionType,
           context: context.slice(0, COUNCIL_CONTEXT_LIMIT),
           origin: { sessionId: session.id, timelineId, turnId: last?.id ?? null, caller: input.caller },
         };

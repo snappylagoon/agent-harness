@@ -336,9 +336,9 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     messages: readonly AiMessage[],
     options: { model?: string | null; conversationId?: string | null; title?: string | null } = {},
   ): Promise<AiAgentContext | AiCallError> {
-    const settings = await this.defaultClient().textSettings(options.model ?? this.agentDefaults.model, {
-      ...this.agentDefaults.settings,
-    });
+    const model = options.model ?? this.agentDefaults.model;
+    const values = { ...this.agentDefaults.settings };
+    const settings = await this.harness.textSettings?.(model, values) ?? await this.defaultClient().textSettings(model, values);
     if (isAiCallError(settings)) {
       return settings;
     }

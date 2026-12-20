@@ -32,7 +32,9 @@ import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
 import { registryClient } from "@agent-harness/plugin-providers";
 import type { CouncilPort } from "@agent-harness/plugin-council";
+import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council";
 import { councilPort } from "./CouncilPort";
+import { withCouncilTurns } from "./CouncilTurns";
 import { AccountUsageState } from "./methods/AccountUsage";
 import type { AccountUsageRow } from "@agent-harness/protocol";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
@@ -1523,6 +1525,10 @@ class Host implements IHost {
     if (given.seedSessionTypes !== false) {
       await this.withEnv(async (env) => {
         await seedSessionTypes(env, { caller: HOST_CALLER });
+        await seedSessionTypes(env, { caller: HOST_CALLER, definitions: [{
+          code: COUNCIL_SESSION_TYPE, name: "Council", description: "A conversation with a roster of agents and a chair.",
+          runtime: { graph: "operation", harness: null }, config: {}, supersedes: [],
+        }] });
         await seedMemoryLabels(env.uow, this.tenant);
       });
     }
@@ -1599,7 +1605,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }))),
+      agents: withCouncilTurns(this, options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) })))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

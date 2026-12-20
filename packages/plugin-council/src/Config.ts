@@ -1,13 +1,18 @@
 import { z } from "zod";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
+import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_RUN_COMMAND = "council:run";
 export const COUNCIL_REPLY_COMMAND = "council:reply";
+export const COUNCIL_CONFIGURE_COMMAND = "council:configure";
+export const COUNCIL_SESSION_TYPE = COUNCIL_ID;
+export const COUNCIL_ROSTER_ID = "roster";
 export const COUNCIL_QUESTION_LIMIT = 4_000;
 export const COUNCIL_CONTEXT_LIMIT = 12_000;
-export const CouncilCollection = { Presets: "presets", Runs: "runs" } as const;
+export const CouncilCollection = { Presets: "presets", Runs: "runs", Rosters: "rosters" } as const;
 export const DEFAULT_PRESET = "ask";
 export const MAX_MEMBERS = 8;
 export const COUNCIL_BOARD_MAX_MEMBERS = 6;
@@ -24,9 +29,10 @@ const configuration = {
   skills: z.array(address).max(16).optional(),
   tools: z.array(z.enum(COUNCIL_READ_TOOLS)).max(COUNCIL_READ_TOOLS.length).optional(),
 };
+const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address, model: model.optional(), harness: z.enum([HARNESS_NAME, ...HARNESS_IDS]).optional(), ...configuration });
 const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(MemberKind.Model), model, ...configuration }),
-  z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address, model: model.optional(), ...configuration }),
+  agentOf(model),
 ]);
 const memberSchema = memberOf(address);
 const boardMemberSchema = memberOf(z.string().trim().max(240));
@@ -35,6 +41,12 @@ export const rosterSchema = z.strictObject({
   members: z.array(boardMemberSchema).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
   chair: boardMemberSchema,
 });
+const sessionAgent = agentOf(address).omit({ model: true, tools: true });
+export const sessionRosterSchema = z.strictObject({
+  members: z.array(sessionAgent).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
+  chair: sessionAgent,
+});
+export type CouncilSessionRoster = z.infer<typeof sessionRosterSchema>;
 export const referenceSchema = z.strictObject({
   kind: z.enum([ContextReferenceKind.Skill, ContextReferenceKind.File, ContextReferenceKind.Folder]),
   id: z.string().min(1).max(4096),

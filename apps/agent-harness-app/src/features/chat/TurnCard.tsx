@@ -1,4 +1,6 @@
 import { memo, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,7 @@ import type { Cycles } from "./Versions";
 import { TurnSeparators } from "./Separators";
 import { SkillLoadedRows, SkillToolsRows } from "./SkillLoadedRow";
 import { TurnMessages } from "./TurnMessages";
+import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { TurnChip } from "../changes/TurnChip";
 import { useNearViewport } from "./useNearViewport";
 import { usePublishBusy } from "./TurnBusy";
@@ -43,12 +46,13 @@ export type TurnCardProps = {
   readonly sessionType?: string | null;
   readonly editAsked?: number;
   readonly harnessName?: string | null;
+  readonly beforeAnswer?: ReactNode;
 };
 
 export { turnSpinnerStatus } from "../../feed/TurnWork";
 
 
-function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null }: TurnCardProps) {
+function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer }: TurnCardProps) {
   probeRender(`turn:${view.turnId}`);
   usePublishBusy(sessionId, isLast, busy);
   const [editing, setEditing] = useState<string | null>(null);
@@ -63,7 +67,9 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   }, [editAsked]);
   const badge = badgeOf(view.state);
   const work = workOf(view);
-  const answerText = finalTextOf(view, work) ?? view.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n\n");
+  const answer = finalTextOf(view, work) ?? view.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n\n");
+  const block = sessionType === COUNCIL_SESSION_TYPE ? parseAgentBlock(answer).block : null;
+  const answerText = block?.kind === AgentBlockKind.Council ? block.text : answer;
 
   const editForm =
     editing === null ? undefined : (
@@ -126,7 +132,7 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       <TurnSeparators separators={view.separators} modelName={modelName} />
       <SkillLoadedRows loads={view.skillLoads} />
       <SkillToolsRows checks={view.skillChecks} />
-      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} />
+      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} beforeAnswer={beforeAnswer} />
       <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
     </article>
   );

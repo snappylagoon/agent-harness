@@ -19,6 +19,7 @@
     "./ContextReferenceKind": "./src/ContextReferenceKind.ts",
     "./Speech": "./src/Speech.ts",
     "./Harnesses": "./src/Harnesses.ts",
+    "./Identity": "./src/Identity.ts",
     "./Workers": "./src/Workers.ts",
     "./HostLog": "./src/HostLog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",

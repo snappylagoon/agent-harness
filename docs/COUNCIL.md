@@ -1,5 +1,15 @@
 # Council
 
+## Council sessions
+
+Choose **Council** under **New session**. Pick a catalog agent and a harness for each member and the chair. You can also set a prompt and skills on each card. Write the first message in the composer, then select **Send to Council** to save the roster and start the session.
+
+Every message in a Council session starts a Council turn with the saved roster, recent Council messages, and the skills and workspace references selected in the composer. The chair's reply appears in that turn under **Message from Council**, with member replies and links to their sessions. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
+
+The internal harness uses Council's workspace read tools and supports questions to the person in the chat. Installed harnesses run the selected agent through the host's normal delegate runtime and use their own tool and approval settings.
+
+## One-off Council runs
+
 Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. On each card choose a model or a catalog agent, a system prompt, and skills. The board starts with your saved **Ask** defaults.
 
 Open **Skills** to search and change the card's selections without expanding the board. The **System prompt** menu opens a modal where you can write a prompt or copy an existing prompt into the editor. **Save prompt** applies it to that card for the current run.
@@ -23,4 +33,4 @@ Cards with tools and catalog agents run in the internal harness with a confined 
 
 The chair starts after the members settle or the deadline expires. If too few members reply, Council shows the failure and saves any replies. If the chair fails, retry it with the saved replies. If the answer is ready but hasn't reached the chat, use **Send answer** in the run details. Stopping a chat turn leaves Council running.
 
-The desktop configuration enables `council`. The host checks `invoke_models` and `spawn_delegates` for the bundled plugin. The plugin stores presets in user scope and runs in session scope through plugin data. Chat delivery uses the normal turn queue and the run ID for deduplication.
+The desktop configuration enables `council`. The host checks `invoke_models` and `spawn_delegates` for the bundled plugin. The plugin stores presets in user scope and rosters and runs in session scope through plugin data. One-off chat delivery uses the normal turn queue and the run ID for deduplication.

@@ -15,6 +15,7 @@ import { useKnownReferences } from "./useKnownReferences";
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { CouncilResult } from "../council/CouncilResult";
+import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
@@ -221,6 +222,7 @@ export type TurnMessagesProps = {
   readonly view: TurnView;
   readonly userContent?: ReactNode;
   readonly children?: ReactNode;
+  readonly beforeAnswer?: ReactNode;
   readonly footer?: ReactNode;
   readonly userFooter?: ReactNode;
   readonly sessionType?: string | null;
@@ -228,7 +230,7 @@ export type TurnMessagesProps = {
   readonly harnessName?: string | null;
 };
 
-export function TurnMessages({ view, userContent, children, footer, userFooter, sessionType, sessionId, harnessName = null }: TurnMessagesProps) {
+export function TurnMessages({ view, userContent, children, beforeAnswer, footer, userFooter, sessionType, sessionId, harnessName = null }: TurnMessagesProps) {
   const hint = stepsHint(view.state, view.error, sessionType);
   const delegationGroups = delegationGroupsOf(view);
   const hasSend = Object.values(view.tools).some((tool) => tool.name === SEND_MESSAGE);
@@ -329,6 +331,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
         </Message>
       )}
       {view.userMessages.slice(0, 1).map((message, index) => userRow(message, index))}
+      {beforeAnswer}
       <MessageRow className="flex-col">
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
@@ -340,8 +343,18 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
             tail={view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
             nodes={view.parts.map((part, index) => {
             switch (part.kind) {
-              case "text":
+              case "text": {
+                if (sessionType === COUNCIL_SESSION_TYPE) {
+                  const { block, rest } = parseAgentBlock(part.text);
+                  if (block?.kind === AgentBlockKind.Council) return (
+                    <Fragment key={`p${index}`}>
+                      <CouncilResult block={block} sessionId={sessionId} clampKey={`${view.turnId}:council:${index}`} />
+                      {rest === "" ? null : <Markdown>{rest}</Markdown>}
+                    </Fragment>
+                  );
+                }
                 return <Markdown key={`p${index}`}>{part.text}</Markdown>;
+              }
               case "reasoning":
                 return thought(part.text, false, `p${index}`);
               case "user":

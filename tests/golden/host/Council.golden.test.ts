@@ -4,11 +4,11 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BuiltinTool, WorkspaceAccess } from "@agent-harness/agent";
-import { AiCallerSchema, ContextReferenceKind, aiMessageText, newId } from "@agent-harness/core";
+import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
+import { AiCallerSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
-import { CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
-import { sessionTurnStateTerminal } from "@agent-harness/sessions";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
+import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
 
 import { goldenLabel } from "../support/Titles";
 
@@ -24,7 +24,7 @@ async function until<T>(read: () => Promise<T | undefined>): Promise<T> {
 
 const caller = AiCallerSchema.parse({ id: "council-tester" });
 
-const openCouncilHost = () => createHost({
+const openCouncilHost = (model = "fake:scripted") => createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
       { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/runs"] } },
@@ -33,7 +33,7 @@ const openCouncilHost = () => createHost({
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "council", module: "@agent-harness/plugin-council/Council" },
     ],
-    agent: { model: "fake:scripted" },
+    agent: { model },
     embedding: "none",
     loops: { embedding: false, files: false, recovery: false, turns: false },
 });
@@ -101,6 +101,129 @@ test("Council can deliver the first entry in a new chat", async () => {
     expect(result).toMatchObject({ ok: true });
     const first = await until(async () => (await host.getTranscript(scope)).items[0]);
     expect(first.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("</council_result>");
+  } finally {
+    await host.dispose();
+  }
+}, 20_000);
+
+test("a Council session runs its saved agents on the first question and each follow-up", async () => {
+  const host = await openCouncilHost("unconfigured:model");
+  const workspace = mkdtempSync(join(tmpdir(), "council-session-"));
+  writeFileSync(join(workspace, "design.txt"), "An explicitly selected design note.");
+  const workspaceOf = spyOn(host, "sessionWorkspace").mockResolvedValue({ path: workspace, exists: true });
+  try {
+    const port = host.councilPort;
+    const invoke = spyOn(port, "invoke").mockImplementation(async ({ member }) => ({
+      text: member.kind === MemberKind.Agent && member.agentId === "chair" ? "The Board answer." : "Member notes.",
+    }));
+    Object.defineProperty(host, "councilPort", { value: port });
+    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
+    const scope = { caller, sessionId: session.id };
+    const agent = (agentId: string) => ({ kind: MemberKind.Agent, agentId, harness: HARNESS_NAME }) as const;
+    const configure = async (roster: unknown) => await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify(roster) },
+    });
+    expect(await configure({ members: [{ kind: MemberKind.Model, model: "fake:scripted" }], chair: agent("chair") })).toMatchObject({ ok: false });
+    expect(await configure({ members: [agent("reviewer")], chair: agent("chair") })).toMatchObject({ ok: true });
+
+    for (const [index, message] of ["Choose an approach", "Why choose it?"].entries()) {
+      await host.startTurn({ ...scope, message, ...(index === 0 ? { references: [{ kind: ContextReferenceKind.File, id: "design.txt" }] } : {}) });
+      const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) =>
+        sessionTurnStateTerminal(turn.turn.state) && turn.messages.some(({ message: one }) => aiMessageText(one) === message)));
+      expect(item.messages.filter(({ message: one }) => one.role === AiRole.ASSISTANT).map(({ message: one }) => aiMessageText(one))).toEqual([
+        expect.stringMatching(/<council_result job="[^"]+">\s*The Board answer\./),
+      ]);
+      const invocations = invoke.mock.calls.slice(index * 2, index * 2 + 2).map(([input]) => input);
+      expect(invocations.map(({ member }) => member)).toEqual([agent("reviewer"), agent("chair")]);
+      expect(invocations[0]?.prompt).toContain(message);
+      if (index === 0) expect(invocations[0]?.prompt).toContain("An explicitly selected design note.");
+      else expect(invocations[0]?.prompt).toContain("The Board answer.");
+    }
+    expect((await host.getTranscript(scope)).items).toHaveLength(2);
+  } finally {
+    workspaceOf.mockRestore();
+    await host.dispose();
+    rmSync(workspace, { recursive: true, force: true });
+  }
+}, 20_000);
+
+test("a Council session uses the selected mounted harness and binds the catalog agent in its child", async () => {
+  const host = await openCouncilHost();
+  try {
+    const root = host.kernel.root;
+    for (const id of ["reviewer", "chair"]) {
+      const parsed = parseAgentYaml(`version: 1\nagent: ${id}\ndescription: Council test agent\ninstructions: Inspect.\nmodel: fake:scripted\n`);
+      if (!parsed.ok) throw new Error("Invalid Council agent fixture");
+      root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: true, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, root);
+    }
+    const heard: string[] = [];
+    class FixtureHarness extends AiSignalHarness {
+      override name = HarnessId.Codex;
+      override async *signals(context: AiAgentContext) {
+        heard.push(context.turn.messages.map(aiMessageText).join("\n"));
+        yield aiModelFinished(AiTurnSchema.parse({
+          message: aiMessageFromText(AiRole.ASSISTANT, "Answer from the selected harness."),
+          stopReason: AiStopReason.EndTurn, usage: { inputTokens: 0, outputTokens: 0 },
+        }));
+        yield aiHarnessEnd(AiTurnOutcome.Completed);
+      }
+    }
+    root.harnesses.register(HarnessId.Codex, { factory: () => new FixtureHarness() }, root);
+    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
+    const scope = { caller, sessionId: session.id };
+    expect(await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: {
+      roster: JSON.stringify({
+        members: [{ kind: MemberKind.Agent, agentId: "reviewer", harness: HarnessId.Codex }],
+        chair: { kind: MemberKind.Agent, agentId: "chair", harness: HarnessId.Codex },
+      }),
+    } })).toMatchObject({ ok: true });
+
+    await host.startTurn({ ...scope, message: "Review this decision." });
+    const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) => sessionTurnStateTerminal(turn.turn.state)));
+    expect(item.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("Answer from the selected harness.");
+    expect(heard).toEqual([expect.stringContaining("Review this decision."), expect.stringContaining("Answer from the selected harness.")]);
+    const children = await host.withReadEnv(async (env) => await env.uow.sessions.childrenOf(session.id, { parentTurnId: item.turn.id }));
+    expect(children.map((child) => child.agentRef).sort()).toEqual(["chair", "reviewer"]);
+  } finally {
+    await host.dispose();
+  }
+}, 20_000);
+
+test("stopping a Council chat turn aborts the council and leaves the next turn available", async () => {
+  const host = await openCouncilHost();
+  try {
+    const port = host.councilPort;
+    let activeSignal: AbortSignal | undefined;
+    let waiting = true;
+    spyOn(port, "invoke").mockImplementation(async ({ signal }) => {
+      if (!waiting) return { text: "Council can reply again." };
+      activeSignal = signal;
+      return await new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    });
+    Object.defineProperty(host, "councilPort", { value: port });
+    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
+    const scope = { caller, sessionId: session.id };
+    const agent = { kind: MemberKind.Agent, agentId: "reviewer", harness: HARNESS_NAME };
+    expect(await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: {
+      roster: JSON.stringify({ members: [agent], chair: agent }),
+    } })).toMatchObject({ ok: true });
+
+    await host.startTurn({ ...scope, message: "Wait for Council" });
+    const { signal, turn } = await until(async () => {
+      const live = (await host.getTranscript(scope)).items[0]?.turn;
+      const signal = activeSignal;
+      return live !== undefined && signal !== undefined ? { turn: live, signal } : undefined;
+    });
+    await host.cancelTurn({ ...scope, turnId: turn.id });
+    await until(async () => signal.aborted ? true : undefined);
+    waiting = false;
+    await host.startTurn({ ...scope, message: "Try again" });
+    const transcript = await until(async () => {
+      const result = await host.getTranscript(scope);
+      const messages = result.items.flatMap((item) => item.messages.map(({ message }) => aiMessageText(message)));
+      return messages.some((text) => text.includes("Council can reply again.")) ? result : undefined;
+    });
+    expect(transcript.items.find((item) => item.turn.id === turn.id)?.turn.state).toBe(SessionTurnState.Canceled);
   } finally {
     await host.dispose();
   }

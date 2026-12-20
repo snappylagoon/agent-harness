@@ -3,7 +3,8 @@ import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context, ICommandContext, ICommandEntry } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 
-import { COUNCIL_ID, COUNCIL_REPLY_COMMAND, COUNCIL_RUN_COMMAND, CouncilCollection, referencesSchema, rosterSchema } from "./Config";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_REPLY_COMMAND, COUNCIL_RUN_COMMAND, CouncilCollection, referencesSchema, rosterSchema, sessionRosterSchema } from "./Config";
+import { CouncilConversation } from "./Conversation";
 import type { CouncilPort } from "./Port";
 import { CouncilRunner } from "./Runner";
 
@@ -24,9 +25,11 @@ export default definePlugin({
     const data = dataOf(ctx as Context);
     const presets = await data.collection(COUNCIL_ID, { ...manifest, name: CouncilCollection.Presets, scopes: ["user"], api: "read_write" });
     const runs = await data.collection(COUNCIL_ID, { ...manifest, name: CouncilCollection.Runs, scopes: ["session"], api: "read" });
+    const rosters = await data.collection(COUNCIL_ID, { ...manifest, name: CouncilCollection.Rosters, scopes: ["session"], api: "read" });
     const lifecycle = ctx.root.get("pluginLifecycle");
     const id = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? COUNCIL_ID;
-    const runner = new CouncilRunner(presets, runs, () => lifecycle?.retain(id) ?? (() => undefined));
+    const runner = new CouncilRunner(presets, runs, () => lifecycle?.retain(id) ?? (() => undefined), rosters);
+    new CouncilConversation(ctx, runner);
 
     const focus = { name: "focus", description: "What the council should consider", type: "string", required: true } as const;
     const start: ICommandEntry = {
@@ -90,6 +93,19 @@ export default definePlugin({
     const mount = () => {
       if (commands.length !== 0) return;
       commands = [
+        ctx.commands.register(COUNCIL_CONFIGURE_COMMAND, {
+          kind: "action", access: "admin", description: "Save the agent roster for a Council session.", modelInvocable: false, confirm: true,
+          arguments: [{ name: "roster", description: "Council agents and chair", type: "string", required: true }],
+          async handler(values, context) {
+            try {
+              const roster = sessionRosterSchema.parse(JSON.parse(String(values.roster)));
+              await runner.configure(portOf(context), { sessionId: context.sessionId, caller: AiCallerSchema.parse(context.caller), roster });
+              return { ok: true, message: "Council roster saved", effects: [] };
+            } catch (error) {
+              return { ok: false, message: error instanceof Error ? error.message : "Unable to save the Council roster." };
+            }
+          },
+        }, ctx),
         ctx.commands.register(COUNCIL_ID, {
           kind: "action", access: "write", description: "Set up a Council question.", modelInvocable: false,
           arguments: [{ ...focus, required: false }],

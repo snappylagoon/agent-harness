@@ -43,6 +43,7 @@ import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, useCouncilTranscript } from "../../features/council/CouncilTranscript";
+import { CouncilRunMode } from "@agent-harness/plugin-council/Ui";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessStatus } from "../../features/settings/UseHarnessStatus";
@@ -503,6 +504,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                 {views.slice(hidden).map((storedView, offset) => {
                   const view = presented(storedView);
                   const index = hidden + offset;
+                  const councilActivity = councilRows.get(view.turnId);
+                  const inlineCouncil = councilActivity?.filter(({ run }) => run.mode === CouncilRunMode.Conversation);
                   return (
                   <Fragment key={slotKey(view.turnId)}>
                   <MessageScrollerItem messageId={slotKey(view.turnId)}>
@@ -518,6 +521,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       modelName={modelName}
                       sessionType={session.data?.session.sessionType ?? null}
                       harnessName={activeHarnessName}
+                      beforeAnswer={inlineCouncil?.length ? <CouncilTranscriptRows rows={inlineCouncil} sessionId={sessionId} inline /> : undefined}
                       actions={{
                         onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
                         onRetry: () => send.mutate({ text: view.userText, files: [] }),
@@ -528,7 +532,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       }}
                     />
                   </MessageScrollerItem>
-                  <CouncilTranscriptRows rows={councilRows.get(view.turnId)} sessionId={sessionId} />
+                  <CouncilTranscriptRows rows={councilActivity?.filter(({ run }) => run.mode !== CouncilRunMode.Conversation)} sessionId={sessionId} />
                   </Fragment>
                   );
                 })}

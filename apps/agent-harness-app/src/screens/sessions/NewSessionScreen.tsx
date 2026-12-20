@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { COUNCIL_RUN_COMMAND } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_RUN_COMMAND, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 
 import { LoadNotice } from "@/components/LoadNotice";
+import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,7 +37,8 @@ import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState
 import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 import type { CouncilAsk } from "../../features/council/Council";
-import { councilArguments } from "../../features/council/Council";
+import { councilArguments, councilRosterCommand } from "../../features/council/Council";
+import { useCouncilAvailable } from "../../features/council/useCouncil";
 
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
@@ -47,6 +49,8 @@ type LandingView = (typeof LandingView)[keyof typeof LandingView];
 
 export function NewSessionScreen() {
   const [view, setView] = useState<LandingView>(LandingView.Recent);
+  const [sessionType, setSessionType] = useState<typeof COUNCIL_SESSION_TYPE | null>(null);
+  const councilAvailable = useCouncilAvailable();
   const client = useClient();
   const queries = useQueryClient();
   const createSession = useCreateSession();
@@ -80,11 +84,19 @@ export function NewSessionScreen() {
 
   const startCouncil = async (ask: CouncilAsk): Promise<void> => {
     const { id } = ask;
-    const { session } = await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey: id, sessionId: id });
+    const continuous = sessionType === COUNCIL_SESSION_TYPE;
+    const { session } = await createSession({
+      ...(continuous ? { sessionType } : { ...choice, harness }), workspace: pickedFolder, idempotencyKey: id, sessionId: id,
+    });
     seedSession(queries, session, project);
-    const result = await client.commands.run({ sessionId: session.id, command: COUNCIL_RUN_COMMAND, arguments: councilArguments(ask), confirmed: true });
+    const result = await client.commands.run(continuous ? councilRosterCommand(session.id, ask.roster)
+      : { sessionId: session.id, command: COUNCIL_RUN_COMMAND, arguments: councilArguments(ask), confirmed: true });
     if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to start Council.");
-    void recordModel(client, session).catch((error: unknown) => void notifyError(error));
+    if (continuous) {
+      await client.turns.start({ sessionId: session.id, message: ask.focus, references: [...ask.references], externalRef: id }, { idempotencyKey: id });
+    } else {
+      void recordModel(client, session).catch((error: unknown) => void notifyError(error));
+    }
     if (active.current) {
       dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
       openSession(session.id);
@@ -189,7 +201,11 @@ export function NewSessionScreen() {
         )}
       </div>
       <ComposerDock dockRef={dock.ref}>
-        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} projectId={project} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} onFirstCouncil={startCouncil} />
+        {councilAvailable ? <div role="group" aria-label="Session type" className="mb-2 flex gap-1">
+          <Button type="button" size="sm" variant={sessionType === null ? "secondary" : "ghost"} aria-pressed={sessionType === null} onClick={() => setSessionType(null)}>Chat</Button>
+          <Button type="button" size="sm" variant={sessionType !== null ? "secondary" : "ghost"} aria-pressed={sessionType !== null} onClick={() => setSessionType(COUNCIL_SESSION_TYPE)}>Council</Button>
+        </div> : null}
+        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} sessionType={sessionType} projectId={project} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} onFirstCouncil={startCouncil} />
       </ComposerDock>
     </section>
   );

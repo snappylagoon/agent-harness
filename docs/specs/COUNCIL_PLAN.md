@@ -1,4 +1,4 @@
-Status: Implemented in `feat/council-plugin`. G66 covers chat delivery, composer overrides, run transitions, and confined agent members.
+Status: Implemented. [Council](../COUNCIL.md) documents one-off runs and persistent Council sessions. G66 covers chat delivery, composer overrides, run transitions, confined members, and per-agent harness selection in Council sessions.
 
 # Council plugin implementation plan
 

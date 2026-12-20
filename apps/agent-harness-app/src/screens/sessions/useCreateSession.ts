@@ -9,13 +9,13 @@ import { recordModel } from "../../features/chat/SessionModel";
 import { labelsForModel } from "../../features/chat/Settings";
 
 
-export type NewSession = { readonly agent?: string;  readonly catalogAgent?: string | null; readonly title?: string; readonly model?: string; readonly reasoning?: string;  readonly harness?: string;  readonly project?: string;  readonly workspace?: string | null;  readonly idempotencyKey?: string;  readonly sessionId?: string };
+export type NewSession = { readonly agent?: string;  readonly catalogAgent?: string | null; readonly title?: string; readonly model?: string; readonly reasoning?: string;  readonly harness?: string;  readonly project?: string;  readonly workspace?: string | null;  readonly idempotencyKey?: string;  readonly sessionId?: string; readonly sessionType?: string };
 
 export function useCreateSession() {
   const client = useClient();
   const queries = useQueryClient();
   const currentProject = useSidebarProject();
-  return async ({ agent = "", catalogAgent = null, title = "", model = "", reasoning = "", harness = "", project = currentProject ?? undefined, workspace = null, idempotencyKey, sessionId }: NewSession = {}) => {
+  return async ({ agent = "", catalogAgent = null, title = "", model = "", reasoning = "", harness = "", project = currentProject ?? undefined, workspace = null, idempotencyKey, sessionId, sessionType }: NewSession = {}) => {
     const created = await client.sessions.create({
       ...(project === undefined ? {} : { project }),
       ...(project === undefined || workspace === null ? {} : { workspace }),
@@ -23,6 +23,7 @@ export function useCreateSession() {
       ...(agent.trim() === "" ? {} : { agentRef: agent.trim() }),
       ...(title.trim() === "" ? {} : { title: title.trim() }),
       ...(sessionId === undefined ? {} : { sessionId }),
+      ...(sessionType === undefined ? {} : { sessionType }),
       labels: labelsForModel(model, reasoning),
     }, idempotencyKey === undefined ? undefined : { idempotencyKey });
     const choice = loadPermissionChoice();

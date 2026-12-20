@@ -1,7 +1,7 @@
 import type { AiCaller } from "@agent-harness/core";
 
 import type { CouncilReference, Member } from "./Config";
-import type { Reply } from "./Run";
+import type { CouncilRunMode, Reply } from "./Run";
 
 export interface CouncilOrigin {
   readonly sessionId: string;
@@ -14,6 +14,7 @@ export interface CouncilBrief {
   readonly origin: CouncilOrigin;
   readonly context: string;
   readonly model: string | null;
+  readonly sessionType?: string;
 }
 
 export interface CouncilInvocation {
@@ -23,6 +24,7 @@ export interface CouncilInvocation {
   readonly instructions: string;
   readonly prompt: string;
   readonly signal: AbortSignal;
+  readonly mode?: CouncilRunMode;
   readonly ask?: (text: string, afterTurnId: string | null, signal: AbortSignal) => Promise<string>;
 }
 
@@ -34,7 +36,7 @@ export interface CouncilDelivery {
 }
 
 export interface CouncilPort {
-  prepare(input: { readonly sessionId: string; readonly caller: AiCaller; readonly context?: string; readonly references?: readonly CouncilReference[]; readonly focus?: string }): Promise<CouncilBrief>;
+  prepare(input: { readonly sessionId: string; readonly caller: AiCaller; readonly context?: string; readonly references?: readonly CouncilReference[]; readonly focus?: string; readonly turnId?: string }): Promise<CouncilBrief>;
   invoke(input: CouncilInvocation): Promise<Reply>;
   deliver(input: CouncilDelivery): Promise<void>;
 }

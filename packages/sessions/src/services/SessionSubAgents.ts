@@ -115,6 +115,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     private readonly permissions: AiPermissionSettings = {},
     private readonly binding?: TrustedDelegateBinding,
     private readonly toolBoundary?: TrustedDelegateToolBoundary,
+    private readonly catalogHarness?: string,
   ) {}
 
   async run(input: Parameters<IAiDelegateRunner["run"]>[0]): Promise<AiDelegateRun> {
@@ -197,11 +198,15 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const parentReasoning =
         (typeof parent.labels.reasoning === "string" && parent.labels.reasoning.trim() !== "" ? parent.labels.reasoning.trim() : null) ??
         (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
-      const leadModel = input.model ?? parentModel;
+      const leadModel = input.model ?? (this.catalogHarness === undefined ? parentModel : null);
       const switchingModel = input.model !== undefined && input.model !== parentModel;
-      const leadReasoning = switchingModel ? null : parentReasoning;
+      const leadReasoning = switchingModel || this.catalogHarness !== undefined ? null : parentReasoning;
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
+      if (this.catalogHarness !== undefined) {
+        delete childLabels.model;
+        delete childLabels.reasoning;
+      }
       if (leadModel !== null) {
         childLabels.model = leadModel;
       }
@@ -235,7 +240,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const references = referencePathsOf(parentConfig);
       const inheritedHarness = boundary
         ? undefined
-        : parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
+        : this.catalogHarness ?? parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
       await unit.sessionSettings.add(
         newSessionSettings({
           sessionId: child.id,

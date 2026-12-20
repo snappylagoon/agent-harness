@@ -115,7 +115,7 @@ export type DemoTurn = {
   jobId?: string;
 };
 
-export type DemoSession = { id: string; title: string | null; agentRef: string; labels: Record<string, string>; state: "active" | "closed"; timelines: string[]; activeTimelineId: string; parentSessionId: string | null; forkedFromSessionId: string | null; forkedFromTurnId: string | null; createdAt: string; updatedAt: string; activity: number;  members?: Record<string, string[]>; branches?: Record<string, { parent: string; from: string | null; reason: "regenerate" | "edit" }> };
+export type DemoSession = { id: string; title: string | null; agentRef: string; sessionType?: string; labels: Record<string, string>; state: "active" | "closed"; timelines: string[]; activeTimelineId: string; parentSessionId: string | null; forkedFromSessionId: string | null; forkedFromTurnId: string | null; createdAt: string; updatedAt: string; activity: number;  members?: Record<string, string[]>; branches?: Record<string, { parent: string; from: string | null; reason: "regenerate" | "edit" }> };
 
 type DemoReasoning = { readonly efforts: readonly string[]; readonly mandatory: boolean; readonly defaultEffort?: string };
 type DemoModel = { readonly address: string; readonly providerId: string; readonly modelId: string; readonly name: string; readonly enabled: boolean; readonly lab?: { readonly id: string; readonly name: string }; readonly reasoning?: DemoReasoning };
@@ -165,7 +165,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const sessionView = (session: DemoSession) => ({
     id: session.id,
     agentRef: session.agentRef,
-    sessionType: "chat",
+    sessionType: session.sessionType ?? "chat",
     ownerId: "demo-user",
     tenant: "demo",
     activeTimelineId: session.activeTimelineId,
@@ -991,6 +991,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         id,
         title: params.title ?? null,
         agentRef: params.agentRef ?? "default",
+        sessionType: params.sessionType,
         labels: { ...params.labels },
         state: "active",
         timelines: [timelineId],

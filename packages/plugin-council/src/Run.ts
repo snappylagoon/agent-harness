@@ -17,8 +17,11 @@ export const MemberStatus = {
   Canceled: "canceled",
 } as const;
 
-export const DeliveryState = { Pending: "pending", Delivered: "delivered", Failed: "failed" } as const;
+export const DeliveryState = { Pending: "pending", Delivered: "delivered", Failed: "failed", Inline: "inline" } as const;
 export type DeliveryState = (typeof DeliveryState)[keyof typeof DeliveryState];
+
+export const CouncilRunMode = { Background: "background", Conversation: "conversation" } as const;
+export type CouncilRunMode = (typeof CouncilRunMode)[keyof typeof CouncilRunMode];
 
 export interface Reply {
   readonly text: string;
@@ -58,6 +61,7 @@ export interface CouncilRun {
   readonly id: string;
   readonly preset: Preset;
   readonly chair?: Member;
+  readonly mode?: CouncilRunMode;
   readonly focus: string;
   readonly brief: { readonly context: string; readonly origin?: { readonly timelineId: string; readonly turnId: string | null } };
   readonly contextSource?: "explicit";
@@ -82,7 +86,7 @@ export type RunEvent =
   | { readonly kind: typeof RunEventKind.Started; readonly count: number }
   | { readonly kind: typeof RunEventKind.MemberSettled; readonly index: number; readonly result: Settled }
   | { readonly kind: typeof RunEventKind.Deadline | typeof RunEventKind.ChairRetried | typeof RunEventKind.Canceled | typeof RunEventKind.WorkerLost }
-  | { readonly kind: typeof RunEventKind.ChairCompleted; readonly attempt: number; readonly answer: Reply }
+  | { readonly kind: typeof RunEventKind.ChairCompleted; readonly attempt: number; readonly answer: Reply; readonly mode?: CouncilRunMode }
   | { readonly kind: typeof RunEventKind.ChairFailed; readonly attempt: number }
   | { readonly kind: typeof RunEventKind.DeliveryFinished; readonly delivery: typeof DeliveryState.Delivered | typeof DeliveryState.Failed };
 
@@ -118,7 +122,7 @@ export function stepRun(state: RunState, event: RunEvent, minimumReplies: number
         : state;
     case RunEventKind.ChairCompleted:
       return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt
-        ? { phase: RunPhase.Completed, members: state.members, answer: event.answer, delivery: DeliveryState.Pending }
+        ? { phase: RunPhase.Completed, members: state.members, answer: event.answer, delivery: event.mode === CouncilRunMode.Conversation ? DeliveryState.Inline : DeliveryState.Pending }
         : state;
     case RunEventKind.ChairFailed:
       return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt
@@ -129,7 +133,7 @@ export function stepRun(state: RunState, event: RunEvent, minimumReplies: number
         ? { phase: RunPhase.Synthesizing, members: state.members, attempt: state.failure.attempt + 1 }
         : state;
     case RunEventKind.DeliveryFinished:
-      return state.phase === RunPhase.Completed && state.delivery !== DeliveryState.Delivered
+      return state.phase === RunPhase.Completed && state.delivery !== DeliveryState.Delivered && state.delivery !== DeliveryState.Inline
         ? { ...state, delivery: event.delivery }
         : state;
     case RunEventKind.Canceled:

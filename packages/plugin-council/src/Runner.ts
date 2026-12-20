@@ -3,10 +3,10 @@ import { deferred, newId } from "@agent-harness/core";
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 import { z } from "zod";
 
-import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, DEFAULT_PRESET, MemberKind, presetSchema, usesDelegate } from "./Config";
-import type { CouncilReference, CouncilRoster, Member } from "./Config";
+import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, presetSchema, sessionRosterSchema, usesDelegate } from "./Config";
+import type { CouncilReference, CouncilRoster, CouncilSessionRoster, Member } from "./Config";
 import type { CouncilBrief, CouncilPort } from "./Port";
-import { CouncilQuestionStatus, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
+import { CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
 import type { CouncilQuestion, CouncilRun, RunEvent, RunState } from "./Run";
 
 interface StoredRun extends CouncilRun {
@@ -32,6 +32,9 @@ type StartInput = {
   readonly roster?: CouncilRoster;
   readonly references?: readonly CouncilReference[];
 };
+type RunMode =
+  | { readonly kind: typeof CouncilRunMode.Background }
+  | { readonly kind: typeof CouncilRunMode.Conversation; readonly turnId: string; readonly settled: (state: RunState) => void };
 
 const sessionScope = (id: string): PluginScope => ({ kind: "session", id });
 const userScope = (id: string): PluginScope => ({ kind: "user", id });
@@ -66,9 +69,42 @@ export class CouncilRunner {
     private readonly presets: PluginCollection,
     private readonly runs: PluginCollection,
     private readonly retain: () => () => void,
+    private readonly rosters?: PluginCollection,
   ) {}
 
-  async start(port: CouncilPort, input: StartInput): Promise<string> {
+  async configure(port: CouncilPort, input: { sessionId: string; caller: AiCaller; roster: CouncilSessionRoster }): Promise<void> {
+    const brief = await port.prepare(input);
+    if (brief.sessionType !== COUNCIL_SESSION_TYPE || this.rosters === undefined) throw new Error("Open a Council session to configure its roster.");
+    const scope = sessionScope(input.sessionId);
+    const row = await this.rosters.get(COUNCIL_ROSTER_ID, [scope]);
+    if (row === null) await this.rosters.create(input.roster, { scope, id: COUNCIL_ROSTER_ID });
+    else await this.rosters.update(row.id, input.roster, { scope, expectedVersion: row.version });
+  }
+
+  async runTurn(port: CouncilPort, input: Pick<StartInput, "sessionId" | "caller" | "focus" | "context" | "references"> & { readonly turnId: string }, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const saved = await this.rosters?.get(COUNCIL_ROSTER_ID, [sessionScope(input.sessionId)]);
+    if (saved == null) throw new Error("Choose the agents for this Council first.");
+    const roster = sessionRosterSchema.parse(saved.data);
+    const ending = deferred<RunState>();
+    const id = await this.startRun(port, { ...input, roster }, { kind: CouncilRunMode.Conversation, turnId: input.turnId, settled: ending.resolve });
+    const stop = () => { void this.cancel(input.sessionId, id).catch(() => undefined); };
+    signal.addEventListener("abort", stop, { once: true });
+    if (signal.aborted) stop();
+    try {
+      const state = await ending.promise;
+      signal.throwIfAborted();
+      if (state.phase === RunPhase.Canceled) return null;
+      if (state.phase !== RunPhase.Completed) throw new Error("Council could not complete this turn. Open the run to inspect member replies.");
+      return { id, answer: state.answer.text };
+    } finally { signal.removeEventListener("abort", stop); }
+  }
+
+  start(port: CouncilPort, input: StartInput): Promise<string> {
+    return this.startRun(port, input, { kind: CouncilRunMode.Background });
+  }
+
+  private async startRun(port: CouncilPort, input: StartInput, mode: RunMode): Promise<string> {
     const focus = input.focus.trim();
     const context = input.context?.trim() ?? "";
     if (focus === "") throw new Error("Enter a Council question.");
@@ -77,7 +113,9 @@ export class CouncilRunner {
     const requestId = input.requestId === undefined ? undefined : z.uuid().parse(input.requestId);
     const release = this.retain();
     try {
-      const brief = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context, focus, ...(input.references === undefined ? {} : { references: input.references }) });
+      const conversation = mode.kind === CouncilRunMode.Conversation;
+      const brief = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context, focus, ...(conversation ? { turnId: mode.turnId } : {}), ...(input.references === undefined ? {} : { references: input.references }) });
+      if ((brief.sessionType === COUNCIL_SESSION_TYPE) !== conversation) throw new Error("Send a message in a Council session to run its roster.");
       const scope = sessionScope(input.sessionId);
       const existing = async (): Promise<boolean> => {
         if (requestId === undefined) return false;
@@ -92,7 +130,7 @@ export class CouncilRunner {
         return requestId;
       }
       const presetId = input.presetId ?? DEFAULT_PRESET;
-      const saved = await this.presets.get(presetId, [userScope(input.caller.id)]);
+      const saved = conversation ? null : await this.presets.get(presetId, [userScope(input.caller.id)]);
       if (input.roster === undefined && saved === null && brief.model === null) throw new Error("Choose a chat model or save a Council preset first.");
       const preset = saved === null ? builtInPreset(presetId, brief.model ?? "") : presetSchema.parse(saved.data);
       if (preset === undefined) throw new Error(`Unknown Council preset: ${presetId}`);
@@ -106,6 +144,7 @@ export class CouncilRunner {
         preset: { ...preset, count, members: members.slice(0, count), minimumReplies: Math.min(count, preset.minimumReplies) },
         ...(input.roster === undefined ? {} : { chair: memberWithModel(input.roster.chair, brief.model) }),
         brief,
+        mode: mode.kind,
         focus,
         contextSource: "explicit",
         startedAt: Date.now(),
@@ -120,7 +159,7 @@ export class CouncilRunner {
         return run.id;
       }
       const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve() };
-      this.launch(active, release, () => this.deliberate(port, active));
+      this.launch(active, release, () => this.deliberate(port, active), conversation ? mode.settled : undefined);
       return run.id;
     } catch (error) {
       release();
@@ -154,6 +193,7 @@ export class CouncilRunner {
     const stored = await this.runs.get(input.id, [scope]);
     if (stored === null || this.active.has(input.id)) return false;
     const run = stored.data as unknown as StoredRun;
+    if (run.mode === CouncilRunMode.Conversation) return false;
     const active: ActiveRun = {
       run: { ...run, brief: { ...run.brief, origin: { ...run.brief.origin, caller: input.caller } } },
       version: stored.version, scope, controller: new AbortController(), transitions: Promise.resolve(),
@@ -171,7 +211,7 @@ export class CouncilRunner {
     return true;
   }
 
-  private launch(active: ActiveRun, release: () => void, work: () => Promise<void>): void {
+  private launch(active: ActiveRun, release: () => void, work: () => Promise<void>, done?: (state: RunState) => void): void {
     this.active.set(active.run.id, active);
     setImmediate(() => {
       void work().catch(async (error: unknown) => {
@@ -180,6 +220,7 @@ export class CouncilRunner {
       }).catch(() => undefined).finally(() => {
         this.active.delete(active.run.id);
         release();
+        done?.(active.run.state);
       });
     });
   }
@@ -256,6 +297,7 @@ export class CouncilRunner {
       try {
         const reply = await withAbort(signal, () => port.invoke({
           runId: run.id, origin: brief.origin, member, signal, prompt,
+          ...(run.mode === undefined ? {} : { mode: run.mode }),
           ...(usesDelegate(member) ? { ask: (text: string, afterTurnId: string | null, toolSignal: AbortSignal) => this.ask(active, index, text, afterTurnId, AbortSignal.any([signal, toolSignal])) } : {}),
           instructions: member.role === undefined ? preset.instructions : `${member.role}. ${preset.instructions}`,
         }));
@@ -285,6 +327,7 @@ export class CouncilRunner {
     try {
       answer = await withAbort(signal, () => port.invoke({
         runId: run.id, origin, signal, member: run.chair ?? { kind: MemberKind.Model, model: run.preset.chair },
+        ...(run.mode === undefined ? {} : { mode: run.mode }),
         instructions: run.preset.instructions,
         prompt: JSON.stringify({ question: run.focus, ...(context === "" ? {} : { context }), reports }),
       }));
@@ -292,8 +335,8 @@ export class CouncilRunner {
       await this.transition(active, { kind: RunEventKind.ChairFailed, attempt });
       return;
     }
-    const state = await this.transition(active, { kind: RunEventKind.ChairCompleted, attempt, answer });
-    if (state.phase === RunPhase.Completed) {
+    const state = await this.transition(active, { kind: RunEventKind.ChairCompleted, attempt, answer, ...(run.mode === undefined ? {} : { mode: run.mode }) });
+    if (state.phase === RunPhase.Completed && state.delivery === DeliveryState.Pending) {
       await this.deliver(port, active, state);
     }
   }

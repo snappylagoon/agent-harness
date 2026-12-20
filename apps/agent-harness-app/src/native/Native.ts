@@ -1,11 +1,19 @@
 import type { BrowserAdapter } from "../features/browser/Contract";
 import type { ComputerAdapter } from "../features/computer/Automation";
+import type { HookSound, SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
 
 export type PickPathOptions = { readonly kind: "folder" | "file"; readonly title?: string; readonly defaultPath?: string };
+
+export type HookAudio = {
+  file(kind: SessionHookNotice): Promise<string | null>;
+  importFile(kind: SessionHookNotice): Promise<string | null>;
+  play(kind: SessionHookNotice, sound: Exclude<HookSound, "off">, preview: boolean): Promise<void>;
+};
 
 export type Native = {
   browser?: BrowserAdapter;
   computer?: ComputerAdapter;
+  hookAudio?: HookAudio;
   notify(title: string, body: string, onClick?: () => void): Promise<void>;
   openExternal(url: string): Promise<void>;
   openPath(path: string): Promise<boolean>;
@@ -62,6 +70,7 @@ let current: Native = browserNative;
 export const native = {
   browser: (): BrowserAdapter | undefined => current.browser,
   computer: (): ComputerAdapter | undefined => current.computer,
+  hookAudio: (): HookAudio | undefined => current.hookAudio,
   notify: (title: string, body: string, onClick?: () => void): Promise<void> => current.notify(title, body, onClick),
   openExternal: (url: string): Promise<void> => current.openExternal(url),
   openPath: (path: string): Promise<boolean> => current.openPath(path),

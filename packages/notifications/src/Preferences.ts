@@ -13,7 +13,7 @@ export type PreferencesStore = {
 };
 
 const KINDS = Object.values(NotificationKind);
-const CHANNELS = [...Object.values(ChannelId), HookSound.Chime, HookSound.Bell];
+const CHANNELS = [...Object.values(ChannelId), HookSound.Chime, HookSound.Bell, HookSound.Custom];
 const lifecycle = new Set<NotificationKind>(SESSION_LIFECYCLE_NOTICES);
 const hooks = new Set<NotificationKind>(SESSION_HOOK_NOTICES);
 
@@ -24,11 +24,13 @@ export function defaultPreferences(): NotificationPreferences {
     [ChannelId.Webhook]: !lifecycle.has(kind),
     [HookSound.Chime]: kind === NotificationKind.QuestionWaiting || kind === NotificationKind.TurnFinished,
     [HookSound.Bell]: false,
+    [HookSound.Custom]: false,
   }])) as NotificationPreferences;
 }
 
 export function soundFor(preferences: NotificationPreferences, kind: NotificationKind): HookSound {
   if (!hooks.has(kind)) return HookSound.Off;
+  if (preferences[kind][HookSound.Custom]) return HookSound.Custom;
   if (preferences[kind][HookSound.Bell]) return HookSound.Bell;
   return preferences[kind][HookSound.Chime] ? HookSound.Chime : HookSound.Off;
 }

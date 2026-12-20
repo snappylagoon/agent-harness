@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import type { AgentClient, MethodResult } from "@agent-harness/client-sdk";
 import { EventType } from "@agent-harness/event-bus";
-import { HookSound } from "@agent-harness/protocol/NotificationKinds";
+import { HookSound, SESSION_HOOK_NOTICES } from "@agent-harness/protocol/NotificationKinds";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -118,8 +118,9 @@ export function useNotificationEvents(): void {
           if (typeof at === "string" && Date.now() - Date.parse(at) > 30_000) return;
           const fields = event.data as Record<string, unknown> | undefined;
           const sound = fields?.["sound"];
-          if (fields?.["sound_client_id"] === clientIdOfWindow() && (sound === HookSound.Chime || sound === HookSound.Bell)) {
-            playHookSound(sound);
+          if (fields?.["sound_client_id"] === clientIdOfWindow() && (sound === HookSound.Chime || sound === HookSound.Bell || sound === HookSound.Custom)) {
+            const kind = SESSION_HOOK_NOTICES.find((one) => one === created.kind);
+            if (kind !== undefined) void playHookSound(kind, sound).catch((error: unknown) => console.warn("Hook sound playback failed", error));
           }
           if (isOsClient(created, clientIdOfWindow())) {
             const title = fields?.["title"];

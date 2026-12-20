@@ -2,6 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { HookSound, NotificationKind } from "@agent-harness/protocol/NotificationKinds";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { eventHubOf } from "@agent-harness/app/features/events/EventHub";
+import { clientIdOfWindow, NOTIFICATION_EVENTS } from "@agent-harness/app/features/notifications/Notifications";
+import { setNative } from "@agent-harness/app/native/Native";
 import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 
 releaseDom();
@@ -29,4 +32,38 @@ test("the legacy Hooks link works for a non-operator and shows their personal pr
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
   await view.findByRole("combobox", { name: "Sound for Session requests approval" });
   expect(view.queryByRole("button", { name: "Operations", exact: true })).toBeNull();
+});
+
+test("an imported clip is selected for both preview and notifications", async () => {
+  const demo = createDemoBackend({ validate: true });
+  const plays: unknown[] = [];
+  const restore = setNative({
+    notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => [],
+    hookAudio: {
+      file: async () => null,
+      importFile: async () => "my sound.wav",
+      play: async (...args) => { plays.push(args); },
+    },
+  });
+  try {
+    window.location.hash = "#/settings?tab=types&view=hooks";
+    const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
+    fireEvent.click(await view.findByRole("button", { name: "Browse for a sound for Session requests approval" }));
+    await waitFor(() => expect((view.getByRole("combobox", { name: "Sound for Session requests approval" }) as HTMLSelectElement).value).toBe(HookSound.Custom));
+    const preview = view.getByRole("button", { name: "Preview sound for Session requests approval" }) as HTMLButtonElement;
+    await waitFor(() => expect(preview.disabled).toBe(false));
+    fireEvent.click(preview);
+    await waitFor(() => expect(plays).toEqual([[NotificationKind.ApprovalNeeded, HookSound.Custom, true]]));
+    eventHubOf(demo.client).publish({
+      type: NOTIFICATION_EVENTS.created,
+      data: { notification_id: "custom-hook-test", kind: NotificationKind.ApprovalNeeded, sound_client_id: clientIdOfWindow(), sound: HookSound.Custom },
+    });
+    await waitFor(() => expect(plays).toEqual([
+      [NotificationKind.ApprovalNeeded, HookSound.Custom, true],
+      [NotificationKind.ApprovalNeeded, HookSound.Custom, false],
+    ]));
+  } finally {
+    cleanup();
+    restore();
+  }
 });

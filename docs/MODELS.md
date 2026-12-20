@@ -93,7 +93,9 @@ Provider discovery validates each advertised token limit as a positive safe inte
 ceiling; that ceiling is not evidence about every route. Google's `inputTokenLimit` supplies the prompt ceiling and
 `outputTokenLimit` the output ceiling; neither supplies a combined context window. OpenAI-compatible ID lists supply
 availability only. `models.list` enumerates the catalogue's discovered and configured enabled offerings, including
-incomplete metadata. `models.get` exposes a `resolution_error` when execution settings remain incomplete; calls still
+incomplete metadata. If discovery fails for a provider, its configured offerings and the other providers' offerings
+remain listed. The catalogue retries discovery on a later request after its cache interval. `models.get` exposes a
+`resolution_error` when execution settings remain incomplete; calls still
 require strict resolution. Neither listing nor metadata refresh rewrites YAML. Ollama's discovered model window is
 distinct from the allocated `num_ctx` used by its converter; neither proves a prompt or output ceiling.
 

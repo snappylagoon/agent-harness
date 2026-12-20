@@ -15,6 +15,7 @@
     "@agent-harness/core": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

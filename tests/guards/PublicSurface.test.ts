@@ -123,6 +123,19 @@ describe("a consumer outside the repository (no repo condition)", () => {
     ]);
   }, SPAWN_TIMEOUT_MS);
 
+  test("the Council UI public entry bundles with Vite's production browser conditions", async () => {
+    const probe = join(project, "council-ui.ts");
+    writeFileSync(probe, `import { builtInPreset } from "${scoped("plugin-council/Ui")}"; console.log(builtInPreset("code-review", "test:model"));\n`);
+    const { build } = await import(Bun.resolveSync("vite", join(ROOT, "apps", "agent-harness-app")));
+    await build({
+      root: project,
+      configFile: false,
+      logLevel: "silent",
+      resolve: { conditions: ["module", "browser", "production"] },
+      build: { write: false, rollupOptions: { input: probe } },
+    });
+  }, SPAWN_TIMEOUT_MS);
+
   test.each(["core/Ids", "agent/tools/Contract", "plugin-tools/Local2"].map(scoped))("cannot import the internal path %s", (specifier) => {
     const done = run(specifier);
     expect(done.exitCode).not.toBe(0);

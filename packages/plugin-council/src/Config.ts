@@ -4,7 +4,7 @@ import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { DEFAULT_PROJECT_AGENT } from "@agent-harness/core/Projects";
+import { DEFAULT_PROJECT_AGENT } from "@agent-harness/protocol/wire";
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_RUN_COMMAND = "council:run";

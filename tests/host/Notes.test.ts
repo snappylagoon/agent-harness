@@ -26,7 +26,7 @@ const project: SessionBinding = {
 };
 
 const context = (overrides: Partial<SessionNoteContext> = {}): SessionNoteContext => ({
-  session: {} as SessionNoteContext["session"],
+  session: { id: "sess-1" } as SessionNoteContext["session"],
   // no gated note is on: the folders and project tests see only their own notes
   settings: { notes: { enabled: [] } } as SessionNoteContext["settings"],
   folders: null,
@@ -45,32 +45,70 @@ const names = (notes: readonly AiTurnNote[]): string[] => notes.map((entry) => e
 
 describe("the note sources", () => {
   test("are registered in a fixed order", () => {
-    expect(NOTE_SOURCES.map((entry) => entry.name)).toEqual([NoteName.Folders, NoteName.Project, NoteName.Environment, NoteName.Git, NoteName.User, NoteName.Meter, NoteName.RunningChildren]);
+    expect(NOTE_SOURCES.map((entry) => entry.name)).toEqual([NoteName.Folders, NoteName.Project, NoteName.Environment, NoteName.Git, NoteName.User, NoteName.Meter, NoteName.SystemReminder]);
   });
 
-  test("a resumed harness receives the empty snapshot replacing a vanished child", async () => {
+  test("system_reminder sends YAML with session_id, time, project repos/branch, and running_subagents on every new request", async () => {
+    const active = [{ session_id: "child-1", agent: "builder", turn_id: "turn", state: SessionTurnState.Running }];
+    const ctx = context({
+      project: { ...project, workspace: "feat-x" },
+      now: () => new Date("2026-12-20T02:05:01.000Z"),
+      git: {
+        read: async (root) => ({ name: "api", root, branch: "feat-x", defaultBranch: "main", head: "abc1234", userName: null, changes: [], commits: [] }),
+        identity: async () => ({ name: null, email: null }),
+      },
+      runningChildren: async () => active,
+    });
+    const firstNotes = await composeNotes(NOTE_SOURCES, ctx);
+    const reminder = firstNotes.find((n) => n.name === NoteName.SystemReminder)!;
+    expect(reminder.always).toBe(true);
+    expect(reminder.text).not.toContain("<system-reminder>");
+    expect(reminder.text).toBe(
+      [
+        "session_id: sess-1",
+        "time: 2026-12-20T02:05:01.000Z",
+        "task_folder: feat-x",
+        "repos:",
+        "  - name: api",
+        "    path: /r/api",
+        "    branch: feat-x",
+        "running_subagents:",
+        "  - session_id: child-1",
+        "    agent: builder",
+        "    state: running",
+      ].join("\n"),
+    );
+
+    // Even with identical content on the next request, `always: true` attaches it again.
+    const history = [aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "start"), [], firstNotes)];
+    const second = aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "again"), history, firstNotes);
+    expect(second.content.some((p) => p.kind === "text" && p.text.startsWith('<note name="system_reminder">'))).toBe(true);
+  });
+
+  test("a resumed harness receives the empty YAML running_subagents replacing a vanished child", async () => {
     const active = [{ session_id: "child", agent: "builder", turn_id: "turn", state: SessionTurnState.Running }];
     const previous = await composeNotes(NOTE_SOURCES, context({ runningChildren: async () => active }));
     const history = [aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "start"), [], previous)];
     const empty = await composeNotes(NOTE_SOURCES, context({ runningChildren: async () => [] }));
     const message = aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, "continue"), history, empty);
     const prompt = continuedConversationPrompt({ turn: { messages: [message] } } as AiAgentContext);
-    expect(prompt).toContain("Current running child sessions: []");
-    expect(prompt).not.toContain('"session_id":"child"');
+    expect(prompt).toContain("running_subagents: []");
+    expect(prompt).not.toContain("session_id: child");
   });
 
   test.each([
-    ["folders only", { folders }, [NoteName.Folders]],
-    ["project only", { project }, [NoteName.Project]],
-    ["both, folders first", { folders, project }, [NoteName.Folders, NoteName.Project]],
-    ["neither", {}, []],
+    ["folders only", { folders }, [NoteName.Folders, NoteName.SystemReminder]],
+    ["project only", { project }, [NoteName.Project, NoteName.SystemReminder]],
+    ["both, folders first", { folders, project }, [NoteName.Folders, NoteName.Project, NoteName.SystemReminder]],
+    ["neither", {}, [NoteName.SystemReminder]],
   ] as const)("%s", async (_label, overrides, expected) => {
     expect(names(await composeNotes(NOTE_SOURCES, context(overrides)))).toEqual([...expected]);
   });
 
   test("the folders and project text is the text of the note builders", async () => {
     const notes = await composeNotes(NOTE_SOURCES, context({ folders, project }));
-    expect(notes).toEqual([foldersNote(folders), projectNote(project)]);
+    expect(notes.slice(0, 2)).toEqual([foldersNote(folders), projectNote(project)]);
+    expect(notes[2]?.name).toBe(NoteName.SystemReminder);
   });
 });
 

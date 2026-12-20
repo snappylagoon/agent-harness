@@ -24,6 +24,8 @@ export const AiTurnNoteSchema = z.strictObject({
   text: z.string().min(1),
   /** The note needs no telling when nothing was told before. */
   idle: z.boolean().default(false),
+  /** When true, always attach this note to every new user message even if its text matches the previous turn. */
+  always: z.boolean().optional(),
 });
 export type AiTurnNote = z.infer<typeof AiTurnNoteSchema>;
 
@@ -76,7 +78,7 @@ export function aiMessageWithTurnNotes(user: AiMessage, history: readonly AiMess
   for (const note of list) {
     const part = aiTurnNotePart(note);
     const told = lastNote(history, note.name);
-    if (told !== part && !(told === null && note.idle)) {
+    if (note.always === true || (told !== part && !(told === null && note.idle))) {
       parts.push({ kind: "text", text: part });
     }
   }

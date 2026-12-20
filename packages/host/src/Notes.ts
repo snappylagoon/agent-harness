@@ -1,5 +1,4 @@
 import type { AiTurnNote } from "@agent-harness/agent";
-import { AGENT_SESSION } from "@agent-harness/core";
 import { referencePathsOf, type runningChildren } from "@agent-harness/sessions";
 import type { Session, SessionConfig } from "@agent-harness/sessions";
 
@@ -11,6 +10,7 @@ import type { MeterReading } from "./MeterNote";
 import { NoteName, noteEnabled } from "./NoteName";
 import { projectNote } from "./ProjectBinding";
 import type { SessionBinding } from "./ProjectBinding";
+import { systemReminderNote } from "./SystemReminderNote";
 import type { SystemInfo } from "./SystemInfo";
 import { userNote } from "./UserNote";
 import { foldersNote } from "./Workspace";
@@ -62,12 +62,7 @@ export const NOTE_SOURCES: readonly NoteSource[] = [
   gated(NoteName.Git, gitNote),
   gated(NoteName.User, userNote),
   gated(NoteName.Meter, meterNote),
-  { name: NoteName.RunningChildren, build: async (context) => {
-    if (context.runningChildren === undefined) return null;
-    const children = await context.runningChildren();
-    const data = JSON.stringify(children).replaceAll("<", "\\u003c");
-    return { name: NoteName.RunningChildren, text: `<system-reminder>Current running child sessions: ${data}. Use ${AGENT_SESSION} without a target to refresh this list.</system-reminder>`, idle: false };
-  } },
+  { name: NoteName.SystemReminder, build: systemReminderNote },
 ];
 
 const NOTE_TIMEOUT_MS = 2000;

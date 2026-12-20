@@ -151,7 +151,7 @@ const ENTRIES = [
     enabled: false,
     inherits: true,
     options: SessionSummaryOptionsSchema,
-    optionDefaults: { over_ratio: 0.7, summarize_over_tokens: 120_000, keep_recent_turns: 2, keep_recent_batches: 3 },
+    optionDefaults: { over_ratio: 0.7, keep_recent_turns: 2, keep_recent_batches: 3 },
   }),
   entry({
     aspect: "summaries",

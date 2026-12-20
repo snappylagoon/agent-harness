@@ -26,6 +26,7 @@ export const AiCliLaunchSchema = z
     files: z.record(z.string(), z.string()).default({}),
     description: z.string(),
     modelEndpoint: z.boolean().default(false),
+    maxPromptTokens: z.number().int().positive().optional(),
   })
   .readonly();
 export type AiCliLaunch = z.infer<typeof AiCliLaunchSchema>;

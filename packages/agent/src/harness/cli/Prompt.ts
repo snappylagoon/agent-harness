@@ -2,12 +2,19 @@
 import { AiRole, aiIsNotePart, aiMessageSentText, aiMessageText, type AiMessage } from "@agent-harness/core";
 import type { AiAgentContext } from "../../records/Context";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
+import { OVER_RATIO } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";
 import { recalledIn, summariesOf } from "../../records/Messages";
 import { recalledText } from "../../records/Recall";
 import { aiSkillRender, aiSkillRendersWithoutInputs } from "../../skills/Skill";
 
-export const REPLAY_TOKENS = 60_000;
+const UNKNOWN_MODEL_REPLAY_TOKENS = 60_000;
+
+export type CliReplayLimits = {
+  readonly contextTokens?: number | null;
+  readonly maxPromptTokens?: number | null;
+  readonly maxOutputTokens?: number | null;
+};
 
 const SPOKEN: ReadonlySet<AiRole> = new Set([AiRole.USER, AiRole.ASSISTANT]);
 const NOTE_NAME = /^<note name="([^"]+)">/;
@@ -56,7 +63,11 @@ function inlineSkillTexts(context: AiAgentContext): string[] {
   return texts;
 }
 
-export function conversationPrompt(context: AiAgentContext): string {
+export function conversationPrompt(
+  context: AiAgentContext,
+  limits?: CliReplayLimits,
+  { replayHistory = true }: { readonly replayHistory?: boolean } = {},
+): string {
   const parts: string[] = [];
   const instructions = [
     ...(context.system !== null && aiMessageText(context.system) ? [aiMessageText(context.system)] : []),
@@ -68,27 +79,7 @@ export function conversationPrompt(context: AiAgentContext): string {
   const inTurn = new Set(context.turn.messages.map((m) => m.id));
   const summaries = new Set(summariesOf(context.messages).keys());
   const before = aiAgentContextSentMessages(context).filter((m) => m.id === null || !inTurn.has(m.id));
-  const said = before
-    .filter((m) => aiMessageSentText(m) && SPOKEN.has(m.role))
-    .map((m) => {
-      const summary = m.id !== null && summaries.has(m.id);
-      return { summary, line: summary ? aiMessageSentText(m) : `${m.role === AiRole.USER ? "User" : "Assistant"}: ${aiMessageSentText(m)}` };
-    });
-  const kept: string[] = [];
-  let room = REPLAY_TOKENS;
-  for (const one of [...said].reverse()) {
-    const cost = roughTextTokens(one.line);
-    if (!one.summary && cost > room) {
-      break;
-    }
-    room -= cost;
-    kept.unshift(one.line);
-  }
-  if (said.length > 0) {
-    const omitted = said.length - kept.length;
-    const note = omitted > 0 ? `(${omitted} earlier messages are left out: too long to repeat)\n` : "";
-    parts.push(`The conversation so far:\n${note}${kept.join("\n")}`);
-  }
+  const historyAt = parts.length;
   const recalled = recalledIn(context.turn.messages);
   if (recalled !== null && recalled.facts.length > 0) {
     parts.push(recalledText(recalled.facts));
@@ -99,5 +90,37 @@ export function conversationPrompt(context: AiAgentContext): string {
     parts.push(notes.join("\n\n"));
   }
   parts.push(first !== undefined ? aiMessageSentText(first) : "");
+  const prompt = parts.join("\n\n");
+  if (!replayHistory) return prompt;
+
+  const said = before
+    .filter((message) => SPOKEN.has(message.role) && aiMessageSentText(message))
+    .map((message) => message.id !== null && summaries.has(message.id)
+      ? aiMessageSentText(message)
+      : `${message.role === AiRole.USER ? "User" : "Assistant"}: ${aiMessageSentText(message)}`);
+  if (said.length > 0) {
+    const header = "The conversation so far:\n";
+    const omission = (count: number): string => `(${count} earlier messages are left out: too long to repeat)\n`;
+    const output = limits?.maxOutputTokens ?? context.settings.maxOutputTokens;
+    const window = limits?.contextTokens;
+    const promptLimit = limits?.maxPromptTokens;
+    const inputAllowance = window == null
+      ? (promptLimit == null ? null : promptLimit - output)
+      : Math.min(window - output, promptLimit ?? Infinity);
+    const promptBudget = inputAllowance === null ? null : Math.floor(inputAllowance * OVER_RATIO);
+    const framing = roughTextTokens(header + omission(said.length) + "\n\n");
+    let room = promptBudget === null ? UNKNOWN_MODEL_REPLAY_TOKENS : promptBudget - roughTextTokens(prompt) - framing;
+    if (room < 0) return prompt;
+    const kept: string[] = [];
+    for (let index = said.length - 1; index >= 0; index -= 1) {
+      const line = said[index]!;
+      const cost = roughTextTokens(line + "\n");
+      if (cost > room) break;
+      room -= cost;
+      kept.push(line);
+    }
+    const omitted = said.length - kept.length;
+    parts.splice(historyAt, 0, `${header}${omitted > 0 ? omission(omitted) : ""}${kept.reverse().join("\n")}`);
+  }
   return parts.join("\n\n");
 }

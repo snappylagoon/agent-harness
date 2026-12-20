@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
+import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
 import { BEDROCK_CONVERSE, OLLAMA, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
@@ -13,6 +13,7 @@ import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness
 import type { AiContent } from "@agent-harness/core/Messages";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { startModelGateway } from "../model-gateway";
+import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
@@ -213,8 +214,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return [];
   }
 
-  prompt(context: AiAgentContext): string | null {
-    return conversationPrompt(context);
+  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
+    const model = typeof options?.model === "string" ? options.model : null;
+    return conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)));
   }
 
   hostEnv(_plan: AiHostPlan): Record<string, string> {

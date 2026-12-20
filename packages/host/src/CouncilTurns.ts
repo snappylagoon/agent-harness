@@ -36,6 +36,7 @@ export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWo
     let releaseAbort: (() => void) | undefined;
     return {
       binding,
+      recordInputBeforePrepare: true,
       ...(legacy ? { runtime: { graph: "chat", harness: null } } : {}),
       config: {
         ...chairConfig,

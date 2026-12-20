@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
+import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
@@ -10,8 +10,9 @@ import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harn
 import { type IAiGenerator, resolvedAddress } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
+import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { startModelGateway } from "../model-gateway";
-import { CODEX_RECORDED_AGAINST, CodexApprovalPolicy, CodexSandbox, CodexTool, CodexModelRouteKind, type CodexModelRoute } from "./Protocol";
+import { CODEX_RECORDED_AGAINST, CodexApprovalPolicy, CodexSandbox, CodexTool, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
 import { CodexReader } from "./Reader";
 
 
@@ -186,8 +187,11 @@ export class CodexBinding implements IAiCliBinding {
     return [];
   }
 
-  prompt(context: AiAgentContext): string | null {
-    return conversationPrompt(context);
+  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
+    const route = options?.codexRoute as CodexModelRoute | undefined;
+    const model = route?.kind === CodexModelRouteKind.Account ? nativeCodexModelId(context.settings.modelId) ?? route.modelId : null;
+    const resuming = typeof options?.resume === "string" && options.resume !== "";
+    return conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), { replayHistory: !resuming });
   }
 
   parse(line: string): AiCliEvent[] {

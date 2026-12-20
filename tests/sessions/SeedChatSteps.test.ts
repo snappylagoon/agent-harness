@@ -10,23 +10,25 @@ import { ann, freshEnv } from "./ServicesCSupport";
 
 const EDITED = SessionConfigSchema.parse({ feedback: { collect: false } });
 
-describe("the chat type seeds with no step limit", () => {
+describe("the built-in chat settings", () => {
   test("the seed says maxSteps null", () => {
     expect(CHAT.config.agent?.budget).toEqual({ maxSteps: null });
   });
 
-  const cases: [string, typeof EDITED | null, "unchanged" | "drifted" | "seeded", unknown][] = [
+  const cases: [string, typeof EDITED, "unchanged" | "drifted" | "updated", unknown][] = [
     ["a type someone edited is left alone", EDITED, "drifted", undefined],
     ["a type already at the new seed is unchanged", CHAT.config, "unchanged", null],
+    ["the previous seed drops the 120k limit", CHAT.supersedes[0]!, "updated", null],
   ];
   test.each(cases)("%s", async (_name, before, outcome, steps) => {
     const { env } = await freshEnv(new ScriptedGenerator(answer("ok")));
     await createSessionType(env, { caller: ann, code: "chat", name: "Chat", description: "" }).catch(() => undefined);
-    await applySessionTypeSettings(env, { caller: ann, code: "chat", config: before!, runtime: CHAT.runtime, replace: true });
+    await applySessionTypeSettings(env, { caller: ann, code: "chat", config: before, runtime: CHAT.runtime, replace: true });
     const out = await seedSessionTypes(env, { caller: ann, definitions: [CHAT] });
     expect(out[outcome]).toEqual(["chat"]);
     const latest = await env.uow.sessionTypes.latestSettings("chat");
     expect(latest?.config.agent?.budget?.maxSteps).toBe(steps as never);
     expect(latest?.config.feedback?.collect).toBe(before === EDITED ? false : true);
+    expect(latest?.config.operations?.summaries?.options?.summarize_over_tokens).toBeUndefined();
   });
 });

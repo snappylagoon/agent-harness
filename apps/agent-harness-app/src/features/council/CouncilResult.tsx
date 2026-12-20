@@ -83,7 +83,7 @@ export function CouncilResult({ block, sessionId, clampKey }: { readonly block: 
           {dock && sessionIds.length > 0 ? <OpenSessionsBesideButton name="Council members" sessionIds={sessionIds} /> : null}
         </div>
         <TraceCollapsibleContent className="space-y-2">
-          <BlockBubble text={block.text} meta={[]} clampKey={clampKey} />
+          <BlockBubble text={run?.state.phase === RunPhase.Completed ? run.state.answer.text : block.text} meta={[]} clampKey={clampKey} />
           {run?.state.phase === RunPhase.Completed ? <CouncilReplyMetadata label="Chair" reply={run.state.answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} /> : null}
           {run === undefined ? null : <CouncilTotals run={run} />}
           {run === undefined ? null : <CouncilReplies run={run} dock={dock} />}

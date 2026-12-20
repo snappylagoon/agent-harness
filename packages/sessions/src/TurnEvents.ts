@@ -64,7 +64,7 @@ export class TurnEvents {
   async emit(
     schema: SessionEventSchema,
     fields: Readonly<Record<string, unknown>> = {},
-    options: { readonly at?: Date | null } = {},
+    options: { readonly at?: Date | null; readonly sessionEvent?: false } = {},
   ): Promise<void> {
     this.last += 1;
     const event = schema.parse({
@@ -75,7 +75,7 @@ export class TurnEvents {
       turnId: this.turnIdText,
       seq: this.last,
       at: options.at ?? this.clock(),
-      sessionId: String(this.session.id),
+      ...(options.sessionEvent === false ? {} : { sessionId: String(this.session.id) }),
       ...fields,
     });
     for (const sink of this.sinks) {

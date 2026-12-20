@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO, SUMMARIZE_OVER_TOKENS } from "@agent-harness/agent/default/Defaults";
+import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harness/agent/default/Defaults";
 import {
   ASPECT_IDS,
   ASPECTS,
@@ -78,7 +78,6 @@ describe("the operations table", () => {
   test("the summaries defaults are the ones the default graphs use", () => {
     expect(OPERATIONS["summaries.session"].optionDefaults).toEqual({
       over_ratio: OVER_RATIO,
-      summarize_over_tokens: SUMMARIZE_OVER_TOKENS,
       keep_recent_turns: KEEP_RECENT_TURNS,
       keep_recent_batches: KEEP_RECENT_BATCHES,
     });

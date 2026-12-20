@@ -13,7 +13,8 @@ export function chatGraph(config: SessionConfig): AiGraph {
   const facts = operationSettings(config.operations, OPERATIONS["memory.extract"].id);
   const turnSummary = operationSettings(config.operations, OPERATIONS["summaries.turn"].id);
   const options: ConversationGraphOptions = {
-    summarizeOver: summarize ? (summary.summarize_over_tokens || undefined) : null,
+    summarizeOver: summarize ? summary.summarize_over_tokens : null,
+    summarizeOverRatio: summarize ? summary.over_ratio : null,
     keepRecentTurns: summary.keep_recent_turns ?? KEEP_RECENT_TURNS,
     title: title.enabled,
     titleGuidance: title.options.guidance ?? null,

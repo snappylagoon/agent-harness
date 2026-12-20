@@ -18,8 +18,9 @@ batch). It does nothing until the size passes the threshold.
 
 1. **The threshold comes from the model.** `overRatio` (default 0.7) of the called model's context window (its card in the
    catalogue; 200,000 when the card cannot be read), less the call's own `maxOutputTokens`, which the reply needs. A fixed `over`
-   can be given as well: the lower of the two applies, so a fixed number never lets a small window overflow. The conversation
-   graph (`conversationGraph`) has both (`summarizeOver` 120,000 and `summarizeOverRatio` 0.7); the registry agent has the ratio.
+   can be given as well: the lower of the two applies. By default, the conversation graph and the registry agent use the
+   ratio alone. On startup, the built-in Chat settings upgrade from the previous 120,000-token cap if the settings still
+   match that built-in version. Customized settings keep their chosen cap.
 2. **The size is the provider's count, then a rough one.** The input plus output tokens of the last model call are the base (a
    summary makes that count stale). What was appended since, or all of it for a new conversation or a history loaded from
    storage, is counted by `AiTokenCounter` (`packages/core/src/Tokens.ts`). The default, `roughTokenCounter`, counts by character
@@ -95,18 +96,20 @@ it was (sessions never re-summarise what is stored). Verified by scenarios:
   not copied by a fork, and are never the source of truth. Sessions on the `operation` and `evaluation` kinds, and agents built
   from the registries, compact without writing them.
 
-## CLI harnesses (claude_code, pi, codex)
+## External harnesses
 
-A CLI runs its own loop and compacts its own history. We do not run `Summarize` for it (no graph), do not tell it our window, and
-never inject a summary into its own context. What we send is the prompt of `conversationPrompt`: the instructions, the
-conversation before this turn, what was recalled, and the user's message.
+An external harness runs its own loop and manages compaction. When Agha opens a new harness session, `conversationPrompt`
+packages the instructions, eligible prior messages, recalled memory, and the current request.
 
 - The conversation in that prompt is **what a model would be shown** (`aiAgentContextSentMessages`): a summary our own loop wrote
   in an earlier turn stands in for the messages it covers. Before this audit it was the raw transcript, so a session that moved
   from our loop to a CLI sent the covered messages **and** the summary (the earlier conversation twice).
 - Only what was **said** is replayed (user and assistant text), not tool traffic.
-- The replay is **bounded** (`REPLAY_TOKENS`, 60,000 rough tokens): the newest messages that fit, the summary always, with a line
-  saying how many earlier messages were left out. Without it a long session would outgrow the CLI's own window by replay alone.
+- The replay fits the newest messages, including any previous summary that fits, in 70% of the selected model's input allowance.
+  The allowance reserves reply space from the total window, or from the prompt limit when only that limit is known. Instructions, skills, recalled
+  memory, notes, and the current request take precedence. Models with unknown limits use a 60,000-token replay budget.
+- Codex and ACP sessions that resume a native conversation use the history already held by the harness. Agha replays earlier chat
+  when it starts a new native conversation.
 - A session that switches harness between turns is therefore consistent: the transcript is ours and whole; each harness is shown
   the part it needs.
 

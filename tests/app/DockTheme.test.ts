@@ -11,6 +11,7 @@ const SRC = join(APPS, readdirSync(APPS).find((name) => readdirSync(join(APPS, n
 const read = (file: string): string => readFileSync(join(SRC, file), "utf8");
 const dockCss = read("features/layout/dock-theme.css");
 const tabCss = read("components/ui/tab-look.css");
+const surfaceCss = read("layout/shell-surfaces.css");
 const appCss = read("index.css");
 const tokenCss = read("theme/tokens.css");
 
@@ -42,6 +43,23 @@ describe("dock theme", () => {
     }
     expect(tabCss.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(LITERAL_COLOUR);
     expect(appCss).toContain("tab-look.css");
+  });
+
+  test("split surfaces hide only their shared edges and preserve sash hover feedback", () => {
+    for (const [selector, edge] of [
+      [".dv-horizontal > .dv-view-container > .dv-view:not(:first-child)", "border-left-color: transparent;"],
+      [".dv-horizontal > .dv-view-container > .dv-view:not(:last-child)", "border-right-color: transparent;"],
+      [".dv-vertical > .dv-view-container > .dv-view:not(:first-child)", "border-top-color: transparent;"],
+      [".dv-vertical > .dv-view-container > .dv-view:not(:last-child)", "border-bottom-color: transparent;"],
+    ] as const) {
+      expect(surfaceCss).toContain(`.dock-theme .dv-split-view-container${selector} .dock-panel-frame > .main-surface`);
+      expect(surfaceCss).toContain(edge);
+    }
+    expect(tabCss).toContain(".dv-sash:hover::after");
+    expect(tabCss).toContain("background: var(--ring);");
+    expect(tabCss).toContain("width: 3px;");
+    expect(tabCss).toContain("height: 3px;");
+    expect(tabCss).toContain("transition: background-color 120ms;");
   });
 
   test("the library's popover level is set, or the overflow list of the tab strip paints under the strip and is invisible", () => {

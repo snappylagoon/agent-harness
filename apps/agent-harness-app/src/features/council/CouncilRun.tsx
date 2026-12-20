@@ -5,6 +5,7 @@ import type { CouncilQuestion, CouncilRun, Reply } from "@agent-harness/plugin-c
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { MessageContent } from "@/components/ui/message";
 import { Textarea } from "@/components/ui/textarea";
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { useFlag } from "../settings/Flags";
@@ -15,6 +16,8 @@ import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
 import { SESSIONS_ROUTE } from "../../screens/sessions/paths";
 import { BlockBubble } from "../chat/MessageBubble";
+import { MessageRow } from "../chat/MessageReveal";
+import { UserMessageBubble } from "../chat/UserMessageBubble";
 import { ReplyMetadata } from "../chat/ReplyMetadata";
 import { Markdown } from "../markdown/Markdown";
 import { formatElapsed, tokenLabel } from "../subagents/Rows";
@@ -155,8 +158,7 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
       <TraceCollapsibleTrigger chevron="after-title">
         <TraceLine><TraceIcon><UsersIcon /></TraceIcon><TraceTitle>Starting Council</TraceTitle><TraceChevron /></TraceLine>
       </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="space-y-2">
-        <Markdown>{run.focus}</Markdown>
+      <TraceCollapsibleContent className="space-y-2 text-sm">
         {memberSessions.length === 0 ? null : <ul className="space-y-1">
           {run.preset.members.map((member, index) => {
             const childId = run.memberSessions?.[index];
@@ -195,15 +197,29 @@ export function CouncilQuestionRow({ run, question, sessionId }: { readonly run:
   const member = run.preset.members[question.memberIndex];
   const label = `Question from Council${member?.role ? ` · ${member.role}` : ""}`;
   return <div className="space-y-2" data-slot="council-question">
-    <BlockBubble icon={UsersIcon} label={label} text={question.text} meta={[]} clampKey={question.id} open={open} onToggle={() => setOpen((current) => !current)} />
-    {!open ? null : question.status === CouncilQuestionStatus.Answered ? <p className="whitespace-pre-wrap text-sm">{question.reply}</p>
-      : question.status === CouncilQuestionStatus.Pending && run.state.phase === RunPhase.Deliberating ? <form className="space-y-2" onSubmit={(event) => {
-        event.preventDefault();
-        if (reply.trim() !== "" && !answer.isPending && !answer.isSuccess) answer.mutate(reply.trim());
-      }}>
-        <Textarea aria-label="Reply to Council" maxLength={COUNCIL_CONTEXT_LIMIT} rows={2} value={reply} disabled={answer.isPending || answer.isSuccess} onChange={(event) => setReply(event.target.value)} />
-        <Button type="submit" size="sm" disabled={reply.trim() === "" || answer.isPending || answer.isSuccess}>Reply to Council</Button>
-        {answer.isError ? <p role="alert">{messageOf(answer.error)}</p> : null}
-      </form> : null}
+    <Trace>
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger chevron="after-title">
+          <TraceLine><TraceIcon><UsersIcon /></TraceIcon><TraceTitle>{label}</TraceTitle><TraceChevron /></TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="space-y-2">
+          <BlockBubble text={question.text} meta={[]} clampKey={question.id} />
+          {question.status === CouncilQuestionStatus.Pending && run.state.phase === RunPhase.Deliberating ? <form className="space-y-2" onSubmit={(event) => {
+            event.preventDefault();
+            if (reply.trim() !== "" && !answer.isPending && !answer.isSuccess) answer.mutate(reply.trim());
+          }}>
+            <Textarea aria-label="Reply to Council" maxLength={COUNCIL_CONTEXT_LIMIT} rows={2} value={reply} disabled={answer.isPending || answer.isSuccess} onChange={(event) => setReply(event.target.value)} />
+            <Button type="submit" size="sm" disabled={reply.trim() === "" || answer.isPending || answer.isSuccess}>Reply to Council</Button>
+            {answer.isError ? <p role="alert">{messageOf(answer.error)}</p> : null}
+          </form> : null}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+    {question.status === CouncilQuestionStatus.Answered
+      ? <CouncilUserMessage id={question.id} text={question.reply} /> : null}
   </div>;
+}
+
+export function CouncilUserMessage({ id, text }: { readonly id: string; readonly text: string }) {
+  return <MessageRow align="end"><MessageContent><UserMessageBubble messageKey={`council:${id}:user`} text={text} /></MessageContent></MessageRow>;
 }

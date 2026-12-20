@@ -6,9 +6,9 @@ Choose **Council** from the **New session** dropdown or on the new-session scree
 
 Use **Presets** in the Council header to save the complete member roster and chair under one name. Loading a preset replaces the board. Saved presets are available in Council sessions and one-off runs for your account. The built-in Code Plan and Code Review presets use Agha for each member with distinct roles.
 
-A Council chat uses the selected chair as its lead agent. Each message starts one child session per member with the question, recent Council messages, and the selected skills and workspace references. After the members settle, the chair synthesizes their reports in the same chat turn. Expand **Message from Council** for the answer and individual replies. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
+A Council chat is a regular session with the selected chair as its lead agent. Your message appears in the transcript before Council starts. Each message starts one child session per member with the question, recent Council messages, and the selected skills and workspace references. After the members settle, the chair synthesizes their reports in the same chat turn. Expand **Message from Council** for the answer and individual replies. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
 
-Council chats use the first message to set a title when the session is untitled. Council children inherit the regular sub-agent step budget, which is unlimited by default.
+When automatic naming is enabled, Council chats use the first message to set an initial title before members respond. This title is saved even if the run fails. Council children inherit the regular sub-agent step budget, which is unlimited by default.
 
 Members using the internal harness run with Council's workspace read tools where configured. They can ask the person in chat for clarification. Installed harnesses run their selected agents with their own tool and approval settings.
 
@@ -22,7 +22,7 @@ Open **Skills** to search and change the card's selections without expanding the
 
 Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. The chair runs in a child session and launches the members under that session. You can keep chatting and use **Stop Council** to cancel the run.
 
-**Starting Council** appears in the transcript as an expandable tool row with the submitted input and live member sessions. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. Expand **Message from Council** to read the chair's answer. Open **Member replies** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
+The submitted message appears in a regular user bubble, followed by the expandable **Starting Council** tool row with the live member sessions. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. Expand **Message from Council** to read the chair's answer. Open **Member replies** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
 
 ## Presets
 

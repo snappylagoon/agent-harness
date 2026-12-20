@@ -6,6 +6,7 @@ import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FadeText } from "@/components/ui/fade-text";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { InlinePanel } from "../../features/models/ModelPicker";
@@ -70,7 +71,7 @@ export function EntityPicker(props: EntityPickerProps) {
   const face = (
     <>
       {leading}
-      <span className={cn("min-w-0 flex-1 truncate text-left", values.length === 0 && "text-muted-foreground")}>{selectedLabel ?? shown}</span>
+      <FadeText title={selectedLabel ?? shown} className={cn("flex-1 text-left", values.length === 0 && "text-muted-foreground")}>{selectedLabel ?? shown}</FadeText>
       <ChevronDownIcon aria-hidden />
     </>
   );
@@ -81,7 +82,7 @@ export function EntityPicker(props: EntityPickerProps) {
   if (variant === "popover") {
     return (
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={trigger ?? <Button type="button" variant="outline" id={id} role="combobox" aria-haspopup="listbox" aria-label={label} disabled={disabled} className="w-full justify-start" />}>{trigger === undefined ? face : undefined}</PopoverTrigger>
+        <PopoverTrigger render={trigger ?? <Button type="button" variant="outline" id={id} role="combobox" aria-haspopup="listbox" aria-label={label} disabled={disabled} className="w-full min-w-0 justify-start" />}>{trigger === undefined ? face : undefined}</PopoverTrigger>
         <PopoverContent align="start" initialFocus={input} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
           {chips === null ? null : <div className="max-h-24 overflow-y-auto border-b p-2">{chips}</div>}
           {list}
@@ -105,7 +106,7 @@ export function EntityPicker(props: EntityPickerProps) {
         aria-expanded={open}
         aria-label={label}
         disabled={disabled}
-        className="w-full justify-start"
+        className="w-full min-w-0 justify-start"
         onClick={() => setOpen(!open)}
         onKeyDown={backspace}
       >

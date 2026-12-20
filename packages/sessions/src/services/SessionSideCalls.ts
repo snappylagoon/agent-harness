@@ -13,10 +13,10 @@ import {
 } from "@agent-harness/agent";
 import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/operations/Chat";
 import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
-import { type AiCaller, type IAiGenerator, OPERATIONS, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
-import { OperationDecidedBy, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
+import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
+import { OperationDecidedBy, OperationRunStatus, OperationSkipReason, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
-import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
+import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
 import { operationHistoryOf } from "../OperationRuns";
 import type { SessionJournal } from "../SessionJournal";
 import type { JournalPolicy } from "../JournalPolicy";
@@ -63,6 +63,42 @@ export function emitThrough(env: SessionEnv, journal: SessionJournal, adjust: (r
   return async (event) => {
     await journal.recordRun(adjust(event.run), event.attempts as readonly OperationAttempt[], env.clock.now());
   };
+}
+
+export async function recordTitleFromInput(
+  env: SessionEnv,
+  session: Session,
+  journal: SessionJournal,
+  timelineId: string,
+  turnId: string,
+  message: AiMessage,
+): Promise<void> {
+  const text = firstSentence(aiMessageText(message));
+  if (text === "") return;
+  const current = await env.uow.sessions.get(session.id);
+  if (current === null || (current.title !== null && (current.title !== PROJECT_ORCHESTRATOR_TITLE || current.titleRunId !== null))) return;
+  const now = env.clock.now();
+  const operation = OPERATIONS["title.generate"];
+  await journal.recordRun({
+    id: newRunId(),
+    tenant: session.tenant,
+    sessionId: session.id,
+    timelineId,
+    turnId,
+    aspect: operation.aspect,
+    operation: operation.id,
+    trigger: OperationTrigger.Turn,
+    status: OperationRunStatus.Ok,
+    skipReason: null,
+    result: { text, address: FIRST_SENTENCE, usage: { inputTokens: 0, outputTokens: 0 } },
+    refs: {},
+    supersedesRunId: null,
+    settingsDigest: "",
+    inputDigest: "",
+    decidedBy: OperationDecidedBy.Executor,
+    startedAt: now,
+    finishedAt: now,
+  }, [], now);
 }
 
 const AFTERWARDS = {

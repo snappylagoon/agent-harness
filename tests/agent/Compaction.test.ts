@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
+import { textInTextOut } from "@agent-harness/core/models/Capabilities";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { Summarize } from "@agent-harness/agent/default/nodes/Operations";
@@ -9,6 +10,8 @@ import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/def
 import type { AiGraph } from "@agent-harness/agent/engine/Graph";
 import { compactedLoop } from "@agent-harness/plugin-agent/Host";
 import { compactionNode } from "@agent-harness/sessions/graphs/Compaction";
+import { chatGraph } from "@agent-harness/sessions/graphs/Chat";
+import { CHAT } from "@agent-harness/sessions/Seed";
 import { AiOutcome } from "@agent-harness/agent/engine/Node";
 import { aiAgentContextAppended, aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
 import { AiSummarizedExtension, AiSummaryFailedExtension } from "@agent-harness/agent/records/Messages";
@@ -230,6 +233,23 @@ describe("the compaction node", () => {
 
 describe("the compaction defaults are one set", () => {
   const nodeOf = (graph: AiGraph, name: string): Summarize => graph.nodes.get(name) as Summarize;
+
+  test.each([
+    [32_000, 22_300],
+    [922_000, 645_300],
+  ])("conversations and default chats compact at the model's limit for %i input tokens", async (contextTokens, expected) => {
+    class Model extends ScriptedGenerator {
+      override async capabilities() {
+        return textInTextOut({ contextTokens, outputTokens: 8_000 });
+      }
+    }
+    const generator = new Model();
+    const context = agentContext(conversation(), { turnLength: 1 });
+    const name = OPERATIONS["summaries.session"].id;
+    for (const graph of [conversationGraph(), chatGraph(CHAT.config)]) {
+      expect(await nodeOf(graph, name).threshold(context, generator)).toBe(expected);
+    }
+  });
 
   test("the conversation graph, a session type's graph and the registry agent keep the same recent turns and batches", () => {
     const conversation = nodeOf(conversationGraph(), OPERATIONS["summaries.session"].id);

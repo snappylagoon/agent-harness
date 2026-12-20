@@ -1,4 +1,4 @@
-import { BotIcon, CircleAlertIcon, EyeIcon, FileArchiveIcon, FileAudioIcon, FileCodeIcon, FileIcon, FileImageIcon, FileJsonIcon, FileLockIcon, FileSpreadsheetIcon, FileTerminalIcon, FileTextIcon, FileVideoIcon, FolderIcon, FolderOpenIcon, GlobeIcon, GraduationCapIcon, HammerIcon, ListTodoIcon, MessageCircleIcon, SearchIcon, SquarePenIcon, SquareTerminalIcon, WrenchIcon } from "lucide-react";
+import { BotIcon, CircleAlertIcon, EyeIcon, FileArchiveIcon, FileAudioIcon, FileCodeIcon, FileIcon, FileImageIcon, FileJsonIcon, FileLockIcon, FileSpreadsheetIcon, FileTerminalIcon, FileTextIcon, FileVideoIcon, FolderIcon, FolderOpenIcon, GlobeIcon, GraduationCapIcon, HammerIcon, ListTodoIcon, MessageCircleIcon, MessageCircleQuestionMarkIcon, SearchIcon, SquarePenIcon, SquareTerminalIcon, WrenchIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { ToolIconKind } from "../chat/ToolIcons";
@@ -38,7 +38,7 @@ export const TOOL_ICONS: Readonly<Record<ToolIconKind, LucideIcon>> = {
   [ToolIconKind.Search]: SearchIcon,
   [ToolIconKind.Web]: GlobeIcon,
   [ToolIconKind.Agent]: BotIcon,
-  [ToolIconKind.Ask]: MessageCircleIcon,
+  [ToolIconKind.Ask]: MessageCircleQuestionMarkIcon,
   [ToolIconKind.Todo]: ListTodoIcon,
   [ToolIconKind.Other]: WrenchIcon,
   [ToolIconKind.Alert]: CircleAlertIcon,

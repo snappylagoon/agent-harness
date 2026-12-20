@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import { conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent";
+import { conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
 import type { AiCliLaunch, AiCliRefusal } from "@agent-harness/agent/harness/cli/Route";
 import { AGHA_MCP_SERVER, BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
@@ -179,8 +179,8 @@ export class PiBinding implements IAiCliBinding {
     return directories.flatMap((directory) => ["--skill", directory]);
   }
 
-  prompt(context: AiAgentContext): string | null {
-    return conversationPrompt(context);
+  prompt(context: AiAgentContext, limits?: CliReplayLimits): string {
+    return conversationPrompt(context, limits);
   }
 
 

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
+import { FadeText } from "@/components/ui/fade-text";
 import { DefaultMark } from "@/components/ui/default-mark";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { assertNever } from "@agent-harness/client-sdk";
@@ -107,17 +108,16 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
   const face = (
     <>
       {effective === "" ? <Mark name="" /> : <Mark name={entry?.groupName ?? effective} icon={iconOf(entry, effective)} />}
-      <span title={title} className="min-w-0 truncate text-left">{title}</span>
+      <FadeText title={title} className="text-left">{title}</FadeText>
       {marked ? <DefaultMark /> : null}
-      <span className="flex-1" />
       {shown.offered ? null : <span className="shrink-0 text-xs text-muted-foreground">not offered</span>}
-      <ChevronDownIcon aria-hidden />
+      <ChevronDownIcon aria-hidden className="ml-auto" />
     </>
   );
   if (variant === "popover") {
     return (
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button type="button" variant="outline" id={id} aria-label={ariaLabel} disabled={disabled} className="w-full justify-start" />}>{face}</PopoverTrigger>
+        <PopoverTrigger render={<Button type="button" variant="outline" id={id} aria-label={ariaLabel} disabled={disabled} className="w-full min-w-0 justify-start" />}>{face}</PopoverTrigger>
         <PopoverContent align="start" initialFocus={input} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
           {content((address) => {
             onChange(address);
@@ -133,7 +133,7 @@ export function ModelPicker({ entries: choices, value, onChange, emptyLabel, def
   };
   return (
     <div className="flex w-full min-w-0 flex-col gap-1.5">
-      <Button ref={trigger} type="button" variant="outline" id={id} aria-label={ariaLabel} aria-expanded={open} disabled={disabled} className="w-full justify-start" onClick={() => setOpen(!open)}>
+      <Button ref={trigger} type="button" variant="outline" id={id} aria-label={ariaLabel} aria-expanded={open} disabled={disabled} className="w-full min-w-0 justify-start" onClick={() => setOpen(!open)}>
         {face}
       </Button>
       {open ? (

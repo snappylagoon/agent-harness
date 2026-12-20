@@ -23,6 +23,7 @@ import { aiCliExit, isAiCliExit, runProcess } from "./Process";
 import type { AiCliExit } from "./Process";
 import { isAiCliModelEndpointBinding, isAiCliRefusal, isAiRouteResolver } from "./Route";
 import type { AiCliLaunch, AiCliRefusal, AiHarnessProfile, IAiCliModelEndpoint } from "./Route";
+import type { CliReplayLimits } from "./Prompt";
 import type { AsyncQueue } from "../Queue";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
@@ -45,7 +46,7 @@ export interface IAiCliBinding extends IAiCliNaming {
 
   skillsArgv(directories: readonly string[]): string[];
 
-  prompt(context: AiAgentContext): string | null;
+  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string | null;
 
   parse(line: string): AiCliEvent[];
 
@@ -280,7 +281,9 @@ export class CliHarness extends AiSignalHarness {
     if (isAiCallError(resolved)) {
       return { code: AiErrorCode.CliRouteUnresolvable, message: resolved.message };
     }
-    return this.binding.route(resolved, scratch);
+    const launch = this.binding.route(resolved, scratch);
+    const maxPromptTokens = resolved.capabilities.input.maxTokens;
+    return isAiCliRefusal(launch) || !maxPromptTokens ? launch : { ...launch, maxPromptTokens };
   }
 
   private async *runCli(
@@ -349,7 +352,8 @@ export class CliHarness extends AiSignalHarness {
         route: launch !== null ? launch.description : null,
       });
       this.unrecognised = [];
-      const prompt = this.binding.prompt(context);
+      const limits = launch?.maxPromptTokens === undefined ? undefined : { maxPromptTokens: launch.maxPromptTokens };
+      const prompt = this.binding.prompt(context, limits, options);
       const stop = new AbortController();
       const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal);
       this.halt = (): void => {

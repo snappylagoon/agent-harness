@@ -11,6 +11,7 @@ import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { createScriptedAcpPeer, step, type PeerStep } from "../../packages/acp/src/testing";
 import { ANTIGRAVITY_DIALECT, AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions } from "@agent-harness/harnesses";
+import { agentContext, user as userMessage } from "../agent/EngineSupport";
 
 const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: false }, authMethods: [{ id: "cached_token", name: "Cached token" }] };
 const handshake = (init: unknown = INIT): PeerStep[] => [
@@ -58,6 +59,34 @@ async function collect(harness: AcpHarness, services: IAiHarnessServices): Promi
 }
 const kinds = (signals: readonly AiHarnessSignal[]) => signals.map((s) => s.signal);
 const endOf = (signals: readonly AiHarnessSignal[]) => signals.at(-1) as Extract<AiHarnessSignal, { signal: "harness_end" }>;
+
+test.each([true, false])("Antigravity uses the native replay window when model selection is accepted (%s)", async (accepted) => {
+  const model = "gemini-4-neon";
+  const { peer, duplex } = createScriptedAcpPeer({
+    role: "agent",
+    script: [
+      step.expect("initialize", undefined, { reply: INIT }),
+      step.expect("session/new", { cwd: "/work" }, { reply: { sessionId: "sess1" } }),
+      step.expect("session/set_mode", { sessionId: "sess1" }, { reply: {} }),
+      step.expect("session/set_config_option", { sessionId: "sess1", configId: "model", value: model },
+        accepted ? { reply: {} } : { error: { code: -32602, message: "Model unavailable" } }),
+      PROMPT,
+      END,
+    ],
+  });
+  const harness = new AcpHarness({
+    dialect: ANTIGRAVITY_DIALECT, cwd: "/work", model,
+    clientFactory: (options) => AcpClient.over(duplex, options),
+  });
+  const previous = userMessage("old", "Earlier detail. " + "word ".repeat(52_000));
+  const replay = agentContext([previous, userMessage("now", "Current request.")], { turnLength: 1 });
+  const signals: AiHarnessSignal[] = [];
+  for await (const signal of harness.signals(replay, stepOf(async () => false))) signals.push(signal);
+  expect(endOf(signals).status).toBe("completed");
+  await peer.done();
+  const prompt = peer.received.find((message) => "method" in message && message.method === "session/prompt");
+  expect(JSON.stringify(prompt).includes("Earlier detail.")).toBe(accepted);
+});
 
 const toolCall = (kind: string) =>
   step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call", toolCallId: "c1", title: "Write a.ts", kind, status: "pending", rawInput: { path: "a.ts" } } });

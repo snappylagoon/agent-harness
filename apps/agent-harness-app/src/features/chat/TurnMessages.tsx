@@ -1,4 +1,5 @@
 import { assertNever, isBackgroundJobHandle } from "@agent-harness/client-sdk";
+import { TurnTrigger } from "../../../../../packages/core/src/TurnTrigger";
 import { SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
@@ -8,16 +9,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ClampedContent } from "@/components/ui/clamped-content";
 import { CodeBlock, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
-import { CatalogueStatus } from "../editor/ReferenceTokens";
-import { SegmentType, splitMessageText } from "./MessageChips";
-import { ReferenceChip } from "./ReferenceChip";
-import { useKnownReferences } from "./useKnownReferences";
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { CouncilResult } from "../council/CouncilResult";
 import { COUNCIL_SESSION_TYPE, RunPhase, type CouncilRun } from "@agent-harness/plugin-council/Ui";
 import type { AgentBlock } from "./AgentBlocks";
-import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
+import { BlockBubble } from "./MessageBubble";
+import { UserMessageBubble } from "./UserMessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
 import { questionLabel } from "../subagents/Rows";
 import { LightbulbIcon } from "lucide-react";
@@ -72,16 +70,6 @@ function BashBlocks({ view, failed, callKey }: { readonly view: BashView; readon
         </CodeBlock>
       )}
     </>
-  );
-}
-
-function UserText({ text }: { readonly text: string }): ReactNode {
-  const catalogue = useKnownReferences();
-  if (catalogue.status !== CatalogueStatus.Ready) return <span>{text}</span>;
-  return (
-    <span>
-      {splitMessageText(text, catalogue).map((segment, index) => (segment.type === SegmentType.Text ? <Fragment key={index}>{segment.text}</Fragment> : <ReferenceChip key={index} kind={segment.kind} id={segment.id} label={segment.label} />))}
-    </span>
   );
 }
 
@@ -296,7 +284,8 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
   const userRow = (message: (typeof view.userMessages)[number], index: number): ReactNode => {
     if (message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined)) return null;
     const agent = index === 0 && userContent !== undefined ? { block: null, rest: message.text } : parseAgentBlock(message.text);
-    const text = agent.block === null ? message.text : agent.rest;
+    const deliveredCouncil = agent.block?.kind === AgentBlockKind.Council && view.trigger === TurnTrigger.JobResult;
+    const text = agent.block === null ? message.text : deliveredCouncil ? "" : agent.rest;
     return (
       <Fragment key={message.messageId ?? `u${index}`}>
         {agent.block === null ? null : asked && agent.block.kind === AgentBlockKind.Question ? (
@@ -323,11 +312,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 </div>
               )}
               {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
-                <MessageBubble side={BubbleSide.Right}>
-                  <ClampedContent messageKey={`${view.turnId}:${message.messageId ?? index}:user`}>
-                    <UserText text={text} />
-                  </ClampedContent>
-                </MessageBubble>
+                <UserMessageBubble messageKey={`${view.turnId}:${message.messageId ?? index}:user`} text={text} />
               ))}
               <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
               {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}

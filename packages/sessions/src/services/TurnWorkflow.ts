@@ -9,6 +9,7 @@ export interface TurnWorkflowInput {
 }
 
 export interface TurnWorkflow {
+  readonly recordInputBeforePrepare?: true;
   readonly binding?: SessionAgent | null;
   readonly config?: SessionConfig;
   readonly runtime?: SessionRuntime;

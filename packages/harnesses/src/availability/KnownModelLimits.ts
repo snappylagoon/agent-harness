@@ -55,13 +55,13 @@ const DOCUMENTED: Readonly<Record<string, DocumentedLimits>> = {
 const RETRIEVED_AT = "2026-12-20T00:00:00.000Z";
 const EFFORT_SUFFIX = /-(?:none|minimal|low|medium|high|xhigh|max)$/;
 
-function documentedFor(modelId: string): DocumentedLimits | undefined {
+export function documentedHarnessModelLimits(modelId: string): DocumentedLimits | undefined {
   return DOCUMENTED[modelId] ?? DOCUMENTED[modelId.replace(EFFORT_SUFFIX, "")];
 }
 
 /** Limits for an exact model identity the harness advertises; valid provenance names that same model id. */
 export function harnessModelLimits(modelId: string, kind: HarnessModelSource, harnessVersion?: string): HarnessModelLimits | undefined {
-  const values = documentedFor(modelId);
+  const values = documentedHarnessModelLimits(modelId);
   if (values === undefined) return undefined;
   const limit = (value: number | undefined, field: string): HarnessModelTokenLimit | undefined =>
     value === undefined ? undefined : { value, source: { kind, field, modelId, retrievedAt: RETRIEVED_AT, scope: "installed_model", ...(harnessVersion === undefined ? {} : { harnessVersion }) } };

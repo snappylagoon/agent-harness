@@ -1,4 +1,4 @@
-import { KEEP_RECENT_TURNS, SUMMARIZE_OVER_TOKENS } from "@agent-harness/agent/default/Defaults";
+import { KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
 import { HistoryStrategy, SessionConfigSchema, SessionRuntimeSchema } from "./records/Settings";
 import type { SessionConfig, SessionRuntime } from "./records/Settings";
 
@@ -19,20 +19,29 @@ export function sessionTypeDefinition(
   return { supersedes: [], ...init };
 }
 
+const chatDefaults = {
+  agent: { budget: { maxSteps: null } },
+  operations: {
+    title: { enabled: true },
+    memory: { enabled: true, operations: { recall: { enabled: true, options: { sources: "session" } } } },
+    summaries: { enabled: true, options: { strategy: HistoryStrategy.Summarize, keep_recent_turns: KEEP_RECENT_TURNS } },
+  },
+  feedback: { collect: true },
+};
+
 export const CHAT: SessionTypeDefinition = sessionTypeDefinition({
   code: "chat",
   name: "Chat",
   description: "A conversation a person has: its history is summarised as it grows, it is titled, and it remembers.",
   runtime: SessionRuntimeSchema.parse({ graph: "chat" }),
-  config: SessionConfigSchema.parse({
-    agent: { budget: { maxSteps: null } },
+  config: SessionConfigSchema.parse(chatDefaults),
+  supersedes: [SessionConfigSchema.parse({
+    ...chatDefaults,
     operations: {
-      title: { enabled: true },
-      memory: { enabled: true, operations: { recall: { enabled: true, options: { sources: "session" } } } },
-      summaries: { enabled: true, options: { strategy: HistoryStrategy.Summarize, summarize_over_tokens: SUMMARIZE_OVER_TOKENS, keep_recent_turns: KEEP_RECENT_TURNS } },
+      ...chatDefaults.operations,
+      summaries: { ...chatDefaults.operations.summaries, options: { ...chatDefaults.operations.summaries.options, summarize_over_tokens: 120_000 } },
     },
-    feedback: { collect: true },
-  }),
+  })],
 });
 
 export const EVALUATION: SessionTypeDefinition = sessionTypeDefinition({

@@ -1,17 +1,19 @@
 
-import { type AiAgent, type AiAgentConfig, aiMessageWithTurnNote, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
+import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, aiMessageWithTurnNote, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
+import { AiMessageAppendedEventSchema, type AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiRole, aiMessageFromText, OPERATIONS, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
+import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { SessionApprover } from "../Answers";
 import { isBuiltAgent } from "../Agents";
 import { holdTurnUnit } from "../TurnUnits";
-import { runAfterTurn } from "./SessionSideCalls";
+import { recordTitleFromInput, runAfterTurn } from "./SessionSideCalls";
 import { fittedTurns } from "../Context";
 import { SessionRefused } from "../Errors";
 import { graphKind } from "../graphs/Kinds";
@@ -200,6 +202,11 @@ export async function* executeClaimed(
       hooks: env.hooks,
     });
     const sourceJournal = journal;
+    // The agent still receives the recorded input, with any model-only workflow note.
+    let recordedInput: AiMessage | null = null;
+    const wasRecordedEarly = (event: AiAgentEvent): boolean =>
+      recordedInput !== null && event.kind === AiAgentEventKind.MessageAppended
+      && event.producedBy === AiMessageSource.Request && event.message.id === recordedInput.id;
     releaseUnit = holdTurnUnit(sessionId, uow);
     services = turnServices(env, sourceJournal, sessionId, turnId);
     if (env.agents === null) {
@@ -211,7 +218,9 @@ export async function* executeClaimed(
       binding,
       ...wakeOption(request.metadata),
       services: services.services,
-      commit: withReading(sourceJournal.commit, async (read) => await sourceJournal.reading(read)),
+      commit: withReading(async (event) => {
+        if (!wasRecordedEarly(event)) await sourceJournal.commit(event);
+      }, async (read) => await sourceJournal.reading(read)),
     });
     const builtAgentValue = isBuiltAgent(built) ? built : null;
     const made: AiAgent = isBuiltAgent(built) ? built.agent : built;
@@ -347,9 +356,24 @@ export async function* executeClaimed(
         context = rebuilt;
       }
       const permissions = aiPermissionSettingsNarrowed(made.defaults.permissions, effective.permissions);
+      if (workflow?.recordInputBeforePrepare && !run.signal.aborted) {
+        const original = typeof request.message === "string" ? aiMessageFromText(AiRole.USER, request.message) : request.message;
+        const messageId = original.id ?? turnId.replaceAll("-", "");
+        recordedInput = aiMessageWithId(aiMessageWithCaller(original, original.caller ?? request.caller), messageId);
+        if (await uow.messages.get(turnId, messageId) === null) {
+          await sourceJournal.record(recordedInput);
+          await events.emit(AiMessageAppendedEventSchema, {
+            message: recordedInput, messageId, index: history.length, producedBy: AiMessageSource.Request,
+          }, { sessionEvent: false });
+        }
+        if (policy.title && effective.operations?.title?.enabled !== false) {
+          await recordTitleFromInput(env, session, sourceJournal, timeline.id, turnId, recordedInput);
+        }
+      }
       const input = await workflow?.prepare(run.signal, () => run.cancel("the workflow was stopped"));
-      const message = input?.note === undefined ? request.message : aiMessageWithTurnNote(
-        typeof request.message === "string" ? aiMessageFromText(AiRole.USER, request.message) : request.message,
+      const submitted = recordedInput ?? request.message;
+      const message = input?.note === undefined ? submitted : aiMessageWithTurnNote(
+        typeof submitted === "string" ? aiMessageFromText(AiRole.USER, submitted) : submitted,
         history,
         input.note,
       );
@@ -372,10 +396,10 @@ export async function* executeClaimed(
     }
     agentRun.onEvent(events.saw);
     if (tracer !== null) {
-      agentRun.onEvent(tracer.sink);
+      agentRun.onEvent((event) => { if (!wasRecordedEarly(event)) return tracer.sink(event); });
     }
     if (publish !== null) {
-      agentRun.onEvent(publish);
+      agentRun.onEvent((event) => { if (!wasRecordedEarly(event)) return publish(event); });
     }
     run.attach(agentRun);
     services.activate();

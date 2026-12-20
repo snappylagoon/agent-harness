@@ -314,7 +314,9 @@ test("the project chat's New session menu starts a Council with the selected age
     const choices = within(await view.findByRole("group", { name: "Models" }));
     fireEvent.click(choices.getByRole("button", { name: /^Sonnet.*Token limits/ }));
     fireEvent.keyDown(view.getByLabelText("Reasoning level"), { key: "ArrowRight" });
-    expect(member.getByRole("button", { name: "Model" }).textContent).toContain("Sonnet Medium");
+    const model = member.getByRole("button", { name: "Model" });
+    expect(model.querySelector('[data-slot="fade-text"]')?.getAttribute("title")).toBe("Sonnet Medium");
+    expect(model.lastElementChild?.getAttribute("aria-hidden")).toBe("true");
     fireEvent.click(choices.getByRole("button", { name: /^Haiku.*Token limits/ }));
     expect((view.getByLabelText("Reasoning level") as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(choices.getByRole("button", { name: /^Sonnet.*Token limits/ }));
@@ -361,6 +363,11 @@ test("a Council member’s question follows the starting input in the transcript
   try {
     const ui = await chat(false, [], { connection: { mode: "demo", client, label: "Council fixture", dispose: () => client.close() } });
     const start = await ui.view.findByText("Starting Council");
+    const input = ui.view.getByText("Check the deployment");
+    expect(input.closest('[data-side="right"]')).not.toBeNull();
+    expect(input.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const questionLabel = ui.view.getByRole("button", { name: /Question from Council/ });
+    expect(questionLabel.querySelector('[data-slot="trace-line"]')).not.toBeNull();
     const question = await ui.view.findByText("Which environment?");
     expect(start.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(ui.form.queryByText("Which environment?")).toBeNull();

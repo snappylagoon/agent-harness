@@ -9,8 +9,11 @@ import {
   conversationPrompt,
 } from "@agent-harness/agent";
 import { AiResolvedTextSettingsSchema, AiRole, aiMessageFromText } from "@agent-harness/core";
+import { CodexBinding } from "@agent-harness/harnesses";
+import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
 import type { Context } from "@agent-harness/kernel";
+import { agentContext, user } from "./EngineSupport";
 
 describe("registryAgent harness cwd", () => {
   test.each([
@@ -32,6 +35,7 @@ describe("registryAgent harness cwd", () => {
       tools: { ids: () => [], get: () => undefined, list: () => [] },
       skills: { list: () => [] },
       prompts: { get: () => undefined, list: () => [] },
+      effect: () => undefined,
       get: () => undefined,
     } as unknown as Context;
 
@@ -49,6 +53,41 @@ describe("registryAgent harness cwd", () => {
 
 describe("conversationPrompt context forwarding", () => {
   const settings = AiResolvedTextSettingsSchema.parse({ modelId: "fake:model", maxOutputTokens: 1024 });
+
+  test.each([
+    ["small window", { contextTokens: 10_000 }, false],
+    ["large window", { contextTokens: 200_000 }, true],
+    ["large provider prompt limit", { maxPromptTokens: 200_000 }, true],
+    ["large window with a smaller prompt limit", { contextTokens: 200_000, maxPromptTokens: 10_000 }, false],
+    ["large context with most of it reserved for the reply", { contextTokens: 200_000, maxOutputTokens: 190_000 }, false],
+    ["unknown window", undefined, false],
+  ] as const)("replays the history that fits the %s", (_name, limits, includesOld) => {
+    const old = "Earlier detail. " + "word ".repeat(52_000);
+    const context = agentContext([user("old", old), user("recent", "Recent detail."), user("now", "Current request.")], { turnLength: 1 });
+    const prompt = conversationPrompt(context, limits);
+    expect(prompt.includes("Earlier detail.")).toBe(includesOld);
+    expect(prompt).toContain("Recent detail.");
+    expect(prompt.endsWith("Current request.")).toBe(true);
+  });
+
+  test("the current request takes priority over replay on a small model", () => {
+    const request = "Current request. " + "word ".repeat(2_000);
+    const context = agentContext([user("old", "Earlier detail. " + "word ".repeat(1_000)), user("now", request)], { turnLength: 1 });
+    const prompt = conversationPrompt(context, { maxPromptTokens: 4_000, maxOutputTokens: 200 });
+    expect(prompt).not.toContain("Earlier detail.");
+    expect(prompt.endsWith(request)).toBe(true);
+  });
+
+  test.each([false, true])("Codex account replay follows the native variant (resuming: %s)", (resuming) => {
+    const old = user("old", "Earlier detail. " + "word ".repeat(52_000));
+    const context = agentContext([old, user("now", "Current request.")], { turnLength: 1 });
+    const prompt = new CodexBinding().prompt(context, undefined, {
+      codexRoute: { kind: CodexModelRouteKind.Account, modelId: "gpt-6-luna" },
+      ...(resuming ? { resume: "native-thread" } : {}),
+    });
+    expect(prompt.includes("Earlier detail.")).toBe(!resuming);
+    expect(prompt.endsWith("Current request.")).toBe(true);
+  });
 
   test("includes inline skills (and skips on-demand skills) plus active turn notes across turns", () => {
     const turn1User = aiMessageWithTurnNotes(

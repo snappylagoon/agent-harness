@@ -295,16 +295,18 @@ export class AcpClient {
     }
   }
 
-  async setConfigOption(configId: string, value: string): Promise<void> {
+  async setConfigOption(configId: string, value: string): Promise<boolean> {
     const current = this.session;
-    if (current.phase !== AcpSessionPhase.Idle) return;
+    if (current.phase !== AcpSessionPhase.Idle) return false;
     try {
       await this.connection.request(AcpAgentMethod.SessionSetConfigOption, {
         sessionId: current.sessionId,
         configId,
         value,
       });
+      return true;
     } catch {
+      return false;
     }
   }
 

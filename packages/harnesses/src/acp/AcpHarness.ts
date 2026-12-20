@@ -51,6 +51,7 @@ import {
 } from "./AcpSignals";
 import { canCancel } from "./AcpSession";
 import type { AcpDialect } from "./Dialect";
+import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 
 export type AcpHarnessOptions = {
   readonly dialect: AcpDialect;
@@ -240,13 +241,14 @@ export class AcpHarness extends AiSignalHarness {
       if (antigravityPermissions !== null) {
         await client.setMode(antigravityPermissions.modeId);
       }
-      if (this.selectedModel !== null && this.selectedModel !== "") {
-        await client.setConfigOption("model", this.selectedModel);
-      }
+      const model = this.selectedModel;
+      const limits = model !== null && model !== "" && await client.setConfigOption("model", model)
+        ? documentedHarnessModelLimits(model)
+        : undefined;
       if (this.selectedThoughtLevel !== null && this.selectedThoughtLevel !== "") {
         await client.setConfigOption("thought_level", this.selectedThoughtLevel);
       }
-      const text = opened.resumed ? continuedConversationPrompt(context) : conversationPrompt(context);
+      const text = opened.resumed ? continuedConversationPrompt(context) : conversationPrompt(context, limits);
       void client.prompt(turnId, text).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
       yield* this.read(host, mapper);
     } finally {

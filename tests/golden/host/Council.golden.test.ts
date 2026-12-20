@@ -198,6 +198,7 @@ test("a Council session runs its saved agents on the first question and each fol
       await host.startTurn({ ...scope, message, ...(index === 0 ? { references: [{ kind: ContextReferenceKind.File, id: "design.txt" }] } : {}) });
       const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) =>
         sessionTurnStateTerminal(turn.turn.state) && turn.turn.depth === index + 1));
+      expect(item.messages.filter(({ message: one }) => one.role === AiRole.USER).map(({ message: one }) => aiMessageText(one))).toEqual([message]);
       expect(item.messages.filter(({ message: one }) => one.role === AiRole.ASSISTANT).map(({ message: one }) => aiMessageText(one))).toEqual([
         "The test answer.",
       ]);
@@ -216,6 +217,46 @@ test("a Council session runs its saved agents on the first question and each fol
     workspaceOf.mockRestore();
     await host.dispose();
     rmSync(workspace, { recursive: true, force: true });
+  }
+}, 20_000);
+
+test.each([true, false])("a Council saves its input before a failed run with automatic naming set to %s", async (enabled) => {
+  const host = await openCouncilHost();
+  const release = Promise.withResolvers<void>();
+  const input = "Compare the proposed designs";
+  try {
+    registerCouncilAgents(host, ["reviewer", "chair"]);
+    const port = host.councilPort;
+    spyOn(port, "invoke").mockImplementation(async () => {
+      await release.promise;
+      throw new Error("Member unavailable");
+    });
+    Object.defineProperty(host, "councilPort", { value: port });
+    const { session } = await host.createSession({ caller, labels: { [COUNCIL_SESSION_LABEL]: "true" } });
+    const scope = { caller, sessionId: session.id };
+    await host.updateSessionSettings({ ...scope, config: { operations: { title: { enabled } } } });
+    const agent = (agentId: string) => ({ kind: MemberKind.Agent, agentId, harness: HARNESS_NAME });
+    expect(await host.runCommand({
+      ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true,
+      arguments: { roster: JSON.stringify({ members: [agent("reviewer")], chair: agent("chair") }) },
+    })).toMatchObject({ ok: true });
+
+    await host.startTurn({ ...scope, message: input });
+    const started = await until(async () => {
+      const item = (await host.getTranscript(scope)).items[0];
+      return item?.messages.length ? item : undefined;
+    });
+    expect(started.messages.map(({ message }) => aiMessageText(message))).toEqual([input]);
+    if (enabled) {
+      await until(async () => (await host.getSession(scope)).session.title === input ? true : undefined);
+    }
+    release.resolve();
+    const ended = await until(async () => (await host.getTranscript(scope)).items.find(({ turn }) => sessionTurnStateTerminal(turn.state)));
+    expect(ended.messages.filter(({ message }) => message.role === AiRole.USER).map(({ message }) => aiMessageText(message))).toEqual([input]);
+    expect((await host.getSession(scope)).session.title).toBe(enabled ? input : null);
+  } finally {
+    release.resolve();
+    await host.dispose();
   }
 }, 20_000);
 

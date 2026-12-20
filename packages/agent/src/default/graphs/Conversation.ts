@@ -6,7 +6,7 @@ import { to } from "../../engine/Transition";
 import { Afterwards, Alongside, EXIT_GUARD, FactExtraction, FirstTitle, GENERATE, Summarize, Title, TurnSummary } from "../nodes";
 import type { Classify } from "../nodes";
 import { isFinalAnswer } from "../Rules";
-import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO, SUMMARIZE_OVER_TOKENS } from "../Defaults";
+import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "../Defaults";
 import { defaultGraph } from "./Default";
 
 export type ConversationGraphOptions = {
@@ -25,7 +25,6 @@ export type ConversationGraphOptions = {
 };
 
 export function conversationGraph(options: ConversationGraphOptions = {}): AiGraph {
-  const summarizeOver = options.summarizeOver === undefined ? SUMMARIZE_OVER_TOKENS : options.summarizeOver;
   const keepRecentTurns = options.keepRecentTurns ?? KEEP_RECENT_TURNS;
   const keepRecentBatches = options.keepRecentBatches === undefined ? KEEP_RECENT_BATCHES : options.keepRecentBatches;
   const title = options.title ?? true;
@@ -36,11 +35,11 @@ export function conversationGraph(options: ConversationGraphOptions = {}): AiGra
   let graph = defaultGraph();
 
   const ratio = options.summarizeOverRatio === undefined ? OVER_RATIO : options.summarizeOverRatio;
-  if (summarizeOver !== null || (options.summarizeOverRatio ?? null) !== null) {
+  if (options.summarizeOver !== null || (options.summarizeOverRatio ?? null) !== null) {
     graph = graph.before(
       GENERATE,
       new Summarize({
-        over: summarizeOver,
+        over: options.summarizeOver ?? null,
         overRatio: ratio,
         keepRecentTurns,
         keepRecentBatches,

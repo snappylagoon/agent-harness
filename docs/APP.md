@@ -378,6 +378,8 @@ The composer's footer shows what the session would send next against the window 
 
 ### The model selector
 
+Choose speech-to-text models in **Settings > Voice**. The chat composer excludes transcription-only offerings and keeps models that accept both audio and text.
+
 The composer's footer opens `ModelSelector` and the shared `ModelPicker` list: search, provider chips, model rows, favourites and a reasoning slider. Groups and marks identify the **serving provider**, using `providerId`, independently of the creator in `lab`. The shipped Luna offering belongs to **OpenRouter**, while its creator remains **OpenAI**. Direct offerings belong to **DeepSeek**. `core/models/ProviderDisplay.ts` owns friendly provider names; unknown/custom IDs display as their IDs. Addresses and catalogue keys are unchanged.
 
 - **Chips and search.** Favorites, All, then one chip per serving provider, fullest first and then by name. Pressing a selected chip keeps it. The composer remembers its chip in `agent-harness-model-filter`; form pickers use their own namespace. Obsolete creator chips fall back to Favorites or All. Search matches every word across name, address, provider and creator. Groups preserve row order; favourites preserve insertion order within each group. A star adds/removes an address in `agent-harness-model-favorites`.

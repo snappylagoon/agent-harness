@@ -72,6 +72,22 @@ test("discovered Ollama identities stay listed with unknown output limits and st
   expect((await getModel(host, { address: row.address })).address).toBe(row.address);
 });
 
+test("model listing keeps configured and discovered offerings when a provider is unreachable", async () => {
+  const providers = [
+    AiProviderSchema.parse({ id: "offline", protocol: "openai", modelSource: "discovered" }),
+    AiProviderSchema.parse({ id: "online", protocol: "openai", modelSource: "discovered" }),
+  ];
+  const host = hostOf(new InMemoryCatalogue({
+    providers,
+    providerModels: [AiProviderModelSchema.parse({ providerId: "offline", id: "configured" })],
+    discoverers: {
+      offline: async () => { throw new Error("connection refused"); },
+      online: async () => [AiProviderModelSchema.parse({ providerId: "online", id: "discovered" })],
+    },
+  }));
+  expect((await listModels(host)).map(row => row.address)).toEqual(["offline:configured", "online:discovered"]);
+});
+
 test.each(["local", "disabled", "missing"])("listing filters provider %s and respects enabled identities", async (providerId) => {
   const providers = [AiProviderSchema.parse({ id: "local", protocol: "openai" }), AiProviderSchema.parse({ id: "disabled", protocol: "openai", enabled: false })];
   const host = hostOf(new InMemoryCatalogue({ providers, providerModels: [

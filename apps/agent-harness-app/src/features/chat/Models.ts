@@ -1,6 +1,7 @@
 // The logic under the model selector, free of React: the offerings of `models.list` as entries (name, maker, supported reasoning
 // efforts), grouped by serving provider, filtered, with favourites, Ctrl+n shortcuts and reasoning carry-over.
 import { AI_REASONING_EFFORTS, LOCAL_REASONING_CHOICES, ReasoningChoiceKind as ReasoningKindValue, localReasoningChoice, providerDisplayName, reasoningChoices } from "@agent-harness/core/ModelSelection";
+import { AiFileMedium } from "@agent-harness/core/BrowserInput";
 import type { ReasoningChoiceKind, ReasoningChoiceState } from "@agent-harness/core/ModelSelection";
 export { ReasoningChoiceKind } from "@agent-harness/core/ModelSelection";
 import { harnessLimits, offeringLimits, metadataRefreshView } from "../models/Limits";
@@ -64,6 +65,13 @@ const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 
  */
 export function reasoningOf(capabilities: Readonly<Record<string, unknown>>): ReasoningChoiceState {
   return reasoningChoices(asRecord(asRecord(capabilities["input"])["reasoning"]));
+}
+
+export function isTranscriptionOnly({ capabilities }: Pick<OfferingLike, "capabilities">): boolean {
+  const input = asRecord(capabilities.input).modalities;
+  const output = asRecord(capabilities.output).modalities;
+  return Array.isArray(input) && input.includes(AiFileMedium.Audio) && !input.includes(AiFileMedium.Text)
+    && Array.isArray(output) && output.includes(AiFileMedium.Text);
 }
 
 export function entryOf(offering: OfferingLike): ModelEntry {

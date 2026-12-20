@@ -383,6 +383,33 @@ describe("InMemoryCatalogue", () => {
     expect(asked).toBe(1);
   });
 
+  test("concurrent lists share a discovery failure and discovery recovers after the cache interval", async () => {
+    const clock = new ManualClock();
+    const failure = new Error("provider unreachable");
+    let attempts = 0;
+    const catalogue = new InMemoryCatalogue({
+      providers: [discovered],
+      providerModels: [discoveredModel("configured")],
+      discoverers: {
+        disc: async () => {
+          attempts += 1;
+          if (attempts === 1) throw failure;
+          return [discoveredModel("live")];
+        },
+      },
+      clock,
+      ttlSeconds: 60,
+    });
+    const listing = () => catalogue.providerModels("disc").then(rows => rows.map(row => row.id));
+    expect(await Promise.all([listing(), listing()])).toEqual([["configured"], ["configured"]]);
+    await expect(catalogue.providerModel(parseProviderModel("disc:live"))).rejects.toBe(failure);
+    expect(attempts).toBe(1);
+
+    clock.advance(60);
+    expect(await listing()).toEqual(["live", "configured"]);
+    expect(attempts).toBe(2);
+  });
+
   test("a catalogued row wins over a discovered one, and a described one is asked last", async () => {
     const override = AiProviderModelSchema.parse({
       providerId: "disc",

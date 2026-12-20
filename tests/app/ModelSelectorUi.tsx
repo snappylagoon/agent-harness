@@ -115,6 +115,24 @@ export function modelSelectorTests(): void {
       expect(body.getByRole("button", { name: "Claude Sonnet 5.5" }).getAttribute("aria-current")).toBe("true");
     });
 
+    test("transcription-only models stay out of the composer even when saved on the session", async () => {
+      const address = "local:dictation";
+      const capabilities = (modalities: string[]) => ({ input: { modalities }, output: { modalities: ["text"] } });
+      const connection = withOfferings([
+        WIRE_SONNET,
+        { ...WIRE_SONNET, address, name: "Dictation only", capabilities: capabilities(["audio"]) },
+        { ...WIRE_SONNET, address: "demo:audio-chat", name: "Audio and text chat", capabilities: capabilities(["audio", "text"]) },
+      ]);
+      const { body, trigger, labelsNow } = await openSelector({ model: address }, connection);
+      const rows = within(await waitFor(() => body.getByRole("group", { name: "Models" })));
+      expect(rows.getByText("Audio and text chat")).toBeDefined();
+      expect(rows.getByText("Claude Sonnet 5.5")).toBeDefined();
+      expect(rows.queryByText("Dictation only")).toBeNull();
+      expect(trigger.textContent).toBe("Choose a model");
+      expect(body.queryByText("not offered")).toBeNull();
+      expect((await labelsNow()).model).toBe(address);
+    });
+
     test("there is no rail of makers", async () => {
       const { body } = await openSelector();
       expect(body.queryByRole("navigation", { name: "Model makers" })).toBeNull();

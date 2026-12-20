@@ -11,6 +11,14 @@ import type { MetadataRefresh, MetadataState } from "./Metadata";
 export type Discover = (provider: AiProvider) => Promise<AiProviderModel[]>;
 export type Describe = (provider: AiProvider, modelId: string) => AiProviderModel | null;
 
+const DiscoveryKind = { Ready: "ready", Failed: "failed" } as const;
+type Discovery = (
+  | { readonly kind: typeof DiscoveryKind.Ready; readonly models: ReadonlyMap<string, AiProviderModel> }
+  | { readonly kind: typeof DiscoveryKind.Failed; readonly error: unknown }
+);
+type DiscoverySnapshot = { readonly at: number; readonly result: Discovery };
+const NO_DISCOVERY: Discovery = { kind: DiscoveryKind.Ready, models: new Map() };
+
 export type InMemoryCatalogueOptions = {
   readonly providers?: Iterable<AiProvider>;
   readonly providerModels?: Iterable<AiProviderModel>;
@@ -33,7 +41,7 @@ export class InMemoryCatalogue implements IAiCatalogue {
   private readonly describers: Readonly<Record<string, Describe>>;
   private readonly clock: IClock;
   private readonly ttl: number;
-  private readonly discovered = new Map<string, { readonly at: number; readonly models: Map<string, AiProviderModel> }>();
+  private readonly discovered = new Map<string, DiscoverySnapshot>();
   private readonly discovering = new Map<string, AsyncLock>();
   private readonly metadata: ModelMetadataCache;
   private readonly metadataRefreshers: Readonly<Record<string, MetadataRefresh>>;
@@ -86,7 +94,9 @@ export class InMemoryCatalogue implements IAiCatalogue {
       await this.refreshMetadata(wanted.providerId);
       return this.withMetadata(catalogued);
     }
-    const found = (await this.discover(wanted.providerId)).get(address);
+    const discovery = await this.discover(wanted.providerId);
+    if (discovery.kind === DiscoveryKind.Failed) throw discovery.error;
+    const found = discovery.models.get(address);
     if (found !== undefined) {
       return found;
     }
@@ -97,7 +107,8 @@ export class InMemoryCatalogue implements IAiCatalogue {
 
   async providerModels(providerId: string): Promise<AiProviderModel[]> {
     await this.refreshMetadata(providerId);
-    const merged = new Map(await this.discover(providerId));
+    const discovery = await this.discover(providerId);
+    const merged = new Map(discovery.kind === DiscoveryKind.Ready ? discovery.models : undefined);
     for (const [address, model] of this.catalogued) {
       if (model.providerId === providerId) {
         merged.set(address, this.withMetadata(model));
@@ -148,11 +159,11 @@ export class InMemoryCatalogue implements IAiCatalogue {
     };
   }
 
-  private async discover(providerId: string): Promise<Map<string, AiProviderModel>> {
+  private async discover(providerId: string): Promise<Discovery> {
     const provider = this.providersById.get(providerId);
     const discover = this.discoverers[providerId];
     if (provider === undefined || discover === undefined || provider.modelSource !== AiModelSource.Discovered) {
-      return new Map();
+      return NO_DISCOVERY;
     }
     let mutex = this.discovering.get(providerId);
     if (mutex === undefined) {
@@ -163,11 +174,18 @@ export class InMemoryCatalogue implements IAiCatalogue {
       const now = this.clock.now().getTime() / 1000;
       const cached = this.discovered.get(providerId);
       if (cached !== undefined && now - cached.at < this.ttl) {
-        return cached.models;
+        return cached.result;
       }
-      const models = new Map((await discover(provider)).map((model) => [providerModelAddress(model), model]));
-      this.discovered.set(providerId, { at: now, models });
-      return models;
+      let result: Discovery;
+      try {
+        const models = new Map((await discover(provider)).map((model) => [providerModelAddress(model), model]));
+        result = { kind: DiscoveryKind.Ready, models };
+      } catch (error) {
+        console.warn(`Model discovery failed for ${providerId}. Configured offerings remain listed.`);
+        result = { kind: DiscoveryKind.Failed, error };
+      }
+      this.discovered.set(providerId, { at: this.clock.now().getTime() / 1000, result });
+      return result;
     });
   }
 }

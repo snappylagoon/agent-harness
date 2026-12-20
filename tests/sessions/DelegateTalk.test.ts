@@ -7,12 +7,15 @@ import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/age
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
+import { parseDelegateResults } from "@agent-harness/protocol";
 import { delegateTalkToolSpecs, delegateTalkTools } from "@agent-harness/sessions/DelegateTalkTools";
-import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionTurnState, newSessionJob, sessionMessageOf } from "@agent-harness/sessions/records/index";
+import { type Session, SessionMoveKind, SessionRequestKind, SessionState, type SessionTurn, SessionTurnState, newSessionJob, sessionMessageOf } from "@agent-harness/sessions/records/index";
 import { newTurnRequest, turnRequestStored } from "@agent-harness/sessions/services/TurnRunner";
+import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
+import { sendMessage } from "@agent-harness/sessions/services/SessionQueue";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { sourceOf } from "./ServicesCSupport";
-import { createSessionEnv } from "@agent-harness/sessions/services/Support";
+import { createSessionEnv, type SessionEnv } from "@agent-harness/sessions/services/Support";
 import { START, fresh, seedSession, seedTurn, userMessage } from "../db/support";
 
 
@@ -30,10 +33,11 @@ async function world(hooks: HookDispatcher | null = null) {
   const started: string[] = [];
   let released = 0;
   let opened = made.uow;
+  const envOf = (uow: SessionEnv["uow"]) => createSessionEnv({ uow, hooks, clock: made.clock, agents: sourceOf(new ScriptedGenerator(answer("ok")), { clock: made.clock }), heartbeatSeconds: 0, onTurnPending: (turnId) => void started.push(turnId) });
   const runtimes = delegateTalkTools({
     open: async () => ({ uow: opened, release: async () => void (released += 1) }),
     scrub: (text) => text.replace(/sk-[a-z0-9]{12,}/g, "[secret:detected:openai_key]"),
-    envOf: (uow) => createSessionEnv({ uow, hooks, clock: made.clock, agents: sourceOf(new ScriptedGenerator(answer("ok")), { clock: made.clock }), heartbeatSeconds: 0, onTurnPending: (turnId) => void started.push(turnId) }),
+    envOf,
     pollMilliseconds: 10,
   });
   const call = async (tool: string, input: Record<string, unknown>, from: { id: string } = lead.session, signal?: AbortSignal): Promise<AiToolOutcome> => {
@@ -64,7 +68,7 @@ async function world(hooks: HookDispatcher | null = null) {
     return job;
   };
   const leadTurn = async () => await turnOn(lead, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
-  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started, released: () => released, open: (uow: typeof made.uow) => void (opened = uow) };
+  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started, makeEnv: () => envOf(made.uow), released: () => released, open: (uow: typeof made.uow) => void (opened = uow) };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -116,6 +120,41 @@ describe("agent_message", () => {
     expect(current).not.toBeNull();
     expect(w.started).toEqual([current!.id]);
     expect((await w.made.uow.turns.onTimeline(w.child.timeline.id)).length).toBe(2);
+  });
+
+  test.each([
+    ["idle", SessionRequestKind.Message],
+    ["running", SessionRequestKind.Steer],
+  ] as const)("a completed follow-up reports when the lead is %s", async (leadState, kind) => {
+    const w = await world();
+    const origin = await w.leadTurn();
+    if (leadState === "running") await w.turnOn(w.lead, 2, { state: SessionTurnState.Running, claimedBy: "parent" });
+    await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
+    const job = await w.jobFor(origin, { state: "succeeded", output: "first", finishedAt: START });
+    w.text(await w.call(SEND_MESSAGE, { to: job.id, text: "Now check the tests." }));
+
+    const childTurn = (await w.made.uow.turns.current(w.child.session.id))!;
+    await executeTurn(w.makeEnv(), { turnId: childTurn.id });
+
+    const [report] = await w.made.uow.requests.ofSession(w.lead.session.id);
+    expect(report?.kind).toBe(kind);
+    expect(parseDelegateResults(aiMessageText(report!.content)).results).toEqual([
+      { job_id: childTurn.id, call_id: null, status: "done", session_id: w.child.session.id, issue: null, summary: "ok", text: "ok" },
+    ]);
+    expect(w.started).toEqual(leadState === "idle" ? [childTurn.id, report!.appliedToTurnId!] : [childTurn.id]);
+  });
+
+  test("a queued follow-up reports only when its own turn finishes", async () => {
+    const w = await world();
+    const env = w.makeEnv();
+    const first = await sendMessage(env, { caller: ann, sessionId: w.child.session.id, message: "Initial work" });
+    await w.made.uow.commit();
+    w.text(await w.call(SEND_MESSAGE, { to: w.child.session.id, text: "Follow-up" }));
+
+    const completed = await executeTurn(env, { turnId: first.turn!.id });
+    expect(await w.made.uow.requests.ofSession(w.lead.session.id)).toEqual([]);
+    await executeTurn(w.makeEnv(), { turnId: completed.nextTurn!.id });
+    expect(await w.made.uow.requests.ofSession(w.lead.session.id)).toHaveLength(1);
   });
 });
 

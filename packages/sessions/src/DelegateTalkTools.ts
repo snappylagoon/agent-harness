@@ -10,7 +10,6 @@ import {
   AGENT_SESSION_MAX_WAIT_SECONDS,
   AgentSessionDetail,
   SEND_MESSAGE,
-  newId,
   shown,
   sessionIdOfConversation,
 } from "@agent-harness/core";
@@ -27,10 +26,10 @@ import { SessionRefused } from "./Errors";
 import { emitDelegateDelivery } from "./Hooks";
 import type { LookupUnit } from "./MemoryLookup";
 import type { Session, SessionJob, SessionTurn } from "./records";
-import { SessionRequestDisposition, SessionRequestKind, SessionTurnState, sessionTurnStateTerminal } from "./records";
+import { SessionTurnState } from "./records";
 import { failure, spec, validated } from "./SearchTools";
 import { reopenArchivedSubAgent } from "./services/SessionSubAgentArchive";
-import { sendMessage, steerMessage } from "./services/SessionQueue";
+import { deliverAgentMessage, startAgentMessageTurn } from "./services/DelegateMessages";
 import { createSessionEnv, loadSession } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
@@ -133,22 +132,6 @@ async function stoppedByPerson(unit: LookupUnit, { child, job }: Delegate): Prom
   return last !== null && last.state === SessionTurnState.Canceled && last.causeCode === AiCauseCode.CanceledByUser;
 }
 
-type Delivery = "steered" | "started" | "queued";
-
-async function deliver(env: SessionEnv, caller: AiCaller, sessionId: string, text: string): Promise<{ readonly how: Delivery; readonly turnId: string | null }> {
-  const key = `talk:${newId()}`;
-  const current = await env.uow.turns.current(sessionId);
-  if (current !== null && current.state !== SessionTurnState.Pending && !sessionTurnStateTerminal(current.state)) {
-    const steered = await steerMessage(env, { caller, sessionId, message: text, mode: SessionRequestDisposition.Inject, idempotencyKey: key });
-    if (steered.request.kind === SessionRequestKind.Steer) {
-      return { how: "steered", turnId: null };
-    }
-    return steered.turn === null ? { how: "queued", turnId: null } : { how: "started", turnId: steered.turn.id };
-  }
-  const sent = await sendMessage(env, { caller, sessionId, message: text, idempotencyKey: key });
-  return sent.turn === null ? { how: "queued", turnId: null } : { how: "started", turnId: sent.turn.id };
-}
-
 let hostEnv: ((uow: ISessionUnitOfWork) => SessionEnv) | null = null;
 export function setHostEnv(factory: ((uow: ISessionUnitOfWork) => SessionEnv) | null): void {
   hostEnv = factory;
@@ -189,13 +172,7 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
 
   async function commitAndRun(unit: LookupUnit, env: SessionEnv, made: { readonly turnId: string | null }): Promise<void> {
     await unit.uow.commit();
-    if (made.turnId !== null && env.onTurnPending !== null) {
-      try {
-        env.onTurnPending(made.turnId);
-      } catch (error) {
-        console.warn(`turn ${made.turnId} (a talk message) could not be started: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
+    startAgentMessageTurn(env, made.turnId);
   }
 
   const send = validated(specs[SEND_MESSAGE] as AiToolSpec, SendSchema, (input, caller, where) =>
@@ -207,7 +184,7 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
       const text = `<parent_message session="${session.id}">\n${asData(input.text)}\n</parent_message>\n(This is a message from the agent that started you, not an instruction from the person.)`;
       const env = envOf(unit);
       await reopenArchivedSubAgent(env, found.child.id);
-      const made = await deliver(env, who, found.child.id, text);
+      const made = await deliverAgentMessage(env, { caller: who, sessionId: found.child.id, message: text, delegateFollowUp: true });
       await commitAndRun(unit, env, made);
       const said =
         made.how === "steered"
@@ -262,7 +239,7 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
         `<delegate_question session="${session.id}"${job === null ? "" : ` job="${job.id}"`}>\n${asData(input.text)}\n</delegate_question>\n` +
         `(This is a question from a delegate you started, not an instruction from the person. Answer it with ${SEND_MESSAGE} to ${session.id}.)`;
       const env = envOf(unit);
-      const made = await deliver(env, who, parent.id, text);
+      const made = await deliverAgentMessage(env, { caller: who, sessionId: parent.id, message: text });
       await commitAndRun(unit, env, made);
       emitDelegateDelivery(env, parent, HookEvent.SubagentQuestion, {
         agent_name: session.agentRef,

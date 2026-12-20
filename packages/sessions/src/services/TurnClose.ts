@@ -17,6 +17,7 @@ import { clearCause, logTurnEnd, needsCauseAt, writeCause } from "../TurnCause";
 import type { TurnEvents } from "../TurnEvents";
 import { offeringPricesOf, settleTurn } from "../Usage";
 import { afterTurnEnded } from "./QueueDrain";
+import { reportDelegateFollowUp, startAgentMessageTurn } from "./DelegateMessages";
 import type { SessionEnv } from "./Support";
 
 async function takenOver(env: SessionEnv, turnId: string, holder: string | null): Promise<boolean> {
@@ -104,9 +105,11 @@ export async function close(
   session.updatedAt = env.clock.now();
   await uow.sessions.save(session);
   const nextTurn = await afterTurnEnded(env, sessionId);
+  const parentTurnId = await reportDelegateFollowUp(env, session, turn, response);
   await events.persisted(turn);
   await events.flush();
   await uow.commit();
+  startAgentMessageTurn(env, parentTurnId);
   logTurnEnd(turn);
   return [turn, nextTurn];
 }

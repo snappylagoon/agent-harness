@@ -115,6 +115,7 @@ Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agent
 | `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
 
 - **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<delegate_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `agent_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
+- **Follow-up replies.** When a turn that received a lead message completes with a final answer, its answer is delivered to the lead as a delegate result and appears as a named row such as **Message from Explorer**. It is steered into a lead that can take a steer, or queued to run as a turn. A message taken by the original launch turn is covered by that launch's result.
 - **Stopped by the person.** `agent_message` is refused, with a clear error, for a child the person stopped: stopping is the person's decision and the lead may not undo it.
 - **Resuming.** A finished or failed child keeps its session, so a follow-up runs a new turn in it with the whole history; the lead need not repeat the brief.
 - **No limit is added.** Talking does not change the number of delegates running.

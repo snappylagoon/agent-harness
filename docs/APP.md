@@ -549,6 +549,8 @@ Every tool row in the chat (`ToolTrace`) starts with an icon that says what the 
 | search | search | `grep`, `glob`, `memory`, `session` |
 | web | globe | `http_get`, `browser_*` |
 | agent | bot | `agent_builder`, `agent_explorer`, `agent_reviewer`, `agent_message`, `agent_session`, `agent_ask_parent`. A launch with a child session shows the child avatar. |
+
+The send-message row uses the recipient’s name when it can be resolved, for example **Send message to Builder**. Click anywhere on its header to open or close the tool details.
 | ask | message circle | `ask_user_question`, any row waiting for an approval |
 | todo | list todo | `issue_*` |
 | other | wrench | every other tool: MCP tools (`mcp__*`), script tools, unknown names |

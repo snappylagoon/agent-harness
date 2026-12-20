@@ -1,4 +1,5 @@
 import { assertNever } from "@agent-harness/client-sdk";
+import { SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -129,8 +130,8 @@ function ToolTraceDetails({ tool, sessionId, turnId, shell, failed, agentCall }:
   );
 }
 
-export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure }: {
-  tool: ToolView; sessionId?: string; turnId?: string; disclosure?: { open: boolean; setOpen: (open: boolean) => void };
+export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recipientRef }: {
+  tool: ToolView; sessionId?: string; turnId?: string; disclosure?: { open: boolean; setOpen: (open: boolean) => void }; recipientRef?: string;
 }) {
   const shell = bashView(tool);
   const outcome = toolPresentationOutcome(tool, shell);
@@ -143,7 +144,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure }: {
   const input = requestInputOf(tool.name, tool.input);
   const Icon = TOOL_ICONS[iconKind];
   const base = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
-  const action = agentToolLabel(tool);
+  const action = agentToolLabel(tool, recipientRef);
   const starting = action === null && input !== "" && STARTING_TITLE.test(base);
   const title = action ?? (starting ? input : base);
   const agentCall = action !== null;
@@ -151,7 +152,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure }: {
   return (
     <Trace data-tool={tool.name} data-status={tool.status} data-outcome={outcome.status}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
-        <TraceCollapsibleTrigger chevron={agentCall ? "after-title" : undefined} aria-label={starting ? base : undefined} aria-description={action === null ? undefined : outcome.status.replaceAll("_", " ")}>
+        <TraceCollapsibleTrigger chevron={agentCall ? "after-title" : undefined} className={tool.name === SEND_MESSAGE ? "w-full" : undefined} aria-label={starting ? base : undefined} aria-description={action === null ? undefined : outcome.status.replaceAll("_", " ")}>
           <TraceLine status={agentCall && failed ? undefined : line.status} title={starting ? base : undefined}>
             <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
             <TraceTitle>{title}</TraceTitle>
@@ -230,6 +231,15 @@ export type TurnMessagesProps = {
 export function TurnMessages({ view, userContent, children, footer, userFooter, sessionType, sessionId, harnessName = null }: TurnMessagesProps) {
   const hint = stepsHint(view.state, view.error, sessionType);
   const delegationGroups = delegationGroupsOf(view);
+  const hasSend = Object.values(view.tools).some((tool) => tool.name === SEND_MESSAGE);
+  const recipients = useDelegatesOfRoot(hasSend && sessionId ? sessionId : null).query.data;
+  const recipientOf = (tool: ToolView): string | undefined => {
+    const target = tool.input.to;
+    if (tool.name !== SEND_MESSAGE || typeof target !== "string") return undefined;
+    const resolvedSession = /^Sent to (\S+?)(?:[.;]| \(job )/.exec(tool.output ?? "")?.[1];
+    return recipients?.find((one) => one.id === target || one.id === resolvedSession)?.agentRef
+      ?? [...delegationGroups.values()].flat().find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession)?.agentRef;
+  };
   const [openedCalls, setOpenedCalls] = useState<Readonly<Record<string, boolean>>>({});
   const setCallOpen = (callId: string, open: boolean) => setOpenedCalls((current) => ({ ...current, [callId]: open }));
   const [launchGroupChoices, setLaunchGroupChoices] = useState<readonly { open: boolean; members: ReadonlySet<string> }[]>([]);
@@ -357,7 +367,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
                 }
                 const tool = view.tools[part.callId];
                 return tool === undefined ? null : (
-                  <ToolTrace key={part.callId} tool={tool} sessionId={sessionId ?? ""} turnId={view.turnId} disclosure={
+                  <ToolTrace key={part.callId} tool={tool} recipientRef={recipientOf(tool)} sessionId={sessionId ?? ""} turnId={view.turnId} disclosure={
                     agentToolLabel(tool) === null ? undefined : { open: openedCalls[part.callId] ?? false, setOpen: (open) => setCallOpen(part.callId, open) }
                   } />
                 );

@@ -47,7 +47,7 @@ const REPOSITORIES = {
   traces: { add: true, get: true, save: true, ofTurn: true },
   usage: { record: true, remove: true, totalsOfTurns: true, recordContext: true, contextsOfTurns: true, callsOfTurns: true, reportByOperation: true },
   operationRuns: { insertRun: true, get: true, list: true, recent: true, attemptsFor: true, listAttempts: true, purgeOperationFeatures: true, agreement: true, calibration: true, latencyAndCost: true },
-  requests: { add: true, get: true, save: true, move: true, saveWhileQueued: true, locked: true, nextSeq: true, byKey: true, queued: true, answers: true, steers: true, depth: true, ofSession: true, expired: true },
+  requests: { add: true, get: true, save: true, move: true, saveWhileQueued: true, locked: true, nextSeq: true, byKey: true, queued: true, answers: true, steers: true, depth: true, ofSession: true, appliedTo: true, expired: true },
   jobs: { add: true, get: true, save: true, listBySession: true, running: true, runningOf: true, finish: true, markLost: true, claimDelivery: true, recordDelivery: true, undelivered: true },
   approvalAsks: { add: true, get: true, save: true, ofRoot: true, pendingOf: true, pendingCounts: true, pending: true, close: true },
   sessionFiles: { add: true, get: true, listBySession: true, countBySession: true, setMessage: true, markDeleted: true, countRefs: true, deleteForSession: true, unreferenced: true, purgeByBlob: true, claimIngest: true, lockIngest: true, setIngest: true, recordIngestFailure: true, releaseIngest: true, ingestCounts: true },

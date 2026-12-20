@@ -26,7 +26,9 @@ plugins:
     options: { url: "libsql:./data/agent.db" }
   - id: data
     module: ./packages/plugin-data/src/Data.ts
-    options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600 }
+    options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600, apiAllow: ["council/presets", "council/runs"] }
+  - id: council
+    module: "@agent-harness/plugin-council/Council"
 
   # --- session-side seams: one provider each, read by the session env and by the search tools (docs/HOST.md) ---
   # The ONE home of the embedding model, for facts, history search, recall and the drain. `none` (the default): search by words,

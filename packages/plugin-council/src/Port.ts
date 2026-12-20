@@ -1,0 +1,39 @@
+import type { AiCaller } from "@agent-harness/core";
+
+import type { Member } from "./Config";
+import type { Reply } from "./Run";
+
+export interface CouncilOrigin {
+  readonly sessionId: string;
+  readonly timelineId: string;
+  readonly turnId: string | null;
+  readonly caller: AiCaller;
+}
+
+export interface CouncilBrief {
+  readonly origin: CouncilOrigin;
+  readonly context: string;
+  readonly model: string | null;
+}
+
+export interface CouncilInvocation {
+  readonly runId: string;
+  readonly origin: CouncilOrigin;
+  readonly member: Member;
+  readonly instructions: string;
+  readonly prompt: string;
+  readonly signal: AbortSignal;
+}
+
+export interface CouncilDelivery {
+  readonly runId: string;
+  readonly origin: CouncilOrigin;
+  readonly topic: string;
+  readonly answer: string;
+}
+
+export interface CouncilPort {
+  prepare(input: { readonly sessionId: string; readonly caller: AiCaller }): Promise<CouncilBrief>;
+  invoke(input: CouncilInvocation): Promise<Reply>;
+  deliver(input: CouncilDelivery): Promise<void>;
+}

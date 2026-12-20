@@ -50,6 +50,7 @@ const contribute = row(TierRule.AskOnce, TierRule.AskOnce, TierRule.AskEachVersi
 const intercept = row(TierRule.Ask, TierRule.Ask, TierRule.Ask);
 const hostScoped = row(TierRule.Ask, TierRule.WorkerOnly, TierRule.Refused);
 const hostRisk = row(TierRule.AskHighRisk, TierRule.WorkerOnly, TierRule.Refused);
+const bundledOnly = row(TierRule.Refused, TierRule.Refused, TierRule.Refused);
 
 /** The tier-by-capability table of docs/PLUGIN_CAPABILITIES.md, as data. */
 export const CAPABILITY_POLICY: Record<PluginCapabilityName, Row> = {
@@ -75,6 +76,8 @@ export const CAPABILITY_POLICY: Record<PluginCapabilityName, Row> = {
   browser_automation: hostRisk,
   computer_automation: hostRisk,
   dictation: hostRisk,
+  [PluginCapability.InvokeModels]: bundledOnly,
+  [PluginCapability.SpawnDelegates]: bundledOnly,
   // marketplace: worker only (w9), plus an operator allow once w9 lands
   mcp_servers: hostRisk,
   replace_prompt: row(TierRule.Ask, TierRule.OperatorAllow, TierRule.Refused),

@@ -31,6 +31,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, how `agha acp` works, editor settings for Zed and JetBrains, test with the fake peer |
 | [AGENT_SESSIONS.md](AGENT_SESSIONS.md) | Sessions, timelines, turns, branching, regenerate, feedback, tenancy |
 | [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md) | Background jobs, and sub-agents that run in sessions of their own |
+| [COUNCIL.md](COUNCIL.md) | Background `/council` runs, presets, members, and answers in chat |
 | [EVENT_BUS.md](EVENT_BUS.md) | The event bus package: envelope, topics, `Bus`, `MemoryBus`, durable consumers (phase E0), `StoredBus` (E1), what the host publishes and the watches over the bus (E2), the desktop app on the bus (E4), and the test that proves each review problem and done-when item (E7) |
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | The `notifications` package: the rules table, channels (inbox, OS, webhook), preferences, de-duplication and coalescing, presence and the one-client OS notice, `notifications.*` and `presence.set`, the app inbox and badge |
 | [WEBHOOKS.md](WEBHOOKS.md) | Webhooks, both ways: outbound subscriptions (the signed request, how to verify it, the retry table, the delivery log, auto-disable, the SSRF rules) and inbound hooks (`POST /api/v1/hooks/<name>`, the signature and 5 minute window, the seen-id table, status codes, `external.<name>.received`) |

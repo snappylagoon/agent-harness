@@ -1,0 +1,106 @@
+import { afterAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { BuiltinTool, FileReadOp } from "@agent-harness/agent";
+import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
+import type { IHost } from "@agent-harness/host";
+import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
+import { MemberKind, type CouncilInvocation } from "@agent-harness/plugin-council";
+import { StaticAgentSource } from "@agent-harness/sessions/Agents";
+import { SessionTurnState } from "@agent-harness/sessions/records";
+import { freshEnv } from "../sessions/ServicesCSupport";
+import { ScriptedGenerator, SlowModel, answer, delegateAgent, noteTool, toolCall } from "../sessions/SubAgentSupport";
+
+const root = mkdtempSync(join(tmpdir(), "council-boundary-"));
+writeFileSync(join(root, "review.txt"), "inspectable council fixture");
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+async function world(generator = new ScriptedGenerator(answer("reviewed")), externalHarness = false) {
+  const made = await freshEnv(generator);
+  const saved: string[] = [];
+  const parsed = parseAgentYaml("version: 1\nagent: reviewer\ndescription: Review\ninstructions: Inspect.\n");
+  if (!parsed.ok) throw new Error("Invalid fixture agent");
+  const env = {
+    ...made.env,
+    agents: new StaticAgentSource((_session, _config, commit) => {
+      const agent = delegateAgent("reviewer", generator, {
+        commit, tools: [noteTool(saved)],
+        delegates: [{ name: "nested", description: "A nested delegate", agent: delegateAgent("nested", new ScriptedGenerator(answer("nested"))) }],
+      });
+      return externalHarness ? agent.withHarness({ name: "external" } as never) : agent;
+    }),
+    agentCatalog: { get: () => ({ definition: parsed.definition, revision: parsed.revision, missing: () => ({ skills: [], tools: [], mcp: [] }) }) },
+    delegateLifecycle: {
+      prepare: async () => { throw new Error("Member must not enter delegate delivery lifecycle"); },
+      resultNotes: async () => { throw new Error("Member must not deliver independently"); },
+    },
+  };
+  const host = {
+    tenant: made.session.tenant,
+    sessionWorkspace: async () => ({ path: root, exists: true }),
+    withEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),
+  } as unknown as IHost;
+  const input: CouncilInvocation = {
+    runId: "council-test", origin: { sessionId: made.session.id, timelineId: made.timeline.id, turnId: null, caller: AiCallerSchema.parse({ id: made.session.ownerId }) },
+    member: { kind: MemberKind.Agent, agentId: "reviewer" }, instructions: "", prompt: "Review", signal: new AbortController().signal,
+  };
+  return { ...made, host, input, saved };
+}
+
+test("Council replaces catalog and nested tools with confined file reads and returns the child", async () => {
+  const model = new ScriptedGenerator(toolCall(BuiltinTool.FileRead, { input: { op: FileReadOp.Read, path: "review.txt" } }), answer("reviewed"));
+  const { host, input, uow, session } = await world(model);
+  const reply = await invokeCouncilDelegate(host, input);
+  expect(reply).toMatchObject({ text: "reviewed", childSessionId: expect.any(String) });
+  expect(model.requests[0]!.tools?.flatMap((tool) => "function" in tool ? [tool.function.name] : []).sort()).toEqual([BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep].sort());
+  expect(JSON.stringify(model.requests[1])).toContain("inspectable council fixture");
+  expect((await uow.sessions.childrenOf(session.id, { parentTurnId: null })).map((child) => child.id)).toEqual([reply.childSessionId!]);
+});
+
+test.each([BuiltinTool.Bash, BuiltinTool.FileWrite, BuiltinTool.HttpGet, "save_note", "nested"])("Council refuses an unoffered %s call", async (name) => {
+  const model = new ScriptedGenerator(toolCall(name, { input: { text: "write", command: "write", path: "review.txt", content: "write" } }), answer("done"));
+  const { host, input, saved } = await world(model);
+  await invokeCouncilDelegate(host, input).catch(() => undefined);
+  expect(saved).toEqual([]);
+  expect(model.requests[0]!.tools?.some((tool) => "function" in tool && tool.function.name === name)).toBe(false);
+});
+
+test("Council file reads cannot leave the authorized workspace", async () => {
+  const model = new ScriptedGenerator(toolCall(BuiltinTool.FileRead, { input: { op: FileReadOp.Read, path: "../outside.txt" } }), answer("done"));
+  const { host, input } = await world(model);
+  await invokeCouncilDelegate(host, input).catch(() => undefined);
+  expect(JSON.stringify(model.requests[1])).toContain("outside_root");
+});
+
+test("Council rejects an external harness before the model runs", async () => {
+  const model = new ScriptedGenerator(answer("must not run"));
+  const { host, input } = await world(model, true);
+  await expect(invokeCouncilDelegate(host, input)).rejects.toThrow("internal tool boundary");
+  expect(model.calls).toBe(0);
+});
+
+test.each(["caller", "tenant", "timeline", "canceled"])("Council rejects invalid %s authority before creating a child", async (kind) => {
+  const { host, input, uow, session } = await world();
+  const controller = new AbortController();
+  if (kind === "canceled") controller.abort();
+  const origin = { ...input.origin, ...(kind === "caller" ? { caller: AiCallerSchema.parse({ id: "someone-else" }) } : {}), ...(kind === "timeline" ? { timelineId: "stale-timeline" } : {}) };
+  if (kind === "tenant") Object.defineProperty(host, "tenant", { value: "other-tenant" });
+  await expect(invokeCouncilDelegate(host, { ...input, origin, signal: controller.signal })).rejects.toThrow();
+  expect(await uow.sessions.childrenOf(session.id, { parentTurnId: null })).toEqual([]);
+});
+
+test("Council cancellation stops an executing child", async () => {
+  const model = new SlowModel(100, answer("late"));
+  const { host, input, uow, session } = await world(model);
+  const controller = new AbortController();
+  const running = invokeCouncilDelegate(host, { ...input, signal: controller.signal });
+  const settled = running.then(() => false, () => true);
+  await model.started;
+  controller.abort();
+  expect(await settled).toBe(true);
+  const [child] = await uow.sessions.childrenOf(session.id, { parentTurnId: null });
+  expect(child).toBeDefined();
+  expect((await uow.turns.onTimelines([child!.activeTimelineId!])).get(child!.activeTimelineId!)?.at(-1)?.state).toBe(SessionTurnState.Canceled);
+});

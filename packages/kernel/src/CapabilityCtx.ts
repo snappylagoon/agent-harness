@@ -50,6 +50,8 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.BrowserAutomation,
   PluginCapability.ComputerAutomation,
   PluginCapability.Dictation,
+  PluginCapability.InvokeModels,
+  PluginCapability.SpawnDelegates,
   PluginCapability.ReplacePrompt,
   PluginCapability.ReplaceSeam,
 ]);

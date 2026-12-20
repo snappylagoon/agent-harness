@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CouncilProgress } from "../council/CouncilRun";
 
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
@@ -33,10 +34,11 @@ export type ComposerContextMenuProps = {
   readonly picker: ReactNode;
   /** Inline queue card; stays mounted behind a picker so its expansion is retained. */
   readonly queue?: ReactNode;
+  readonly council?: ReactNode;
   readonly ctx: SessionSlotContext;
 };
 
-export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, ctx }: ComposerContextMenuProps) {
+export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, council, ctx }: ComposerContextMenuProps) {
   const held = heldOfMenu(menu);
   const holds = held !== null && ask !== null && ask.askId === held.askId;
   const card = (): ReactNode => {
@@ -54,6 +56,8 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
       {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
       {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
       {showsPicker(menu) ? picker : null}
+      {holds || showsPicker(menu) ? null : council}
+      <CouncilProgress sessionId={ctx.sessionId} />
       <Slot slot={UiSlot.ChatComposerContextMenu} ctx={ctx} />
     </div>
   );

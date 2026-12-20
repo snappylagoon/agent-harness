@@ -1,4 +1,4 @@
-Status: Proposed
+Status: Implemented in `feat/council-plugin`. G66 covers chat delivery, composer overrides, run transitions, and confined agent members.
 
 # Council plugin implementation plan
 
@@ -7,7 +7,7 @@ Status: Proposed
 - `@agent-harness/plugin-council` owns presets, runs, member execution, and Council UI.
 - `/council` starts background work in the current chat. The person keeps chatting and gets one attributed Council answer in the same conversation.
 - A **member** is a model or agent. The **chair** combines member replies. A **preset** supplies members, roles, and the kind of answer to produce.
-- First release includes model members and read-only agent members. Assumption for the agent slice is that the host can enforce the read-only tool set on the selected runtime.
+- First release includes model members and agents using the internal harness with a confined file-read, glob, and grep runtime.
 
 ## 2. Current flow
 
@@ -48,20 +48,21 @@ Background delegate → SessionDelegateRunner → SessionJobs.deliverJob
 | Any active state | Worker lost | `failed` with saved replies |
 
 - Use one reducer with separate member states. Mark pending members timed out at the deadline and ignore stale events from earlier attempts.
-- Track delivery separately with the existing job delivery record. Recover a saved answer pending delivery without rerunning the chair.
+- Track delivery as pending, delivered, or failed on a completed run. Retry a saved answer through the turn queue using the same deduplication key.
 
 ## 4. Owners
 
 | Owner | Change | Proof |
 | --- | --- | --- |
-| Council plugin | Declare `presets`, `runs`, and `responses` in plugin data. Publish committed changes through existing plugin-data events. Retain the mounted plugin entry while a run is active so disabling Council drains existing runs. | Saved details reload, subscribers see committed updates, and disabling during a run still allows its answer to arrive. [Task Board lease](../../packages/plugin-task-board/src/TaskBoard.ts) |
-| Host | Add a capability-gated model port for cancellable, metered calls. Add a narrow delegate port around the session runner for bounded, read-only child sessions. Reuse job delivery for the typed Council result. | Model and delegate calls enforce caller scope and limits. Only the chair's result reaches the parent chat. [Model catalogue](../../packages/plugin-providers/src/Resolve.ts) · [SessionDelegateRunner](../../packages/sessions/src/services/SessionSubAgents.ts) |
-| App | Extend the existing composer context menu and transcript, and contribute run details and settings through plugin UI. | The menu, progress, answer, and child links work through the normal chat entry point. [Composer context menu](../../apps/agent-harness-app/src/features/chat/ComposerContextMenu.tsx) |
+| Council plugin | Store presets and runs in plugin data. Keep member states and replies in the run record so one versioned write saves each transition. Retain the mounted plugin entry until a run settles. | Saved details reload and subscribers see committed updates. [Task Board lease](../../packages/plugin-task-board/src/TaskBoard.ts) |
+| Host | Gate model calls and read-only child sessions with explicit capabilities. Route the Council result through the existing turn queue. | Model and delegate calls enforce caller scope and limits. Only the chair's result reaches the parent chat. [Model catalogue](../../packages/plugin-providers/src/Resolve.ts) · [SessionDelegateRunner](../../packages/sessions/src/services/SessionSubAgents.ts) |
+| App | Extend the existing composer context menu and transcript. Gate run progress, details, and settings on Council availability. | The menu, progress, answer, and child links work through the normal chat entry point. [Composer context menu](../../apps/agent-harness-app/src/features/chat/ComposerContextMenu.tsx) |
 
 ## 5. Build order
 
-- [ ] **Chat slice** — Trace command launch from an active chat and prove job delivery can render an attributed Council answer with a run link. Build the model-backed `ask` path through storage, cancellation, and chat delivery.
-- [ ] **Presets and agent slice** — Add settings, `plan`, `code-plan`, and `code-review`. Reuse catalogue binding and delegate slot and budget limits. Expose read-only agents after verifying the host enforces the tool set. Keep chair inputs labeled by role, with model and agent identities visible in run details.
-- [ ] **Verification** — Add a focused golden scenario that starts a council, sends another message while it works, then sees one Council answer that the chat can follow up on. Cover deadline, quorum, chair retry, cancellation, and replay with transition tables. Verify real row and control geometry if composer chrome changes. [Golden tests](../GOLDEN.md)
-- [ ] **Evidence and docs** — Record a benchmark before adding guarded prompt or tool text. Move shipped behavior into user documentation and update this spec's status.
+- [x] **Chat slice** — Model-backed `ask` through storage, cancellation, and attributed chat delivery.
+- [x] **Presets and agent slice** — Settings, `plan`, `code-plan`, and `code-review`, with role labels for the chair and visible identities in run details.
+- [x] **Verification** — G66 covers command dispatch from the composer, a background run with a later chat message, quorum and retry transitions, and the confined child session runtime. [Golden tests](../GOLDEN.md)
+- [x] **Documentation** — Move shipped behavior into [Council](../COUNCIL.md).
+- **Recovery** — A saved answer can be sent again from its run details. Interrupted deliberations are not resumed after a host restart.
 - **Later** — `council_ask` and `council_read` use the same run service. Standalone runs and multiple rounds can follow the chat release.

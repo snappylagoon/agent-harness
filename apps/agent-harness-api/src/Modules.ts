@@ -52,6 +52,7 @@ import * as storage from "@agent-harness/plugin-storage/Storage";
 import * as data from "@agent-harness/plugin-data/Data";
 import * as notesData from "@agent-harness/plugin-notes-data/Notes";
 import * as codeReview from "@agent-harness/plugin-code-review/CodeReview";
+import * as council from "@agent-harness/plugin-council/Council";
 import * as issueGate from "@agent-harness/plugin-issue-gate/IssueGate";
 import * as taskBoard from "@agent-harness/plugin-task-board/TaskBoard";
 import * as capabilitySample from "@agent-harness/plugin-capability-sample/Sample";
@@ -131,6 +132,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-data/Data": data,
   "@agent-harness/plugin-notes-data/Notes": notesData,
   "@agent-harness/plugin-code-review/CodeReview": codeReview,
+  "@agent-harness/plugin-council/Council": council,
   "@agent-harness/plugin-issue-gate/IssueGate": issueGate,
   "@agent-harness/plugin-task-board/TaskBoard": taskBoard,
   "@agent-harness/plugin-capability-sample/Sample": capabilitySample,

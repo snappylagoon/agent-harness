@@ -23,6 +23,8 @@ import { VoiceTab } from "./VoiceTab";
 import { ComputerTab } from "./ComputerTab";
 import { WebhooksTab } from "./WebhooksTab";
 import { ToolsTab } from "./ToolsTab";
+import { CouncilSettings } from "../council/CouncilSettings";
+import { useCouncilSettingsAvailable } from "../council/useCouncil";
 
 // The renders of the built-in settings tabs, with the static imports. `SETTINGS_TABS` (SettingsNav.ts) is the data; this is the table the page's tabs
 // come from: `SettingsTabDef = SettingsOption + render`. `registerSettingsTabs` puts them into the slot registry as `settings.tab` entries of owner `app`,
@@ -41,6 +43,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   prompts: () => <PromptLibraryTab />,
   skills: () => <SkillsTab />,
   agents: () => <AgentsTab />,
+  council: () => <CouncilSettings />,
   "browser-profiles": () => <BrowserProfilesTab />,
   mcp: () => <McpServers />,
   tools: () => <ToolsTab />,
@@ -76,7 +79,8 @@ export function registerSettingsTabs(registry: SlotRegistry): () => void {
 
 /** The tabs the registry holds for the page: the built-ins (as rows of the table, by registry order) and the plugins' entries. */
 export function useSettingsTabs(): { readonly entries: readonly Contribution<typeof UiSlot.SettingsTab>[]; readonly builtins: readonly SettingsOption[]; readonly plugged: readonly Contribution<typeof UiSlot.SettingsTab>[] } {
-  const entries = useSlot(UiSlot.SettingsTab, { route: "settings" });
+  const councilAvailable = useCouncilSettingsAvailable();
+  const entries = useSlot(UiSlot.SettingsTab, { route: "settings" }).filter((entry) => entry.id !== builtinTabId("council") || councilAvailable);
   const plugged = entries.filter((entry) => entry.source === "plugin");
   const builtins = entries
     .filter((entry) => entry.source !== "plugin")

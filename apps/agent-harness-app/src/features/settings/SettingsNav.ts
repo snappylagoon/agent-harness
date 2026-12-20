@@ -34,6 +34,7 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "skills", label: "Skills", about: "The skills the model can use, and where they come from.", group: "AI", operator: true },
   { id: "mcp", label: "MCP servers", about: "Servers whose tools the model can use. A tool asks before it runs unless its server says it only reads and you trust that.", group: "AI", operator: true },
   { id: "agents", label: "Agents", about: "Named agents: instructions, skills, MCP servers, tools, a model and limits that a session can run as. Write one, import one, or export one to share.", group: "AI", operator: true },
+  { id: "council", label: "Council", about: "Presets, ordered members, chair and answer defaults for Council runs.", group: "AI", operator: false },
   { id: "core-plugins", label: "Core Plugins", about: "Plugins that ship with the host: turn them on or off, restore defaults and inspect their status.", group: "Plugins", operator: true },
   { id: "community-plugins", label: "Community Plugins", about: "Installed and community plugins: browse, install, review permissions and manage versions.", group: "Plugins", operator: true },
   { id: "folders", label: "Folders", about: "Folders for chats.", group: "Data", operator: true },

@@ -53,6 +53,7 @@ export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
   G63: { title: "Read-only agents refuse a push", description: "Shipped explorer and reviewer cannot git push; a rule refuses it." },
   G64: { title: "Self-edit core candidate", description: "An agent edits a core string, boots a candidate, sees it, reads the log." },
   G65: { title: "Chat folder scope", description: "A chat list is per chat; the project toggle changes its reach." },
+  G66: { title: "Background council", description: "Chat continues during a council and receives one answer after it finishes." },
 };
 
 /** The entry of an id; throws for an id that has none. */

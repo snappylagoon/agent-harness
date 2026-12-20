@@ -18,6 +18,7 @@
     "@agent-harness/client-sdk": "workspace:*",
     "@agent-harness/core": "workspace:*",
     "@agent-harness/i18n": "workspace:*",
+    "@agent-harness/plugin-council": "workspace:*",
     "@agent-harness/plugin-task-board": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
     "@base-ui/react": "1.9.0",

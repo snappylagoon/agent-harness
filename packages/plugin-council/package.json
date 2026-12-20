@@ -1,0 +1,23 @@
+{
+  "name": "@agent-harness/plugin-council",
+  "version": "0.1.0",
+  "description": "Background councils with model and agent members",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Council": "./src/Council.ts",
+    "./Ui": "./src/Ui.ts"
+  },
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-data": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

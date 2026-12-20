@@ -23,6 +23,8 @@ import { useTheme } from "../theme/ThemeProvider";
 import { performClientAction } from "./ClientActions";
 import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
+import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilComposer";
+import { councilArguments } from "../council/Council";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
@@ -156,6 +158,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const composing = useRef(false);
   const offerings = useOfferings();
   const model = draftModel?.value.model ?? modelChoiceOf(labels).model;
+  const council = useCouncilComposer(sessionId, model);
   const capabilities = offerings.data?.find((one) => one.address === model)?.capabilities;
   const blocked = hostBox.files.map((file) => fileBlockReason(file, capabilities, hostBox.files)).find((reason) => reason !== null);
   useEffect(() => { setPreview({ kind: PreviewKind.Closed }); setPasteNotice(null); forgetFolderNotices(); composing.current = false; }, [boxId, forgetFolderNotices]);
@@ -401,7 +404,11 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       dispatch({ type: PendingEventType.BeginCommand });
       let end: RunEnd = RunEnd.CommandFailed;
       try {
-        end = await runner.run(decision.line);
+        const line = decision.line.name === "council" && council.available && !council.presets.isPending && !council.presets.isError
+          ? { name: "council:run", arguments: councilArguments(decision.line.arguments, council.presetId, council.count) }
+          : decision.line;
+        end = await runner.run(line);
+        if (decision.line.name === "council" && end === RunEnd.Done && activeBox.current === boxId) council.reset();
       } finally {
         // the pending state always ends, whatever the run did
         if (activeBox.current === boxId) dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
@@ -550,6 +557,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     >
       {sessionId === null ? null : (
         <ComposerContextMenu menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
+          council={council.available && /^\/council(?:\s|$)/.test(draft.trimStart()) ? <CouncilComposerControls council={council} disabled={readOnly || pending !== null} /> : null}
           queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
           ctx={{ sessionId, sessionType, route: "chat" }} />
       )}

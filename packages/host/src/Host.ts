@@ -29,6 +29,8 @@ import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@a
 import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
 import { registryClient } from "@agent-harness/plugin-providers";
+import type { CouncilPort } from "@agent-harness/plugin-council";
+import { councilPort } from "./CouncilPort";
 import { AccountUsageState } from "./methods/AccountUsage";
 import type { AccountUsageRow } from "@agent-harness/protocol";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
@@ -695,6 +697,7 @@ export interface IHostDescription {
 }
 
 export interface IHost {
+  readonly councilPort: CouncilPort;
   /** Private native relay injection; no credential and no ordinary catalogue lifecycle setter. */
   readonly browserAutomationRelay: HostBrowserAutomationRelay;
   /** Private native relay of computer use (the controller reference only; no public grant methods yet). */
@@ -1749,6 +1752,9 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
 }
 
 class Host implements IHost {
+  get councilPort(): CouncilPort {
+    return councilPort(this, this.options.agent?.model);
+  }
   readonly browserAutomationRelay = new HostBrowserAutomationRelay(work => this.withEnv(work), () => this.tenant);
   readonly computerAutomationRelay = new HostComputerAutomationRelay(work => this.withEnv(work), () => this.tenant);
   async pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingBrowserActions(env, input, this.browserAutomationRelay.authority())); }

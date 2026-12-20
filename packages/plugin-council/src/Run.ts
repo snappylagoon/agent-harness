@@ -1,0 +1,131 @@
+import type { Preset } from "./Config";
+
+export const RunPhase = {
+  Queued: "queued",
+  Deliberating: "deliberating",
+  Synthesizing: "synthesizing",
+  Completed: "completed",
+  Failed: "failed",
+  Canceled: "canceled",
+} as const;
+
+export const MemberStatus = {
+  Pending: "pending",
+  Completed: "completed",
+  Failed: "failed",
+  TimedOut: "timed_out",
+  Canceled: "canceled",
+} as const;
+
+export const DeliveryState = { Pending: "pending", Delivered: "delivered", Failed: "failed" } as const;
+export type DeliveryState = (typeof DeliveryState)[keyof typeof DeliveryState];
+
+export interface Reply {
+  readonly text: string;
+  readonly costUsd?: number;
+  readonly childSessionId?: string;
+}
+
+type Settled =
+  | { readonly status: typeof MemberStatus.Completed; readonly reply: Reply }
+  | { readonly status: typeof MemberStatus.Failed; readonly reason: string }
+  | { readonly status: typeof MemberStatus.TimedOut | typeof MemberStatus.Canceled };
+
+export type MemberState = { readonly status: typeof MemberStatus.Pending } | Settled;
+
+export type RunState =
+  | { readonly phase: typeof RunPhase.Queued }
+  | { readonly phase: typeof RunPhase.Deliberating; readonly members: readonly MemberState[] }
+  | { readonly phase: typeof RunPhase.Synthesizing; readonly members: readonly Settled[]; readonly attempt: number }
+  | { readonly phase: typeof RunPhase.Completed; readonly members: readonly Settled[]; readonly answer: Reply; readonly delivery: DeliveryState }
+  | { readonly phase: typeof RunPhase.Failed; readonly members: readonly Settled[]; readonly failure: { readonly kind: "chair"; readonly attempt: number } | { readonly kind: "quorum" | "worker_lost" } }
+  | { readonly phase: typeof RunPhase.Canceled; readonly members: readonly Settled[] };
+
+export interface CouncilRun {
+  readonly id: string;
+  readonly preset: Preset;
+  readonly focus: string;
+  readonly brief: { readonly context: string };
+  readonly state: RunState;
+}
+
+export const RunEventKind = {
+  Started: "started",
+  MemberSettled: "member_settled",
+  Deadline: "deadline",
+  ChairCompleted: "chair_completed",
+  ChairFailed: "chair_failed",
+  ChairRetried: "chair_retried",
+  DeliveryFinished: "delivery_finished",
+  Canceled: "canceled",
+  WorkerLost: "worker_lost",
+} as const;
+
+export type RunEvent =
+  | { readonly kind: typeof RunEventKind.Started; readonly count: number }
+  | { readonly kind: typeof RunEventKind.MemberSettled; readonly index: number; readonly result: Settled }
+  | { readonly kind: typeof RunEventKind.Deadline | typeof RunEventKind.ChairRetried | typeof RunEventKind.Canceled | typeof RunEventKind.WorkerLost }
+  | { readonly kind: typeof RunEventKind.ChairCompleted; readonly attempt: number; readonly answer: Reply }
+  | { readonly kind: typeof RunEventKind.ChairFailed; readonly attempt: number }
+  | { readonly kind: typeof RunEventKind.DeliveryFinished; readonly delivery: typeof DeliveryState.Delivered | typeof DeliveryState.Failed };
+
+type PendingReplacement = Extract<Settled, { readonly status: typeof MemberStatus.TimedOut | typeof MemberStatus.Canceled }>;
+
+function closeMembers(members: readonly MemberState[], replacement: PendingReplacement): Settled[] {
+  return members.map((member) => member.status === MemberStatus.Pending ? replacement : member);
+}
+
+function ready(members: readonly Settled[], minimumReplies: number): RunState {
+  const replies = members.filter((member) => member.status === MemberStatus.Completed).length;
+  return replies >= minimumReplies
+    ? { phase: RunPhase.Synthesizing, members, attempt: 1 }
+    : { phase: RunPhase.Failed, members, failure: { kind: "quorum" } };
+}
+
+export function stepRun(state: RunState, event: RunEvent, minimumReplies: number): RunState {
+  switch (event.kind) {
+    case RunEventKind.Started:
+      return state.phase === RunPhase.Queued
+        ? { phase: RunPhase.Deliberating, members: Array.from({ length: event.count }, () => ({ status: MemberStatus.Pending })) }
+        : state;
+    case RunEventKind.MemberSettled: {
+      if (state.phase !== RunPhase.Deliberating || state.members[event.index]?.status !== MemberStatus.Pending) return state;
+      const members = state.members.map((member, index) => index === event.index ? event.result : member);
+      return members.every((member) => member.status !== MemberStatus.Pending)
+        ? ready(members, minimumReplies)
+        : { ...state, members };
+    }
+    case RunEventKind.Deadline:
+      return state.phase === RunPhase.Deliberating
+        ? ready(closeMembers(state.members, { status: MemberStatus.TimedOut }), minimumReplies)
+        : state;
+    case RunEventKind.ChairCompleted:
+      return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt
+        ? { phase: RunPhase.Completed, members: state.members, answer: event.answer, delivery: DeliveryState.Pending }
+        : state;
+    case RunEventKind.ChairFailed:
+      return state.phase === RunPhase.Synthesizing && state.attempt === event.attempt
+        ? { phase: RunPhase.Failed, members: state.members, failure: { kind: "chair", attempt: state.attempt } }
+        : state;
+    case RunEventKind.ChairRetried:
+      return state.phase === RunPhase.Failed && state.failure.kind === "chair"
+        ? { phase: RunPhase.Synthesizing, members: state.members, attempt: state.failure.attempt + 1 }
+        : state;
+    case RunEventKind.DeliveryFinished:
+      return state.phase === RunPhase.Completed && state.delivery !== DeliveryState.Delivered
+        ? { ...state, delivery: event.delivery }
+        : state;
+    case RunEventKind.Canceled:
+    case RunEventKind.WorkerLost: {
+      if (state.phase !== RunPhase.Queued && state.phase !== RunPhase.Deliberating && state.phase !== RunPhase.Synthesizing) return state;
+      const members = state.phase === RunPhase.Queued ? [] : closeMembers(state.members, { status: MemberStatus.Canceled });
+      return event.kind === RunEventKind.Canceled
+        ? { phase: RunPhase.Canceled, members }
+        : { phase: RunPhase.Failed, members, failure: { kind: "worker_lost" } };
+    }
+    default: {
+      const unreachable: never = event;
+      return unreachable;
+    }
+  }
+}

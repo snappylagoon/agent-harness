@@ -1,0 +1,10 @@
+{
+  "id": "council",
+  "title": "Council",
+  "description": "Runs background councils with model and agent members and returns one answer to chat.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "review",
+  "experimental": false,
+  "capabilities": ["contribute_commands", "invoke_models", "spawn_delegates"]
+}

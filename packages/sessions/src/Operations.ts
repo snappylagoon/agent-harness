@@ -17,6 +17,7 @@ export { followTurn, type FollowTurnInput } from "./services/SessionFeed";
 export { createSession, getSession, listSessions, updateSession, deleteSession } from "./services/Sessions";
 export { generate } from "./services/SessionGeneration";
 export { executeTurn, startTurn } from "./services/SessionTurns";
+export { SessionDelegateRunner, type TrustedDelegateToolBoundary } from "./services/SessionSubAgents";
 export { searchSessionHistory } from "./services/SessionHistorySearch";
 export { searchSessionMemory } from "./services/SessionMemory";
 export { collectFileBlobs, releaseFileBlobs, type CollectFileBlobsInput, type FileBlobReport } from "./services/SessionFileBlobs";

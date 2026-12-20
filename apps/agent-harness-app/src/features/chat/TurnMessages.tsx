@@ -13,6 +13,7 @@ import { ReferenceChip } from "./ReferenceChip";
 import { useKnownReferences } from "./useKnownReferences";
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
+import { CouncilResult } from "../council/CouncilRun";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
@@ -185,7 +186,7 @@ function blockMeta(block: AgentBlock): string[] {
 /** The words `toolLine` puts before a tool name while the call has not finished: a queued, waiting or running call is a starting one. */
 const STARTING_TITLE = /^(Queued|Waiting for approval|Running) /;
 
-const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from a sub-agent", [AgentBlockKind.Result]: "Sub-agent result" };
+const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from a sub-agent", [AgentBlockKind.Result]: "Sub-agent result", [AgentBlockKind.Council]: "Council" };
 
 /** A block of an unknown sender (no session, or no chat to look it up in) or whose delegate is not listed: the generic robot and the plain label. */
 function PlainBlockBubble({ block, clampKey }: { readonly block: AgentBlock; readonly clampKey: string }): ReactNode {
@@ -228,6 +229,7 @@ function QuestionRow({ block, sessionId, clampKey }: { readonly block: AgentBloc
 }
 
 function AgentBlockBubble({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }): ReactNode {
+  if (block.kind === AgentBlockKind.Council) return <CouncilResult block={block} sessionId={sessionId} clampKey={clampKey} />;
   return sessionId === undefined || sessionId === "" || block.session === null ? <PlainBlockBubble block={block} clampKey={clampKey} /> : <NamedBlockBubble block={block} sessionId={sessionId} session={block.session} clampKey={clampKey} />;
 }
 

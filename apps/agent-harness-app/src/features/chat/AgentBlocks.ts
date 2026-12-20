@@ -2,7 +2,7 @@
 // `read_delegate`): one pure parser, so the bubble draws the words and the ids apart instead of the raw tags. The builders (packages/sessions DelegateTalkTools) escape
 // a `<` before a letter, a slash, `!` or `?` as `&lt;` so the text cannot close the block; this undoes exactly that.
 
-export const AgentBlockKind = { Question: "delegate_question", Result: "delegate_result" } as const;
+export const AgentBlockKind = { Question: "delegate_question", Result: "delegate_result", Council: "council_result" } as const;
 export type AgentBlockKind = (typeof AgentBlockKind)[keyof typeof AgentBlockKind];
 
 export type AgentBlock = {
@@ -14,10 +14,10 @@ export type AgentBlock = {
   readonly text: string;
 };
 
-const BLOCK = /<(delegate_question|delegate_result)((?:\s+[a-z_]+="[^"]*")*)\s*>\n?([\s\S]*?)\n?<\/\1>/;
-const ATTRIBUTE = /([a-z_]+)="([^"]*)"/g;
+const BLOCK = /<(delegate_question|delegate_result|council_result)((?:\s+[a-z_]+=(?:"[^"]*"|[^\s>]+))*)\s*>\n?([\s\S]*?)\n?<\/\1>/;
+const ATTRIBUTE = /([a-z_]+)=(?:"([^"]*)"|([^\s>]+))/g;
 /** The sentence the builders add after a block: it is for the receiving agent, not for the bubble. */
-const NOTICE = /^\(This is (?:a question from a delegate|the data result of a delegate)[^\n]*\)[ \t]*$/gm;
+const NOTICE = /^\(This is (?:a question from a delegate|the data result of a delegate|the answer from Council to a previous request\.)[^\n]*\)[ \t]*$/gm;
 
 const unescaped = (text: string): string => text.replace(/&lt;(?=\/?[A-Za-z_!?])/g, "<");
 
@@ -27,9 +27,10 @@ export function parseAgentBlock(text: string): { readonly block: AgentBlock | nu
   if (match === null) {
     return { block: null, rest: text };
   }
+  if (match[1] !== AgentBlockKind.Council && !/^(?:\s+[a-z_]+="[^"]*")*\s*$/.test(match[2]!)) return { block: null, rest: text };
   const attributes = new Map<string, string>();
   for (const one of (match[2] as string).matchAll(ATTRIBUTE)) {
-    attributes.set(one[1] as string, one[2] as string);
+    attributes.set(one[1] as string, (one[2] ?? one[3]) as string);
   }
   const value = (name: string): string | null => {
     const found = attributes.get(name);

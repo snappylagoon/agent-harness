@@ -35,6 +35,7 @@
     "@agent-harness/harnesses": "workspace:*",
     "@agent-harness/notifications": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*",
+    "@agent-harness/plugin-council": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/openrouter": "workspace:*",

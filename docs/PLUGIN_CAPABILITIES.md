@@ -52,6 +52,7 @@ The kernel derives the tier from the row source with `trustFromSource`. The sour
 | `events_*` | auto | ask | ask | ask |
 | `network`, `fs` | auto | ask, with host or root | worker only (w9) | refused outside its worktree |
 | `native`, `secrets`, `mcp_servers`, `browser_automation`, `computer_automation` | auto | ask, shown as high risk | worker only (w9), plus operator allow | refused |
+| `invoke_models`, `spawn_delegates` | auto for Council | refused | refused | refused |
 | `replace_prompt` | auto | ask | operator allow | refused (evidence gate) |
 | `replace_seam` | auto | ask, then a second confirmation | operator allow, plus a second confirmation | refused |
 

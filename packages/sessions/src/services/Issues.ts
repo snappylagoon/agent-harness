@@ -2,6 +2,8 @@
 import {
   AiErrorCode,
   ISSUE_LIMITS,
+  IssueCloseReason,
+  type MilestoneState,
   IssueActorKind,
   IssueEventKind,
   IssueLinkRole,
@@ -9,13 +11,13 @@ import {
   issueTransitionAllowed,
   systemClock,
 } from "@agent-harness/core";
-import type { AiCaller, Clock, IssueCloseReason } from "@agent-harness/core";
+import type { AiCaller, Clock } from "@agent-harness/core";
 
 import { ProjectAction, projectAllowed, withProjectPeople } from "../Access";
 import type { IAccessPolicy } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
-import { newIssue, newIssueEvent, newIssueLink } from "../records";
-import type { Issue, IssueEvent, IssueLink, Project } from "../records";
+import { newIssue, newIssueEvent, newIssueLink, newMilestone } from "../records";
+import type { Issue, IssueEvent, IssueLink, Milestone, Project } from "../records";
 import type { IssueFilter } from "../repositories/Issues";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import { ReviewEventKind, reviewStep } from "./ReviewRun";
@@ -46,6 +48,7 @@ export type CreateIssueInput = {
   readonly projectId?: string;
   readonly sessionId?: string;
   readonly parentId?: string;
+  readonly milestoneId?: string;
   readonly assignee?: IssueActor;
   readonly labels?: readonly string[];
   readonly position?: number;
@@ -62,6 +65,7 @@ export type UpdateIssueInput = {
   readonly labels?: readonly string[];
   readonly position?: number;
   readonly expectedUpdatedAt?: Date;
+  readonly milestoneId?: string | null;
   readonly actor?: IssueActor;
   readonly reviewRun?: boolean;
 };
@@ -70,6 +74,23 @@ export type ListIssuesInput = Omit<IssueFilter, "projectId" | "sessionId"> & {
   readonly projectId?: string;
   readonly sessionId?: string;
 };
+
+export type MilestoneView = Milestone & { readonly total: number; readonly completed: number };
+export type CreateMilestoneInput = { readonly projectId: string; readonly title: string };
+export type UpdateMilestoneInput = {
+  readonly projectId: string;
+  readonly milestoneId: string;
+  readonly title?: string;
+  readonly state?: MilestoneState;
+  readonly expectedUpdatedAt: Date;
+};
+
+function issueBody(body: string): string {
+  if (body.length > ISSUE_LIMITS.body) {
+    throw new SessionRefused(AiErrorCode.IssueInvalid, "the body exceeds the maximum length of " + ISSUE_LIMITS.body + " characters");
+  }
+  return body;
+}
 
 function cleanText(value: string, field: string, cap: number, required: boolean): string {
   const text = value.trim();
@@ -109,10 +130,11 @@ export class IssueService {
 
   async create(caller: AiCaller, input: CreateIssueInput): Promise<IssueView> {
     const title = cleanText(input.title, "title", ISSUE_LIMITS.title, true);
-    const body = cleanText(input.body ?? "", "body", ISSUE_LIMITS.body, false);
+    const body = issueBody(input.body ?? "");
     const labels = cleanLabels(input.labels ?? []);
     const projectId = await this.projectOf(input.projectId, input.sessionId);
     await this.load(caller, projectId, ProjectAction.Admin);
+    if (input.milestoneId !== undefined) await this.requireMilestone(projectId, input.milestoneId);
     if (input.parentId !== undefined) {
       const parent = await this.issues.get(this.options.tenant, input.parentId);
       if (parent === null || parent.projectId !== projectId) {
@@ -126,6 +148,7 @@ export class IssueService {
       projectId,
       sessionId: input.sessionId ?? null,
       parentId: input.parentId ?? null,
+      milestoneId: input.milestoneId ?? null,
       title,
       body,
       assigneeKind: input.assignee?.kind ?? null,
@@ -223,8 +246,13 @@ export class IssueService {
       fields.push("title");
     }
     if (input.body !== undefined) {
-      next.body = cleanText(input.body, "body", ISSUE_LIMITS.body, false);
+      next.body = issueBody(input.body);
       fields.push("body");
+    }
+    if (input.milestoneId !== undefined && input.milestoneId !== issue.milestoneId) {
+      if (input.milestoneId !== null) await this.requireMilestone(issue.projectId, input.milestoneId);
+      next.milestoneId = input.milestoneId;
+      fields.push("milestone_id");
     }
     if (input.position !== undefined) {
       next.position = input.position;
@@ -265,6 +293,48 @@ export class IssueService {
       await this.log(next, actor, kind, data);
     }
     return { issue: next, labels, links: await this.issues.listLinks(issue.id) };
+  }
+
+  async createMilestone(caller: AiCaller, input: CreateMilestoneInput): Promise<Milestone> {
+    await this.load(caller, input.projectId, ProjectAction.Admin);
+    const title = cleanText(input.title, "milestone title", ISSUE_LIMITS.title, true);
+    const now = this.clock.now();
+    const milestone = newMilestone({ tenant: this.options.tenant, projectId: input.projectId, title, createdAt: now, updatedAt: now });
+    await this.issues.createMilestone(milestone, caller.id);
+    return milestone;
+  }
+
+  async listMilestones(caller: AiCaller, projectId: string): Promise<readonly MilestoneView[]> {
+    await this.load(caller, projectId, ProjectAction.View);
+    const milestones = await this.issues.listMilestones(this.options.tenant, projectId);
+    if (milestones.length === 0) return [];
+    const views = new Map(milestones.map((milestone) => [milestone.id, { ...milestone, total: 0, completed: 0 }]));
+    for (const issue of await this.issues.list(this.options.tenant, { projectId })) {
+      const milestone = issue.milestoneId === null ? undefined : views.get(issue.milestoneId);
+      if (milestone === undefined) continue;
+      milestone.total += 1;
+      if (issue.state === IssueState.Closed && issue.closeReason === IssueCloseReason.Completed) milestone.completed += 1;
+    }
+    return [...views.values()];
+  }
+
+  async updateMilestone(caller: AiCaller, input: UpdateMilestoneInput): Promise<Milestone> {
+    await this.load(caller, input.projectId, ProjectAction.Admin);
+    const milestone = await this.requireMilestone(input.projectId, input.milestoneId);
+    const conflict = () => new SessionConflict(AiErrorCode.IssueConflict, "the milestone changed since it was read: read it again");
+    if (input.expectedUpdatedAt.getTime() !== milestone.updatedAt.getTime()) throw conflict();
+    const title = input.title === undefined ? milestone.title : cleanText(input.title, "milestone title", ISSUE_LIMITS.title, true);
+    const state = input.state ?? milestone.state;
+    if (title === milestone.title && state === milestone.state) return milestone;
+    const updated = { ...milestone, title, state, updatedAt: this.stamp(milestone.updatedAt) };
+    if (!(await this.issues.updateMilestone(updated, input.expectedUpdatedAt, caller.id))) throw conflict();
+    return updated;
+  }
+
+  private async requireMilestone(projectId: string, id: string): Promise<Milestone> {
+    const milestone = await this.issues.getMilestone(this.options.tenant, projectId, id);
+    if (milestone === null) throw new SessionRefused(AiErrorCode.IssueInvalid, "the milestone is not in this project");
+    return milestone;
   }
 
   async comment(caller: AiCaller, id: string, text: string, actor?: IssueActor): Promise<IssueEvent> {

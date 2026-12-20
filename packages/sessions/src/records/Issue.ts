@@ -10,6 +10,7 @@ export type Issue = IssueLifecycle & {
   projectId: string;
   sessionId: string | null;
   parentId: string | null;
+  milestoneId: string | null;
   number: number;
   title: string;
   body: string;
@@ -30,6 +31,7 @@ export function newIssue(init: Init<Issue, "tenant" | "projectId" | "title" | "c
     id: newId(),
     sessionId: null,
     parentId: null,
+    milestoneId: null,
     number: 0,
     body: "",
     state: IssueState.Open,

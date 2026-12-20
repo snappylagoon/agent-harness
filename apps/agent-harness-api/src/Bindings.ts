@@ -541,20 +541,24 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
 
   "issues.create": async (c, p) =>
     issueView(
-      await c.host.createIssue({ caller: who(c), title: p.title, body: p.body, projectId: p.projectId, sessionId: p.sessionId, parentId: p.parentId, assignee: p.assignee, labels: p.labels, position: p.position, externalRef: p.externalRef }),
+      await c.host.createIssue({ caller: who(c), title: p.title, body: p.body, projectId: p.projectId, sessionId: p.sessionId, parentId: p.parentId, milestoneId: p.milestoneId, assignee: p.assignee, labels: p.labels, position: p.position, externalRef: p.externalRef }),
     ),
   "issues.get": async (c, p) => issueView(await c.host.getIssue({ caller: who(c), issueId: p.issueId })),
   "issues.list": async (c, p) => {
     const offset = offsetOf(p.cursor);
-    const rows = await c.host.listIssues({ caller: who(c), projectId: p.projectId, sessionId: p.sessionId, state: p.state, assignee: assigneeFilterOf(p.assignee), label: p.label, limit: p.limit, offset });
+    const rows = await c.host.listIssues({ caller: who(c), projectId: p.projectId, sessionId: p.sessionId, state: p.state, assignee: assigneeFilterOf(p.assignee), label: p.label, number: p.number, milestoneId: p.milestoneId, limit: p.limit, offset });
     return issuePage(rows.map(issueView), p.limit, offset);
   },
   "issues.update": async (c, p) =>
     issueView(
-      await c.host.updateIssue({ caller: who(c), issueId: p.issueId, state: p.state, closeReason: p.closeReason, assignee: p.assignee, labels: p.labels, title: p.title, body: p.body, position: p.position, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) }),
+      await c.host.updateIssue({ caller: who(c), issueId: p.issueId, state: p.state, closeReason: p.closeReason, assignee: p.assignee, labels: p.labels, title: p.title, body: p.body, milestoneId: p.milestoneId, position: p.position, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) }),
     ),
   "issues.comment": (c, p) => c.host.commentIssue({ caller: who(c), issueId: p.issueId, text: p.text }),
   "issues.events": async (c, p) => pageOf(await c.host.listIssueEvents({ caller: who(c), issueId: p.issueId })),
+
+  "milestones.create": (c, p) => c.host.createMilestone({ caller: who(c), projectId: p.projectId, title: p.title }),
+  "milestones.list": async (c, p) => ({ items: await c.host.listMilestones({ caller: who(c), projectId: p.projectId }) }),
+  "milestones.update": (c, p) => c.host.updateMilestone({ caller: who(c), projectId: p.projectId, milestoneId: p.milestoneId, title: p.title, state: p.state, expectedUpdatedAt: new Date(p.expectedUpdatedAt) }),
 
   "plugin_data.openapi": (c) => {
     const caller = who(c);

@@ -1,5 +1,5 @@
 import { memo, useRef, isValidElement, lazy, Suspense, useContext } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { Element, RootContent } from "hast";
 import { math } from "@streamdown/math";
 import type { DiagramPlugin, MermaidConfig } from "@streamdown/mermaid";
@@ -88,33 +88,35 @@ const components: Components = {
   tr: ({ children }) => <TableRow>{children}</TableRow>,
   th: ({ children, style }) => <TableHead style={style}>{children}</TableHead>,
   td: ({ children, style }) => <TableCell style={style}>{children}</TableCell>,
-  a({ href, children }) {
-    const url = href === undefined ? null : safeLinkUrl(href);
-    if (url === null) {
-      return <span className={BLOCKED}>{children}</span>;
-    }
-    return (
-      <a
-        className={LINK}
-        href={url}
-        rel="noreferrer noopener"
-        onClick={(event) => {
-          event.preventDefault();
-          if (url.startsWith("#")) {
-            return;
-          }
-          if (window.confirm(`Open this link outside the app?\n\n${url}`)) {
-            void native.openExternal(url);
-          }
-        }}
-      >
-        {children}
-      </a>
-    );
-  },
+  a: MarkdownLink,
   img: ({ alt, src }) => <MarkdownImage {...(alt === undefined ? {} : { alt })} {...(src === undefined ? {} : { src })} />,
 
 };
+
+export function MarkdownLink({ href, children }: { href?: string; children?: ReactNode; node?: Element }) {
+  const url = href === undefined ? null : safeLinkUrl(href);
+  if (url === null) {
+    return <span className={BLOCKED}>{children}</span>;
+  }
+  return (
+    <a
+      className={LINK}
+      href={url}
+      rel="noreferrer noopener"
+      onClick={(event) => {
+        event.preventDefault();
+        if (url.startsWith("#")) {
+          return;
+        }
+        if (window.confirm(`Open this link outside the app?\n\n${url}`)) {
+          void native.openExternal(url);
+        }
+      }}
+    >
+      {children}
+    </a>
+  );
+}
 
 const urlTransform = (url: string): string => safeLinkUrl(url) ?? "";
 const noPlugins: [] = [];
@@ -150,6 +152,14 @@ const markdownOptions = {
 
 export const MarkdownBlock = memo(function MarkdownBlock({ text }: { readonly text: string }) {
   return <Streamdown {...markdownOptions} parseMarkdownIntoBlocksFn={singleBlock}>{text}</Streamdown>;
+});
+
+export const DocumentMarkdown = memo(function DocumentMarkdown({ text, link, rehypePlugins }: {
+  readonly text: string;
+  readonly link: typeof MarkdownLink;
+  readonly rehypePlugins: NonNullable<StreamdownProps["rehypePlugins"]>;
+}) {
+  return <Streamdown {...markdownOptions} mode="static" skipHtml components={{ ...components, a: link }} rehypePlugins={rehypePlugins}>{text}</Streamdown>;
 });
 
 export const Markdown = memo(function Markdown({ children, streaming = false }: { children: string; streaming?: boolean }) {

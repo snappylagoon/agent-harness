@@ -21,7 +21,7 @@ const REPOSITORIES = {
   sessionProjects: { bind: true, get: true, listByProject: true, remove: true },
   sessionFolders: { list: true, prefs: true, add: true, remove: true, setAccess: true, setProjectFolders: true, seedOnce: true },
   projectPeople: { add: true, list: true, remove: true },
-  issues: { create: true, get: true, getByNumber: true, list: true, update: true, setLabels: true, listLabels: true, listLabelsOf: true, addLink: true, listLinks: true, listLinksOf: true, appendEvent: true, listEvents: true, removeByProject: true },
+  issues: { create: true, get: true, getByNumber: true, list: true, update: true, setLabels: true, listLabels: true, listLabelsOf: true, addLink: true, listLinks: true, listLinksOf: true, appendEvent: true, listEvents: true, getMilestone: true, listMilestones: true, createMilestone: true, updateMilestone: true, removeByProject: true },
   documentVersions: { append: true, latest: true, get: true, list: true, keys: true, purgeContent: true, prune: true, putBlob: true, getBlobs: true },
   memoryLabels: { list: true, get: true, getById: true, add: true, ensure: true, save: true, delete: true },
   toolGroups: { list: true, get: true, getByName: true, put: true, delete: true },

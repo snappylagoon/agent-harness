@@ -6,6 +6,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { SCHEMA_VERSION, SchemaTooNewError, preflightSchema } from "@agent-harness/storage";
 import { openStorage } from "@agent-harness/storage/Storage";
+import { newIssue } from "@agent-harness/sessions";
 
 setDefaultTimeout(30_000);
 const dir = mkdtempSync(join(tmpdir(), "agh-schemaver-"));
@@ -36,6 +37,35 @@ const make = async (scheme: string, name: string): Promise<string> => {
 describe.each(["sqlite", "libsql"])("schema version on %s", (scheme) => {
   test("a fresh store is stamped with the build version", async () => {
     expect(versionsOf(await make(scheme, "fresh"))).toEqual([SCHEMA_VERSION]);
+  });
+
+  test("old issues survive adding milestone storage", async () => {
+    const file = await make(scheme, "before-milestones");
+    const seed = await openStorage(scheme + ":" + file, {});
+    const issue = newIssue({ tenant: "t", projectId: "p", title: "Existing issue", createdByKind: "person", createdByRef: "a" });
+    try {
+      const uow = await seed.unitOfWork();
+      await uow.issues.create(issue);
+      await uow.commit();
+    } finally {
+      await seed.close();
+    }
+
+    const old = new Database(file);
+    old.run("alter table issues drop column milestone_id");
+    old.run("drop table issue_milestones");
+    old.close();
+
+    const upgraded = await openStorage(scheme + ":" + file, {});
+    try {
+      await upgraded.createSchema();
+      const uow = await upgraded.unitOfWork();
+      expect(await uow.issues.get("t", issue.id)).toMatchObject({ title: "Existing issue", milestoneId: null });
+      expect(await uow.issues.listMilestones("t", "p")).toEqual([]);
+      await uow.commit();
+    } finally {
+      await upgraded.close();
+    }
   });
 
   test("a newer store is refused, and opens with allowDowngrade keeping its version", async () => {

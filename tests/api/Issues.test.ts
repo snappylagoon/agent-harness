@@ -53,3 +53,48 @@ test("the issue view maps a link to the snake_case wire shape without its own id
   const view = issueView({ issue: { id: "i" } as never, labels: [], links: [link] });
   expect(view.links).toEqual([{ role: "worker", sessionId: "ses", turnId: "trn", jobId: null, agentRef: "builder", createdAt: at }]);
 });
+
+test("issue descriptions round-trip as Markdown source and can be found by project number", async () => {
+  const project = (await call(running, "POST", HARNESS_PREFIX + "/projects", { body: { name: "Markdown references" } })).json.data;
+  const body = "    indented code\n\nSee **#2**.  \nNext line.\n";
+  const made = await call(running, "POST", I, { body: { project_id: project.id, title: "Markdown", body } });
+  expect(made.status).toBe(200);
+  const page = await call(running, "GET", I + "?project_id=" + project.id + "&number=1");
+  expect(page.json.data.items).toMatchObject([{ id: made.json.data.id, body, milestone_id: null }]);
+});
+
+test("assigning, completing and clearing a task updates its milestone progress", async () => {
+  const project = (await call(running, "POST", HARNESS_PREFIX + "/projects", { body: { name: "Milestone progress" } })).json.data;
+  const route = HARNESS_PREFIX + "/projects/" + project.id + "/milestones";
+  const milestone = (await call(running, "POST", route, { body: { title: "Release" } })).json.data;
+  const made = (await call(running, "POST", I, { body: { project_id: project.id, title: "Ship", milestone_id: milestone.id } })).json.data;
+  const issue = I + "/" + made.id;
+  const unrelated = (await call(running, "POST", I, { body: { project_id: project.id, title: "Later" } })).json.data;
+  expect((await call(running, "GET", I + "?project_id=" + project.id + "&milestone_id=" + milestone.id)).json.data.items.map((row: { id: string }) => row.id)).toEqual([made.id]);
+  expect((await call(running, "PATCH", issue, { body: { state: "closed", close_reason: "completed" } })).status).toBe(200);
+  expect((await call(running, "PATCH", I + "/" + unrelated.id, { body: { milestone_id: milestone.id, state: "closed", close_reason: "not_planned" } })).status).toBe(200);
+  expect((await call(running, "GET", route)).json.data.items).toMatchObject([{ total: 2, completed: 1 }]);
+  expect((await call(running, "PATCH", issue, { body: { milestone_id: null } })).status).toBe(200);
+  expect((await call(running, "GET", route)).json.data.items).toMatchObject([{ total: 1, completed: 0 }]);
+});
+
+test("milestones can close and reopen and refuse stale writes", async () => {
+  const project = (await call(running, "POST", HARNESS_PREFIX + "/projects", { body: { name: "Milestone lifecycle" } })).json.data;
+  const route = HARNESS_PREFIX + "/projects/" + project.id + "/milestones";
+  const created = (await call(running, "POST", route, { body: { title: "Release" } })).json.data;
+  expect(created.state).toBe("open");
+  const resource = route + "/" + created.id;
+  const closed = (await call(running, "PATCH", resource, { body: { state: "closed", expected_updated_at: created.updated_at } })).json.data;
+  expect(closed.state).toBe("closed");
+  expect((await call(running, "PATCH", resource, { body: { state: "open", expected_updated_at: created.updated_at } })).status).toBe(409);
+  expect((await call(running, "PATCH", resource, { body: { state: "open", title: "Release 2", expected_updated_at: closed.updated_at } })).json.data).toMatchObject({ state: "open", title: "Release 2" });
+});
+
+test("an issue cannot take a milestone from another project", async () => {
+  const makeProject = async (name: string) => (await call(running, "POST", HARNESS_PREFIX + "/projects", { body: { name } })).json.data;
+  const source = await makeProject("Milestone source");
+  const target = await makeProject("Milestone target");
+  const milestone = (await call(running, "POST", HARNESS_PREFIX + "/projects/" + source.id + "/milestones", { body: { title: "Private to source" } })).json.data;
+  const response = await call(running, "POST", I, { body: { project_id: target.id, title: "Wrong board", milestone_id: milestone.id } });
+  expect(response.json.error.code).toBe("issue_invalid");
+});

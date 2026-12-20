@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 
 import { IssueActorKind, ISSUE_EVENT_KINDS, IssueEventKind } from "@agent-harness/core";
 import { EventType } from "../../packages/event-bus/src";
-import { newIssue, newIssueEvent, newProject } from "@agent-harness/sessions";
+import { newIssue, newIssueEvent, newMilestone, newProject } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { openTestStore, type TestStore } from "../event-bus/StoreSupport";
 
@@ -127,4 +127,19 @@ describe("issue log rows publish bus events", () => {
     await uow.commit();
     expect((await eventsAfter(before)).map((one) => one.type)).toEqual([EventType.IssueCreated]);
   });
+});
+
+test.each([true, false])("a milestone write publishes only when committed (%s)", async (commit) => {
+  const { project } = await seed();
+  const milestone = newMilestone({ tenant: project.tenant, projectId: project.id, title: "Release" });
+  const before = await head();
+  const uow = await store.storage.unitOfWork();
+  await uow.issues.createMilestone(milestone, "ann");
+  if (commit) await uow.commit();
+  else await uow.rollback();
+  expect(await eventsAfter(before)).toMatchObject(commit ? [{
+    type: EventType.IssueMilestoneChanged,
+    subject: milestone.id,
+    data: { project_id: project.id, milestone_id: milestone.id, tenant: project.tenant, actor_id: "ann", actor_kind: "person" },
+  }] : []);
 });

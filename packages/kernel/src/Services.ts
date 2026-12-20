@@ -175,6 +175,9 @@ export interface ITaskBoardService {
   update(uow: unknown, caller: unknown, issueId: string, changes: unknown): Promise<unknown>;
   comment(uow: unknown, caller: unknown, issueId: string, text: string): Promise<unknown>;
   events(uow: unknown, caller: unknown, issueId: string): Promise<readonly unknown[]>;
+  createMilestone(uow: unknown, caller: unknown, input: unknown): Promise<unknown>;
+  listMilestones(uow: unknown, caller: unknown, projectId: string): Promise<readonly unknown[]>;
+  updateMilestone(uow: unknown, caller: unknown, input: unknown): Promise<unknown>;
   reviewRequired(uow: unknown, sessionId: string): Promise<boolean>;
   readonly delegation: unknown;
 }

@@ -4,9 +4,9 @@ import type { AiCaller } from "@agent-harness/core";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { reviewRequiredFor } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork, IssueEvent, IssueLink } from "@agent-harness/sessions";
+import type { ISessionUnitOfWork, IssueEvent, IssueLink, Milestone } from "@agent-harness/sessions";
 import { IssueService } from "@agent-harness/sessions/services";
-import type { CreateIssueInput, IDelegateLifecycle, IssueServiceOptions, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
+import type { IDelegateLifecycle, IssueServiceOptions, CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
 import { createTaskBoardDelegation } from "./Delegation";
 import type { ITaskBoardDelegationTracker } from "./Delegation";
 
@@ -68,6 +68,18 @@ export class TaskBoardService extends Service implements ITaskBoardService {
 
   async links(uow: ISessionUnitOfWork, caller: AiCaller, issueId: string): Promise<readonly IssueLink[]> {
     return await this.forUnit(uow).links(caller, issueId);
+  }
+
+  async createMilestone(uow: ISessionUnitOfWork, caller: AiCaller, input: CreateMilestoneInput): Promise<Milestone> {
+    return await this.forUnit(uow).createMilestone(caller, input);
+  }
+
+  async listMilestones(uow: ISessionUnitOfWork, caller: AiCaller, projectId: string): Promise<readonly MilestoneView[]> {
+    return await this.forUnit(uow).listMilestones(caller, projectId);
+  }
+
+  async updateMilestone(uow: ISessionUnitOfWork, caller: AiCaller, input: UpdateMilestoneInput): Promise<Milestone> {
+    return await this.forUnit(uow).updateMilestone(caller, input);
   }
 
   async reviewRequired(uow: ISessionUnitOfWork, sessionId: string): Promise<boolean> {

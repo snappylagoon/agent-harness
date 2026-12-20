@@ -68,6 +68,7 @@ export const EventType = {
   SelfEditApprovalAnswered: "self_edit.approval_answered",
   IssueCreated: "issue.created",
   IssueUpdated: "issue.updated",
+  IssueMilestoneChanged: "issue.milestone_changed",
   IssueCommented: "issue.commented",
   IssueAssigned: "issue.assigned",
   ProjectPeopleChanged: "project.people_changed",

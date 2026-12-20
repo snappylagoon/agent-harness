@@ -197,6 +197,7 @@ export const keys = {
     list: (scope: object) => ["issues", "list", scope] as const,
     get: (id: string) => ["issues", "get", id] as const,
     events: (id: string) => ["issues", "events", id] as const,
+    milestones: (projectId: string | null) => ["issues", "milestones", projectId] as const,
   },
   mcp: {
     servers: ["mcp", "servers"] as const,

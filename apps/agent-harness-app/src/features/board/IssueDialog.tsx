@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
-import { useClient } from "../../client/ClientProvider";
+import { useBoardClient } from "./BoardClient";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { useCopied } from "../../lib/UseCopied";
@@ -22,7 +22,9 @@ import { BOARD_THIN_SCROLLBAR } from "./BoardScroll";
 import { IssueMode, assigneeListOf, headerChipsOf, initialOf, nextMode, participantsOf } from "./IssueDialogModel";
 import type { Participant } from "./IssueDialogModel";
 import { openSessionAtTurn } from "./OpenAtTurn";
-import { useComment, useIssueEvents, useUpdateIssue } from "./useBoard";
+import { IssueDescription, IssueDescriptionField } from "./IssueDescription";
+import { MilestoneSelect } from "./Milestones";
+import { useComment, useIssueEvents, useMilestones, useUpdateIssue } from "./useBoard";
 
 
 const PLAIN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
@@ -43,18 +45,31 @@ const dateOf = (iso: string): string => {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 };
 
-export function IssueDialog({ issue, onClose, onMove, readOnly = false }: { issue: BoardIssue | null; onClose: () => void; onMove: (issue: BoardIssue, to: BoardColumn) => void; readOnly?: boolean }) {
+export function IssueDialog({ issue, onClose, onMove, readOnly = false, onOpenIssue, reference }: {
+  issue: BoardIssue | null;
+  onClose: () => void;
+  onMove: (issue: BoardIssue, to: BoardColumn) => void;
+  readOnly?: boolean;
+  onOpenIssue?: (projectId: string, number: number) => void;
+  reference?: { number: number; status: string; retry?: () => void };
+}) {
   return (
-    <Dialog open={issue !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent showCloseButton={false} data-slot="issue-dialog" className={DIALOG_CLASS}>
-        {issue === null ? null : <IssueForm key={`${issue.id}:${issue.updatedAt}`} issue={issue} onMove={onMove} readOnly={readOnly} onClose={onClose} />}
+    <Dialog open={issue !== null || reference !== undefined} onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent showCloseButton={issue === null} data-slot="issue-dialog" className={DIALOG_CLASS}>
+        {issue === null ? reference === undefined ? null : (
+          <div className="flex flex-col gap-2 p-4">
+            <DialogTitle>Task #{reference.number}</DialogTitle>
+            <DialogDescription>{reference.status}</DialogDescription>
+            {reference.retry === undefined ? null : <Button type="button" onClick={reference.retry} variant="outline">Retry</Button>}
+          </div>
+        ) : <IssueForm key={issue.id + ":" + issue.updatedAt} issue={issue} onMove={onMove} readOnly={readOnly} onClose={onClose} onOpenIssue={onOpenIssue} />}
       </DialogContent>
     </Dialog>
   );
 }
 
 function useLinkRows(issue: BoardIssue) {
-  const client = useClient();
+  const client = useBoardClient();
   const ids = [...new Set(issue.links.map((link) => link.sessionId).filter((id) => id !== ""))];
   const readable = useQueries({
     queries: ids.map((sessionId) => ({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), retry: false })),
@@ -97,10 +112,20 @@ function SideSection({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-function IssueForm({ issue, onMove, readOnly, onClose }: { issue: BoardIssue; onMove: (issue: BoardIssue, to: BoardColumn) => void; readOnly: boolean; onClose: () => void }) {
+function IssueForm({ issue, onMove, readOnly, onClose, onOpenIssue }: {
+  issue: BoardIssue;
+  onMove: (issue: BoardIssue, to: BoardColumn) => void;
+  readOnly: boolean;
+  onClose: () => void;
+  onOpenIssue: ((projectId: string, number: number) => void) | undefined;
+}) {
   const [mode, setMode] = useState<IssueMode>(IssueMode.View);
   const [title, setTitle] = useState(issue.title);
   const [body, setBody] = useState(issue.body);
+  const savedMilestoneId = issue.milestoneId ?? "";
+  const [milestoneId, setMilestoneId] = useState(savedMilestoneId);
+  const milestones = useMilestones(savedMilestoneId !== "" || mode === IssueMode.Edit ? issue.projectId : null);
+  const milestoneTitle = milestones.data?.find(({ id }) => id === savedMilestoneId)?.title;
   const [text, setText] = useState("");
   const update = useUpdateIssue();
   const events = useIssueEvents(issue.id);
@@ -108,7 +133,7 @@ function IssueForm({ issue, onMove, readOnly, onClose }: { issue: BoardIssue; on
   const { copied, copy } = useCopied();
   const editing = mode === IssueMode.Edit;
   const targets = readOnly ? [] : targetsOf(issue);
-  const changed = title !== issue.title || body !== issue.body;
+  const changed = title !== issue.title || body !== issue.body || milestoneId !== savedMilestoneId;
   const links = useLinkRows(issue);
   const chips = headerChipsOf(issue, links);
   const closed = issue.state === ISSUE_STATE.Closed;
@@ -116,6 +141,7 @@ function IssueForm({ issue, onMove, readOnly, onClose }: { issue: BoardIssue; on
   const cancel = (): void => {
     setTitle(issue.title);
     setBody(issue.body);
+    setMilestoneId(savedMilestoneId);
     setMode((now) => nextMode(now, "cancel"));
   };
   const opened = dateOf(issue.createdAt);
@@ -180,14 +206,11 @@ function IssueForm({ issue, onMove, readOnly, onClose }: { issue: BoardIssue; on
               </div>
               <div className="px-3 py-3 text-sm">
                 {editing ? (
-                  <label className="flex flex-col gap-1 font-medium">
-                    Description
-                    <Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={8} className="font-normal" />
-                  </label>
+                  <IssueDescriptionField value={body} onChange={setBody} rows={8} />
                 ) : issue.body === "" ? (
                   <p className={EMPTY}>No description provided.</p>
                 ) : (
-                  <p style={PLAIN}>{issue.body}</p>
+                  <IssueDescription text={issue.body} {...(onOpenIssue === undefined ? {} : { onOpenIssue: (number) => onOpenIssue(issue.projectId, number) })} />
                 )}
               </div>
             </section>
@@ -233,6 +256,15 @@ function IssueForm({ issue, onMove, readOnly, onClose }: { issue: BoardIssue; on
                 </div>
               )}
             </SideSection>
+            {editing && milestones.data !== undefined && milestones.data.length > 0 ? (
+              <SideSection title="Milestone">
+                <MilestoneSelect milestones={milestones.data} value={milestoneId} onChange={setMilestoneId} />
+              </SideSection>
+            ) : savedMilestoneId === "" ? null : (
+              <SideSection title="Milestone">
+                <p className="text-sm">{milestoneTitle ?? (milestones.isPending ? "Loading milestone?" : "Milestone unavailable")}</p>
+              </SideSection>
+            )}
             <SideSection title="Status">
               <p className="flex items-center gap-1.5 text-sm">
                 <StatusIcon state={issue.state} className="size-3.5" />
@@ -295,7 +327,7 @@ function IssueForm({ issue, onMove, readOnly, onClose }: { issue: BoardIssue; on
             <Button type="button" variant="outline" onClick={cancel}>
               Cancel
             </Button>
-            <Button type="button" disabled={!changed || title.trim() === "" || update.isPending} onClick={() => update.mutate({ issue, changes: { title: title.trim(), body } })}>
+            <Button type="button" disabled={!changed || title.trim() === "" || update.isPending} onClick={() => update.mutate({ issue, changes: { title: title.trim(), body, ...(milestoneId === savedMilestoneId ? {} : { milestoneId: milestoneId || null }) } })}>
               Save
             </Button>
           </>

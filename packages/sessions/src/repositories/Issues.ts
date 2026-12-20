@@ -1,10 +1,12 @@
 import type { IssueActorKind, IssueState } from "@agent-harness/core";
-import type { Issue, IssueEvent, IssueLabel, IssueLink } from "../records";
+import type { Issue, IssueEvent, IssueLabel, IssueLink, Milestone } from "../records";
 
 export type IssueFilter = {
   readonly projectId?: string;
   readonly sessionId?: string;
   readonly state?: IssueState;
+  readonly number?: number;
+  readonly milestoneId?: string;
   readonly assignee?: { readonly kind: IssueActorKind; readonly ref: string };
   readonly label?: string;
   readonly limit?: number;
@@ -25,5 +27,9 @@ export interface IIssueRepository {
   listLinksOf(issueIds: readonly string[]): Promise<readonly IssueLink[]>;
   appendEvent(event: IssueEvent): Promise<void>;
   listEvents(issueId: string): Promise<readonly IssueEvent[]>;
+  getMilestone(tenant: string, projectId: string, id: string): Promise<Milestone | null>;
+  listMilestones(tenant: string, projectId: string): Promise<readonly Milestone[]>;
+  createMilestone(milestone: Milestone, actorId: string): Promise<void>;
+  updateMilestone(milestone: Milestone, expectedUpdatedAt: Date, actorId: string): Promise<boolean>;
   removeByProject(tenant: string, projectId: string): Promise<void>;
 }

@@ -11,7 +11,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChromeSwitch } from "@/components/ChromeSwitch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
 
 import { messageOf } from "../../lib/Errors";
 import { formatRelative } from "../../lib/Format";
@@ -23,9 +22,12 @@ import { CARD_SURFACE, COLUMN_BACKGROUND, CardFace, ColumnHeader, DropPlaceholde
 import { FadeScroll } from "@/components/ui/fade-scroll";
 import { BOARD_STRIP_CLASS, CARD_CONTAIN } from "./BoardStyle";
 import { BOARD_THIN_SCROLLBAR } from "./BoardScroll";
+import { IssueDescriptionField } from "./IssueDescription";
 import { IssueDialog } from "./IssueDialog";
 import { useBoardDrag } from "./useBoardDrag";
-import { useCreateIssue, useIssues, useMoveIssue } from "./useBoard";
+import { MilestonesDialog, MilestoneSelect } from "./Milestones";
+import type { MilestoneItem } from "./Milestones";
+import { useCreateIssue, useIssueReference, useIssues, useMilestones, useMoveIssue } from "./useBoard";
 
 export type { BoardScope } from "./Board";
 
@@ -33,15 +35,23 @@ export type { BoardScope } from "./Board";
 const ALL = "";
 const PLAIN = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 
-function CreateDialog({ open, onClose, scope, assignees }: { open: boolean; onClose: () => void; scope: BoardScope; assignees: { ref: string; label: string }[] }) {
+function CreateDialog({ open, onClose, scope, assignees, milestones, initialMilestone }: {
+  open: boolean;
+  onClose: () => void;
+  scope: BoardScope;
+  assignees: { ref: string; label: string }[];
+  milestones: readonly MilestoneItem[];
+  initialMilestone: string;
+}) {
   const create = useCreateIssue(scope);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [milestoneId, setMilestoneId] = useState(initialMilestone);
   const [assignee, setAssignee] = useState(ALL);
   const submit = () =>
     create.mutate(
-      { title: title.trim(), ...(body.trim() === "" ? {} : { body }), ...(parseAssignee(assignee) === null ? {} : { assignee: parseAssignee(assignee) as NonNullable<ReturnType<typeof parseAssignee>> }) },
-      { onSuccess: () => { setTitle(""); setBody(""); setAssignee(ALL); onClose(); } },
+      { title: title.trim(), ...(body === "" ? {} : { body }), ...(milestoneId === "" ? {} : { milestoneId }), ...(parseAssignee(assignee) === null ? {} : { assignee: parseAssignee(assignee) as NonNullable<ReturnType<typeof parseAssignee>> }) },
+      { onSuccess: () => { setTitle(""); setBody(""); setAssignee(ALL); setMilestoneId(initialMilestone); onClose(); } },
     );
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
@@ -55,10 +65,8 @@ function CreateDialog({ open, onClose, scope, assignees }: { open: boolean; onCl
             Title
             <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required />
           </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Description
-            <Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={4} className="font-normal" />
-          </label>
+          <IssueDescriptionField value={body} onChange={setBody} rows={4} />
+          {milestones.length === 0 ? null : <MilestoneSelect milestones={milestones} value={milestoneId} onChange={setMilestoneId} />}
           {assignees.length === 0 ? null : (
             <label className="flex flex-col gap-1 text-sm font-medium">
               Assignee
@@ -144,6 +152,9 @@ function TaskList({ issues, onOpen, onMove, readOnly }: { issues: readonly Board
   );
 }
 
+type BoardSelection = { readonly kind: "card"; readonly id: string }
+  | { readonly kind: "reference"; readonly projectId: string; readonly number: number };
+
 const everything = (issues: BoardIssue[]): BoardIssue[] => issues;
 
 export function BoardView({ scope, title, showTitle = false, readOnly = false, select = everything }: { scope: BoardScope; title: string; showTitle?: boolean; readOnly?: boolean; select?: (issues: BoardIssue[]) => BoardIssue[] }) {
@@ -155,15 +166,28 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
   const [showSetAside, setShowSetAside] = useState(false);
   const [view, setView] = useState<TasksView>(() => readTasksView());
   const [creating, setCreating] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<BoardSelection | null>(null);
+  const [milestoneFilter, setMilestoneFilter] = useState(ALL);
+  const [managingMilestones, setManagingMilestones] = useState(false);
+  const projectId = scope.kind === "project" ? scope.projectId : null;
+  const milestones = useMilestones(projectId);
   const [pending, setPending] = useState<{ id: string; to: BoardColumn; index: number } | null>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
   const all = useMemo(() => select(issues.data ?? []), [issues.data, select]);
   const assignees = useMemo(() => assigneesOf(all), [all]);
-  const sorted = useMemo(() => groupIssues(filterIssues(all, { state: state === ALL ? null : state, assignee: assignee === ALL ? null : assignee, query: search }), showSetAside), [all, search, state, assignee, showSetAside]);
+  const sorted = useMemo(() => {
+    const scoped = milestoneFilter === ALL ? all : all.filter((issue) => issue.milestoneId === milestoneFilter);
+    return groupIssues(filterIssues(scoped, { state: state === ALL ? null : state, assignee: assignee === ALL ? null : assignee, query: search }), showSetAside);
+  }, [all, milestoneFilter, search, state, assignee, showSetAside]);
   const groups = useMemo(() => (pending === null ? sorted : applyMove(sorted, pending.id, pending.to, pending.index)), [sorted, pending]);
   const rows = useMemo(() => Object.values(sorted).flat().sort((a, b) => b.number - a.number), [sorted]);
-  const open = all.find((issue) => issue.id === openId) ?? null;
+  const local = all.find((issue) => selection?.kind === "card"
+    ? issue.id === selection.id
+    : selection?.kind === "reference" && issue.projectId === selection.projectId && issue.number === selection.number);
+  const target = selection?.kind === "reference" && local === undefined ? selection : null;
+  const { data: referenced, isPending: referencePending, isError: referenceFailed, refetch: retryReference } = useIssueReference(target);
+  const open = local ?? (target === null ? null : referenced ?? null);
+  const selectCard = (id: string) => setSelection({ kind: "card", id });
   const moveTo = (issue: BoardIssue, to: BoardColumn) => move.mutate({ issue, to });
   const drop = (cardId: string, to: BoardColumn, index: number) => {
     const issue = all.find((one) => one.id === cardId);
@@ -210,6 +234,13 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
                 <option key={one.ref} value={one.ref}>{one.label}</option>
               ))}
             </NativeSelect>
+            {milestones.data === undefined || milestones.data.length === 0 ? null : (
+              <NativeSelect size="sm" aria-label="Filter by milestone" value={milestoneFilter} onChange={(event) => setMilestoneFilter(event.target.value)}>
+                <option value={ALL}>All milestones</option>
+                {milestones.data.map((milestone) => <option value={milestone.id} key={milestone.id}>{milestone.title}</option>)}
+              </NativeSelect>
+            )}
+            {projectId === null || readOnly ? null : <Button type="button" size="sm" variant="outline" onClick={() => setManagingMilestones(true)}>Milestones</Button>}
             <label className="flex items-center gap-1.5 text-sm">
               <ChromeSwitch checked={showSetAside} onCheckedChange={setShowSetAside} aria-label="Show not planned" />
               Show not planned
@@ -224,7 +255,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
         </div>
       ) : null}
       {view === "list" ? (
-        issues.isPending ? <Skeleton className="h-40" aria-busy="true" /> : <TaskList issues={rows} onOpen={(issue) => setOpenId(issue.id)} onMove={moveTo} readOnly={readOnly} />
+        issues.isPending ? <Skeleton className="h-40" aria-busy="true" /> : <TaskList issues={rows} onOpen={(issue) => selectCard(issue.id)} onMove={moveTo} readOnly={readOnly} />
       ) : issues.isPending ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
           {BOARD_COLUMNS.map((column) => (
@@ -250,7 +281,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
               lifted === null || dragging === null ? null : (
                 <li key="slot" data-slot="board-ghost" data-issue={lifted.id} className={`${CARD_SURFACE} board-ghost-in border-dashed opacity-40`}><CardFace issue={lifted} /></li>
               );
-            const items = cards.map((issue, at) => <Card key={issue.id} issue={issue} onOpen={() => setOpenId(issue.id)} onMove={(to) => moveTo(issue, to)} onPress={(event) => press(event, issue, column.id, at)} hidden={settle?.cardId === issue.id} readOnly={readOnly} />);
+            const items = cards.map((issue, at) => <Card key={issue.id} issue={issue} onOpen={() => selectCard(issue.id)} onMove={(to) => moveTo(issue, to)} onPress={(event) => press(event, issue, column.id, at)} hidden={settle?.cardId === issue.id} readOnly={readOnly} />);
             if (slot !== null && slotAt >= 0) {
               items.splice(slotAt, 0, slot);
             }
@@ -292,8 +323,25 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
         document.body,
       )}
       <p role="status" className="sr-only">{announce}</p>
-      <CreateDialog open={creating} onClose={() => setCreating(false)} scope={scope} assignees={assignees} />
-      <IssueDialog issue={open} onClose={() => setOpenId(null)} onMove={moveTo} readOnly={readOnly} />
+      <CreateDialog key={milestoneFilter} open={creating} onClose={() => setCreating(false)} scope={scope} assignees={assignees} milestones={milestones.data ?? []} initialMilestone={milestoneFilter} />
+      {managingMilestones && projectId !== null ? (
+        <MilestonesDialog projectId={projectId} onClose={() => setManagingMilestones(false)} onFilter={(id) => {
+          setMilestoneFilter(id);
+          setManagingMilestones(false);
+        }} />
+      ) : null}
+      <IssueDialog
+        issue={open}
+        onClose={() => setSelection(null)}
+        onMove={moveTo}
+        readOnly={readOnly || (local === undefined && scope.kind === "session")}
+        onOpenIssue={(projectId, number) => setSelection({ kind: "reference", projectId, number })}
+        {...(target === null || open !== null ? {} : { reference: {
+          number: target.number,
+          status: referencePending ? "Loading task?" : referenceFailed ? "The task could not be loaded." : "This project has no task with that number.",
+          ...(referenceFailed ? { retry: () => void retryReference() } : {}),
+        } })}
+      />
     </div>
   );
 }

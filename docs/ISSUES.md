@@ -4,12 +4,14 @@ An issue is a unit of work on a project: a title, a text, a state, an assignee, 
 
 ## Tables
 
-Four tables of their own in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (no foreign keys, no new columns on an old table, so `createSchema` adds them to an existing store; `docs/STORAGE.md`):
+Five tables in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (see [Storage](STORAGE.md)):
 
-- `issues`: `id`, `tenant`, `project_id`, `session_id` (nullable), `parent_id` (nullable), `number`, `title`, `body`, `state`, `close_reason`, `assignee_kind`, `assignee_ref`, `created_by_kind`, `created_by_ref`, `external_ref`, `position`, `created_at`, `updated_at`, `closed_at`. Unique `(tenant, project_id, number)`: the number is per project, counted from 1.
+- `issues`: `id`, `tenant`, `project_id`, `session_id` (nullable), `parent_id` (nullable), `milestone_id` (nullable), `number`, `title`, `body`, `state`, `close_reason`, `assignee_kind`, `assignee_ref`, `created_by_kind`, `created_by_ref`, `external_ref`, `position`, `created_at`, `updated_at`, `closed_at`. Unique `(tenant, project_id, number)`: the number is per project, counted from 1.
 - `issue_labels`: `issue_id`, `label` (primary key of both), index on `label`.
 - `issue_links`: `id`, `issue_id`, `role`, `session_id`, `turn_id`, `job_id` (nullable), `agent_ref` (nullable), `created_at`. Unique `(issue_id, role, session_id, turn_id)`. See Links below.
 - `issue_events`: `id`, `issue_id`, `seq`, `kind`, `actor_kind`, `actor_ref`, `data` (JSON), `created_at`. Unique `(issue_id, seq)`. The log is append-only.
+
+- `issue_milestones` stores the project, title, state and timestamps. Existing issues start without a milestone.
 
 The vocabularies are shared constants in `packages/core/src/Issues.ts` (`IssueState`, `IssueCloseReason`, `IssueActorKind`, `IssueEventKind`, `IssueLinkRole`, `ISSUE_TRANSITIONS`, `ISSUE_LIMITS`); the error codes are `AiErrorCode` members. Import them; do not write the literal.
 
@@ -58,9 +60,28 @@ A link ties an issue to a turn: `origin` is the turn that created the issue, `wo
 
 Every method that returns an issue (`issues.create`, `get`, `list`, `update`) carries `links`, oldest first, as `{ role, session_id, turn_id, job_id, agent_ref, created_at }`. `issues.list` reads the links of the whole page in one query. The `CLI` command `issues get` prints one `link:` line per link.
 
+## Descriptions and references
+
+Task descriptions support Markdown, including headings, lists, task lists, tables, links and code. The API stores the source with its whitespace. Type `#123` in a description to open task 123 in the same project. References inside code and external links retain their usual Markdown behavior. Issue titles and comments display as text.
+
+## Milestones
+
+Open **Milestones** on a project board to create, rename, close or reopen milestones. Use **View tasks** or the milestone filter to see assigned tasks. Choose a milestone when creating or editing a task, or clear the selection to remove it. Each issue belongs to at most one milestone in its project.
+
+| Current state | Action | Result |
+|---|---|---|
+| New | Create | Open |
+| Open | Close | Closed |
+| Closed | Reopen | Open |
+| Open or closed | Rename | Same state with the new title |
+
+Progress counts completed issues against all assigned issues. Only issues closed as completed count toward completion. Closing or reopening the milestone preserves its issue assignments and their states. A stale milestone update returns `issue_conflict`. The board refreshes on the same transactional event stream it uses for issues.
+
+The SDK exposes `milestones.create`, `milestones.list` and `milestones.update`. Their REST routes are under `/api/v1/harness/projects/{project_id}/milestones` and use the issue read and write scopes. Set `milestone_id` with `issues.create` or `issues.update`, pass `null` on update to clear it, and use `milestone_id` to filter `issues.list`. Use the `number` parameter to look up a project-local issue reference.
+
 ## Boards are queries
 
-There is no board table. A project board is the issues with a `project_id`; a chat board is the subset with a `session_id`. An issue made with a `session_id` takes the project of that session (`session_projects`) and refuses another one. `issues.list` takes `project_id` or `session_id` and filters by `state`, `assignee` (`person:<id>` or `agent:<name>`) and `label`, ordered by `position` then `number`. `parent_id` ties an issue to another of the same project; `external_ref` is a reference to the same work elsewhere (a forge issue), kept as text.
+There is no board table. A project board is the issues with a `project_id`; a chat board is the subset with a `session_id`. An issue made with a `session_id` takes the project of that session (`session_projects`) and refuses another one. `issues.list` takes `project_id` or `session_id` and filters by state, assignee, label, issue number or milestone, ordered by `position` then `number`. `parent_id` ties an issue to another of the same project; `external_ref` is a reference to the same work elsewhere (a forge issue), kept as text.
 
 ## Writes, conflicts and access
 

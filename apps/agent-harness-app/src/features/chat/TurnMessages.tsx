@@ -199,7 +199,7 @@ function NamedBlockBubble({ block, sessionId, session, clampKey }: { readonly bl
   if (item === undefined) {
     return <PlainBlockBubble block={block} clampKey={clampKey} />;
   }
-  const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
+  const mark = block.kind === AgentBlockKind.Question ? undefined : markOf({ state: item.agentState, cause: item.agentStateCause });
   const task = item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
   // A question reads "Question from <Agent>", a result keeps its heading and the task it was given.
   const label = block.kind === AgentBlockKind.Question ? questionLabel(item.agentRef) : [agentResultLabel(item.agentRef), task].filter((part) => part !== "").join(" · ");
@@ -212,12 +212,11 @@ function QuestionRow({ block, sessionId, clampKey }: { readonly block: AgentBloc
   const delegates = useDelegatesOfRoot(sessionId === undefined || sessionId === "" ? null : sessionId).query.data ?? [];
   const item = block.session === null ? undefined : delegates.find((one) => one.id === block.session);
   const agentRef = item?.agentRef ?? null;
-  const mark = item === undefined ? null : markOf({ state: item.agentState, cause: item.agentStateCause });
   return (
     <BlockBubble
       dataAttributes={{ "data-kind": block.kind, "data-phase": Phases.Question }}
       icon={agentIconOf(agentRef)}
-      lead={mark === null ? undefined : <AgentAvatar agentRef={agentRef ?? ""} mark={mark} />}
+      lead={agentRef === null ? undefined : <AgentAvatar agentRef={agentRef} />}
       label={questionLabel(agentRef ?? "")}
       text={block.text}
       meta={blockMeta(block)}

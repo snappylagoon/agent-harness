@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, Columns2Icon, SparkleIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
@@ -6,11 +5,7 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
-import { useClient } from "../../client/ClientProvider";
-import { keys } from "../../client/Query";
 import type { DelegateResult } from "../../feed/Reducer";
-import { viewOfTranscript } from "../../feed/TurnView";
-import type { TurnView } from "../../feed/TurnView";
 import { taskLine } from "../sidebar/Agents";
 import type { DelegateItem } from "../sidebar/Agents";
 import { AiIcon } from "../models/AiIcon";
@@ -26,6 +21,7 @@ import { BlockBubble } from "./MessageBubble";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
 import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, subAgentActivity, summaryDetails, detailLine, finalMessage, formatElapsed, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
+import { useChildTurns } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { chipGroups, entryOf, shortName } from "./Models";
 
@@ -77,20 +73,6 @@ function useNow(active: boolean): Date {
     return () => clearInterval(timer);
   }, [active]);
   return now;
-}
-
-/** The turns of a sub-agent's own session, read when its row is open and re-read slowly while it works (the bus has no tool event; a turn event refreshes it sooner). */
-export const CHILD_POLL_MS = 10_000;
-function useChildTurns(sessionId: string | null, open: boolean, working: boolean): TurnView[] {
-  const client = useClient();
-  const query = useQuery({
-    queryKey: keys.sessions.transcript(sessionId ?? "", null),
-    queryFn: () => client.sessions.transcript({ sessionId: sessionId as string }),
-    enabled: open && sessionId !== null,
-    refetchInterval: working ? CHILD_POLL_MS : false,
-    retry: false,
-  });
-  return useMemo(() => (query.data?.items ?? []).map(viewOfTranscript), [query.data]);
 }
 
 function useModelName(address: string | null): string | null {

@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import axe from "axe-core";
 
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
+import { gitBranchesApi } from "@agent-harness/app/client/GitBranches";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { closeSubAgentMenu, openSubAgentMenu } from "@agent-harness/app/features/subagents";
 import { busTiming } from "@agent-harness/app/features/events/useBusInvalidation";
@@ -86,12 +87,18 @@ export function subAgentTests(): void {
 
     test("a row has the agent, the task and what it used", async () => {
       const ui = await swarm();
+      spyOn(gitBranchesApi(ui.client), "list").mockResolvedValue({
+        repos: [{ path: "/workspace", current: "feature/agent-popup", dirty: false, branches: [] }],
+      });
       const tree = await openTree(ui);
       const first = within(rows(tree)[0]!);
       expect(first.getByText("researcher")).toBeTruthy();
       expect(first.getByText("Survey the sources")).toBeTruthy();
       expect(first.getByText("1 turn, 160 tokens, $0.0004")).toBeTruthy();
       expect(first.getByText("Done (unseen)")).toBeTruthy();
+      await waitFor(() => expect(first.getByText("Parent: Lead")).toBeTruthy());
+      await waitFor(() => expect(first.getByText("feature/agent-popup")).toBeTruthy());
+      await waitFor(() => expect(within(rows(tree)[2]!).getByText("Thinking")).toBeTruthy());
       expect(within(rows(tree)[3]!).getByText("Failed")).toBeTruthy();
     });
 

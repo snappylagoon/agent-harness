@@ -92,6 +92,10 @@ export function chatTests(): void {
       );
       await waitFor(() => expect(ui.container.querySelector("[data-slot=agent-message-header] [data-slot=subagent-avatar]")).not.toBeNull());
       expect(ui.container.querySelector("[data-slot=agent-message-header]")!.textContent).toContain(label);
+      if (tag === "delegate_question") {
+        expect(ui.container.querySelector("[data-slot=subagent-mark]")).toBeNull();
+        expect(ui.container.querySelector("[data-slot=agent-message] [data-slot=bubble]")?.textContent).toContain(body);
+      }
     });
   });
 

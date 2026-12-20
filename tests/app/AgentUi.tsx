@@ -21,16 +21,16 @@ export function agentTests(): void {
       const demo = createDemoBackend({ validate: true });
       const connection = { mode: "demo" as const, client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
       const { session } = await connection.client.sessions.create({});
-      await connection.client.sessions.agent.bind({ sessionId: session.id, agent: "code-reviewer" });
-      await connection.client.sessions.agent.bind({ sessionId: session.id, agent: "researcher" });
+      await connection.client.sessions.agent.bind({ sessionId: session.id, agent: "reviewer" });
+      await connection.client.sessions.agent.bind({ sessionId: session.id, agent: "explorer" });
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={connection} />);
       fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Session settings" })));
       const dialog = await waitFor(() => body().getByRole("dialog", { name: "Session settings" }));
       const history = await waitFor(() => within(dialog).getByRole("list", { name: "Agent history" }));
       const rows = within(history).getAllByRole("listitem");
-      expect(rows.map((row) => row.getAttribute("data-agent-row"))).toEqual(["researcher", "code-reviewer"]);
-      expect(rows.map((row) => within(row).getByText(/^(current|replaced)$/).textContent)).toEqual(["current", "replaced"]);
+      expect(rows.map((row) => row.getAttribute("data-agent-row"))).toEqual(["explorer", "reviewer", "agha"]);
+      expect(rows.map((row) => within(row).getByText(/^(current|replaced)$/).textContent)).toEqual(["current", "replaced", "replaced"]);
     });
   });
 }

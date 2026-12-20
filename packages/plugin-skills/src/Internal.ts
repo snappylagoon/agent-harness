@@ -39,8 +39,17 @@ import shellRefMacos from "../../../config/skills/agha-shell-files/references/ma
 import shellRefMobile from "../../../config/skills/agha-shell-files/references/mobile.md" with { type: "text" };
 import shellRefWindows from "../../../config/skills/agha-shell-files/references/windows-powershell.md" with { type: "text" };
 
+import researchIndex from "../../../config/skills/agha-research/SKILL.md" with { type: "text" };
+import researchGlossary from "../../../config/skills/agha-research/references/glossary.md" with { type: "text" };
+import researchWorkflow from "../../../config/skills/agha-research/references/workflow.md" with { type: "text" };
+import reviewIndex from "../../../config/skills/agha-code-review/SKILL.md" with { type: "text" };
+import reviewGlossary from "../../../config/skills/agha-code-review/references/glossary.md" with { type: "text" };
+import reviewWorkflow from "../../../config/skills/agha-code-review/references/workflow.md" with { type: "text" };
+
 export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   agha,
+  "agha-research": researchIndex,
+  "agha-code-review": reviewIndex,
   "agha-orchestrator": aghaOrchestrator,
   "agha-add-mcp": aghaAddMcp,
   "agha-add-skill": aghaAddSkill,
@@ -57,6 +66,8 @@ export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
 };
 
 export const INTERNAL_SKILL_FILES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "agha-research": { "references/glossary.md": researchGlossary, "references/workflow.md": researchWorkflow },
+  "agha-code-review": { "references/glossary.md": reviewGlossary, "references/workflow.md": reviewWorkflow },
   "agha-shell-files": {
     "references/linux.md": shellRefLinux,
     "references/macos.md": shellRefMacos,

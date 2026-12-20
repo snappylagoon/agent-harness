@@ -216,11 +216,11 @@ export function splitTests(): void {
     test.each(agentMenus)("%s: choosing an agent creates and focuses its session", async (surface, label) => {
       const { demo, view } = await openDock(["One"]);
       const menu = await openAgents(view, surface, label);
-      fireEvent.click(await menu.findByRole("menuitem", { name: "code-reviewer" }));
+      fireEvent.click(await menu.findByRole("menuitem", { name: "reviewer" }));
       await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 3000 });
       await waitFor(async () => {
         const active = getLayout(chatScope).panes[getLayout(chatScope).active!]!;
-        expect((await demo.client.sessions.agent.get({ sessionId: active.sessionId! })).binding?.agentId).toBe("code-reviewer");
+        expect((await demo.client.sessions.agent.get({ sessionId: active.sessionId! })).binding?.agentId).toBe("reviewer");
       });
     });
 
@@ -231,7 +231,7 @@ export function splitTests(): void {
       const unavailable = await menu.findByRole("menuitem", { name: "release-notes-writer" });
       expect(unavailable.hasAttribute("data-disabled")).toBe(true);
       expect(unavailable.getAttribute("title")).toContain("Missing on this machine");
-      fireEvent.focus(await menu.findByRole("menuitem", { name: "code-reviewer" }));
+      fireEvent.focus(await menu.findByRole("menuitem", { name: "reviewer" }));
       const trigger = surface === "dock" ? within(document.body).getByRole("menuitem", { name: label }) : view.getByRole("button", { name: label });
       expect(trigger.closest("[data-split-state]")?.getAttribute("data-split-state")).toBe("open");
       fireEvent.keyDown(within(document.body).getByRole("menu", { name: label }), { key: "Escape" });

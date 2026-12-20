@@ -61,6 +61,8 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
   call_loaded_tool_description: () => CALL_LOADED_TOOL_DESCRIPTION,
   agha_agent_instructions: () => fileText("config/agents/agha.agent.yaml"),
+  agha_research_skill: () => fileText("config/skills/agha-research/SKILL.md"),
+  agha_code_review_skill: () => fileText("config/skills/agha-code-review/SKILL.md"),
   agha_index_skill: () => fileText("config/skills/agha/SKILL.md"),
   agha_orchestrator_skill: () => fileText("config/skills/agha-orchestrator/SKILL.md"),
   reviewer_agent_instructions: () => fileText("config/agents/reviewer.agent.yaml"),

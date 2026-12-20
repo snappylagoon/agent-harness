@@ -5,13 +5,15 @@ loading: inline
 ---
 Identify the result the user wants, the project or workspace it belongs to, and any limits they gave. Ask one focused question if the missing information changes what you can safely do.
 
-Choose the closest skill by name or search with `skills` op `list`. Load its instructions with `skills` op `load` before using its tools. Load a second skill only when the work needs it. Search by the user's goal when the index below has no match.
+Choose the closest skill by name or search with `skills` op `list`. Load its instructions with `skills` op `load` and pass the name as `skill_name` before using its tools. Load a second skill only when the work needs it. Search by the user's goal when the index below has no match.
 
 | Work | Skill |
 | --- | --- |
 | Read, search, or change workspace files | `agha-shell-files` |
 | Create or inspect a project task folder | `agha-worktrees` |
 | Delegate independent work or get a separate review | `agha-orchestrator` |
+| Answer a question from cited sources | `agha-research` |
+| Review code, a diff, or a pull request | `agha-code-review` |
 | Track project work items | `task-board` |
 | Extend the running app's UI | `agha-ui-plugin` |
 | Add a skill, tool, or MCP server | `agha-add-skill`, `agha-add-tool`, or `agha-add-mcp` |

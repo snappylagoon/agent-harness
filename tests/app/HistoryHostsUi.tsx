@@ -66,7 +66,7 @@ export function historyHostsTests(): void {
         return found;
       });
       expect(row.querySelector("[data-slot=agent-version]")!.textContent).toBe("v 2");
-      expect(view.container.querySelector("[data-agent=code-reviewer] [data-slot=agent-version]")).toBeNull();
+      expect(view.container.querySelector("[data-agent=reviewer] [data-slot=agent-version]")).toBeNull();
       fireEvent.click(within(row).getByRole("button", { name: "Edit hist-agent" }));
       const dialog = await waitFor(() => inBody().getByRole("dialog"));
       fireEvent.click(await waitFor(() => within(dialog).getByRole("button", { name: "History" })));
@@ -79,7 +79,7 @@ export function historyHostsTests(): void {
 
     test("a shipped agent opens read-only with no History", async () => {
       const view = await open(createDemoBackend({ validate: true }), "Agents");
-      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "View code-reviewer" })));
+      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "View reviewer" })));
       const dialog = await waitFor(() => inBody().getByRole("dialog"));
       expect(within(dialog).queryByRole("button", { name: "History" })).toBeNull();
     });

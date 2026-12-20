@@ -83,6 +83,10 @@ export class AiCliHost extends AiHost {
     return this.offeredTools.size > 0;
   }
 
+  offers(tool: string): boolean {
+    return this.offeredTools.has(tool);
+  }
+
   async open(): Promise<AiHostPlan> {
     this.served = await startServing({
       name: this.cli.server,

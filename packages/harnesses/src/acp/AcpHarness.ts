@@ -39,12 +39,14 @@ import { acpChildEnv } from "./AcpProcess";
 import { AcpClient, AcpStartError, type AcpClientHandlers, type AcpClientOptions, type AcpPromptOutcome } from "./AcpClient";
 import {
   ACP_TOOL_NAMES,
+  type AcpHostedCall,
   AcpTurnSignals,
   endOfStopReason,
   failedAcpEnd,
   PERMISSION_CANCELLED,
   permissionOutcome,
   toolInputOf,
+  readAcpHostedCall,
   toolNameOfKind,
 } from "./AcpSignals";
 import { canCancel } from "./AcpSession";
@@ -170,7 +172,10 @@ export class AcpHarness extends AiSignalHarness {
     }
     const turnId = step.ids();
     this.turnId = turnId;
-    const mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId });
+    const isAntigravity = dialect.harness === HarnessId.Antigravity;
+    const hostedCall: AcpHostedCall = (kind, input) =>
+      isAntigravity ? readAcpHostedCall(kind, input, (name) => host.offers(name)) : null;
+    const mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId, hostedCall });
     const seen = new Set<string>();
     const permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const readOnly = step.toolset.progressive === true || step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
@@ -181,10 +186,9 @@ export class AcpHarness extends AiSignalHarness {
         }
         host.inbox.put({ type: "update", update } satisfies Item);
       },
-      onPermission: (params) => this.permission(host, mapper, seen, params, readOnly),
+      onPermission: (params) => this.permission(host, mapper, seen, params, readOnly, hostedCall),
       onTurnLost: (reason) => host.inbox.put({ type: "lost", reason } satisfies Item),
     };
-    const isAntigravity = dialect.harness === HarnessId.Antigravity;
     const antigravityPermissions = isAntigravity ? antigravityPermissionsFor(permissionMode, readOnly) : null;
     const activeDialect =
       antigravityPermissions?.skipPermissions && !dialect.argv.includes("--dangerously-skip-permissions")
@@ -299,6 +303,7 @@ export class AcpHarness extends AiSignalHarness {
     seen: Set<string>,
     params: AcpRequestPermissionParams,
     readOnly: boolean,
+    hostedCall: AcpHostedCall,
   ): Promise<AcpRequestPermissionResult> {
     const call = params.toolCall;
     if (!call || typeof call.toolCallId !== "string") return PERMISSION_CANCELLED;
@@ -316,14 +321,17 @@ export class AcpHarness extends AiSignalHarness {
         },
       } satisfies Item);
     }
-    const toolName = toolNameOfKind(call.kind);
-    const input = toolInputOf(call.rawInput, call.title);
-    if (readOnly && isBlockedByReadOnly(call.kind, input)) {
+    const hosted = hostedCall(call.kind, call.rawInput);
+    const { name, input } = hosted ?? { name: toolNameOfKind(call.kind), input: toolInputOf(call.rawInput, call.title) };
+    if (readOnly && hosted === null && isBlockedByReadOnly(call.kind, input)) {
       return permissionOutcome(params.options ?? [], false);
+    }
+    if (hosted !== null && host.starts(name)) {
+      return permissionOutcome(params.options ?? [], true);
     }
     mapper.waitsForPerson.add(id);
     const verdict = await host.approve({
-      toolName,
+      toolName: name,
       input,
       toolUseId: id,
     });

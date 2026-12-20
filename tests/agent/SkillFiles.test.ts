@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { AiAgent } from "@agent-harness/agent/Agent";
 import { skillsRuntime } from "@agent-harness/agent/SkillsTool";
 import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools/Contract";
 import type { IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
 import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 import { INTERNAL_SKILLS, INTERNAL_SKILL_FILES } from "@agent-harness/plugin-skills/Internal";
+import { ScriptedGenerator, answer, chatToolResults, toolCall } from "./EngineSupport";
 
 
 const SKILLS_FOLDER = join(import.meta.dir, "../../config/skills");
@@ -54,4 +56,24 @@ describe.each(Object.keys(INTERNAL_SKILLS))("the internal skill %s", (name) => {
       expect(text.startsWith((skill.files[path] as string).slice(0, 40))).toBe(true);
     }
   });
+});
+
+test.each([
+  ["agha-research", "Answer a question from cited sources", "Research workflow"],
+  ["agha-code-review", "Review code, a diff, or a pull request", "Code review workflow"],
+])("Agha can open the shipped %s index and fetch its workflow separately", async (name, task, heading) => {
+  const generator = new ScriptedGenerator(
+    toolCall("skills", { id: "index", input: { skill_name: name } }),
+    toolCall("skills", { id: "reference", input: { op: "file", skill_name: name, path: "references/workflow.md" } }),
+    answer("Done"),
+  );
+  const agent = new AiAgent("agha", { model: "test:m", client: generator, progressive: true, skills: [loaded("agha"), loaded(name)] });
+  await agent.request(task);
+  const first = JSON.stringify(generator.requests[0]!.messages);
+  expect(first).toContain(task);
+  expect(first).toContain(`| ${task} | \`${name}\` |`);
+  const index = chatToolResults(generator.requests[1]!).join("\n");
+  expect(index).toContain("references/workflow.md");
+  expect(index).not.toContain(`# ${heading}`);
+  expect(chatToolResults(generator.requests[2]!).join("\n")).toContain(`# ${heading}`);
 });

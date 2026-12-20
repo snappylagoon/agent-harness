@@ -13,7 +13,7 @@ import {
   type AcpSessionUpdate,
   type AcpToolCallContent,
 } from "@agent-harness/acp";
-import { AiErrorCode, AiStopReason, type AiUsage } from "@agent-harness/core";
+import { AGHA_MCP_SERVER, AiErrorCode, AiStopReason, type AiUsage } from "@agent-harness/core";
 import { AiApprovalDuration, AiCallErrorKind } from "@agent-harness/core";
 import { aiCallError } from "@agent-harness/core/generation/index";
 import {
@@ -48,6 +48,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+export type AcpHostedCall = (
+  kind: AcpToolKind | null | undefined,
+  raw: unknown,
+) => { name: string; input: Record<string, unknown> } | null;
+
+// Antigravity tags its MCP relay as an execute call. Identify the hosted tool
+// using the server, tool name and argument envelope before applying host policy.
+export function readAcpHostedCall(
+  kind: AcpToolKind | null | undefined,
+  raw: unknown,
+  offers: (name: string) => boolean,
+): ReturnType<AcpHostedCall> {
+  if (kind !== AcpToolKind.Execute || !isRecord(raw) || raw.ServerName !== AGHA_MCP_SERVER) return null;
+  const { ToolName: name, Arguments: input } = raw;
+  return typeof name === "string" && offers(name) && isRecord(input) ? { name, input } : null;
+}
+
 export function toolInputOf(rawInput: unknown, title: string | null | undefined): Record<string, unknown> {
   return isRecord(rawInput) ? rawInput : { title: title ?? "" };
 }
@@ -72,6 +89,7 @@ export function outputOfCall(content: readonly AcpToolCallContent[] | null | und
 export interface AcpTurnSignalsOptions {
   readonly turnId: string;
   readonly address: string;
+  readonly hostedCall?: AcpHostedCall;
 }
 
 const CallPhase = { Open: "open", Started: "started", Ended: "ended" } as const;
@@ -200,7 +218,7 @@ export class AcpTurnSignals implements IAiCallsKnown {
     const out: AiHarnessSignal[] = [];
     let call = this.calls.get(id);
     if (call === undefined) {
-      const name = toolNameOfKind(kind);
+      const { name, input } = this.options.hostedCall?.(kind, rawInput) ?? { name: toolNameOfKind(kind), input: toolInputOf(rawInput, title) };
       call = { name, phase: CallPhase.Open };
       this.calls.set(id, call);
       out.push(...this.openMessage(false));
@@ -208,7 +226,7 @@ export class AcpTurnSignals implements IAiCallsKnown {
       this.hasTools = true;
       out.push(
         ...this.normaliser.feed([
-          { type: "block", messageId: this.currentId as string, part: { kind: "tool_use", toolUseId: id, name, input: toolInputOf(rawInput, title) } },
+          { type: "block", messageId: this.currentId as string, part: { kind: "tool_use", toolUseId: id, name, input } },
         ]),
       );
     }

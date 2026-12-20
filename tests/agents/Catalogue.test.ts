@@ -68,9 +68,8 @@ async function until(check: () => boolean, what: string, ms = 6000): Promise<voi
 describe("the agents catalogue", () => {
   test("the shipped examples are read-only and name only what the app ships", async () => {
     await boot({ shipped: true });
-    expect(ids()).toEqual(["builder", "code-reviewer", "computer-operator", "explorer", "orchestrator", "researcher", "reviewer", "web-researcher"]);
-    expect(entry("code-reviewer")).toMatchObject({ origin: "shipped", canEdit: false, requires: { skills: [], mcp: [], tools: ["bash"] } });
-    expect(entry("researcher")?.requires.tools).toEqual(["bash"]);
+    expect(ids()).toEqual(["agha", "builder", "computer-operator", "explorer", "orchestrator", "reviewer", "web-researcher"]);
+    expect(entry("reviewer")).toMatchObject({ origin: "shipped", canEdit: false, requires: { skills: [{ name: "agha-code-review" }] } });
   });
 
   test("an agent that names an instructionsFile carries its text (what a bind snapshots as the instructions)", async () => {
@@ -97,7 +96,7 @@ describe("the agents catalogue", () => {
   });
 
   test.each([
-    ["a user file shadows a shipped one", "code-reviewer", "(shipped)", (where: ReturnType<typeof places>) => put(where.user, "code-reviewer", "From user")],
+    ["a user file shadows a shipped one", "reviewer", "(shipped)", (where: ReturnType<typeof places>) => put(where.user, "reviewer", "From user")],
     [
       "a project file shadows a user one",
       "alpha",

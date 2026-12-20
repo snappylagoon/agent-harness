@@ -7,11 +7,11 @@ What is built so far is the **definition**: a pure module (no I/O) in `packages/
 ## The file
 
 ```yaml
-# code-reviewer.agent.yaml
+# release-reviewer.agent.yaml
 version: 1
-agent: code-reviewer            # slug: lowercase words and hyphens
+agent: release-reviewer         # slug: lowercase words and hyphens
 description: Reviews a diff for bugs; reports, never edits
-instructions: |                 # or  instructionsFile: ./code-reviewer.md  (exactly one)
+instructions: |                 # or  instructionsFile: ./release-reviewer.md  (exactly one)
   You review code. Report each problem with file and line.
 model: bedrock-eu:eu.anthropic.claude-sonnet-5-5        # optional
 reasoning: high                 # optional: off, minimal, low, medium, high, xhigh, max
@@ -98,7 +98,7 @@ The `builder` and `orchestrator` instructions (and the `agha-ui-plugin` skill) s
 
 A shipped agent that names an `instructionsFile` has it carried inside the program next to its `.agent.yaml` (the catalogue entry holds its text, and a bind snapshots that text as the instructions; a user or project agent has the file read next to its agent file the same way).
 
-`code-reviewer` and `researcher` stay as simple examples. `web-researcher` carries the skill `browser-requests` and sets no tool list, so it is offered the visible browser tools, which come from the bundled plugin `browser-tools` ([BROWSER.md](BROWSER.md), "Agent control of a visible page"). `computer-operator` carries the skill `computer-use` and sets no tool list, so it is offered the computer tools of the bundled plugin `computer-tools` ([COMPUTER.md](COMPUTER.md)); the orchestrator does not delegate to it. A project or user file of the same name replaces a shipped one.
+Agha routes source-backed questions and general code review through `agha-research` and `agha-code-review`. The read-only `reviewer` child session loads the same review skill. `web-researcher` carries the skill `browser-requests` and sets no tool list, so it is offered the visible browser tools, which come from the bundled plugin `browser-tools` ([BROWSER.md](BROWSER.md), "Agent control of a visible page"). `computer-operator` carries the skill `computer-use` and sets no tool list, so it is offered the computer tools of the bundled plugin `computer-tools` ([COMPUTER.md](COMPUTER.md)); the orchestrator does not delegate to it. A project or user file of the same name replaces a shipped one.
 
 - **Delegation is allowlisted and in the background.** An agent offers only the delegates its `delegates` list names (never itself), and every delegation runs in the background: it returns at once, the chat goes on, and the result arrives later (docs/JOBS_AND_SUBAGENT_SESSIONS.md). The orchestrator ends its turn after starting delegates and never polls; its instructions set no number of delegates to keep running.
 - **Talking to a child.** The `orchestrator` also has `agent_message` and `agent_session`; the `builder`, `explorer` and `reviewer` have `agent_ask_parent` (the plugin `delegate-talk`; docs/JOBS_AND_SUBAGENT_SESSIONS.md, "Talking to a sub-agent"). `agent_session` also shows the state and latest messages of any session the person may view, so the orchestrator can answer "how is the builder doing?". The lead steers a running delegate or asks a finished one a follow-up with `agent_message` instead of briefing a new one, answers a `<delegate_question>` the same way, and waits by ending its turn (`agent_session` with `wait` only when it cannot go on). A sub-agent asks its parent with `agent_ask_parent` only when the brief is unclear or contradicts the code, then ends its turn.

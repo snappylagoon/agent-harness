@@ -3,6 +3,8 @@ import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
 import { AiPermissionMode, AiToolAccess } from "@agent-harness/agent";
+import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
+import { AiToolSpecSchema } from "@agent-harness/agent/tools/Contract";
 import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
@@ -306,4 +308,54 @@ describe("AcpClient", () => {
     await peer.done();
     await client.close();
   });
+});
+
+test.each([
+  { server: AGHA_MCP_SERVER, tool: SKILLS_TOOL, allowed: true },
+  { server: "external", tool: SKILLS_TOOL, allowed: false },
+  { server: AGHA_MCP_SERVER, tool: "unavailable", allowed: false },
+])("Antigravity applies host permission to $server.$tool MCP calls", async ({ server, tool, allowed }) => {
+  const request = {
+    sessionId: "sess1",
+    toolCall: {
+      toolCallId: "skill-call",
+      title: "MCP tool",
+      kind: "execute",
+      rawInput: { ServerName: server, ToolName: tool, Arguments: { op: "load", skill_name: "test-skill" } },
+    },
+    options: [
+      { optionId: "allow", name: "Allow", kind: "allow_once" },
+      { optionId: "reject", name: "Reject", kind: "reject_once" },
+    ],
+  };
+  const { peer, duplex } = createScriptedAcpPeer({
+    role: "agent",
+    script: [
+      step.expect("initialize", { protocolVersion: 1, clientCapabilities: { terminal: false } }, { reply: INIT }),
+      step.expect("session/new", { cwd: "/work" }, { reply: { sessionId: "sess1" } }),
+      step.expect("session/set_mode", { sessionId: "sess1", modeId: "default" }, { reply: {} }),
+      PROMPT,
+      step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call", ...request.toolCall, status: "pending" } }),
+      step.request("session/request_permission", request, { result: { outcome: { outcome: "selected", optionId: allowed ? "allow" : "reject" } } }),
+      step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call_update", toolCallId: "skill-call", status: allowed ? "completed" : "failed" } }),
+      END,
+    ],
+  });
+  const harness = new AcpHarness({
+    dialect: ANTIGRAVITY_DIALECT,
+    cwd: "/work",
+    clientFactory: (options) => AcpClient.over(duplex, options),
+  });
+  const services = stepOf(null);
+  const skills = AiToolSpecSchema.parse({
+    tool: { name: SKILLS_TOOL, description: "Read a skill", inputSchema: { type: "object" } },
+    access: AiToolAccess.Read,
+  });
+  const out = await collect(harness, {
+    ...services,
+    toolset: { ...services.toolset, specs: new Map([[SKILLS_TOOL, skills]]), progressive: true },
+    toolAccess: AiToolAccess.Read,
+  });
+  expect(endOf(out).status).toBe("completed");
+  await peer.done();
 });

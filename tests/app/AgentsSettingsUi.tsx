@@ -39,7 +39,7 @@ export function agentsSettingsTests(): void {
     });
 
     test.each([
-      ["a shipped agent", "code-reviewer", "shipped", "View", false],
+      ["a shipped agent", "reviewer", "shipped", "View", false],
       ["a user agent", "release-notes-writer", "user", "Edit", true],
       ["a bundle agent", "acme:triage", "bundle acme", "View", false],
     ])("%s is listed with its origin; only the user's can be deleted", async (_name, id, origin, open, deletable) => {
@@ -53,24 +53,24 @@ export function agentsSettingsTests(): void {
     test("an agent that needs what this machine lacks says so, and the search narrows by name or by what it names", async () => {
       const ui = await openAgents(connect());
       expect(within(ui.row("release-notes-writer")!).getByText("Missing on this machine")).toBeTruthy();
-      expect(within(ui.row("code-reviewer")!).queryByText("Missing on this machine")).toBeNull();
+      expect(within(ui.row("reviewer")!).queryByText("Missing on this machine")).toBeNull();
       fireEvent.change(within(ui.region).getByLabelText("Search agents"), { target: { value: "github" } });
-      await waitUntilGone(() => ui.row("code-reviewer"));
+      await waitUntilGone(() => ui.row("reviewer"));
       expect(ui.row("release-notes-writer")).toBeTruthy();
     });
 
     test("a shipped agent opens read-only; Duplicate to edit makes a copy under a free name that Save adds", async () => {
       const ui = await openAgents(connect());
-      fireEvent.click(within(ui.row("code-reviewer")!).getByRole("button", { name: "View code-reviewer" }));
+      fireEvent.click(within(ui.row("reviewer")!).getByRole("button", { name: "View reviewer" }));
       await waitFor(() => ui.dialog());
       expect((within(ui.dialog()).getByLabelText("Name") as HTMLInputElement).readOnly).toBe(true);
       expect(within(ui.dialog()).queryByRole("button", { name: "Save agent" })).toBeNull();
       ui.press("Duplicate to edit");
-      await waitFor(() => expect((within(ui.dialog()).getByLabelText("Name") as HTMLInputElement).value).toBe("code-reviewer-copy"));
+      await waitFor(() => expect((within(ui.dialog()).getByLabelText("Name") as HTMLInputElement).value).toBe("reviewer-copy"));
       ui.press("Save agent");
       await ui.closed();
-      await waitFor(() => expect(ui.row("code-reviewer-copy")).toBeTruthy());
-      expect(within(ui.row("code-reviewer-copy")!).getByText("user")).toBeTruthy();
+      await waitFor(() => expect(ui.row("reviewer-copy")).toBeTruthy());
+      expect(within(ui.row("reviewer-copy")!).getByText("user")).toBeTruthy();
     });
 
     test("New agent: a file that does not read says which key, a good one is saved, and a taken name is refused", async () => {
@@ -185,9 +185,9 @@ export function agentsSettingsTests(): void {
     });
 
     test.each([
-      ["List view", "code-reviewer", "View"],
+      ["List view", "reviewer", "View"],
       ["List view", "release-notes-writer", "Edit"],
-      ["Grid view", "code-reviewer", "View"],
+      ["Grid view", "reviewer", "View"],
       ["Grid view", "release-notes-writer", "Edit"],
     ])("%s: a click on the row or card of %s opens the same dialog as its %s button, Export and Delete do not", async (view, id, open) => {
       const ui = await openAgents(connect());

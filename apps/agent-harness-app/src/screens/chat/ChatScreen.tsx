@@ -42,8 +42,9 @@ import { MODEL_LABEL, turnSettings } from "../../features/chat/Settings";
 import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { TurnCard } from "../../features/chat/TurnCard";
-import { CouncilTranscriptRows, useCouncilTranscript } from "../../features/council/CouncilTranscript";
-import { COUNCIL_SESSION_TYPE, CouncilRunMode, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
+import { CouncilTranscriptRows, pendingCouncilQuestion, useCouncilTranscript } from "../../features/council/CouncilTranscript";
+import { councilKeys } from "../../features/council/useCouncil";
+import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, CouncilRunMode, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessModels } from "../../features/models/UseHarnessModels";
@@ -134,6 +135,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const timelines = useQuery({ queryKey: keys.sessions.timelines(sessionId), queryFn: () => client.sessions.timelines({ sessionId }) });
   const activeTimeline = timelineId ?? session.data?.session.activeTimelineId ?? null;
   const councilRows = useCouncilTranscript(sessionId, activeTimeline);
+  const councilQuestion = pendingCouncilQuestion(councilRows);
   const threadKey = keys.sessions.thread(sessionId, timelineId);
   const transcript = useQuery({
     queryKey: threadKey,
@@ -436,6 +438,16 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const busy = actionsOff(mode);
 
   const respond = async (ask: OpenAsk, reply: AskAnswer): Promise<void> => {
+    if (councilQuestion?.ask.askId === ask.askId && reply.kind === AskKind.Question) {
+      const { runId, question } = councilQuestion;
+      const result = await client.commands.run({ sessionId, command: COUNCIL_REPLY_COMMAND, arguments: {
+        run: runId, question: question.id,
+        ...(question.form === undefined ? { text: reply.replies[0]?.custom ?? "" } : { replies: JSON.stringify(reply.replies) }),
+      } });
+      if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "The Council reply could not be sent.");
+      await queries.invalidateQueries({ queryKey: councilKeys.runs(sessionId) });
+      return;
+    }
     const base = { sessionId, turnId: ask.turnId, askId: ask.askId };
     await answer.mutateAsync(reply.kind === AskKind.Approval ? { ...base, approved: reply.approved, duration: reply.duration } : { ...base, replies: reply.replies });
   };
@@ -555,7 +567,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data === undefined ? null : isCouncilConversation(session.data.session) ? COUNCIL_SESSION_TYPE : session.data.session.sessionType} onStarted={(started) => {
+          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open) ?? councilQuestion?.ask ?? null} onAnswer={respond} sessionType={session.data === undefined ? null : isCouncilConversation(session.data.session) ? COUNCIL_SESSION_TYPE : session.data.session.sessionType} onStarted={(started) => {
             scrollAfterSend(sendScope, started.turn?.id ?? null);
             settle(started, started.text);
           }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />

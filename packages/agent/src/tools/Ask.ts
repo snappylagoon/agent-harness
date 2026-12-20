@@ -82,7 +82,7 @@ export class AiAskInputInvalid extends Error {
   }
 }
 
-export function askUserQuestion(call: AiToolCall, limits?: AiAskLimits | null): AiQuestionAsk {
+export function askUserQuestion(call: Pick<AiToolCall, "callId" | "toolUseId"> & { readonly input: unknown }, limits?: AiAskLimits | null): AiQuestionAsk {
   const given = AiAskUserQuestionInputSchema.safeParse(call.input);
   if (!given.success) {
     throw new AiAskInputInvalid(validationMessage(given.error));

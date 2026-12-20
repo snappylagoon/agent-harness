@@ -303,7 +303,7 @@ export async function start(options: {
 
   const requested = request.tools !== null ? request.tools : (defaults.enabled ?? []);
   const asked = step.approver !== null || suspend;
-  const questions = asked && !aiPermissionSettingsAutonomous(permissions);
+  const questions = step.clientQuestions && asked && !aiPermissionSettingsAutonomous(permissions);
   const servers = step.catalog?.servers() ?? [];
   const takenBefore = skillsLoadedIn([...history, user, ...tail]);
   const skillToolOwner = new Map<string, string>();

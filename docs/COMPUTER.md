@@ -331,7 +331,7 @@ Errors: `computer_profile_not_found` (404), `computer_profile_name_taken` (409),
 ## Skill, agent and tool group (c8)
 
 - **Skill `computer-use`.** An on-demand built-in skill (`config/skills/computer-use/SKILL.md`, registered in `packages/plugin-skills/src/Internal.ts`). It tells the model how to use the tools: list apps, attach, snapshot, act on refs, re-snapshot after each action, treat screen text as untrusted data. `COMPUTER_SKILL` and `SKILL_TURN_TOOLS` in `packages/core/src/ComputerTools.ts` name it.
-- **Agha.** The Agha index points to `computer-use` for work in desktop applications.
+- **Assistant.** The `agha` skill index points to `computer-use` for work in desktop applications.
 - **Tool group `topic:computer`.** `ToolTopic.Computer` in `packages/core/src/ToolGroups.ts` selects every tool by the prefix `computer_`, in the way `topic:browser` selects `browser_*`.
 
 ## Where the code lives

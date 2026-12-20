@@ -47,7 +47,7 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
     return ask.kind === AskKind.Approval ? (
       <ComposerContextMenuApproval key={ask.askId} ask={ask} onAnswer={(approved, duration) => onAnswer(ask, { kind: AskKind.Approval, approved, duration })} />
     ) : (
-      <ComposerContextMenuQuestion key={ask.askId} ask={ask} {...(onFolderChosen === undefined ? {} : { onFolderChosen })} onAnswer={(replies) => onAnswer(ask, { kind: AskKind.Question, replies })} />
+      <ComposerContextMenuQuestion key={ask.askId} ask={ask} {...(onFolderChosen === undefined || ask.linkChosenFolder === false ? {} : { onFolderChosen })} onAnswer={(replies) => onAnswer(ask, { kind: AskKind.Question, replies })} />
     );
   };
   const available = !holds && !showsPicker(menu);

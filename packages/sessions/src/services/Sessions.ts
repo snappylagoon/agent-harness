@@ -1,5 +1,5 @@
 
-import { type AgentRole, type AiCaller, AiErrorCode, OPERATIONS } from "@agent-harness/core";
+import { type AgentRole, type AiCaller, AiErrorCode, OPERATIONS, canonicalAgentId } from "@agent-harness/core";
 import { SessionAction, visibilityNothing } from "../Access";
 import { OperationDecidedBy } from "@agent-harness/core/operations/Run";
 import { SessionConflict, SessionRefused } from "../Errors";
@@ -86,7 +86,7 @@ export async function createSession(env: SessionEnv, input: CreateSessionInput):
   const title = input.title ?? null;
   const session = newSession({
     ...(input.sessionId === undefined ? {} : { id: input.sessionId }),
-    agentRef: input.agentRef,
+    agentRef: canonicalAgentId(input.agentRef),
     tenant,
     sessionType: kind.code,
     ownerId: input.caller.id,

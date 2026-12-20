@@ -1,5 +1,6 @@
 import { BASH_TOOL, bashTitle } from "../features/chat/Adapter";
 import { agentToolLabel, delegationsOf, isAgentTool } from "../features/subagents/Rows";
+import { AGENT_SESSION } from "../../../../packages/core/src/DelegateTalk";
 import type { ToolView } from "./Reducer";
 import { TurnStage } from "./TurnStage";
 import type { TurnView } from "./TurnView";
@@ -26,7 +27,8 @@ export function workOf(view: TurnView): TurnWork {
     switch (part.kind) {
       case "tool": {
         const tool = view.tools[part.callId];
-        return delegated.has(part.callId) || isAgentTool(tool?.name ?? "", tool?.input) || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
+        const separate = tool?.name !== AGENT_SESSION && isAgentTool(tool?.name ?? "", tool?.input);
+        return delegated.has(part.callId) || separate || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
       }
       case "user":
       case "report":
@@ -91,7 +93,7 @@ function hostOf(url: string): string {
   }
 }
 
-function activityLabel(tool: ToolView): string {
+function activityLabel(tool: ToolView, recipient?: string): string {
   const { input } = tool;
   switch (tool.name) {
     case BASH_TOOL: {
@@ -125,18 +127,18 @@ function activityLabel(tool: ToolView): string {
     case "current_time":
       return "Checking the time";
     default:
-      return agentToolLabel(tool) ?? `Running ${tool.name}`;
+      return agentToolLabel(tool, recipient) ?? `Running ${tool.name}`;
   }
 }
 
-export function activityOf(view: Pick<TurnView, "parts" | "tools">): TurnActivity {
+export function activityOf(view: Pick<TurnView, "parts" | "tools">, recipientOf?: (tool: ToolView) => string | undefined): TurnActivity {
   const seen = new Set<string>();
   const labels: string[] = [];
   for (const part of view.parts) {
     if (part.kind !== "tool" || seen.has(part.callId)) continue;
     seen.add(part.callId);
     const tool = view.tools[part.callId];
-    if (tool !== undefined && tool.status === "running") labels.push(activityLabel(tool));
+    if (tool !== undefined && tool.status === "running") labels.push(activityLabel(tool, recipientOf?.(tool)));
   }
   if (labels.length === 0) return { labels: [ACTIVITY_THINKING], more: 0 };
   return { labels: labels.slice(0, ACTIVITY_MAX), more: Math.max(0, labels.length - ACTIVITY_MAX) };

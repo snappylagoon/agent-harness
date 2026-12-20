@@ -528,7 +528,8 @@ What folds into the drawer and what stays out, by part of the turn, in order:
 | a reasoning block (also one still open when the turn ended) | drawer |
 | assistant text that is not the last message | drawer |
 | an ordinary tool call | drawer unless it is waiting for approval |
-| `agent_builder`, `agent_explorer`, `agent_reviewer`, `agent_message`, `agent_session`, `agent_ask_parent` | outside from the first call event through its result or failure, in transcript order |
+| `agent_builder`, `agent_explorer`, `agent_reviewer`, `agent_message`, `agent_ask_parent` | outside from the first call event through its result or failure, in transcript order |
+| `agent_session` | drawer unless it is waiting for approval, with the agent named when the target can be resolved |
 | another delegation that returns a job handle | outside, with its child session controls |
 | a call waiting for an approval or an answer | outside: a person must see it, a closed drawer never hides it |
 | a message said while the turn worked (a steer), a sub-agent report | outside, where it came |

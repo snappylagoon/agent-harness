@@ -172,8 +172,8 @@ test("secret text is scrubbed in what is written and what is returned", async ()
 describe("the shipped agents", () => {
   const tools = (name: string): readonly string[] =>
     (parseAgentYaml(readFileSync(join(import.meta.dir, "..", "..", "config", "agents", `${name}.agent.yaml`), "utf8")) as { ok: true; definition: { tools?: { enabled?: string[] } } }).definition.tools?.enabled ?? [];
-  test("Agha discovers issue tools from the task-board plugin", () => {
-    expect(tools("agha").filter((tool) => (ISSUE_TOOL_NAMES as readonly string[]).includes(tool))).toEqual([]);
+  test("Assistant discovers issue tools from the task-board plugin", () => {
+    expect(tools("assistant").filter((tool) => (ISSUE_TOOL_NAMES as readonly string[]).includes(tool))).toEqual([]);
   });
 });
 

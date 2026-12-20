@@ -1,4 +1,4 @@
-import { AgentErrorCode, AgentScope, AiErrorCode, InspectErrorCode, agentToYaml, checkAgent, parseAgentYaml } from "@agent-harness/core";
+import { AgentErrorCode, AgentScope, AiErrorCode, InspectErrorCode, agentDisplayName, agentToYaml, checkAgent, parseAgentYaml } from "@agent-harness/core";
 import type { AgentDefinition, AgentFileError, AgentParsed, VersionSource } from "@agent-harness/core";
 import type { IAgentEntry, IVersionApplier } from "@agent-harness/kernel";
 import type { AgentsFiles } from "@agent-harness/plugin-agents/Directory";
@@ -65,7 +65,7 @@ function listedOf(host: IHost, id: string, entry: EntryLike, version?: number | 
   const definition = entry.definition as AgentDefinition;
   return {
     id,
-    name: definition.agent,
+    name: agentDisplayName(id, definition.agent),
     description: definition.description,
     origin: entry.origin,
     canEdit: entry.canEdit,

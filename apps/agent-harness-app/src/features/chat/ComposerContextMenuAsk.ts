@@ -32,7 +32,7 @@ export type AskQuestion = {
 
 type AskBase = { readonly askId: string; readonly callId: string; readonly turnId: string };
 export type ApprovalAsk = AskBase & { readonly kind: typeof AskKind.Approval; readonly tool: string; readonly input: Dict };
-export type QuestionAsk = AskBase & { readonly kind: typeof AskKind.Question; readonly title: string; readonly description: string; readonly questions: readonly AskQuestion[] };
+export type QuestionAsk = AskBase & { readonly kind: typeof AskKind.Question; readonly title: string; readonly description: string; readonly questions: readonly AskQuestion[]; readonly linkChosenFolder?: false };
 export type OpenAsk = ApprovalAsk | QuestionAsk;
 
 const readOption = (raw: unknown): AskOption | null => {

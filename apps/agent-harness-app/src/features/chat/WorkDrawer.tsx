@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { CollapsibleContent } from "@/components/ui/collapsible";
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { TurnStage } from "../../feed/TurnStage";
+import type { ToolView } from "../../feed/Reducer";
 import { Placement, WorkPhase, activityOf, activityText, elapsedOf, formatElapsed, turnSpinnerStatus } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
@@ -23,7 +24,8 @@ function WorkingTitle({ view, activity, active, label }: { readonly view: TurnVi
   const length = useWorkingLength(view);
   return (
     <TraceTitle data-slot="work-header" aria-live="off" className={cn("tabular-nums", active && "shimmer")}>
-      {label ?? (length === null ? "Working" : `Working for ${length}`)}
+      {label === undefined ? null : `${label} · `}
+      {length === null ? "Working" : `Working for ${length}`}
       {activity === null ? null : (
         <>
           {" · "}
@@ -34,10 +36,10 @@ function WorkingTitle({ view, activity, active, label }: { readonly view: TurnVi
   );
 }
 
-function WorkingDrawer({ drawerId, view, active, harnessName, label, children }: { readonly drawerId: string; readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode }): ReactNode {
+function WorkingDrawer({ drawerId, view, active, harnessName, label, children, recipientOf }: { readonly drawerId: string; readonly view: TurnView; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
-  const text = active && hasOutput ? activityText(activityOf(view)) : null;
+  const text = active && hasOutput ? activityText(activityOf(view, recipientOf)) : null;
   return (
     <TraceCollapsible open={open} onOpenChange={(next) => setDrawerOpen(drawerId, next)} data-slot="work-drawer" data-open={open ? "true" : "false"}>
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
@@ -64,7 +66,7 @@ function WorkDrawer({ drawerId, view, label, children }: { readonly drawerId: st
       <TraceCollapsibleTrigger data-slot="work-drawer-trigger">
         <TraceLine>
           {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
-          <TraceTitle>{label ?? (length === null ? "Worked" : `Worked for ${length}`)}</TraceTitle>
+          <TraceTitle>{label === undefined ? null : `${label} · `}{length === null ? "Worked" : `Worked for ${length}`}</TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className="min-w-0">
@@ -93,6 +95,7 @@ export function WorkLayout({
   tail,
   harnessName = null,
   label,
+  recipientOf,
 }: {
   readonly view: TurnView;
   readonly work: TurnWork;
@@ -100,6 +103,7 @@ export function WorkLayout({
   readonly tail: ReactNode;
   readonly harnessName?: string | null;
   readonly label?: string;
+  readonly recipientOf?: (tool: ToolView) => string | undefined;
 }): ReactNode {
   if (work.phase === WorkPhase.Queued) return null;
   const nodes = parts.map((node, at) => (at === work.final ? <div key="final" data-anchor={FINAL_ANCHOR} className="min-w-0">{node}</div> : node));
@@ -136,7 +140,7 @@ export function WorkLayout({
       const drawerId = `${view.turnId}:${chunk.at}`;
       const drawerLabel = index === 0 ? label : undefined;
       const drawer = working ? (
-        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} active={running && isLast} harnessName={harnessName} label={drawerLabel}>
+        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} active={running && isLast} harnessName={harnessName} label={drawerLabel} recipientOf={recipientOf}>
           {children}
         </WorkingDrawer>
       ) : (

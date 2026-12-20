@@ -98,7 +98,7 @@ it was (sessions never re-summarise what is stored). Verified by scenarios:
 
 ## External harnesses
 
-An external harness runs its own loop and manages compaction. When Agha opens a new harness session, `conversationPrompt`
+An external harness runs its own loop and manages compaction. When the host opens a new harness session, `conversationPrompt`
 packages the instructions, eligible prior messages, recalled memory, and the current request.
 
 - The conversation in that prompt is **what a model would be shown** (`aiAgentContextSentMessages`): a summary our own loop wrote
@@ -108,7 +108,7 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 - The replay fits the newest messages, including any previous summary that fits, in 70% of the selected model's input allowance.
   The allowance reserves reply space from the total window, or from the prompt limit when only that limit is known. Instructions, skills, recalled
   memory, notes, and the current request take precedence. Models with unknown limits use a 60,000-token replay budget.
-- Codex and ACP sessions that resume a native conversation use the history already held by the harness. Agha replays earlier chat
+- Codex and ACP sessions that resume a native conversation use the history already held by the harness. The host replays earlier chat
   when it starts a new native conversation.
 - A session that switches harness between turns is therefore consistent: the transcript is ours and whole; each harness is shown
   the part it needs.

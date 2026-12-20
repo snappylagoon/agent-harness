@@ -1,5 +1,5 @@
 
-import { AgentRole, AiErrorCode, CATALOG_DELEGATE_PREFIX, ISSUE_TOOL_NAMES, agentRevision } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, CATALOG_DELEGATE_PREFIX, ISSUE_TOOL_NAMES, agentRevision, canonicalAgentId } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import { ASK_USER_QUESTION, type AiAgent, type AiDelegate, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
 import { isResolvedModel, resolveAddress } from "@agent-harness/core";
@@ -130,8 +130,9 @@ export const catalogDelegateName = (id: string): string => `${CATALOG_DELEGATE_P
 export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IDelegateOptions): AiDelegate[] {
   const catalog = hostAgentCatalog(root);
   const out: AiDelegate[] = [];
+  const allowed = new Set(lead.delegates.map(canonicalAgentId));
   for (const { id, entry } of root.agents.list()) {
-    if (id === lead.id || !lead.delegates.includes(id)) {
+    if (id === (lead.id === null ? null : canonicalAgentId(lead.id)) || !allowed.has(id)) {
       continue;
     }
     const name = catalogDelegateName(id);

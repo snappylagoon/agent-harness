@@ -83,11 +83,11 @@ export function CouncilResult({ block, sessionId, clampKey }: { readonly block: 
           {dock && sessionIds.length > 0 ? <OpenSessionsBesideButton name="Council members" sessionIds={sessionIds} /> : null}
         </div>
         <TraceCollapsibleContent className="space-y-2">
+          {run === undefined ? null : <CouncilReplies run={run} dock={dock} />}
+          {canInspect && run === undefined && query.isError ? <p role="alert" className="text-xs">Member replies could not be loaded. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></p> : null}
           <BlockBubble text={run?.state.phase === RunPhase.Completed ? run.state.answer.text : block.text} meta={[]} clampKey={clampKey} />
           {run?.state.phase === RunPhase.Completed ? <CouncilReplyMetadata label="Chair" reply={run.state.answer} fallbackModel={run.chair === undefined ? run.preset.chair : run.chair.model} /> : null}
           {run === undefined ? null : <CouncilTotals run={run} />}
-          {run === undefined ? null : <CouncilReplies run={run} dock={dock} />}
-          {canInspect && run === undefined && query.isError ? <p role="alert" className="text-xs">Member replies could not be loaded. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></p> : null}
           {canInspect ? <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button> : null}
         </TraceCollapsibleContent>
       </TraceCollapsible>

@@ -13,6 +13,7 @@ import { TASK_BOARD_SKILL_ID } from "@agent-harness/plugin-task-board";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
 import { OperationRunStatus } from "@agent-harness/core/operations/Run";
+import { AiQuestionAskSchema } from "@agent-harness/core/ask/index";
 
 import { goldenLabel } from "../support/Titles";
 
@@ -57,7 +58,7 @@ const openCouncilHost = (withBundledAgent = false, board?: { projects: string; r
     loops: { embedding: false, files: false, recovery: false, turns: false },
 });
 
-test("a Council Agha delegate discovers and loads the Task Board skill and reads its own project", async () => {
+test("a Council Assistant delegate discovers and loads the Task Board skill and reads its own project", async () => {
   const projects = mkdtempSync(join(tmpdir(), "council-board-"));
   const host = await openCouncilHost(true, { projects, replies: [
     { tools: [{ name: SKILLS_TOOL, input: { op: "list", query: "task board" } }] },
@@ -108,7 +109,7 @@ test("Council board presets can be saved before a session and are private to the
   }
 }, 20_000);
 
-test.each(["code-plan", "code-review"])("the %s preset uses Agha for distinct council roles", (id) => {
+test.each(["code-plan", "code-review"])("the %s preset uses Assistant for distinct Council roles", (id) => {
   const members = builtInPreset(id, "fake:scripted")!.members;
   expect(members).toEqual(members.map(({ role }) => ({ kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT, role })));
   expect(new Set(members.map(({ role }) => role)).size).toBe(members.length);
@@ -189,13 +190,13 @@ test("Council can deliver the first entry in a new chat", async () => {
   }
 }, 20_000);
 
-test("the bundled Agha agent can chair and serve on the same Council", async () => {
+test.each([DEFAULT_PROJECT_AGENT, "agha"])("the bundled Assistant can chair and serve on the same Council using %s", async (agentId) => {
   const host = await openCouncilHost(true);
   try {
-    expect(host.listAgents().items.map(({ id }) => id)).toEqual([DEFAULT_PROJECT_AGENT]);
+    expect(host.listAgents().items.map(({ id, name }) => ({ id, name }))).toEqual([{ id: DEFAULT_PROJECT_AGENT, name: "Assistant" }]);
     const { session } = await host.createSession({ caller, labels: { [COUNCIL_SESSION_LABEL]: "true" } });
     const scope = { caller, sessionId: session.id };
-    const agent = { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT };
+    const agent = { kind: MemberKind.Agent, agentId };
     expect(await host.runCommand({
       ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster: JSON.stringify({ members: [agent], chair: agent }) },
     })).toMatchObject({ ok: true });
@@ -478,7 +479,10 @@ test("a Council question and synthesis outlast a preset's legacy timeout while c
         return reports;
       }),
       invoke: async (input: Parameters<typeof port.invoke>[0]) => input.member.kind === MemberKind.Agent
-        ? { text: await input.ask!("Which environment?", null, input.signal) }
+        ? { text: await input.ask!(AiQuestionAskSchema.parse({
+          id: "ask:environment", subject: { kind: "tool_call", id: "environment" }, title: "Deployment",
+          questions: [{ id: "env", title: "Which environment?", options: [{ id: "stage", title: "Use staging" }] }],
+        }), "fake:scripted", null, input.signal) }
         : { text: input.prompt.includes("Use staging") ? "Check staging" : "Before the reply" },
     } });
     const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
@@ -494,14 +498,16 @@ test("a Council question and synthesis outlast a preset's legacy timeout while c
     const pending = await until(async () => (await readRun()).questions?.find((one) => one.status === CouncilQuestionStatus.Pending));
     expect(await host.startTurn({ ...scope, message: "Meanwhile, discuss another topic." })).toMatchObject({ turn: expect.anything() });
     await Bun.sleep(1_100);
-    const args = { run: runId, question: pending.id, text: "Use staging" };
+    expect(pending.model).toBe("fake:scripted");
+    const args = { run: runId, question: pending.id, replies: JSON.stringify([{ questionId: "env", chosen: ["stage"] }]) };
+    expect(await host.runCommand({ ...scope, command: "council:reply", arguments: { ...args, replies: "[]" } })).toMatchObject({ ok: false });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: true });
     await until(async () => {
       const { state } = await readRun();
       return state.phase === RunPhase.Completed && state.delivery === "delivered" ? state : undefined;
     });
     expect((await readRun()).state).toMatchObject({
-      members: [{ status: MemberStatus.Completed, reply: { text: "Use staging" } }],
+      members: [{ status: MemberStatus.Completed, reply: { text: expect.stringContaining("Use staging") } }],
       answer: { text: "The test answer.", childSessionId: expect.any(String) },
     });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: false });

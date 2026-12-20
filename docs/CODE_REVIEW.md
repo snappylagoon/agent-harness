@@ -126,7 +126,7 @@ The collections are served as `code-review/reviews`, `code-review/items`, `code-
 
 ## Reviewer agent
 
-Agha uses the gated review reference in `agha-code-review` to call the plugin?s `review` tool. The tool records the review scope, findings, file completion, and gate state.
+Assistant uses the gated review reference in `agha-code-review` to call the plugin?s `review` tool. The tool records the review scope, findings, file completion, and gate state.
 
 ## Not built
 

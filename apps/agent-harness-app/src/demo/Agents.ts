@@ -1,3 +1,4 @@
+import { DEFAULT_PROJECT_AGENT, agentDisplayName } from "@agent-harness/client-sdk";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
@@ -26,12 +27,12 @@ const ACCESS = ["read", "write", "delete"];
 
 const SEED: Stored[] = [
   {
-    id: "agha",
+    id: DEFAULT_PROJECT_AGENT,
     origin: "shipped",
     canEdit: false,
     definition: {
       version: 1,
-      agent: "agha",
+      agent: DEFAULT_PROJECT_AGENT,
       description: "Handles everyday tasks and delegates when useful",
       instructions: "Start from the Agha index.",
       bootstrap_skill: "agha",
@@ -210,7 +211,7 @@ const listedOf = (one: Stored, versions: DemoVersions): Json => {
   const requires = requiresOf(one.definition);
   return {
     id: one.id,
-    name: one.definition["agent"],
+    name: agentDisplayName(one.id, typeof one.definition["agent"] === "string" ? one.definition["agent"] : one.id),
     description: one.definition["description"],
     origin: one.origin,
     canEdit: one.canEdit,

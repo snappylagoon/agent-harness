@@ -1,6 +1,6 @@
 import { assertNever, isBackgroundJobHandle } from "@agent-harness/client-sdk";
 import { TurnTrigger } from "../../../../../packages/core/src/TurnTrigger";
-import { SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -12,7 +12,7 @@ import { Message, MessageContent, MessageFooter } from "@/components/ui/message"
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { CouncilResult } from "../council/CouncilResult";
-import { COUNCIL_SESSION_TYPE, RunPhase, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE, MemberKind, RunPhase, type CouncilRun } from "@agent-harness/plugin-council/Ui";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble } from "./MessageBubble";
 import { UserMessageBubble } from "./UserMessageBubble";
@@ -263,12 +263,22 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
   const lastText = answer === null ? -1 : view.parts.findLastIndex((part) => part.kind === "text");
   const hint = stepsHint(view.state, view.error, sessionType);
   const delegationGroups = delegationGroupsOf(view);
-  const hasSend = Object.values(view.tools).some((tool) => tool.name === SEND_MESSAGE);
-  const recipients = useDelegatesOfRoot(hasSend && sessionId ? sessionId : null).query.data;
+  const hasTargetedTool = Object.values(view.tools).some((tool) =>
+    tool.name === SEND_MESSAGE || (tool.name === AGENT_SESSION && typeof tool.input.target === "string"));
+  const recipients = useDelegatesOfRoot(hasTargetedTool && sessionId ? sessionId : null).query.data;
   const recipientOf = (tool: ToolView): string | undefined => {
-    const target = tool.input.to;
-    if (tool.name !== SEND_MESSAGE || typeof target !== "string") return undefined;
-    const resolvedSession = /^Sent to (\S+?)(?:[.;]| \(job )/.exec(tool.output ?? "")?.[1];
+    if (tool.name !== SEND_MESSAGE && tool.name !== AGENT_SESSION) return undefined;
+    const target = tool.name === SEND_MESSAGE ? tool.input.to : tool.input.target;
+    if (typeof target !== "string") return undefined;
+    const resolvedSession = tool.name === SEND_MESSAGE
+      ? /^Sent to (\S+?)(?:[.;]| \(job )/.exec(tool.output ?? "")?.[1]
+      : /^<agent_session session="([^"]+)"/.exec(tool.output ?? "")?.[1];
+    const councilMember = Object.entries(councilRun?.memberSessions ?? {}).find(([, id]) => id === target || id === resolvedSession);
+    if (councilMember !== undefined) {
+      const index = Number(councilMember[0]);
+      const member = councilRun?.preset.members[index];
+      if (member !== undefined) return member.role ?? (member.kind === MemberKind.Agent ? member.agentId : `Member ${index + 1}`);
+    }
     return recipients?.find((one) => one.id === target || one.id === resolvedSession)?.agentRef
       ?? [...delegationGroups.values()].flat().find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession)?.agentRef;
   };
@@ -364,10 +374,11 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
           <MessageAttachments attachments={view.attachments} align="start" />
           {waitingForMembers ? null : <WorkLayout
-            view={view}
+            view={councilRun?.synthesisStartedAt === undefined ? view : { ...view, startedAt: councilRun.synthesisStartedAt }}
             work={workOf(view)}
             harnessName={harnessName}
             label={chairStarted ? "Starting Chair Synthesis" : undefined}
+            recipientOf={recipientOf}
             tail={view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
             nodes={view.parts.map((part, index) => {
             switch (part.kind) {

@@ -1,5 +1,5 @@
 
-export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "@agent-harness/protocol";
+export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, agentDisplayName, canonicalAgentId } from "@agent-harness/protocol";
 
 export const PROJECT_ORCHESTRATOR_TITLE = "Orchestrator";
 

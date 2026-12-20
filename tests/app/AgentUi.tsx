@@ -29,7 +29,7 @@ export function agentTests(): void {
       const dialog = await waitFor(() => body().getByRole("dialog", { name: "Session settings" }));
       const history = await waitFor(() => within(dialog).getByRole("list", { name: "Agent history" }));
       const rows = within(history).getAllByRole("listitem");
-      expect(rows.map((row) => row.getAttribute("data-agent-row"))).toEqual(["explorer", "reviewer", "agha"]);
+      expect(rows.map((row) => row.getAttribute("data-agent-row"))).toEqual(["explorer", "reviewer", "assistant"]);
       expect(rows.map((row) => within(row).getByText(/^(current|replaced)$/).textContent)).toEqual(["current", "replaced", "replaced"]);
     });
   });

@@ -1,4 +1,5 @@
 import type { AiCaller } from "@agent-harness/core";
+import type { AiQuestionAsk } from "@agent-harness/core/ask/index";
 
 import type { CouncilReference, Member } from "./Config";
 import type { CouncilRunMode, Reply } from "./Run";
@@ -28,7 +29,7 @@ export interface CouncilInvocation {
   readonly parent?: CouncilOrigin;
   readonly callId?: string;
   readonly onSession?: (childSessionId: string) => void;
-  readonly ask?: (text: string, afterTurnId: string | null, signal: AbortSignal) => Promise<string>;
+  readonly ask?: (form: AiQuestionAsk, model: string | null, afterTurnId: string | null, signal: AbortSignal) => Promise<string>;
 }
 
 export interface CouncilDelivery {

@@ -1,5 +1,7 @@
 import type { AiCaller } from "@agent-harness/core";
 import { deferred, newId } from "@agent-harness/core";
+import { answerResult } from "@agent-harness/agent";
+import { AiAnswerSchema, checkAnswer, type AiQuestionAsk } from "@agent-harness/core/ask/index";
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 import { z } from "zod";
 
@@ -257,25 +259,40 @@ export class CouncilRunner {
     return next;
   }
 
-  async answer(sessionId: string, runId: string, questionId: string, text: string): Promise<boolean> {
+  async answer(sessionId: string, runId: string, questionId: string, text: string, replies?: unknown): Promise<boolean> {
     const active = this.active.get(runId);
     const reply = text.trim();
-    if (active?.scope.id !== sessionId || !this.replies.has(questionId) || !reply || reply.length > COUNCIL_CONTEXT_LIMIT) return false;
-    let accepted = false;
+    if (active?.scope.id !== sessionId || !this.replies.has(questionId) || reply.length > COUNCIL_CONTEXT_LIMIT) return false;
+    let result: string | null = null;
     await this.update(active, (run) => {
       if (run.state.phase !== RunPhase.Deliberating) return null;
       const questions = run.questions ?? [];
-      if (!this.replies.has(questionId) || !questions.some((question) => question.id === questionId && question.status === CouncilQuestionStatus.Pending)) return null;
-      accepted = true;
-      return { questions: questions.map((question) => question.id === questionId ? { ...question, status: CouncilQuestionStatus.Answered, reply } : question) };
+      const question = questions.find((one) => one.id === questionId && one.status === CouncilQuestionStatus.Pending);
+      if (!this.replies.has(questionId) || question === undefined) return null;
+      let history = reply;
+      if (question.form === undefined) {
+        if (!reply) return null;
+        result = reply;
+      } else {
+        const answer = checkAnswer(question.form, AiAnswerSchema.parse({ askId: question.form.id, at: new Date(), replies }));
+        result = answerResult(question.form, answer);
+        history = answer.replies.map((item) => {
+          const field = question.form?.questions.find(({ id }) => id === item.questionId);
+          const selections = item.chosen.map((id) => field?.options.find((option) => option.id === id)?.title ?? id);
+          return [...selections, item.custom].filter(Boolean).join(", ");
+        }).join("\n") || "No answer provided.";
+      }
+      return { questions: questions.map((one) => one.id === questionId ? { ...one, status: CouncilQuestionStatus.Answered, reply: history } : one) };
     });
-    if (accepted) this.replies.get(questionId)?.(reply);
-    return accepted;
+    if (result === null) return false;
+    this.replies.get(questionId)?.(result);
+    return true;
   }
 
-  private async ask(active: ActiveRun, memberIndex: number, text: string, afterTurnId: string | null, signal: AbortSignal): Promise<string> {
+  private async ask(active: ActiveRun, memberIndex: number, form: AiQuestionAsk, model: string | null, afterTurnId: string | null, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
-    const question: CouncilQuestion = { id: newId(), memberIndex, text, afterTurnId, askedAt: Date.now(), status: CouncilQuestionStatus.Pending };
+    const text = [form.title, form.description, ...form.questions.flatMap((field) => [field.title, field.description])].filter(Boolean).join("\n\n");
+    const question: CouncilQuestion = { id: newId(), memberIndex, text, form, model, afterTurnId, askedAt: Date.now(), status: CouncilQuestionStatus.Pending };
     const waiting = deferred<string>();
     this.replies.set(question.id, waiting.resolve);
     try {
@@ -348,7 +365,7 @@ export class CouncilRunner {
               ? { memberSessions: { ...current.memberSessions, [index]: childSessionId } } : null).catch(() => undefined);
           },
           ...(run.mode === undefined ? {} : { mode: run.mode }),
-          ask: (text, afterTurnId, toolSignal) => this.ask(active, index, text, afterTurnId, AbortSignal.any([signal, toolSignal])),
+          ask: (form, model, afterTurnId, toolSignal) => this.ask(active, index, form, model, afterTurnId, AbortSignal.any([signal, toolSignal])),
           instructions: member.role === undefined ? preset.instructions : `${member.role}. ${preset.instructions}`,
         }));
         result = { status: MemberStatus.Completed, reply: { ...reply, text: limited(reply.text, 5000) } };

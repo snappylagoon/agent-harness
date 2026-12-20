@@ -1,5 +1,5 @@
 
-import { AgentRole, AiErrorCode } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, canonicalAgentId } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { type AgentCatalogEntry, agentIsMissing } from "../AgentCatalog";
 import { SessionAction } from "../Access";
@@ -31,7 +31,7 @@ export async function listSessionAgentHistory(
 }
 
 export async function catalogEntryOf(env: SessionEnv, agentId: string): Promise<AgentCatalogEntry> {
-  const entry = env.agentCatalog === undefined || env.agentCatalog === null ? null : await env.agentCatalog.get(agentId);
+  const entry = env.agentCatalog === undefined || env.agentCatalog === null ? null : await env.agentCatalog.get(canonicalAgentId(agentId));
   if (entry === null) {
     throw new SessionNotFound("agent_not_found", `no agent '${agentId}' in the catalog`);
   }
@@ -67,7 +67,7 @@ export async function snapshotSessionAgent(
   const binding = newSessionAgent({
     tenant: session.tenant,
     sessionId: session.id,
-    agentId,
+    agentId: canonicalAgentId(agentId),
     agentRevision: entry.revision,
     role,
     definitionSnapshot: {

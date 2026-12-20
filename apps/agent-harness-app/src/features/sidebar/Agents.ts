@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { DelegateState, DelegateStateCause, assertNever } from "@agent-harness/client-sdk";
+import { DelegateState, DelegateStateCause, agentDisplayName, assertNever } from "@agent-harness/client-sdk";
 
 import { AttentionState } from "../attention/Attention";
 
@@ -35,7 +35,7 @@ export function rowView(item: DelegateItem): AgentRowView {
   return {
     id: item.id,
     parentId: item.parentSessionId ?? null,
-    name: item.agentRef,
+    name: agentDisplayName(item.agentRef),
     model: item.model ?? modelOf(item),
     task: taskLine(item.task),
     chat: item.parentTitle ?? "Untitled chat",

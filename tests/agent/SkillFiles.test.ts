@@ -61,13 +61,13 @@ describe.each(Object.keys(INTERNAL_SKILLS))("the internal skill %s", (name) => {
 test.each([
   ["agha-research", "Answer a question from cited sources", "Research workflow"],
   ["agha-code-review", "Review code, a diff, or a pull request", "Code review workflow"],
-])("Agha can open the shipped %s index and fetch its workflow separately", async (name, task, heading) => {
+])("Assistant can open the shipped %s index and fetch its workflow separately", async (name, task, heading) => {
   const generator = new ScriptedGenerator(
     toolCall("skills", { id: "index", input: { skill_name: name } }),
     toolCall("skills", { id: "reference", input: { op: "file", skill_name: name, path: "references/workflow.md" } }),
     answer("Done"),
   );
-  const agent = new AiAgent("agha", { model: "test:m", client: generator, progressive: true, skills: [loaded("agha"), loaded(name)] });
+  const agent = new AiAgent("assistant", { model: "test:m", client: generator, progressive: true, skills: [loaded("agha"), loaded(name)] });
   await agent.request(task);
   const first = JSON.stringify(generator.requests[0]!.messages);
   expect(first).toContain(task);

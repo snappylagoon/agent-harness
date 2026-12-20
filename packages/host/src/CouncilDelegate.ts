@@ -1,13 +1,13 @@
-import { AiAgent, AiToolAccess, AiToolErrorKind, AiToolUnion, AiTurnOutcome, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, aiToolError, builtinTools } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools } from "@agent-harness/agent";
 import { usageTotal } from "@agent-harness/agent/records/Usage";
-import { AiErrorCode, ASK_PARENT, HARNESS_IDS, HARNESS_NAME, ISSUE_READ } from "@agent-harness/core";
+import { HARNESS_IDS, HARNESS_NAME, ISSUE_READ, canonicalAgentId, sessionIdOfConversation } from "@agent-harness/core";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import { isCouncilConversation, CouncilRunMode, MemberKind, memberTools, usesDelegate, type CouncilInvocation, type CouncilOrigin, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
-import { delegateTalkToolSpecs } from "@agent-harness/sessions";
 import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
+import { loadBinding } from "./ProjectBinding";
 
 export async function invokeCouncilDelegate(
   host: IHost,
@@ -31,19 +31,49 @@ export async function invokeCouncilDelegate(
   const path = workspace?.exists ? workspace.path : null;
   if (workspace !== null && path === null && !conversation) throw new Error("Council workspace tools require an existing authorized workspace");
   const tools = path === null ? [] : requestedTools;
-  const files = path === null ? new AiToolUnion([]) : builtinTools(path, { tools });
-  const catalogId = member.kind === MemberKind.Agent ? member.agentId : null;
+  const folders = path === null ? [] : await host.withReadEnv(async (env) => {
+    const parent = await loadSession(env, origin.sessionId, origin.caller, { action: SessionAction.Run });
+    if (parent.tenant !== host.tenant || parent.activeTimelineId !== origin.timelineId) throw new Error("Council origin is no longer active");
+    const binding = await loadBinding(env.uow, parent);
+    return binding?.repos.flatMap(({ path, access, worktree }) => [
+      { path, access }, ...(worktree == null ? [] : [{ path: worktree, access }]),
+    ]) ?? [];
+  }, "council.workspace");
+  const files = path === null ? new AiToolUnion([]) : builtinTools(path, { tools, folders: () => folders });
+  const catalogId = member.kind === MemberKind.Agent ? canonicalAgentId(member.agentId) : null;
   const name = catalogId ?? (prepare === undefined ? "council-member" : "council-chair");
   const ask = native ? undefined : input.ask;
-  const runtime = ask === undefined ? files : new AiToolUnion([files, new HostedTool(delegateTalkToolSpecs()[ASK_PARENT]!, async ({ text }, _caller, { signal }) => {
-    if (typeof text !== "string" || text.trim() === "" || text.length > 8_000) {
-      return aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "Enter a question for the person who started the council.", false);
+  const runtime = ask === undefined ? files : new AiToolUnion([files, new HostedTool({ ...askUserQuestionSpec(), location: "local" }, async (args, _caller, { callId, conversationId, signal }) => {
+    let form;
+    try {
+      form = askUserQuestion({ input: args, callId, toolUseId: callId });
+    } catch (error) {
+      if (error instanceof AiAskInputInvalid) return error.error;
+      throw error;
     }
-    const afterTurnId = conversation ? input.origin.turnId : await host.withReadEnv(async (env) => {
+    const { afterTurnId, model } = await host.withReadEnv(async (env) => {
       await loadSession(env, input.origin.sessionId, input.origin.caller, { action: SessionAction.Run });
-      return (await env.uow.turns.tailOfTimeline(input.origin.timelineId, 1))[0]?.id ?? null;
+      const childId = conversationId === null ? null : sessionIdOfConversation(conversationId);
+      const child = childId === null ? null : await env.uow.sessions.get(childId);
+      const model = child?.activeTimelineId == null ? null : (await env.uow.turns.tailOfTimeline(child.activeTimelineId, 1))[0]?.model;
+      return {
+        model: model ?? child?.labels.model ?? member.model ?? null,
+        afterTurnId: conversation ? input.origin.turnId : (await env.uow.turns.tailOfTimeline(input.origin.timelineId, 1))[0]?.id ?? null,
+      };
     }, "council.question.anchor");
-    return scrubPatterns(await ask(scrubPatterns(text).text, afterTurnId, signal)).text;
+    const scrub = (text: string) => scrubPatterns(text).text;
+    return scrub(await ask({
+      ...form, title: scrub(form.title), description: scrub(form.description),
+      questions: form.questions.map((question) => ({
+        ...question, title: scrub(question.title), description: scrub(question.description),
+        options: question.options.map((option) => ({ ...option, title: scrub(option.title), description: scrub(option.description) })),
+        ...(question.params === undefined ? {} : { params: {
+          ...question.params,
+          ...(question.params.title === undefined ? {} : { title: scrub(question.params.title) }),
+          ...(question.params.default_path === undefined ? {} : { default_path: scrub(question.params.default_path) }),
+        } }),
+      })),
+    }, model, afterTurnId, signal));
   }, null)]);
   try {
     return await host.withEnv(async (env) => {
@@ -84,8 +114,9 @@ export async function invokeCouncilDelegate(
       };
       const runner = new SessionDelegateRunner(delegateEnv, { startTurn, executeTurn }, parent.id, origin.turnId, null, config.agent?.permissions ?? {}, undefined, native ? undefined : {
         runtime: board === null ? runtime : new AiToolUnion([runtime, board]),
-        tools: [...tools, ...(board === null ? [] : [ISSUE_READ]), ...(ask === undefined ? [] : [ASK_PARENT])],
+        tools: [...tools, ...(board === null ? [] : [ISSUE_READ]), ...(ask === undefined ? [] : [ASK_USER_QUESTION])],
         skills: catalogId !== null,
+        clientQuestions: false,
         permissions: {},
         validate: () => validateInUnit(env),
         validateInUnit,

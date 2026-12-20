@@ -60,7 +60,7 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   repository_agent_instructions: () => fileText("AGENTS.md"),
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
   call_loaded_tool_description: () => CALL_LOADED_TOOL_DESCRIPTION,
-  agha_agent_instructions: () => fileText("config/agents/agha.agent.yaml"),
+  agha_agent_instructions: () => fileText("config/agents/assistant.agent.yaml"),
   agha_research_skill: () => fileText("config/skills/agha-research/SKILL.md"),
   agha_code_review_skill: () => fileText("config/skills/agha-code-review/SKILL.md"),
   agha_gated_review_skill: () => fileText("config/skills/agha-code-review/references/gated-review.md"),

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { AiCallerSchema, AiErrorCode, LineageKind, LineageOrigin, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, AiErrorCode, LineageKind, LineageOrigin, newId, parseAgentYaml } from "@agent-harness/core";
 import { runGit } from "@agent-harness/plugin-projects";
 import { DEFAULT_PROJECT_AGENT, catalogDelegates, createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
@@ -18,7 +18,7 @@ const dirs: string[] = [];
 const hosts: IHost[] = [];
 
 const AGENTS = {
-  agha: readFileSync(new URL("../../config/agents/agha.agent.yaml", import.meta.url), "utf8"),
+  [DEFAULT_PROJECT_AGENT]: readFileSync(new URL("../../config/agents/assistant.agent.yaml", import.meta.url), "utf8"),
   orchestrator: "version: 1\nagent: orchestrator\ndescription: Leads\ninstructions: LEAD\ndelegates: [explorer, builder, reviewer]\n",
   explorer: "version: 1\nagent: explorer\ndescription: Explores\ninstructions: EXPLORE\n",
   builder: "version: 1\nagent: builder\ndescription: Builds\ninstructions: BUILD\n",
@@ -76,6 +76,27 @@ describe("project workspace Orchestrator initialization", () => {
     const result = await host.ensureProjectOrchestrator({ caller: ann, projectId });
     expect(result.session.id).toBe(session.id);
     expect((await host.getSessionAgent({ caller: ann, sessionId: session.id })).binding?.agentId).toBe("orchestrator");
+  });
+
+  test("a saved Agha binding opens as Assistant without starting a second project chat", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const { session } = await host.createSession({ caller: ann, project: projectId });
+    const { binding } = await host.getSessionAgent({ caller: ann, sessionId: session.id });
+    await host.withEnv(async ({ uow, clock }) => {
+      await uow.sessionAgents.end(binding!.id, clock.now());
+      await uow.sessionAgents.add({
+        ...binding!, id: newId(), agentId: "agha",
+        definitionSnapshot: {
+          ...binding!.definitionSnapshot,
+          definition: { ...binding!.definitionSnapshot.definition, agent: "agha" },
+        },
+      });
+    });
+    expect(await host.ensureProjectOrchestrator({ caller: ann, projectId })).toMatchObject({ created: false, session: { id: session.id } });
+    const active = await host.getSessionAgent({ caller: ann, sessionId: session.id });
+    expect(active.binding).toMatchObject({ agentId: DEFAULT_PROJECT_AGENT, definitionSnapshot: { definition: { agent: "agha" } } });
+    expect((await host.generate({ caller: ann, sessionId: session.id, message: "Continue the project chat." })).response.status).toBe("completed");
   });
 
   test("concurrent requests commit one real project-bound session with no turns", async () => {
@@ -165,9 +186,9 @@ async function offered(host: IHost, sessionId: string): Promise<string[]> {
 
 describe("the agent of a chat made in a project", () => {
   test.each([
-    ["a project and no agent: Agha", true, undefined, true, DEFAULT_PROJECT_AGENT],
+    ["a project and no agent: Assistant", true, undefined, true, DEFAULT_PROJECT_AGENT],
     ["a project and an agent: that agent", true, "other", true, "other"],
-    ["no project and no agent: Agha too", false, undefined, true, DEFAULT_PROJECT_AGENT],
+    ["no project and no agent: Assistant too", false, undefined, true, DEFAULT_PROJECT_AGENT],
     ["a catalog without the orchestrator: unbound, no error", true, undefined, false, null],
   ])("%s", async (_name, withProject, agent, shipped, expected) => {
     const host = await open(shipped ? undefined : ["explorer", "other"]);

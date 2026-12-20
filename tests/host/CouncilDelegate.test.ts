@@ -1,22 +1,24 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BuiltinTool, FileReadOp } from "@agent-harness/agent";
-import { AiCallerSchema, ASK_PARENT, parseAgentYaml } from "@agent-harness/core";
+import { ASK_USER_QUESTION, BuiltinTool, FileReadOp } from "@agent-harness/agent";
+import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
 import { MemberKind, type CouncilInvocation } from "@agent-harness/plugin-council";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
-import { SessionTurnState, newSessionTypeSettings } from "@agent-harness/sessions/records";
+import { SessionTurnState, newProject, newProjectRepo, newSessionProject, newSessionTypeSettings } from "@agent-harness/sessions/records";
 import { SUBAGENT_SESSION_TYPE, ensureSubAgentSessionType } from "@agent-harness/sessions/services/SessionSubAgents";
 import { freshEnv } from "../sessions/ServicesCSupport";
 import { ScriptedGenerator, SlowModel, answer, delegateAgent, noteTool, toolCall } from "../sessions/SubAgentSupport";
 
-const root = mkdtempSync(join(tmpdir(), "council-boundary-"));
+const fixture = mkdtempSync(join(tmpdir(), "council-boundary-"));
+const root = join(fixture, "workspace");
+mkdirSync(root);
 writeFileSync(join(root, "review.txt"), "inspectable council fixture");
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(fixture, { recursive: true, force: true }));
 
 async function world(generator = new ScriptedGenerator(answer("reviewed")), externalHarness = false) {
   const made = await freshEnv(generator);
@@ -40,6 +42,7 @@ async function world(generator = new ScriptedGenerator(answer("reviewed")), exte
   };
   const host = {
     tenant: made.session.tenant,
+    kernel: { root: { tools: { ids: () => [] } } },
     sessionWorkspace: async () => ({ path: root, exists: true }),
     withEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),
     withReadEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),
@@ -85,16 +88,35 @@ test.each([["the default budget", null], ["a configured sub-agent limit", 4]] as
 );
 
 test("a Council agent receives the reply to its question in the same child turn", async () => {
-  const model = new ScriptedGenerator(toolCall(ASK_PARENT, { input: { text: "Which environment?" } }), answer("reviewed"));
+  const model = new ScriptedGenerator(toolCall(ASK_USER_QUESTION, {
+    input: { title: "Deployment", questions: [{ id: "env", title: "Which environment?" }] },
+  }), answer("reviewed"));
   const { host, input } = await world(model);
   const questions: string[] = [];
-  const reply = await invokeCouncilDelegate(host, { ...input, ask: async (text) => {
-    questions.push(text);
+  const reply = await invokeCouncilDelegate(host, { ...input, ask: async (form, address) => {
+    questions.push(form.questions[0]!.title);
+    expect(address).toBe("test:m");
     return "Use staging";
   } });
   expect(questions).toEqual(["Which environment?"]);
   expect(JSON.stringify(model.requests[1])).toContain("Use staging");
   expect(reply.text).toBe("reviewed");
+});
+
+test.each([true, false])("Council reads an external repository only when linked (%s)", async (linked) => {
+  const repo = join(fixture, "repository");
+  mkdirSync(repo, { recursive: true });
+  const path = join(repo, "repo.txt");
+  writeFileSync(path, "registered repo contents");
+  const model = new ScriptedGenerator(toolCall(BuiltinTool.FileRead, { input: { op: FileReadOp.Read, path } }), answer("done"));
+  const { host, input, session, uow } = await world(model);
+  const project = newProject({ tenant: session.tenant, ownerId: session.ownerId, name: "Fixture", slug: "fixture", rootPath: root });
+  await uow.projects.create(project);
+  if (linked) await uow.projects.addRepo(newProjectRepo({ projectId: project.id, name: "repository", path: repo }));
+  await uow.sessionProjects.bind(newSessionProject({ projectId: project.id, sessionId: session.id }));
+  await uow.commit();
+  await invokeCouncilDelegate(host, input);
+  expect(JSON.stringify(model.requests[1])).toContain(linked ? "registered repo contents" : "outside_root");
 });
 
 test.each([BuiltinTool.Bash, BuiltinTool.FileWrite, BuiltinTool.HttpGet, "save_note", "nested"])("Council refuses an unoffered %s call", async (name) => {

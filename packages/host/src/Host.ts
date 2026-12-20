@@ -212,6 +212,7 @@ import {
   setHostEnv,
 } from "@agent-harness/sessions";
 import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, boundAgentOverlay, catalogDelegates, catalogLeadOf, missingOf, toolsOfOverlay } from "./BoundAgent";
+import { canonicalAgentId } from "@agent-harness/core";
 import type { AgentOverlayFor } from "./BoundAgent";
 import { MemoryTurnFeed, type ITurnFeed, type MemoryTurnFeedOptions } from "@agent-harness/sessions/Feed";
 import {
@@ -1089,7 +1090,7 @@ export function registryAgentSource(
         const optionsOf = lead.delegates.length === 0 ? (): IDelegateOptions => ({}) : delegateOptions === undefined ? (): IDelegateOptions => ({}) : await delegateOptions(delegateScope, lead.delegates);
         delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, optionsOf)];
       }
-      const readChildren = reading !== undefined && (options.binding?.agentId === DEFAULT_PROJECT_AGENT || session.agentRef === DEFAULT_PROJECT_AGENT || (delegates?.length ?? 0) > 0)
+      const readChildren = reading !== undefined && (options.binding?.agentId === DEFAULT_PROJECT_AGENT || canonicalAgentId(session.agentRef) === DEFAULT_PROJECT_AGENT || (delegates?.length ?? 0) > 0)
         ? async () => await reading((uow) => runningChildren(uow, session.id)) as Awaited<ReturnType<typeof runningChildren>>
         : undefined;
       const notes = await composeNotes(

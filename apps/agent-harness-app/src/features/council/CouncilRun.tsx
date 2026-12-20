@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { COUNCIL_CONTEXT_LIMIT, COUNCIL_REPLY_COMMAND, CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, CouncilRunMode, DeliveryState, MemberKind, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
 import type { CouncilQuestion, CouncilRun, Reply } from "@agent-harness/plugin-council/Ui";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MessageContent } from "@/components/ui/message";
-import { Textarea } from "@/components/ui/textarea";
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { useFlag } from "../settings/Flags";
 import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
@@ -186,14 +185,14 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
 }
 
 export function CouncilQuestionRow({ run, question, sessionId }: { readonly run: CouncilRun; readonly question: CouncilQuestion; readonly sessionId: string }) {
-  const client = useClient();
   const [open, setOpen] = useState(true);
-  const [reply, setReply] = useState("");
-  const answer = useMutation({ mutationFn: async (text: string) => {
-    const result = await client.commands.run({ sessionId, command: COUNCIL_REPLY_COMMAND, arguments: { run: run.id, question: question.id, text } });
-    if (result.kind === "action" && !result.ok) throw new Error(result.message);
-  } });
   const member = run.preset.members[question.memberIndex];
+  const state = "members" in run.state ? run.state.members[question.memberIndex] : undefined;
+  const savedModel = question.model || (state?.status === MemberStatus.Completed ? state.reply.model : undefined) || member?.model;
+  const childId = run.memberSessions?.[question.memberIndex];
+  const { query } = useDelegatesOfRoot(open && !savedModel && childId !== undefined ? sessionId : null);
+  const model = savedModel || query.data?.find(({ id }) => id === childId)?.model;
+  const identity = member?.role ?? (member?.kind === MemberKind.Agent ? member.agentId : "Member");
   const label = `Question from Council${member?.role ? ` · ${member.role}` : ""}`;
   return <div className="space-y-2" data-slot="council-question">
     <Trace>
@@ -203,14 +202,7 @@ export function CouncilQuestionRow({ run, question, sessionId }: { readonly run:
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="space-y-2">
           <BlockBubble text={question.text} meta={[]} clampKey={question.id} />
-          {question.status === CouncilQuestionStatus.Pending && run.state.phase === RunPhase.Deliberating ? <form className="space-y-2" onSubmit={(event) => {
-            event.preventDefault();
-            if (reply.trim() !== "" && !answer.isPending && !answer.isSuccess) answer.mutate(reply.trim());
-          }}>
-            <Textarea aria-label="Reply to Council" maxLength={COUNCIL_CONTEXT_LIMIT} rows={2} value={reply} disabled={answer.isPending || answer.isSuccess} onChange={(event) => setReply(event.target.value)} />
-            <Button type="submit" size="sm" disabled={reply.trim() === "" || answer.isPending || answer.isSuccess}>Reply to Council</Button>
-            {answer.isError ? <p role="alert">{messageOf(answer.error)}</p> : null}
-          </form> : null}
+          {model ? <ReplyMetadata label={identity} address={model} totalTokens={undefined} slot="council-question-metadata" /> : null}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

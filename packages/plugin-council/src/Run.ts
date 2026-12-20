@@ -1,3 +1,4 @@
+import type { AiQuestionAsk } from "@agent-harness/core/ask/index";
 import type { Member, Preset } from "./Config";
 
 export const RunPhase = {
@@ -54,6 +55,8 @@ export type CouncilQuestion = {
   readonly id: string;
   readonly memberIndex: number;
   readonly text: string;
+  readonly form?: AiQuestionAsk;
+  readonly model?: string | null;
   readonly afterTurnId: string | null;
   readonly askedAt: number;
 } & (

@@ -4,7 +4,7 @@ import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { AiReasoningEffortSchema } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { DEFAULT_PROJECT_AGENT } from "@agent-harness/protocol/wire";
+import { DEFAULT_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/protocol/wire";
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_RUN_COMMAND = "council:run";
@@ -38,7 +38,7 @@ const configuration = {
   skills: z.array(address).max(16).optional(),
   tools: z.array(z.enum(COUNCIL_READ_TOOLS)).max(COUNCIL_READ_TOOLS.length).optional(),
 };
-const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address, model: model.optional(), ...configuration });
+const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address.transform(canonicalAgentId), model: model.optional(), ...configuration });
 const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(MemberKind.Model), model, ...configuration }),
   agentOf(model),

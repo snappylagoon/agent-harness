@@ -11,7 +11,7 @@ An agent can change the harness core in its own git worktree, start a second cop
 | `log_read` | `packages/agent/src/tools/LogRead.ts` | tail, level, time filter and paging over a log file |
 | Build id | `build_id` of `GET /healthz` ([API_SERVER.md](API_SERVER.md)) | the git commit (with `-dirty` for uncommitted changes) the program was built from; `candidate_start` fails `build_id_mismatch` when it differs from the worktree commit |
 | Protected paths hook | `builtin:protected_paths` ([HOOKS.md](HOOKS.md)) | asks in every mode for a protected path, and refuses the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) |
-| Skill | `agha-edit-core` ([AGENTS.md](AGENTS.md)) | Agha uses this skill to start the guarded self-edit workflow |
+| Skill | `agha-edit-core` ([AGENTS.md](AGENTS.md)) | Assistant uses this skill to start the guarded self-edit workflow |
 | Skill | `config/skills/agha-edit-core/SKILL.md` ([MARKETPLACE.md](MARKETPLACE.md), "Internal skills") | the loop below, for an agent that has the candidate tools |
 
 ## The loop

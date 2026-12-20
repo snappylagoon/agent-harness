@@ -118,12 +118,18 @@ export default definePlugin({
           arguments: [
             { name: "run", description: "Council run ID", type: "string", required: true },
             { name: "question", description: "Council question ID", type: "string", required: true },
-            { name: "text", description: "Your reply", type: "string", required: true },
+            { name: "text", description: "Reply to a plain-text question", type: "string", required: false },
+            { name: "replies", description: "Structured question replies as JSON", type: "string", required: false },
           ],
           async handler(values, context) {
-            const answered = await runner.answer(context.sessionId, String(values.run), String(values.question), String(values.text));
-            return answered ? { ok: true, message: "Reply sent to Council", effects: [] }
-              : { ok: false, message: "This Council question is no longer waiting." };
+            try {
+              const replies = values.replies === undefined ? undefined : JSON.parse(String(values.replies));
+              const answered = await runner.answer(context.sessionId, String(values.run), String(values.question), String(values.text ?? ""), replies);
+              return answered ? { ok: true, message: "Reply sent to Council", effects: [] }
+                : { ok: false, message: "This Council question is no longer waiting." };
+            } catch (error) {
+              return { ok: false, message: error instanceof Error ? error.message : "Invalid Council reply." };
+            }
           },
         }, ctx),
         ctx.commands.register("council:stop", stop, ctx),

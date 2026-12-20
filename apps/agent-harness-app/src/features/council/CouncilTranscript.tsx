@@ -1,6 +1,7 @@
 import { Fragment, useMemo } from "react";
-import { CouncilRunMode, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, CouncilRunMode, RunPhase, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
+import { questionAskOf } from "../chat/ComposerContextMenuAsk";
 import { CouncilQuestionRow, CouncilStart, CouncilUserMessage } from "./CouncilRun";
 import { useCouncilAvailable, useCouncilRuns } from "./useCouncil";
 
@@ -9,6 +10,22 @@ type Activity = { readonly id: string; readonly at: number; readonly run: Counci
   | { readonly kind: typeof ActivityKind.Started }
   | { readonly kind: typeof ActivityKind.Question; readonly question: CouncilQuestion }
 );
+
+export function pendingCouncilQuestion(anchors: ReadonlyMap<string | null, readonly Activity[]>) {
+  const pending = [...anchors.values()].flat()
+    .filter((row) => row.kind === ActivityKind.Question && row.question.status === CouncilQuestionStatus.Pending && row.run.state.phase === RunPhase.Deliberating)
+    .sort((first, second) => first.at - second.at)[0];
+  if (pending === undefined || pending.kind !== ActivityKind.Question) return null;
+  const { question, run } = pending;
+  const ask = questionAskOf({ askId: question.id, callId: question.id, turnId: question.afterTurnId ?? "" }, {
+    title: "Question from Council",
+    description: question.form === undefined ? "" : [question.form.title, question.form.description].filter(Boolean).join(" — "),
+    questions: question.form === undefined
+      ? [{ id: question.id, title: question.text }]
+      : question.form.questions,
+  });
+  return { ask: { ...ask, linkChosenFolder: false as const }, question, runId: run.id };
+}
 
 export function useCouncilTranscript(sessionId: string, timelineId: string | null) {
   const available = useCouncilAvailable(sessionId);

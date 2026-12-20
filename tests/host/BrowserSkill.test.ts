@@ -92,7 +92,7 @@ describe("the browser-requests skill", () => {
 });
 
 describe("the browser-requests skill in a session", () => {
-  test("is in the skills registry and Agha is in the catalogue, with nothing missing", async () => {
+  test("is in the skills registry and Assistant is in the catalogue, with nothing missing", async () => {
     const host = await open();
     const root = host.kernel.root;
     expect(root.skills.get(SKILL)?.description).not.toBe("");

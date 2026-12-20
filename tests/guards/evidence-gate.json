@@ -31,7 +31,7 @@
   {"id":"issue_review_description","kind":"tool_description","sha256":"d719adbb4ff5601f77486efdb400321860408b728fcddc18453c58adda2301ef","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
   {"id":"delegate_review_requested","kind":"note","sha256":"5076945ce08177a6601256cd48415ebee7ad3e8cc67a3e5c776276c5aaa2b502","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
   {"id":"issue_read_description","kind":"tool_description","sha256":"4b3c79366a880fe713dba40f97ef83e2060f1c1f42f80ecd1c106b15858ee61b","report":"docs/specs/reports/2026-12-17-issue-read-project-scope-built-not-benchmarked.md"},
-  {"id": "agha_agent_instructions", "kind": "instructions", "sha256": "87257d8d8fed9671b27d60d8daddce88a8c0909144aebc6a6fd7cacf7afa6728", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},
+  {"id": "agha_agent_instructions", "kind": "instructions", "sha256": "747bd41f24a1769828f71ddefa06fff689eaedccbbab77c0c1d6918367b91c7b", "report": "docs/specs/reports/2026-12-20-assistant-agent-rename.md"},
   {"id": "agha_gated_review_skill", "kind": "instructions", "sha256": "3fa090740ccd036bcaa13c51b7518f9ee602cbed6d33caf85c84bae7008d0dd2", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},
   {"id": "agha_index_skill", "kind": "instructions", "sha256": "49d5b74bbc28ac01ded8092c3053da01e4ffab224c9b458f37bbd35a94da950a", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},
   {"id": "agha_orchestrator_skill", "kind": "instructions", "sha256": "76b54224edc25a67fe7ae7644fdee7a0639114c221d74b9d806a4cba421c3468", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},

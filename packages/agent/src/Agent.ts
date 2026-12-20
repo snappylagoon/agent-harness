@@ -205,6 +205,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
 
   private readonly catalog: AiCatalog | null;
   private readonly progressive: boolean;
+  private readonly clientQuestions = true;
 
   private readonly unforcedModels = new Set<string>();
 
@@ -501,12 +502,16 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     return copy;
   }
 
-  withToolRuntime(runtime: IAiToolRuntime, { skills = false }: { readonly skills?: boolean } = {}): AiAgent {
+  withToolRuntime(runtime: IAiToolRuntime, { skills = false, clientQuestions = this.clientQuestions }: {
+    readonly skills?: boolean;
+    readonly clientQuestions?: boolean;
+  } = {}): AiAgent {
     const copy = Object.create(this) as AiAgent;
     const loadedLater = skills ? onDemand(this.agentDefaults.skills) : [];
     Object.defineProperty(copy, "tools", { value: loadedLater.length === 0 ? runtime : withOwnTools(runtime, skillsRuntime(loadedLater, this.skillsTaken)) });
     Object.defineProperty(copy, "catalog", { value: null });
     Object.defineProperty(copy, "progressive", { value: false });
+    Object.defineProperty(copy, "clientQuestions", { value: clientQuestions });
     return copy;
   }
 
@@ -762,6 +767,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         tools: this.tools,
         catalog: this.catalog,
         progressive: this.progressive,
+        clientQuestions: this.clientQuestions,
         skillsTaken: this.skillsTaken,
         approver: options.approver ?? this.person,
         redact: this.redact,

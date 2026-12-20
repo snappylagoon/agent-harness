@@ -69,7 +69,7 @@ The `agents-directory` plugin (`@agent-harness/plugin-agents/Directory`) reads `
 
 | Scope | Where | Option of the row | Editable |
 |---|---|---|---|
-| `shipped` | the Agha definition in `config/agents/`, embedded in the program | `shipped: true` | no |
+| `shipped` | the Assistant definition in `config/agents/`, embedded in the program | `shipped: true` | no |
 | `user` | the user's folder: `AGENT_HARNESS_AGENTS_DIR` (the desktop app sets it to `<app data>/agents`) | `user: <folder>` | yes |
 | `project` | `<project>/.agent-harness/agents/` | `projects: [<project folder>]` | yes |
 | `bundle` | a bundle's folder of `*.agent.yaml`, id `<bundle>:<slug>` | `bundles: { <name>: <folder> }`; an installed bundle's agents are registered by the `bundles-directory` plugin (see "Sharing") | no |
@@ -84,11 +84,13 @@ The `agents-directory` plugin (`@agent-harness/plugin-agents/Directory`) reads `
 
 Methods (docs/specs/PROTOCOL_CATALOGUE.md 4.16, scope `*`): `agents.list` (`GET /api/v1/harness/agents`) gives `{ id, name, description, origin, can_edit, revision, version, model, requires, missing }` for each agent (`version`: see "Version history"); `agents.get` (`GET /api/v1/harness/agents/{agent_id}`) adds `definition` (keys as the file spells them, `verbatim`) and `yaml`; an unknown id is `agent_not_found`. The writing methods are below ("Writing, importing and exporting").
 
-### Agha
+### Assistant
 
-Agha is the only bundled agent. It starts with the Agha index, bash, and the catalogue controls. It loads skills and tools as needed within the session's permissions. Use `agha-research` and `agha-code-review` for research and code review, `browser-requests` for the visible browser, and `computer-use` for desktop applications.
+Assistant is the only bundled agent. It starts with the `agha` skill index, bash, and the catalogue controls. It loads skills and tools as needed within the session's permissions. Use `agha-research` and `agha-code-review` for research and code review, `browser-requests` for the visible browser, and `computer-use` for desktop applications.
 
-A default Agha chat does its work directly. A Council can use the same Agha definition in several child sessions with different models or roles. A user or project can add agent definitions and configure their delegate allowlists.
+A default Assistant chat does its work directly. A Council can use the same Assistant definition in several child sessions with different models or roles. A user or project can add agent definitions and configure their delegate allowlists.
+
+The catalogue ID is `assistant`. Existing sessions and Council rosters that reference the previous `agha` agent ID still resolve to Assistant.
 
 ## Writing, importing and exporting
 

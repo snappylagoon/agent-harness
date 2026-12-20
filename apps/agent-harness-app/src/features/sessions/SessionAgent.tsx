@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { agentDisplayName } from "@agent-harness/client-sdk";
 
 import { Badge } from "@/components/ui/badge";
 import { useClient } from "../../client/ClientProvider";
@@ -19,7 +20,7 @@ export function SessionAgent({ sessionId }: { sessionId: string }) {
           <span className="text-muted-foreground">No agent: this conversation runs as the host&apos;s own agent.</span>
         ) : (
           <>
-            <strong>{active.agentId}</strong> <span className="text-muted-foreground">(revision {active.agentRevision})</span>
+            <strong>{agentDisplayName(active.agentId)}</strong> <span className="text-muted-foreground">(revision {active.agentRevision})</span>
           </>
         )}
       </p>
@@ -27,7 +28,7 @@ export function SessionAgent({ sessionId }: { sessionId: string }) {
         <ul aria-label="Agent history" className="flex flex-col gap-1 text-xs text-muted-foreground">
           {rows.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center gap-2" data-agent-row={row.agentId}>
-              <span className="font-medium text-foreground">{row.agentId}</span>
+              <span className="font-medium text-foreground">{agentDisplayName(row.agentId)}</span>
               <Badge variant={row.endedAt === null ? "default" : "secondary"}>{row.endedAt === null ? "current" : "replaced"}</Badge>
               <span>
                 from <time dateTime={row.boundAt ?? undefined}>{row.boundAt === null ? "unknown" : formatRelative(row.boundAt)}</time>

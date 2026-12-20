@@ -1,4 +1,4 @@
-import { AgentRole, AiErrorCode, DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, PROJECT_ORCHESTRATOR_TITLE, canonicalAgentId } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { ProjectAction, projectAllowed, SessionAction } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound } from "../Errors";
@@ -26,7 +26,7 @@ export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsurePr
     const currentProject = await env.uow.sessionProjects.get(session.id);
     if (currentProject?.projectId !== project.id || currentProject.workspace !== null) continue;
     const binding = await env.uow.sessionAgents.active(session.id, AgentRole.Primary);
-    if (binding?.agentId === DEFAULT_PROJECT_AGENT || binding?.agentId === LEGACY_PROJECT_AGENT) return { session, created: false };
+    if (binding !== null && [DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT].includes(canonicalAgentId(binding.agentId))) return { session, created: false };
   }
   if (!projectAllowed(env.access, input.caller, project, ProjectAction.Admin)) {
     throw new SessionForbidden(AiErrorCode.ProjectForbidden, "Creating the project Orchestrator requires project edit access.");

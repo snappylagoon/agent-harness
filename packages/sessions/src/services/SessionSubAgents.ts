@@ -81,6 +81,7 @@ export interface TrustedDelegateToolBoundary {
   readonly autoApprove?: AiToolAccess | null;
   readonly tools?: readonly string[];
   readonly skills?: boolean;
+  readonly clientQuestions?: boolean;
   validate(): Promise<void>;
   validateInUnit?(env: SessionEnv): Promise<void>;
 }
@@ -101,7 +102,7 @@ class ScopedDelegateSource implements IAgentSource {
     const built = await this.inner.agentFor(session, config, options);
     const original = isBuiltAgent(built) ? built.agent : built;
     if (original.harness.name !== HARNESS_NAME) throw new Error("Scoped children require the internal tool boundary");
-    const agent = original.withToolRuntime(this.scope.runtime, { skills: this.scope.skills });
+    const agent = original.withToolRuntime(this.scope.runtime, this.scope);
     return isBuiltAgent(built) ? { ...built, agent } : agent;
   }
 }

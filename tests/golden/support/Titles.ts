@@ -48,7 +48,7 @@ export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
   G64: { title: "Self-edit core candidate", description: "An agent edits a core string, boots a candidate, sees it, reads the log." },
   G65: { title: "Chat folder scope", description: "A chat list is per chat; the project toggle changes its reach." },
   G66: { title: "Background council", description: "Chat continues during a council and receives one answer after it finishes." },
-  G67: { title: "Agha progressive agent", description: "The agent loads skills and authorized tools, then works or delegates." },
+  G67: { title: "Assistant progressive agent", description: "The agent loads skills and authorized tools, then works or delegates." },
 };
 
 export function goldenTitle(id: string): GoldenTitle {

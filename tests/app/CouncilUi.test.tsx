@@ -3,7 +3,9 @@ import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { HarnessId } from "@agent-harness/core/Harnesses";
+import { AGENT_SESSION } from "@agent-harness/core/DelegateTalk";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { AiQuestionAskSchema } from "@agent-harness/core/ask/index";
 import { chat, type } from "./ComposerUi";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
 import type { CouncilBoardPreset, CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
@@ -136,6 +138,8 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
     id: "council-run", focus: "Check the deployment", preset: builtInPreset("ask", "test:model")!,
     brief: { context: "" },
     startedAt: Date.parse("2026-12-20T13:47:00Z"),
+    synthesisStartedAt: Date.parse("2026-12-20T13:50:54Z"),
+    memberSessions: { 0: "child-1" },
     state: {
       phase: RunPhase.Completed, delivery: DeliveryState.Delivered, answer: { text: "The chair recommends staging.", model: "test:chair-model", totalTokens: 700, elapsedMs: 6_000, endedAt: "2026-12-20T13:51:00Z" },
       members: [
@@ -150,12 +154,22 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
   const inline = mode !== "background";
   const text = mode === "legacy" ? marker : run.state.phase === RunPhase.Completed ? run.state.answer.text : "";
   const turn = viewOfLive(emptyLiveTurn(inline ? "Check the deployment" : marker, "council-result"), "council-result");
+  const inspection = {
+    callId: "read-reply", toolUseId: "read-reply", name: AGENT_SESSION, input: { target: "child-1" },
+    status: "succeeded" as const, output: '<agent_session session="child-1">', isError: false,
+    askId: null, access: null, decidedBy: null, reason: null,
+  };
   try {
     const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Council fixture" }}>
       <QueryClientProvider client={createQueryClient()}>
         <TurnMessages
-          view={inline ? { ...turn, state: TurnStage.FinalAnswer, live: false, parts: [
-            ...(mode === "conversation" ? [{ kind: "text" as const, text: "Checking Council evidence." }] : []),
+          view={inline ? { ...turn, state: TurnStage.FinalAnswer, live: false, endedAt: Date.parse("2026-12-20T13:51:00Z"),
+            tools: mode === "conversation" ? { [inspection.callId]: inspection } : {}, parts: [
+            ...(mode === "conversation" ? [
+              { kind: "text" as const, text: "Checking Council evidence." },
+              { kind: "tool" as const, callId: inspection.callId },
+              { kind: "reasoning" as const, text: "Comparing member answers." },
+            ] : []),
             { kind: "text", text },
           ] } : turn}
           sessionId={session.id}
@@ -166,19 +180,23 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
     </ClientProvider>);
     const message = ui.getByRole("button", { name: "Message from Council" });
     if (mode === "conversation") {
-      const chair = ui.getByRole("button", { name: "Starting Chair Synthesis" });
+      const chair = ui.getByRole("button", { name: "Starting Chair Synthesis · Worked for 6s" });
       expect(chair.getAttribute("aria-expanded")).toBe("false");
+      expect(ui.queryByRole("button", { name: "Read messages from Analyst" })).toBeNull();
       fireEvent.click(chair);
-      expect(ui.getByText("Checking Council evidence.")).toBeTruthy();
+      const work = within(ui.getByRole("region", { name: "Work steps" }));
+      expect(work.getByText("Checking Council evidence.")).toBeTruthy();
+      expect(work.getByRole("button", { name: "Read messages from Analyst" })).toBeTruthy();
     }
     expect(message.querySelector("[data-slot=trace-title]")).not.toBeNull();
     expect(message.getAttribute("aria-expanded")).toBe("false");
     const beside = await ui.findByRole("button", { name: "Open Council members beside the lead" });
     fireEvent.click(message);
-    await ui.findByText("The chair recommends staging.");
+    const synthesis = await ui.findByText("The chair recommends staging.");
     expect(ui.getByText(/^Chair · chair-model · 700 tokens · Ended .+ · 6s$/)).toBeTruthy();
     expect(ui.getByText("Council total · 120k reported tokens · 4m 0s")).toBeTruthy();
     const drawer = ui.getByRole("button", { name: "Member replies" });
+    expect(drawer.compareDocumentPosition(synthesis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(drawer.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(drawer);
     const replies = within(await ui.findByRole("region", { name: "Council member replies" }));
@@ -306,12 +324,12 @@ test("the project chat's New session menu starts a Council with the selected age
     const board = within(await view.findByRole("dialog", { name: "Council" }));
     expect(window.location.hash).toBe(`#/projects/${project.id}/new?session_type=council`);
     const member = within(board.getByRole("group", { name: "Member 1" }));
-    expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("agha");
+    expect(member.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("Assistant");
     fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
     fireEvent.click(await view.findByRole("option", { name: "Custom" }));
     expect(member.getByRole("combobox", { name: "Skills" })).toBeTruthy();
     fireEvent.click(member.getByRole("combobox", { name: "Choose agent" }));
-    fireEvent.click(await view.findByRole("option", { name: /agha/i }));
+    fireEvent.click(await view.findByRole("option", { name: /Assistant/ }));
     expect(member.queryByRole("combobox", { name: "Skills" })).toBeNull();
     expect(member.queryByRole("button", { name: "System prompt" })).toBeNull();
     fireEvent.click(member.getByRole("button", { name: "Model" }));
@@ -333,7 +351,7 @@ test("the project chat's New session menu starts a Council with the selected age
     fireEvent.click(member.getByRole("button", { name: "Model" }));
     expect(member.getByRole("button", { name: "Model" }).getAttribute("aria-expanded")).toBe("false");
     const chair = within(board.getByRole("group", { name: "Chair" }));
-    expect(chair.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("agha");
+    expect(chair.getByRole("combobox", { name: "Choose agent" }).textContent).toContain("Assistant");
     const box = within(view.container.querySelector<HTMLElement>('section[aria-label="New session"]')!).getByLabelText("Message");
     type(box, "Review the release");
     expect(create).not.toHaveBeenCalled();
@@ -344,8 +362,8 @@ test("the project chat's New session menu starts a Council with the selected age
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
     expect(JSON.parse(args.roster!)).toEqual({
-      members: [{ kind: MemberKind.Agent, agentId: "agha", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }],
-      chair: { kind: MemberKind.Agent, agentId: "agha", harness: HARNESS_NAME },
+      members: [{ kind: MemberKind.Agent, agentId: "assistant", harness: HarnessId.ClaudeCode, model: "sonnet", reasoning: "medium" }],
+      chair: { kind: MemberKind.Agent, agentId: "assistant", harness: HARNESS_NAME },
     });
     expect(turn.mock.calls[0]?.[0]).toMatchObject({ sessionId, message: "Review the release" });
     await waitFor(() => expect(window.location.hash).toContain(`/sessions/${sessionId}`));
@@ -363,7 +381,14 @@ test("a Council member’s question follows the starting input in the transcript
         id: "council-run", focus: "Check the deployment", preset: builtInPreset("code-plan", "test:model")!, startedAt: 1,
         brief: { context: "", origin: { timelineId: session.activeTimelineId!, turnId: null } },
         state: { phase: RunPhase.Deliberating, members: [{ status: MemberStatus.Pending }] },
-        questions: [{ id: "question-one", status: CouncilQuestionStatus.Pending, text: "Which environment?", afterTurnId: null, askedAt: 2, memberIndex: 0 }],
+        questions: [{
+          id: "question-one", status: CouncilQuestionStatus.Pending, text: "Which environment?",
+          afterTurnId: null, askedAt: 2, memberIndex: 0, model: "test:actual-model",
+          form: AiQuestionAskSchema.parse({
+            id: "ask:environment", subject: { kind: "tool_call", id: "environment" }, title: "Deployment",
+            questions: [{ id: "env", title: "Which environment?", options: [{ id: "staging", title: "Staging" }] }],
+          }),
+        }],
       };
       yield { data };
     },
@@ -377,11 +402,12 @@ test("a Council member’s question follows the starting input in the transcript
     expect(input.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const questionLabel = ui.view.getByRole("button", { name: /Question from Council/ });
     expect(questionLabel.querySelector('[data-slot="trace-line"]')).not.toBeNull();
-    const question = await ui.view.findByText("Which environment?");
+    const question = within(questionLabel.closest('[data-slot="council-question"]')!).getByText("Which environment?");
     expect(start.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(ui.form.queryByText("Which environment?")).toBeNull();
-    type(ui.view.getByLabelText("Reply to Council"), "Staging");
-    fireEvent.click(ui.view.getByRole("button", { name: "Reply to Council" }));
-    await waitFor(() => expect(run).toHaveBeenCalledWith({ sessionId: ui.sessionId, command: "council:reply", arguments: { run: "council-run", question: "question-one", text: "Staging" } }));
+    expect(ui.view.getByText(/actual-model/)).toBeTruthy();
+    const composer = ui.view.getByRole("region", { name: "Question from the agent" });
+    fireEvent.click(within(composer).getByRole("radio", { name: "Staging" }));
+    fireEvent.click(within(composer).getByRole("button", { name: "Send answers" }));
+    await waitFor(() => expect(run).toHaveBeenCalledWith({ sessionId: ui.sessionId, command: "council:reply", arguments: { run: "council-run", question: "question-one", replies: JSON.stringify([{ questionId: "env", chosen: ["staging"] }]) } }));
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);

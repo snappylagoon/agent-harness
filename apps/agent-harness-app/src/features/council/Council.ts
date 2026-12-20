@@ -1,3 +1,4 @@
+import { agentDisplayName } from "@agent-harness/client-sdk";
 import { COUNCIL_CONFIGURE_COMMAND, MemberKind, RunPhase, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
 import type { CouncilRoster, Member, RunState } from "@agent-harness/plugin-council/Ui";
 import type { ContextReference } from "../../slots/Slots";
@@ -17,6 +18,6 @@ export function activeCouncil(state: RunState): boolean {
 }
 
 export function memberLabel(member: Member): string {
-  const identity = member.kind === MemberKind.Model ? member.model || "Custom" : member.agentId;
+  const identity = member.kind === MemberKind.Model ? member.model || "Custom" : agentDisplayName(member.agentId);
   return member.role === undefined ? identity : `${member.role} · ${identity}`;
 }

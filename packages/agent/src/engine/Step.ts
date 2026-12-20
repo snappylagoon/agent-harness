@@ -143,6 +143,7 @@ export type AiGraphStep = {
   tools: IAiToolRuntime | null;
   catalog: AiCatalog | null;
   progressive: boolean;
+  clientQuestions: boolean;
   skillsTaken: SkillsTaken | null;
   hooks: TurnHooks;
   jobs: IAiJobHost | null;
@@ -193,6 +194,7 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     tools: null,
     catalog: null,
     progressive: false,
+    clientQuestions: true,
     skillsTaken: null,
     hooks: TurnHooks.none,
     jobs: null,

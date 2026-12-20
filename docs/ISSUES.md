@@ -104,7 +104,7 @@ REST routes are under `/api/v1/harness/issues` (`docs/specs/PROTOCOL_CATALOGUE.m
 
 ## Agent tools
 
-The tools are plugin code (the `issues` plugin, `packages/plugin-tools`); the review logic they call is core (see "Review run"). Three tools, mounted by the `issues` plugin (`docs/PLUGINS.md`) and listed in an agent's `tools.enabled`; Agha loads the tools through the task-board skill. The names are the constants `ISSUE_READ`, `ISSUE_WRITE` and `ISSUE_REVIEW`, and the `op` values are `IssueReadOp` and `IssueWriteOp` (`packages/core/src/Issues.ts`). All three tools run without a person's approval, as the four tools they replace did.
+The tools are plugin code (the `issues` plugin, `packages/plugin-tools`); the review logic they call is core (see "Review run"). Three tools, mounted by the `issues` plugin (`docs/PLUGINS.md`) and listed in an agent's `tools.enabled`; Assistant loads the tools through the task-board skill. The names are the constants `ISSUE_READ`, `ISSUE_WRITE` and `ISSUE_REVIEW`, and the `op` values are `IssueReadOp` and `IssueWriteOp` (`packages/core/src/Issues.ts`). All three tools run without a person's approval, as the four tools they replace did.
 
 | Tool | `op` | Arguments | Does |
 |---|---|---|---|

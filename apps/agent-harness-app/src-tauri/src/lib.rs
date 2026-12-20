@@ -1,4 +1,5 @@
 mod audio_capture;
+mod hook_audio;
 mod browser;
 #[allow(dead_code)]
 mod computer;
@@ -301,13 +302,14 @@ pub fn run() {
     let fixture_actions=selection.window.clone();let fixture_window=selection.window;
     let builder=tauri::Builder::default()
         .manage(selection.state)
+        .manage(hook_audio::HookAudio::default())
         .register_uri_scheme_protocol(UI_SCHEME, serve_ui_file)
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
     let builder=if fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
-    builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, computer::computer_connect, computer::computer_command, computer::computer_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers, audio_capture::dictation_native_available, audio_capture::dictation_capture_start, audio_capture::dictation_capture_stop])
+    builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, computer::computer_connect, computer::computer_command, computer::computer_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers, audio_capture::dictation_native_available, audio_capture::dictation_capture_start, audio_capture::dictation_capture_stop, hook_audio::hook_sound_file, hook_audio::import_hook_sound, hook_audio::play_hook_sound])
         .on_page_load(move |view,payload|{
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();audio_capture::install_main_webview_permissions(view);}

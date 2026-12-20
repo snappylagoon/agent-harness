@@ -6,14 +6,14 @@ import { defaultPreferences, NotificationService, memoryPreferences, normalizePr
 import { ended, issueEvent, published, RecordingChannel, setup, waiting } from "./Support";
 
 describe("the notification service", () => {
-  test("a sound can target one window with both the toast and inbox turned off", async () => {
-    const preferences = memoryPreferences({ [NotificationKind.QuestionWaiting]: { inbox: false, os: false, [HookSound.Bell]: true } });
+  test.each([HookSound.Bell, HookSound.Custom])("%s can target one window with both the toast and inbox turned off", async (sound) => {
+    const preferences = memoryPreferences({ [NotificationKind.QuestionWaiting]: { inbox: false, os: false, [sound]: true } });
     const { bus, repository, service } = setup({ preferences });
     service.presence.set("local", { clientId: "hidden", visible: false, focusedSessionId: null });
     service.presence.set("local", { clientId: "front", visible: true, focusedSessionId: null });
     await service.handleEvent(waiting("question", "q1"));
     expect(repository.rows.size).toBe(0);
-    expect((await published(bus))[0]?.data).toMatchObject({ os_client_id: null, sound_client_id: "front", sound: HookSound.Bell });
+    expect((await published(bus))[0]?.data).toMatchObject({ os_client_id: null, sound_client_id: "front", sound });
   });
 
   test("a consumer that fell below the floor reports the lost range", async () => {

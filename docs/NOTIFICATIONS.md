@@ -46,11 +46,13 @@ The de-duplication key (`subject`) is the ask id for a waiting kind and the sess
 
 ## Preferences
 
-A boolean per kind and channel (`inbox`, `os`, `webhook`, `sound_chime`, `sound_bell`), **per person**. `notifications.settings.get` and `set` read and write the caller's own rows (`notification_preferences`). `set` merges named channels with current settings. A person with no rows may inherit the defaults from `AGENT_HARNESS_NOTIFICATION_PREFERENCES` (host option `notificationPreferences`). Session and sub-agent lifecycle alerts are off by default. Existing notification defaults are preserved, with Chime enabled for questions and successful turns.
+A boolean per kind and channel (`inbox`, `os`, `webhook`, `sound_chime`, `sound_bell`, `sound_custom`), **per person**. `notifications.settings.get` and `set` read and write the caller's own rows (`notification_preferences`). `set` merges named channels with current settings. A person with no rows may inherit the defaults from `AGENT_HARNESS_NOTIFICATION_PREFERENCES` (host option `notificationPreferences`). Session and sub-agent lifecycle alerts are off by default. Existing notification defaults are preserved, with Chime enabled for questions and successful turns.
 
 ## Session hooks
 
-Open **Settings → Sessions → Hooks** to configure desktop notices and choose **Off**, **Chime**, or **Bell** for each event. Use **Preview sound** to hear the selection. Toasts and sounds have independent controls, and the host selects a single eligible window. A session already in focus suppresses both alerts.
+Open **Settings → Sessions → Hooks** to configure desktop notices and choose **Off**, **Chime**, or **Bell** for each event. In the desktop app, **Browse for a sound** imports WAV, MP3, AAC in M4A, or FLAC up to 16 MB. Playback is limited to 30 seconds. The app copies the audio into `hook-sounds` under its app data root so it survives updates and removal of the original file. **Preview sound** and hook notifications use the same local copy and native audio output. A client without the custom file uses the built-in chime when receiving the event.
+
+Toasts and sounds have independent controls, and the host selects a single eligible window. A session already in focus suppresses both alerts.
 
 An operator can save one executable and argument list per event when script execution is configured. The managed desktop keeps script definitions in `session-hook-scripts.json` in its app data folder. A standalone host can set `AGENT_HARNESS_SESSION_HOOK_SCRIPTS` to a config file path. Scripts run on the host with an absolute executable path, a separate argument list and a 15-second deadline. They receive JSON containing the event, timestamp, IDs and status on standard input. The Settings page shows the current host process's latest run status. Configure an interpreter as the executable if the script requires one.
 

@@ -27,6 +27,11 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
   setNative({
     browser: nativeBrowser(),
     computer: nativeComputer(),
+    hookAudio: {
+      file: (kind) => invoke("hook_sound_file", { kind }),
+      importFile: (kind) => invoke("import_hook_sound", { kind }),
+      play: (kind, sound, preview) => invoke("play_hook_sound", { kind, sound, preview }),
+    },
     async notify(title, body, onClick) {
       try {
         if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") {

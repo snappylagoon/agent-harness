@@ -28,5 +28,5 @@ export const SESSION_HOOK_NOTICES = [
 ] as const;
 export type SessionHookNotice = (typeof SESSION_HOOK_NOTICES)[number];
 
-export const HookSound = { Off: "off", Chime: "sound_chime", Bell: "sound_bell" } as const;
+export const HookSound = { Off: "off", Chime: "sound_chime", Bell: "sound_bell", Custom: "sound_custom" } as const;
 export type HookSound = (typeof HookSound)[keyof typeof HookSound];

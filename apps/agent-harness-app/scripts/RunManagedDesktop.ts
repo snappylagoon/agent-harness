@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join,resolve } from "node:path";
+import { ACTIVE_MANAGED_DIRECTORY } from "./ManagedActiveResources";
 
 if(process.platform!=="win32"||process.arch!=="x64"||process.argv.length!==2)throw new Error("managed_desktop_run_refused");
 const native=resolve(import.meta.dir,"../src-tauri"),debug=join(native,"target/debug");
-const bytes=readFileSync(join(native,"resources/managed/install.json"),"utf8");
+const bytes=readFileSync(join(native,"resources/managed",ACTIVE_MANAGED_DIRECTORY,"install.json"),"utf8");
 const manifest=JSON.parse(bytes) as {directory?:unknown,normal?:{outer?:{path?:unknown,digest?:unknown}}};
 if(typeof manifest.directory!=="string"||!/^[a-f0-9]{64}$/.test(manifest.directory)||manifest.normal?.outer?.path!=="normal-outer.exe"||typeof manifest.normal.outer.digest!=="string"||!/^[a-f0-9]{64}$/.test(manifest.normal.outer.digest))throw new Error("managed_desktop_run_refused");
 const outer=join(debug,"managed",manifest.directory,"normal-outer.exe");

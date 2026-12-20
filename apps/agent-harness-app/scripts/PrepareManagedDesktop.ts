@@ -3,6 +3,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { devAwsEnv, devPortEnv, modelSource } from "./ModelSource";
+import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
 import { packageEngine } from "../../../scripts/PackageEngine";
 import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
@@ -85,8 +86,6 @@ if (existsSync(versionRoot)) {
     if (existsSync(stage) || !existsSync(join(versionRoot, engine.entry.path))) throw new Error("managed_stage_publication_refused");
   }
 }
-const descriptor = JSON.stringify({ ...content, directory: version });
-const temporary = join(resources, `install-${randomUUID()}.partial`);
-writeFileSync(temporary, descriptor, { flag: "wx" });
-renameSync(temporary, join(resources, "install.json"));
+progress("stage active managed resources");
+stageActiveManagedGeneration(resources, { ...content, directory: version });
 progress(`ready ${version}`);

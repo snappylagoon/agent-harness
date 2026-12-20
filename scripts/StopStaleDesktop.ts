@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { ACTIVE_MANAGED_DIRECTORY } from "../apps/agent-harness-app/scripts/ManagedActiveResources";
 
 const ROOT = resolve(import.meta.dir, "..");
 
@@ -69,7 +70,7 @@ const appData = (): string | null => (process.env.APPDATA === undefined ? null :
 export function clearStaleRegistration(root: string, dataDir: string, ports: RegistrationPorts, stamp: string = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)): { cleared: boolean; note: string } {
   const deployment = join(dataDir, "managed-desktop", "deployment");
   const file = join(deployment, "native-desktop-registration.json");
-  const installPath = join(root, "apps", "agent-harness-app", "src-tauri", "resources", "managed", "install.json");
+  const installPath = join(root, "apps", "agent-harness-app", "src-tauri", "resources", "managed", ACTIVE_MANAGED_DIRECTORY, "install.json");
   if (!ports.exists(file) || !ports.exists(installPath)) return { cleared: false, note: "no registration to check" };
   let registration: unknown;
   let installed: unknown;

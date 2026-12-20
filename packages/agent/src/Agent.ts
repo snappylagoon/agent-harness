@@ -129,6 +129,7 @@ export type AiAgentOptions = {
   readonly note?: AiTurnNotes | null;
   readonly tools?: AiTools | null;
   readonly catalog?: ICatalogSource | null;
+  readonly progressive?: boolean;
   readonly approver?: AiApprover | null;
   readonly skills?: readonly AiSkill[];
   readonly settings?: AiAgentConfig | Readonly<Record<string, unknown>> | null;
@@ -203,6 +204,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
   private readonly skillsTaken = new SkillsTaken();
 
   private readonly catalog: AiCatalog | null;
+  private readonly progressive: boolean;
 
   private readonly unforcedModels = new Set<string>();
 
@@ -271,7 +273,9 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     if (loadedLater.length > 0) {
       this.tools = withOwnTools(this.tools, skillsRuntime(loadedLater, this.skillsTaken));
     }
-    this.catalog = options.catalog === undefined || options.catalog === null ? null : new AiCatalog(options.catalog);
+    this.progressive = options.progressive === true;
+    const source = options.catalog ?? (this.progressive ? { servers: () => [] } : null);
+    this.catalog = source === null ? null : new AiCatalog(source, this.progressive);
     if (this.catalog !== null) {
       this.tools = withOwnTools(this.tools, this.catalog.runtime());
     }
@@ -501,6 +505,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     const copy = Object.create(this) as AiAgent;
     Object.defineProperty(copy, "tools", { value: runtime });
     Object.defineProperty(copy, "catalog", { value: null });
+    Object.defineProperty(copy, "progressive", { value: false });
     return copy;
   }
 
@@ -755,6 +760,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         steering,
         tools: this.tools,
         catalog: this.catalog,
+        progressive: this.progressive,
         skillsTaken: this.skillsTaken,
         approver: options.approver ?? this.person,
         redact: this.redact,

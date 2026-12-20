@@ -75,4 +75,4 @@ export type {
   ResponsesRequest,
   ResponsesResult,
 } from "@agent-harness/openrouter";
-export { DEFAULT_PROJECT_AGENT } from "@agent-harness/protocol";
+export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "@agent-harness/protocol";

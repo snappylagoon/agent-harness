@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { DELEGATE_CAP_REACHED_CODE } from "@agent-harness/agent/Delegates";
 import type { AiDelegate } from "@agent-harness/agent/Delegates";
+import { CATALOG_TOOLS } from "@agent-harness/core";
 import { SessionTurnState } from "@agent-harness/sessions/records/index";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { listJobs } from "@agent-harness/sessions/services/SessionJobs";
@@ -21,11 +22,17 @@ const helper = (maxRunning: number | undefined, delayMs = 400): AiDelegate => ({
 const call = (id: string) => toolCall("explorer", { id, input: { task: `look ${id}` } });
 
 describe("a background catalog delegate", () => {
-  test("the call returns the handle and the child session at once, and the job ends succeeded later", async () => {
-    const world = await subAgentWorld([call("t1"), answer("started")], () => [helper(undefined)]);
+  test.each([false, true])("a background job settles with progressive disclosure %s", async (progressive) => {
+    const lead = new ScriptedGenerator(
+      ...(progressive ? [toolCall(CATALOG_TOOLS.LoadTools, { id: "load", input: { tools: ["explorer"] } })] : []),
+      call("t1"),
+      answer("started"),
+    );
+    const world = await subAgentWorld([], () => [helper(undefined)], { lead, progressive });
     const out = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
     await world.uow.commit();
     expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
+    expect(lead.requests[0]?.tools?.some((tool) => "function" in tool && tool.function.name === "explorer")).toBe(!progressive);
     const child = (await childrenOfLead(world))[0]!;
     const result = JSON.stringify((await world.uow.toolCalls.ofTurn(out.turn.id)).find((row) => row.call.name === "explorer")?.call.result);
     expect(result).toContain("Started job");

@@ -42,6 +42,7 @@ export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
     model: definition.model,
     reasoning: definition.reasoning,
     skills: skills.length === 0 ? undefined : skills,
+    bootstrap_skill: definition.bootstrap_skill,
     mcp: definition.mcp === undefined || definition.mcp.length === 0 ? undefined : unique(definition.mcp),
     tools: group(tools),
     limits: group(definition.limits),

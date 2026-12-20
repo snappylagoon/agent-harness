@@ -10,6 +10,7 @@ import builder from "../../../config/agents/builder.agent.yaml" with { type: "te
 import codeReviewer from "../../../config/agents/code-reviewer.agent.yaml" with { type: "text" };
 import computerOperator from "../../../config/agents/computer-operator.agent.yaml" with { type: "text" };
 import explorer from "../../../config/agents/explorer.agent.yaml" with { type: "text" };
+import agha from "../../../config/agents/agha.agent.yaml" with { type: "text" };
 import orchestrator from "../../../config/agents/orchestrator.agent.yaml" with { type: "text" };
 import researcher from "../../../config/agents/researcher.agent.yaml" with { type: "text" };
 import reviewer from "../../../config/agents/reviewer.agent.yaml" with { type: "text" };
@@ -59,7 +60,7 @@ export interface IAgentsDirectoryOptions {
   readonly create?: boolean;
 }
 
-const SHIPPED: Readonly<Record<string, string>> = { builder, "code-reviewer": codeReviewer, "computer-operator": computerOperator, explorer, orchestrator, researcher, reviewer, "web-researcher": webResearcher };
+const SHIPPED: Readonly<Record<string, string>> = { agha, builder, "code-reviewer": codeReviewer, "computer-operator": computerOperator, explorer, orchestrator, researcher, reviewer, "web-researcher": webResearcher };
 
 type Source = { readonly directory: string; readonly scope: AgentScope; readonly bundle?: string };
 

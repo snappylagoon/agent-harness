@@ -3,6 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { CATALOG_TOOLS } from "@agent-harness/core";
+import { AiToolAccess, AiToolSpecSchema } from "../../tools/Contract";
 import { ASK_TOOL_APPROVAL, startServing } from "../../tools/Serve";
 import type { AiServedTools } from "../../tools/Serve";
 import type { AiAgentContext } from "../../records/Context";
@@ -10,6 +12,8 @@ import { SKILLS_TOOL } from "../../SkillsTool";
 import { AiHost, READ_ONLY_BUILTINS, failedEnd } from "../Host";
 import type { IAiToolNaming } from "../Host";
 import type { IAiHarnessServices } from "../Services";
+
+export const CALL_LOADED_TOOL_DESCRIPTION = "Call a tool opened with load_tools. Pass the tool name and its input object.";
 
 export interface IAiCliNaming extends IAiToolNaming {
   readonly server: string;
@@ -51,10 +55,26 @@ export class AiCliHost extends AiHost {
     super(naming, step, builtins, options);
     const native = naming.skillsBuiltin ?? null;
     const context = options.context ?? null;
-    if (context !== null && (context.skills?.length ?? 0) > 0 && native !== null && this.builtins.includes(native)) {
+    if (!step.toolset.progressive && context !== null && (context.skills?.length ?? 0) > 0 && native !== null && this.builtins.includes(native)) {
       this.offeredTools.delete(SKILLS_TOOL);
       this.specs.delete(SKILLS_TOOL);
       this.asks.delete(SKILLS_TOOL);
+    }
+    if (step.toolset.progressive === true) {
+      const relay = AiToolSpecSchema.parse({
+        tool: {
+          name: CATALOG_TOOLS.CallLoadedTool,
+          description: CALL_LOADED_TOOL_DESCRIPTION,
+          inputSchema: {
+            type: "object",
+            properties: { name: { type: "string" }, input: { type: "object" } },
+            required: ["name", "input"],
+          },
+        },
+        access: AiToolAccess.Read,
+      });
+      this.offeredTools.set(relay.tool.name, relay);
+      this.specs.set(relay.tool.name, relay);
     }
     this.cli = naming;
   }

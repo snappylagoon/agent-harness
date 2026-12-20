@@ -1,3 +1,4 @@
+import { CALL_LOADED_TOOL_DESCRIPTION } from "@agent-harness/agent/harness/cli/Host";
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -58,6 +59,10 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   ...Object.fromEntries(Object.entries(browserToolDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
   repository_agent_instructions: () => fileText("AGENTS.md"),
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
+  call_loaded_tool_description: () => CALL_LOADED_TOOL_DESCRIPTION,
+  agha_agent_instructions: () => fileText("config/agents/agha.agent.yaml"),
+  agha_index_skill: () => fileText("config/skills/agha/SKILL.md"),
+  agha_orchestrator_skill: () => fileText("config/skills/agha-orchestrator/SKILL.md"),
   reviewer_agent_instructions: () => fileText("config/agents/reviewer.agent.yaml"),
   issue_read_description: () => ISSUE_READ_DESCRIPTION,
   issue_review_description: () => ISSUE_REVIEW_DESCRIPTION,

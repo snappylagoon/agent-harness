@@ -25,6 +25,7 @@ export type AiToolSet = {
   readonly unserved: readonly string[];
   readonly withheld: Readonly<Record<string, string>>;
   readonly catalog: ReadonlyMap<string, AiCatalogTool>;
+  readonly progressive?: boolean;
   readonly load: (names: Iterable<string>) => void;
 };
 
@@ -41,6 +42,7 @@ export async function resolveTools(
   enabled: AiToolList,
   options: {
     canApprove: boolean;
+    progressive?: boolean;
     autoApprove?: AiToolAccess | null;
     permissions?: AiPermissionSettings | null;
     caller?: AiCaller | null;
@@ -92,6 +94,7 @@ export async function resolveTools(
   offer();
   return {
     specs: offeredSpecs,
+    ...(options.progressive === true ? { progressive: true } : {}),
     enabled: Object.freeze({ names: offeredNames, every: false }),
     unserved: [...(options.named ?? [])].filter((name) => !served.has(name)),
     withheld,

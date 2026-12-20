@@ -77,6 +77,7 @@ export const AgentDefinitionSchema = z
     model: textOf.optional(),
     reasoning: AiReasoningEffortSchema.optional(),
     skills: z.array(AgentSkillEntrySchema).optional(),
+    bootstrap_skill: z.string().regex(AGENT_SLUG).optional(),
     mcp: z.array(z.string().regex(SERVER_NAME)).optional(),
     tools: AgentToolsSchema.optional(),
     limits: AgentLimitsSchema.optional(),

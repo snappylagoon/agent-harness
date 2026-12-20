@@ -142,6 +142,7 @@ export type AiGraphStep = {
   steering: AiSteering;
   tools: IAiToolRuntime | null;
   catalog: AiCatalog | null;
+  progressive: boolean;
   skillsTaken: SkillsTaken | null;
   hooks: TurnHooks;
   jobs: IAiJobHost | null;
@@ -191,6 +192,7 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     files: null,
     tools: null,
     catalog: null,
+    progressive: false,
     skillsTaken: null,
     hooks: TurnHooks.none,
     jobs: null,

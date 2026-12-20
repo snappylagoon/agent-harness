@@ -1,5 +1,5 @@
 import type { AgentClient, AiClient } from "@agent-harness/client-sdk";
-import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
+import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { TURN_TRIGGERS, WireErrorCode } from "@agent-harness/client-sdk";
@@ -916,7 +916,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const ids = context.sessionsOfProject?.(projectId) ?? new Set<string>();
       for (const id of ids) {
         const session = sessions.get(id);
-        if (session?.state === "active" && session.parentSessionId === null && sessionAgents.active(id)?.agentId === DEFAULT_PROJECT_AGENT) return { session: sessionView(session), created: false };
+        if (session?.state === "active" && session.parentSessionId === null && [DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT].some((agentId) => sessionAgents.active(id)?.agentId === agentId)) return { session: sessionView(session), created: false };
       }
       const previous = projectOrchestrators.get(projectId);
       if (previous !== undefined && sessions.has(previous)) throw fail(AiErrorCode.ProjectConflict, "The previous project Orchestrator changed; restore it before retrying setup.");
@@ -979,7 +979,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       nextCursor: null,
     }),
     "sessions.create": (params) => {
-      const agent = params.agent === undefined ? null : sessionAgents.resolve(params.agent);
+      const selectedAgent = params.agent ?? ((params.sessionType === undefined || params.sessionType === "chat") && (params.labels as Record<string, unknown> | undefined)?.["council"] !== "true" ? DEFAULT_PROJECT_AGENT : undefined);
+      const agent = selectedAgent === undefined ? null : sessionAgents.resolve(selectedAgent);
       const known = params.sessionId === undefined ? undefined : sessions.get(params.sessionId);
       if (known !== undefined) {
         return { session: sessionView(known), timeline: timelineView(known, known.activeTimelineId), created: false };

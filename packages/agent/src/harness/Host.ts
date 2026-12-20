@@ -11,7 +11,7 @@ import {
   approvalDenialOf,
   approvalVerdictOfHeld,
 } from "../tools/ApprovalVerdict";
-import { AiErrorCode, assertNever } from "@agent-harness/core";
+import { AiErrorCode, CATALOG_TOOLS, assertNever } from "@agent-harness/core";
 import { ASK_USER_QUESTION, AiAskInputInvalid, answerResult, askUserQuestion } from "../tools/Ask";
 import { AiToolCallSchema } from "../tools/Call";
 import { denied, refusal } from "../tools/Commands";
@@ -142,7 +142,7 @@ export class AiHost {
 
   readonly canDecide: boolean;
 
-  readonly ruled: ReadonlySet<string>;
+  readonly ruled: Set<string>;
 
   readonly preallowed: ReadonlySet<string>;
 
@@ -190,7 +190,7 @@ export class AiHost {
         }
       }
     }
-    this.builtins = [...builtins];
+    this.builtins = step.toolset.progressive === true ? [] : [...builtins];
     this.commandRules = step.permissions?.denyCommands ?? [];
     this.screened =
       this.commandRules.length > 0 ? new Set(this.builtins.filter((t) => t in SHELL_BUILTINS)) : new Set<string>();
@@ -281,6 +281,24 @@ export class AiHost {
 
 
   async call(tool: string, args: Record<string, unknown>, toolUseId: string | null): Promise<AiToolCompleted | AiToolFailed> {
+    if (tool === CATALOG_TOOLS.CallLoadedTool && this.step.toolset.progressive === true) {
+      const { name, input } = args;
+      const catalog = typeof name === "string" ? this.step.toolset.catalog.get(name) : undefined;
+      if (typeof name !== "string" || catalog === undefined || !this.step.toolset.enabled.names.has(name)
+        || typeof input !== "object" || input === null || Array.isArray(input)) {
+        return aiToolFailed(aiToolError(AiToolErrorKind.Denied, "tool_not_loaded", "Load the named tool before calling it with an input object.", false));
+      }
+      const spec = catalog.spec;
+      const policy = verdictFor(spec, this.step.permissions ?? {}, { autoApprove: this.step.autoApprove, caller: this.step.caller }).verdict;
+      if (policy === "deny") return notApproved("This tool is denied by the session.");
+      const callId = toolUseId ?? this.step.ids();
+      if (policy !== "allow") {
+        if (askedByRule(spec, this.step.permissions)) this.ruled.add(name);
+        const verdict = await this.approve({ toolName: this.naming.cliTool(name), input: input as Record<string, unknown>, toolUseId: callId });
+        if (!verdict.allow) return notApproved(verdict.message ?? "not approved");
+      }
+      return await invoke(this.step, name, input as Record<string, unknown>, callId, this.conversationId);
+    }
     if (tool === ASK_USER_QUESTION && this.questions) {
       return await this.question(args, toolUseId);
     }
@@ -418,7 +436,10 @@ export class AiHost {
     return await this.holding(async () => {
       const step = this.step;
       const plain = this.naming.plain(request.toolName);
-      const spec = this.specs.get(plain) ?? builtinSpec(plain);
+      if (this.step.toolset.progressive === true && !this.step.toolset.specs.has(plain) && !this.specs.has(plain)) {
+        return { allow: false, message: "Use a tool exposed by the Agha catalog." };
+      }
+      const spec = this.step.toolset.specs.get(plain) ?? this.specs.get(plain) ?? builtinSpec(plain);
       const call = AiToolCallSchema.parse({
         callId: request.toolUseId,
         toolUseId: request.toolUseId,

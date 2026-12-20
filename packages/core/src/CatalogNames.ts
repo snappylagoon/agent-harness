@@ -1,6 +1,7 @@
 export const CATALOG_TOOLS = {
   LoadTools: "load_tools",
   ListMcps: "list_mcps",
+  CallLoadedTool: "call_loaded_tool",
 } as const;
 export type CatalogToolName = (typeof CATALOG_TOOLS)[keyof typeof CATALOG_TOOLS];
 

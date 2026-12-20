@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -18,6 +18,7 @@ const dirs: string[] = [];
 const hosts: IHost[] = [];
 
 const AGENTS = {
+  agha: readFileSync(new URL("../../config/agents/agha.agent.yaml", import.meta.url), "utf8"),
   orchestrator: "version: 1\nagent: orchestrator\ndescription: Leads\ninstructions: LEAD\ndelegates: [explorer, builder, reviewer]\n",
   explorer: "version: 1\nagent: explorer\ndescription: Explores\ninstructions: EXPLORE\n",
   builder: "version: 1\nagent: builder\ndescription: Builds\ninstructions: BUILD\n",
@@ -43,6 +44,8 @@ async function open(agents: readonly string[] = Object.keys(AGENTS)): Promise<IH
   });
   hosts.push(host);
   await quietChat(host);
+  const root = host.kernel.root;
+  root.skills.register("agha", { description: "Find the right skill.", render: () => "Start with the user goal." }, root);
   for (const id of agents) {
     const parsed = parseAgentYaml(AGENTS[id as keyof typeof AGENTS]);
     if (!parsed.ok) {
@@ -66,6 +69,15 @@ afterEach(async () => {
 const projectOf = async (host: IHost): Promise<string> => (await host.createProject({ caller: ann, name: "Shop" })).project.id;
 
 describe("project workspace Orchestrator initialization", () => {
+  test("a legacy project lead keeps its binding when the new default is available", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const { session } = await host.createSession({ caller: ann, project: projectId, agent: "orchestrator" });
+    const result = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    expect(result.session.id).toBe(session.id);
+    expect((await host.getSessionAgent({ caller: ann, sessionId: session.id })).binding?.agentId).toBe("orchestrator");
+  });
+
   test("concurrent requests commit one real project-bound session with no turns", async () => {
     const host = await open();
     const projectId = await projectOf(host);
@@ -153,9 +165,9 @@ async function offered(host: IHost, sessionId: string): Promise<string[]> {
 
 describe("the agent of a chat made in a project", () => {
   test.each([
-    ["a project and no agent: the orchestrator", true, undefined, true, DEFAULT_PROJECT_AGENT],
+    ["a project and no agent: Agha", true, undefined, true, DEFAULT_PROJECT_AGENT],
     ["a project and an agent: that agent", true, "other", true, "other"],
-    ["no project and no agent: the orchestrator too", false, undefined, true, DEFAULT_PROJECT_AGENT],
+    ["no project and no agent: Agha too", false, undefined, true, DEFAULT_PROJECT_AGENT],
     ["a catalog without the orchestrator: unbound, no error", true, undefined, false, null],
   ])("%s", async (_name, withProject, agent, shipped, expected) => {
     const host = await open(shipped ? undefined : ["explorer", "other"]);
@@ -168,13 +180,13 @@ describe("the agent of a chat made in a project", () => {
 describe("the delegates of a chat", () => {
   test("a project chat of the orchestrator is offered its allowlist, never itself, without the host option", async () => {
     const host = await open();
-    const { session } = await host.createSession({ caller: ann, project: await projectOf(host) });
+    const { session } = await host.createSession({ caller: ann, agent: "orchestrator", project: await projectOf(host) });
     expect(await offered(host, session.id)).toEqual(["agent_builder", "agent_explorer", "agent_reviewer"]);
   });
 
   test("a chat outside a project is offered the orchestrator's allowlist too", async () => {
     const host = await open();
-    const { session } = await host.createSession({ caller: ann });
+    const { session } = await host.createSession({ caller: ann, agent: "orchestrator" });
     expect(await offered(host, session.id)).toEqual(["agent_builder", "agent_explorer", "agent_reviewer"]);
   });
 

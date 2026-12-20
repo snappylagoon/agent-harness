@@ -211,7 +211,7 @@ import {
   referencePathsOf,
   setHostEnv,
 } from "@agent-harness/sessions";
-import { DEFAULT_PROJECT_AGENT, boundAgentOverlay, catalogDelegates, catalogLeadOf, missingOf, toolsOfOverlay } from "./BoundAgent";
+import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, boundAgentOverlay, catalogDelegates, catalogLeadOf, missingOf, toolsOfOverlay } from "./BoundAgent";
 import type { AgentOverlayFor } from "./BoundAgent";
 import { MemoryTurnFeed, type ITurnFeed, type MemoryTurnFeedOptions } from "@agent-harness/sessions/Feed";
 import {
@@ -1127,7 +1127,11 @@ export function registryAgentSource(
         ...(instructions === "" ? {} : { instructions }),
         ...(tools === undefined ? {} : { tools }),
         ...(turnTools === undefined ? {} : { turnTools }),
-        ...(bound === null ? {} : { skillNames: bound.skillNames, skills: [...(agent.skills ?? []), ...bound.inlineSkills] }),
+        ...(bound === null ? {} : {
+          skillNames: bound.skillNames,
+          skills: [...(agent.skills ?? []), ...bound.inlineSkills],
+          ...(bound.bootstrapSkill === undefined ? {} : { bootstrapSkill: bound.bootstrapSkill }),
+        }),
         ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(harnessCwd === null ? {} : { harnessCwd }),
         ...(notes.length === 0 ? {} : { note: notes }),
@@ -1694,10 +1698,15 @@ class Host implements IHost {
 
   async createSession(input: Omit<CreateSessionInput, "agentRef"> & { readonly agentRef?: string }): Promise<CreateSessionOutput> {
     const agentRef = input.agentRef ?? this.agentRefFor(input.sessionType);
-    const lead = this.kernel.root.agents.get(DEFAULT_PROJECT_AGENT);
-    const lacking = lead === undefined ? null : missingOf(this.kernel.root, lead.definition as AgentDefinition);
-    const leadRuns = lacking !== null && lacking.skills.length + lacking.mcp.length + lacking.tools.length === 0;
-    const agent = input.agent ?? (leadRuns ? DEFAULT_PROJECT_AGENT : undefined);
+    const generalChat = (input.sessionType ?? "chat") === "chat"
+      && !isCouncilConversation({ sessionType: "chat", labels: input.labels ?? {} });
+    const defaultAgent = generalChat ? [DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT].find((id) => {
+      const entry = this.kernel.root.agents.get(id);
+      if (entry === undefined) return false;
+      const missing = missingOf(this.kernel.root, entry.definition as AgentDefinition);
+      return missing.skills.length + missing.mcp.length + missing.tools.length === 0;
+    }) : undefined;
+    const agent = input.agent ?? defaultAgent;
     const made = await this.withEnv((env) => createSession(env, { ...input, ...(agent === undefined ? {} : { agent }), agentRef, tenant: input.tenant ?? this.tenant }));
     if (input.project !== undefined) {
       await this.bindings.refresh(made.session);

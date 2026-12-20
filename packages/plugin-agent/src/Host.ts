@@ -158,6 +158,7 @@ export interface IRegistryAgentSpec {
   readonly tools?: readonly string[];
   readonly skills?: readonly AiSkill[];
   readonly skillNames?: readonly string[] | null;
+  readonly bootstrapSkill?: string;
   readonly workspace?: string | null;
   readonly harnessCwd?: string | null;
   readonly approver?: AiApprover | null;
@@ -185,8 +186,13 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
     tools: spec.redactToolResults === undefined || spec.redactToolResults === null
       ? tools
       : new ScreenedRuntime(tools, spec.redactToolResults),
-    skills: [...registrySkills(ctx, spec.workspace ?? null, spec.skillNames ?? null), ...(spec.skills ?? [])],
+    skills: [
+      ...registrySkills(ctx, spec.workspace ?? null, spec.bootstrapSkill === undefined ? spec.skillNames ?? null : null)
+        .map((skill) => skill.name === spec.bootstrapSkill ? AiSkillSchema.parse({ ...skill, loading: "inline" }) : skill),
+      ...(spec.skills ?? []),
+    ],
     catalog: mcpCatalogSource(ctx),
+    progressive: spec.bootstrapSkill !== undefined,
     harness,
     prompts: registryPromptSource(ctx),
     ...(graph === null ? {} : { graph }),

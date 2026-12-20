@@ -81,7 +81,7 @@ export class CodexAppServerHarness extends CliHarness {
 
   protected override builtinsFor(step: IAiHarnessServices): string[] {
     this.permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
-    this.readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
+    this.readOnly = step.toolset.progressive === true || step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
     const named = super.builtinsFor(step);
     return step.approver === null ? named : [...new Set([...named, ...this.codex.codingTools])];
   }

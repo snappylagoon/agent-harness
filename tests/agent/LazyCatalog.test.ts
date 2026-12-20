@@ -15,10 +15,12 @@ import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { ManualClock } from "@agent-harness/core/Clock";
 import { countingIds } from "@agent-harness/core/Ids";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
-import { AiAgentEventKind } from "@agent-harness/agent";
+import { AiAgentEventKind, AiCliHost, AiSkillSchema } from "@agent-harness/agent";
 import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
-import { ContextKind } from "@agent-harness/core";
+import { AiCallerSchema, ContextKind } from "@agent-harness/core";
+import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
 import { ScriptedGenerator, answer, chatTexts, chatToolNames, chatToolResults, eventsOf, toolCall } from "./EngineSupport";
+import { ClaudeCodeBinding, CodexBinding, PiBinding } from "@agent-harness/harnesses";
 import { AT } from "./support";
 
 
@@ -259,4 +261,88 @@ describe("the context composition counts the tools sent in the request", () => {
     expect([defined(0).includes("docs___read"), defined(1).includes("docs___read")]).toEqual([false, true]);
     expect(defined(1).sort()).toEqual(toolNames(w.generator.requests[1] as ChatRequest).sort());
   });
+});
+
+test("a progressive agent opens a skill and its permitted tool while a denied tool stays hidden", async () => {
+  const generator = new ScriptedGenerator(
+    toolCall("skills", { id: "skill", input: { skill_name: "workspace-note" } }),
+    toolCall(CATALOG_TOOLS.LoadTools, { id: "load", input: { tools: ["note_read"] } }),
+    toolCall("note_read", { id: "read" }),
+    answer("Done"),
+  );
+  const agent = new AiAgent("fixture", {
+    model: "test:m",
+    client: generator,
+    tools: local(["bash", READ, "Run a command."], ["note_read", READ, "Read a note."], ["note_delete", WRITE, "Delete a note."]),
+    progressive: true,
+    skills: [
+      AiSkillSchema.parse({ name: "index", description: "Find the right skill.", template: "Start from the user goal.", directory: "", loading: "inline" }),
+      AiSkillSchema.parse({ name: "workspace-note", description: "Find a note.", template: "Read a workspace note.", allowedTools: ["note_read"], directory: "", loading: "on_demand" }),
+    ],
+    settings: { permissions: { deny: ["note_delete"] } },
+  });
+  await agent.request("Read the note.");
+  expect(toolNames(generator.requests[0]!)).toEqual(["bash", CATALOG_TOOLS.ListMcps, CATALOG_TOOLS.LoadTools, "skills"]);
+  expect(JSON.stringify(generator.requests[0]!.messages)).toContain("Start from the user goal.");
+  expect(chatTexts(generator.requests[0]!).join("\n")).not.toContain("Read a workspace note.");
+  expect(resultsOf(generator.requests[1]!).join("\n")).toContain("Read a workspace note.");
+  expect(toolNames(generator.requests[2]!)).toContain("note_read");
+  expect(generator.requests.flatMap(toolNames)).not.toContain("note_delete");
+  expect(resultsOf(generator.requests[3]!).join("\n")).toContain("note_read ran");
+});
+
+const acpNaming = {
+  server: AGHA_MCP_SERVER,
+  callIdKey: "acp/toolCallId",
+  cliTool: (name: string) => name,
+  plain: (name: string) => name,
+};
+
+test.each([
+  ["Claude Code", new ClaudeCodeBinding()],
+  ["Codex", new CodexBinding()],
+  ["Pi", new PiBinding()],
+  ["Grok ACP bridge", acpNaming],
+  ["Antigravity ACP bridge", acpNaming],
+] as const)("%s can use the stable MCP relay only for loaded tools", async (_name, naming) => {
+  const clock = new ManualClock(AT);
+  const generator = new ScriptedGenerator(answer("ok"));
+  const runtime = local(["note_read", READ, "Read a note."], ["note_write", WRITE, "Write a note."], ["note_delete", WRITE, "Delete a note."]);
+  const toolset = await resolveTools(runtime, aiToolListEverything(), {
+    canApprove: true,
+    progressive: true,
+    permissions: { deny: ["note_delete"] },
+    catalog: { serverOf: () => ({ id: "fixture", onDemand: true }) },
+  });
+  const never = Promise.withResolvers<string>().promise;
+  await using host = new AiCliHost(naming, {
+    clock, generator, tools: runtime, toolset, approver: async () => true, askTimeout: null, approvalTimeout: null,
+    ids: countingIds("bridge"), caller: AiCallerSchema.parse({ id: "fixture" }), autoApprove: null, permissions: null,
+    cancellation: { requested: null, wait: () => never },
+  });
+  const bridge = await host.open();
+  const rpc = async (method: string, params: Record<string, unknown> = {}) => {
+    const response = await fetch(bridge.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${bridge.token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      signal: AbortSignal.timeout(3000),
+    });
+    const parsed = await response.json() as { result: { tools?: { name: string }[]; isError?: boolean; content?: { text: string }[] } };
+    expect(response.ok).toBe(true);
+    return parsed.result;
+  };
+  const names = (await rpc("tools/list")).tools?.map(({ name }) => name);
+  expect(names).toContain(CATALOG_TOOLS.CallLoadedTool);
+  expect(names).not.toContain("note_write");
+  const call = (name: string) => rpc("tools/call", { name: CATALOG_TOOLS.CallLoadedTool, arguments: { name, input: {} } });
+  expect((await call("note_read")).isError).toBe(true);
+  selectTools(toolset, ["note_read", "note_write"], CATALOG_TOOLS.LoadTools);
+  expect((await call("note_read")).content?.[0]?.text).toBe("note_read ran");
+  expect((await call("note_write")).content?.[0]?.text).toBe("note_write ran");
+  expect((await call("note_delete")).isError).toBe(true);
 });

@@ -10,6 +10,8 @@ import aghaEditModels from "../../../config/skills/agha-edit-models/SKILL.md" wi
 import aghaEditPrompts from "../../../config/skills/agha-edit-prompts/SKILL.md" with { type: "text" };
 import aghaEditCore from "../../../config/skills/agha-edit-core/SKILL.md" with { type: "text" };
 import aghaEditUi from "../../../config/skills/agha-edit-ui/SKILL.md" with { type: "text" };
+import agha from "../../../config/skills/agha/SKILL.md" with { type: "text" };
+import aghaOrchestrator from "../../../config/skills/agha-orchestrator/SKILL.md" with { type: "text" };
 import aghaShellFiles from "../../../config/skills/agha-shell-files/SKILL.md" with { type: "text" };
 import aghaUiPlugin from "../../../config/skills/agha-ui-plugin/SKILL.md" with { type: "text" };
 import aghaWorktrees from "../../../config/skills/agha-worktrees/SKILL.md" with { type: "text" };
@@ -38,6 +40,8 @@ import shellRefMobile from "../../../config/skills/agha-shell-files/references/m
 import shellRefWindows from "../../../config/skills/agha-shell-files/references/windows-powershell.md" with { type: "text" };
 
 export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
+  agha,
+  "agha-orchestrator": aghaOrchestrator,
   "agha-add-mcp": aghaAddMcp,
   "agha-add-skill": aghaAddSkill,
   "agha-add-tool": aghaAddTool,

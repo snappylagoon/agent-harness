@@ -216,7 +216,7 @@ export class CliHarness extends AiSignalHarness {
       }
       let skills: string[];
       try {
-        skills = await writeSkills(context.skills, this.binding.skillsHome(scratch));
+        skills = step.toolset.progressive === true ? [] : await writeSkills(context.skills, this.binding.skillsHome(scratch));
       } catch (error) {
         yield failedEnd("cli_skill_invalid", error instanceof Error ? error.message : String(error));
         return;

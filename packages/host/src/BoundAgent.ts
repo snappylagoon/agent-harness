@@ -15,6 +15,7 @@ export type AgentOverlay = {
   readonly definition: Readonly<Record<string, unknown>>;
   readonly instructions: string;
   readonly skillNames: readonly string[] | null;
+  readonly bootstrapSkill?: string;
   readonly inlineSkills: readonly AiSkill[];
   readonly mcp: readonly string[] | null;
   readonly extraTools: readonly string[];
@@ -29,6 +30,9 @@ export function missingOf(root: Root, definition: AgentDefinition): AgentMissing
     const id = skillIdOf(entry);
     return id === null || root.skills.get(id) !== undefined ? [] : [id];
   });
+  if (definition.bootstrap_skill !== undefined && root.skills.get(definition.bootstrap_skill) === undefined && !skills.includes(definition.bootstrap_skill)) {
+    skills.push(definition.bootstrap_skill);
+  }
   const servers = (root.get("mcp") as { servers: { list(): readonly { id: string; status: string }[] } } | undefined)?.servers.list() ?? [];
   const mcp = (definition.mcp ?? []).filter((name) => servers.find((server) => server.id === name)?.status !== "connected");
   const optionalPluginTools = new Set<string>(ISSUE_TOOL_NAMES);
@@ -63,6 +67,7 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
     revision: binding.agentRevision,
     definition: { agent: binding.agentId, revision: binding.agentRevision, ...binding.definitionSnapshot },
     instructions: mergedInstructions,
+    ...(definition.bootstrap_skill === undefined ? {} : { bootstrapSkill: definition.bootstrap_skill }),
     skillNames: skills === undefined ? null : skills.flatMap((entry) => skillIdOf(entry) ?? []),
     inlineSkills: (skills ?? []).flatMap((entry) => (typeof entry !== "string" && "body" in entry ? [inlineSkillOf(entry)] : [])),
     mcp: definition.mcp ?? null,
@@ -101,7 +106,7 @@ export function hostAgentCatalog(root: Root): IAgentCatalog {
   };
 }
 
-export { DEFAULT_PROJECT_AGENT } from "@agent-harness/core";
+export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "@agent-harness/core";
 
 export type CatalogLead = { readonly id: string | null; readonly delegates: readonly string[] };
 

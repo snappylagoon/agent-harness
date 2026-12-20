@@ -19,12 +19,25 @@ const HAS: Missing = {
 
 const SKILL_TEXT: Readonly<Record<string, { description: string; body: string }>> = { "house-style": { description: "Our house style", body: "Write short sentences. Name the file and the line." } };
 
-const TOP = ["version", "agent", "description", "instructions", "instructionsFile", "model", "reasoning", "skills", "mcp", "tools", "limits", "approvals"];
+const TOP = ["version", "agent", "description", "instructions", "instructionsFile", "model", "reasoning", "skills", "bootstrap_skill", "mcp", "tools", "limits", "approvals"];
 const NEVER = ["command", "args", "env", "cwd", "url", "headers"];
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ACCESS = ["read", "write", "delete"];
 
 const SEED: Stored[] = [
+  {
+    id: "agha",
+    origin: "shipped",
+    canEdit: false,
+    definition: {
+      version: 1,
+      agent: "agha",
+      description: "Handles everyday tasks and delegates when useful",
+      instructions: "Start from the Agha index.",
+      bootstrap_skill: "agha",
+      tools: { access: "write" },
+    },
+  },
   {
     id: "orchestrator",
     origin: "shipped",

@@ -1,4 +1,4 @@
-import { AgentRole, AiErrorCode, DEFAULT_PROJECT_AGENT, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { ProjectAction, projectAllowed, SessionAction } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound } from "../Errors";
@@ -26,20 +26,22 @@ export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsurePr
     const currentProject = await env.uow.sessionProjects.get(session.id);
     if (currentProject?.projectId !== project.id || currentProject.workspace !== null) continue;
     const binding = await env.uow.sessionAgents.active(session.id, AgentRole.Primary);
-    if (binding?.agentId === DEFAULT_PROJECT_AGENT) return { session, created: false };
+    if (binding?.agentId === DEFAULT_PROJECT_AGENT || binding?.agentId === LEGACY_PROJECT_AGENT) return { session, created: false };
   }
   if (!projectAllowed(env.access, input.caller, project, ProjectAction.Admin)) {
     throw new SessionForbidden(AiErrorCode.ProjectForbidden, "Creating the project Orchestrator requires project edit access.");
   }
-  await catalogEntryOf(env, DEFAULT_PROJECT_AGENT);
+  const candidate = await env.agentCatalog?.get(DEFAULT_PROJECT_AGENT);
+  const agentId = candidate == null ? LEGACY_PROJECT_AGENT : DEFAULT_PROJECT_AGENT;
+  await catalogEntryOf(env, agentId);
   const made = await createSession(env, {
     caller: input.caller, tenant: input.tenant, agentRef: input.agentRef,
-    project: project.id, agent: DEFAULT_PROJECT_AGENT, title: PROJECT_ORCHESTRATOR_TITLE,
+    project: project.id, agent: agentId, title: PROJECT_ORCHESTRATOR_TITLE,
     idempotencyKey: JSON.stringify(["project_orchestrator", project.id, input.caller.id]),
   });
   const membership = await env.uow.sessionProjects.get(made.session.id);
   const binding = await env.uow.sessionAgents.active(made.session.id, AgentRole.Primary);
-  if (membership?.projectId !== project.id || membership.workspace !== null || binding?.agentId !== DEFAULT_PROJECT_AGENT || made.session.state !== SessionState.Active) {
+  if (membership?.projectId !== project.id || membership.workspace !== null || binding?.agentId !== agentId || made.session.state !== SessionState.Active) {
     throw new SessionConflict(AiErrorCode.ProjectConflict, "The previous project Orchestrator changed; open or restore it before retrying setup.");
   }
   return { session: made.session, created: made.created };

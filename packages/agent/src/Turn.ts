@@ -6,6 +6,7 @@ import {
   type AiCallError,
   isAiCallError,
   AiRole,
+  CATALOG_TOOLS,
   SKILL_TURN_TOOLS,
   aiMessageFromText,
   type AiMessage,
@@ -13,6 +14,9 @@ import {
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
 import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
+import { HOST_TOOL_GROUP } from "./Catalog";
+import { SKILLS_TOOL } from "./SkillsTool";
+import { BuiltinTool } from "./tools/BuiltinNames";
 import { askUserQuestionSpec } from "./tools/Ask";
 import { AiToolCallState } from "./tools/Call";
 import {
@@ -309,9 +313,14 @@ export async function start(options: {
       if (!skillToolOwner.has(toolName)) skillToolOwner.set(toolName, skill.name);
     }
   }
+  const bootstrap = new Set<string>([BuiltinTool.Bash, SKILLS_TOOL, CATALOG_TOOLS.ListMcps, CATALOG_TOOLS.LoadTools]);
   const mcpServerOf = step.catalog?.serverOf(servers) ?? null;
   const serverOf = (toolName: string) => {
     const mcp = mcpServerOf?.(toolName) ?? null;
+    if (step.progressive) {
+      if (bootstrap.has(toolName)) return null;
+      return { id: mcp?.id ?? HOST_TOOL_GROUP, onDemand: true };
+    }
     if (mcp !== null) return mcp;
     const owner = skillToolOwner.get(toolName);
     return owner === undefined ? null : { id: `skill:${owner}`, onDemand: true, viaSkill: true };
@@ -321,7 +330,8 @@ export async function start(options: {
     for (const toolName of SKILL_TURN_TOOLS[skillName] ?? []) alreadyLoaded.add(toolName);
   }
   const toolset = await resolveTools(step.tools, enabled, {
-    ...(step.catalog === null && skillToolOwner.size === 0 ? {} : { catalog: { serverOf, loaded: alreadyLoaded } }),
+    ...(step.catalog === null && skillToolOwner.size === 0 && !step.progressive ? {} : { catalog: { serverOf, loaded: alreadyLoaded } }),
+    progressive: step.progressive,
     canApprove: asked,
     autoApprove,
     permissions,

@@ -47,13 +47,14 @@ export function delegateAgent(id: string, generator: ScriptedGenerator, extra: P
 export async function subAgentWorld(
   leadScript: ConstructorParameters<typeof ScriptedGenerator>,
   delegates: (saved: string[]) => readonly AiDelegate[],
-  options: { readonly approve?: boolean; readonly lead?: ScriptedGenerator } = {},
+  options: { readonly approve?: boolean; readonly lead?: ScriptedGenerator; readonly progressive?: boolean } = {},
 ): Promise<SubAgentWorld> {
   const saved: string[] = [];
   const asked = { count: 0 };
   const approve = options.approve ?? true;
   const world = await freshEnv(options.lead ?? new ScriptedGenerator(...leadScript), {
     delegates: delegates(saved),
+    ...(options.progressive === true ? { progressive: true } : {}),
     approver: async () => {
       asked.count += 1;
       return approve;

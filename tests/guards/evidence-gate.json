@@ -30,5 +30,9 @@
   {"id":"reviewer_agent_instructions","kind":"instructions","sha256":"9df0b9a8a08127bf4c2b848e41bbe1448e84495b0f71e7d33fc02ddfcd4bc644","report":"docs/specs/reports/2026-12-19-task-board-plugin-built-not-benchmarked.md"},
   {"id":"issue_review_description","kind":"tool_description","sha256":"d719adbb4ff5601f77486efdb400321860408b728fcddc18453c58adda2301ef","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
   {"id":"delegate_review_requested","kind":"note","sha256":"5076945ce08177a6601256cd48415ebee7ad3e8cc67a3e5c776276c5aaa2b502","report":"docs/specs/reports/2026-12-17-orchestrator-review-built-not-benchmarked.md"},
-  {"id":"issue_read_description","kind":"tool_description","sha256":"4b3c79366a880fe713dba40f97ef83e2060f1c1f42f80ecd1c106b15858ee61b","report":"docs/specs/reports/2026-12-17-issue-read-project-scope-built-not-benchmarked.md"}
+  {"id":"issue_read_description","kind":"tool_description","sha256":"4b3c79366a880fe713dba40f97ef83e2060f1c1f42f80ecd1c106b15858ee61b","report":"docs/specs/reports/2026-12-17-issue-read-project-scope-built-not-benchmarked.md"},
+  {"id": "agha_agent_instructions", "kind": "instructions", "sha256": "7b3086e2efd38c416f5e0629e4ef3fc6168eae4f73c2efb8e5fa0f631141ad83", "report": "docs/specs/reports/2026-12-20-agha-progressive-agent.md"},
+  {"id": "agha_index_skill", "kind": "instructions", "sha256": "6e3541b539b0363aa0379848a9808449141afb5ffe015ad2c35a24fa7de19825", "report": "docs/specs/reports/2026-12-20-agha-progressive-agent.md"},
+  {"id": "agha_orchestrator_skill", "kind": "instructions", "sha256": "29b6fd56c6c219ad79330cbf22931bc77c5153cfd3ad77588d38117cc7a99a00", "report": "docs/specs/reports/2026-12-20-agha-progressive-agent.md"},
+  {"id": "call_loaded_tool_description", "kind": "tool_description", "sha256": "55755b95ce8ced4c849eb81a9e42626bbf77467ad0dfb80eb8917dcf753011b7", "report": "docs/specs/reports/2026-12-20-agha-progressive-agent.md"}
 ]

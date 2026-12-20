@@ -13,6 +13,7 @@ import { AiToolFailure, LocalRuntime } from "./tools/Local";
 import type { AiServerOf, AiToolSet } from "./tools/Toolset";
 
 const SEPARATOR = "___";
+export const HOST_TOOL_GROUP = "agha:tools";
 
 export const CATALOG_DESCRIPTION_CHARS = 160;
 
@@ -244,7 +245,7 @@ type View = { readonly toolset: AiToolSet; readonly servers: readonly CatalogSer
 export class AiCatalog {
   private readonly views = new Map<string, View>();
 
-  constructor(private readonly source: ICatalogSource) {}
+  constructor(private readonly source: ICatalogSource, private readonly progressive = false) {}
 
   servers(): readonly CatalogServer[] {
     return this.source.servers();
@@ -266,7 +267,8 @@ export class AiCatalog {
   bind(conversationId: string | null, toolset: AiToolSet, servers: readonly CatalogServer[]): void {
     const key = conversationId ?? "";
     this.views.delete(key);
-    this.views.set(key, { toolset, servers });
+    const local = this.progressive ? [{ id: HOST_TOOL_GROUP, status: "connected", loading: MCP_LOADING.OnDemand, tools: [] }] : [];
+    this.views.set(key, { toolset, servers: [...servers, ...local] });
     while (this.views.size > MAX_VIEWS) {
       this.views.delete(this.views.keys().next().value as string);
     }
@@ -282,7 +284,7 @@ export class AiCatalog {
 
   runtime(): IAiToolRuntime {
     const runtime = new LocalRuntime();
-    const hasTools = (): boolean => this.source.servers().some((server) => server.tools.length > 0);
+    const hasTools = (): boolean => this.progressive || this.source.servers().some((server) => server.tools.length > 0);
     runtime.tool({
       name: CATALOG_TOOLS.ListMcps,
       description:
@@ -341,7 +343,7 @@ export class AiCatalog {
         `No MCP server named '${server}'. Available: ${view.servers.map((one) => one.id).sort().join(", ") || "none"}.`,
       );
     }
-    const names = tools.map((tool) => (server === undefined || tool.startsWith(`${server}${SEPARATOR}`) ? tool : `${server}${SEPARATOR}${tool}`));
+    const names = tools.map((tool) => (server === undefined || server === HOST_TOOL_GROUP || tool.startsWith(`${server}${SEPARATOR}`) ? tool : `${server}${SEPARATOR}${tool}`));
     const loadedBefore = new Set(names.filter((name) => view.toolset.specs.has(name) && view.toolset.catalog.has(name)));
     const selected = selectTools(view.toolset, names, "load_tools", known);
     const problems = Object.entries(selected.refused);
@@ -358,6 +360,9 @@ export class AiCatalog {
     }
     if (loadedBefore.size > 0) {
       lines.push(`Already loaded: ${[...loadedBefore].sort().join(", ")}`);
+    }
+    if (this.progressive) {
+      lines.push(JSON.stringify(names.map((name) => view.toolset.specs.get(name)?.tool).filter((tool) => tool !== undefined)));
     }
     lines.push("They are in your tool list from the next step.");
     return lines.join("\n");

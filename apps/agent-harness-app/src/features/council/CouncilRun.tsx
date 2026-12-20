@@ -12,7 +12,6 @@ import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
 import { SESSIONS_ROUTE } from "../../screens/sessions/paths";
 import { BlockBubble } from "../chat/MessageBubble";
-import type { AgentBlock } from "../chat/AgentBlocks";
 import { Markdown } from "../markdown/Markdown";
 import { activeCouncil, memberLabel } from "./Council";
 import { useCouncilAvailable, useCouncilRun } from "./useCouncil";
@@ -147,17 +146,5 @@ export function CouncilQuestionRow({ run, question, sessionId }: { readonly run:
         <Button type="submit" size="sm" disabled={reply.trim() === "" || answer.isPending || answer.isSuccess}>Reply to Council</Button>
         {answer.isError ? <p role="alert">{messageOf(answer.error)}</p> : null}
       </form> : null}
-  </div>;
-}
-
-export function CouncilResult({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }) {
-  const available = useCouncilAvailable(sessionId ?? null);
-  const [open, setOpen] = useState(false);
-  return <div className="space-y-1" data-slot="council-result">
-    <BlockBubble icon={UsersIcon} label="Message from Council" text={block.text} meta={[]} clampKey={clampKey} />
-    {!available || sessionId === undefined || block.job === null ? null : <>
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>View run</Button>
-      {open ? <CouncilRunDetails sessionId={sessionId} runId={block.job} onClose={() => setOpen(false)} /> : null}
-    </>}
   </div>;
 }

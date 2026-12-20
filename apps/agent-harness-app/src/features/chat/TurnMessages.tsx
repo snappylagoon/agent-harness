@@ -13,7 +13,7 @@ import { ReferenceChip } from "./ReferenceChip";
 import { useKnownReferences } from "./useKnownReferences";
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
-import { CouncilResult } from "../council/CouncilRun";
+import { CouncilResult } from "../council/CouncilResult";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";

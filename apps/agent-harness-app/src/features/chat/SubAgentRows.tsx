@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, Columns2Icon, SparkleIcon } from "lucide-react";
+import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, SparkleIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -11,9 +11,8 @@ import type { DelegateItem } from "../sidebar/Agents";
 import { AiIcon } from "../models/AiIcon";
 import { AiIconScope } from "../models/AiIcons";
 import { useOfferings } from "../models/Offerings";
-import { MAX_GRID_CELLS, skippedMessage } from "../layout/SplitGrid";
-import { openSessionsBeside, openSubAgentOnDock } from "../layout/useDockKeys";
-import { notifyInfo } from "../../lib/Toast";
+import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
+import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { useFlag } from "../settings/Flags";
 import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
@@ -76,21 +75,6 @@ function useModelName(address: string | null): string | null {
     const entry = entries.find((one) => one.address === address);
     return entry === undefined ? (address.split(":").at(-1) ?? address) : shortName(entry, chipGroups(entries).find((one) => one.id === entry.groupId));
   }, [address, entries]);
-}
-
-function OpenBeside({ name, sessionIds }: { readonly name: string; readonly sessionIds: readonly string[] }): ReactNode {
-  const left = skippedMessage(Math.max(0, new Set(sessionIds).size - MAX_GRID_CELLS));
-  const open = (): void => {
-    if (left !== null) {
-      notifyInfo(left);
-    }
-    openSessionsBeside(sessionIds);
-  };
-  return (
-    <button type="button" aria-label={`Open ${name} beside the lead`} title={left === null ? "Open beside the lead" : `Open beside the lead (the first ${MAX_GRID_CELLS} only)`} onClick={open} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
-      <Columns2Icon aria-hidden className="size-3.5" />
-    </button>
-  );
 }
 
 function Card({ children }: { readonly children: ReactNode }): ReactNode {
@@ -173,7 +157,7 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
           <RowTrigger agentRef={agentRef} mark={mark} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
           {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
-          {dock && entry.sessionId !== null ? <OpenBeside name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
+          {dock && entry.sessionId !== null ? <OpenSessionsBesideButton name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
           {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
@@ -257,7 +241,7 @@ export function SubAgentGroup({ kind, entries, sessionId, launch }: {
         {dock && ids.length > 0 ? (
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">{header}</div>
-            <OpenBeside name={`${ids.length} subagents`} sessionIds={ids} />
+            <OpenSessionsBesideButton name={`${ids.length} subagents`} sessionIds={ids} />
           </div>
         ) : (
           header

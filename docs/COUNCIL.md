@@ -6,7 +6,7 @@ Open **Skills** to search and change the card's selections without expanding the
 
 Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. You can keep chatting and use **Stop Council** to cancel the run.
 
-**Starting Council** appears in the transcript as an expandable tool row with the submitted input. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. The chair's **Message from Council** arrives in the same chat with **View run**. Open it to see each member's reply, status, and child session when the member is an agent.
+**Starting Council** appears in the transcript as an expandable tool row with the submitted input. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. Expand **Message from Council** to read the chair's answer. Open **Member replies** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
 
 ## Presets
 

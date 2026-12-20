@@ -13,6 +13,13 @@ import { configureLoader, resetLoader } from "@agent-harness/app/modules/Loader"
 import type { ModuleApi } from "@agent-harness/app/modules/ModuleEntry";
 import { APP_CONTRACT, UiSlot } from "@agent-harness/app/slots/Slots";
 import { DEMO_PROMPT_IDS } from "@agent-harness/app/lib/Wire";
+import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
+import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
+import { TurnMessages } from "@agent-harness/app/features/chat/TurnMessages";
+import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
+import { viewOfLive } from "@agent-harness/app/feed/TurnView";
+import { sessionsGridPath } from "@agent-harness/app/features/navigation/Routes";
+import { DeliveryState } from "@agent-harness/plugin-council/Ui";
 
 releaseDom();
 beforeEach(() => {
@@ -95,6 +102,51 @@ test("the composer sends its question and references with the edited Council boa
     expect(JSON.parse(args.references!)).toEqual([expect.objectContaining({ kind: "skill", id: "release-notes" })]);
     expect(JSON.parse(args.roster!)).toMatchObject({ members: [{ role: "Analyst", skills: ["house-style"] }, { role: "Pragmatist" }, { kind: "model" }], chair: { systemPrompt: "Focus on rollback." } });
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
+}, 20000);
+
+test("the Council result discloses individual replies and opens member sessions beside the chat", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const { session } = await client.sessions.create({});
+  const list = offerCouncil(client);
+  const run: CouncilRun = {
+    id: "council-run", focus: "Check the deployment", preset: builtInPreset("ask", "test:model")!,
+    brief: { context: "" },
+    state: {
+      phase: RunPhase.Completed, delivery: DeliveryState.Delivered, answer: { text: "The chair recommends staging." },
+      members: [
+        { status: MemberStatus.Completed, reply: { text: "Run the rollout on staging.", childSessionId: "child-1" } },
+        { status: MemberStatus.Completed, reply: { text: "Keep rollback ready." } },
+        { status: MemberStatus.TimedOut },
+      ],
+    },
+  };
+  const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () { yield { data: run }; } } as never);
+  const turn = viewOfLive(emptyLiveTurn('<council_result job="council-run">\nThe chair recommends staging.\n</council_result>', "council-result"), "council-result");
+  try {
+    const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Council fixture" }}>
+      <QueryClientProvider client={createQueryClient()}>
+        <TurnMessages view={turn} sessionId={session.id} />
+      </QueryClientProvider>
+    </ClientProvider>);
+    const message = ui.getByRole("button", { name: "Message from Council" });
+    expect(message.querySelector("[data-slot=trace-title]")).not.toBeNull();
+    expect(message.getAttribute("aria-expanded")).toBe("false");
+    const beside = await ui.findByRole("button", { name: "Open Council members beside the lead" });
+    fireEvent.click(message);
+    await ui.findByText("The chair recommends staging.");
+    const drawer = ui.getByRole("button", { name: "Member replies" });
+    expect(drawer.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(drawer);
+    const replies = within(await ui.findByRole("region", { name: "Council member replies" }));
+    expect(replies.getByText("Run the rollout on staging.")).toBeTruthy();
+    expect(replies.getByText("Keep rollback ready.")).toBeTruthy();
+    expect(replies.getByText("Timed out")).toBeTruthy();
+    expect(replies.getAllByRole("button", { name: /beside the lead/ })).toHaveLength(1);
+    fireEvent.click(message);
+    expect(message.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(beside);
+    expect(window.location.hash).toBe(`#${sessionsGridPath(["child-1"])}`);
+  } finally { cleanup(); list.mockRestore(); collection.mockRestore(); await client.close(); }
 }, 20000);
 
 test.each(["new", "existing"])("an installed module can open the shared panel in %s chats", async (kind) => {

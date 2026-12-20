@@ -14,7 +14,7 @@ import { WindowControlsSpace } from "../shell/WindowControls";
 import { RightSidebarPhase, useRightSidebar } from "../surfaces/RightSidebarState";
 import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import "./dock-theme.css";
-import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, sharedEdgesOf, toDockview } from "./DockviewAdapter";
+import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
 import { applyDockDragRegions, prepareTabGhost } from "./DockChrome";
 import { useWindowFrame } from "../shell/WindowFrameState";
 import type { LayoutDoc } from "./Layout";
@@ -51,7 +51,6 @@ type PaneParams = { paneId: string };
 
 const CloseTab = createContext<((paneId: string) => void) | null>(null);
 const LayoutContext = createContext<LayoutDoc | null>(null);
-const SharedPaneEdges = createContext<ReadonlyMap<string, string>>(new Map());
 const UpdateLayout = createContext<DockviewViewProps["onUpdate"]>(undefined);
 const NativeLayoutRevision = createContext(0);
 import { PanelGeometry } from "./PaneGeometry";
@@ -192,7 +191,6 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
       dockApi.current = null;
     };
   }, []);
-  const sharedEdges = useMemo(() => sharedEdgesOf(doc.dock), [doc.dock]);
   const components = useMemo(() => {
     const Pane = (props: IDockviewPanelProps<PaneParams>) => {
       const subscribe = useCallback((listener: () => void) => {
@@ -200,17 +198,11 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
         return () => subscription.dispose();
       }, [props.api]);
       const visible = useSyncExternalStore(subscribe, () => props.api.isVisible, () => false);
-      const subscribeMaximize = useCallback((listener: () => void) => {
-        const subscription = props.containerApi.onDidMaximizedGroupChange(listener);
-        return () => subscription.dispose();
-      }, [props.containerApi]);
-      const maximized = useSyncExternalStore(subscribeMaximize, () => props.containerApi.hasMaximizedGroup(), () => false);
-      const edges = useContext(SharedPaneEdges);
       const revision = useContext(NativeLayoutRevision);
       const geometry = useMemo(() => ({ visible, revision }), [visible, revision]);
       return <PanelGeometry.Provider value={geometry}>
         <div className="dock-panel-frame flex h-full w-full min-h-0 min-w-0 flex-col">
-          <MainSurface data-shared-edges={maximized ? undefined : edges.get(props.params.paneId) || undefined}>{renderPane(props.params.paneId)}</MainSurface>
+          <MainSurface>{renderPane(props.params.paneId)}</MainSurface>
         </div>
       </PanelGeometry.Provider>;
     };
@@ -276,9 +268,9 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   return (
     <div ref={rootRef} data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
       <TabDragContext.Provider value={tabDragPhase}>
-      <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><SharedPaneEdges.Provider value={sharedEdges}><UpdateLayout.Provider value={onUpdate}><CloseTab.Provider value={onClosePane ?? null}>
+      <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><UpdateLayout.Provider value={onUpdate}><CloseTab.Provider value={onClosePane ?? null}>
         <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} leftHeaderActionsComponent={afterTabsActions} rightHeaderActionsComponent={rightActions} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
-      </CloseTab.Provider></UpdateLayout.Provider></SharedPaneEdges.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
+      </CloseTab.Provider></UpdateLayout.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
       </TabDragContext.Provider>
     </div>
   );

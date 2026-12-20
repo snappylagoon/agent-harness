@@ -2,9 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DOCK_THEME, DOCKVIEW_OPTIONS, rendererOf, sharedEdgesOf } from "@agent-harness/app/features/layout/DockviewAdapter";
-import type { DockTree } from "@agent-harness/app/features/layout/Layout";
-import { Axis, PaneKind } from "@agent-harness/app/features/layout/Constants";
+import { DOCK_THEME, DOCKVIEW_OPTIONS, rendererOf } from "@agent-harness/app/features/layout/DockviewAdapter";
+import { PaneKind } from "@agent-harness/app/features/layout/Constants";
 
 
 const APPS = join(import.meta.dir, "..", "..", "apps");
@@ -46,28 +45,8 @@ describe("dock theme", () => {
     expect(appCss).toContain("tab-look.css");
   });
 
-  const group = (id: string): DockTree => ({ type: "group", id, tabs: [id], active: id });
-  const split = (direction: Axis, ...children: DockTree[]): DockTree =>
-    ({ type: "split", direction, sizes: children.map(() => 1 / children.length), children });
-
-  test.each([
-    { name: "one pane", tree: group("one"), expected: { one: "" } },
-    { name: "side by side", tree: split(Axis.Row, group("one"), group("two")), expected: { one: "right", two: "left" } },
-    { name: "stacked", tree: split(Axis.Column, group("one"), group("two")), expected: { one: "bottom", two: "top" } },
-    {
-      name: "mixed layout",
-      tree: split(Axis.Row, group("one"), split(Axis.Column, group("two"), group("three"))),
-      expected: { one: "right", two: "left bottom", three: "left top" },
-    },
-  ])("pane borders follow the layout in $name", ({ tree, expected }) => {
-    expect(Object.fromEntries(sharedEdgesOf(tree))).toEqual(expected);
-  });
-
   test("split dividers stay transparent at rest and reveal the sash on hover", () => {
-    for (const side of ["left", "right", "top", "bottom"]) {
-      expect(surfaceCss).toContain(`[data-shared-edges~="${side}"] {
-  border-${side}-color: transparent;`);
-    }
+    expect(surfaceCss).toMatch(/\.main-surface\s*\{[^}]*border: 1px solid var\(--border\);/);
     expect(tabCss).toMatch(/\.dv-sash::after\s*\{[^}]*background: transparent;/);
     expect(tabCss).toContain(".dv-sash:hover::after");
     expect(tabCss).toContain("background: var(--ring);");

@@ -36,19 +36,6 @@
   padding: 0 4px 8px;
 }
 
-.dock-panel-frame > .main-surface[data-shared-edges~="left"] {
-  border-left-color: transparent;
-}
-.dock-panel-frame > .main-surface[data-shared-edges~="right"] {
-  border-right-color: transparent;
-}
-.dock-panel-frame > .main-surface[data-shared-edges~="top"] {
-  border-top-color: transparent;
-}
-.dock-panel-frame > .main-surface[data-shared-edges~="bottom"] {
-  border-bottom-color: transparent;
-}
-
 .routed-surface {
   margin: 8px 4px;
 }

@@ -36,25 +36,6 @@ function nodeOf(tree: DockTree, size: number): DockviewNode {
   return { type: DockNode.Branch, data: tree.children.map((child, at) => nodeOf(child, (tree.sizes[at] ?? 1 / tree.children.length) * GRID_SIZE)), size };
 }
 
-export function sharedEdgesOf(tree: DockTree): ReadonlyMap<string, string> {
-  const edges = new Map<string, string>();
-  const visit = (node: DockTree, shared: string): void => {
-    if (node.type === "group") {
-      const sides = shared.trim();
-      for (const pane of node.tabs) edges.set(pane, sides);
-      return;
-    }
-    const [before, after] = node.direction === Axis.Row ? ["left", "right"] : ["top", "bottom"];
-    node.children.forEach((child, index) => {
-      const leading = index > 0 ? " " + before : "";
-      const trailing = index < node.children.length - 1 ? " " + after : "";
-      visit(child, shared + leading + trailing);
-    });
-  };
-  visit(tree, "");
-  return edges;
-}
-
 export function toDockview(doc: LayoutDoc): DockviewJson {
   const root = doc.dock.type === "split" ? doc.dock : { type: "split" as const, direction: Axis.Row, sizes: [1], children: [doc.dock] };
   const group = doc.active === null ? undefined : findGroup(doc.dock, doc.active);

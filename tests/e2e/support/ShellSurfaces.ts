@@ -5,8 +5,15 @@ export const inspectShellSurfaces = `(() => {
   if (!surfaces.length) problems.push('no visible main body');
   for (const surface of surfaces) {
     const s = getComputedStyle(surface), r = surface.getBoundingClientRect();
-    const border = parseFloat(s.borderTopWidth), radius = parseFloat(s.borderTopLeftRadius);
-    if (border < 0.6 || border > 1.1 || radius <= 0) problems.push('body outline at ' + innerWidth);
+    const borders = [
+      [s.borderTopWidth, s.borderTopColor],
+      [s.borderRightWidth, s.borderRightColor],
+      [s.borderBottomWidth, s.borderBottomColor],
+      [s.borderLeftWidth, s.borderLeftColor],
+    ];
+    const radius = parseFloat(s.borderTopLeftRadius);
+    const missingBorder = borders.some(([width, color]) => parseFloat(width) < 0.6 || parseFloat(width) > 1.1 || color === 'rgba(0, 0, 0, 0)' || color === 'transparent');
+    if (missingBorder || radius <= 0) problems.push('body outline at ' + innerWidth);
     const frame = surface.closest('.dock-panel-frame');
     if (frame) {
       const f = frame.getBoundingClientRect();

@@ -52,13 +52,13 @@ export async function catalogEntryOf(env: SessionEnv, agentId: string): Promise<
   return entry;
 }
 
-export async function bindAgentToSession(
+export async function snapshotSessionAgent(
   env: SessionEnv,
   session: Session,
   agentId: string,
   by: AiCaller,
   role: AgentRole = AgentRole.Primary,
-): Promise<{ readonly binding: SessionAgent; readonly previous: SessionAgent | null }> {
+): Promise<SessionAgent> {
   const entry = await catalogEntryOf(env, agentId);
   const profileName = entry.definition.browser_profile;
   const profile = profileName === undefined ? null : await env.uow.browserProfiles.getByName(profileName);
@@ -92,6 +92,17 @@ export async function bindAgentToSession(
       );
     }
   }
+  return binding;
+}
+
+export async function bindAgentToSession(
+  env: SessionEnv,
+  session: Session,
+  agentId: string,
+  by: AiCaller,
+  role: AgentRole = AgentRole.Primary,
+): Promise<{ readonly binding: SessionAgent; readonly previous: SessionAgent | null }> {
+  const binding = await snapshotSessionAgent(env, session, agentId, by, role);
   const previous = await env.uow.sessionAgents.active(session.id, role);
   if (previous !== null) {
     await env.uow.sessionAgents.end(previous.id, env.clock.now());

@@ -25,6 +25,9 @@ export interface CouncilInvocation {
   readonly prompt: string;
   readonly signal: AbortSignal;
   readonly mode?: CouncilRunMode;
+  readonly parent?: CouncilOrigin;
+  readonly callId?: string;
+  readonly onSession?: (childSessionId: string) => void;
   readonly ask?: (text: string, afterTurnId: string | null, signal: AbortSignal) => Promise<string>;
 }
 
@@ -38,5 +41,6 @@ export interface CouncilDelivery {
 export interface CouncilPort {
   prepare(input: { readonly sessionId: string; readonly caller: AiCaller; readonly context?: string; readonly references?: readonly CouncilReference[]; readonly focus?: string; readonly turnId?: string }): Promise<CouncilBrief>;
   invoke(input: CouncilInvocation): Promise<Reply>;
+  coordinate(input: CouncilInvocation, prepare: (parent: CouncilOrigin) => Promise<string>): Promise<Reply>;
   deliver(input: CouncilDelivery): Promise<void>;
 }

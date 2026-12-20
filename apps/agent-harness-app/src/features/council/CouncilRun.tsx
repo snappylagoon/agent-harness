@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { useFlag } from "../settings/Flags";
+import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
+import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
@@ -144,6 +147,9 @@ export function CouncilRunDetails({ sessionId, runId, onClose }: { readonly sess
 export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
+  const dock = useFlag("dockEnabled");
+  const memberSessions = Object.values(run.memberSessions ?? {});
+  const delegates = useDelegatesOfRoot(open && memberSessions.length > 0 ? sessionId : null).query.data;
   return <Trace data-tool="council">
     <TraceCollapsible open={open} onOpenChange={setOpen}>
       <TraceCollapsibleTrigger chevron="after-title">
@@ -151,6 +157,20 @@ export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; rea
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="space-y-2">
         <Markdown>{run.focus}</Markdown>
+        {memberSessions.length === 0 ? null : <ul className="space-y-1">
+          {run.preset.members.map((member, index) => {
+            const childId = run.memberSessions?.[index];
+            if (childId === undefined) return null;
+            const delegate = delegates?.find(({ id }) => id === childId);
+            const state = "members" in run.state ? run.state.members[index] : undefined;
+            const name = memberLabel(member);
+            return <li key={childId} className="flex items-center gap-2 text-sm">
+              <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(childId)}`)}>{name}</button>
+              <span className="text-muted-foreground">{state !== undefined && state.status !== MemberStatus.Pending ? state.status : delegate?.agentState ?? "working"}</span>
+              {dock ? <OpenSessionsBesideButton name={name} sessionIds={[childId]} /> : null}
+            </li>;
+          })}
+        </ul>}
         {run.brief.context === "" ? null : <details><summary>Context</summary><Markdown>{run.brief.context}</Markdown></details>}
         <div className="flex flex-wrap items-center gap-2">
           <RunSummary run={run} />

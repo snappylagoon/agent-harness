@@ -1,11 +1,11 @@
 
-import { type AiAgent, type AiAgentConfig, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
+import { type AiAgent, type AiAgentConfig, aiMessageWithTurnNote, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
 import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
-import { type AiCaller, OPERATIONS, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
+import { type AiCaller, AiRole, aiMessageFromText, OPERATIONS, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { SessionApprover } from "../Answers";
@@ -44,6 +44,7 @@ import { newTurnRequest, turnMemoryTags, turnRequestOf } from "./TurnRequest";
 import { extractionLabelsOf } from "./SessionMemoryLabels";
 import { type SkillLoad, createTurn, loadRunSettings, turnSettings, withFactLabels } from "./TurnStart";
 import { INLINE, type TurnResult } from "./TurnTypes";
+import type { TurnWorkflow } from "./TurnWorkflow";
 
 async function probeFolders(env: SessionEnv, sessionId: string): Promise<readonly WorkspaceFolderFact[] | null> {
   try {
@@ -110,18 +111,19 @@ export async function* executeClaimed(
 ): AsyncGenerator<unknown, void, undefined> {
   const run = options.run;
   const uow = env.uow;
-  const request = turnRequestOf(turn.request);
+  let request = turnRequestOf(turn.request);
   const ran = await loadRunSettings(env, session);
   let config = withTrustedWake(ran.config, request.metadata);
-  const runtime = ran.runtime;
+  let runtime = ran.runtime;
   const spec = request.agent ?? (await latestSpec(uow, session));
   if (spec !== null && !spec.remembers) {
     config = withoutMemory(config);
   }
-  const policy = {
+  const turnPolicy = () => ({
     ...journalPolicyOf(runtime !== null ? graphKind(runtime.graph) : null, config, timeline.id, env.projectTitleForSession?.(session)),
     memoryTags: turnMemoryTags(request),
-  };
+  });
+  let policy = turnPolicy();
 
   const turns = [...(await uow.turns.onTimeline(timeline.id, { throughDepth: turn.depth - 1 }))];
   const grouped = hydrateTurns(turns, await uow.messages.ofTurns(turns.map((earlier) => earlier.id)));
@@ -168,7 +170,17 @@ export async function* executeClaimed(
   let handled = false;
   let loopEnded = false;
   let agent: AiAgent | null = null;
+  let workflow: TurnWorkflow | null = null;
   try {
+    if (!resumed && env.turnWorkflow !== undefined) {
+      workflow = await env.turnWorkflow({ env, session, turn, request, config });
+      if (workflow !== null) {
+        config = workflow.config ?? config;
+        runtime = workflow.runtime ?? runtime;
+        if (workflow.settings !== undefined) request = { ...request, settings: workflow.settings };
+        policy = turnPolicy();
+      }
+    }
     const requests =
       attempt === 1
         ? await uow.requests.appliedTo(session.id, turnId)
@@ -193,9 +205,10 @@ export async function* executeClaimed(
     if (env.agents === null) {
       throw new SessionRefused("no_agent_source", "this environment has no agent source: nothing can run a turn");
     }
+    const binding = workflow?.binding === undefined ? ran.binding ?? null : workflow.binding;
     const built = await env.agents.agentFor(session, config, {
       runtime,
-      binding: ran.binding ?? null,
+      binding,
       ...wakeOption(request.metadata),
       services: services.services,
       commit: withReading(sourceJournal.commit, async (read) => await sourceJournal.reading(read)),
@@ -287,7 +300,7 @@ export async function* executeClaimed(
       graph: runtime !== null ? runtime.graph : null,
       type_settings_version: ran.typeSettingsVersion,
       session_settings_version: ran.sessionSettingsVersion,
-      ...(ran.binding === undefined || ran.binding === null ? {} : { agent_revision: ran.binding.agentRevision }),
+      ...(binding === null ? {} : { agent_revision: binding.agentRevision }),
       settings: jsonCopy(effective),
       definition: builtAgentValue !== null ? { ...builtAgentValue.definition } : {},
     };
@@ -334,11 +347,17 @@ export async function* executeClaimed(
         context = rebuilt;
       }
       const permissions = aiPermissionSettingsNarrowed(made.defaults.permissions, effective.permissions);
-      agentRun = made.request(request.message, {
+      const input = await workflow?.prepare(run.signal, () => run.cancel("the workflow was stopped"));
+      const message = input?.note === undefined ? request.message : aiMessageWithTurnNote(
+        typeof request.message === "string" ? aiMessageFromText(AiRole.USER, request.message) : request.message,
+        history,
+        input.note,
+      );
+      agentRun = made.request(message, {
         context,
         caller: request.caller,
         conversationId: sessionId.replaceAll("-", ""),
-        instructions: request.instructions,
+        instructions: input == null ? request.instructions : [made.defaults.instructions, request.instructions, input.instructions].filter(Boolean).join("\n\n"),
         stream: request.stream,
         metadata: request.metadata,
         settings: effective,
@@ -384,6 +403,7 @@ export async function* executeClaimed(
   } finally {
     releaseUnit?.();
     services?.close();
+    if (!loopEnded) await workflow?.finish(null);
     if (!handled && !loopEnded) {
       await failed(env, new StoppedIterating(), { turnId, journal, events, holder, spanId, tracer });
     }
@@ -393,13 +413,21 @@ export async function* executeClaimed(
   }
   const done: AiAgentResponse = response;
   if (done.suspension !== null) {
+    await workflow?.finish(null);
     const waiting = await suspend(env, sessionId, turnId, done, events, holder);
     await finishTrace(env, spanId, tracer);
     endFeed(env, turnId, waiting.state);
     yield { kind: "turn_result", turn: waiting, response: done, nextTurn: null } satisfies TurnResult;
     return;
   }
-  const [closed, nextTurn] = await closeOnceMore(env, sessionId, turnId, done, events, holder);
+  const [closed, nextTurn] = await closeOnceMore(env, sessionId, turnId, done, events, holder).catch(async (error: unknown) => {
+    if (workflow !== null) {
+      await env.uow.rollback();
+      await workflow.finish(null);
+    }
+    throw error;
+  });
+  await workflow?.finish(done);
   await finishTrace(env, spanId, tracer);
   endFeed(env, turnId, closed.state);
   if (!agent.harness.capabilities.graph) {

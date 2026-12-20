@@ -11,6 +11,7 @@ export { SessionForbidden, SessionNotFound, SessionRefused } from "./Errors";
 export { followTurn, type FollowTurnInput } from "./services/SessionFeed";
 export { createSession, getSession, listSessions, updateSession, deleteSession } from "./services/Sessions";
 export { generate } from "./services/SessionGeneration";
+export { snapshotSessionAgent } from "./services/SessionAgentBinding";
 export { executeTurn, startTurn } from "./services/SessionTurns";
 export { SessionDelegateRunner, type TrustedDelegateToolBoundary } from "./services/SessionSubAgents";
 export { searchSessionHistory } from "./services/SessionHistorySearch";

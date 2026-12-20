@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { COUNCIL_RUN_COMMAND, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_RUN_COMMAND, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 
 import { LoadNotice } from "@/components/LoadNotice";
 import { Button } from "@/components/ui/button";
@@ -100,7 +100,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
     const { id } = ask;
     const continuous = sessionType === COUNCIL_SESSION_TYPE;
     const { session } = await createSession({
-      ...(continuous ? { sessionType } : { ...choice, harness }), workspace: pickedFolder, idempotencyKey: id, sessionId: id,
+      ...choice, ...(continuous ? { labels: { [COUNCIL_SESSION_LABEL]: "true" } } : { harness }), workspace: pickedFolder, idempotencyKey: id, sessionId: id,
     });
     seedSession(queries, session, project);
     const result = await client.commands.run(continuous ? councilRosterCommand(session.id, ask.roster)

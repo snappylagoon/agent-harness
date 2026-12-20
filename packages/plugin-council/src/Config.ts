@@ -9,6 +9,11 @@ export const COUNCIL_RUN_COMMAND = "council:run";
 export const COUNCIL_REPLY_COMMAND = "council:reply";
 export const COUNCIL_CONFIGURE_COMMAND = "council:configure";
 export const COUNCIL_SESSION_TYPE = COUNCIL_ID;
+export const COUNCIL_SESSION_LABEL = COUNCIL_ID;
+
+export function isCouncilConversation(session: { readonly sessionType: string; readonly labels: Readonly<Record<string, string>>; readonly parentSessionId?: string | null }): boolean {
+  return session.sessionType === COUNCIL_SESSION_TYPE || (session.parentSessionId == null && session.labels[COUNCIL_SESSION_LABEL] === "true");
+}
 export const COUNCIL_ROSTER_ID = "roster";
 export const COUNCIL_QUESTION_LIMIT = 4_000;
 export const COUNCIL_CONTEXT_LIMIT = 12_000;

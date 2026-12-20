@@ -70,6 +70,7 @@ export interface CouncilRun {
   readonly brief: { readonly context: string; readonly origin?: { readonly timelineId: string; readonly turnId: string | null } };
   readonly contextSource?: "explicit";
   readonly startedAt?: number;
+  readonly memberSessions?: Readonly<Record<number, string>>;
   readonly questions?: readonly CouncilQuestion[];
   readonly state: RunState;
 }

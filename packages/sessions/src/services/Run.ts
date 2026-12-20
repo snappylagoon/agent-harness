@@ -4,6 +4,7 @@ import { type AiCaller, type AiCallerKind } from "@agent-harness/core/Caller";
 import { type SessionRequest, SessionRequestDisposition } from "../records/Request";
 
 export interface ISessionRun {
+  readonly signal: AbortSignal;
   attach(agentRun: AiAgentRun): void;
   cancel(reason?: string): boolean;
   steer(request: SessionRequest): boolean;
@@ -15,6 +16,8 @@ type RunPhase = (typeof RunPhase)[keyof typeof RunPhase];
 export class SessionRun<T> implements ISessionRun, PromiseLike<T>, AsyncIterable<unknown> {
   private readonly drive: (run: SessionRun<T>) => AsyncIterable<unknown>;
   private agentRun: AiAgentRun | null = null;
+  private readonly controller = new AbortController();
+  readonly signal = this.controller.signal;
   private cancelReason: string | null = null;
   private steers: SessionRequest[] = [];
   private phase: RunPhase = RunPhase.Idle;
@@ -40,6 +43,7 @@ export class SessionRun<T> implements ISessionRun, PromiseLike<T>, AsyncIterable
     if (this.phase === RunPhase.Finished) {
       return false;
     }
+    this.controller.abort(reason);
     if (this.agentRun !== null) {
       return this.agentRun.cancel(reason);
     }

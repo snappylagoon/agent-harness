@@ -33,9 +33,9 @@ import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
 import { registryClient } from "@agent-harness/plugin-providers";
 import type { CouncilPort } from "@agent-harness/plugin-council";
-import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council";
+import { COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import { councilPort } from "./CouncilPort";
-import { withCouncilTurns } from "./CouncilTurns";
+import { councilTurnWorkflow } from "./CouncilTurns";
 import { AccountUsageState } from "./methods/AccountUsage";
 import type { AccountUsageRow } from "@agent-harness/protocol";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
@@ -1609,8 +1609,9 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      projectTitleForSession: (session) => session.sessionType === COUNCIL_SESSION_TYPE,
-      agents: withCouncilTurns(this, options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) })))),
+      projectTitleForSession: isCouncilConversation,
+      turnWorkflow: councilTurnWorkflow(this),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }))),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

@@ -31,12 +31,14 @@ import type { TraceSettings } from "../Trace";
 import type { TurnWakeups } from "../Wakeups";
 import type { ITaskFolderMaker } from "./TaskFolderMaker";
 import type { IDelegateLifecycle } from "./DelegateLifecycle";
+import type { TurnWorkflowFor } from "./TurnWorkflow";
 
 export type SessionEnv = {
   readonly uow: ISessionUnitOfWork;
   readonly clock: Clock;
   readonly agents: IAgentSource | null;
   readonly agentCatalog?: IAgentCatalog | null;
+  readonly turnWorkflow?: TurnWorkflowFor | undefined;
   readonly projectTitleForSession?: ((session: Session) => boolean) | undefined;
   readonly harnesses: AiHarnessRegistry;
   readonly trace: TraceSettings | null;

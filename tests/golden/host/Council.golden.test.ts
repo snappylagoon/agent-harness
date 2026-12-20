@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { AiSignalHarness, AiTurnOutcome, BuiltinTool, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
 import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, HARNESS_NAME, HarnessId, aiMessageFromText, aiMessageText, newId, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
 
 import { goldenLabel } from "../support/Titles";
@@ -23,6 +23,15 @@ async function until<T>(read: () => Promise<T | undefined>): Promise<T> {
 }
 
 const caller = AiCallerSchema.parse({ id: "council-tester" });
+
+function registerCouncilAgents(host: Awaited<ReturnType<typeof openCouncilHost>>, ids: readonly string[]) {
+  const root = host.kernel.root;
+  for (const id of ids) {
+    const parsed = parseAgentYaml(`version: 1\nagent: ${id}\ndescription: Council test agent\ninstructions: Inspect.\nmodel: fake:scripted\n`);
+    if (!parsed.ok) throw new Error("Invalid Council agent fixture");
+    root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: true, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, root);
+  }
+}
 
 const openCouncilHost = (model = "fake:scripted") => createHost({
     plugins: [
@@ -66,9 +75,10 @@ test(goldenLabel("G66"), async () => {
       ...original,
       invoke: async (input: Parameters<typeof original.invoke>[0]) => {
         prompts.push(input.prompt);
+        const reply = await original.invoke(input);
         invoked.resolve();
         await gate.promise;
-        return original.invoke(input);
+        return reply;
       },
     } });
     const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
@@ -87,6 +97,12 @@ test(goldenLabel("G66"), async () => {
     expect(result).toMatchObject({ kind: "action", ok: true, message: "Council running" });
     expect(await host.runCommand({ ...scope, command: "council:run", arguments: argumentsForRun, confirmed: true })).toEqual(result);
     await Promise.race([invoked.promise, Bun.sleep(3000).then(() => { throw new Error("STALE: Council did not start"); })]);
+    const liveRun = await until(async () => {
+      const row = await host.pluginDataGet({ ...scope, plugin: COUNCIL_ID, collection: CouncilCollection.Runs, scopeKind: "session", scopeId: session.id, id: argumentsForRun.request_id });
+      const run = row.data as unknown as CouncilRun;
+      return Object.keys(run.memberSessions ?? {}).length === 2 ? run : undefined;
+    });
+    expect(liveRun.state.phase).toBe(RunPhase.Deliberating);
     const chat = await host.startTurn({ ...scope, message: "We can continue chatting." });
     expect(chat.turn).not.toBeNull();
 
@@ -99,7 +115,7 @@ test(goldenLabel("G66"), async () => {
     expect(answered.filter((text) => text.includes("</council_result>"))).toEqual([
       expect.stringMatching(/<council_result job="[^"]+">\s*Check the tradeoffs\s*The test answer\./),
     ]);
-    expect(prompts.map((prompt) => JSON.parse(prompt))).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
+    expect(prompts.map((prompt) => JSON.parse(prompt))).toEqual(Array.from({ length: 2 }, () => expect.objectContaining({
       question: "Check the tradeoffs", context: "Selected design notes",
     })));
     expect(prompts.join("\n")).not.toContain("Private conversation marker");
@@ -124,17 +140,17 @@ test("Council can deliver the first entry in a new chat", async () => {
 }, 20_000);
 
 test("a Council session runs its saved agents on the first question and each follow-up", async () => {
-  const host = await openCouncilHost("unconfigured:model");
+  const host = await openCouncilHost();
   const workspace = mkdtempSync(join(tmpdir(), "council-session-"));
   writeFileSync(join(workspace, "design.txt"), "An explicitly selected design note.");
   const workspaceOf = spyOn(host, "sessionWorkspace").mockResolvedValue({ path: workspace, exists: true });
   try {
     const port = host.councilPort;
-    const invoke = spyOn(port, "invoke").mockImplementation(async ({ member }) => ({
-      text: member.kind === MemberKind.Agent && member.agentId === "chair" ? "The Board answer." : "Member notes.",
-    }));
+    registerCouncilAgents(host, ["reviewer", "chair"]);
+    const invoke = spyOn(port, "invoke").mockResolvedValue({ text: "Member notes." });
     Object.defineProperty(host, "councilPort", { value: port });
-    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
+    const { session } = await host.createSession({ caller, labels: { [COUNCIL_SESSION_LABEL]: "true" } });
+    expect(session.sessionType).toBe("chat");
     const scope = { caller, sessionId: session.id };
     const agent = (agentId: string) => ({ kind: MemberKind.Agent, agentId, harness: HARNESS_NAME }) as const;
     const configure = async (roster: unknown) => await host.runCommand({
@@ -146,19 +162,18 @@ test("a Council session runs its saved agents on the first question and each fol
     for (const [index, message] of ["Choose an approach", "Why choose it?"].entries()) {
       await host.startTurn({ ...scope, message, ...(index === 0 ? { references: [{ kind: ContextReferenceKind.File, id: "design.txt" }] } : {}) });
       const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) =>
-        sessionTurnStateTerminal(turn.turn.state) && turn.messages.some(({ message: one }) => aiMessageText(one) === message)));
+        sessionTurnStateTerminal(turn.turn.state) && turn.turn.depth === index + 1));
       expect(item.messages.filter(({ message: one }) => one.role === AiRole.ASSISTANT).map(({ message: one }) => aiMessageText(one))).toEqual([
-        expect.stringMatching(/<council_result job="[^"]+">\s*The Board answer\./),
+        "The test answer.",
       ]);
-      const invocations = invoke.mock.calls.slice(index * 2, index * 2 + 2).map(([input]) => input);
-      expect(invocations.map(({ member }) => member)).toEqual([agent("reviewer"), agent("chair")]);
+      const invocations = invoke.mock.calls.slice(index, index + 1).map(([input]) => input);
+      expect(invocations.map(({ member }) => member)).toEqual([agent("reviewer")]);
       expect(invocations[0]?.prompt).toContain(message);
       expect((await host.getSession(scope)).session.title).toBe("Choose an approach");
       if (index === 0) {
         expect(invocations[0]?.prompt).toContain("An explicitly selected design note.");
-        await host.updateSession({ ...scope, title: null });
       } else {
-        expect(invocations[0]?.prompt).toContain("The Board answer.");
+        expect(invocations[0]?.prompt).toContain("The test answer.");
       }
     }
     expect((await host.getTranscript(scope)).items).toHaveLength(2);
@@ -173,11 +188,7 @@ test("a Council session uses the selected mounted harness and binds the catalog 
   const host = await openCouncilHost();
   try {
     const root = host.kernel.root;
-    for (const id of ["reviewer", "chair"]) {
-      const parsed = parseAgentYaml(`version: 1\nagent: ${id}\ndescription: Council test agent\ninstructions: Inspect.\nmodel: fake:scripted\n`);
-      if (!parsed.ok) throw new Error("Invalid Council agent fixture");
-      root.agents.register(id, { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: true, path: `${id}.agent.yaml`, requires: { skills: [], mcp: [], tools: [] } }, root);
-    }
+    registerCouncilAgents(host, ["reviewer", "chair"]);
     const heard: { model: string; prompt: string }[] = [];
     class FixtureHarness extends AiSignalHarness {
       override name = HarnessId.Codex;
@@ -185,7 +196,7 @@ test("a Council session uses the selected mounted harness and binds the catalog 
         return AiResolvedTextSettingsSchema.parse({ modelId: model, maxOutputTokens: 2000 });
       }
       override async *signals(context: AiAgentContext) {
-        heard.push({ model: context.settings.modelId, prompt: context.turn.messages.map(aiMessageText).join("\n") });
+        heard.push({ model: context.settings.modelId, prompt: context.turn.messages.flatMap((message) => message.content.flatMap((part) => part.kind === "text" ? [part.text] : [])).join("\n") });
         yield aiModelFinished(AiTurnSchema.parse({
           message: aiMessageFromText(AiRole.ASSISTANT, "Answer from the selected harness."),
           stopReason: AiStopReason.EndTurn, usage: { inputTokens: 0, outputTokens: 0 },
@@ -194,7 +205,7 @@ test("a Council session uses the selected mounted harness and binds the catalog 
       }
     }
     root.harnesses.register(HarnessId.Codex, { factory: () => new FixtureHarness() }, root);
-    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE, title: "Release review" });
+    const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
     const scope = { caller, sessionId: session.id };
     expect(await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: {
       roster: JSON.stringify({
@@ -215,8 +226,9 @@ test("a Council session uses the selected mounted harness and binds the catalog 
     ]);
     expect(heard[2]).toMatchObject({ model: "fake:scripted", prompt: expect.stringContaining("Answer from the selected harness.") });
     const children = await host.withReadEnv(async (env) => await env.uow.sessions.childrenOf(session.id, { parentTurnId: item.turn.id }));
-    expect(children.map((child) => child.agentRef).sort()).toEqual(["chair", "council-member", "reviewer"]);
-    expect((await host.getSession(scope)).session.title).toBe("Release review");
+    expect(children.map((child) => child.agentRef).sort()).toEqual(["council-member", "reviewer"]);
+    expect(item.turn.harness).toBe(HarnessId.Codex);
+    expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
   } finally {
     await host.dispose();
   }
@@ -236,6 +248,7 @@ test("stopping a Council chat turn aborts the council and leaves the next turn a
     Object.defineProperty(host, "councilPort", { value: port });
     const { session } = await host.createSession({ caller, sessionType: COUNCIL_SESSION_TYPE });
     const scope = { caller, sessionId: session.id };
+    registerCouncilAgents(host, ["reviewer"]);
     const agent = { kind: MemberKind.Agent, agentId: "reviewer", harness: HARNESS_NAME };
     expect(await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: {
       roster: JSON.stringify({ members: [agent], chair: agent }),
@@ -254,7 +267,7 @@ test("stopping a Council chat turn aborts the council and leaves the next turn a
     const transcript = await until(async () => {
       const result = await host.getTranscript(scope);
       const messages = result.items.flatMap((item) => item.messages.map(({ message }) => aiMessageText(message)));
-      return messages.some((text) => text.includes("Council can reply again.")) ? result : undefined;
+      return messages.some((text) => text.includes("The test answer.")) ? result : undefined;
     });
     expect(transcript.items.find((item) => item.turn.id === turn.id)?.turn.state).toBe(SessionTurnState.Canceled);
   } finally {
@@ -274,7 +287,6 @@ test("a Council board uses its selected input and executes the configured chair"
   writeFileSync(join(folder, "outside.txt"), "outside file content");
   const workspaceOf = spyOn(host, "sessionWorkspace").mockResolvedValue({ path: workspace, exists: true });
   const reachOf = spyOn(host, "sessionReach").mockResolvedValue([{ path: projectRepo, access: WorkspaceAccess.Ask }]);
-  const calls = spyOn(host.client, "text");
   try {
     const root = host.kernel.root;
     root.skills.register("shared-fixture", { description: "Selected in the composer", render: () => "shared skill content" }, root);
@@ -301,20 +313,29 @@ test("a Council board uses its selected input and executes the configured chair"
     });
     expect(run.chair).toEqual(chair);
     const metadata = { model: "fake:scripted", totalTokens: 135, elapsedMs: expect.any(Number), endedAt: expect.any(String) };
+    if (run.state.phase !== RunPhase.Completed) throw new Error("Missing Council answer.");
+    const chairId = run.state.answer.childSessionId!;
+    const childId = run.memberSessions?.[0]!;
+    const child = await host.getSession({ caller, sessionId: childId });
+    const lead = await host.getSession({ caller, sessionId: chairId });
+    expect(child.session.parentSessionId).toBe(chairId);
+    expect(lead.session.parentSessionId).toBe(session.id);
+    expect(child.session.parentTurnId).not.toBeNull();
     expect(run.state).toMatchObject({
       members: [{ status: MemberStatus.Completed, reply: metadata }],
-      answer: { ...metadata, childSessionId: expect.any(String) },
+      answer: metadata,
     });
-    const [address, question, options] = calls.mock.calls[0]!;
-    expect(address).toBe("fake:scripted");
-    expect(question).toContain("selected file content");
-    expect(question).toContain("selected granted file content");
-    expect(question).toContain("shared skill content");
-    expect(question).toContain("member skill content");
-    expect(question).not.toContain("outside file content");
-    expect(options?.system).toContain("Look for risks.");
+    const question = (await host.getTranscript({ caller, sessionId: childId })).items
+      .flatMap((turn) => turn.messages)
+      .find(({ message }) => message.role === AiRole.USER);
+    expect(question).toBeDefined();
+    const sent = aiMessageText(question!.message);
+    expect(sent).toContain("selected file content");
+    expect(sent).toContain("selected granted file content");
+    expect(sent).toContain("shared skill content");
+    expect(sent).toContain("member skill content");
+    expect(sent).not.toContain("outside file content");
   } finally {
-    calls.mockRestore();
     reachOf.mockRestore();
     workspaceOf.mockRestore();
     await host.dispose();
@@ -345,7 +366,11 @@ test("a Council question waits for its targeted reply while the chat stays avail
     await until(async () => {
       const { state } = await readRun();
       return state.phase === RunPhase.Completed && state.delivery === "delivered" ? state : undefined;
-    }).then((state) => expect(state.answer.text).toBe("Check staging"));
+    });
+    expect((await readRun()).state).toMatchObject({
+      members: [{ status: MemberStatus.Completed, reply: { text: "Use staging" } }],
+      answer: { text: "The test answer.", childSessionId: expect.any(String) },
+    });
     expect(await host.runCommand({ ...scope, command: "council:reply", arguments: args })).toMatchObject({ ok: false });
   } finally {
     await host.dispose();

@@ -5,7 +5,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { HarnessId } from "@agent-harness/core/Harnesses";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { chat, type } from "./ComposerUi";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
 import type { CouncilBoardPreset, CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil } from "@agent-harness/app/features/council/Council";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
@@ -128,7 +128,7 @@ test("the composer sends its question and references with the edited Council boa
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);
 
-test.each(["background", "conversation"])("a %s Council result shows replies and opens member sessions beside the chat", async (mode) => {
+test.each(["background", "legacy", "conversation"])("a %s Council result shows replies and opens member sessions beside the chat", async (mode) => {
   const { client } = createDemoBackend({ validate: true });
   const { session } = await client.sessions.create({});
   const list = offerCouncil(client);
@@ -147,15 +147,17 @@ test.each(["background", "conversation"])("a %s Council result shows replies and
   };
   const collection = spyOn(client.pluginData, "collection").mockReturnValue({ all: async function* () { yield { data: run }; } } as never);
   const marker = '<council_result job="council-run">\nThe chair recommends staging.\n</council_result>';
-  const conversation = mode === "conversation";
-  const turn = viewOfLive(emptyLiveTurn(conversation ? "Check the deployment" : marker, "council-result"), "council-result");
+  const inline = mode !== "background";
+  const text = mode === "legacy" ? marker : run.state.phase === RunPhase.Completed ? run.state.answer.text : "";
+  const turn = viewOfLive(emptyLiveTurn(inline ? "Check the deployment" : marker, "council-result"), "council-result");
   try {
     const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Council fixture" }}>
       <QueryClientProvider client={createQueryClient()}>
         <TurnMessages
-          view={conversation ? { ...turn, state: TurnStage.FinalAnswer, live: false, parts: [{ kind: "text", text: marker }] } : turn}
+          view={inline ? { ...turn, state: TurnStage.FinalAnswer, live: false, parts: [{ kind: "text", text }] } : turn}
           sessionId={session.id}
-          sessionType={conversation ? COUNCIL_SESSION_TYPE : "chat"}
+          sessionType={mode === "legacy" ? COUNCIL_SESSION_TYPE : "chat"}
+          councilAnswer={mode === "conversation" ? run : undefined}
         />
       </QueryClientProvider>
     </ClientProvider>);
@@ -297,7 +299,7 @@ test("the project chat's New session menu starts a Council with the selected age
     fireEvent.click(view.getByRole("button", { name: "Send to Council" }));
     await waitFor(() => expect(turn).toHaveBeenCalledOnce());
     const sessionId = create.mock.calls[0]?.[0]?.sessionId;
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId, project: project.id, sessionType: COUNCIL_SESSION_TYPE });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ sessionId, project: project.id, labels: { [COUNCIL_SESSION_LABEL]: "true" } });
     expect(run.mock.calls[0]?.[0]).toMatchObject({ sessionId, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true });
     const args = run.mock.calls[0]?.[0]?.arguments as Record<string, string>;
     expect(JSON.parse(args.roster!)).toEqual({

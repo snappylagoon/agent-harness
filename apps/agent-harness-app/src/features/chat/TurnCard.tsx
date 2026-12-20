@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import type { CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
 
 import { Badge } from "@/components/ui/badge";
@@ -47,12 +48,13 @@ export type TurnCardProps = {
   readonly editAsked?: number;
   readonly harnessName?: string | null;
   readonly beforeAnswer?: ReactNode;
+  readonly councilAnswer?: CouncilRun | undefined;
 };
 
 export { turnSpinnerStatus } from "../../feed/TurnWork";
 
 
-function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer }: TurnCardProps) {
+function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0, harnessName = null, beforeAnswer, councilAnswer }: TurnCardProps) {
   probeRender(`turn:${view.turnId}`);
   usePublishBusy(sessionId, isLast, busy);
   const [editing, setEditing] = useState<string | null>(null);
@@ -132,7 +134,7 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
       <TurnSeparators separators={view.separators} modelName={modelName} />
       <SkillLoadedRows loads={view.skillLoads} />
       <SkillToolsRows checks={view.skillChecks} />
-      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} beforeAnswer={beforeAnswer} />
+      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} harnessName={harnessName} beforeAnswer={beforeAnswer} councilAnswer={councilAnswer} />
       <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
     </article>
   );

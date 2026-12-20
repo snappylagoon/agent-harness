@@ -1,7 +1,6 @@
-import { aiMessageText, ContextReferenceKind, isAiCallError, TurnTrigger } from "@agent-harness/core";
-import { usageTotal } from "@agent-harness/agent/records/Usage";
+import { ContextReferenceKind, TurnTrigger } from "@agent-harness/core";
 import { PluginCapability, requireCapability } from "@agent-harness/kernel";
-import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, usesDelegate } from "@agent-harness/plugin-council";
+import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import type { CouncilPort } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { loadSession, SessionAction } from "@agent-harness/sessions/services";
@@ -36,13 +35,20 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
         const context = (input.context ?? "") + councilSkills(env, session.id, skills, input.focus);
         return {
           model,
-          sessionType: session.sessionType,
+          sessionType: isCouncilConversation(session) ? COUNCIL_SESSION_TYPE : session.sessionType,
           context: context.slice(0, COUNCIL_CONTEXT_LIMIT),
           origin: { sessionId: session.id, timelineId, turnId: last?.id ?? null, caller: input.caller },
         };
       }, "council.prepare");
       const files = await councilFiles(host, input, input.references ?? [], COUNCIL_CONTEXT_LIMIT - brief.context.length);
       return { ...brief, context: scrubPatterns(brief.context + files).text };
+    },
+    async coordinate(input, prepare) {
+      requireCapability(guard(), PluginCapability.SpawnDelegates);
+      const skills = await host.withReadEnv((env) => Promise.resolve(councilSkills(env, input.origin.sessionId, input.member.skills ?? [])), "council.chair.skills");
+      const instructions = scrubPatterns([input.member.systemPrompt, input.instructions, skills].filter(Boolean).join("\n\n")).text;
+      const reply = await invokeCouncilDelegate(host, { ...input, instructions }, prepare);
+      return { ...reply, text: scrubPatterns(reply.text).text };
     },
     async invoke(input) {
       const { member, signal } = input;
@@ -54,37 +60,9 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
       }, "council.invoke.authorize");
       const prompt = scrubPatterns(input.prompt + skills).text;
       const instructions = scrubPatterns([member.systemPrompt, input.instructions].filter(Boolean).join("\n\n")).text;
-      if (usesDelegate(member)) {
-        requireCapability(guard(), PluginCapability.SpawnDelegates);
-        const reply = await invokeCouncilDelegate(host, { ...input, prompt, instructions });
-        return { ...reply, text: scrubPatterns(reply.text).text };
-      }
-      requireCapability(guard(), PluginCapability.InvokeModels);
-      signal.throwIfAborted();
-      if (member.model === undefined) throw new Error("Choose a Council model.");
-      const started = performance.now();
-      let model = member.model;
-      const call = host.client.text(model, prompt, { system: instructions, caller: input.origin.caller, maxOutputTokens: 2000 })
-        .onStarted(({ address }) => { model = address; });
-      const abort = () => { call.cancel(); };
-      signal.addEventListener("abort", abort, { once: true });
-      try {
-        if (signal.aborted) abort();
-        const result = await call;
-        if (isAiCallError(result)) throw new Error("The model could not reply.");
-        const text = scrubPatterns(aiMessageText(result.message)).text;
-        if (text.trim() === "") throw new Error("The model returned an empty reply.");
-        return {
-          text,
-          model,
-          totalTokens: usageTotal(result.usage),
-          elapsedMs: Math.round(performance.now() - started),
-          endedAt: new Date().toISOString(),
-          ...(result.usage.cost === undefined ? {} : { costUsd: result.usage.cost }),
-        };
-      } finally {
-        signal.removeEventListener("abort", abort);
-      }
+      requireCapability(guard(), PluginCapability.SpawnDelegates);
+      const reply = await invokeCouncilDelegate(host, { ...input, prompt, instructions });
+      return { ...reply, text: scrubPatterns(reply.text).text };
     },
     async deliver({ runId, origin, topic, answer }) {
       const key = `council:${runId}`;

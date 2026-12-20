@@ -6,11 +6,11 @@ Choose **Council** from the **New session** dropdown or on the new-session scree
 
 Use **Presets** in the Council header to save the complete member roster and chair under one name. Loading a preset replaces the board. Saved presets are available in Council sessions and one-off runs for your account.
 
-Every message in a Council session starts a Council turn with the saved roster, recent Council messages, and the skills and workspace references selected in the composer. The chair's reply appears in that turn under **Message from Council**, with member replies and links to their sessions. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
+A Council chat uses the selected chair as its lead agent. Each message starts one child session per member with the question, recent Council messages, and the selected skills and workspace references. After the members settle, the chair synthesizes their reports in the same chat turn. Expand **Message from Council** for the answer and individual replies. Use **Council roster** to edit the agents and choose **Save roster** to apply the changes to subsequent turns. You can stop the current turn or queue a follow-up while the Council works.
 
 Council chats use the first message to set a title when the session is untitled. Council children inherit the regular sub-agent step budget, which is unlimited by default.
 
-The internal harness uses Council's workspace read tools and supports questions to the person in the chat. Installed harnesses run the selected agent through the host's normal delegate runtime and use their own tool and approval settings.
+Members using the internal harness run with Council's workspace read tools where configured. They can ask the person in chat for clarification. Installed harnesses run their selected agents with their own tool and approval settings.
 
 The chat shows the model, reported token count, finish time, and duration beneath the chair's answer and each member reply when those details are available. The Council total adds the reported tokens from members and the chair and shows elapsed time from the start of the run through the chair's answer.
 
@@ -20,9 +20,9 @@ Use `/council` in an open chat or from **New session** to open the Council board
 
 Open **Skills** to search and change the card's selections without expanding the board. The **System prompt** menu opens a modal where you can write a prompt or copy an existing prompt into the editor. **Save prompt** applies it to that card for the current run.
 
-Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. You can keep chatting and use **Stop Council** to cancel the run.
+Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. The chair runs in a child session and launches the members under that session. You can keep chatting and use **Stop Council** to cancel the run.
 
-**Starting Council** appears in the transcript as an expandable tool row with the submitted input. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. Expand **Message from Council** to read the chair's answer. Open **Member replies** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
+**Starting Council** appears in the transcript as an expandable tool row with the submitted input and live member sessions. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. Expand **Message from Council** to read the chair's answer. Open **Member replies** to scroll across the individual replies, each in its own scrollable column. The split-pane button opens the available member sessions beside the chat. **View run** shows the full run details.
 
 ## Presets
 
@@ -35,8 +35,8 @@ Write your question in the chat composer. Text following `/council` stays in the
 
 Choose a chair model and an ordered roster in **Settings → Council**. Edits to the board apply to the current run. Each run saves its question, resolved context, and roster.
 
-Cards with tools and catalog agents using the internal harness run in a confined workspace. Council tools are file read, glob, and grep. Members in these child sessions can ask for clarification. A custom card using the internal harness without tools uses a completion through the host catalogue. The chair sees role labels and replies. Run details show identities, child sessions, and reported costs.
+Council members run as inspectable child sessions, including custom cards that only select a model. Council's workspace tools are file read, glob, and grep. The chair sees member roles and replies. Run details show identities, child sessions, and reported costs.
 
-The chair starts after the members settle or the deadline expires. If too few members reply, Council shows the failure and saves any replies. If the chair fails, retry it with the saved replies. If the answer is ready but hasn't reached the chat, use **Send answer** in the run details. Stopping a chat turn leaves Council running.
+The chair starts after the members settle or the deadline expires. If too few members reply, Council shows the failure and saves any replies. If the chair fails, retry it with the saved replies. If the answer is ready but hasn't reached the chat, use **Send answer** in the run details. Stopping a chat turn leaves a one-off Council running. Stopping a Council chat turn also stops its members.
 
 The desktop configuration enables `council`. The host checks `invoke_models` and `spawn_delegates` for the bundled plugin. The plugin stores presets in user scope and rosters and runs in session scope through plugin data. One-off chat delivery uses the normal turn queue and the run ID for deduplication.

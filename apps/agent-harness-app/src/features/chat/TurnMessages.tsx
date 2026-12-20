@@ -15,7 +15,7 @@ import { useKnownReferences } from "./useKnownReferences";
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { CouncilResult } from "../council/CouncilResult";
-import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE, RunPhase, type CouncilRun } from "@agent-harness/plugin-council/Ui";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
 import { agentIconOf } from "../layout/TabIcons";
@@ -263,9 +263,12 @@ export type TurnMessagesProps = {
   readonly sessionType?: string | null;
   readonly sessionId?: string;
   readonly harnessName?: string | null;
+  readonly councilAnswer?: CouncilRun | undefined;
 };
 
-export function TurnMessages({ view, userContent, children, beforeAnswer, footer, userFooter, sessionType, sessionId, harnessName = null }: TurnMessagesProps) {
+export function TurnMessages({ view, userContent, children, beforeAnswer, footer, userFooter, sessionType, sessionId, harnessName = null, councilAnswer }: TurnMessagesProps) {
+  const answer = councilAnswer?.state.phase === RunPhase.Completed ? councilAnswer.state.answer : null;
+  const lastText = answer === null ? -1 : view.parts.findLastIndex((part) => part.kind === "text");
   const hint = stepsHint(view.state, view.error, sessionType);
   const delegationGroups = delegationGroupsOf(view);
   const hasSend = Object.values(view.tools).some((tool) => tool.name === SEND_MESSAGE);
@@ -379,6 +382,9 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
             nodes={view.parts.map((part, index) => {
             switch (part.kind) {
               case "text": {
+                if (index === lastText && answer !== null && councilAnswer !== undefined) {
+                  return <CouncilResult key={councilAnswer.id} block={{ kind: AgentBlockKind.Council, session: null, job: councilAnswer.id, ending: null, text: answer.text }} sessionId={sessionId} clampKey={`${view.turnId}:council`} />;
+                }
                 if (sessionType === COUNCIL_SESSION_TYPE) {
                   const { block, rest } = parseAgentBlock(part.text);
                   if (block?.kind === AgentBlockKind.Council) return (

@@ -43,7 +43,7 @@ import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, useCouncilTranscript } from "../../features/council/CouncilTranscript";
-import { CouncilRunMode } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE, CouncilRunMode, RunPhase, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessModels } from "../../features/models/UseHarnessModels";
@@ -516,6 +516,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   const index = hidden + offset;
                   const councilActivity = councilRows.get(view.turnId);
                   const inlineCouncil = councilActivity?.filter(({ run }) => run.mode === CouncilRunMode.Conversation);
+                  const councilAnswer = inlineCouncil?.find(({ run, kind }) => kind === "started" && run.state.phase === RunPhase.Completed)?.run;
                   return (
                   <Fragment key={slotKey(view.turnId)}>
                   <MessageScrollerItem messageId={slotKey(view.turnId)}>
@@ -531,6 +532,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       modelName={modelName}
                       sessionType={session.data?.session.sessionType ?? null}
                       harnessName={activeHarnessName}
+                      councilAnswer={councilAnswer}
                       beforeAnswer={inlineCouncil?.length ? <CouncilTranscriptRows rows={inlineCouncil} sessionId={sessionId} inline /> : undefined}
                       actions={{
                         onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
@@ -552,7 +554,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
-          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => {
+          <StableComposerSlot onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data === undefined ? null : isCouncilConversation(session.data.session) ? COUNCIL_SESSION_TYPE : session.data.session.sessionType} onStarted={(started) => {
             scrollAfterSend(sendScope, started.turn?.id ?? null);
             settle(started, started.text);
           }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references) => send.mutateAsync({ text, files, references }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />

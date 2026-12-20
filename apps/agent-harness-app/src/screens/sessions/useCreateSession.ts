@@ -9,13 +9,13 @@ import { recordModel } from "../../features/chat/SessionModel";
 import { labelsForModel } from "../../features/chat/Settings";
 
 
-export type NewSession = { readonly agent?: string;  readonly catalogAgent?: string | null; readonly title?: string; readonly model?: string; readonly reasoning?: string;  readonly harness?: string;  readonly project?: string;  readonly workspace?: string | null;  readonly idempotencyKey?: string;  readonly sessionId?: string; readonly sessionType?: string };
+export type NewSession = { readonly agent?: string;  readonly catalogAgent?: string | null; readonly title?: string; readonly model?: string; readonly reasoning?: string;  readonly harness?: string;  readonly project?: string;  readonly workspace?: string | null;  readonly idempotencyKey?: string;  readonly sessionId?: string; readonly sessionType?: string; readonly labels?: Readonly<Record<string, string>> };
 
 export function useCreateSession() {
   const client = useClient();
   const queries = useQueryClient();
   const currentProject = useSidebarProject();
-  return async ({ agent = "", catalogAgent = null, title = "", model = "", reasoning = "", harness = "", project = currentProject ?? undefined, workspace = null, idempotencyKey, sessionId, sessionType }: NewSession = {}) => {
+  return async ({ agent = "", catalogAgent = null, title = "", model = "", reasoning = "", harness = "", project = currentProject ?? undefined, workspace = null, idempotencyKey, sessionId, sessionType, labels }: NewSession = {}) => {
     const created = await client.sessions.create({
       ...(project === undefined ? {} : { project }),
       ...(project === undefined || workspace === null ? {} : { workspace }),
@@ -24,7 +24,7 @@ export function useCreateSession() {
       ...(title.trim() === "" ? {} : { title: title.trim() }),
       ...(sessionId === undefined ? {} : { sessionId }),
       ...(sessionType === undefined ? {} : { sessionType }),
-      labels: labelsForModel(model, reasoning),
+      labels: { ...labelsForModel(model, reasoning), ...labels },
     }, idempotencyKey === undefined ? undefined : { idempotencyKey });
     const choice = loadPermissionChoice();
     if (choice !== PermissionChoice.Ask) {

@@ -35,7 +35,7 @@ function CouncilReplies({ run, dock }: { readonly run: CouncilRun; readonly dock
           {run.preset.members.slice(0, run.preset.count).map((member, index) => {
             const name = memberLabel(member);
             const state = states[index];
-            const childId = state?.status === MemberStatus.Completed ? state.reply.childSessionId : undefined;
+            const childId = run.memberSessions?.[index] ?? (state?.status === MemberStatus.Completed ? state.reply.childSessionId : undefined);
             return (
               <section key={index} data-slot="council-member-reply" className="flex w-72 max-w-[85%] shrink-0 flex-col gap-1 rounded-lg border bg-muted/50 p-2 text-sm text-foreground">
                 <div className="flex min-w-0 items-center justify-between gap-1">
@@ -67,8 +67,10 @@ export function CouncilResult({ block, sessionId, clampKey }: { readonly block: 
   const query = useCouncilRuns(sessionId ?? "", canInspect);
   const run = canInspect ? query.data?.find((one) => one.id === block.job) : undefined;
   const dock = useFlag("dockEnabled");
-  const sessionIds = run === undefined || !("members" in run.state) ? [] : run.state.members.flatMap((member) =>
-    member.status === MemberStatus.Completed && member.reply.childSessionId !== undefined ? [member.reply.childSessionId] : []);
+  const sessionIds = run === undefined || !("members" in run.state) ? [] : run.state.members.flatMap((member, index) => {
+    const child = run.memberSessions?.[index] ?? (member.status === MemberStatus.Completed ? member.reply.childSessionId : undefined);
+    return child === undefined ? [] : [child];
+  });
   const [details, setDetails] = useState(false);
 
   return (

@@ -2,7 +2,7 @@
 import { NotificationKind } from "@agent-harness/agent";
 import type { INotificationRepository } from "@agent-harness/storage";
 import { ChannelId } from "./Channel";
-import { HookSound, SESSION_HOOK_NOTICES, SESSION_LIFECYCLE_NOTICES } from "@agent-harness/protocol/NotificationKinds";
+import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, selectedHookSound, SESSION_HOOK_NOTICES, SESSION_LIFECYCLE_NOTICES } from "@agent-harness/protocol/NotificationKinds";
 
 type PreferenceChannel = ChannelId | Exclude<HookSound, typeof HookSound.Off>;
 export type NotificationPreferences = Record<NotificationKind, Record<PreferenceChannel, boolean>>;
@@ -13,16 +13,17 @@ export type PreferencesStore = {
 };
 
 const KINDS = Object.values(NotificationKind);
-const CHANNELS = [...Object.values(ChannelId), HookSound.Chime, HookSound.Bell, HookSound.Custom];
+const CHANNELS = [...Object.values(ChannelId), ...HOOK_SOUND_CHANNELS];
 const lifecycle = new Set<NotificationKind>(SESSION_LIFECYCLE_NOTICES);
 const hooks = new Set<NotificationKind>(SESSION_HOOK_NOTICES);
 
 export function defaultPreferences(): NotificationPreferences {
   return Object.fromEntries(KINDS.map((kind) => [kind, {
     [ChannelId.Inbox]: !lifecycle.has(kind),
-    [ChannelId.Os]: !lifecycle.has(kind),
+    [ChannelId.Os]: !lifecycle.has(kind) || kind === NotificationKind.SubagentFinished,
     [ChannelId.Webhook]: !lifecycle.has(kind),
-    [HookSound.Chime]: kind === NotificationKind.QuestionWaiting || kind === NotificationKind.TurnFinished,
+    [HookSound.Default]: hasDefaultSound(kind),
+    [HookSound.Chime]: false,
     [HookSound.Bell]: false,
     [HookSound.Custom]: false,
   }])) as NotificationPreferences;
@@ -30,9 +31,7 @@ export function defaultPreferences(): NotificationPreferences {
 
 export function soundFor(preferences: NotificationPreferences, kind: NotificationKind): HookSound {
   if (!hooks.has(kind)) return HookSound.Off;
-  if (preferences[kind][HookSound.Custom]) return HookSound.Custom;
-  if (preferences[kind][HookSound.Bell]) return HookSound.Bell;
-  return preferences[kind][HookSound.Chime] ? HookSound.Chime : HookSound.Off;
+  return selectedHookSound(preferences[kind]);
 }
 
 export function normalizePreferences(raw: unknown): NotificationPreferences {
@@ -46,8 +45,8 @@ export function normalizePreferences(raw: unknown): NotificationPreferences {
       continue;
     }
     const stored = row as Record<string, unknown>;
-    if (stored[ChannelId.Os] === false && !Object.hasOwn(stored, HookSound.Chime)) {
-      result[kind][HookSound.Chime] = false;
+    if (stored[ChannelId.Os] === false || HOOK_SOUND_CHANNELS.some((channel) => channel !== HookSound.Default && typeof stored[channel] === "boolean")) {
+      result[kind][HookSound.Default] = false;
     }
     for (const channel of CHANNELS) {
       const value = stored[channel];

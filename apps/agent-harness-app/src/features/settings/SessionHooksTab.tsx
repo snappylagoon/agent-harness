@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpen, Play } from "lucide-react";
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { HookSound, NotificationKind, SESSION_HOOK_NOTICES, type SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
+import { hasDefaultSound, HOOK_SOUND_CHANNELS, HookSound, NotificationKind, selectedHookSound, SESSION_HOOK_NOTICES, type SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ const LABEL: Record<SessionHookNotice, string> = {
 
 const SOUND_LABEL: Record<HookSound, string> = {
   [HookSound.Off]: "Off",
+  [HookSound.Default]: "Default",
   [HookSound.Chime]: "Chime",
   [HookSound.Bell]: "Bell",
   [HookSound.Custom]: "Custom sound",
@@ -66,7 +67,11 @@ function SoundPicker({ kind, sound, disabled, save }: {
             void save(event.target.value as HookSound).catch(() => undefined);
           }}
         >
-          {Object.values(HookSound).filter((value) => value !== HookSound.Custom || file.data || sound === HookSound.Custom).map((value) => (
+          {Object.values(HookSound).filter((value) => {
+            if (value === HookSound.Default) return hasDefaultSound(kind) || sound === value;
+            if (value === HookSound.Custom) return Boolean(file.data) || sound === value;
+            return true;
+          }).map((value) => (
             <option key={value} value={value}>{value === HookSound.Custom ? file.data ?? SOUND_LABEL[value] : SOUND_LABEL[value]}</option>
           ))}
         </select>
@@ -146,7 +151,7 @@ export function SessionHooksTab({ operator }: { operator: boolean }) {
       {preferences.error || save.error ? <p role="alert" className="text-destructive">{(preferences.error ?? save.error)?.message}</p> : null}
       {preferences.data ? <SettingsGroup label="Session hook actions">{SESSION_HOOK_NOTICES.map((kind) => {
         const channels = preferences.data.preferences[kind];
-        const sound = channels?.[HookSound.Custom] ? HookSound.Custom : channels?.[HookSound.Bell] ? HookSound.Bell : channels?.[HookSound.Chime] ? HookSound.Chime : HookSound.Off;
+        const sound = selectedHookSound(channels);
         const script = scripts.data?.available ? scripts.data.scripts.find((row) => row.kind === kind) : undefined;
         return (
           <SettingsRow key={kind} label={LABEL[kind]} below={script && <ScriptEditor key={JSON.stringify(script.script)} row={script} />}>
@@ -161,11 +166,7 @@ export function SessionHooksTab({ operator }: { operator: boolean }) {
             </label>
             <SoundPicker kind={kind} sound={sound} disabled={save.isPending} save={(picked) => save.mutateAsync({
               kind,
-              channels: {
-                [HookSound.Chime]: picked === HookSound.Chime,
-                [HookSound.Bell]: picked === HookSound.Bell,
-                [HookSound.Custom]: picked === HookSound.Custom,
-              },
+              channels: Object.fromEntries(HOOK_SOUND_CHANNELS.map((channel) => [channel, picked === channel])),
             })} />
           </SettingsRow>
         );

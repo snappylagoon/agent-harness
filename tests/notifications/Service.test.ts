@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NotificationKind } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
-import { HookSound } from "@agent-harness/protocol/NotificationKinds";
+import { HookSound, selectedHookSound } from "@agent-harness/protocol/NotificationKinds";
 import { defaultPreferences, NotificationService, memoryPreferences, normalizePreferences, type RecipientContext, repositoryPreferences } from "@agent-harness/notifications";
 import { ended, issueEvent, published, RecordingChannel, setup, waiting } from "./Support";
 
@@ -47,7 +47,7 @@ describe("the notification service", () => {
     expect(events.map((event) => event.type)).toEqual([EventType.NotificationCreated]);
     const id = [...repository.rows.keys()][0];
     expect(events[0]?.subject).toBe(id);
-    expect(events[0]?.data).toEqual({ notification_id: id, kind: NotificationKind.ApprovalNeeded, session_id: "s1", recipient_id: "local", os_client_id: "w1" });
+    expect(events[0]?.data).toEqual({ notification_id: id, kind: NotificationKind.ApprovalNeeded, session_id: "s1", recipient_id: "local", os_client_id: "w1", sound: HookSound.Default, sound_client_id: "w1" });
   });
 
   test("a replayed event id creates and delivers nothing twice", async () => {
@@ -135,7 +135,17 @@ describe("the notification service", () => {
   test("preferences use channel defaults and ignore junk", () => {
     expect(normalizePreferences(null)).toEqual(defaultPreferences());
     expect(normalizePreferences({ turn_failed: { os: false, inbox: "no" }, nope: 1 }).turn_failed).toMatchObject({ inbox: true, os: false, webhook: true });
-    expect(normalizePreferences({ question_waiting: { os: false } }).question_waiting[HookSound.Chime]).toBe(false);
+    expect(selectedHookSound(normalizePreferences({ question_waiting: { os: false } }).question_waiting)).toBe(HookSound.Off);
+  });
+
+  test.each([
+    [undefined, HookSound.Default],
+    [{ [HookSound.Chime]: true }, HookSound.Chime],
+    [{ [HookSound.Chime]: false, [HookSound.Custom]: false }, HookSound.Off],
+    [{ [HookSound.Custom]: false, [HookSound.Default]: true }, HookSound.Default],
+    [{ [HookSound.Custom]: true }, HookSound.Custom],
+  ] as const)("bundled sound respects saved choices %j", (row, sound) => {
+    expect(selectedHookSound(normalizePreferences({ [NotificationKind.TurnFinished]: row })[NotificationKind.TurnFinished])).toBe(sound);
   });
 
   test("mark seen and dismiss put notification.seen on the bus once per row, ids only", async () => {

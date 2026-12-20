@@ -1,5 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react";
 
+import { FadeScroll } from "@/components/ui/fade-scroll";
 import { PAGE_GUTTERS } from "../../layout/MainArea";
 import { RightEdgeSpace } from "../shell/WindowControls";
 import { dragRegionProps } from "../shell/WindowFrame";
@@ -11,12 +12,14 @@ export function ManagementPage({
   about,
   headingId,
   panel,
+  feather = false,
   children,
 }: {
   readonly title: string;
   readonly about?: string;
   readonly headingId?: string;
   readonly panel?: HTMLAttributes<HTMLDivElement>;
+  readonly feather?: boolean;
   readonly children: ReactNode;
 }) {
   const frame = useWindowFrame();
@@ -33,8 +36,10 @@ export function ManagementPage({
         )}
         <RightEdgeSpace className="ml-auto -mr-1" />
       </header>
-      <div {...panel} className={`main-surface headed-surface settings-body flex min-h-0 flex-1 flex-col overflow-auto ${PAGE_GUTTERS} py-6`}>
-        <div className="settings-page mx-auto w-full max-w-5xl">{children}</div>
+      <div className="main-surface headed-surface flex min-h-0 flex-1 flex-col">
+        <FadeScroll {...panel} enabled={feather} gutter="auto" className={`settings-body flex min-h-0 flex-1 flex-col overflow-auto ${PAGE_GUTTERS} py-6`}>
+          <div className="settings-page mx-auto w-full max-w-5xl">{children}</div>
+        </FadeScroll>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     fs::{self, File},
     io::{BufReader, Cursor, Read, Write},
     path::{Path, PathBuf},
@@ -35,6 +36,20 @@ pub(crate) enum Notice {
 }
 
 impl Notice {
+    fn default_audio(self) -> Option<&'static [u8]> {
+        Some(match self {
+            Self::QuestionWaiting | Self::ApprovalNeeded => {
+                include_bytes!("../../src/assets/hook-sounds/question-and-approval.mp3")
+            }
+            Self::TurnFinished => include_bytes!("../../src/assets/hook-sounds/turn-finished.mp3"),
+            Self::TurnFailed => include_bytes!("../../src/assets/hook-sounds/turn-failed.mp3"),
+            Self::SubagentFinished => {
+                include_bytes!("../../src/assets/hook-sounds/subagent-finished.mp3")
+            }
+            _ => return None,
+        })
+    }
+
     fn directory(self) -> &'static str {
         match self {
             Self::SessionStarted => "session_started",
@@ -53,6 +68,7 @@ impl Notice {
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Sound {
+    SoundDefault,
     SoundChime,
     SoundBell,
     SoundCustom,
@@ -239,13 +255,15 @@ pub(crate) async fn play_hook_sound(
                 .map_err(|_| "Hook audio is unavailable.")?;
             match current(&dir)? {
                 Some(asset) if dir.join(&asset.file).is_file() => {
-                    Some(read_audio(&dir.join(asset.file))?)
+                    Some(Cow::Owned(read_audio(&dir.join(asset.file))?))
                 }
                 _ if preview => {
                     return Err("The saved sound is missing. Browse to choose it again.".into())
                 }
-                _ => None,
+                _ => kind.default_audio().map(Cow::Borrowed),
             }
+        } else if matches!(sound, Sound::SoundDefault) {
+            kind.default_audio().map(Cow::Borrowed)
         } else {
             None
         };
@@ -256,7 +274,7 @@ pub(crate) async fn play_hook_sound(
         sink.pause();
         if let Some(bytes) = bytes {
             let decoded = Decoder::new(BufReader::new(Cursor::new(bytes)))
-                .map_err(|_| "The saved sound cannot be played.")?;
+                .map_err(|_| "The sound cannot be played.")?;
             sink.append(decoded.take_duration(MAX_PLAY_TIME));
         } else {
             sink.append(tone(sound));
@@ -334,5 +352,21 @@ mod tests {
     fn the_builtin_sound_produces_audible_samples() {
         assert!(tone(Sound::SoundChime).any(|sample| sample.abs() > 0.1));
         assert!(tone(Sound::SoundBell).any(|sample| sample.abs() > 0.1));
+    }
+
+    #[test]
+    fn the_bundled_sounds_decode_to_audible_samples() {
+        for notice in [
+            Notice::QuestionWaiting,
+            Notice::TurnFinished,
+            Notice::TurnFailed,
+            Notice::SubagentFinished,
+        ] {
+            let bytes = notice.default_audio().unwrap();
+            let decoded = Decoder::new(BufReader::new(Cursor::new(bytes))).unwrap();
+            assert!(decoded
+                .convert_samples::<f32>()
+                .any(|sample| sample.abs() > 0.01));
+        }
     }
 }

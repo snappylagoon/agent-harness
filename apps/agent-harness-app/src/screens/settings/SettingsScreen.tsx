@@ -33,7 +33,7 @@ export function SettingsScreen() {
   const title = known?.label ?? entry?.label ?? entry?.id ?? "Settings";
   const ctx = { route: "settings", operator, report: operator ? doctor.data : null, explainKey: hashParam("key") };
   return (
-    <ManagementPage title={title} about={known?.about} headingId="settings-title" panel={{ role: "tabpanel", id: "settings-panel", "aria-labelledby": `settings-tab-${shown}` }}>
+    <ManagementPage title={title} about={known?.about} headingId="settings-title" feather panel={{ role: "tabpanel", id: "settings-panel", "aria-labelledby": `settings-tab-${shown}` }}>
       {!operator && !refused && doctor.isError ? <div className="mb-4"><Problem error={doctor.error} /></div> : null}
       {entry === undefined ? null : <SlotEntry entry={entry} ctx={ctx} position={{ index: 0, count: 1 }} />}
     </ManagementPage>

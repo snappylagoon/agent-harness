@@ -28,5 +28,19 @@ export const SESSION_HOOK_NOTICES = [
 ] as const;
 export type SessionHookNotice = (typeof SESSION_HOOK_NOTICES)[number];
 
-export const HookSound = { Off: "off", Chime: "sound_chime", Bell: "sound_bell", Custom: "sound_custom" } as const;
+export const DEFAULT_SOUND_NOTICES = [
+  NotificationKind.QuestionWaiting, NotificationKind.ApprovalNeeded,
+  NotificationKind.TurnFinished, NotificationKind.TurnFailed, NotificationKind.SubagentFinished,
+] as const;
+export type DefaultSoundNotice = (typeof DEFAULT_SOUND_NOTICES)[number];
+export function hasDefaultSound(kind: NotificationKind): kind is DefaultSoundNotice {
+  return DEFAULT_SOUND_NOTICES.some((notice) => notice === kind);
+}
+
+export const HookSound = { Off: "off", Default: "sound_default", Chime: "sound_chime", Bell: "sound_bell", Custom: "sound_custom" } as const;
 export type HookSound = (typeof HookSound)[keyof typeof HookSound];
+
+export const HOOK_SOUND_CHANNELS = [HookSound.Custom, HookSound.Bell, HookSound.Chime, HookSound.Default] as const;
+export function selectedHookSound(channels: Readonly<Record<string, boolean>> | undefined): HookSound {
+  return HOOK_SOUND_CHANNELS.find((channel) => channels?.[channel]) ?? HookSound.Off;
+}

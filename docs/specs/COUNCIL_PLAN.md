@@ -5,7 +5,7 @@ Status: Implemented in `feat/council-plugin`. G66 covers chat delivery, composer
 ## 1. Scope
 
 - `@agent-harness/plugin-council` owns presets, runs, member execution, and Council UI.
-- `/council` starts background work in the current chat. The person keeps chatting and gets one attributed Council answer in the same conversation.
+- `/council` opens setup in the current chat. **Send to Council** starts background work with the question and supplied context. The person keeps chatting and gets one attributed Council answer in the same conversation.
 - A **member** is a model or agent. The **chair** combines member replies. A **preset** supplies members, roles, and the kind of answer to produce.
 - First release includes model members and agents using the internal harness with a confined file-read, glob, and grep runtime.
 
@@ -23,7 +23,7 @@ Background delegate → SessionDelegateRunner → SessionJobs.deliverJob
 ## 3. Expected flow
 
 ```text
-/council → composer context menu → Run council → save run and return its ID [R1]
+/council → set up question, context, preset and members → Send to Council → save run and return its ID [R1]
   → members in parallel → minimum replies check → chair [R2, R3]
   → persist answer → deliver Council message in origin chat [R4]
   → View run → member replies and child sessions [R5]
@@ -31,11 +31,12 @@ Background delegate → SessionDelegateRunner → SessionJobs.deliverJob
 
 | ID | Rule | Observable outcome |
 | --- | --- | --- |
-| R1 | Offer **Preset** and **Members** in the composer context menu. Accept an optional focus after `/council`. Capture the bounded conversation context at launch. | The menu previews the selected members. The command returns promptly, and later chat messages leave the run's brief as it was at launch. |
+| R1 | Offer **Question**, **Context**, **Preset**, and **Members** in the composer context menu. Prefill the question from text after `/council`. Launch on **Send to Council** with the question and any context the person provided. | Opening or editing setup makes no model calls. The run carries the confirmed brief and leaves the rest of the conversation private. |
 | R2 | **Settings → Council** edits the ordered default roster, default count, chair model, and presets. Presets can mix tool-free catalogue models and read-only catalogue agents, with role prompts, answer instructions, minimum replies, and a deadline. Use the first N members of the selected roster and snapshot the resolved settings. | A one-run override leaves saved defaults intact. The same flow supports general questions, planning, and repo review. Agent members have inspectable child sessions. |
 | R3 | At all members settled or at the deadline, require the minimum number of successful replies. Include dissent and member failures in the chair's brief. | Enough replies produce an answer even if some members fail. Below the minimum, show the failure and retain replies. If the chair fails, retry it with the saved replies. |
 | R4 | Deliver the saved answer once, with the run ID as the deduplication key. Carry the original focus or a brief topic label, **Council** attribution, and **View run**. Use normal chat ordering and wait behind an active turn if needed. | A later chat turn can finish before the Council answer appears. The answer survives reload and is available to subsequent turns. Delivery retries create no extra message. |
 | R5 | Show progress and **Stop** in chat. Open run details with member replies, status, usage, and child links. The Council run has its own cancellation scope. | Stopping the run aborts outstanding work. Stopping a chat turn leaves the run active. Late member events leave terminal runs intact. |
+| R6 | Render the confirmed input with the shared tool trace. Show agent-member questions between chat turns and carry explicit replies back to the waiting member. | **Starting Council**, **Question from Council**, and **Message from Council** stay in order as the chat continues. |
 
 | Run state | Event | Next state |
 | --- | --- | --- |

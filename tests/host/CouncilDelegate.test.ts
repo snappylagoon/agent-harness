@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { BuiltinTool, FileReadOp } from "@agent-harness/agent";
-import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, ASK_PARENT, parseAgentYaml } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
 import { MemberKind, type CouncilInvocation } from "@agent-harness/plugin-council";
@@ -41,6 +41,7 @@ async function world(generator = new ScriptedGenerator(answer("reviewed")), exte
     tenant: made.session.tenant,
     sessionWorkspace: async () => ({ path: root, exists: true }),
     withEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),
+    withReadEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),
   } as unknown as IHost;
   const input: CouncilInvocation = {
     runId: "council-test", origin: { sessionId: made.session.id, timelineId: made.timeline.id, turnId: null, caller: AiCallerSchema.parse({ id: made.session.ownerId }) },
@@ -57,6 +58,19 @@ test("Council replaces catalog and nested tools with confined file reads and ret
   expect(model.requests[0]!.tools?.flatMap((tool) => "function" in tool ? [tool.function.name] : []).sort()).toEqual([BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep].sort());
   expect(JSON.stringify(model.requests[1])).toContain("inspectable council fixture");
   expect((await uow.sessions.childrenOf(session.id, { parentTurnId: null })).map((child) => child.id)).toEqual([reply.childSessionId!]);
+});
+
+test("a Council agent receives the reply to its question in the same child turn", async () => {
+  const model = new ScriptedGenerator(toolCall(ASK_PARENT, { input: { text: "Which environment?" } }), answer("reviewed"));
+  const { host, input } = await world(model);
+  const questions: string[] = [];
+  const reply = await invokeCouncilDelegate(host, { ...input, ask: async (text) => {
+    questions.push(text);
+    return "Use staging";
+  } });
+  expect(questions).toEqual(["Which environment?"]);
+  expect(JSON.stringify(model.requests[1])).toContain("Use staging");
+  expect(reply.text).toBe("reviewed");
 });
 
 test.each([BuiltinTool.Bash, BuiltinTool.FileWrite, BuiltinTool.HttpGet, "save_note", "nested"])("Council refuses an unoffered %s call", async (name) => {

@@ -1,9 +1,9 @@
 import { MemberKind, RunPhase } from "@agent-harness/plugin-council/Ui";
 import type { Member, RunState } from "@agent-harness/plugin-council/Ui";
 
-export function councilArguments(focus: string, preset: string, count: number): string {
+export function councilArguments(focus: string, preset: string, count: number, context: string): string {
   const quote = (value: string) => `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-  return `preset=${quote(preset)} members=${count} focus=${quote(focus)}`;
+  return `preset=${quote(preset)} members=${count} focus=${quote(focus)}${context === "" ? "" : ` context=${quote(context)}`}`;
 }
 
 export function activeCouncil(state: RunState): boolean {

@@ -46,10 +46,9 @@ export function useCouncilRuns(sessionId: string, enabled: boolean) {
   return useQuery({
     queryKey: councilKeys.runs(sessionId), enabled, retry: false,
     queryFn: async () => {
-      const { items } = await client.pluginData.collection<CouncilRun>(COUNCIL_ID, CouncilCollection.Runs).list({
-        scopeKind: "session", scopeId: sessionId, limit: 30, order: [{ field: "created_at", dir: "desc" }],
-      });
-      return items.map(({ data }) => data);
+      const runs: CouncilRun[] = [];
+      for await (const row of client.pluginData.collection<CouncilRun>(COUNCIL_ID, CouncilCollection.Runs).all({ scopeKind: "session", scopeId: sessionId })) runs.push(row.data);
+      return runs;
     },
   });
 }

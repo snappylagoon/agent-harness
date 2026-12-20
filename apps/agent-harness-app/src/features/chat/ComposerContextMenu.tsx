@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { CouncilProgress } from "../council/CouncilRun";
 
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
@@ -47,7 +46,6 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
       {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
       {showsPicker(menu) ? picker : null}
       {holds || showsPicker(menu) ? null : council}
-      <CouncilProgress sessionId={ctx.sessionId} />
       <Slot slot={UiSlot.ChatComposerContextMenu} ctx={ctx} />
     </div>
   );

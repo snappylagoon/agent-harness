@@ -2,8 +2,8 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { cleanup, fireEvent, releaseDom, waitFor } from "./Dom";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { chat, type } from "./ComposerUi";
-import { RunPhase } from "@agent-harness/plugin-council/Ui";
-import type { RunState } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, MemberStatus, RunPhase, builtInPreset } from "@agent-harness/plugin-council/Ui";
+import type { CouncilRun, RunState } from "@agent-harness/plugin-council/Ui";
 import { activeCouncil, councilArguments } from "@agent-harness/app/features/council/Council";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
 
@@ -24,7 +24,7 @@ describe("Council app boundary", () => {
   });
 
   test("keeps focus prose inside one named argument", () => {
-    expect(councilArguments('Review "C:\\work"\nthen discuss members=8', "ask", 2)).toBe('preset="ask" members=2 focus="Review \\"C:\\\\work\\"\nthen discuss members=8"');
+    expect(councilArguments('Review "C:\\work"\nthen discuss members=8', "ask", 2, "")).toBe('preset="ask" members=2 focus="Review \\"C:\\\\work\\"\nthen discuss members=8"');
   });
 
   test("leaves malformed Council blocks as text", () => {
@@ -33,14 +33,17 @@ describe("Council app boundary", () => {
   });
 });
 
-test("composer member choice dispatches a named Council run with the focus", async () => {
-  const demo = createDemoBackend({ validate: true });
-  const client = demo.client;
+function offerCouncil(client: ReturnType<typeof createDemoBackend>["client"]) {
   const originalList = client.commands.list.bind(client.commands);
-  const list = spyOn(client.commands, "list").mockImplementation(async (params, options) => {
+  return spyOn(client.commands, "list").mockImplementation(async (params, options) => {
     const result = await originalList(params, options);
     return { ...result, items: [...result.items, { ...result.items[0]!, id: "council", name: "council", kind: "action", plugin: "council", enabled: true, allowed: true, standing: "active" }] };
   });
+}
+
+test("the composer sends Council only when setup is confirmed", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const list = offerCouncil(client);
   const collection = spyOn(client.pluginData, "collection").mockReturnValue({
     all: async function* () {}, list: async () => ({ items: [], nextCursor: null }),
   } as never);
@@ -48,10 +51,45 @@ test("composer member choice dispatches a named Council run with the focus", asy
   try {
     const ui = await chat(false, [], { connection: { mode: "demo", client, label: "Council fixture", dispose: () => client.close() } });
     type(ui.box, "/council Review the migration");
+    fireEvent.click(ui.form.getByRole("button", { name: "Send" }));
     const count = await waitFor(() => ui.form.getByLabelText("Council members") as HTMLSelectElement);
     await waitFor(() => expect(count.disabled).toBe(false));
+    expect(run).not.toHaveBeenCalled();
+    const context = ui.form.getByLabelText("Council context") as HTMLTextAreaElement;
+    expect(context.value).toBe("");
     fireEvent.change(count, { target: { value: "2" } });
-    fireEvent.click(ui.form.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(run).toHaveBeenCalledWith({ sessionId: ui.sessionId, command: "council:run", arguments: 'preset="ask" members=2 focus="Review the migration"' }));
+    fireEvent.change(context, { target: { value: "Only the rollback plan" } });
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.click(ui.form.getByRole("button", { name: "Send to Council" }));
+    await waitFor(() => expect(run).toHaveBeenCalledWith({ sessionId: ui.sessionId, command: "council:run", arguments: 'preset="ask" members=2 focus="Review the migration" context="Only the rollback plan"', confirmed: true }));
+  } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
+}, 20000);
+
+test("a Council member’s question follows the starting input in the transcript", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const list = offerCouncil(client);
+  const collection = spyOn(client.pluginData, "collection").mockReturnValue({
+    all: async function* ({ scopeId }: { scopeId?: string }) {
+      if (scopeId === undefined) return;
+      const { session } = await client.sessions.get({ sessionId: scopeId });
+      const data: CouncilRun = {
+        id: "council-run", focus: "Check the deployment", preset: builtInPreset("code-plan", "test:model")!, startedAt: 1,
+        brief: { context: "", origin: { timelineId: session.activeTimelineId!, turnId: null } },
+        state: { phase: RunPhase.Deliberating, members: [{ status: MemberStatus.Pending }] },
+        questions: [{ id: "question-one", status: CouncilQuestionStatus.Pending, text: "Which environment?", afterTurnId: null, askedAt: 2, memberIndex: 0 }],
+      };
+      yield { data };
+    },
+  } as never);
+  const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Reply sent to Council", effects: [] });
+  try {
+    const ui = await chat(false, [], { connection: { mode: "demo", client, label: "Council fixture", dispose: () => client.close() } });
+    const start = await ui.view.findByText("Starting Council");
+    const question = await ui.view.findByText("Which environment?");
+    expect(start.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(ui.form.queryByText("Which environment?")).toBeNull();
+    type(ui.view.getByLabelText("Reply to Council"), "Staging");
+    fireEvent.click(ui.view.getByRole("button", { name: "Reply to Council" }));
+    await waitFor(() => expect(run).toHaveBeenCalledWith({ sessionId: ui.sessionId, command: "council:reply", arguments: { run: "council-run", question: "question-one", text: "Staging" } }));
   } finally { cleanup(); list.mockRestore(); collection.mockRestore(); run.mockRestore(); await client.close(); }
 }, 20000);

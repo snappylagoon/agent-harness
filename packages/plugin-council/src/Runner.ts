@@ -2,10 +2,10 @@ import type { AiCaller } from "@agent-harness/core";
 import { newId } from "@agent-harness/core";
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 
-import { builtInPreset, DEFAULT_PRESET, MemberKind, presetSchema } from "./Config";
+import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, DEFAULT_PRESET, MemberKind, presetSchema } from "./Config";
 import type { CouncilBrief, CouncilPort } from "./Port";
-import { DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
-import type { CouncilRun, RunEvent, RunState } from "./Run";
+import { CouncilQuestionStatus, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
+import type { CouncilQuestion, CouncilRun, RunEvent, RunState } from "./Run";
 
 interface StoredRun extends CouncilRun {
   readonly brief: CouncilBrief;
@@ -24,7 +24,8 @@ type StartInput = {
   readonly caller: AiCaller;
   readonly presetId?: string;
   readonly count?: number;
-  readonly focus?: string;
+  readonly focus: string;
+  readonly context?: string;
 };
 
 const sessionScope = (id: string): PluginScope => ({ kind: "session", id });
@@ -48,6 +49,7 @@ function withAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
 
 export class CouncilRunner {
   private readonly active = new Map<string, ActiveRun>();
+  private readonly replies = new Map<string, (answer: string) => void>();
 
   constructor(
     private readonly presets: PluginCollection,
@@ -56,9 +58,14 @@ export class CouncilRunner {
   ) {}
 
   async start(port: CouncilPort, input: StartInput): Promise<string> {
+    const focus = input.focus.trim();
+    const context = input.context?.trim() ?? "";
+    if (focus === "") throw new Error("Enter a Council question.");
+    if (focus.length > COUNCIL_QUESTION_LIMIT) throw new Error(`Council questions can be up to ${COUNCIL_QUESTION_LIMIT} characters.`);
+    if (context.length > COUNCIL_CONTEXT_LIMIT) throw new Error(`Council context can be up to ${COUNCIL_CONTEXT_LIMIT} characters.`);
     const release = this.retain();
     try {
-      const brief = await port.prepare(input);
+      const brief = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context });
       const presetId = input.presetId ?? DEFAULT_PRESET;
       const saved = await this.presets.get(presetId, [userScope(input.caller.id)]);
       if (saved === null && brief.model === null) throw new Error("Choose a chat model or save a Council preset first.");
@@ -72,7 +79,9 @@ export class CouncilRunner {
         id: newId(),
         preset: { ...preset, count, members: preset.members.slice(0, count), minimumReplies: Math.min(count, preset.minimumReplies) },
         brief,
-        focus: limited(input.focus?.trim() ?? "", 4000),
+        focus,
+        contextSource: "explicit",
+        startedAt: Date.now(),
         state: { phase: RunPhase.Queued },
       };
       const scope = sessionScope(input.sessionId);
@@ -121,7 +130,7 @@ export class CouncilRunner {
       this.launch(active, this.retain(), () => this.deliver(port, active, state));
       return true;
     }
-    if (run.state.phase !== RunPhase.Failed || run.state.failure.kind !== "chair") return false;
+    if (run.contextSource !== "explicit" || run.state.phase !== RunPhase.Failed || run.state.failure.kind !== "chair") return false;
     this.launch(active, this.retain(), async () => {
       await this.transition(active, { kind: RunEventKind.ChairRetried });
       await this.synthesize(port, active);
@@ -143,17 +152,62 @@ export class CouncilRunner {
   }
 
   private transition(active: ActiveRun, event: RunEvent): Promise<RunState> {
+    return this.update(active, (run) => {
+      const state = stepRun(run.state, event, run.preset.minimumReplies);
+      return state === run.state ? null : { state };
+    }).then((run) => run.state);
+  }
+
+  private update(active: ActiveRun, change: (run: StoredRun) => Partial<Pick<StoredRun, "state" | "questions">> | null): Promise<StoredRun> {
     const next = active.transitions.then(async () => {
-      const state = stepRun(active.run.state, event, active.run.preset.minimumReplies);
-      if (state !== active.run.state) {
-        const row = await this.runs.update(active.run.id, { state }, { scope: active.scope, expectedVersion: active.version, merge: true });
-        active.run = { ...active.run, state };
+      const patch = change(active.run);
+      if (patch !== null) {
+        const row = await this.runs.update(active.run.id, patch, { scope: active.scope, expectedVersion: active.version, merge: true });
+        active.run = { ...active.run, ...patch };
         active.version = row.version;
       }
-      return state;
+      return active.run;
     });
     active.transitions = next.catch(() => undefined);
     return next;
+  }
+
+  async answer(sessionId: string, runId: string, questionId: string, text: string): Promise<boolean> {
+    const active = this.active.get(runId);
+    const reply = text.trim();
+    if (active?.scope.id !== sessionId || !this.replies.has(questionId) || !reply || reply.length > COUNCIL_CONTEXT_LIMIT) return false;
+    let accepted = false;
+    await this.update(active, (run) => {
+      if (run.state.phase !== RunPhase.Deliberating) return null;
+      const questions = run.questions ?? [];
+      if (!this.replies.has(questionId) || !questions.some((question) => question.id === questionId && question.status === CouncilQuestionStatus.Pending)) return null;
+      accepted = true;
+      return { questions: questions.map((question) => question.id === questionId ? { ...question, status: CouncilQuestionStatus.Answered, reply } : question) };
+    });
+    if (accepted) this.replies.get(questionId)?.(reply);
+    return accepted;
+  }
+
+  private async ask(active: ActiveRun, memberIndex: number, text: string, afterTurnId: string | null, signal: AbortSignal): Promise<string> {
+    signal.throwIfAborted();
+    const question: CouncilQuestion = { id: newId(), memberIndex, text, afterTurnId, askedAt: Date.now(), status: CouncilQuestionStatus.Pending };
+    const waiting = Promise.withResolvers<string>();
+    this.replies.set(question.id, waiting.resolve);
+    try {
+      const saved = await this.update(active, (run) => {
+        signal.throwIfAborted();
+        const questions = run.questions ?? [];
+        if (run.state.phase !== RunPhase.Deliberating || questions.some((one) => one.memberIndex === memberIndex && one.status === CouncilQuestionStatus.Pending)) return null;
+        return { questions: [...questions, question] };
+      });
+      if (!saved.questions?.some((one) => one.id === question.id)) throw new Error("This member cannot ask another question yet.");
+      return await withAbort(signal, () => waiting.promise);
+    } finally {
+      this.replies.delete(question.id);
+      await this.update(active, (run) => run.questions?.some((one) => one.id === question.id && one.status === CouncilQuestionStatus.Pending)
+        ? { questions: run.questions.map((one) => one.id === question.id ? { ...one, status: CouncilQuestionStatus.Closed } : one) }
+        : null);
+    }
   }
 
   private async deliberate(port: CouncilPort, active: ActiveRun): Promise<void> {
@@ -163,13 +217,13 @@ export class CouncilRunner {
     if (started.phase !== RunPhase.Deliberating) return;
     const timeout = AbortSignal.timeout(preset.timeoutSeconds * 1000);
     const signal = AbortSignal.any([controller.signal, timeout]);
-    const topic = focus || "Weigh in on the current discussion.";
-    const prompt = `Conversation at launch:\n${brief.context}\n\nCouncil request:\n${topic}`;
+    const prompt = JSON.stringify({ question: focus, ...(brief.context === "" ? {} : { context: brief.context }) });
     await Promise.all(preset.members.map(async (member, index) => {
       let result: Extract<RunEvent, { kind: typeof RunEventKind.MemberSettled }>["result"];
       try {
         const reply = await withAbort(signal, () => port.invoke({
           runId: run.id, origin: brief.origin, member, signal, prompt,
+          ...(member.kind === MemberKind.Agent ? { ask: (text: string, afterTurnId: string | null, toolSignal: AbortSignal) => this.ask(active, index, text, afterTurnId, AbortSignal.any([signal, toolSignal])) } : {}),
           instructions: member.role === undefined ? preset.instructions : `${member.role}. ${preset.instructions}`,
         }));
         result = { status: MemberStatus.Completed, reply: { ...reply, text: limited(reply.text, 5000) } };
@@ -199,7 +253,7 @@ export class CouncilRunner {
       answer = await withAbort(signal, () => port.invoke({
         runId: run.id, origin, signal, member: { kind: MemberKind.Model, model: run.preset.chair },
         instructions: run.preset.instructions,
-        prompt: JSON.stringify({ context, request: run.focus || "Weigh in on the current discussion.", reports }),
+        prompt: JSON.stringify({ question: run.focus, ...(context === "" ? {} : { context }), reports }),
       }));
     } catch {
       await this.transition(active, { kind: RunEventKind.ChairFailed, attempt });

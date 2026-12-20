@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { DeliveryState, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
-import type { CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_CONTEXT_LIMIT, COUNCIL_REPLY_COMMAND, CouncilQuestionStatus, DeliveryState, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
+import type { CouncilQuestion, CouncilRun } from "@agent-harness/plugin-council/Ui";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
@@ -13,7 +15,7 @@ import { BlockBubble } from "../chat/MessageBubble";
 import type { AgentBlock } from "../chat/AgentBlocks";
 import { Markdown } from "../markdown/Markdown";
 import { activeCouncil, memberLabel } from "./Council";
-import { useCouncilAvailable, useCouncilRun, useCouncilRuns } from "./useCouncil";
+import { useCouncilAvailable, useCouncilRun } from "./useCouncil";
 
 const PHASE_LABEL = {
   [RunPhase.Queued]: "Queued", [RunPhase.Deliberating]: "Members working", [RunPhase.Synthesizing]: "Chair preparing answer",
@@ -49,7 +51,7 @@ function RetryCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly s
     if (result.kind === "action" && !result.ok) throw new Error(result.message);
   } });
   const label = run.state.phase === RunPhase.Completed && run.state.delivery !== DeliveryState.Delivered ? "Send answer"
-    : run.state.phase === RunPhase.Failed && run.state.failure.kind === "chair" ? "Retry chair" : null;
+    : run.contextSource === "explicit" && run.state.phase === RunPhase.Failed && run.state.failure.kind === "chair" ? "Retry chair" : null;
   if (label === null) return null;
   return <div><Button type="button" size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>{retry.isPending ? "Retrying…" : label}</Button>{retry.isError ? <p role="alert">{messageOf(retry.error)}</p> : null}</div>;
 }
@@ -60,12 +62,12 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
     <div className="flex flex-wrap items-center gap-3"><RunSummary run={run} /><StopCouncil run={run} sessionId={sessionId} /><RetryCouncil run={run} sessionId={sessionId} /></div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
       <dt>Preset</dt><dd>{run.preset.name}</dd>
-      <dt>Focus</dt><dd className="break-words">{run.focus || "Conversation at launch"}</dd>
+      <dt>Question</dt><dd className="break-words">{run.focus || "Current discussion"}</dd>
       <dt>Chair</dt><dd>{run.preset.chair}</dd>
       <dt>Minimum replies</dt><dd>{run.preset.minimumReplies}</dd>
       <dt>Deadline</dt><dd>{run.preset.timeoutSeconds} seconds</dd>
     </dl>
-    <details><summary className="cursor-pointer">Conversation captured at launch</summary><pre className="whitespace-pre-wrap break-words text-xs">{run.brief.context}</pre></details>
+    {run.brief.context === "" ? null : <details><summary className="cursor-pointer">Saved context</summary><pre className="whitespace-pre-wrap break-words text-xs">{run.brief.context}</pre></details>}
     {run.state.phase === RunPhase.Failed ? <p role="alert">Council failed: {run.state.failure.kind === "quorum" ? "too few successful replies" : run.state.failure.kind === "chair" ? "the chair could not prepare an answer" : "the worker was lost"}. Saved replies are below.</p> : null}
     {run.preset.members.map((member, index) => {
       const state = members[index];
@@ -94,30 +96,58 @@ export function CouncilRunDetails({ sessionId, runId, onClose }: { readonly sess
   </Dialog>;
 }
 
-export function CouncilProgress({ sessionId }: { readonly sessionId: string }) {
-  const available = useCouncilAvailable(sessionId);
-  const query = useCouncilRuns(sessionId, available);
-  const [detail, setDetail] = useState<string | null>(null);
-  if (!available) return null;
-  const runs = (query.data ?? []).filter((run) => activeCouncil(run.state));
-  const recent = (query.data ?? []).filter(({ state }) => state.phase === RunPhase.Failed || state.phase === RunPhase.Canceled
-    || (state.phase === RunPhase.Completed && state.delivery !== DeliveryState.Delivered)).slice(0, 3);
-  return <>
-    {query.isError ? <p role="alert" className="text-xs">Could not load Council progress. <button type="button" className="underline" onClick={() => void query.refetch()}>Retry</button></p> : null}
-    {[...runs, ...recent].map((run) => <section key={run.id} aria-label="Council progress" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-xs">
-      <UsersIcon className="size-4" aria-hidden /><strong>Council</strong><span className="min-w-0 break-words">{run.focus || run.preset.name}</span>
-      <RunSummary run={run} /><Button type="button" variant="ghost" size="sm" onClick={() => setDetail(run.id)}>View run</Button><StopCouncil run={run} sessionId={sessionId} />
-    </section>)}
-    {detail === null ? null : <CouncilRunDetails key={`${sessionId}:${detail}`} sessionId={sessionId} runId={detail} onClose={() => setDetail(null)} />}
-  </>;
+export function CouncilStart({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
+  const [open, setOpen] = useState(false);
+  const [details, setDetails] = useState(false);
+  return <Trace data-tool="council">
+    <TraceCollapsible open={open} onOpenChange={setOpen}>
+      <TraceCollapsibleTrigger chevron="after-title">
+        <TraceLine><TraceIcon><UsersIcon /></TraceIcon><TraceTitle>Starting Council</TraceTitle><TraceChevron /></TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent className="space-y-2">
+        <Markdown>{run.focus}</Markdown>
+        {run.brief.context === "" ? null : <details><summary>Context</summary><Markdown>{run.brief.context}</Markdown></details>}
+        <div className="flex flex-wrap items-center gap-2">
+          <RunSummary run={run} />
+          <Button type="button" variant="ghost" size="sm" onClick={() => setDetails(true)}>View run</Button>
+          <StopCouncil run={run} sessionId={sessionId} />
+          <RetryCouncil run={run} sessionId={sessionId} />
+        </div>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+    {details ? <CouncilRunDetails sessionId={sessionId} runId={run.id} onClose={() => setDetails(false)} /> : null}
+  </Trace>;
+}
+
+export function CouncilQuestionRow({ run, question, sessionId }: { readonly run: CouncilRun; readonly question: CouncilQuestion; readonly sessionId: string }) {
+  const client = useClient();
+  const [open, setOpen] = useState(true);
+  const [reply, setReply] = useState("");
+  const answer = useMutation({ mutationFn: async (text: string) => {
+    const result = await client.commands.run({ sessionId, command: COUNCIL_REPLY_COMMAND, arguments: { run: run.id, question: question.id, text } });
+    if (result.kind === "action" && !result.ok) throw new Error(result.message);
+  } });
+  const member = run.preset.members[question.memberIndex];
+  const label = `Question from Council${member?.role ? ` · ${member.role}` : ""}`;
+  return <div className="space-y-2" data-slot="council-question">
+    <BlockBubble icon={UsersIcon} label={label} text={question.text} meta={[]} clampKey={question.id} open={open} onToggle={() => setOpen((current) => !current)} />
+    {!open ? null : question.status === CouncilQuestionStatus.Answered ? <p className="whitespace-pre-wrap text-sm">{question.reply}</p>
+      : question.status === CouncilQuestionStatus.Pending && run.state.phase === RunPhase.Deliberating ? <form className="space-y-2" onSubmit={(event) => {
+        event.preventDefault();
+        if (reply.trim() !== "" && !answer.isPending && !answer.isSuccess) answer.mutate(reply.trim());
+      }}>
+        <Textarea aria-label="Reply to Council" maxLength={COUNCIL_CONTEXT_LIMIT} rows={2} value={reply} disabled={answer.isPending || answer.isSuccess} onChange={(event) => setReply(event.target.value)} />
+        <Button type="submit" size="sm" disabled={reply.trim() === "" || answer.isPending || answer.isSuccess}>Reply to Council</Button>
+        {answer.isError ? <p role="alert">{messageOf(answer.error)}</p> : null}
+      </form> : null}
+  </div>;
 }
 
 export function CouncilResult({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }) {
   const available = useCouncilAvailable(sessionId ?? null);
   const [open, setOpen] = useState(false);
-  const run = useCouncilRun(sessionId ?? "", block.job ?? "", available && sessionId !== undefined && block.job !== null);
   return <div className="space-y-1" data-slot="council-result">
-    <BlockBubble icon={UsersIcon} label={run.data?.focus ? `Council · ${run.data.focus}` : "Council"} text={block.text} meta={[]} clampKey={clampKey} />
+    <BlockBubble icon={UsersIcon} label="Message from Council" text={block.text} meta={[]} clampKey={clampKey} />
     {!available || sessionId === undefined || block.job === null ? null : <>
       <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>View run</Button>
       {open ? <CouncilRunDetails sessionId={sessionId} runId={block.job} onClose={() => setOpen(false)} /> : null}

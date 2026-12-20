@@ -3,7 +3,7 @@ import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context, ICommandContext, ICommandEntry } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 
-import { COUNCIL_ID, CouncilCollection } from "./Config";
+import { COUNCIL_ID, COUNCIL_REPLY_COMMAND, COUNCIL_RUN_COMMAND, CouncilCollection } from "./Config";
 import type { CouncilPort } from "./Port";
 import { CouncilRunner } from "./Runner";
 
@@ -28,7 +28,7 @@ export default definePlugin({
     const id = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? COUNCIL_ID;
     const runner = new CouncilRunner(presets, runs, () => lifecycle?.retain(id) ?? (() => undefined));
 
-    const focus = { name: "focus", description: "What the council should consider", type: "string", required: false } as const;
+    const focus = { name: "focus", description: "What the council should consider", type: "string", required: true } as const;
     const start: ICommandEntry = {
       kind: "action", access: "write", description: "Start a council in this chat.", modelInvocable: false,
       async handler(values, context) {
@@ -38,7 +38,8 @@ export default definePlugin({
             caller: AiCallerSchema.parse(context.caller),
             ...(typeof values.preset === "string" ? { presetId: values.preset } : {}),
             ...(typeof values.members === "number" ? { count: values.members } : {}),
-            ...(typeof values.focus === "string" ? { focus: values.focus } : {}),
+            focus: typeof values.focus === "string" ? values.focus : "",
+            ...(typeof values.context === "string" ? { context: values.context } : {}),
           });
           return { ok: true, message: "Council running", effects: [runId] };
         } catch (error) {
@@ -48,9 +49,11 @@ export default definePlugin({
     };
     const configured: ICommandEntry = {
       ...start,
+      confirm: true,
       arguments: [
         { name: "preset", description: "Council preset", type: "string", required: false },
         { name: "members", description: "Number of members", type: "number", required: false },
+        { name: "context", description: "Context selected for this question", type: "string", required: false },
         focus,
       ],
     };
@@ -81,8 +84,25 @@ export default definePlugin({
     const mount = () => {
       if (commands.length !== 0) return;
       commands = [
-        ctx.commands.register(COUNCIL_ID, { ...start, arguments: [focus] }, ctx),
-        ctx.commands.register("council:run", configured, ctx),
+        ctx.commands.register(COUNCIL_ID, {
+          kind: "action", access: "write", description: "Set up a Council question.", modelInvocable: false,
+          arguments: [{ ...focus, required: false }],
+          handler: () => ({ ok: false, message: "Set up your question in the chat composer, then select Send to Council." }),
+        }, ctx),
+        ctx.commands.register(COUNCIL_RUN_COMMAND, configured, ctx),
+        ctx.commands.register(COUNCIL_REPLY_COMMAND, {
+          kind: "action", access: "write", description: "Answer a Council member’s question.", modelInvocable: false,
+          arguments: [
+            { name: "run", description: "Council run ID", type: "string", required: true },
+            { name: "question", description: "Council question ID", type: "string", required: true },
+            { name: "text", description: "Your reply", type: "string", required: true },
+          ],
+          async handler(values, context) {
+            const answered = await runner.answer(context.sessionId, String(values.run), String(values.question), String(values.text));
+            return answered ? { ok: true, message: "Reply sent to Council", effects: [] }
+              : { ok: false, message: "This Council question is no longer waiting." };
+          },
+        }, ctx),
         ctx.commands.register("council:stop", stop, ctx),
         ctx.commands.register("council:retry", retry, ctx),
       ];

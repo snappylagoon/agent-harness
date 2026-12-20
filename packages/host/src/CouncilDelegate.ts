@@ -1,5 +1,8 @@
-import { AiAgent, AiTurnOutcome, BuiltinTool, DEFAULT_MAX_RUNNING_DELEGATES, INHERIT_MODEL, aiAgentResponseOutputText, builtinTools } from "@agent-harness/agent";
+import { AiAgent, AiToolErrorKind, AiToolUnion, AiTurnOutcome, BuiltinTool, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, aiToolError, builtinTools } from "@agent-harness/agent";
+import { AiErrorCode, ASK_PARENT } from "@agent-harness/core";
 import { MemberKind, type CouncilInvocation, type Reply } from "@agent-harness/plugin-council";
+import { scrubPatterns } from "@agent-harness/plugin-secrets";
+import { delegateTalkToolSpecs } from "@agent-harness/sessions";
 import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
@@ -14,7 +17,18 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
   const member = input.member;
   const workspace = await host.sessionWorkspace({ caller: input.origin.caller, sessionId: input.origin.sessionId });
   if (workspace.path === null || !workspace.exists) throw new Error("Council agents require an existing authorized workspace");
-  const runtime = builtinTools(workspace.path, { tools: COUNCIL_READ_TOOLS });
+  const files = builtinTools(workspace.path, { tools: COUNCIL_READ_TOOLS });
+  const ask = input.ask;
+  const runtime = ask === undefined ? files : new AiToolUnion([files, new HostedTool(delegateTalkToolSpecs(COUNCIL_MAX_SECONDS)[ASK_PARENT]!, async ({ text }, _caller, { signal }) => {
+    if (typeof text !== "string" || text.trim() === "" || text.length > 8_000) {
+      return aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "Enter a question for the person who started the council.", false);
+    }
+    const afterTurnId = await host.withReadEnv(async (env) => {
+      await loadSession(env, input.origin.sessionId, input.origin.caller, { action: SessionAction.Run });
+      return (await env.uow.turns.tailOfTimeline(input.origin.timelineId, 1))[0]?.id ?? null;
+    }, "council.question.anchor");
+    return scrubPatterns(await ask(scrubPatterns(text).text, afterTurnId, signal)).text;
+  })]);
   try {
     return await host.withEnv(async (env) => {
       const validateInUnit = async (unitEnv: SessionEnv): Promise<void> => {
@@ -32,7 +46,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
       const config = await sessionConfigOf(env, parent);
       const runner = new SessionDelegateRunner({ ...env, delegateLifecycle: null }, { startTurn, executeTurn }, parent.id, input.origin.turnId, null, config.agent?.permissions ?? {}, undefined, {
         runtime,
-        tools: COUNCIL_READ_TOOLS,
+        tools: ask === undefined ? COUNCIL_READ_TOOLS : [...COUNCIL_READ_TOOLS, ASK_PARENT],
         permissions: {},
         validate: () => validateInUnit(env),
         validateInUnit,

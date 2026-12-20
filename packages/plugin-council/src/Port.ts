@@ -23,6 +23,7 @@ export interface CouncilInvocation {
   readonly instructions: string;
   readonly prompt: string;
   readonly signal: AbortSignal;
+  readonly ask?: (text: string, afterTurnId: string | null, signal: AbortSignal) => Promise<string>;
 }
 
 export interface CouncilDelivery {
@@ -33,7 +34,7 @@ export interface CouncilDelivery {
 }
 
 export interface CouncilPort {
-  prepare(input: { readonly sessionId: string; readonly caller: AiCaller }): Promise<CouncilBrief>;
+  prepare(input: { readonly sessionId: string; readonly caller: AiCaller; readonly context?: string }): Promise<CouncilBrief>;
   invoke(input: CouncilInvocation): Promise<Reply>;
   deliver(input: CouncilDelivery): Promise<void>;
 }

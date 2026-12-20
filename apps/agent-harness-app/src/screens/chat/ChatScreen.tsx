@@ -5,7 +5,7 @@ import { firstTurnView, hasUserMessage, isFirstTurnId, slotOf, storedFirst, with
 import { PendingChat } from "./PendingChat";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -42,6 +42,7 @@ import { MODEL_LABEL, turnSettings } from "../../features/chat/Settings";
 import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { TurnCard } from "../../features/chat/TurnCard";
+import { CouncilTranscriptRows, useCouncilTranscript } from "../../features/council/CouncilTranscript";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessStatus } from "../../features/settings/UseHarnessStatus";
@@ -131,6 +132,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const session = useQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }) });
   const timelines = useQuery({ queryKey: keys.sessions.timelines(sessionId), queryFn: () => client.sessions.timelines({ sessionId }) });
   const activeTimeline = timelineId ?? session.data?.session.activeTimelineId ?? null;
+  const councilRows = useCouncilTranscript(sessionId, activeTimeline);
   const threadKey = keys.sessions.thread(sessionId, timelineId);
   const transcript = useQuery({
     queryKey: threadKey,
@@ -490,11 +492,13 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                     {`Show earlier turns (${hidden})`}
                   </Button>
                 )}
+                {hidden === 0 ? <CouncilTranscriptRows rows={councilRows.get(null)} sessionId={sessionId} /> : null}
                 {views.slice(hidden).map((storedView, offset) => {
                   const view = presented(storedView);
                   const index = hidden + offset;
                   return (
-                  <MessageScrollerItem key={slotKey(view.turnId)} messageId={slotKey(view.turnId)}>
+                  <Fragment key={slotKey(view.turnId)}>
+                  <MessageScrollerItem messageId={slotKey(view.turnId)}>
                     <TurnCard
                       view={view}
                       sessionId={sessionId}
@@ -517,6 +521,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                       }}
                     />
                   </MessageScrollerItem>
+                  <CouncilTranscriptRows rows={councilRows.get(view.turnId)} sessionId={sessionId} />
+                  </Fragment>
                   );
                 })}
                 {testMessagesSession === sessionId ? <Suspense fallback={<p role="status">Loading test messages?</p>}><TestChatMessages onClose={() => setTestMessagesSession(null)} /></Suspense> : null}

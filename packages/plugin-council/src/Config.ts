@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 export const COUNCIL_ID = "council";
+export const COUNCIL_RUN_COMMAND = "council:run";
+export const COUNCIL_REPLY_COMMAND = "council:reply";
+export const COUNCIL_QUESTION_LIMIT = 4_000;
+export const COUNCIL_CONTEXT_LIMIT = 12_000;
 export const CouncilCollection = { Presets: "presets", Runs: "runs" } as const;
 export const DEFAULT_PRESET = "ask";
 export const MAX_MEMBERS = 8;

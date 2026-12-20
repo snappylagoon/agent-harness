@@ -1,4 +1,4 @@
-import { AiRole, aiMessageText, isAiCallError, TurnTrigger } from "@agent-harness/core";
+import { aiMessageText, isAiCallError, TurnTrigger } from "@agent-harness/core";
 import { PluginCapability, requireCapability } from "@agent-harness/kernel";
 import { COUNCIL_ID, MemberKind } from "@agent-harness/plugin-council";
 import type { CouncilPort } from "@agent-harness/plugin-council";
@@ -8,7 +8,6 @@ import { loadSession, SessionAction } from "@agent-harness/sessions/services";
 import { invokeCouncilDelegate } from "./CouncilDelegate";
 import type { IHost } from "./Host";
 
-const MAX_CONTEXT = 12_000;
 const MAX_TURNS = 12;
 
 function safeText(value: string): string {
@@ -27,13 +26,9 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
         const turns = await env.uow.turns.tailOfTimeline(timelineId, MAX_TURNS);
         const last = turns.at(-1);
         const model = session.labels.model?.trim() || [...turns].reverse().find((turn) => turn.model !== null)?.model || defaultModel || null;
-        const messages = await env.uow.messages.ofTurns(turns.map((turn) => turn.id));
-        const context = messages
-          .filter(({ message }) => message.role === AiRole.USER || message.role === AiRole.ASSISTANT)
-          .map(({ message }) => `${message.role}: ${aiMessageText(message)}`).join("\n");
         return {
           model,
-          context: scrubPatterns(context.slice(-MAX_CONTEXT)).text,
+          context: scrubPatterns(input.context ?? "").text,
           origin: { sessionId: session.id, timelineId, turnId: last?.id ?? null, caller: input.caller },
         };
       }, "council.prepare");

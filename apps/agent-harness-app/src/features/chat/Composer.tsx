@@ -25,6 +25,7 @@ import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilComposer";
 import { councilArguments } from "../council/Council";
+import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_RUN_COMMAND } from "@agent-harness/plugin-council/Ui";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
@@ -342,6 +343,22 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     if (sameBox(boxId, lifetime)) add(picked);
   };
 
+  const sendCouncil = async (): Promise<void> => {
+    const setup = council.setup;
+    if (setup === null || !council.available || readOnly || pending !== null || editing !== null || !council.presets.isSuccess) return;
+    const question = setup.question.trim();
+    const context = setup.context.trim();
+    if (question === "" || question.length > COUNCIL_QUESTION_LIMIT || context.length > COUNCIL_CONTEXT_LIMIT) return;
+    dispatch({ type: PendingEventType.BeginCommand });
+    let end: RunEnd = RunEnd.CommandFailed;
+    try {
+      end = await runner.run({ name: COUNCIL_RUN_COMMAND, arguments: councilArguments(question, council.presetId, council.count, context) }, true);
+      if (end === RunEnd.Done && activeBox.current === boxId) council.reset();
+    } finally {
+      if (activeBox.current === boxId) dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
+    }
+  };
+
   const submit = async (override?: string, keepDraft = false): Promise<void> => {
     if (readOnly || (editing === null && blocked !== undefined)) {
       return;
@@ -358,6 +375,11 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     picker.close();
     const decision = decideLine(text);
     if (decision.kind === LineKind.Run) {
+      if (council.available && (decision.line.name === COUNCIL_ID || decision.line.name === COUNCIL_RUN_COMMAND)) {
+        runner.clearFeedback();
+        if (council.open(decision.line.name === COUNCIL_ID ? decision.line.arguments : "") && !keepDraft) setDraft("");
+        return;
+      }
       if (!keepDraft && chips.length > 0) {
         notifyInfo("Remove attachments before running a command. Your draft and files have been kept.");
         return;
@@ -366,11 +388,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       dispatch({ type: PendingEventType.BeginCommand });
       let end: RunEnd = RunEnd.CommandFailed;
       try {
-        const line = decision.line.name === "council" && council.available && !council.presets.isPending && !council.presets.isError
-          ? { name: "council:run", arguments: councilArguments(decision.line.arguments, council.presetId, council.count) }
-          : decision.line;
-        end = await runner.run(line);
-        if (decision.line.name === "council" && end === RunEnd.Done && activeBox.current === boxId) council.reset();
+        end = await runner.run(decision.line);
       } finally {
         if (activeBox.current === boxId) dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
       }
@@ -510,7 +528,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     >
       {sessionId === null ? null : (
         <ComposerContextMenu menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
-          council={council.available && /^\/council(?:\s|$)/.test(draft.trimStart()) ? <CouncilComposerControls council={council} disabled={readOnly || pending !== null} /> : null}
+          council={council.available && council.setup !== null ? <CouncilComposerControls council={council} disabled={readOnly || pending !== null || editing !== null} onSend={() => void sendCouncil()} /> : null}
           queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
           ctx={{ sessionId, sessionType, route: "chat" }} />
       )}

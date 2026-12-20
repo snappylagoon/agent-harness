@@ -41,11 +41,27 @@ export type RunState =
   | { readonly phase: typeof RunPhase.Failed; readonly members: readonly Settled[]; readonly failure: { readonly kind: "chair"; readonly attempt: number } | { readonly kind: "quorum" | "worker_lost" } }
   | { readonly phase: typeof RunPhase.Canceled; readonly members: readonly Settled[] };
 
+export const CouncilQuestionStatus = { Pending: "pending", Answered: "answered", Closed: "closed" } as const;
+
+export type CouncilQuestion = {
+  readonly id: string;
+  readonly memberIndex: number;
+  readonly text: string;
+  readonly afterTurnId: string | null;
+  readonly askedAt: number;
+} & (
+  | { readonly status: typeof CouncilQuestionStatus.Pending | typeof CouncilQuestionStatus.Closed }
+  | { readonly status: typeof CouncilQuestionStatus.Answered; readonly reply: string }
+);
+
 export interface CouncilRun {
   readonly id: string;
   readonly preset: Preset;
   readonly focus: string;
-  readonly brief: { readonly context: string };
+  readonly brief: { readonly context: string; readonly origin?: { readonly timelineId: string; readonly turnId: string | null } };
+  readonly contextSource?: "explicit";
+  readonly startedAt?: number;
+  readonly questions?: readonly CouncilQuestion[];
   readonly state: RunState;
 }
 

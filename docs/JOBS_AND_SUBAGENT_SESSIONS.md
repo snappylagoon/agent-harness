@@ -122,10 +122,13 @@ Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agent
 ### Looking at a session: `agent_session`
 
 Call `agent_session` without a target to read the current list of direct children with
-outstanding turns, including pending and suspended work. The orchestrator receives
-the same list as a turn note. An empty snapshot clears an earlier list when the
-last child ends, is closed or disappears. The tool reads the latest state during
-a turn. Resumed ACP sessions receive changed notes with the next prompt.
+outstanding turns, including pending and suspended work. Orchestrators receive
+the same list under `running_subagents` in the YAML `system_reminder` note.
+The note attaches to each new user message and includes the session ID and
+time, plus the task folder and repositories when available. An empty list clears
+an earlier roster when the last child ends, closes or disappears. The tool reads
+the latest state during a turn. Resumed ACP sessions receive the new reminder
+with the next prompt.
 
 `subagent_start` observes a committed child start. `subagent_question` observes a
 committed `agent_ask_parent` delivery. `subagent_end` observes terminal background

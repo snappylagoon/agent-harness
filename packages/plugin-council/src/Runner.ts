@@ -1,9 +1,10 @@
 import type { AiCaller } from "@agent-harness/core";
-import { newId } from "@agent-harness/core";
+import { deferred, newId } from "@agent-harness/core";
 import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
 import { z } from "zod";
 
-import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, DEFAULT_PRESET, MemberKind, presetSchema } from "./Config";
+import { builtInPreset, COUNCIL_CONTEXT_LIMIT, COUNCIL_QUESTION_LIMIT, DEFAULT_PRESET, MemberKind, presetSchema, usesDelegate } from "./Config";
+import type { CouncilReference, CouncilRoster, Member } from "./Config";
 import type { CouncilBrief, CouncilPort } from "./Port";
 import { CouncilQuestionStatus, DeliveryState, MemberStatus, RunEventKind, RunPhase, stepRun } from "./Run";
 import type { CouncilQuestion, CouncilRun, RunEvent, RunState } from "./Run";
@@ -28,6 +29,8 @@ type StartInput = {
   readonly focus: string;
   readonly context?: string;
   readonly requestId?: string;
+  readonly roster?: CouncilRoster;
+  readonly references?: readonly CouncilReference[];
 };
 
 const sessionScope = (id: string): PluginScope => ({ kind: "session", id });
@@ -35,6 +38,12 @@ const userScope = (id: string): PluginScope => ({ kind: "user", id });
 
 function limited(value: string, length: number): string {
   return value.length > length ? `${value.slice(0, length)}…` : value;
+}
+
+function memberWithModel(member: Member, model: string | null): Member {
+  if (member.model !== "") return member;
+  if (model === null) throw new Error("Choose a model on the Council card or in the chat composer.");
+  return { ...member, model };
 }
 
 function withAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
@@ -68,7 +77,7 @@ export class CouncilRunner {
     const requestId = input.requestId === undefined ? undefined : z.uuid().parse(input.requestId);
     const release = this.retain();
     try {
-      const brief = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context });
+      const brief = await port.prepare({ sessionId: input.sessionId, caller: input.caller, context, focus, ...(input.references === undefined ? {} : { references: input.references }) });
       const scope = sessionScope(input.sessionId);
       const existing = async (): Promise<boolean> => {
         if (requestId === undefined) return false;
@@ -84,16 +93,18 @@ export class CouncilRunner {
       }
       const presetId = input.presetId ?? DEFAULT_PRESET;
       const saved = await this.presets.get(presetId, [userScope(input.caller.id)]);
-      if (saved === null && brief.model === null) throw new Error("Choose a chat model or save a Council preset first.");
+      if (input.roster === undefined && saved === null && brief.model === null) throw new Error("Choose a chat model or save a Council preset first.");
       const preset = saved === null ? builtInPreset(presetId, brief.model ?? "") : presetSchema.parse(saved.data);
       if (preset === undefined) throw new Error(`Unknown Council preset: ${presetId}`);
-      const count = input.count ?? preset.count;
-      if (!Number.isInteger(count) || count < 1 || count > preset.members.length) {
-        throw new Error(`Choose between 1 and ${preset.members.length} members.`);
+      const members = input.roster?.members.map((member) => memberWithModel(member, brief.model)) ?? preset.members;
+      const count = input.roster?.members.length ?? input.count ?? preset.count;
+      if (!Number.isInteger(count) || count < 1 || count > members.length) {
+        throw new Error(`Choose between 1 and ${members.length} members.`);
       }
       const run: StoredRun = {
         id: requestId ?? newId(),
-        preset: { ...preset, count, members: preset.members.slice(0, count), minimumReplies: Math.min(count, preset.minimumReplies) },
+        preset: { ...preset, count, members: members.slice(0, count), minimumReplies: Math.min(count, preset.minimumReplies) },
+        ...(input.roster === undefined ? {} : { chair: memberWithModel(input.roster.chair, brief.model) }),
         brief,
         focus,
         contextSource: "explicit",
@@ -213,7 +224,7 @@ export class CouncilRunner {
   private async ask(active: ActiveRun, memberIndex: number, text: string, afterTurnId: string | null, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
     const question: CouncilQuestion = { id: newId(), memberIndex, text, afterTurnId, askedAt: Date.now(), status: CouncilQuestionStatus.Pending };
-    const waiting = Promise.withResolvers<string>();
+    const waiting = deferred<string>();
     this.replies.set(question.id, waiting.resolve);
     try {
       const saved = await this.update(active, (run) => {
@@ -245,7 +256,7 @@ export class CouncilRunner {
       try {
         const reply = await withAbort(signal, () => port.invoke({
           runId: run.id, origin: brief.origin, member, signal, prompt,
-          ...(member.kind === MemberKind.Agent ? { ask: (text: string, afterTurnId: string | null, toolSignal: AbortSignal) => this.ask(active, index, text, afterTurnId, AbortSignal.any([signal, toolSignal])) } : {}),
+          ...(usesDelegate(member) ? { ask: (text: string, afterTurnId: string | null, toolSignal: AbortSignal) => this.ask(active, index, text, afterTurnId, AbortSignal.any([signal, toolSignal])) } : {}),
           instructions: member.role === undefined ? preset.instructions : `${member.role}. ${preset.instructions}`,
         }));
         result = { status: MemberStatus.Completed, reply: { ...reply, text: limited(reply.text, 5000) } };
@@ -273,7 +284,7 @@ export class CouncilRunner {
     let answer;
     try {
       answer = await withAbort(signal, () => port.invoke({
-        runId: run.id, origin, signal, member: { kind: MemberKind.Model, model: run.preset.chair },
+        runId: run.id, origin, signal, member: run.chair ?? { kind: MemberKind.Model, model: run.preset.chair },
         instructions: run.preset.instructions,
         prompt: JSON.stringify({ question: run.focus, ...(context === "" ? {} : { context }), reports }),
       }));

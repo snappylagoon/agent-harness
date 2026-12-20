@@ -27,6 +27,8 @@ export type NavSlotContext = SlotFacts & { readonly activeRoute: string | null }
 export type SidebarSlotContext = SlotFacts & { readonly sessionId?: string; readonly projectId?: string };
 export type PaneSlotContext = SlotFacts & { readonly paneId?: string };
 export type SessionSlotContext = SlotFacts & { readonly sessionId: string; readonly header?: HeaderApi };
+export type ComposerPanel = { readonly label: string; readonly content: ReactNode };
+export type ComposerMenuSlotContext = SessionSlotContext & { readonly renderPanel?: (panel: ComposerPanel) => ReactNode };
 export type TurnSlotContext = SlotFacts & { readonly sessionId: string; readonly turnId: string; readonly turnState: string; readonly row?: TurnRow };
 export type ToolCallSlotContext = SlotFacts & { readonly sessionId: string; readonly turnId: string; readonly toolName: string; readonly input: unknown; readonly output: unknown };
 export type SettingsSlotContext = SlotFacts & { readonly operator?: boolean; readonly report?: unknown; readonly explainKey?: string | null };
@@ -60,7 +62,7 @@ export type SlotContexts = {
   readonly [UiSlot.TurnHistory]: TurnSlotContext;
   readonly [UiSlot.TurnStateBadge]: TurnSlotContext;
   readonly [UiSlot.TurnPartReasoning]: TurnSlotContext;
-  readonly [UiSlot.ChatComposerContextMenu]: SessionSlotContext;
+  readonly [UiSlot.ChatComposerContextMenu]: ComposerMenuSlotContext;
   readonly [UiSlot.PaletteItem]: PaletteSlotContext;
   readonly [UiSlot.AppSidebarRight]: SidebarSlotContext;
   readonly [UiSlot.AppFloating]: SlotFacts;

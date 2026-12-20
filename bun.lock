@@ -579,6 +579,7 @@
       "name": "@agent-harness/plugin-council",
       "version": "0.1.0",
       "dependencies": {
+        "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
+import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_RUN_COMMAND = "council:run";
@@ -8,16 +10,37 @@ export const COUNCIL_CONTEXT_LIMIT = 12_000;
 export const CouncilCollection = { Presets: "presets", Runs: "runs" } as const;
 export const DEFAULT_PRESET = "ask";
 export const MAX_MEMBERS = 8;
+export const COUNCIL_BOARD_MAX_MEMBERS = 6;
+export const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep] as const;
 
 export const MemberKind = { Model: "model", Agent: "agent" } as const;
 
 const label = z.string().trim().min(1).max(80);
 const address = z.string().trim().min(1).max(240);
 const role = label.optional();
-const memberSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal(MemberKind.Model), model: address, role }),
-  z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address, model: address.optional(), role }),
+const configuration = {
+  role,
+  systemPrompt: z.string().trim().max(COUNCIL_CONTEXT_LIMIT).optional(),
+  skills: z.array(address).max(16).optional(),
+  tools: z.array(z.enum(COUNCIL_READ_TOOLS)).max(COUNCIL_READ_TOOLS.length).optional(),
+};
+const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal(MemberKind.Model), model, ...configuration }),
+  z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address, model: model.optional(), ...configuration }),
 ]);
+const memberSchema = memberOf(address);
+const boardMemberSchema = memberOf(z.string().trim().max(240));
+
+export const rosterSchema = z.strictObject({
+  members: z.array(boardMemberSchema).min(1).max(COUNCIL_BOARD_MAX_MEMBERS),
+  chair: boardMemberSchema,
+});
+export const referenceSchema = z.strictObject({
+  kind: z.enum([ContextReferenceKind.Skill, ContextReferenceKind.File, ContextReferenceKind.Folder]),
+  id: z.string().min(1).max(4096),
+  label: z.string().max(4096).optional(),
+});
+export const referencesSchema = z.array(referenceSchema).max(32);
 
 export const presetSchema = z.strictObject({
   name: label,
@@ -33,6 +56,16 @@ export const presetSchema = z.strictObject({
 
 export type Preset = z.infer<typeof presetSchema>;
 export type Member = z.infer<typeof memberSchema>;
+export type CouncilRoster = z.infer<typeof rosterSchema>;
+export type CouncilReference = z.infer<typeof referenceSchema>;
+
+export function memberTools(member: Member): readonly (typeof COUNCIL_READ_TOOLS)[number][] {
+  return member.tools ?? (member.kind === MemberKind.Agent ? COUNCIL_READ_TOOLS : []);
+}
+
+export function usesDelegate(member: Member): boolean {
+  return member.kind === MemberKind.Agent || memberTools(member).length > 0;
+}
 
 export function builtInPreset(id: string, model: string): Preset | undefined {
   const common = { count: 3, chair: model, minimumReplies: 2, timeoutSeconds: 120 };

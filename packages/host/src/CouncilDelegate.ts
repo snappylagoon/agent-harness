@@ -1,23 +1,25 @@
-import { AiAgent, AiToolErrorKind, AiToolUnion, AiTurnOutcome, BuiltinTool, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, aiToolError, builtinTools } from "@agent-harness/agent";
+import { AiAgent, AiToolErrorKind, AiToolUnion, AiTurnOutcome, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, aiToolError, builtinTools } from "@agent-harness/agent";
 import { AiErrorCode, ASK_PARENT } from "@agent-harness/core";
-import { MemberKind, type CouncilInvocation, type Reply } from "@agent-harness/plugin-council";
+import { MemberKind, memberTools, usesDelegate, type CouncilInvocation, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { delegateTalkToolSpecs } from "@agent-harness/sessions";
 import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
 
-const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep] as const;
 const COUNCIL_MAX_STEPS = 24;
 const COUNCIL_MAX_SECONDS = 120;
 
 export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocation): Promise<Reply> {
-  if (input.member.kind !== MemberKind.Agent) throw new Error("Council delegate requires an agent member");
+  if (!usesDelegate(input.member)) throw new Error("Council delegate requires an agent or workspace tools");
   input.signal.throwIfAborted();
   const member = input.member;
-  const workspace = await host.sessionWorkspace({ caller: input.origin.caller, sessionId: input.origin.sessionId });
-  if (workspace.path === null || !workspace.exists) throw new Error("Council agents require an existing authorized workspace");
-  const files = builtinTools(workspace.path, { tools: COUNCIL_READ_TOOLS });
+  const tools = memberTools(member);
+  const workspace = tools.length === 0 ? null : await host.sessionWorkspace({ caller: input.origin.caller, sessionId: input.origin.sessionId });
+  if (workspace !== null && (workspace.path === null || !workspace.exists)) throw new Error("Council workspace tools require an existing authorized workspace");
+  const files = workspace?.path == null ? new AiToolUnion([]) : builtinTools(workspace.path, { tools });
+  const catalogId = member.kind === MemberKind.Agent ? member.agentId : null;
+  const name = catalogId ?? "council-member";
   const ask = input.ask;
   const runtime = ask === undefined ? files : new AiToolUnion([files, new HostedTool(delegateTalkToolSpecs(COUNCIL_MAX_SECONDS)[ASK_PARENT]!, async ({ text }, _caller, { signal }) => {
     if (typeof text !== "string" || text.trim() === "" || text.length > 8_000) {
@@ -41,22 +43,22 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         }
       };
       await validateInUnit(env);
-      if (env.agents === null || env.agentCatalog == null) throw new Error("Council agents require the catalog session runtime");
+      if (catalogId !== null && (env.agents === null || env.agentCatalog == null)) throw new Error("Council agents require the catalog session runtime");
       const parent = await loadSession(env, input.origin.sessionId, input.origin.caller, { action: SessionAction.Run });
       const config = await sessionConfigOf(env, parent);
       const runner = new SessionDelegateRunner({ ...env, delegateLifecycle: null }, { startTurn, executeTurn }, parent.id, input.origin.turnId, null, config.agent?.permissions ?? {}, undefined, {
         runtime,
-        tools: ask === undefined ? COUNCIL_READ_TOOLS : [...COUNCIL_READ_TOOLS, ASK_PARENT],
+        tools: ask === undefined ? tools : [...tools, ASK_PARENT],
         permissions: {},
         validate: () => validateInUnit(env),
         validateInUnit,
       });
       const result = await runner.run({
         delegate: {
-          name: member.agentId,
+          name,
           description: "",
-          agentId: member.agentId,
-          agent: new AiAgent(member.agentId, { model: member.model ?? parent.labels.model ?? INHERIT_MODEL, tools: [] }),
+          ...(catalogId === null ? {} : { agentId: catalogId }),
+          agent: new AiAgent(name, { model: member.model ?? parent.labels.model ?? INHERIT_MODEL, client: host.client, tools: [] }),
           maxRunning: config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES,
         },
         task: input.prompt,

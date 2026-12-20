@@ -1,11 +1,12 @@
-import { aiMessageText, isAiCallError, TurnTrigger } from "@agent-harness/core";
+import { aiMessageText, ContextReferenceKind, isAiCallError, TurnTrigger } from "@agent-harness/core";
 import { PluginCapability, requireCapability } from "@agent-harness/kernel";
-import { COUNCIL_ID, MemberKind } from "@agent-harness/plugin-council";
+import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, usesDelegate } from "@agent-harness/plugin-council";
 import type { CouncilPort } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { loadSession, SessionAction } from "@agent-harness/sessions/services";
 
 import { invokeCouncilDelegate } from "./CouncilDelegate";
+import { councilFiles, councilSkills } from "./CouncilReferences";
 import type { IHost } from "./Host";
 
 const MAX_TURNS = 12;
@@ -17,40 +18,46 @@ function safeText(value: string): string {
 export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
   const guard = () => host.kernel.lookupGuard(COUNCIL_ID);
   return {
-    prepare(input) {
+    async prepare(input) {
       requireCapability(guard(), PluginCapability.InvokeModels);
-      return host.withReadEnv(async (env) => {
+      const brief = await host.withReadEnv(async (env) => {
         const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run });
+        if (session.tenant !== host.tenant) throw new Error("Council belongs to another tenant.");
         const timelineId = session.activeTimelineId;
         if (timelineId === null) throw new Error("Open a chat before starting Council.");
         const turns = await env.uow.turns.tailOfTimeline(timelineId, MAX_TURNS);
         const last = turns.at(-1);
         const model = session.labels.model?.trim() || [...turns].reverse().find((turn) => turn.model !== null)?.model || defaultModel || null;
+        const skills = input.references?.filter((one) => one.kind === ContextReferenceKind.Skill).map((one) => one.id) ?? [];
+        const context = (input.context ?? "") + councilSkills(env, session.id, skills, input.focus);
         return {
           model,
-          context: scrubPatterns(input.context ?? "").text,
+          context: context.slice(0, COUNCIL_CONTEXT_LIMIT),
           origin: { sessionId: session.id, timelineId, turnId: last?.id ?? null, caller: input.caller },
         };
       }, "council.prepare");
+      const files = await councilFiles(host, input, input.references ?? [], COUNCIL_CONTEXT_LIMIT - brief.context.length);
+      return { ...brief, context: scrubPatterns(brief.context + files).text };
     },
     async invoke(input) {
       const { member, signal } = input;
       signal.throwIfAborted();
-      if (member.kind === MemberKind.Agent) {
+      const skills = await host.withReadEnv(async (env) => {
+        const session = await loadSession(env, input.origin.sessionId, input.origin.caller, { action: SessionAction.Run });
+        if (session.tenant !== host.tenant) throw new Error("Council belongs to another tenant.");
+        return councilSkills(env, session.id, member.skills ?? []);
+      }, "council.invoke.authorize");
+      const prompt = scrubPatterns(input.prompt + skills).text;
+      const instructions = scrubPatterns([member.systemPrompt, input.instructions].filter(Boolean).join("\n\n")).text;
+      if (usesDelegate(member)) {
         requireCapability(guard(), PluginCapability.SpawnDelegates);
-        const reply = await invokeCouncilDelegate(host, {
-          ...input, prompt: scrubPatterns(input.prompt).text, instructions: scrubPatterns(input.instructions).text,
-        });
+        const reply = await invokeCouncilDelegate(host, { ...input, prompt, instructions });
         return { ...reply, text: scrubPatterns(reply.text).text };
       }
       requireCapability(guard(), PluginCapability.InvokeModels);
-      await host.withReadEnv(async (env) => {
-        const session = await loadSession(env, input.origin.sessionId, input.origin.caller, { action: SessionAction.Run });
-        if (session.tenant !== host.tenant) throw new Error("Council belongs to another tenant.");
-      }, "council.model.authorize");
       signal.throwIfAborted();
-      const request = scrubPatterns(`${input.instructions}\n\n${input.prompt}`).text;
-      const call = host.client.text(member.model, request, { caller: input.origin.caller, maxOutputTokens: 2000 });
+      if (member.model === undefined) throw new Error("Choose a Council model.");
+      const call = host.client.text(member.model, prompt, { system: instructions, caller: input.origin.caller, maxOutputTokens: 2000 });
       const abort = () => { call.cancel(); };
       signal.addEventListener("abort", abort, { once: true });
       try {

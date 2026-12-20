@@ -25,8 +25,8 @@ import type { ActionEnv, PlusSub } from "./ClientActions";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilComposer";
 import { councilArguments } from "../council/Council";
-import type { FirstCouncilAsk } from "../council/Council";
-import { COUNCIL_CONTEXT_LIMIT, COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_RUN_COMMAND } from "@agent-harness/plugin-council/Ui";
+import type { CouncilAsk } from "../council/Council";
+import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_RUN_COMMAND } from "@agent-harness/plugin-council/Ui";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
@@ -92,12 +92,13 @@ type Chip = { readonly id: string; readonly file: File };
 
 export type ComposerProps = {
   readonly sessionId: string | null;
+  readonly projectId?: string | null;
   readonly timelineId?: string | null;
   readonly contextWindow?: number | null;
   readonly labels: Readonly<Record<string, string>> | undefined;
   readonly running: boolean;
   readonly onSend: ComposerSlotContext["send"];
-  readonly onFirstCouncil?: (ask: FirstCouncilAsk) => Promise<void>;
+  readonly onFirstCouncil?: (ask: CouncilAsk) => Promise<void>;
   readonly onStop?: () => void;
   readonly onViewAttachments?: () => void;
   readonly onStarted?: (started: Started) => void;
@@ -115,7 +116,7 @@ export type ComposerProps = {
 
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
-export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
+export function Composer({ sessionId, projectId = null, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
   const boxId = boxKey(sessionId ?? undefined);
@@ -139,6 +140,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const offerings = useOfferings();
   const model = draftModel?.value.model ?? modelChoiceOf(labels).model;
   const council = useCouncilComposer(sessionId, model);
+  const councilOpen = council.available && council.setup !== null;
   const capabilities = offerings.data?.find((one) => one.address === model)?.capabilities;
   const blocked = hostBox.files.map((file) => fileBlockReason(file, capabilities, hostBox.files)).find((reason) => reason !== null);
   useEffect(() => { setPreview({ kind: PreviewKind.Closed }); setPasteNotice(null); forgetFolderNotices(); composing.current = false; }, [boxId, forgetFolderNotices]);
@@ -345,23 +347,34 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     if (sameBox(boxId, lifetime)) add(picked);
   };
 
-  const sendCouncil = async (): Promise<void> => {
+  const messageReferences = (text: string) => referencesForSend(text, known, box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id));
+
+  const sendCouncil = async (question: string): Promise<void> => {
     const setup = council.setup;
-    if (setup === null || !council.available || readOnly || pending !== null || editing !== null || !council.presets.isSuccess) return;
-    const question = setup.question.trim();
-    const context = setup.context.trim();
-    if (question === "" || question.length > COUNCIL_QUESTION_LIMIT || context.length > COUNCIL_CONTEXT_LIMIT) return;
+    if (setup?.roster == null || !council.ready || question === "") return;
+    if (question.length > COUNCIL_QUESTION_LIMIT) {
+      notifyInfo(`Council questions can be up to ${COUNCIL_QUESTION_LIMIT} characters.`);
+      return;
+    }
+    if (chips.length > 0) {
+      notifyInfo("Remove uploads before sending to Council. You can share workspace files with @ references.");
+      return;
+    }
+    const before = readBox(boxId).draft;
+    const request = { id: setup.id, focus: question, roster: setup.roster, references: messageReferences(question) };
     dispatch({ type: PendingEventType.BeginCommand });
     let end: RunEnd = RunEnd.CommandFailed;
     try {
       if (sessionId === null) {
         if (onFirstCouncil === undefined) return;
-        await onFirstCouncil({ id: setup.id, focus: question, context, preset: council.presetId, members: council.count });
-        end = RunEnd.Done;
+        await onFirstCouncil(request);
       } else {
-        end = await runner.run({ name: COUNCIL_RUN_COMMAND, arguments: councilArguments(question, council.presetId, council.count, context) }, true);
+        const result = await client.commands.run({ sessionId, command: COUNCIL_RUN_COMMAND, arguments: councilArguments(request), confirmed: true });
+        if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to start Council.");
       }
-      if (end === RunEnd.Done && activeBox.current === boxId) council.reset();
+      end = RunEnd.Done;
+      if (readBox(boxId).draft === before) setDraft("");
+      if (activeBox.current === boxId) council.reset();
     } catch (error) {
       notifyError(error);
     } finally {
@@ -384,12 +397,23 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
     picker.close();
     const decision = decideLine(text);
-    if (decision.kind === LineKind.Run) {
-      if (council.available && (sessionId !== null || onFirstCouncil !== undefined) && (decision.line.name === COUNCIL_ID || decision.line.name === COUNCIL_RUN_COMMAND)) {
-        runner.clearFeedback();
-        if (council.open(decision.line.name === COUNCIL_ID ? decision.line.arguments : "") && !keepDraft) setDraft("");
-        return;
+    if (decision.kind === LineKind.Run && council.available && (sessionId !== null || onFirstCouncil !== undefined)
+      && (decision.line.name === COUNCIL_ID || decision.line.name === COUNCIL_RUN_COMMAND)) {
+      runner.clearFeedback();
+      council.open();
+      if (!keepDraft) {
+        const current = decideLine(draft.trim());
+        if (override === undefined) setDraft(decision.line.arguments);
+        else if (current.kind === LineKind.Run && COUNCIL_ID.startsWith(current.line.name)) setDraft(current.line.arguments);
       }
+      box.current?.focus();
+      return;
+    }
+    if (councilOpen && override === undefined) {
+      await sendCouncil(text);
+      return;
+    }
+    if (decision.kind === LineKind.Run) {
       if (!keepDraft && chips.length > 0) {
         notifyInfo("Remove attachments before running a command. Your draft and files have been kept.");
         return;
@@ -413,8 +437,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     dispatch({ type: PendingEventType.Begin, running });
     try {
       if (folderPaths.waits(text)) await folderPaths.link(text, false);
-      const drawnSkills = box.current?.editor?.pills(PillKind.Skill).map((pill) => pill.id) ?? [];
-      const references = referencesForSend(text, known, drawnSkills);
+      const references = messageReferences(text);
       await sendBox(boxId, text, chips.map((chip) => chip.file), onSend, references.length === 0 ? undefined : references);
       if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch {
@@ -432,7 +455,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
   };
 
-  const picker = usePicker({ sessionId, box, anchor, draft, setDraft, run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) });
+  const picker = usePicker({ sessionId, projectId, box, anchor, draft, setDraft, run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) });
   const skillList = useSkillList(true);
   const pickedPaths = picker.picked;
   const skillNames = skillList.data;
@@ -482,6 +505,11 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       void cancelEdit();
       return true;
     }
+    if (event.key === "Escape" && councilOpen && pending === null) {
+      event.preventDefault();
+      council.reset();
+      return true;
+    }
     return false;
   };
 
@@ -520,7 +548,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       box.current?.focus();
       return;
     }
-    const choice = choiceOf(PickerTrigger.Commands, row, row.confirm ? PickerKey.Insert : PickerKey.Choose, sessionId !== null);
+    const choice = choiceOf(PickerTrigger.Commands, row, row.confirm ? PickerKey.Insert : PickerKey.Choose, sessionId !== null || row.name === COUNCIL_ID);
     if (choice.kind === ChoiceKind.Run) {
       void submit(choice.text);
     } else {
@@ -529,9 +557,11 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
   };
 
-  const councilControls = council.available && council.setup !== null
-    ? <CouncilComposerControls council={council} disabled={readOnly || pending !== null || editing !== null} onSend={() => void sendCouncil()} />
-    : null;
+  const councilMode = councilOpen && editing === null;
+  const panel = councilMode ? {
+    label: "Council",
+    content: <CouncilComposerControls council={council} disabled={readOnly || pending !== null} />,
+  } : undefined;
 
   return (
     <form
@@ -540,12 +570,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         void submit();
       }}
     >
-      {sessionId === null ? councilControls : (
-        <ComposerContextMenu menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
-          council={councilControls}
-          queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
-          ctx={{ sessionId, sessionType, route: "chat" }} />
-      )}
+      <ComposerContextMenu menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
+        anchor={anchor} {...(panel === undefined ? {} : { panel })}
+        queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
+        {...(sessionId === null ? {} : { ctx: { sessionId, sessionType, route: "chat" } })} />
       {readOnly ? (
         <p role="note" data-slot="composer-read-only" className="mb-2 text-xs text-muted-foreground">
           {READ_ONLY_NOTE}
@@ -659,7 +687,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
                 </InputGroupButton>
               </Tip>
             )}
-            {controls.queue === "hidden" ? null : (
+            {councilMode || controls.queue === "hidden" ? null : (
               <Tip label={engine.t("app.composer.queueTip")}>
                 <InputGroupButton type="submit" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.queue")} className="rounded-(--composer-action-radius)" disabled={controls.queue === "disabled"}>
                   <ArrowUpRightIcon />
@@ -668,7 +696,13 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             )}
             {controls.stop && onStop !== undefined ? <ComposerStop onStop={onStop} /> : null}
             {pending !== PendingKind.Send && pending !== PendingKind.Queue ? null : <InputGroupButton type="button" aria-label={engine.t("app.composer.cancelSend")} onClick={() => boxSendStore(boxId).abort?.abort()}>{engine.t("app.composer.cancelSend")}</InputGroupButton>}
-            {controls.send === "hidden" ? null : (
+            {councilMode ? (
+              <Tip label="Send to Council">
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Send to Council" className="rounded-(--composer-action-radius)" disabled={readOnly || pending !== null || !council.ready || draft.trim() === ""}>
+                  <ArrowUpIcon />
+                </InputGroupButton>
+              </Tip>
+            ) : controls.send === "hidden" ? null : (
               <Tip label={engine.t("app.composer.sendTip")}>
                 <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.send")} className="rounded-(--composer-action-radius)" disabled={controls.send === "disabled"}>
                   <ArrowUpIcon />
@@ -685,7 +719,6 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           {runner.feedback.text}
         </p>
       ) : null}
-      {sessionId === null ? picker.popover : null}
       {runner.confirm.kind === ConfirmKind.Asking ? (
         <Suspense fallback={null}>
           <RunConfirm sessionId={sessionId} line={runner.confirm.line} onAnswer={runner.confirm.answer} />

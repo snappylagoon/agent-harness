@@ -104,7 +104,7 @@ export const keys = {
     treeOf: (projectId: string) => ["files", "tree", projectId] as const,
     roots: (projectId: string, sessionId: string | null = null) => ["files", "tree", projectId, "roots", sessionId] as const,
     folder: (projectId: string, path: string, sessionId: string | null = null) => ["files", "tree", projectId, "folder", sessionId, path] as const,
-    find: (sessionId: string, kind: "file" | "folder" | null, query: string) => ["files", "find", sessionId, kind, query] as const,
+    find: (scope: { readonly sessionId: string } | { readonly projectId: string }, kind: "file" | "folder" | null, query: string) => ["files", "find", scope, kind, query] as const,
     viewOf: (projectId: string) => ["files", "view", projectId] as const,
     view: (projectId: string, path: string, sessionId: string | null = null) => ["files", "view", projectId, sessionId, path] as const,
   },

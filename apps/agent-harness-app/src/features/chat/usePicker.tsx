@@ -46,6 +46,7 @@ const factsOf = (event: KeyboardEvent<HTMLElement>): KeyFacts => ({
 
 export type UsePickerOptions = {
   readonly sessionId: string | null;
+  readonly projectId?: string | null;
   readonly box: RefObject<ComposerBoxHandle | null>;
   readonly anchor: HTMLElement | null;
   readonly draft: string;
@@ -66,7 +67,7 @@ export type UsePicker = {
   readonly open: boolean;
 };
 
-export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UsePickerOptions): UsePicker {
+export function usePicker({ sessionId, projectId = null, box, anchor, draft, setDraft, run }: UsePickerOptions): UsePicker {
   const [state, dispatch] = useReducer(reducePicker, CLOSED);
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [active, setActive] = useState<{ readonly item: string; readonly list: string } | null>(null);
@@ -76,8 +77,8 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
   const [search, setSearch] = useState<SearchState>(IDLE);
   const searchRef = useRef<SearchState>(IDLE);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef({ sessionId });
-  latest.current = { sessionId };
+  const latest = useRef({ sessionId, projectId });
+  latest.current = { sessionId, projectId };
   const after = useRef<number | null>(null);
   const report = useCallback((ids: { readonly item: string; readonly list: string } | null): void => setActive((before) => (before?.item === ids?.item && before?.list === ids?.list ? before : ids)), []);
   const open = state.kind === PickerKind.Open ? state : null;
@@ -113,13 +114,14 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
         return;
       }
       const { ticket, query, scope } = effect;
-      const id = latest.current.sessionId;
-      if (id === null) {
+      const { sessionId, projectId } = latest.current;
+      const target = sessionId !== null ? { sessionId } : projectId === null ? null : { projectId };
+      if (target === null) {
         step({ type: SearchEventType.Loaded, ticket, items: [] });
         return;
       }
       const kind = scope === MentionScope.Files ? "file" : scope === MentionScope.Folders ? "folder" : null;
-      findFiles(queries, client, id, kind, query).then(
+      findFiles(queries, client, target, kind, query).then(
         (found) => step({ type: SearchEventType.Loaded, ticket, items: found.items }),
         (error: unknown) => step({ type: SearchEventType.Failed, ticket, error: error instanceof Error ? error.message : String(error) }),
       );
@@ -136,7 +138,7 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       return;
     }
     step({ type: SearchEventType.QueryChanged, query: mentionQuery, scope: mentionScope, listing: true });
-  }, [mentionScope, mentionQuery, step]);
+  }, [sessionId, projectId, mentionScope, mentionQuery, step]);
   useEffect(() => () => clearTimer(timer), []);
 
   useEffect(() => {

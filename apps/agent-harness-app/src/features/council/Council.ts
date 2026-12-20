@@ -1,11 +1,11 @@
 import { MemberKind, RunPhase } from "@agent-harness/plugin-council/Ui";
-import type { Member, RunState } from "@agent-harness/plugin-council/Ui";
+import type { CouncilRoster, Member, RunState } from "@agent-harness/plugin-council/Ui";
+import type { ContextReference } from "../../slots/Slots";
 
-export type FirstCouncilAsk = { readonly id: string; readonly focus: string; readonly context: string; readonly preset: string; readonly members: number };
+export type CouncilAsk = { readonly id: string; readonly focus: string; readonly roster: CouncilRoster; readonly references: readonly ContextReference[] };
 
-export function councilArguments(focus: string, preset: string, count: number, context: string): string {
-  const quote = (value: string) => `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-  return `preset=${quote(preset)} members=${count} focus=${quote(focus)}${context === "" ? "" : ` context=${quote(context)}`}`;
+export function councilArguments({ id, focus, roster, references }: CouncilAsk) {
+  return { request_id: id, focus, roster: JSON.stringify(roster), ...(references.length === 0 ? {} : { references: JSON.stringify(references) }) };
 }
 
 export function activeCouncil(state: RunState): boolean {

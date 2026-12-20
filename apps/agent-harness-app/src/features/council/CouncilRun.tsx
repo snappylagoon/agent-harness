@@ -58,12 +58,14 @@ function RetryCouncil({ run, sessionId }: { readonly run: CouncilRun; readonly s
 
 function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessionId: string }) {
   const members = "members" in run.state ? run.state.members : [];
+  const answer = run.state.phase === RunPhase.Completed ? run.state.answer : null;
+  const chairSessionId = answer?.childSessionId;
   return <div className="space-y-4 text-sm">
     <div className="flex flex-wrap items-center gap-3"><RunSummary run={run} /><StopCouncil run={run} sessionId={sessionId} /><RetryCouncil run={run} sessionId={sessionId} /></div>
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-      <dt>Preset</dt><dd>{run.preset.name}</dd>
+      {run.chair === undefined ? <><dt>Preset</dt><dd>{run.preset.name}</dd></> : null}
       <dt>Question</dt><dd className="break-words">{run.focus || "Current discussion"}</dd>
-      <dt>Chair</dt><dd>{run.preset.chair}</dd>
+      <dt>Chair</dt><dd>{run.chair === undefined ? run.preset.chair : memberLabel(run.chair)}</dd>
       <dt>Minimum replies</dt><dd>{run.preset.minimumReplies}</dd>
       <dt>Deadline</dt><dd>{run.preset.timeoutSeconds} seconds</dd>
     </dl>
@@ -81,7 +83,12 @@ function RunBody({ run, sessionId }: { readonly run: CouncilRun; readonly sessio
         </> : state?.status === MemberStatus.Failed ? <p role="alert">{state.reason}</p> : null}
       </section>;
     })}
-    {run.state.phase === RunPhase.Completed ? <section className="space-y-2"><h3 className="font-medium">Council answer</h3><Markdown>{run.state.answer.text}</Markdown>{run.state.answer.costUsd === undefined ? null : <p className="text-xs">Chair usage: ${run.state.answer.costUsd.toFixed(4)}</p>}</section> : null}
+    {answer === null ? null : <section className="space-y-2">
+      <h3 className="font-medium">Council answer</h3>
+      <Markdown>{answer.text}</Markdown>
+      {answer.costUsd === undefined ? null : <p className="text-xs">Chair usage: ${answer.costUsd.toFixed(4)}</p>}
+      {chairSessionId === undefined ? null : <button type="button" className="underline" onClick={() => navigate(`${SESSIONS_ROUTE}/${encodeURIComponent(chairSessionId)}`)}>Open chair session</button>}
+    </section>}
   </div>;
 }
 

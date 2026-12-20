@@ -3,7 +3,7 @@ import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 import type { Context, ICommandContext, ICommandEntry } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 
-import { COUNCIL_ID, COUNCIL_REPLY_COMMAND, COUNCIL_RUN_COMMAND, CouncilCollection } from "./Config";
+import { COUNCIL_ID, COUNCIL_REPLY_COMMAND, COUNCIL_RUN_COMMAND, CouncilCollection, referencesSchema, rosterSchema } from "./Config";
 import type { CouncilPort } from "./Port";
 import { CouncilRunner } from "./Runner";
 
@@ -41,6 +41,8 @@ export default definePlugin({
             focus: typeof values.focus === "string" ? values.focus : "",
             ...(typeof values.context === "string" ? { context: values.context } : {}),
             ...(typeof values.request_id === "string" ? { requestId: values.request_id } : {}),
+            ...(typeof values.roster === "string" ? { roster: rosterSchema.parse(JSON.parse(values.roster)) } : {}),
+            ...(typeof values.references === "string" ? { references: referencesSchema.parse(JSON.parse(values.references)) } : {}),
           });
           return { ok: true, message: "Council running", effects: [runId] };
         } catch (error) {
@@ -56,6 +58,8 @@ export default definePlugin({
         { name: "members", description: "Number of members", type: "number", required: false },
         { name: "context", description: "Context selected for this question", type: "string", required: false },
         { name: "request_id", description: "Idempotency key for starting Council", type: "string", required: false },
+        { name: "roster", description: "Council members and chair configuration", type: "string", required: false },
+        { name: "references", description: "Selected context references", type: "string", required: false },
         focus,
       ],
     };

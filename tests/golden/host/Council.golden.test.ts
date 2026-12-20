@@ -1,7 +1,11 @@
 // G66 (offline): a held Council run leaves the session free, then delivers its answer.
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { AiCallerSchema, aiMessageText, newId } from "@agent-harness/core";
+import { BuiltinTool, WorkspaceAccess } from "@agent-harness/agent";
+import { AiCallerSchema, ContextReferenceKind, aiMessageText, newId } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import { CouncilQuestionStatus, MemberKind, MemberStatus, RunEventKind, RunPhase, stepRun, type CouncilRun, type RunEvent, type RunState } from "@agent-harness/plugin-council";
 import { sessionTurnStateTerminal } from "@agent-harness/sessions";
@@ -99,6 +103,62 @@ test("Council can deliver the first entry in a new chat", async () => {
     expect(first.messages.map(({ message }) => aiMessageText(message)).join("\n")).toContain("</council_result>");
   } finally {
     await host.dispose();
+  }
+}, 20_000);
+
+test("a Council board uses its selected input and executes the configured chair", async () => {
+  const host = await openCouncilHost();
+  const folder = mkdtempSync(join(tmpdir(), "council-board-"));
+  const workspace = join(folder, "workspace");
+  const projectRepo = join(folder, "repo");
+  mkdirSync(workspace);
+  mkdirSync(projectRepo);
+  writeFileSync(join(workspace, "selected.txt"), "selected file content");
+  writeFileSync(join(projectRepo, "repo.txt"), "selected granted file content");
+  writeFileSync(join(folder, "outside.txt"), "outside file content");
+  const workspaceOf = spyOn(host, "sessionWorkspace").mockResolvedValue({ path: workspace, exists: true });
+  const reachOf = spyOn(host, "sessionReach").mockResolvedValue([{ path: projectRepo, access: WorkspaceAccess.Ask }]);
+  const calls = spyOn(host.client, "text");
+  try {
+    const root = host.kernel.root;
+    root.skills.register("shared-fixture", { description: "Selected in the composer", render: () => "shared skill content" }, root);
+    root.skills.register("member-fixture", { description: "Selected on the member card", render: () => "member skill content" }, root);
+    const { session } = await host.createSession({ caller, labels: { model: "fake:scripted" } });
+    const scope = { caller, sessionId: session.id };
+    const chair = { kind: MemberKind.Model, model: "fake:scripted", tools: [BuiltinTool.FileRead], systemPrompt: "Summarize the reports." };
+    const result = await host.runCommand({ ...scope, command: "council:run", confirmed: true, arguments: {
+      focus: "Check the deployment",
+      roster: JSON.stringify({ members: [{ kind: MemberKind.Model, model: "", skills: ["member-fixture"], systemPrompt: "Look for risks." }], chair }),
+      references: JSON.stringify([
+        { kind: ContextReferenceKind.File, id: "selected.txt" },
+        { kind: ContextReferenceKind.File, id: join(projectRepo, "repo.txt") },
+        { kind: ContextReferenceKind.File, id: "../outside.txt" },
+        { kind: ContextReferenceKind.Skill, id: "shared-fixture" },
+      ]),
+    } });
+    if (result.kind !== "action" || !result.ok || result.effects[0] === undefined) throw new Error("Council did not start");
+    const run = await until(async () => {
+      const { data } = await host.pluginDataGet({ ...scope, plugin: "council", collection: "runs", scopeKind: "session", scopeId: session.id, id: result.effects[0]! });
+      const record = data as unknown as CouncilRun;
+      if (record.state.phase === RunPhase.Failed) throw new Error(`Council failed: ${record.state.failure.kind}`);
+      return record.state.phase === RunPhase.Completed ? record : undefined;
+    });
+    expect(run.chair).toEqual(chair);
+    expect(run.state).toMatchObject({ answer: { childSessionId: expect.any(String) } });
+    const [address, question, options] = calls.mock.calls[0]!;
+    expect(address).toBe("fake:scripted");
+    expect(question).toContain("selected file content");
+    expect(question).toContain("selected granted file content");
+    expect(question).toContain("shared skill content");
+    expect(question).toContain("member skill content");
+    expect(question).not.toContain("outside file content");
+    expect(options?.system).toContain("Look for risks.");
+  } finally {
+    calls.mockRestore();
+    reachOf.mockRestore();
+    workspaceOf.mockRestore();
+    await host.dispose();
+    rmSync(folder, { recursive: true, force: true });
   }
 }, 20_000);
 

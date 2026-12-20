@@ -5,7 +5,7 @@ import { assertNever } from "@agent-harness/client-sdk";
 
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Popover, PopoverContent } from "@/components/ui/popover";
+import { ComposerContextMenuPanel } from "./ComposerContextMenuPanel";
 import { Spinner } from "@/components/ui/spinner";
 import { LoadState, isLoaded } from "../../client/LoadState";
 import { SearchViewKind } from "./MentionSearchState";
@@ -58,26 +58,19 @@ export default function ComposerContextMenuPicker({ anchor, trigger, source, que
   useEffect(() => () => onActive(null), [onActive]);
 
   return (
-    <Popover open>
-      <PopoverContent
-        id={popupId}
-        anchor={anchor}
-        side="top"
-        align="start"
-        sideOffset={8}
-        initialFocus={source === PickerSource.Shortcut}
-        finalFocus={false}
-        aria-label={LABEL[trigger]}
-        className="w-(--anchor-width) max-w-[calc(100vw-2rem)] gap-0 p-0"
-        onMouseDown={(event) => {
-          if (!(event.target instanceof HTMLInputElement)) {
-            event.preventDefault();
-          }
-        }}
-      >
-        <PickerBody trigger={trigger} source={source} query={query} rows={rows} lists={lists} search={search} onRetry={onRetry} selected={selected} listRef={list} onQuery={onQuery} onChoose={onChoose} onSearchKeyDown={onSearchKeyDown} onSearchBlur={onSearchBlur} />
-      </PopoverContent>
-    </Popover>
+    <ComposerContextMenuPanel
+      id={popupId}
+      anchor={anchor}
+      label={LABEL[trigger]}
+      initialFocus={source === PickerSource.Shortcut}
+      onMouseDown={(event) => {
+        if (!(event.target instanceof HTMLInputElement)) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <PickerBody trigger={trigger} source={source} query={query} rows={rows} lists={lists} search={search} onRetry={onRetry} selected={selected} listRef={list} onQuery={onQuery} onChoose={onChoose} onSearchKeyDown={onSearchKeyDown} onSearchBlur={onSearchBlur} />
+    </ComposerContextMenuPanel>
   );
 }
 

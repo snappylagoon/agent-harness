@@ -1,4 +1,4 @@
-import type { Preset } from "./Config";
+import type { Member, Preset } from "./Config";
 
 export const RunPhase = {
   Queued: "queued",
@@ -57,6 +57,7 @@ export type CouncilQuestion = {
 export interface CouncilRun {
   readonly id: string;
   readonly preset: Preset;
+  readonly chair?: Member;
   readonly focus: string;
   readonly brief: { readonly context: string; readonly origin?: { readonly timelineId: string; readonly turnId: string | null } };
   readonly contextSource?: "explicit";

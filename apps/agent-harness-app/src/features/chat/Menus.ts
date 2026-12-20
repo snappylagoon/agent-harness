@@ -35,10 +35,10 @@ export function usePluginList(enabled: boolean) {
   return useQuery({ queryKey: keys.commands.plugins, queryFn: async () => (await client.plugins.list({})).items, enabled });
 }
 
-export function findFiles(queries: QueryClient, client: AgentClient, sessionId: string, kind: "file" | "folder" | null, query: string) {
+export function findFiles(queries: QueryClient, client: AgentClient, scope: Parameters<typeof keys.files.find>[0], kind: "file" | "folder" | null, query: string) {
   return queries.fetchQuery({
-    queryKey: keys.files.find(sessionId, kind, query),
-    queryFn: () => client.files.find({ sessionId, query, ...(kind === null ? {} : { kind }) }),
+    queryKey: keys.files.find(scope, kind, query),
+    queryFn: () => client.files.find({ ...scope, query, ...(kind === null ? {} : { kind }) }),
     staleTime: 0,
     retry: false,
   });

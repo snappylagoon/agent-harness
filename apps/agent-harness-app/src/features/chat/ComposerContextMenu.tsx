@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import type { SessionSlotContext } from "../../slots/Slots";
+import type { ComposerPanel, SessionSlotContext } from "../../slots/Slots";
 import type { AnswerDuration } from "../approvals/Approvals";
 import { AskKind } from "./ComposerContextMenuAsk";
 import type { OpenAsk, Reply } from "./ComposerContextMenuAsk";
@@ -10,6 +10,7 @@ import { ComposerContextMenuApproval } from "./ComposerContextMenuApproval";
 import { ComposerContextMenuQuestion } from "./ComposerContextMenuQuestion";
 import { MenuKind, heldOfMenu, showsPicker } from "./ComposerContextMenuState";
 import type { MenuState } from "./ComposerContextMenuState";
+import { ComposerContextMenuPanel } from "./ComposerContextMenuPanel";
 
 
 export type AskAnswer =
@@ -23,11 +24,12 @@ export type ComposerContextMenuProps = {
   readonly onFolderChosen?: (path: string) => Promise<void>;
   readonly picker: ReactNode;
   readonly queue?: ReactNode;
-  readonly council?: ReactNode;
-  readonly ctx: SessionSlotContext;
+  readonly anchor: HTMLElement | null;
+  readonly panel?: ComposerPanel;
+  readonly ctx?: SessionSlotContext;
 };
 
-export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, council, ctx }: ComposerContextMenuProps) {
+export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, anchor, panel, ctx }: ComposerContextMenuProps) {
   const held = heldOfMenu(menu);
   const holds = held !== null && ask !== null && ask.askId === held.askId;
   const card = (): ReactNode => {
@@ -40,13 +42,16 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
       <ComposerContextMenuQuestion key={ask.askId} ask={ask} {...(onFolderChosen === undefined ? {} : { onFolderChosen })} onAnswer={(replies) => onAnswer(ask, { kind: AskKind.Question, replies })} />
     );
   };
+  const renderPanel = ({ label, content }: ComposerPanel) => holds || showsPicker(menu) ? null : (
+    <ComposerContextMenuPanel anchor={anchor} label={label}>{content}</ComposerContextMenuPanel>
+  );
   return (
     <div data-slot="chat-composer-context-menu" data-menu={menu.kind} className="mb-2 flex flex-col gap-2 empty:hidden">
       {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
       {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
       {showsPicker(menu) ? picker : null}
-      {holds || showsPicker(menu) ? null : council}
-      <Slot slot={UiSlot.ChatComposerContextMenu} ctx={ctx} />
+      {panel === undefined ? null : renderPanel(panel)}
+      {ctx === undefined ? null : <Slot slot={UiSlot.ChatComposerContextMenu} ctx={panel === undefined ? { ...ctx, renderPanel } : ctx} />}
     </div>
   );
 }

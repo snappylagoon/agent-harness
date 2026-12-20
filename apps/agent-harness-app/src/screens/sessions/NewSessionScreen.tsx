@@ -37,7 +37,8 @@ import { dispatchTaskFolderPick, useTaskFolderPick } from "../../features/chat/T
 import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState";
 import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
-import type { FirstCouncilAsk } from "../../features/council/Council";
+import type { CouncilAsk } from "../../features/council/Council";
+import { councilArguments } from "../../features/council/Council";
 
 
 type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
@@ -80,10 +81,11 @@ export function NewSessionScreen() {
     navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
   };
 
-  const startCouncil = async ({ id, ...ask }: FirstCouncilAsk): Promise<void> => {
+  const startCouncil = async (ask: CouncilAsk): Promise<void> => {
+    const { id } = ask;
     const { session } = await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey: id, sessionId: id });
     seedSession(queries, session, project);
-    const result = await client.commands.run({ sessionId: session.id, command: COUNCIL_RUN_COMMAND, arguments: { ...ask, request_id: id }, confirmed: true });
+    const result = await client.commands.run({ sessionId: session.id, command: COUNCIL_RUN_COMMAND, arguments: councilArguments(ask), confirmed: true });
     if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to start Council.");
     void recordModel(client, session).catch((error: unknown) => void notifyError(error));
     if (active.current) {
@@ -190,7 +192,7 @@ export function NewSessionScreen() {
         )}
       </div>
       <ComposerDock dockRef={dock.ref}>
-        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} onFirstCouncil={startCouncil} />
+        <ComposerSlot onTestChatMessages={() => setView(LandingView.Preview)} sessionId={null} projectId={project} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} draftHarness={{ value: harness, onChange: setHarness }} onSend={send} onFirstCouncil={startCouncil} />
       </ComposerDock>
     </section>
   );

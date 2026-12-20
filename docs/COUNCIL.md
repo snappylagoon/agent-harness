@@ -1,6 +1,8 @@
 # Council
 
-Use `/council` in an open chat or from **New session** to open setup. Text after the command prefills the **Question** field. Choose a preset and member count, and paste any messages or notes you want to share into **Context**. Council gets the question and the context you supply. **Send to Council** creates the chat if needed and starts the run in the background. You can continue chatting and use **Stop Council** to cancel the run.
+Use `/council` in an open chat or from **New session** to open the Council board above the composer. Add or remove up to six member columns and configure the chair in the bottom row. On each card choose a model or a catalog agent, a system prompt, skills, and read-only tools. The board starts with your saved **Ask** defaults.
+
+Write your question in the chat composer. Text following `/council` stays in the draft. Use `$` to select skills and `@` to select workspace files or folders for Council. **Send to Council** submits the draft and its selected references, creates the chat if needed, and starts the run in the background. You can keep chatting and use **Stop Council** to cancel the run.
 
 **Starting Council** appears in the transcript as an expandable tool row with the submitted input. If an agent member needs clarification, **Question from Council** appears in the transcript. Use **Reply to Council** to send the answer to that member while the main chat stays available. The chair's **Message from Council** arrives in the same chat with **View run**. Open it to see each member's reply, status, and child session when the member is an agent.
 
@@ -13,9 +15,9 @@ Use `/council` in an open chat or from **New session** to open setup. Text after
 | Code Plan | Read-only agents | Implementation plan with file references |
 | Code Review | Read-only agents | Deduplicated findings ranked by severity |
 
-Choose a chair model and an ordered roster in **Settings → Council**. A run uses the first N members in its preset. Selection in the composer applies to that run. Each run saves its question, supplied context, and preset.
+Choose a chair model and an ordered roster in **Settings → Council**. Edits to the board apply to the current run. Each run saves its question, resolved context, and roster.
 
-Agent members use an existing authorized workspace and the internal harness. They can read files, use glob and grep, and ask the person for clarification. Model members make tool-free calls through the host catalogue. The chair sees role labels and replies. The run details show member identities and reported costs.
+Cards with tools and catalog agents run in the internal harness with a confined workspace. Council tools are file read, glob, and grep. Members in child sessions can ask for clarification. A model card with no tools uses a completion through the host catalogue. The chair sees role labels and replies. Run details show identities, child sessions, and reported costs.
 
 The chair starts after the members settle or the deadline expires. If too few members reply, Council shows the failure and saves any replies. If the chair fails, retry it with the saved replies. If the answer is ready but hasn't reached the chat, use **Send answer** in the run details. Stopping a chat turn leaves Council running.
 

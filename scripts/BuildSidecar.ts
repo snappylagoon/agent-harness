@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { WORKERS } from "../packages/core/src/Workers";
 import { gitBuildId, givenBuildId } from "../apps/agent-harness-api/src/Version";
@@ -53,6 +53,7 @@ const bundle = (entrypoints: string[], entryName: string): Promise<Bun.BuildOutp
   entrypoints,
   naming: { entry: entryName, asset: "assets/[name]-[hash].[ext]" },
   ...(scripted ? { target: "bun" as const, outdir: dirname(resolve(outfile)) } : { compile: { target, outfile: resolve(outfile) } }),
+  ...(flag("--record-inputs") ? { metafile: true } : {}),
   minify: flag("--minify"),
   sourcemap: flag("--sourcemap") ? "inline" : "none",
   define: { __ANTIGRAVITY_RUNTIME__: JSON.stringify(scripted ? antigravityBuildRuntime() : null), __CODEX_RUNTIME__: JSON.stringify(scripted ? codexBuildRuntime() : null), __BUILD_ID__: JSON.stringify(buildId), __DEV_PORT__: JSON.stringify(scripted && /^\d{1,5}$/.test(process.env["AGENT_HARNESS_DEV_PORT"] ?? "") ? process.env["AGENT_HARNESS_DEV_PORT"] : ""), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : "") },
@@ -83,6 +84,12 @@ for (const pass of passes) {
 const result = { outputs: [...new Map(passes.flatMap((pass) => pass.outputs).map((output) => [resolve(output.path), output])).values()] };
 if (scripted) {
   const root = dirname(resolve(outfile));
+  if (flag("--record-inputs")) {
+    const bootstrap = await Bun.build({ entrypoints: [import.meta.path], target: "bun", external: ["playwright-core"], metafile: true, throw: false });
+    const inputs = [...passes, bootstrap].map(pass => (pass as Bun.BuildOutput & { metafile?: { inputs?: Record<string, unknown> } }).metafile?.inputs);
+    const paths = bootstrap.success && inputs.every(Boolean) ? [addon, ...inputs.flatMap(one => Object.keys(one ?? {}))] : null;
+    writeFileSync(join(root, ".build-inputs.json"), JSON.stringify(paths));
+  }
   const files = result.outputs.map(output => {
     const path = resolve(output.path), name = relative(root, path).replaceAll("\\", "/");
     if (isAbsolute(name) || name.startsWith("..") || !statSync(path).isFile()) throw new Error("script asset escaped output");

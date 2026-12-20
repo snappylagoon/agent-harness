@@ -1,5 +1,6 @@
-import { cpSync, existsSync, lstatSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { treeDigest } from "./ManagedPreparationCache";
 
 export const ACTIVE_MANAGED_DIRECTORY = "active";
 
@@ -11,6 +12,8 @@ export function stageActiveManagedGeneration(cache: string, descriptor: { readon
   if (!lstatSync(source).isDirectory()) throw new Error("managed_active_generation_refused");
 
   const active = join(root, ACTIVE_MANAGED_DIRECTORY);
+  const install = JSON.stringify(descriptor);
+  if (isAlreadyStaged(active, source, descriptor.directory, install)) return;
   const staging = mkdtempSync(join(root, "active-stage-"));
   const replacement = join(staging, ACTIVE_MANAGED_DIRECTORY);
   const previous = join(staging, "previous");
@@ -24,7 +27,7 @@ export function stageActiveManagedGeneration(cache: string, descriptor: { readon
         return true;
       },
     });
-    writeFileSync(join(replacement, "install.json"), JSON.stringify(descriptor), { flag: "wx" });
+    writeFileSync(join(replacement, "install.json"), install, { flag: "wx" });
 
     if (existsSync(active)) {
       renameSync(active, previous);
@@ -42,5 +45,18 @@ export function stageActiveManagedGeneration(cache: string, descriptor: { readon
     keepPrevious = false;
   } finally {
     if (!keepPrevious) rmSync(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
+}
+
+function isAlreadyStaged(active: string, source: string, version: string, install: string): boolean {
+  try {
+    if (!lstatSync(active).isDirectory() || !lstatSync(join(active, "install.json")).isFile()) return false;
+    const entries = readdirSync(active);
+    return entries.length === 2 && entries.includes(version)
+      && readFileSync(join(active, "install.json"), "utf8") === install
+      && lstatSync(join(active, version)).isDirectory()
+      && treeDigest(join(active, version)) === treeDigest(source);
+  } catch {
+    return false;
   }
 }

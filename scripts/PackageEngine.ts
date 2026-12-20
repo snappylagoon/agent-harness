@@ -54,6 +54,7 @@ export async function packageEngine(
   target: string = `${process.platform}-${process.arch}`,
   packages: Readonly<Record<string, string>> = ENGINE_PACKAGES,
   workerEntry: string | null = join(root, ENGINE_WORKER_ENTRY),
+  recordInputs?: (paths: readonly string[] | null) => void,
 ): Promise<string | null> {
   const plan = planEngine(root, target, packages);
   if (plan === null) {
@@ -74,8 +75,10 @@ export async function packageEngine(
     cpSync(item.dir, to, { recursive: true, dereference: true });
   }
   if (workerEntry !== null) {
-    const built = await Bun.build({ entrypoints: [workerEntry], outdir: folder, naming: "worker.js", target: "bun", external: ["transcribe-cpp", "koffi"] });
+    const built = await Bun.build({ entrypoints: [workerEntry], outdir: folder, naming: "worker.js", target: "bun", external: ["transcribe-cpp", "koffi"], ...(recordInputs === undefined ? {} : { metafile: true }) });
     if (!built.success) throw new Error(`speech engine: the worker did not build: ${built.logs.map(String).join("; ")}`);
+    const inputs = (built as Bun.BuildOutput & { metafile?: { inputs?: Record<string, unknown> } }).metafile?.inputs;
+    recordInputs?.(inputs === undefined ? null : Object.keys(inputs));
   }
   console.log(`speech engine: ${plan.packages.map((item) => item.name).join(", ")}${workerEntry === null ? "" : ", worker.js"} -> ${folder}`);
   return folder;

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACTIVE_MANAGED_DIRECTORY, stageActiveManagedGeneration } from "@agent-harness/app-scripts/ManagedActiveResources";
@@ -39,4 +39,18 @@ test("an unavailable generation leaves the published generation intact", () => {
   stageActiveManagedGeneration(root, { directory: first });
   expect(() => stageActiveManagedGeneration(root, { directory: second })).toThrow();
   expect(readdirSync(join(root, ACTIVE_MANAGED_DIRECTORY)).sort()).toEqual([first, "install.json"].sort());
+});
+
+test("staging the same verified generation preserves its manifest timestamp", () => {
+  const root = cache(first);
+  const descriptor = { directory: first };
+  stageActiveManagedGeneration(root, descriptor);
+  const install = join(root, ACTIVE_MANAGED_DIRECTORY, "install.json");
+  utimesSync(install, new Date(0), new Date(0));
+  const timestamp = statSync(install).mtimeMs;
+  stageActiveManagedGeneration(root, descriptor);
+  expect(statSync(install).mtimeMs).toBe(timestamp);
+  writeFileSync(join(root, ACTIVE_MANAGED_DIRECTORY, first, "engine", "script.js"), "damaged");
+  stageActiveManagedGeneration(root, descriptor);
+  expect(readFileSync(join(root, ACTIVE_MANAGED_DIRECTORY, first, "engine", "script.js"), "utf8")).toBe(first);
 });

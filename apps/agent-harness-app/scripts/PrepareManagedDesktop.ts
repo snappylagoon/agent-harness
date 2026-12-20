@@ -4,8 +4,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { devAwsEnv, devPortEnv, modelSource } from "./ModelSource";
 import { stageActiveManagedGeneration } from "./ManagedActiveResources";
+import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
-import { packageEngine } from "../../../scripts/PackageEngine";
+import { ENGINE_WORKER_ENTRY, packageEngine, planEngine } from "../../../scripts/PackageEngine";
 import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
 import { codexBuildEnvironment } from "../../../packages/harnesses/src/codex/Runtime";
 
@@ -15,32 +16,71 @@ const resources = join(native, "resources/managed"), stage = join(resources, `st
 mkdirSync(stage, { recursive: true });
 const start = Date.now();
 const progress = (step: string) => console.log(`managed preparation ${step} elapsed=${Math.round((Date.now() - start) / 1000)}s`);
+const buildEnv = { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd` };
 async function run(step: string, program: string, args: string[], compilerSource?: string, extraEnv: Record<string, string> = {}) {
   progress(step);
-  const child = Bun.spawn([program, ...args], { cwd: root, env: { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd`, ...(compilerSource ? { NORMAL_PROVIDER_BUILD_SOURCE: compilerSource } : {}), ...extraEnv }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
+  const child = Bun.spawn([program, ...args], { cwd: root, env: { ...buildEnv, ...(compilerSource ? { NORMAL_PROVIDER_BUILD_SOURCE: compilerSource } : {}), ...extraEnv }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
   const timer = setInterval(() => progress(step), 10000);
   const deadline = setTimeout(() => { console.error(`STALE: ${step}`); child.kill(); }, 120000);
   try { if (await child.exited !== 0) throw new Error(`managed preparation failed: ${step}`); } finally { clearInterval(timer); clearTimeout(deadline); }
 }
-const hash = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+const hash = fileDigest;
 const asset = (path: string) => ({ path: path.replaceAll("\\", "/"), digest: hash(join(stage, path)), bytes: Bun.file(join(stage, path)).size });
 const buildId = gitBuildId(root);
+const runtimeDigest = hash(process.execPath);
+const cache = new ManagedPreparationCache(root, join(resources, "build-cache"));
+const cacheStep = async (name: string, key: unknown, build: (output: string) => Promise<readonly string[] | null>): Promise<void> => {
+  const result = await cache.stage(name, key, stage, build);
+  progress(`${name}: ${result}`);
+};
+const workspacePaths = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+  "apps", "packages", "scripts", "config", "patches", "bun.lock", "bunfig.toml", "package.json", "tsconfig.json"], { cwd: root, timeout: 10000 });
+if (workspacePaths.exitCode !== 0) throw new Error("managed_cache_workspace_unavailable");
+const inventory = [...new Set(workspacePaths.stdout.toString().split("\0").filter(Boolean))].sort();
+const resolverFiles = inventory.filter(path => /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|bunfig\.toml|bun\.lock|\.npmrc)$/.test(path));
+const workspaceKey = buildKey([inventory, resolverFiles.map(path => {
+  const file = join(root, path);
+  return [path, existsSync(file) ? hash(file) : null];
+})]);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
-  mkdirSync(join(stage, role));
-  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {});
+  const extraEnv = role === "engine" ? { ...devAwsEnv(process.env), ...devPortEnv(process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {};
+  await cacheStep(role, [buildId, workspaceKey, process.execPath, runtimeDigest, entry, extraEnv], async output => {
+    mkdirSync(join(output, role));
+    await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(output, role, `${role}.js`), "--script", "--minify", "--record-inputs", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, extraEnv);
+    const report = join(output, role, ".build-inputs.json");
+    const inputs = JSON.parse(readFileSync(report, "utf8")) as string[] | null;
+    rmSync(report);
+    return inputs;
+  });
 }
 for (const name of ["model_labs.yaml", "model_providers.yaml"] as const) copyFileSync(modelSource(root, name, process.env), join(stage, "engine", name));
 copyFileSync(join(root, "config", "system_prompt.md"), join(stage, "engine", "system_prompt.md"));
 progress("copy measured Bun runtime");
 mkdirSync(join(stage, "runtime")); copyFileSync(process.execPath, join(stage, "runtime/bun.exe"));
-progress("package speech engine");
-const engineFolder = await packageEngine(root, stage);
+const speech = planEngine(root, "win32-x64");
+if (speech !== null) {
+  const packageInputs = speech.packages.map(item => [item.name, treeDigest(item.dir)]);
+  const workerInputs = [ENGINE_WORKER_ENTRY, "packages/host/src/speech/Catalogue.ts", "scripts/PackageEngine.ts", "bun.lock"];
+  await cacheStep("speech", [runtimeDigest, speech.target, packageInputs, buildKey(inventory), workerInputs.map(path => hash(join(root, path)))], async output => {
+    progress("package speech engine");
+    let inputs: readonly string[] | null = null;
+    await packageEngine(root, output, speech.target, undefined, undefined, paths => { inputs = paths; });
+    return inputs;
+  });
+}
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
-const speechFiles = engineFolder === null ? [] : walk(join(stage, "speech-engine")).map(file => asset(relative(stage, file))).sort((a, b) => a.path.localeCompare(b.path));
-await run("compile native owner", join(homedir(), ".cargo/bin/rustc.exe"), ["--edition", "2021", "-O", join(root, "scripts/selfedit/PromotionLease.rs"), "-o", join(stage, "owner.exe")]);
+const speechFiles = speech === null ? [] : walk(join(stage, "speech-engine")).map(file => asset(relative(stage, file))).sort((a, b) => a.path.localeCompare(b.path));
+const rustc = join(homedir(), ".cargo/bin/rustc.exe");
+const toolchain = Bun.spawnSync([rustc, "--version", "--verbose"], { cwd: root, env: buildEnv, timeout: 10000 });
+if (toolchain.exitCode !== 0) throw new Error("managed_cache_toolchain_unavailable");
+const nativeInputs = [toolchain.stdout.toString(), buildEnv, treeDigest(join(native, "src")), treeDigest(join(root, "scripts/selfedit"), name => name.endsWith(".rs"))];
+await cacheStep("native-owner", nativeInputs, async output => {
+  await run("compile native owner", rustc, ["--edition", "2021", "-O", join(root, "scripts/selfedit/PromotionLease.rs"), "-o", join(output, "owner.exe")]);
+  return [];
+});
 const closure = (role: "driver" | "engine") => {
   const value = JSON.parse(readFileSync(join(stage, role, `${role}.js.manifest.json`), "utf8"));
-  if (value.version !== 1 || value.tier !== "trusted_bun_script" || value.runtime.digest !== hash(process.execPath)) throw new Error("managed_closure_refused");
+  if (value.version !== 1 || value.tier !== "trusted_bun_script" || value.runtime.digest !== runtimeDigest) throw new Error("managed_closure_refused");
   const assets = [...value.assets, ...(role === "engine" ? ["model_labs.yaml", "model_providers.yaml", "system_prompt.md"].map(name => ({ ...asset(`engine/${name}`), path: name })) : [])];
   return { buildId: value.buildId as string, entry: asset(`${role}/${role}.js`), assets };
 };
@@ -64,7 +104,10 @@ const buildSource=join(stage,"normal-build.rs");
 const appIdentifier=(JSON.parse(readFileSync(join(native,"tauri.conf.json"),"utf8")) as {identifier:string}).identifier;
 if(appIdentifier!=="com.agentharness.desktop")throw new Error("managed_application_identity_refused");
 writeFileSync(buildSource,`pub const BUILD_ID:&str=${JSON.stringify(engine.buildId)};\npub const REFERENCES:&str=${JSON.stringify(referenceWire)};\npub const APP_IDENTIFIER:&str=${JSON.stringify(appIdentifier)};\npub const HELPER_DIGEST:&str=${JSON.stringify(helper.digest)};\npub const RUNTIME:(&str,&str,u64)=${rustFile(runtime)};\npub const ENTRY:(&str,&str,u64)=${rustFile(engine.entry)};\npub const ASSETS:&[(&str,&str,u64)]=&[${engineAssets.map(rustFile).join(",")}];\n`,{flag:"wx"});
-await run("compile fixed normal outer",join(homedir(),".cargo/bin/rustc.exe"),["--edition","2021","-O",join(root,"scripts/selfedit/ManagedDesktopOuter.rs"),"-o",join(stage,"normal-outer.exe")],buildSource);
+await cacheStep("normal-outer", [nativeInputs, hash(buildSource)], async output => {
+  await run("compile fixed normal outer", rustc, ["--edition", "2021", "-O", join(root, "scripts/selfedit/ManagedDesktopOuter.rs"), "-o", join(output, "normal-outer.exe")], buildSource);
+  return [];
+});
 rmSync(buildSource);
 const normalOuter=asset("normal-outer.exe");
 writeFileSync(join(stage,"normal-engine.json"),JSON.stringify({version:1,kind:"normal_desktop_engine",buildId:engine.buildId,outer:normalOuter,runtime,entry:engine.entry,assets:engineAssets,references}),{flag:"wx"});

@@ -1,15 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { attachmentIndexOf, deletedTokens, findTokens, reconcileEdit, removeAttachmentToken, renumber, tokenInsertion } from "@agent-harness/app/features/editor/AttachmentTokens";
-
-describe("findTokens", () => {
-  test.each([
-    ["", []],
-    ["no token [Image] #1 [image #1]", []],
-    ["[Image #1]", [{ from: 0, to: 10, number: 1 }]],
-    ["a [Image #2] b [Image #10]", [{ from: 2, to: 12, number: 2 }, { from: 15, to: 26, number: 10 }]],
-  ])("%j", (text, expected) => expect(findTokens(text)).toEqual(expected));
-});
+import { removeAttachmentToken, renumber, tokenInsertion } from "@agent-harness/app/features/editor/AttachmentTokens";
 
 describe("tokenInsertion puts the tokens at the range with a space around them as needed", () => {
   test.each([
@@ -42,32 +33,4 @@ describe("removeAttachmentToken removes the token with one space and renumbers t
     ["[Image #1] [Image #2]", 1, "[Image #1]"],
     ["no token", 1, "no token"],
   ])("%j, number %i", (text, number, expected) => expect(removeAttachmentToken(text, number)).toBe(expected));
-});
-
-describe("deletedTokens", () => {
-  test.each([
-    ["a [Image #1]", "a ", [1]],
-    ["[Image #1] [Image #2]", "[Image #2]", [1]],
-    ["[Image #1] [Image #1]", "[Image #1]", []],
-    ["a", "a [Image #1]", []],
-    ["[Image #2] [Image #1]", "", [1, 2]],
-  ])("%j to %j", (previous, next, expected) => expect(deletedTokens(previous, next)).toEqual(expected));
-});
-
-describe("attachmentIndexOf maps a token number to the row", () => {
-  test.each([
-    [1, 3, 0],
-    [3, 3, 2],
-    [4, 3, null],
-    [0, 3, null],
-  ])("number %i of %i", (number, count, expected) => expect(attachmentIndexOf(number, count)).toBe(expected));
-});
-
-describe("reconcileEdit: a token deleted by hand takes its attachment", () => {
-  test.each([
-    ["typing", "a [Image #1]", "ab [Image #1]", 1, "ab [Image #1]", []],
-    ["delete the first of two", "[Image #1] [Image #2]", " [Image #2]", 2, " [Image #1]", [0]],
-    ["delete a token no attachment has", "x [Image #5] [Image #6]", "x  [Image #6]", 2, "x  [Image #6]", []],
-    ["delete both", "[Image #1][Image #2]", "", 2, "", [0, 1]],
-  ])("%s", (_name, previous, next, count, text, removed) => expect(reconcileEdit(previous, next, count)).toEqual({ text, removed }));
 });

@@ -34,7 +34,7 @@ import { ComposerMenu } from "./ComposerMenu";
 import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
-import { reconcileEdit, removeAttachmentToken } from "../editor/AttachmentTokens";
+import { removeAttachmentToken } from "../editor/AttachmentTokens";
 import type { ComposerBoxHandle } from "../editor/Controller";
 import { useFlag } from "../settings/Flags";
 import { imageNumbers, placeTokens } from "./ComposerTokens";
@@ -335,10 +335,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
 
   const onEditorText = (text: string, caret: number): void => {
     runner.clearFeedback();
-    const current = readBox(boxId);
-    const { text: next, removed } = reconcileEdit(current.draft, text, current.files.length);
-    if (removed.length > 0) writeBox(boxId, { draft: current.draft, files: current.files.filter((_, at) => !removed.includes(at)) });
-    picker.onText(next, caret);
+    picker.onText(text, caret);
   };
 
   const pick = async (): Promise<void> => {

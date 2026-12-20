@@ -16,7 +16,7 @@ import { BlockBubble } from "./MessageBubble";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
 import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, subAgentActivity, summaryDetails, finalMessage, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
-import { useChildTurns } from "../subagents/useChildTurns";
+import { useChildTurns, useReportTurn } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { ReplyMetadata } from "./ReplyMetadata";
 
@@ -105,6 +105,23 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   );
 }
 
+function ReportBody({ report, agentRef, open }: { readonly report: DelegateResult; readonly agentRef: string; readonly open: boolean }): ReactNode {
+  const turn = useReportTurn(report, open);
+  return (
+    <>
+      <BlockBubble text={report.text || "No output"} meta={[]} clampKey={`${report.job_id}:output`} />
+      {turn?.endedAt == null ? null : <ReplyMetadata
+        slot="subagent-detail"
+        label={agentLabel(agentRef)}
+        address={turn.model}
+        totalTokens={turn.inputTokens + turn.outputTokens}
+        endedAt={turn.endedAt}
+        elapsedMs={turn.durationMs}
+      />}
+    </>
+  );
+}
+
 export const Phases = { Starting: "starting", Started: "started", Message: "message", Question: "question" } as const;
 export type Phase = (typeof Phases)[keyof typeof Phases];
 
@@ -149,7 +166,7 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
           {result !== null
-            ? <BlockBubble text={result.text || "No output"} meta={[]} clampKey={`${entry.key}:output`} />
+            ? <ReportBody report={result} agentRef={agentRef} open={open} />
             : <ChildBody entry={entry} item={item} state={state} open={open} />}
           {details}
         </TraceCollapsibleContent>

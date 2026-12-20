@@ -79,14 +79,14 @@ test("removing a thumbnail removes its token and renumbers the others", async ()
   await waitFor(() => expect(ui.content.textContent).toContain("Image #1"));
 });
 
-test("deleting a pill by hand removes its attachment", async () => {
+test("deleting a pill by hand keeps its attachment in the draft", async () => {
   const ui = await open();
   ui.drop(image("one.png"), image("two.png"));
   await waitFor(() => expect(draftOf(ui.sessionId)).toBe("[Image #1] [Image #2] "));
   fireEvent.keyDown(ui.content, { key: "Backspace" });
   fireEvent.keyDown(ui.content, { key: "Backspace" });
-  await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["one.png"]));
-  expect(draftOf(ui.sessionId)).toBe("[Image #1] ");
+  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("[Image #1] "));
+  expect(filesOf(ui.sessionId)).toEqual(["one.png", "two.png"]);
 });
 
 

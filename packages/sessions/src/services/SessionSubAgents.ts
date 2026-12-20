@@ -410,6 +410,7 @@ export async function listSubAgentSessions(env: SessionEnv, input: ListSubAgentS
 
 export type SubAgentSession = Session & {
   readonly turnState: SessionTurnState | null;
+  readonly model: string | null;
   readonly turnCount: number;
   readonly totalTokens: number;
   readonly costUsd: string | null;
@@ -446,6 +447,7 @@ export async function withState(env: SessionEnv, children: readonly Session[]): 
       session: {
         ...child,
         turnState: latest === null ? null : latest.state,
+        model: turns.findLast((turn) => turn.model !== null)?.model ?? child.labels.model ?? null,
         turnCount: usage.turns,
         totalTokens: usage.tokens,
         costUsd: usage.turns === 0 || usage.unpricedTurns >= usage.turns ? null : usage.costUsd,

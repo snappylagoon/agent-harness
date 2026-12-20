@@ -74,6 +74,28 @@ export function nestedChildrenTests(): void {
       await demo.client.close();
     });
 
+    test("a nested sidebar row shows the delegate's model", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const { session } = await demo.client.sessions.create({ title: "Lead" });
+      await demo.client.turns.start({ sessionId: session.id, message: "delegate it" });
+      const queries = createQueryClient();
+      try {
+        await waitFor(async () => expect((await demo.client.sessions.delegates({ sessionId: session.id })).items[0]?.agentState).toBe(DelegateState.Done));
+        const { items } = await demo.client.sessions.delegates({ sessionId: session.id });
+        const model = items[0]!.model!;
+        expect(model).toBeTruthy();
+        const view = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Demo" }}>
+          <QueryClientProvider client={queries}><Disclosure rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
+        </ClientProvider>);
+        const list = await view.findByRole("list", { name: "Sub-agents" });
+        expect(within(list).getByText(model)).toBeTruthy();
+      } finally {
+        cleanup();
+        queries.clear();
+        await demo.client.close();
+      }
+    });
+
     test("the strip is one full-width info row of the same height open and closed, without the toggle; a press on its blank space toggles, an agent button does not", async () => {
       const demo = createDemoBackend({ validate: true });
       const { session } = await demo.client.sessions.create({ title: "Lead" });

@@ -6,6 +6,7 @@ import { AttentionState } from "../attention/Attention";
 import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
 import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
+import { ModelText } from "../models/AiIcon";
 import { StateBadge } from "../subagents/StateBadge";
 import { countLabel } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
@@ -130,7 +131,12 @@ export function NestedChildren({ rootId, currentId, disclosure, showStatus = tru
               onClick={() => open(child.id)}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
             >
-              <span className="min-w-0 flex-1 truncate">{child.name}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{child.name}</span>
+                {child.model === null ? null : <span className="min-w-0 text-muted-foreground" title={child.model}>
+                  <ModelText address={child.model} />
+                </span>}
+              </span>
               <StateBadge view={child.view} />
             </button>
             </RowContextMenu>

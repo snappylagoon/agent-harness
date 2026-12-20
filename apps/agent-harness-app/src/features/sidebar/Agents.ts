@@ -5,6 +5,7 @@ import { AttentionState } from "../attention/Attention";
 
 import { labelOf, markOf } from "../subagents/States";
 import type { AgentView, Mark } from "../subagents/States";
+import { modelOf } from "./Grouping";
 
 
 export type DelegateItem = MethodResult<"sessions.delegates">["items"][number] & { readonly issue?: number | null };
@@ -13,6 +14,7 @@ export type AgentRowView = {
   readonly id: string;
   readonly parentId: string | null;
   readonly name: string;
+  readonly model: string | null;
   readonly task: string;
   readonly chat: string;
   readonly issue: number | null;
@@ -34,6 +36,7 @@ export function rowView(item: DelegateItem): AgentRowView {
     id: item.id,
     parentId: item.parentSessionId ?? null,
     name: item.agentRef,
+    model: item.model ?? modelOf(item),
     task: taskLine(item.task),
     chat: item.parentTitle ?? "Untitled chat",
     issue: item.issue ?? null,

@@ -104,6 +104,7 @@ export const Session = z.object({
 
 export const SubAgentSession = Session.extend({
   turn_state: TurnState.nullable().meta({ description: "The state of its latest turn on its active timeline; null before it has one" }),
+  model: nstr.optional().meta({ description: "The latest model used by the child, or its configured model before it runs" }),
   turn_count: Count,
   total_tokens: Count,
   cost_usd: Money.nullable().meta({ description: "Null when no turn of it was priced" }),

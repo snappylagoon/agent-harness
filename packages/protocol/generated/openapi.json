@@ -18950,6 +18950,13 @@
                                 ],
                                 "description": "The state of its latest turn on its active timeline; null before it has one"
                               },
+                              "model": {
+                                "description": "The latest model used by the child, or its configured model before it runs",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "turn_count": {
                                 "type": "integer",
                                 "minimum": 0
@@ -19343,6 +19350,13 @@
                                   }
                                 ],
                                 "description": "The state of its latest turn on its active timeline; null before it has one"
+                              },
+                              "model": {
+                                "description": "The latest model used by the child, or its configured model before it runs",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               },
                               "turn_count": {
                                 "type": "integer",

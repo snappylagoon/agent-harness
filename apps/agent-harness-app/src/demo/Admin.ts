@@ -186,6 +186,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         return {
           ...context.sessionView(session),
           turnState: latest === null ? null : latest.state,
+          model: latest?.model ?? session.labels.model ?? null,
           turnCount: own.length,
           totalTokens: own.reduce((sum, turn) => sum + (turn.scripted?.tokens ?? (turn.ended ? 160 : 0)), 0),
           costUsd: ended.length === 0 ? null : (ended.length * 0.0004).toFixed(4),

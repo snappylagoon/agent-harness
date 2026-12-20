@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { DelegateResultStatus, jobHandleText, jobResultText } from "@agent-harness/agent/tools/Jobs";
 import { TurnTrigger } from "@agent-harness/core/TurnTrigger";
-import { DELEGATE_RESULT_STATUSES, DelegateResult, TURN_TRIGGERS, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
+import { DELEGATE_RESULT_STATUSES, DelegateResult, TURN_TRIGGERS, isBackgroundJobHandle, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
 
 const job = (state: string, over: Record<string, unknown> = {}) =>
   ({ id: "job-1", tool: "delegate", state, output: "all green\nsecond line", error: null, childSessionId: null, ...over }) as never;
@@ -65,11 +65,14 @@ describe("parseJobHandle reads what jobHandleText writes", () => {
     { name: "a job with no session", job: { id: "j_1", tool: "bash", childSessionId: null }, read: null },
   ];
   test.each(cases)("$name", ({ job: one, read }) => {
-    expect(parseJobHandle(jobHandleText(one))).toEqual(read);
+    const handle = jobHandleText(one);
+    expect(parseJobHandle(handle)).toEqual(read);
+    expect(isBackgroundJobHandle(handle)).toBe(true);
   });
 
   test("any other output", () => {
     expect(parseJobHandle("found 2 notes")).toBeNull();
+    expect(isBackgroundJobHandle("found 2 notes")).toBe(false);
     expect(parseJobHandle(null)).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { BuiltinTool } from "../../../../../packages/agent/src/tools/BuiltinNames";
 import { isMcpNamespace } from "../../../../../packages/core/src/McpNames";
 import { ToolTopic, toolTopicOf } from "../../../../../packages/core/src/ToolGroups";
+import type { ToolView } from "../../feed/Reducer";
 import { isAgentTool } from "../subagents/Rows";
 import { CANCELLED_DETAIL } from "./Adapter";
 import type { ToolPresentationOutcome } from "./Adapter";
@@ -46,19 +47,19 @@ const KIND_OF_TOPIC: Readonly<Partial<Record<ToolTopic, ToolIconKind>>> = {
   [ToolTopic.Questions]: ToolIconKind.Ask,
 };
 
-export function toolKindOf(name: string): ToolIconKind {
-  if (isAgentTool(name)) return ToolIconKind.Agent;
+export function toolKindOf(name: string, input?: ToolView["input"]): ToolIconKind {
+  if (isAgentTool(name, input)) return ToolIconKind.Agent;
   const named = KIND_OF_TOOL[name];
   if (named !== undefined) return named;
   if (isMcpNamespace(name)) return ToolIconKind.Other;
   return KIND_OF_TOPIC[toolTopicOf(name)] ?? ToolIconKind.Other;
 }
 
-export function toolIconKindOf(name: string, shell: object | null, outcome: ToolPresentationOutcome): ToolIconKind {
+export function toolIconKindOf(name: string, shell: object | null, outcome: ToolPresentationOutcome, input?: ToolView["input"]): ToolIconKind {
   if (outcome.status === "denied") return ToolIconKind.Alert;
   if (outcome.status === "failed") return outcome.detail === CANCELLED_DETAIL ? ToolIconKind.Warning : ToolIconKind.Alert;
   if (outcome.status === "awaiting_approval") return ToolIconKind.Ask;
-  return shell === null ? toolKindOf(name) : ToolIconKind.Shell;
+  return shell === null ? toolKindOf(name, input) : ToolIconKind.Shell;
 }
 
 export function toolGroupIconKind(kinds: readonly ToolIconKind[]): ToolIconKind {

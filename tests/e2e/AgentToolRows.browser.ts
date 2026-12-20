@@ -80,7 +80,11 @@ try {
       assert.equal(await rows.evaluateAll((nodes) => nodes.some((node) => node.closest("[data-slot=work-drawer-content]") !== null)), false);
       if (!live) {
         await page.getByRole("button", { name: "Starting Builder" }).click();
-        await page.getByText(/Its session is s2/).waitFor();
+        const builder = page.locator("[data-slot=subagent-row][data-session=s2]");
+        await builder.getByRole("heading", { name: "Prepare the transcript update" }).waitFor();
+        await builder.getByText("Issue #12").waitFor();
+        assert.equal(await builder.locator("pre").count(), 0);
+        await page.getByText("Message from Explorer").waitFor();
         await page.getByRole("button", { name: "Start Reviewer" }).click();
         await page.getByText("The reviewer was unavailable.").waitFor();
         for (const [label, output] of [
@@ -108,7 +112,7 @@ try {
       await group(2, false).click();
       if (!expanded) {
         await explorer.getByRole("button", { name: "Starting Explorer" }).click();
-        await explorer.getByText(/Its session is s3/).waitFor();
+        await explorer.getByText("Find the transcript grouping rules").waitFor();
         await group(2, true).click();
       }
       const choice = expanded ? "open" : "collapsed";
@@ -123,7 +127,7 @@ try {
 
       if (!expanded) {
         await group(3, false).click();
-        await explorer.getByText(/Its session is s3/).waitFor();
+        await explorer.getByText("Find the transcript grouping rules").waitFor();
       }
       const rows = page.locator("[data-slot=subagent-row]");
       assert.deepEqual(await rows.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-session"))), ["s2", "s3", "s4"]);

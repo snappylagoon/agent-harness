@@ -1,5 +1,5 @@
 import { parseJobHandle } from "@agent-harness/client-sdk";
-import { AGENT_SESSION, AGENT_SESSION_MAX_WAIT_SECONDS, ASK_PARENT, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_SESSION_MAX_WAIT_SECONDS, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -9,12 +9,16 @@ import { Mark } from "./States";
 const LAUNCH_TOOLS: ReadonlySet<string> = new Set(["agent_builder", "agent_explorer", "agent_reviewer"]);
 const TALK_TOOLS: ReadonlySet<string> = new Set(DELEGATE_TALK_TOOL_NAMES);
 
-export function isAgentTool(name: string): boolean {
-  return LAUNCH_TOOLS.has(name) || TALK_TOOLS.has(name);
+export function isAgentLaunchTool(name: string, input?: ToolView["input"]): boolean {
+  return LAUNCH_TOOLS.has(name) || (name.startsWith(CATALOG_DELEGATE_PREFIX) && !TALK_TOOLS.has(name) && typeof input?.task === "string");
+}
+
+export function isAgentTool(name: string, input?: ToolView["input"]): boolean {
+  return isAgentLaunchTool(name, input) || TALK_TOOLS.has(name);
 }
 
 export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">, recipientRef = ""): string | null {
-  if (LAUNCH_TOOLS.has(name)) return `Start ${agentLabel(name)}`;
+  if (isAgentLaunchTool(name, input)) return `Start ${agentLabel(name)}`;
   switch (name) {
     case SEND_MESSAGE:
       return `Send message to ${agentLabel(recipientRef)}`;
@@ -243,10 +247,4 @@ export function currentTool(turns: readonly Pick<TurnView, "parts" | "tools" | "
   }
   const last = [...latest.parts].reverse().find((part) => part.kind === "tool");
   return last?.kind === "tool" ? (latest.tools[last.callId]?.name ?? "Thinking") : "Thinking";
-}
-
-export function finalMessage(turns: readonly Pick<TurnView, "parts">[]): string {
-  const parts = turns.at(-1)?.parts ?? [];
-  const last = [...parts].reverse().find((part) => part.kind === "text");
-  return last?.kind === "text" ? last.text : "";
 }

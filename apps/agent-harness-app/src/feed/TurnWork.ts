@@ -24,8 +24,10 @@ export function workOf(view: TurnView): TurnWork {
   const delegated = new Set(delegationsOf(view).map((one) => one.callId));
   const placements: Placement[] = view.parts.map((part) => {
     switch (part.kind) {
-      case "tool":
-        return delegated.has(part.callId) || isAgentTool(view.tools[part.callId]?.name ?? "") || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
+      case "tool": {
+        const tool = view.tools[part.callId];
+        return delegated.has(part.callId) || isAgentTool(tool?.name ?? "", tool?.input) || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
+      }
       case "user":
       case "report":
         return Placement.Outside;

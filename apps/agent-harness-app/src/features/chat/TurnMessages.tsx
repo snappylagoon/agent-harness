@@ -1,4 +1,4 @@
-import { assertNever } from "@agent-harness/client-sdk";
+import { assertNever, isBackgroundJobHandle } from "@agent-harness/client-sdk";
 import { SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
@@ -33,7 +33,7 @@ import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import { agentLabel, agentResultLabel, agentToolLabel, delegationGroupsOf, GroupKind, requestInputOf } from "../subagents/Rows";
+import { agentLabel, agentResultLabel, agentToolLabel, delegationGroupsOf, GroupKind, isAgentLaunchTool, reportLabel, requestInputOf } from "../subagents/Rows";
 import { markOf, taskOf } from "../subagents/States";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { taskLine } from "../sidebar/Agents";
@@ -100,6 +100,31 @@ function MessageAttachments({ attachments, align }: { readonly attachments: read
   );
 }
 
+function LaunchBrief({ tool, turnId }: { readonly tool: ToolView; readonly turnId: string }): ReactNode {
+  const { issue, task } = tool.input;
+  const text = [
+    typeof issue === "number" && Number.isInteger(issue) && issue > 0 ? `**Issue #${issue}**` : "",
+    typeof task === "string" ? task.trim() : "",
+  ].filter(Boolean).join("\n\n");
+  return text === "" ? null : <BlockBubble text={text} meta={[]} clampKey={`${turnId}:${tool.callId}:brief`} />;
+}
+
+function LaunchDetails({ tool, turnId, failed }: { readonly tool: ToolView; readonly turnId: string; readonly failed: boolean }): ReactNode {
+  return (
+    <>
+      <LaunchBrief tool={tool} turnId={turnId} />
+      {tool.status === "awaiting_approval" || tool.status === "denied" ? <TurnPartToolApproval tool={tool} /> : null}
+      {failed && tool.output ? (
+        <CodeBlock size="sm">
+          <CodeBlockHeader><CodeBlockTitle>Error</CodeBlockTitle></CodeBlockHeader>
+          <ToolText messageKey={`${turnId}:${tool.callId}:output`} text={tool.output} />
+        </CodeBlock>
+      ) : null}
+      {failed && tool.status !== "denied" && tool.reason !== null ? <p className="text-xs text-muted-foreground">{tool.reason}</p> : null}
+    </>
+  );
+}
+
 function ToolTraceDetails({ tool, sessionId, turnId, shell, failed, agentCall }: {
   tool: ToolView; sessionId: string; turnId: string; shell: BashView | null; failed: boolean; agentCall: boolean;
 }): ReactNode {
@@ -141,7 +166,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recip
   const open = disclosure?.open ?? (local?.callId === tool.callId && local.open);
   const setOpen = disclosure?.setOpen ?? ((open: boolean) => setLocal({ callId: tool.callId, open }));
   const line = toolLine(tool, outcome);
-  const iconKind = toolIconKindOf(tool.name, shell, outcome);
+  const iconKind = toolIconKindOf(tool.name, shell, outcome, tool.input);
   const input = requestInputOf(tool.name, tool.input);
   const Icon = TOOL_ICONS[iconKind];
   const base = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
@@ -161,12 +186,22 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recip
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="flex flex-col gap-2">
-          <ToolTraceDetails tool={tool} sessionId={sessionId} turnId={turnId} shell={shell} failed={failed} agentCall={agentCall} />
+          {isAgentLaunchTool(tool.name, tool.input)
+            ? <LaunchDetails tool={tool} turnId={turnId} failed={failed} />
+            : <ToolTraceDetails tool={tool} sessionId={sessionId} turnId={turnId} shell={shell} failed={failed} agentCall={agentCall} />}
         </TraceCollapsibleContent>
       </TraceCollapsible>
       {opened === null ? null : <TerminalCard terminal={opened} />}
     </Trace>
   );
+}
+
+function ForegroundAgentReply({ tool }: { readonly tool: ToolView }): ReactNode {
+  if (!isAgentLaunchTool(tool.name, tool.input) || tool.status !== "succeeded" || tool.isError || !tool.output || isBackgroundJobHandle(tool.output)) {
+    return null;
+  }
+  const text = tool.output.replace(/ \(sub-agent session [^\s)]+\)$/, "");
+  return <BlockBubble label={reportLabel(tool.name)} text={text} meta={[]} />;
 }
 
 function blockMeta(block: AgentBlock): string[] {
@@ -252,7 +287,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
     ]);
   const launchDetails = (callId: string): ReactNode => {
     const tool = view.tools[callId];
-    return tool === undefined ? null : <ToolTraceDetails tool={tool} sessionId={sessionId ?? ""} turnId={view.turnId} shell={null} failed={false} agentCall />;
+    return tool === undefined ? null : <LaunchDetails tool={tool} turnId={view.turnId} failed={false} />;
   };
   const turn = { sessionId: sessionId ?? "", turnId: view.turnId, turnState: view.state, sessionType: sessionType ?? null, route: "chat" };
   const userRow = (message: (typeof view.userMessages)[number], index: number): ReactNode => {
@@ -380,9 +415,12 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 }
                 const tool = view.tools[part.callId];
                 return tool === undefined ? null : (
-                  <ToolTrace key={part.callId} tool={tool} recipientRef={recipientOf(tool)} sessionId={sessionId ?? ""} turnId={view.turnId} disclosure={
-                    agentToolLabel(tool) === null ? undefined : { open: openedCalls[part.callId] ?? false, setOpen: (open) => setCallOpen(part.callId, open) }
-                  } />
+                  <Fragment key={part.callId}>
+                    <ToolTrace tool={tool} recipientRef={recipientOf(tool)} sessionId={sessionId ?? ""} turnId={view.turnId} disclosure={
+                      agentToolLabel(tool) === null ? undefined : { open: openedCalls[part.callId] ?? false, setOpen: (open) => setCallOpen(part.callId, open) }
+                    } />
+                    <ForegroundAgentReply tool={tool} />
+                  </Fragment>
                 );
               }
               default:

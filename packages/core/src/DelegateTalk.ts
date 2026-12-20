@@ -1,4 +1,6 @@
 
+export const CATALOG_DELEGATE_PREFIX = "agent_";
+
 export const SEND_MESSAGE = "agent_message";
 export const AGENT_SESSION = "agent_session";
 export const ASK_PARENT = "agent_ask_parent";

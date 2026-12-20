@@ -133,7 +133,7 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
     const live = params.has("live");
     const rows = [
       command("before", "git status"),
-      tool("builder", { name: "agent_builder", input: { task: "Prepare the transcript update" }, output: HANDLE }),
+      tool("builder", { name: "agent_builder", input: { issue: 12, task: "## Prepare the transcript update\n\nCheck the **launch brief**." }, output: HANDLE }),
       tool("explorer", { name: "agent_explorer", input: { task: "Find the transcript grouping rules" }, status: live ? "running" : "succeeded", output: live ? null : "Found the transcript grouping rules." }),
       tool("reviewer", { name: "agent_reviewer", input: { task: "Review the transcript change" }, status: live ? "pending" : "failed", isError: !live, output: live ? null : "The reviewer was unavailable." }),
       tool("message", { name: "agent_message", input: { to: "s2", text: "Please check the error row." }, output: "Sent to s2." }),

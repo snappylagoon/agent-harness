@@ -1,5 +1,5 @@
 
-import { AgentRole, AiErrorCode, ISSUE_TOOL_NAMES, agentRevision } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, CATALOG_DELEGATE_PREFIX, ISSUE_TOOL_NAMES, agentRevision } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import { ASK_USER_QUESTION, type AiAgent, type AiDelegate, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
 import { isResolvedModel, resolveAddress } from "@agent-harness/core";
@@ -118,7 +118,7 @@ const modelRefusal = (root: Root) => async (address: string): Promise<string | n
   return isResolvedModel(resolved) ? null : resolved.message;
 };
 
-export const CATALOG_DELEGATE_PREFIX = "agent_";
+export { CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
 
 export const catalogDelegateName = (id: string): string => `${CATALOG_DELEGATE_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
 

@@ -1,7 +1,7 @@
 export { AI_PREFIX, HARNESS_PREFIX, SHUTDOWN_PATH, WEB_BUNDLE_PATH_PREFIX, WEB_BUNDLE_VERSION_PATH, WS_PATH, WebhookDeliveryStatus, WireErrorCode, assertNever, ignoreUnknown } from "@agent-harness/protocol";
 export { ATTENTION_DECAY_SECONDS, ATTENTION_TIER_ORDER, AttentionTier, attentionTier, compareAttention, type AttentionSortKey } from "@agent-harness/protocol";
 export { DelegateState, DelegateStateCause, STALE_LIMIT_SECONDS, WireTurnState, delegateState, type DelegateStateInput, type DelegateStateResult } from "@agent-harness/protocol";
-export { DELEGATE_RESULT_STATUSES, TURN_TRIGGERS, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
+export { DELEGATE_RESULT_STATUSES, TURN_TRIGGERS, isBackgroundJobHandle, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
 export { DOCUMENT_KINDS, VERSION_SOURCES, diffDocuments, isDocumentKind, isVersionSource, lineDiff } from "@agent-harness/protocol";
 export { AUTOMATION_SOURCE_MAX_BYTES, CONFIG_DOCUMENT_KINDS, isConfigDocumentKind } from "@agent-harness/protocol";
 export type { ConfigDocumentKind } from "@agent-harness/protocol";

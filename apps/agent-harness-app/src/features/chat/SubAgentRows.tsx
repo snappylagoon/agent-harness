@@ -13,10 +13,10 @@ import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { useFlag } from "../settings/Flags";
 import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
-import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
-import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, subAgentActivity, summaryDetails, finalMessage, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
+import { Mark, markOf, taskOf } from "../subagents/States";
+import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, summaryDetails, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
-import { useChildTurns, useReportTurn } from "../subagents/useChildTurns";
+import { useReportTurn } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { ReplyMetadata } from "./ReplyMetadata";
 
@@ -62,47 +62,8 @@ function useNow(active: boolean): Date {
   return now;
 }
 
-function Card({ children }: { readonly children: ReactNode }): ReactNode {
-  return (
-    <div data-slot="subagent-card" className="flex flex-col gap-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
-      {children}
-    </div>
-  );
-}
-
 function titleOf(entry: Entry, item: DelegateItem | undefined): string {
   return item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
-}
-
-function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean }): ReactNode {
-  const turns = useChildTurns(entry.sessionId, open, state === RowState.Working);
-  const working = state === RowState.Working;
-  const nothing = state === RowState.Failed && item !== undefined ? labelOf({ state: item.agentState, cause: item.agentStateCause }) : "No output";
-  const output = finalMessage(turns) || (turns.at(-1)?.error ?? "");
-  const took = item?.endedAt != null && item.startedAt != null ? Date.parse(item.endedAt) - Date.parse(item.startedAt) : null;
-  const detail = <ReplyMetadata
-    slot="subagent-detail"
-    label={agentLabel(item?.agentRef ?? entry.agentRef)}
-    address={turns.at(-1)?.model}
-    totalTokens={item?.totalTokens || undefined}
-    endedAt={working ? null : item?.endedAt}
-    elapsedMs={working ? null : took}
-  />;
-  if (working) {
-    return (
-      <Card>
-        <span data-slot="subagent-current-tool" className="font-medium text-foreground">{subAgentActivity(turns)}</span>
-        {detail}
-      </Card>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      { }
-      <BlockBubble text={output === "" ? nothing : output} meta={[]} clampKey={`${entry.key}:output`} />
-      {detail}
-    </div>
-  );
 }
 
 function ReportBody({ report, agentRef, open }: { readonly report: DelegateResult; readonly agentRef: string; readonly open: boolean }): ReactNode {
@@ -167,8 +128,7 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
         <TraceCollapsibleContent className="flex flex-col gap-2">
           {result !== null
             ? <ReportBody report={result} agentRef={agentRef} open={open} />
-            : <ChildBody entry={entry} item={item} state={state} open={open} />}
-          {details}
+            : details}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

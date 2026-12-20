@@ -362,7 +362,8 @@ describe("a turn that ended", () => {
     const secondLinked = { ...turn, tools: { ...turn.tools, c3: { ...explorer, status: "succeeded", output: explorerHandle } } } satisfies TurnView;
     shown.rerender(page(secondLinked));
     expect(shown.getByRole("button", { name: "Starting Explorer", expanded: true })).toBeDefined();
-    expect(shown.getByText(explorerHandle)).toBeDefined();
+    expect(shown.getByText("Find the fixture")).toBeDefined();
+    expect(shown.queryByText(explorerHandle)).toBeNull();
 
     shown.rerender(page({ ...secondLinked, tools: { ...secondLinked.tools, c2: { ...builder, status: "succeeded", output: handle } } }));
     const group = shown.getByRole("button", { name: /^Started 2 subagents/, expanded: true });
@@ -371,7 +372,7 @@ describe("a turn that ended", () => {
     expect(within(rows[0]!).getByRole("button", { name: "Starting Builder", expanded: false })).toBeDefined();
     const explorerRow = within(rows[1]!);
     expect(explorerRow.getByText(/Find the fixture/)).toBeDefined();
-    expect(explorerRow.getByText(explorerHandle)).toBeDefined();
+    expect(explorerRow.queryByText(explorerHandle)).toBeNull();
     expect(drawer(shown.container)!.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(group);
     expect(group.getAttribute("aria-expanded")).toBe("false");
@@ -409,13 +410,66 @@ describe("a turn that ended", () => {
     const rows = [...shown.container.querySelectorAll<HTMLElement>("[data-slot=subagent-row]")];
     expect(rows.map((row) => row.dataset.session)).toEqual(["s2", "s3", "s4"]);
     const explorer = within(rows[1]!);
-    if (!open) expect(explorer.getByText(explorerHandle)).toBeDefined();
+    if (!open) expect(explorer.getByText("Find the fixture")).toBeDefined();
     const location = window.location.href;
     try {
       fireEvent.click(explorer.getByRole("button", { name: "Open sub-agent chat" }));
       expect(window.location.hash).toBe("#/sessions/s3");
     } finally {
       window.history.replaceState(null, "", location);
+    }
+  });
+
+  test("a linked launch keeps the Markdown brief when its agent reports a reply", () => {
+    const launch = tool("launch", { name: "agent_builder", input: { issue: 12, task: "## Build the change", model: "test:hidden" }, output: handle });
+    const turn = view({ parts: [{ kind: "tool", callId: "launch" }], tools: { launch } });
+    const shown = draw(turn);
+    fireEvent.click(shown.getByRole("button", { name: "Starting Builder" }));
+    const report = { job_id: "j1", call_id: "launch", session_id: null, status: "done", issue: 12, summary: "Build complete.", text: "**Build complete.**" } as const;
+    shown.rerender(page({ ...turn, parts: [...turn.parts, { kind: "report", results: [report] }] }));
+
+    const launchRow = shown.getByRole("button", { name: "Starting Builder" }).closest<HTMLElement>("[data-slot=subagent-row]")!;
+    const brief = within(launchRow);
+    expect(brief.getByRole("heading", { name: "Build the change" })).toBeDefined();
+    expect(brief.getByText("Issue #12").tagName).toBe("STRONG");
+    expect(brief.queryByText("Build complete.")).toBeNull();
+    expect(launchRow.querySelector("pre")).toBeNull();
+
+    const reply = shown.getByText("Build complete.");
+    expect(reply.closest("[data-kind=message]")).not.toBeNull();
+    expect(launchRow.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  test.each([
+    ["a foreground reply", "succeeded", false, "**Review complete.** (sub-agent session s2)"],
+    ["a background handle without a session", "succeeded", false, "Started job j1 for agent_auditor. It runs in the background."],
+    ["a launch error", "succeeded", true, "The auditor was unavailable."],
+    ["a denied launch", "denied", false, "Permission denied."],
+  ] as const)("a catalog launch with %s renders only the appropriate result", (_case, status, isError, output) => {
+    const launch = tool("launch", { name: "agent_auditor", input: { task: "## Audit the change" }, status, isError, output });
+    const shown = draw(view({ parts: [{ kind: "tool", callId: "launch" }], tools: { launch } }));
+    const trigger = shown.getByRole("button", { name: "Start Auditor" });
+    fireEvent.click(trigger);
+    const row = trigger.closest<HTMLElement>("[data-tool]")!;
+    const details = within(row);
+    expect(details.getByRole("heading", { name: "Audit the change" })).toBeDefined();
+    expect(details.queryByText(/Issue #/)).toBeNull();
+    if (isError || status === "denied") {
+      expect(details.getByText("Error")).toBeDefined();
+      expect(details.getByText(output)).toBeDefined();
+    } else {
+      expect(details.queryByText(output)).toBeNull();
+      expect(row.querySelector("pre")).toBeNull();
+    }
+    const reply = shown.queryByText("Review complete.");
+    if (output.startsWith("**")) {
+      expect(reply?.tagName).toBe("STRONG");
+      expect(row.compareDocumentPosition(reply!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+      expect(shown.getByText("Message from Auditor")).toBeDefined();
+      expect(shown.queryByText(/sub-agent session s2/)).toBeNull();
+    } else {
+      expect(reply).toBeNull();
+      expect(shown.queryByText("Message from Auditor")).toBeNull();
     }
   });
 

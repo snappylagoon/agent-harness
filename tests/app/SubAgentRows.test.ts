@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
-import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, agentToolLabel, currentTool, delegationGroupsOf, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
+import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, agentToolLabel, currentTool, delegationGroupsOf, delegationsOf, detailLine, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
@@ -179,11 +179,6 @@ describe("what a sub-agent shows", () => {
     { name: "nothing once it ended", turns: [turn(false, part("x"))], expected: null },
     { name: "nothing before it has a turn", turns: [], expected: null },
   ])("currentTool: $name", ({ turns, expected }) => expect(currentTool(turns)).toBe(expected));
-
-  test("finalMessage is the last text of the last turn", () => {
-    expect(finalMessage([turn(false, { kind: "text", text: "first" }, part("x"), { kind: "text", text: "the end" })])).toBe("the end");
-    expect(finalMessage([])).toBe("");
-  });
 
   test.each([
     { name: "no turn yet: Starting", turns: [], expected: "Starting" },

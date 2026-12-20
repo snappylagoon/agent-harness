@@ -56,9 +56,13 @@ export function parseDelegateResults(text: string): { readonly results: Delegate
   return { results, rest: outside.replace(NOTICE, "").replace(/\n{3,}/g, "\n\n").trim() };
 }
 
-const HANDLE = /^Started job (\S+) for (\S+?)\. Its session is (\S+?)\. It runs in the background/;
+const HANDLE = /^Started job (\S+) for (\S+?)\.(?: Its session is (\S+?)\.)? It runs in the background/;
+
+export function isBackgroundJobHandle(output: string): boolean {
+  return HANDLE.test(output);
+}
 
 export function parseJobHandle(output: string | null): { readonly job_id: string; readonly tool: string; readonly session_id: string } | null {
   const match = HANDLE.exec(output ?? "");
-  return match === null ? null : { job_id: match[1] as string, tool: match[2] as string, session_id: match[3] as string };
+  return match?.[3] === undefined ? null : { job_id: match[1] as string, tool: match[2] as string, session_id: match[3] };
 }

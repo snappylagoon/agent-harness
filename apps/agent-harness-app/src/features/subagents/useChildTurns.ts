@@ -3,6 +3,7 @@ import { useMemo } from "react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import type { DelegateResult } from "../../feed/Reducer";
 import { viewOfTranscript, type TurnView } from "../../feed/TurnView";
 
 export const CHILD_POLL_MS = 10_000;
@@ -16,4 +17,24 @@ export function useChildTurns(sessionId: string | null, open: boolean, working: 
     retry: false,
   });
   return useMemo(() => (query.data?.items ?? []).map(viewOfTranscript), [query.data]);
+}
+
+export function useReportTurn(report: DelegateResult, open: boolean) {
+  const client = useClient();
+  const { session_id: sessionId, job_id: reportId, call_id: launchCallId } = report;
+  return useQuery({
+    queryKey: keys.sessions.reportTurn(sessionId, reportId),
+    enabled: open && sessionId !== null,
+    queryFn: async ({ signal }) => {
+      if (sessionId === null) return null;
+      // Follow-up reports use the completed turn ID. Jobs report the launch turn.
+      if (launchCallId === null) return (await client.turns.get({ sessionId, turnId: reportId }, { signal })).turn;
+      const { items: timelines } = await client.sessions.timelines({ sessionId }, { signal });
+      const root = timelines.find((timeline) => timeline.parentTimelineId === null);
+      if (root === undefined) return null;
+      const { items } = await client.sessions.transcript({ sessionId, timelineId: root.id, limit: 1 }, { signal });
+      return items[0]?.turn ?? null;
+    },
+    retry: false,
+  }).data;
 }
